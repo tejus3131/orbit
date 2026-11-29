@@ -7,6 +7,7 @@ import { formAction, query } from '@solidjs/router';
 import { getRequestEvent, redirect } from '@solidjs/web';
 import { parseCookie, stringifySetCookie } from 'cookie';
 
+import { safeNext } from './next-path';
 import { createSupabaseRequestClient, createSupabaseServiceClient } from '../server/supabase';
 import { friendlyError } from '../server/friendly';
 import type { Database } from '../types/database.generated';
@@ -75,7 +76,7 @@ export const signIn = formAction(async (formData: FormData) => {
   // allowlist — a query string would break the match and GoTrue would
   // fall back to its site URL.
   const rawNext = String(formData.get('next') ?? '');
-  const next = rawNext.startsWith('/') && !rawNext.startsWith('//') ? rawNext : null;
+  const next = safeNext(rawNext);
   if (next) {
     getRequestEvent()?.response.headers.append(
       'set-cookie',
@@ -106,6 +107,83 @@ export const signOut = formAction(async () => {
   await supabase.auth.signOut();
   throw redirect('/');
 });
+
+/**
+ * Kick off a Google/GitHub OAuth round-trip. Runs as a plain form post so
+ * it works before hydration too: the browser leaves for the provider, the
+ * provider returns to Supabase's /auth/v1/callback, and Supabase 302s to
+ * OUR /auth/confirm with a PKCE code — the same landing the magic link
+ * uses, so session establishment and the `ob_next` hop are shared.
+ *
+ * The redirect_to must be EXACTLY `${origin}/auth/confirm` (no query) to
+ * match the Supabase Auth URL allowlist; the return path rides the
+ * `ob_next` cookie instead. Only the provider id is accepted from the
+ * client — the provider list is ours, not the caller's.
+ */
+export const signInWithProvider = formAction(async (formData: FormData) => {
+  'use server';
+  const { url } = await startProviderSignIn(formData);
+  throw redirect(url);
+});
+
+/**
+ * The OAuth initiation core, shared by the form action (and testable
+ * without the action wrapper): validates the provider, queues the return
+ * path on the ob_next cookie, and asks Supabase for the provider URL.
+ * The caller turns the returned URL into a redirect.
+ */
+export async function startProviderSignIn(formData: FormData): Promise<{ url: string }> {
+  const provider = String(formData.get('provider') ?? '');
+  if (provider !== 'google' && provider !== 'github') {
+    throw new Error('Unknown sign-in provider');
+  }
+  const request = getRequestEvent()?.request;
+  if (!request) throw new Error('signInWithProvider: no request event');
+  const origin = new URL(request.url).origin;
+
+  const rawNext = String(formData.get('next') ?? '');
+  const next = safeNext(rawNext);
+  if (next) {
+    getRequestEvent()?.response.headers.append(
+      'set-cookie',
+      stringifySetCookie({
+        name: 'ob_next',
+        value: next,
+        path: '/',
+        sameSite: 'lax',
+        maxAge: 3600,
+      }),
+    );
+  }
+
+  const supabase = createSupabaseRequestClient();
+  const { data, error } = await supabase.auth.signInWithOAuth({
+    provider,
+    options: {
+      redirectTo: `${origin}/auth/confirm`,
+      // PKCE is @supabase/ssr's default flow; the code verifier lands in a
+      // cookie on this response and the code comes back to /auth/confirm.
+      skipBrowserRedirect: false,
+    },
+  });
+  if (error) throw new Error(providerError(error));
+  if (!data?.url) throw new Error('Could not start the sign-in — try again.');
+  return { url: data.url };
+}
+
+/** Map a Supabase auth error to a user-facing message. */
+export function providerError(error: { message: string; status?: number; code?: string }): string {
+  if (error.code === 'over_email_send_rate_limit' || error.code === 'over_request_rate_limit') {
+    return 'Too many attempts — wait a minute and try again.';
+  }
+  if (error.code === 'provider_disabled') {
+    return 'That sign-in provider is not available right now.';
+  }
+  if (error.status && error.status >= 500) {
+    return 'The sign-in service is having trouble — try again shortly.';
+  }
+  return error.message || 'Sign-in failed — try again.';
+}
 
 /**
  * Delete the account and everything it owns. The database cascades from
