@@ -36,8 +36,8 @@ derives its controller identity and contact from one place
 | `url`                                             | `VITE_APP_URL` (prod: orbit.tejusgupta.dev)                   | canonical/OG base                               |
 | `themeColor`                                      | `#4f46e5`                                                     | manifest + `<meta name="theme-color">`          |
 | `ogImage`                                         | to create (1200×630)                                          | OG/Twitter card                                 |
-| `social` / `sameAs`                               | to decide                                                     | Organization JSON-LD                            |
-| `senderEmail`                                     | `RESEND_FROM` default                                         | invite emails                                   |
+| `social` / `sameAs`                               | the public GitHub repo                                        | Organization JSON-LD                            |
+| invite sender                                     | `RESEND_FROM` (env-driven, no baked default)                  | invite emails                                   |
 
 **Consumers to migrate (the ~36 strings):** every `<Title>`, landing and
 sign-in headings, invite emails (server-side — needs a server-readable

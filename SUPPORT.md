@@ -10,7 +10,7 @@ documentation first, then issues.
   [`docs/architecture.md`](docs/architecture.md), then
   [`docs/adr.md`](docs/adr.md) for decisions already made.
 - **Bugs and feature requests:** open an issue using the
-  [templates](https://github.com/tejus3131/flowdeck/issues/new/choose).
+  [templates](https://github.com/tejus3131/orbit/issues/new/choose).
 - **Security issues:** follow [`SECURITY.md`](SECURITY.md) — private
   report only, never a public issue.
 - **Anything else:** open a discussion on the repository.

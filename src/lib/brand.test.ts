@@ -23,11 +23,10 @@ describe('brand parity — src/lib/brand.ts ↔ supabase/functions/mcp/brand.jso
     expect(edgeBrand.description).toBe(brand.description);
   });
 
-  it('carries the same tagline, legalName, contact and sender', () => {
+  it('carries the same tagline, legalName and contact', () => {
     expect(edgeBrand.tagline).toBe(brand.tagline);
     expect(edgeBrand.legalName).toBe(brand.legalName);
     expect(edgeBrand.contactEmail).toBe(brand.contactEmail);
-    expect(edgeBrand.senderEmail).toBe(brand.senderEmail);
   });
 
   it('carries the same themeColor, ogImage and social list', () => {
