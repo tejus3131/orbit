@@ -1,9 +1,15 @@
 # Orbit Brand Guidelines
 
+**Type:** Guide  
+**Status:** Active  
+**Owner:** Tejus Gupta <hello@tejugupta.dev>  
+**Created:** 2026-11-29  
+**Last reviewed:** 2026-11-29  
+**Review trigger:** audience, positioning, product promise, or visual identity change; every 6-12 months  
+**Purpose:** The brand source of truth: name, tagline, voice, visual identity, claims.
+
 > Working brand and growth guide for Orbit. This document is for the product team and any human or AI agent writing, designing, or describing Orbit. It is a strategic guide, not a claim that every planned feature has shipped.
 
-**Status:** Recommended foundation for discussion  
-**Last researched:** 2026-11-29  
 **Related repository docs:** [PWA, SEO & Brand plan](./pwa-seo-brand-plan.md), [SEO research](./research/seo.md), [Brand and legal research](./research/brand-and-legal.md), [Design system](./design-system.md), [Architecture](./architecture.md).
 
 ---

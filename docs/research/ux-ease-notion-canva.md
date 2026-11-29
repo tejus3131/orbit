@@ -1,5 +1,13 @@
 # UX Mechanisms Research Report: Notion, Canva, Linear, Figma, Arc
 
+**Type:** Research  
+**Status:** Active  
+**Owner:** Tejus Gupta <hello@tejugupta.dev>  
+**Created:** 2026-11-27  
+**Last reviewed:** 2026-11-29  
+**Review trigger:** a redesign milestone lands or a studied product changes materially  
+**Purpose:** Verified UX mechanisms from Notion, Canva, Linear, Figma, and Arc.
+
 **Method note:** Claims below are verified against production CSS bundles (Notion, Linear, Canva), official help docs, engineering blogs, and UX research. Where I could not verify a claim, I flag it explicitly. Orbit's current `src/app.css` (Tailwind 4, class-based dark mode, indigo accent) was reviewed to ground the recommendations.
 
 ---

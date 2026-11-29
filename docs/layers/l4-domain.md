@@ -1,5 +1,13 @@
 # L4 — Domain
 
+**Type:** Architecture  
+**Status:** Active  
+**Owner:** Tejus Gupta <hello@tejugupta.dev>  
+**Created:** 2026-11-26  
+**Last reviewed:** 2026-11-29  
+**Review trigger:** the server API surface or domain split changes  
+**Purpose:** The L4 contract: thin server functions over L0 domain logic.
+
 Server functions: the app's API surface. Thin, domain-split, calling L0's
 domain functions.
 

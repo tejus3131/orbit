@@ -1,5 +1,13 @@
 # Orbit design system — the frozen token layer
 
+**Type:** Reference  
+**Status:** Active  
+**Owner:** Tejus Gupta <hello@tejugupta.dev>  
+**Created:** 2026-11-27  
+**Last reviewed:** 2026-11-29  
+**Review trigger:** any token change (ADR-grade; gets an adr.md line too)  
+**Purpose:** The frozen visual token layer (ADR-16) UI changes must read.
+
 The playground experiments _within_ these tokens; nothing ships that
 invents a new value. Every number traces to [`design-findings.md`](./design-findings.md)
 or [`research/`](./research/). The axes still open — gray, accent,

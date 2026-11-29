@@ -1,5 +1,13 @@
 # Performance rules
 
+**Type:** Reference  
+**Status:** Active  
+**Owner:** Tejus Gupta <hello@tejugupta.dev>  
+**Created:** 2026-11-23  
+**Last reviewed:** 2026-11-29  
+**Review trigger:** a new data stream or UI pattern is added  
+**Purpose:** The checklist that keeps the app fast; read before UI or data work.
+
 The checklist that keeps Orbit fast. The architecture landed once
 ([`performance.md`](./performance.md)); these rules are how it _stays_
 landed. They apply to every change that touches data or UI — bug fixes,

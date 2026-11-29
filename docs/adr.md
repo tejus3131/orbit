@@ -1,5 +1,13 @@
 # Architecture decision records
 
+**Type:** Decision  
+**Status:** Active  
+**Owner:** Tejus Gupta <hello@tejugupta.dev>  
+**Created:** 2026-11-26  
+**Last reviewed:** 2026-11-29  
+**Review trigger:** a new decision supersedes or amends an existing one  
+**Purpose:** The record of every locked decision: context, decision, consequences.
+
 Each ADR: context → decision → consequences. Decisions here are **locked**
 — reopening one requires a new ADR that supersedes it, never an edit.
 

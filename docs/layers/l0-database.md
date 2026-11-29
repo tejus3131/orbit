@@ -1,5 +1,13 @@
 # L0 — Database
 
+**Type:** Architecture  
+**Status:** Active  
+**Owner:** Tejus Gupta <hello@tejugupta.dev>  
+**Created:** 2026-11-26  
+**Last reviewed:** 2026-11-29  
+**Review trigger:** the L0 boundary or schema contract changes  
+**Purpose:** The L0 contract: Postgres as truth and security layer.
+
 Postgres is the truth and the security layer. Everything downstream is a
 projection of it.
 
