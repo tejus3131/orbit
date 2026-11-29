@@ -17,10 +17,10 @@ import { brand } from '../../lib/brand';
 // hue 3; retired is the neutral ladder. A status palette of its own is
 // a P3 decision if the gallery grows more statuses.
 export const LIFECYCLE = {
-  exploration: 'bg-fd-tag-2/15 text-fd-tag-2',
-  candidate: 'bg-fd-tag-5/15 text-fd-tag-5',
-  shipping: 'bg-fd-tag-3/15 text-fd-tag-3',
-  retired: 'bg-fd-bg-2 text-fd-text-3',
+  exploration: 'bg-orb-tag-2/15 text-orb-tag-2',
+  candidate: 'bg-orb-tag-5/15 text-orb-tag-5',
+  shipping: 'bg-orb-tag-3/15 text-orb-tag-3',
+  retired: 'bg-orb-bg-2 text-orb-text-3',
 } as const;
 
 export function LifecycleTag(props: { status: keyof typeof LIFECYCLE }) {
@@ -40,17 +40,17 @@ export function PlaygroundShell(props: ParentProps) {
       <main class="mx-auto max-w-5xl px-4 py-8">
         <Title>Playground - {brand.name}</Title>
         <header class="mb-6">
-          <p class="text-fd-xs font-semibold uppercase tracking-wider text-fd-text-3">
+          <p class="text-orb-xs font-semibold uppercase tracking-wider text-orb-text-3">
             Developer playground — synthetic data only
           </p>
           <nav class="mt-1 flex gap-4 text-sm">
-            <a class="font-medium text-fd-accent hover:underline" href="/playground">
+            <a class="font-medium text-orb-accent hover:underline" href="/playground">
               Gallery
             </a>
-            <a class="text-fd-text-2 hover:underline" href="/playground/tokens">
+            <a class="text-orb-text-2 hover:underline" href="/playground/tokens">
               Tokens
             </a>
-            <a class="text-fd-text-2 hover:underline" href="/playground/components">
+            <a class="text-orb-text-2 hover:underline" href="/playground/components">
               Components
             </a>
           </nav>
@@ -66,7 +66,7 @@ export function PlaygroundHeading(props: { title: string; note: string }) {
   return (
     <div class="mb-6">
       <h1 class="text-lg font-semibold">{props.title}</h1>
-      <p class="mt-1 text-fd-sm text-fd-text-2">{props.note}</p>
+      <p class="mt-1 text-orb-sm text-orb-text-2">{props.note}</p>
     </div>
   );
 }

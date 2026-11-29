@@ -268,11 +268,11 @@ it died on a missing `--yes` the migrations leg had already learned.
    - `/.well-known` — RFC 8414 OAuth metadata (public by design)
    - `/api/mcp*` — the MCP machine surface: register (RFC 7591,
      unauthenticated by design, rate-limited), token, protocol, resource
-     metadata. The PAT (`Bearer fd_…`) is its security model — identical
+     metadata. The PAT (`Bearer orb_…`) is its security model — identical
      to prod, which has no Access on the app domain.
      The rule: bypass paths are protocol plumbing, never app surfaces. All
      MCP endpoints are open — the entire machine surface lives under
-     `/api/mcp*` (the PAT, `Bearer fd_…`, is its security model, identical
+     `/api/mcp*` (the PAT, `Bearer orb_…`, is its security model, identical
      to prod, which has no Access on the app domain). Only human-facing
      pages stay behind Access: the UI routes, plus `/mcp/authorize` (the
      browser consent page — a UI surface, not a protocol endpoint).

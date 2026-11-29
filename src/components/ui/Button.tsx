@@ -1,7 +1,7 @@
 // The shared UI primitives — the frozen token layer's first consumers
 // (docs/design-system.md, ADR-16). Production surfaces and the developer
 // playground import the SAME implementations; nothing here hardcodes a
-// color, spacing, radius, or motion value — every one reads an --fd-*
+// color, spacing, radius, or motion value — every one reads an --orb-*
 // token through its Tailwind mapping.
 import type { ParentProps } from 'solid-js';
 
@@ -10,16 +10,16 @@ export type ButtonSize = 'sm' | 'md';
 
 const VARIANT: Record<ButtonVariant, string> = {
   // 60/30/10 discipline: the accent appears on primary actions only.
-  primary: 'bg-fd-accent text-fd-bg hover:bg-fd-accent-hover disabled:hover:bg-fd-accent',
+  primary: 'bg-orb-accent text-orb-bg hover:bg-orb-accent-hover disabled:hover:bg-orb-accent',
   secondary:
-    'bg-fd-bg-1 text-fd-text border border-fd-line hover:bg-fd-bg-2 disabled:hover:bg-fd-bg-1',
-  ghost: 'bg-transparent text-fd-text-2 hover:bg-fd-bg-2 hover:text-fd-text',
-  danger: 'bg-fd-danger text-fd-bg hover:opacity-90',
+    'bg-orb-bg-1 text-orb-text border border-orb-line hover:bg-orb-bg-2 disabled:hover:bg-orb-bg-1',
+  ghost: 'bg-transparent text-orb-text-2 hover:bg-orb-bg-2 hover:text-orb-text',
+  danger: 'bg-orb-danger text-orb-bg hover:opacity-90',
 };
 
 const SIZE: Record<ButtonSize, string> = {
-  sm: 'px-fd-2 py-fd-1 text-fd-xs',
-  md: 'px-fd-3 py-fd-1 text-fd-sm',
+  sm: 'px-orb-2 py-orb-1 text-orb-xs',
+  md: 'px-orb-3 py-orb-1 text-orb-sm',
 };
 
 export function Button(
@@ -37,9 +37,9 @@ export function Button(
       disabled={props.disabled ?? false}
       onClick={() => props.onClick?.()}
       class={[
-        'inline-flex items-center justify-center gap-fd-1 rounded-fd-sm font-medium',
-        'transition-colors duration-fd-1 ease-fd-out',
-        'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fd-accent',
+        'inline-flex items-center justify-center gap-orb-1 rounded-orb-sm font-medium',
+        'transition-colors duration-orb-1 ease-orb-out',
+        'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orb-accent',
         'disabled:cursor-not-allowed disabled:opacity-50',
         VARIANT[props.variant ?? 'primary'],
         SIZE[props.size ?? 'md'],

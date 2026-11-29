@@ -7,15 +7,15 @@ import type { ParentProps } from 'solid-js';
 export type SurfaceTone = 'raised' | 'well' | 'page';
 
 const TONE: Record<SurfaceTone, string> = {
-  raised: 'bg-fd-bg-1 border border-fd-line shadow-fd-1',
-  well: 'bg-fd-bg-2',
-  page: 'bg-fd-bg border border-fd-line',
+  raised: 'bg-orb-bg-1 border border-orb-line shadow-orb-1',
+  well: 'bg-orb-bg-2',
+  page: 'bg-orb-bg border border-orb-line',
 };
 
 const RADIUS: Record<'sm' | 'md' | 'lg', string> = {
-  sm: 'rounded-fd-sm',
-  md: 'rounded-fd-md',
-  lg: 'rounded-fd-lg',
+  sm: 'rounded-orb-sm',
+  md: 'rounded-orb-md',
+  lg: 'rounded-orb-lg',
 };
 
 export function Surface(

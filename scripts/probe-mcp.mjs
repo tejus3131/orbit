@@ -9,7 +9,7 @@ import { createHash } from 'node:crypto';
 const URL = 'https://ylarhvcbpppujpjnpxkq.supabase.co';
 // Probe the PUBLIC endpoint (the app proxy), like a real user config.
 const MCP = 'https://orbit.tejusgupta.dev/api/mcp';
-const TOKEN = `fd_probe_${Date.now().toString(36)}_token`;
+const TOKEN = `orb_probe_${Date.now().toString(36)}_token`;
 
 // 1. Keys (never printed) + a probe user.
 const keys = JSON.parse(

@@ -60,8 +60,8 @@ describe('synthetic fixtures', () => {
     flush();
     // The REAL selector the production TagChip reads resolves the
     // synthetic rows.
-    expect(entities.tagById('fd-fixture-tag-1')?.name).toBe(SYNTHETIC_TAGS[0]!.name);
-    expect(entities.tagById('fd-fixture-tag-3')?.name).toBe('needs-review');
+    expect(entities.tagById('orb-fixture-tag-1')?.name).toBe(SYNTHETIC_TAGS[0]!.name);
+    expect(entities.tagById('orb-fixture-tag-3')?.name).toBe('needs-review');
   });
 });
 

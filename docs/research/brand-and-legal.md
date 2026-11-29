@@ -48,10 +48,12 @@ notification title, manifest (generate or CI-substitute), OG/meta tags.
 grep guard like the hardcoded-color check in pr-prep.
 
 **What NOT to rename (decide explicitly):** internal identifiers — the
-`fd_` CSS token prefix, `orbit_workspace_id` PostHog property, cache
-names (`flowdeck-images-v1`), env var names, DB/schema identifiers.
-Renaming those is churn with zero user value and breaks PostHog
-continuity. Brand rename ≠ identifier rename.
+`orbit_workspace_id` PostHog property, cache names (`orbit-images-v1`),
+env var names, DB/schema identifiers. Renaming those is churn with zero
+user value and breaks PostHog continuity. Brand rename ≠ identifier
+rename. (The `--fd-*` token prefix was later renamed `--orb-*` anyway —
+see the ADR-16 amendment — because it carried the old product's
+initial.)
 
 ## Rebrand practice
 

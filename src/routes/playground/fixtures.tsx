@@ -10,9 +10,9 @@ import type { JSX } from '@solidjs/web';
 export const SYNTHETIC_WORKSPACE_ID = '00000000-0000-0000-0000-0000000000fd';
 
 export const SYNTHETIC_TAGS: TagRow[] = [
-  { id: 'fd-fixture-tag-1', name: 'design', description: null },
-  { id: 'fd-fixture-tag-2', name: 'backend', description: null },
-  { id: 'fd-fixture-tag-3', name: 'needs-review', description: null },
+  { id: 'orb-fixture-tag-1', name: 'design', description: null },
+  { id: 'orb-fixture-tag-2', name: 'backend', description: null },
+  { id: 'orb-fixture-tag-3', name: 'needs-review', description: null },
 ];
 
 /** A playground-scoped entity store seeded with the synthetic rows —

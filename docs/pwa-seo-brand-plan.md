@@ -30,7 +30,7 @@ One source of truth for the brand; the SEO document head built on it.
    sign-in headings, invite emails, MCP server description + consent page,
    SW notification title, manifest. Add the grep guard to pr-prep (no
    literal brand name in components) — **scoped to `src/routes/**` +
-   `src/components/**`** (docs, tests, `wrangler.jsonc`, `fd_*` internals,
+   `src/components/**`** (docs, tests, `wrangler.jsonc`, `orb_*` internals,
    and the edge function legitimately contain the name; decide in the PR
    whether any `src/lib/` strings are UI-facing enough to include).
    **Hard gate before this PR opens:** the name decision + USPTO
@@ -107,8 +107,8 @@ make the data survive.
    in phase 5 (the asset layer, not the Worker, serves `/sw.js`);
    `registration.update()` on client-side navigation. **Enumerate what is
    carried over unchanged:** the `push`, `notificationclick`,
-   `pushsubscriptionchange` handlers and the `fd-navigate` /
-   `fd-resubscribe` postMessage protocol are load-bearing (push already
+   `pushsubscriptionchange` handlers and the `orbit-navigate` /
+   `orbit-resubscribe` postMessage protocol are load-bearing (push already
    shipped) — the PR diff must prove they survive the rework.
 4. **Offline UX layer** — app-wide connection banner (passive chip, never
    blocks editing), per-board last-synced watermark, pending badges on
