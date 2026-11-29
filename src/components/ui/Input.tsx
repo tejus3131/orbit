@@ -20,11 +20,11 @@ export function Input(
       onInput={(event) => props.onInput?.(event.currentTarget.value)}
       aria-invalid={props.invalid ? 'true' : undefined}
       class={[
-        'w-full rounded-fd-sm border bg-fd-bg-1 px-fd-3 py-fd-2 text-fd-sm text-fd-text outline-none',
-        'placeholder:text-fd-text-3 transition-colors duration-fd-1 ease-fd-out',
-        'focus:border-fd-accent focus:ring-2 focus:ring-fd-accent-tint',
+        'w-full rounded-orb-sm border bg-orb-bg-1 px-orb-3 py-orb-2 text-orb-sm text-orb-text outline-none',
+        'placeholder:text-orb-text-3 transition-colors duration-orb-1 ease-orb-out',
+        'focus:border-orb-accent focus:ring-2 focus:ring-orb-accent-tint',
         'disabled:cursor-not-allowed disabled:opacity-50',
-        props.invalid ? 'border-fd-danger' : 'border-fd-line',
+        props.invalid ? 'border-orb-danger' : 'border-orb-line',
       ]}
     />
   );
@@ -34,10 +34,10 @@ export function Input(
 export function Field(props: ParentProps & { label: string; hint?: string }) {
   return (
     <label class="block">
-      <span class="mb-1 block text-fd-xs font-medium text-fd-text-2">{props.label}</span>
+      <span class="mb-1 block text-orb-xs font-medium text-orb-text-2">{props.label}</span>
       {props.children}
       <Show when={props.hint}>
-        <span class="mt-1 block text-fd-xs text-fd-text-3">{props.hint}</span>
+        <span class="mt-1 block text-orb-xs text-orb-text-3">{props.hint}</span>
       </Show>
     </label>
   );

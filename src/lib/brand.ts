@@ -8,9 +8,9 @@
 //
 // Renamed with the brand (pre-launch, sole user): wire-protocol strings
 // (`orb_` token prefix, `orbit-card-ref:`, `ob_*` cookies), storage keys,
-// the PostHog property (`orbit_workspace_id`) and DB identifiers. The one
-// deliberate holdout is the `--fd-*` CSS token prefix — the design system
-// is frozen (ADR-16) and the prefix carries no brand meaning.
+// the PostHog property (`orbit_workspace_id`), DB identifiers, and the
+// `--orb-*` CSS token prefix (was `--fd-*`; ADR-16 amended in the same
+// PR that renamed it).
 //
 // Server code imports this module directly (it is dependency-free and
 // isomorphic); the edge function cannot import `src/`, so its strings

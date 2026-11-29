@@ -13,29 +13,29 @@ export function DescriptionDiffEvent(props: { from: string; to: string }) {
   return (
     <span>
       updated the description{' '}
-      <button type="button" class="fd-diff-toggle" onClick={() => setOpen(!open())}>
+      <button type="button" class="orb-diff-toggle" onClick={() => setOpen(!open())}>
         {open() ? 'hide changes' : 'show changes'}
       </button>
       <Show when={open()}>
-        <div class="fd-diff mt-1 overflow-x-auto rounded-md border border-neutral-200 text-xs dark:border-neutral-700">
+        <div class="orb-diff mt-1 overflow-x-auto rounded-md border border-neutral-200 text-xs dark:border-neutral-700">
           <For each={rows()}>
             {(row) =>
               row.type === 'fold' ? (
-                <div class="fd-diff-fold">
+                <div class="orb-diff-fold">
                   ⋯ {row.count} unchanged line{row.count === 1 ? '' : 's'}
                 </div>
               ) : (
                 <div
                   class={[
-                    'fd-diff-row',
-                    `fd-diff-${row.type}`,
-                    { 'fd-diff-empty': row.text === '' },
+                    'orb-diff-row',
+                    `orb-diff-${row.type}`,
+                    { 'orb-diff-empty': row.text === '' },
                   ]}
                 >
-                  <span class="fd-diff-sign">
+                  <span class="orb-diff-sign">
                     {row.type === 'del' ? '−' : row.type === 'add' ? '+' : ' '}
                   </span>
-                  <span class="fd-diff-text">{row.text}</span>
+                  <span class="orb-diff-text">{row.text}</span>
                 </div>
               )
             }

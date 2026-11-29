@@ -190,7 +190,7 @@ export function perfClear(): void {
 
 // ── the ?perf=1 switch ──────────────────────────────────────────────────
 
-const STORAGE_KEY = 'fd-perf';
+const STORAGE_KEY = 'orb-perf';
 
 let active: Accessor<boolean> | null = null;
 let writeActive: ((on: boolean) => void) | null = null;

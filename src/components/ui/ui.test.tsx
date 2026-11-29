@@ -1,5 +1,5 @@
 // UI primitive tests — the token contract in miniature: primitives read
-// --fd-* tokens through their Tailwind mapping (no hardcoded values),
+// --orb-* tokens through their Tailwind mapping (no hardcoded values),
 // states (disabled/invalid/focus) ship as classes a11y can rely on, and
 // the theme engine applies the dark class the tokens override.
 import { describe, expect, it } from 'vitest';
@@ -15,10 +15,10 @@ describe('Button', () => {
   it('renders the primary variant from accent tokens', () => {
     render(() => <Button>Save</Button>);
     const button = screen.getByRole('button', { name: 'Save' });
-    expect(button.className).toContain('bg-fd-accent');
-    expect(button.className).toContain('rounded-fd-sm');
+    expect(button.className).toContain('bg-orb-accent');
+    expect(button.className).toContain('rounded-orb-sm');
     // focus-visible rides the tokenized outline
-    expect(button.className).toContain('focus-visible:outline-fd-accent');
+    expect(button.className).toContain('focus-visible:outline-orb-accent');
   });
 
   it('renders variants and sizes from the token sets', () => {
@@ -28,8 +28,8 @@ describe('Button', () => {
       </Button>
     ));
     const button = screen.getByRole('button', { name: 'Cancel' });
-    expect(button.className).toContain('bg-fd-bg-1');
-    expect(button.className).toContain('text-fd-xs');
+    expect(button.className).toContain('bg-orb-bg-1');
+    expect(button.className).toContain('text-orb-xs');
   });
 
   it('a disabled button never fires its click', async () => {
@@ -66,7 +66,7 @@ describe('Input + Field', () => {
   it('the invalid state rides the danger token and aria-invalid', () => {
     const { getByRole } = render(() => <Input invalid />);
     const input = getByRole('textbox');
-    expect(input.className).toContain('border-fd-danger');
+    expect(input.className).toContain('border-orb-danger');
     expect(input.getAttribute('aria-invalid')).toBe('true');
   });
 
@@ -85,16 +85,16 @@ describe('Badge', () => {
   it('a hue rides the tag tokens — text color and the tinted background', () => {
     render(() => <Badge hue={3}>design</Badge>);
     const badge = screen.getByText('design');
-    expect(badge.className).toContain('text-fd-tag-3');
-    expect(badge.style.getPropertyValue('background-color')).toContain('--fd-tag-3');
+    expect(badge.className).toContain('text-orb-tag-3');
+    expect(badge.style.getPropertyValue('background-color')).toContain('--orb-tag-3');
   });
 });
 
 describe('Surface', () => {
   it('the raised tone is bg + line + the first elevation token', () => {
     render(() => <Surface>content</Surface>);
-    expect(screen.getByText('content').className).toContain('shadow-fd-1');
-    expect(screen.getByText('content').className).toContain('bg-fd-bg-1');
+    expect(screen.getByText('content').className).toContain('shadow-orb-1');
+    expect(screen.getByText('content').className).toContain('bg-orb-bg-1');
   });
 
   it('flat turns elevation off (the P2 experiment ground truth)', () => {

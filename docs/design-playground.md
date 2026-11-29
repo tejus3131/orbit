@@ -19,7 +19,7 @@ contract lives in
 | Variant | Axis                   | What it renders                                                                              | The question it answers                                                                           |
 | ------- | ---------------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
 | **P1**  | Warm vs cool gray      | The same board under both text/surface sets (the two `:root` variants in `design-system.md`) | Which gray reads calmer at our density, in both themes                                            |
-| **P2**  | Accent; card elevation | Same board, indigo vs violet accent; `--fd-shadow-1` on vs off                               | Which accent carries selection and focus best; do cards need elevation to separate from the board |
+| **P2**  | Accent; card elevation | Same board, indigo vs violet accent; `--orb-shadow-1` on vs off                              | Which accent carries selection and focus best; do cards need elevation to separate from the board |
 | **P3**  | Spring calibration     | Completion moments (Done-drop, board cleared), deliberately over-sprung                      | Where the line is — how much spring reads as delight before it reads as a toy                     |
 | **P4**  | Type density           | Drawer and chat at 13px compact vs 14–16px comfortable                                       | Which body size holds up in a drawer people write in for hours                                    |
 

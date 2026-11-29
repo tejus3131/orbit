@@ -4,7 +4,7 @@
 // viewports the panel is already full-width and stays that way.
 import { createSignal, onSettled } from 'solid-js';
 
-const KEY = 'fd-panel-width';
+const KEY = 'orb-panel-width';
 const MIN = 384; // 24rem
 const MAX = 768; // 48rem
 
