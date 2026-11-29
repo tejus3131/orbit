@@ -1,5 +1,13 @@
 # Design playground — resolving the open axes
 
+**Type:** Plan  
+**Status:** Active  
+**Owner:** Tejus Gupta <hello@tejugupta.dev>  
+**Created:** 2026-11-27  
+**Last reviewed:** 2026-11-29  
+**Review trigger:** an open axis resolves through a variant  
+**Purpose:** How the still-open design axes resolve through experiments.
+
 The experiment layer over the frozen tokens: [`design-system.md`](./design-system.md)
 freezes the values; this doc defines the variants that still have two
 right answers, and how one gets picked. The developer playground's

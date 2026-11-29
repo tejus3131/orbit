@@ -1,9 +1,15 @@
 # Orbit Documentation and Research Guidelines
 
+**Type:** Guide  
+**Status:** Active  
+**Owner:** Tejus Gupta <hello@tejugupta.dev>  
+**Created:** 2026-11-29  
+**Last reviewed:** 2026-11-29  
+**Review trigger:** the documentation system or review cadence changes  
+**Purpose:** The standard for planning, writing, reviewing, and retiring internal docs.
+
 > A shared standard for planning, writing, reviewing, updating, and retiring Orbit’s internal project documentation and research. Follow it for new docs and when materially revising existing docs. It is written for maintainers, contributors, and AI agents.
 
-**Status:** Recommended foundation for discussion  
-**Last researched:** 2026-11-29  
 **Related guides:** [Brand guidelines](./brand-guidelines.md), [Content and discovery guidelines](./content-and-discovery-guidelines.md)  
 **Repository conventions:** [Contributing to Orbit](../CONTRIBUTING.md), [Architecture](./architecture.md), [ADRs](./adr.md)
 
@@ -77,7 +83,7 @@ Use a small Markdown metadata block immediately below the title. Do not require 
 
 ### Metadata rules
 
-- **Owner** means the person responsible for accuracy, not necessarily the original writer. For the solo-maintained project, use `Maintainer` until a named owner is appropriate.
+- **Owner** means the person responsible for accuracy, not necessarily the original writer. The current owner is `Tejus Gupta <hello@tejugupta.dev>`; use that value in metadata blocks. When ownership of a doc moves to someone else, that person's name and email becomes the Owner value — every future maintainer or contributor records themselves the same way.
 - Use a person’s name as **Author** only when authorship is meaningful, such as a public article or an explicitly attributed research report. Internal docs do not need an author field if Git already records contributors.
 - **Last reviewed** changes only after someone checks the document against current evidence or implementation. A typo-only edit does not count as a review.
 - **Review trigger** should be actionable, such as “after auth model changes,” “on MCP client release changes,” or “every six months.” If a calendar date is useful, add **Next review**.

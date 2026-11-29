@@ -1,5 +1,13 @@
 # PWA & Offline Research — Orbit → Orbit
 
+**Type:** Research  
+**Status:** Active  
+**Owner:** Tejus Gupta <hello@tejugupta.dev>  
+**Created:** 2026-11-27  
+**Last reviewed:** 2026-11-29  
+**Review trigger:** platform or standard changes; re-verify every 6-12 months  
+**Purpose:** Sourced PWA and offline grounding for phases 5-6.
+
 Deep research grounding for the offline/PWA work (phases 5–6 of the redesign
 prep). Companion docs: [`seo.md`](./seo.md), [`brand-and-legal.md`](./brand-and-legal.md).
 This is research + contract, not an implementation claim.

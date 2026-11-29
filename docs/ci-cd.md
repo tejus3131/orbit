@@ -1,5 +1,13 @@
 # CI/CD runbook
 
+**Type:** Runbook  
+**Status:** Active  
+**Owner:** Tejus Gupta <hello@tejugupta.dev>  
+**Created:** 2026-11-26  
+**Last reviewed:** 2026-11-29  
+**Review trigger:** any workflow or deploy-matrix change (same-commit rule)  
+**Purpose:** The branch model, environments, workflows, and deploy matrix.
+
 The pipeline that enforces the architecture. Branch model and environments
 are locked in [ADR-11..14](./adr.md); this is the operating manual.
 

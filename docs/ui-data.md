@@ -1,5 +1,13 @@
 # UI data wiring — how a view reads the store and stays live
 
+**Type:** Guide  
+**Status:** Active  
+**Owner:** Tejus Gupta <hello@tejugupta.dev>  
+**Created:** 2026-11-27  
+**Last reviewed:** 2026-11-29  
+**Review trigger:** store or entity-wiring contract changes  
+**Purpose:** How a view reads the store by id and stays live in one frame.
+
 The how-to between the contracts: [`layers/l2-store.md`](./layers/l2-store.md)
 (what the store owns) and [`layers/l5-views.md`](./layers/l5-views.md) (what a
 view may do). Read both first. Every snippet here is illustrative and

@@ -1,5 +1,13 @@
 # L5 — Views
 
+**Type:** Architecture  
+**Status:** Active  
+**Owner:** Tejus Gupta <hello@tejugupta.dev>  
+**Created:** 2026-11-26  
+**Last reviewed:** 2026-11-29  
+**Review trigger:** the view-layer boundary or component contract changes  
+**Purpose:** The L5 contract: components, panels, routes, tokens.
+
 Components, panels, routes, design tokens. The layer the UI redesign
 lives in — this contract is what makes the redesign safe.
 

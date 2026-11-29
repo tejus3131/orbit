@@ -1,5 +1,13 @@
 # PWA, SEO & Brand — the phase 5–6 plan
 
+**Type:** Plan  
+**Status:** Active  
+**Owner:** Tejus Gupta <hello@tejugupta.dev>  
+**Created:** 2026-11-27  
+**Last reviewed:** 2026-11-29  
+**Review trigger:** a phase milestone, dependency, or scope changes  
+**Purpose:** The implementation contract for the PWA, SEO, and brand work.
+
 The implementation contract for the offline/PWA, SEO, and rebrand work,
 grounded in [`research/seo.md`](./research/seo.md),
 [`research/pwa-and-offline.md`](./research/pwa-and-offline.md),

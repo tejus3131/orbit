@@ -1,5 +1,13 @@
 # SEO Research — Orbit → Orbit
 
+**Type:** Research  
+**Status:** Active  
+**Owner:** Tejus Gupta <hello@tejugupta.dev>  
+**Created:** 2026-11-27  
+**Last reviewed:** 2026-11-29  
+**Review trigger:** search platform policy changes; re-verify every 6-12 months  
+**Purpose:** Sourced SEO grounding for the rebrand and landing page.
+
 Deep research grounding for the SEO work that ships with the rebrand and
 the new landing page. Companion docs: [`pwa-and-offline.md`](./pwa-and-offline.md)
 (the PWA half of "industry standard"), [`brand-and-legal.md`](./brand-and-legal.md)

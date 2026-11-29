@@ -1,5 +1,13 @@
 # L2 — Store
 
+**Type:** Architecture  
+**Status:** Active  
+**Owner:** Tejus Gupta <hello@tejugupta.dev>  
+**Created:** 2026-11-26  
+**Last reviewed:** 2026-11-29  
+**Review trigger:** the L2 boundary or entity-store contract changes  
+**Purpose:** The L2 contract: the client's entity store and derivations.
+
 The client's database: one reference per entity, views derived from it.
 
 ## Owns

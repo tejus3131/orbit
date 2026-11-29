@@ -1,5 +1,13 @@
 # Feature flags and UI playground
 
+**Type:** Plan  
+**Status:** Active  
+**Owner:** Tejus Gupta <hello@tejugupta.dev>  
+**Created:** 2026-11-27  
+**Last reviewed:** 2026-11-29  
+**Review trigger:** the flag registry or playground contract changes  
+**Purpose:** The contract for redesign flags and the developer-only playground.
+
 The implementation contract for the redesign flags and the developer-only
 variant gallery. This extends [the data playbook](./data-playbook.md)'s
 rollout policy and [L5](./layers/l5-views.md)'s flag rule. The flag runtime

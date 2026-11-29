@@ -1,5 +1,13 @@
 # Brand, Rebrand & Legal Research — Orbit → Orbit
 
+**Type:** Research  
+**Status:** Active  
+**Owner:** Tejus Gupta <hello@tejugupta.dev>  
+**Created:** 2026-11-27  
+**Last reviewed:** 2026-11-29  
+**Review trigger:** brand, positioning, or legal exposure changes  
+**Purpose:** Sourced grounding for the brand config and rename practice.
+
 Deep research grounding for the rebrand: the single-source-of-truth brand
 config, the rename practice, and the legal/compliance page set a small SaaS
 ships. Companion docs: [`seo.md`](./seo.md), [`pwa-and-offline.md`](./pwa-and-offline.md),

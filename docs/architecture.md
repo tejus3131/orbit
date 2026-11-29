@@ -1,5 +1,13 @@
 # Orbit architecture
 
+**Type:** Architecture  
+**Status:** Active  
+**Owner:** Tejus Gupta <hello@tejugupta.dev>  
+**Created:** 2026-11-26  
+**Last reviewed:** 2026-11-29  
+**Review trigger:** structural code, schema, or deployment change; every 6 months  
+**Purpose:** The locked system contract every change is reviewed against.
+
 The locked architecture. This document is the contract every change is
 reviewed against — the UI redesign, new features, and bug fixes all follow
 it. Companion docs: the layer contracts in [`layers/`](./layers/), the

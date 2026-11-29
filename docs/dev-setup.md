@@ -1,5 +1,13 @@
 # Local development setup
 
+**Type:** Runbook  
+**Status:** Active  
+**Owner:** Tejus Gupta <hello@tejugupta.dev>  
+**Created:** 2026-11-26  
+**Last reviewed:** 2026-11-29  
+**Review trigger:** setup steps, stack, or credential flow change  
+**Purpose:** Everything a new machine needs to run Orbit locally.
+
 Everything a new machine needs to run Orbit locally and connect to
 the preview environment's MCP server.
 

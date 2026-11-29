@@ -2,6 +2,14 @@
 
 # Kanban/Project Tool Design Research — Orbit Redesign
 
+**Type:** Research  
+**Status:** Active  
+**Owner:** Tejus Gupta <hello@tejugupta.dev>  
+**Created:** 2026-11-27  
+**Last reviewed:** 2026-11-29  
+**Review trigger:** a redesign milestone lands or the UX direction changes  
+**Purpose:** Sourced kanban/project-tool UX grounding for the redesign.
+
 ## Summary
 
 I researched primary sources: Atlassian's `react-beautiful-dnd` design docs (the physics model behind Trello-class dragging, with exact curves and timings), Atlassian support docs for Trello and Jira (card anatomy, WIP limits, collapse, templates), Linear's design blog and docs (drawer hierarchy, visual-weight principles), Figma's multiplayer engineering post + help center (presence limits, cursor chat), Notion's comments docs (side-panel comment patterns), and Monday's Zendesk help API (item card field grouping, updates-as-chat). Asana and Height were inaccessible (JS-walled / site sunset) — noted as gaps. I also grounded findings against Orbit's current implementation (`src/routes/b/[boardId].tsx`, `src/lib/panel-width.ts`).
