@@ -1,20 +1,25 @@
 import { useNavigate, useSearchParams } from '@solidjs/router';
 import { revalidate } from '@solidjs/router';
-import { Show, createEffect, createMemo, createSignal, onSettled } from 'solid-js';
+import { For, Show, createEffect, createMemo, createSignal, onSettled } from 'solid-js';
 
-import { checkEmail, getMe, signIn } from '../lib/auth';
+import { checkEmail, getMe, signIn, signInWithProvider } from '../lib/auth';
 import { brand } from '../lib/brand';
 import { SeoHead } from '../lib/seo';
+import { passkeysSupported, signInWithPasskey } from '../lib/passkey';
 import { browserClient } from '../lib/supabase-client';
 
 /**
  * The sign-in flow:
  *   - Passkey is the DEFAULT for returning users: the email field opts into
  *     WebAuthn Conditional UI (the browser offers saved passkeys as
- *     autofill), and the passkey button works with no email at all.
+ *     autofill), and the passkey button works with no email at all — the
+ *     ceremony is discoverable, so the browser only offers passkeys
+ *     enrolled for THIS site and the account resolves from the credential.
  *   - New emails get a magic link (one-time; the account is created on
  *     first sign-in and the app immediately prompts to add a passkey).
  *   - "Email me a link" is always available as the fallback.
+ *   - Google / GitHub continue through Supabase OAuth and land back on
+ *     /auth/confirm, the same session-establishing hop the magic link uses.
  *
  * The form carries the magic-link server action (that's the no-JS path —
  * and the router's own delegation runs our fetch when JavaScript is on).
@@ -23,15 +28,23 @@ import { browserClient } from '../lib/supabase-client';
  * submits through the same branch before the router's bubble-phase form
  * delegation can submit blindly.
  */
+
+const PROVIDERS = [
+  { id: 'google', label: 'Continue with Google' },
+  { id: 'github', label: 'Continue with GitHub' },
+] as const;
+
 export default function SignIn() {
   const [search] = useSearchParams<{ sent?: string; error?: string; next?: string }>();
   const navigate = useNavigate();
-  const [busy, setBusy] = createSignal<false | 'check' | 'passkey' | 'link'>(false);
+  const [busy, setBusy] = createSignal<false | 'check' | 'passkey' | 'link' | 'oauth'>(false);
   const [notice, setNotice] = createSignal<string | null>(null);
+  const [cancelled, setCancelled] = createSignal(false);
 
   // Already signed in? The sign-in page is for the signed-out — bounce to
   // the dashboard (the query refreshes post-ceremony, so this also covers
-  // a passkey login landing back here).
+  // a passkey login landing back here). A valid session is never asked to
+  // authenticate again just to keep using Orbit.
   const me = createMemo(() => getMe());
   createEffect(
     () => me()?.id,
@@ -55,19 +68,20 @@ export default function SignIn() {
   };
 
   const usePasskey = async () => {
-    const client = browserClient();
-    if (!client) {
-      setNotice('Passkeys are unavailable — email a link instead.');
+    setCancelled(false);
+    setNotice(null);
+    if (!passkeysSupported() || !browserClient()) {
+      setNotice('Passkeys are unavailable in this browser — email a link instead.');
       return;
     }
     setBusy('passkey');
-    setNotice(null);
-    const { error } = await client.auth.signInWithPasskey({
-      options: { mediation: 'optional' as CredentialMediationRequirement },
-    });
+    const result = await signInWithPasskey();
     setBusy(false);
-    if (error) {
-      setNotice(error.message);
+    if (!result.ok) {
+      // A dismissal is not an error: say so quietly and leave the form
+      // ready for another try (or the email fallback).
+      setCancelled(result.cancelled === true);
+      setNotice(result.cancelled ? null : (result.error ?? 'Passkey sign-in failed.'));
       return;
     }
     // The ceremony wrote the session cookies; the page's cached queries
@@ -134,6 +148,9 @@ export default function SignIn() {
             <div class="mt-6 rounded-lg bg-indigo-50 px-3 py-3 text-sm text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
               <p class="font-medium">Check your inbox</p>
               <p class="mt-1">We sent a sign-in link. It's valid for one hour.</p>
+              <p class="mt-2 text-xs text-indigo-500 dark:text-indigo-400">
+                Opened it on another device? The link signs in wherever it's opened.
+              </p>
             </div>
           }
         >
@@ -161,6 +178,11 @@ export default function SignIn() {
                 role="alert"
               >
                 {search.error || notice()}
+              </p>
+            </Show>
+            <Show when={cancelled()}>
+              <p class="text-xs text-neutral-400">
+                Cancelled — nothing was signed in. Try again, or use your email below.
               </p>
             </Show>
             <Show when={search.next && search.next.startsWith('/')}>
@@ -217,6 +239,24 @@ export default function SignIn() {
           >
             Email me a one-time link instead
           </button>
+
+          <For each={[...PROVIDERS]}>
+            {(provider) => (
+              <form action={signInWithProvider} method="post" class="mt-2">
+                <input type="hidden" name="provider" value={provider.id} />
+                <Show when={search.next && search.next.startsWith('/')}>
+                  <input type="hidden" name="next" value={search.next} />
+                </Show>
+                <button
+                  type="submit"
+                  disabled={busy() !== false}
+                  class="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm font-semibold hover:bg-neutral-50 disabled:opacity-60 dark:border-neutral-700 dark:hover:bg-neutral-800"
+                >
+                  {provider.label}
+                </button>
+              </form>
+            )}
+          </For>
         </Show>
       </div>
       <p class="mt-4 text-center text-xs text-neutral-400">
