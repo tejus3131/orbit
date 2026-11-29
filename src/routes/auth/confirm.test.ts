@@ -69,6 +69,17 @@ describe('GET /auth/confirm', () => {
     expect(response.headers.get('location')).toBe('https://x.test/');
   });
 
+  it('survives a malformed ob_next cookie (bad percent-encoding) and lands on /', async () => {
+    exchangeCodeForSession.mockResolvedValue({ error: null });
+    // %E0%A4%A is a truncated UTF-8 sequence — decodeURIComponent throws
+    // URIError on it. The landing must degrade to /, not 500.
+    const response = (await GET(
+      event('https://x.test/auth/confirm?code=abc', 'ob_next=%E0%A4%A'),
+    )) as Response;
+    expect(response.status).toBe(302);
+    expect(response.headers.get('location')).toBe('https://x.test/');
+  });
+
   it('maps an expired link to an actionable message without leaking state', async () => {
     exchangeCodeForSession.mockResolvedValue({
       error: { message: 'flow state expired', code: 'flow_state_expired' },

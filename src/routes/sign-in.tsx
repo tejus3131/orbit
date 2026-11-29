@@ -4,6 +4,7 @@ import { For, Show, createEffect, createMemo, createSignal, onSettled } from 'so
 
 import { checkEmail, getMe, signIn, signInWithProvider } from '../lib/auth';
 import { brand } from '../lib/brand';
+import { safeNext } from '../lib/next-path';
 import { SeoHead } from '../lib/seo';
 import { passkeysSupported, signInWithPasskey } from '../lib/passkey';
 import { browserClient } from '../lib/supabase-client';
@@ -46,11 +47,14 @@ export default function SignIn() {
   // a passkey login landing back here). A valid session is never asked to
   // authenticate again just to keep using Orbit.
   const me = createMemo(() => getMe());
+  // The return path, validated once through the shared gate — the same
+  // rule the server actions apply to their `next` form fields.
+  const nextPath = createMemo(() => safeNext(search.next) ?? '/');
   createEffect(
     () => me()?.id,
     (id) => {
       if (id) {
-        navigate(search.next && search.next.startsWith('/') ? search.next : '/');
+        navigate(nextPath());
       }
     },
   );
@@ -92,7 +96,7 @@ export default function SignIn() {
     revalidate('me');
     revalidate('workspaces');
     // Land where the flow asked (invite acceptance) or home.
-    navigate(search.next && search.next.startsWith('/') ? search.next : '/');
+    navigate(nextPath());
   };
 
   const continueFlow = async () => {
@@ -185,8 +189,8 @@ export default function SignIn() {
                 Cancelled — nothing was signed in. Try again, or use your email below.
               </p>
             </Show>
-            <Show when={search.next && search.next.startsWith('/')}>
-              <input type="hidden" name="next" value={search.next} />
+            <Show when={nextPath() !== '/'}>
+              <input type="hidden" name="next" value={nextPath()} />
             </Show>
             <button
               type="button"
@@ -244,8 +248,8 @@ export default function SignIn() {
             {(provider) => (
               <form action={signInWithProvider} method="post" class="mt-2">
                 <input type="hidden" name="provider" value={provider.id} />
-                <Show when={search.next && search.next.startsWith('/')}>
-                  <input type="hidden" name="next" value={search.next} />
+                <Show when={nextPath() !== '/'}>
+                  <input type="hidden" name="next" value={nextPath()} />
                 </Show>
                 <button
                   type="submit"

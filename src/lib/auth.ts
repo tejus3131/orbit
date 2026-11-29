@@ -64,7 +64,7 @@ export const signIn = formAction(async (formData: FormData) => {
     .trim()
     .toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    throw new Error('Enter a valid email address');
+    throw friendlyError('Enter a valid email address');
   }
   const request = getRequestEvent()?.request;
   if (!request) throw new Error('signIn: no request event');
@@ -95,7 +95,7 @@ export const signIn = formAction(async (formData: FormData) => {
     email,
     options: { emailRedirectTo: `${origin}/auth/confirm` },
   });
-  if (error) throw new Error(error.message);
+  if (error) throw friendlyError(providerError(error));
 
   throw redirect('/sign-in?sent=1');
 });
@@ -135,7 +135,7 @@ export const signInWithProvider = formAction(async (formData: FormData) => {
 export async function startProviderSignIn(formData: FormData): Promise<{ url: string }> {
   const provider = String(formData.get('provider') ?? '');
   if (provider !== 'google' && provider !== 'github') {
-    throw new Error('Unknown sign-in provider');
+    throw friendlyError('Unknown sign-in provider');
   }
   const request = getRequestEvent()?.request;
   if (!request) throw new Error('signInWithProvider: no request event');
@@ -166,12 +166,15 @@ export async function startProviderSignIn(formData: FormData): Promise<{ url: st
       skipBrowserRedirect: false,
     },
   });
-  if (error) throw new Error(providerError(error));
-  if (!data?.url) throw new Error('Could not start the sign-in — try again.');
+  if (error) throw friendlyError(providerError(error));
+  if (!data?.url) throw friendlyError('Could not start the sign-in — try again.');
   return { url: data.url };
 }
 
-/** Map a Supabase auth error to a user-facing message. */
+/** Map a Supabase auth error to a user-facing message. Known codes get
+ *  actionable copy; unknown ones collapse to a neutral sentence — raw
+ *  GoTrue text can name internal endpoints or reveal account state, so
+ *  it never passes through (the same policy confirm.ts applies). */
 export function providerError(error: { message: string; status?: number; code?: string }): string {
   if (error.code === 'over_email_send_rate_limit' || error.code === 'over_request_rate_limit') {
     return 'Too many attempts — wait a minute and try again.';
@@ -179,10 +182,13 @@ export function providerError(error: { message: string; status?: number; code?: 
   if (error.code === 'provider_disabled') {
     return 'That sign-in provider is not available right now.';
   }
+  if (error.code === 'email_address_not_authorized' || error.code === 'email_address_invalid') {
+    return 'That email address cannot be used to sign in.';
+  }
   if (error.status && error.status >= 500) {
     return 'The sign-in service is having trouble — try again shortly.';
   }
-  return error.message || 'Sign-in failed — try again.';
+  return 'Sign-in failed — try again, or use another method.';
 }
 
 /**
@@ -247,7 +253,7 @@ export async function deleteAccount(): Promise<boolean> {
 
   const service = createSupabaseServiceClient();
   const { error } = await service.auth.admin.deleteUser(user.id);
-  if (error) throw new Error(error.message);
+  if (error) throw friendlyError(error.message);
 
   // The session is gone server-side; clear this device's cookies too
   // (signOut would 404 against a deleted user).
@@ -285,7 +291,7 @@ export async function checkEmail(email: string): Promise<{ exists: boolean; hasP
   }
   const supabase = createSupabaseRequestClient();
   const { data, error } = await supabase.rpc('auth_check_email', { p_email: clean });
-  if (error) throw new Error(error.message);
+  if (error) throw friendlyError(providerError(error));
   const result = (data ?? {}) as { exists?: boolean; has_passkey?: boolean };
   return { exists: !!result.exists, hasPasskey: !!result.has_passkey };
 }

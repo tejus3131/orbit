@@ -117,11 +117,22 @@ describe('providerError', () => {
     expect(providerError({ message: 'boom', status: 503 })).toContain('having trouble');
   });
 
-  it('passes unknown messages through', () => {
-    expect(providerError({ message: 'odd failure' })).toBe('odd failure');
+  it('collapses unknown codes to a neutral message (no GoTrue text leaks)', () => {
+    expect(providerError({ message: 'User from link not found on project' })).toBe(
+      'Sign-in failed — try again, or use another method.',
+    );
   });
 
   it('never returns an empty message', () => {
     expect(providerError({ message: '' })).toContain('Sign-in failed');
+  });
+
+  it('maps unauthorized addresses without revealing account state', () => {
+    expect(
+      providerError({
+        message: 'Email address not authorized',
+        code: 'email_address_not_authorized',
+      }),
+    ).toBe('That email address cannot be used to sign in.');
   });
 });

@@ -101,9 +101,18 @@ export const GET: APIHandler = async (event) => {
   }
   // One-hop landing from the sign-in cookie (invite flow): same-origin
   // paths only, consumed on use. The cookie value is URL-encoded
-  // (stringifySetCookie encodes `/`), so decode before validating.
+  // (stringifySetCookie encodes `/`), so decode before validating — a
+  // malformed value decodes to null (never a 500 on the auth landing).
   const rawNext = e.request.headers.get('cookie')?.match(/(?:^|;\s*)ob_next=([^;\s]*)/)?.[1];
-  const safeNextPath = safeNext(rawNext ? decodeURIComponent(rawNext) : null) ?? '/';
+  let decodedNext: string | null = null;
+  if (rawNext !== undefined) {
+    try {
+      decodedNext = decodeURIComponent(rawNext);
+    } catch {
+      decodedNext = null;
+    }
+  }
+  const safeNextPath = safeNext(decodedNext) ?? '/';
   if (safeNextPath !== '/') {
     e.response.headers.append(
       'set-cookie',
