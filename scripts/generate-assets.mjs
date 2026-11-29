@@ -3,8 +3,8 @@
 // guidelines' "don't recolor or redraw the approved asset" rule made
 // mechanical: nobody redraws, the generator renders).
 //
-// Outputs (all committed, so a build never depends on native image
-// tooling being run first — CI just runs this before the Vite build):
+// Outputs (all committed — regeneration is manual until the generator
+// is wired into the build; run: node scripts/generate-assets.mjs):
 //   public/favicon.ico            16/32/48, PNG-compressed ICO
 //   public/icons/icon-{192,512}.png      transparent PWA icons
 //   public/icons/maskable-512.png        brand bg, emblem in safe zone
@@ -16,7 +16,9 @@
 // image. The card carries its own brand background and reads on both
 // light and dark feeds.
 //
-// Run: node scripts/generate-assets.mjs   (also runs as part of `pnpm build`)
+// Node ≥ 23.6 (type-stripping on by default; on 22.x pass
+// --experimental-strip-types) — the script imports src/lib/brand.ts
+// directly so the brand strings stay single-source.
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -307,13 +309,20 @@ async function ogCard(page) {
 mkdirSync(path.join(ROOT, 'public', 'icons'), { recursive: true });
 mkdirSync(path.join(ROOT, 'public', 'og'), { recursive: true });
 
+// The brand indigo as RGB — from brand.themeColor (#4f46e5), the same
+// single source the manifest and theme-color meta read.
+const THEME_RGB = (() => {
+  const n = parseInt(brand.themeColor.slice(1), 16);
+  return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255, alpha: 1 };
+})();
+
 writeFileSync(path.join(ROOT, 'public', 'favicon.ico'), await faviconIco());
 for (const size of [192, 512]) {
   writeFileSync(path.join(ROOT, 'public', 'icons', `icon-${size}.png`), await emblemSquare(size));
 }
 writeFileSync(
   path.join(ROOT, 'public', 'icons', 'maskable-512.png'),
-  await emblemOnBg(512, { r: 79, g: 70, b: 229, alpha: 1 }, 0.66),
+  await emblemOnBg(512, THEME_RGB, 0.66),
 );
 writeFileSync(
   path.join(ROOT, 'public', 'icons', 'apple-touch-icon.png'),
