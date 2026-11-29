@@ -4,7 +4,7 @@
 
 **Status:** Recommended foundation for discussion  
 **Last researched:** 2026-11-29  
-**Related repository docs:** [PWA, SEO & Brand plan](https://github.com/tejus3131/orbit/blob/preview/docs/pwa-seo-brand-plan.md), [SEO research](https://github.com/tejus3131/orbit/blob/preview/docs/research/seo.md), [Brand and legal research](https://github.com/tejus3131/orbit/blob/preview/docs/research/brand-and-legal.md), [Design system](https://github.com/tejus3131/orbit/blob/preview/docs/design-system.md), [Architecture](https://github.com/tejus3131/orbit/blob/preview/docs/architecture.md).
+**Related repository docs:** [PWA, SEO & Brand plan](./pwa-seo-brand-plan.md), [SEO research](./research/seo.md), [Brand and legal research](./research/brand-and-legal.md), [Design system](./design-system.md), [Architecture](./architecture.md).
 
 ---
 

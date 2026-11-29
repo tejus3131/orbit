@@ -62,6 +62,10 @@ to **Cloudflare Workers**.
   — the editorial operating guide for public pages, docs, and blog:
   audience, pillars, article structures, SEO and agent-discovery rules,
   and the publishing checklist.
+- [`docs/documentation-and-research-guidelines.md`](docs/documentation-and-research-guidelines.md)
+  — the standard for internal docs and research: document types,
+  metadata blocks, ownership and review triggers, and the PR checklist
+  for documentation changes.
 
 ## Developing
 

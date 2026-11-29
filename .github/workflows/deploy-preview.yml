@@ -1,5 +1,5 @@
 # Deploy preview — merge into `preview` brings the preview environment
-# (worker `flowdeck-preview`, preview Supabase project) to the state of
+# (worker `orbit-preview`, preview Supabase project) to the state of
 # the branch. Legs are diffed against the last SUCCESSFUL deploy of the
 # environment (the latest `preview-r*` tag — written only after all legs
 # pass), not "what this merge changed" (ADR-14 order: migrations → edge
@@ -199,7 +199,7 @@ jobs:
       # 3. Worker — build with the preview project's public client env.
       #    CLOUDFLARE_ENV=preview at BUILD time is the whole mechanism:
       #    the Vite plugin flattens the generated dist/server/wrangler.json
-      #    for the named environment (name flowdeck-preview, preview
+      #    for the named environment (name orbit-preview, preview
       #    SUPABASE_URL). The first deploy shipped to PROD because the
       #    build flattened the top level and `--env preview` at deploy
       #    time is a no-op on a flattened config (per Cloudflare's docs:
@@ -210,6 +210,7 @@ jobs:
         env:
           CLOUDFLARE_ENV: preview
           VITE_APP_URL: ${{ vars.VITE_APP_URL }}
+          VITE_CONTACT_EMAIL: ${{ vars.VITE_CONTACT_EMAIL }}
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
           VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
           VITE_POSTHOG_KEY: ${{ vars.VITE_POSTHOG_KEY }}

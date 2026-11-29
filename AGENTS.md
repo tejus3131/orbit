@@ -75,6 +75,8 @@ staged files automatically; preflight is the full check.
    voice, visual identity, claim discipline); every user-facing string
    derives from it. `docs/content-and-discovery-guidelines.md` is the
    editorial guide for any public page, doc, or blog post.
+   `docs/documentation-and-research-guidelines.md` is the standard for
+   internal docs and research (types, metadata, ownership, review).
 
 ## The canonical test
 

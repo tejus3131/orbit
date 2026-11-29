@@ -3,6 +3,11 @@
 // supabase/functions/mcp/brand.json. This test pins that file to
 // src/lib/brand.ts: a brand change that updates one side and not the
 // other fails here instead of shipping a split brand.
+//
+// contactEmail compares against brand.ts's FALLBACK (the prod support
+// address): the edge function reads no VITE_ vars, and CI builds never
+// set VITE_CONTACT_EMAIL — if a build ever does, update brand.json to
+// the value that build should advertise.
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
