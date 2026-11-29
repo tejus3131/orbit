@@ -13,13 +13,13 @@ import { createRequestEvent, type RequestEvent } from '@solidjs/web';
 
 const signInWithOAuth = vi.fn();
 
-vi.mock('../server/supabase', () => ({
+vi.mock('./supabase', () => ({
   createSupabaseRequestClient: () => ({
     auth: { signInWithOAuth },
   }),
 }));
 
-import { providerError, startProviderSignIn } from './auth';
+import { providerError, startProviderSignIn } from './auth-provider';
 
 // The request scope is the framework's AsyncLocalStorage under a
 // Symbol.for key (the deliberate global contract getRequestEvent reads).
