@@ -1,5 +1,13 @@
 # PWA, SEO & Brand — the phase 5–6 plan
 
+**Type:** Plan  
+**Status:** Active  
+**Owner:** Tejus Gupta <hello@tejugupta.dev>  
+**Created:** 2026-11-27  
+**Last reviewed:** 2026-11-29  
+**Review trigger:** a phase milestone, dependency, or scope changes  
+**Purpose:** The implementation contract for the PWA, SEO, and brand work.
+
 The implementation contract for the offline/PWA, SEO, and rebrand work,
 grounded in [`research/seo.md`](./research/seo.md),
 [`research/pwa-and-offline.md`](./research/pwa-and-offline.md),
@@ -18,10 +26,10 @@ One source of truth for the brand; the SEO document head built on it.
 1. `src/lib/brand.ts` — the typed brand config (schema in
    [`research/brand-and-legal.md`](./research/brand-and-legal.md)):
    `name`, `shortName`, `tagline`, `description`, `legalName`,
-   `contactEmail`, `url`, `themeColor`, `ogImage`, `social`,
-   `senderEmail` (drives `RESEND_FROM`). Reads
-   `VITE_APP_NAME` as the override; server code (invite emails) imports
-   the same constant.
+   `contactEmail`, `url`, `themeColor`, `ogImage`, `social`. Reads
+   `VITE_APP_NAME` and `VITE_CONTACT_EMAIL` as overrides; server code
+   (invite emails) imports the same constant; the invite sender is
+   env-driven (`RESEND_FROM`, no baked default).
    **Edge-function exception:** `supabase/functions/mcp/index.ts` is a
    separately-deployed Deno bundle that cannot import `src/`. Its brand
    strings get a duplicated constant with a parity test (or the text is
@@ -30,7 +38,7 @@ One source of truth for the brand; the SEO document head built on it.
    sign-in headings, invite emails, MCP server description + consent page,
    SW notification title, manifest. Add the grep guard to pr-prep (no
    literal brand name in components) — **scoped to `src/routes/**` +
-   `src/components/**`** (docs, tests, `wrangler.jsonc`, `fd_*` internals,
+   `src/components/**`** (docs, tests, `wrangler.jsonc`, `orb_*` internals,
    and the edge function legitimately contain the name; decide in the PR
    whether any `src/lib/` strings are UI-facing enough to include).
    **Hard gate before this PR opens:** the name decision + USPTO
@@ -107,8 +115,8 @@ make the data survive.
    in phase 5 (the asset layer, not the Worker, serves `/sw.js`);
    `registration.update()` on client-side navigation. **Enumerate what is
    carried over unchanged:** the `push`, `notificationclick`,
-   `pushsubscriptionchange` handlers and the `fd-navigate` /
-   `fd-resubscribe` postMessage protocol are load-bearing (push already
+   `pushsubscriptionchange` handlers and the `orbit-navigate` /
+   `orbit-resubscribe` postMessage protocol are load-bearing (push already
    shipped) — the PR diff must prove they survive the rework.
 4. **Offline UX layer** — app-wide connection banner (passive chip, never
    blocks editing), per-board last-synced watermark, pending badges on

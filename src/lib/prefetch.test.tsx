@@ -37,7 +37,7 @@ describe('prefetch by journey', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     cacheClear();
-    localStorage.removeItem('fd-recent-boards');
+    localStorage.removeItem('orb-recent-boards');
     warmBoardActive('b1', false);
     warmBoardActive('b2', false);
   });
@@ -45,7 +45,7 @@ describe('prefetch by journey', () => {
     warmBoardActive('b1', false);
     warmBoardActive('b2', false);
     cacheClear();
-    localStorage.removeItem('fd-recent-boards');
+    localStorage.removeItem('orb-recent-boards');
     await settle();
   });
 

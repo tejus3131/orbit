@@ -15,7 +15,7 @@
   size-adjust: 100%;
 }
 
-/* The frozen token layer (ADR-16) — raw --fd-* semantics; the @theme
+/* The frozen token layer (ADR-16) — raw --orb-* semantics; the @theme
    inline block below maps them into Tailwind utilities. */
 @import './styles/tokens.css';
 
@@ -30,71 +30,71 @@
    `inline` makes each utility emit the var() reference directly, so the
    .dark and [data-gray] runtime overrides flow through every utility. */
 @theme inline {
-  --font-fd: var(--fd-font);
-  --font-fd-mono: var(--fd-mono);
+  --font-orb: var(--orb-font);
+  --font-orb-mono: var(--orb-mono);
 
-  --color-fd-bg: var(--fd-bg);
-  --color-fd-bg-1: var(--fd-bg-1);
-  --color-fd-bg-2: var(--fd-bg-2);
-  --color-fd-line: var(--fd-line);
-  --color-fd-text: var(--fd-text);
-  --color-fd-text-2: var(--fd-text-2);
-  --color-fd-text-3: var(--fd-text-3);
-  --color-fd-accent: var(--fd-accent);
-  --color-fd-accent-hover: var(--fd-accent-hover);
-  --color-fd-accent-tint: var(--fd-accent-tint);
-  --color-fd-danger: var(--fd-danger);
-  --color-fd-success: var(--fd-success);
-  --color-fd-tag-1: var(--fd-tag-1);
-  --color-fd-tag-2: var(--fd-tag-2);
-  --color-fd-tag-3: var(--fd-tag-3);
-  --color-fd-tag-4: var(--fd-tag-4);
-  --color-fd-tag-5: var(--fd-tag-5);
-  --color-fd-tag-6: var(--fd-tag-6);
-  --color-fd-tag-7: var(--fd-tag-7);
-  --color-fd-tag-8: var(--fd-tag-8);
+  --color-orb-bg: var(--orb-bg);
+  --color-orb-bg-1: var(--orb-bg-1);
+  --color-orb-bg-2: var(--orb-bg-2);
+  --color-orb-line: var(--orb-line);
+  --color-orb-text: var(--orb-text);
+  --color-orb-text-2: var(--orb-text-2);
+  --color-orb-text-3: var(--orb-text-3);
+  --color-orb-accent: var(--orb-accent);
+  --color-orb-accent-hover: var(--orb-accent-hover);
+  --color-orb-accent-tint: var(--orb-accent-tint);
+  --color-orb-danger: var(--orb-danger);
+  --color-orb-success: var(--orb-success);
+  --color-orb-tag-1: var(--orb-tag-1);
+  --color-orb-tag-2: var(--orb-tag-2);
+  --color-orb-tag-3: var(--orb-tag-3);
+  --color-orb-tag-4: var(--orb-tag-4);
+  --color-orb-tag-5: var(--orb-tag-5);
+  --color-orb-tag-6: var(--orb-tag-6);
+  --color-orb-tag-7: var(--orb-tag-7);
+  --color-orb-tag-8: var(--orb-tag-8);
 
-  --radius-fd-sm: var(--fd-radius-sm);
-  --radius-fd-md: var(--fd-radius-md);
-  --radius-fd-lg: var(--fd-radius-lg);
-  --radius-fd-full: var(--fd-radius-full);
+  --radius-orb-sm: var(--orb-radius-sm);
+  --radius-orb-md: var(--orb-radius-md);
+  --radius-orb-lg: var(--orb-radius-lg);
+  --radius-orb-full: var(--orb-radius-full);
 
-  --shadow-fd-1: var(--fd-shadow-1);
-  --shadow-fd-2: var(--fd-shadow-2);
+  --shadow-orb-1: var(--orb-shadow-1);
+  --shadow-orb-2: var(--orb-shadow-2);
 
-  --ease-fd-out: var(--fd-ease-out);
-  --ease-fd-panel: var(--fd-ease-panel);
-  --ease-fd-move: var(--fd-ease-move);
-  --ease-fd-drop: var(--fd-ease-drop);
-  --ease-fd-spring: var(--fd-ease-spring);
+  --ease-orb-out: var(--orb-ease-out);
+  --ease-orb-panel: var(--orb-ease-panel);
+  --ease-orb-move: var(--orb-ease-move);
+  --ease-orb-drop: var(--orb-ease-drop);
+  --ease-orb-spring: var(--orb-ease-spring);
 
-  /* Spacing and motion durations ride the frozen grid too: the -fd-*
-     names give utilities (p-fd-2, duration-fd-1) that read the same
+  /* Spacing and motion durations ride the frozen grid too: the -orb-*
+     names give utilities (p-orb-2, duration-orb-1) that read the same
      custom properties. Micro-spacing below the grid (≤ 2px, e.g. a
      badge's vertical inset) is the one documented exception — it rides
      Tailwind's default scale (docs/design-system.md, spacing). */
-  --spacing-fd-1: var(--fd-space-1);
-  --spacing-fd-2: var(--fd-space-2);
-  --spacing-fd-3: var(--fd-space-3);
-  --spacing-fd-4: var(--fd-space-4);
-  --spacing-fd-5: var(--fd-space-5);
-  --spacing-fd-6: var(--fd-space-6);
+  --spacing-orb-1: var(--orb-space-1);
+  --spacing-orb-2: var(--orb-space-2);
+  --spacing-orb-3: var(--orb-space-3);
+  --spacing-orb-4: var(--orb-space-4);
+  --spacing-orb-5: var(--orb-space-5);
+  --spacing-orb-6: var(--orb-space-6);
 
-  --transition-duration-fd-1: var(--fd-dur-1);
-  --transition-duration-fd-2: var(--fd-dur-2);
-  --transition-duration-fd-3: var(--fd-dur-3);
+  --transition-duration-orb-1: var(--orb-dur-1);
+  --transition-duration-orb-2: var(--orb-dur-2);
+  --transition-duration-orb-3: var(--orb-dur-3);
 
   /* The type scale carries its line-heights (the frozen table) */
-  --text-fd-xs: var(--fd-text-xs-size);
-  --text-fd-xs--line-height: var(--fd-text-xs-lh);
-  --text-fd-sm: var(--fd-text-sm-size);
-  --text-fd-sm--line-height: var(--fd-text-sm-lh);
-  --text-fd-base: var(--fd-text-base-size);
-  --text-fd-base--line-height: var(--fd-text-base-lh);
-  --text-fd-lg: var(--fd-text-lg-size);
-  --text-fd-lg--line-height: var(--fd-text-lg-lh);
-  --text-fd-xl: var(--fd-text-xl-size);
-  --text-fd-xl--line-height: var(--fd-text-xl-lh);
+  --text-orb-xs: var(--orb-text-xs-size);
+  --text-orb-xs--line-height: var(--orb-text-xs-lh);
+  --text-orb-sm: var(--orb-text-sm-size);
+  --text-orb-sm--line-height: var(--orb-text-sm-lh);
+  --text-orb-base: var(--orb-text-base-size);
+  --text-orb-base--line-height: var(--orb-text-base-lh);
+  --text-orb-lg: var(--orb-text-lg-size);
+  --text-orb-lg--line-height: var(--orb-text-lg-lh);
+  --text-orb-xl: var(--orb-text-xl-size);
+  --text-orb-xl--line-height: var(--orb-text-xl-lh);
 }
 
 /* Orbit design tokens & base. Native form controls and scrollbars match
@@ -111,7 +111,7 @@
 body {
   /* The frozen type token: one family (Inter variable) for everything
      (docs/design-system.md — Typography). */
-  font-family: var(--fd-font);
+  font-family: var(--orb-font);
   @apply bg-neutral-50 text-neutral-900 antialiased dark:bg-neutral-950 dark:text-neutral-100;
 }
 
@@ -219,134 +219,118 @@ textarea {
   @apply inline-flex items-center rounded-full bg-indigo-50 px-1.5 py-0.5 font-mono text-[0.8em] font-semibold text-indigo-700 no-underline hover:bg-indigo-100 dark:bg-indigo-500/15 dark:text-indigo-300 dark:hover:bg-indigo-500/25;
 }
 /* @mentions — team tags read as tags. */
-.prose-card .fd-mention {
+.prose-card orb-mention {
   @apply inline-flex items-center rounded-full bg-amber-50 px-1.5 py-0.5 text-[0.85em] font-semibold text-amber-700 dark:bg-amber-500/15 dark:text-amber-300;
 }
 /* @all — the broadcast chip reads louder than a normal mention. */
-.prose-card .fd-all-ref {
+.prose-card orb-all-ref {
   @apply inline-flex items-center rounded-full bg-violet-50 px-1.5 py-0.5 text-[0.85em] font-semibold text-violet-700 dark:bg-violet-500/15 dark:text-violet-300;
 }
 /* The composer's @all chip. */
-.fd-chip-all {
+orb-chip-all {
   @apply rounded-md bg-violet-100 px-1 py-0.5 text-violet-800 dark:bg-violet-500/20 dark:text-violet-200;
 }
 /* A board-only reference (# menu → the board itself). */
-.prose-card .fd-board-ref {
+.prose-card orb-board-ref {
   @apply inline-flex items-center rounded-md bg-indigo-100 px-1.5 py-0.5 text-[0.85em] font-semibold text-indigo-700 no-underline hover:bg-indigo-200 dark:bg-indigo-500/20 dark:text-indigo-300;
 }
 /* ── The card timeline's chips (people, tags, priority) ─────────────
    Same visual language as the markdown chips, tuned for the trail's
    small text: hover raises the detail card, click routes. */
-.fd-timeline .fd-mention {
+orb-timeline orb-mention {
   @apply inline cursor-pointer rounded-md bg-amber-100 px-1 py-0.5 font-semibold text-amber-800 hover:bg-amber-200 dark:bg-amber-500/20 dark:text-amber-200 dark:hover:bg-amber-500/30;
 }
-.fd-timeline .fd-tag-ref {
+orb-timeline orb-tag-ref {
   @apply inline cursor-pointer rounded-md bg-sky-100 px-1 py-0.5 font-semibold text-sky-700 hover:bg-sky-200 dark:bg-sky-500/20 dark:text-sky-300 dark:hover:bg-sky-500/30;
 }
-.fd-timeline .fd-prio-ref {
+orb-timeline orb-prio-ref {
   @apply inline cursor-pointer rounded-md bg-neutral-100 px-1 py-0.5 font-semibold uppercase tracking-wide text-neutral-500 hover:bg-neutral-200 dark:bg-neutral-800 dark:text-neutral-400 dark:hover:bg-neutral-700;
 }
 /* A mention backlink ("mentioned this in the #Board chat") — the trail's
    click-through to the citing message or comment. The message's text
    rides along as the hover tooltip. */
-.fd-timeline .fd-backlink {
+orb-timeline orb-backlink {
   @apply inline cursor-pointer rounded-md bg-indigo-100 px-1 py-0.5 font-semibold text-indigo-700 no-underline hover:bg-indigo-200 dark:bg-indigo-500/20 dark:text-indigo-300 dark:hover:bg-indigo-500/30;
 }
 /* The deep-linked chat message (?chat=<message-id>) flashes briefly so
    the click-through lands on something visible. */
-.fd-chat-anchor {
+orb-chat-anchor {
   @apply rounded-lg bg-indigo-50 ring-1 ring-indigo-300 transition-colors duration-500 dark:bg-indigo-500/10 dark:ring-indigo-500/40;
 }
 /* ── The trail's collapsed description diff (GitHub-style from/to) ────── */
-.fd-diff-toggle {
+orb-diff-toggle {
   @apply cursor-pointer rounded-md bg-neutral-100 px-1 py-0.5 font-semibold text-neutral-600 hover:bg-neutral-200 dark:bg-neutral-800 dark:text-neutral-300 dark:hover:bg-neutral-700;
 }
-.fd-diff-row {
+orb-diff-row {
   @apply flex gap-2 whitespace-pre-wrap break-words px-2 py-0.5 font-mono;
 }
-.fd-diff-same {
+orb-diff-same {
   @apply text-neutral-500 dark:text-neutral-400;
 }
-.fd-diff-del {
+orb-diff-del {
   @apply bg-rose-50 text-rose-800 dark:bg-rose-500/10 dark:text-rose-200;
 }
-.fd-diff-del .fd-diff-sign {
+orb-diff-del orb-diff-sign {
   @apply text-rose-500;
 }
-.fd-diff-add {
+orb-diff-add {
   @apply bg-emerald-50 text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-200;
 }
-.fd-diff-add .fd-diff-sign {
+orb-diff-add orb-diff-sign {
   @apply text-emerald-500;
 }
-.fd-diff-empty {
+orb-diff-empty {
   @apply italic opacity-60;
 }
-.fd-diff-fold {
+orb-diff-fold {
   @apply px-2 py-0.5 text-[10px] font-medium text-neutral-400 dark:text-neutral-500 bg-neutral-50 dark:bg-neutral-800/50;
 }
-.fd-diff-sign {
+orb-diff-sign {
   @apply select-none;
 }
-.fd-diff-text {
+orb-diff-text {
   @apply min-w-0 flex-1;
-} /* ── The smart composer's chips (SmartTextarea backdrop tokens) ──────────
-   The textarea's own text is transparent; this layer renders mentions
-   and citations as colored tokens so the box reads like Slack. */
-.fd-tok-user {
-  @apply rounded-md bg-amber-100 px-1 py-0.5 text-amber-800 dark:bg-amber-500/20 dark:text-amber-200;
-}
-.fd-tok-card {
-  @apply rounded-md bg-indigo-100 px-1 py-0.5 text-indigo-800 dark:bg-indigo-500/20 dark:text-indigo-200;
-}
-/* Rendered mention chips invite a hover (the detail card). */
-.prose-card .fd-mention {
+} /* Rendered mention chips invite a hover (the detail card). */
+.prose-card orb-mention {
   @apply cursor-help;
 }
 .prose-card a[data-card-ref] {
   @apply cursor-help;
 }
 /* Cross-board card + tag chips (rendered markdown). */
-.prose-card .fd-card-ref {
+.prose-card orb-card-ref {
   @apply inline-flex items-center rounded-md bg-indigo-100 px-1.5 py-0.5 text-[0.85em] font-semibold text-indigo-700 no-underline hover:bg-indigo-200 dark:bg-indigo-500/20 dark:text-indigo-300;
 }
-.prose-card .fd-tag-ref {
+.prose-card orb-tag-ref {
   @apply inline-flex items-center rounded-md bg-sky-100 px-1.5 py-0.5 text-[0.85em] font-semibold text-sky-700 no-underline hover:bg-sky-200 dark:bg-sky-500/20 dark:text-sky-300;
 }
-/* The smart composer's tag + cross-board tokens (backdrop layer). */
-.fd-tok-tag {
-  @apply rounded-md bg-sky-100 px-1 py-0.5 text-sky-800 dark:bg-sky-500/20 dark:text-sky-200;
-}
-.fd-tok-cross {
-  @apply rounded-md bg-indigo-100 px-1 py-0.5 text-indigo-800 dark:bg-indigo-500/20 dark:text-indigo-200;
-}
 /* A reference the viewer can't reach — board name and number stay hidden. */
-.prose-card .fd-locked-ref {
+.prose-card orb-locked-ref {
   @apply inline-flex items-center rounded-md bg-neutral-100 px-1.5 py-0.5 text-[0.85em] font-medium text-neutral-400 dark:bg-neutral-800 dark:text-neutral-500;
 }
 
 /* ── The mention composer (contenteditable chips) ─────────────────────
    Mentions/citations are real non-editable nodes: one Backspace removes
    a whole chip, and the raw markdown is never visible while typing. */
-.fd-composer {
+orb-composer {
   @apply cursor-text;
 }
-.fd-composer:empty::before,
-.fd-composer.no-text::before {
+orb-composer:empty::before,
+orb-composer.no-text::before {
   content: attr(data-placeholder);
   @apply text-neutral-400;
   pointer-events: none;
 }
-.fd-chip {
+orb-chip {
   @apply inline-flex items-center rounded-md px-1.5 py-0.5 text-[0.9em] font-semibold;
   user-select: all; /* a click selects the whole chip */
 }
-.fd-chip-user {
+orb-chip-user {
   @apply bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-200;
 }
-.fd-chip-card {
+orb-chip-card {
   @apply bg-indigo-100 text-indigo-800 dark:bg-indigo-500/20 dark:text-indigo-200;
 }
-.fd-chip-tag {
+orb-chip-tag {
   @apply bg-sky-100 text-sky-800 dark:bg-sky-500/20 dark:text-sky-200;
 }

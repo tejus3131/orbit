@@ -1,5 +1,13 @@
 # Observability
 
+**Type:** Reference  
+**Status:** Active  
+**Owner:** Tejus Gupta <hello@tejugupta.dev>  
+**Created:** 2026-11-26  
+**Last reviewed:** 2026-11-29  
+**Review trigger:** event taxonomy or free-tier budget changes  
+**Purpose:** What we measure, where it goes, and the free-tier budget.
+
 What we measure, where it goes, and what it costs: **$0**. The stack is
 locked in [ADR-8](./adr.md); this is the operating manual — the event
 taxonomy, the instrumentation rules, and the dashboards that read them.

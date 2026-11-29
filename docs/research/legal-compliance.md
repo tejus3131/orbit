@@ -1,5 +1,13 @@
 # Legal & Compliance Research — GDPR/CCPA for a Tiny Free SaaS
 
+**Type:** Research  
+**Status:** Active  
+**Owner:** Tejus Gupta <hello@tejugupta.dev>  
+**Created:** 2026-11-27  
+**Last reviewed:** 2026-11-29  
+**Review trigger:** legal or vendor policy changes; re-verify every 6 months  
+**Purpose:** The GDPR/CCPA grounding behind the public page set.
+
 The full compliance grounding behind the page list in
 [`brand-and-legal.md`](./brand-and-legal.md). Sources are official
 (ICO, EDPB, CPPA/CA AG, gdpr-info.eu, vendor pages) unless noted.
@@ -35,7 +43,7 @@ consent, given clear info + a simple means of objecting) and
 [exceptions](https://ico.org.uk/for-organisations/direct-marketing-and-privacy-and-electronic-communications/guidance-on-the-use-of-storage-and-access-technologies/what-are-the-exceptions/).
 The EU has no statistical exception — consent is still required there.
 
-**Orbit's `fd_theme` cookie:** strictly necessary? No. UK: covered by
+**Orbit's `ob_theme` cookie:** strictly necessary? No. UK: covered by
 the appearance exception (no banner, provide info + objection). EU:
 technically needs consent under strict reading (older WP29 04/2012 said
 UI-customisation cookies likely exempt — conflicting source; current EU

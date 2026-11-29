@@ -28,8 +28,12 @@ export async function updateProfile(input: ProfileInput): Promise<{ ok: boolean 
 }
 
 /**
- * Persist an avatar URL (the client uploaded the file itself and hands over
- * the public URL) or clear it with null.
+ * Persist an uploaded avatar URL (the client uploaded the file itself and
+ * hands over the public URL) or clear it with null. The write goes to the
+ * Supabase Auth user metadata — the source of truth for the picture, shared
+ * with OAuth sign-ins — and a database trigger mirrors the resolved image
+ * into profiles.avatar_url. Clearing removes only the upload: the OAuth
+ * provider's image, if there is one, shows again.
  */
 export async function setAvatarUrl(url: string | null): Promise<boolean> {
   'use server';
@@ -44,7 +48,7 @@ export async function setAvatarUrl(url: string | null): Promise<boolean> {
   } = await supabase.auth.getUser();
   if (!user) throw new Error('You need to sign in first');
 
-  const { error } = await supabase.from('profiles').update({ avatar_url: clean }).eq('id', user.id);
+  const { error } = await supabase.auth.updateUser({ data: { custom_avatar_url: clean } });
   if (error) throw new Error(error.message);
   return true;
 }

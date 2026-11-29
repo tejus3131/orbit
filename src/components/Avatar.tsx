@@ -1,6 +1,6 @@
 // A person's picture: the uploaded avatar when there is one, otherwise a
 // colored initial. Used in the nav, the profile page, and member lists.
-import { Show } from 'solid-js';
+import { Show, createSignal } from 'solid-js';
 
 const SIZES = {
   xs: 'h-5 w-5 text-[9px]',
@@ -15,11 +15,15 @@ export function Avatar(props: {
   email?: string | null;
   size?: keyof typeof SIZES;
 }) {
+  // OAuth images are third-party URLs that can fail (revoked, blocked,
+  // rate-limited) — a failed load falls back to the initial instead of a
+  // broken-image icon. Tracked per URL so a new picture gets a fresh try.
+  const [failed, setFailed] = createSignal<string | null>(null);
   const initial = () =>
     (props.name?.trim() || props.email?.split('@')[0] || '?').charAt(0).toUpperCase();
   return (
     <Show
-      when={props.src}
+      when={props.src && props.src !== failed() ? props.src : null}
       fallback={
         <span
           aria-hidden="true"
@@ -38,6 +42,9 @@ export function Avatar(props: {
           // validated — see public/sw.js). Supabase storage serves
           // Access-Control-Allow-Origin: * on public objects.
           crossorigin="anonymous"
+          // Google's image host rejects some referrers; nothing here needs one.
+          referrerpolicy="no-referrer"
+          onError={() => setFailed(src())}
           class={`rounded-full object-cover ring-1 ring-neutral-200 dark:ring-neutral-700 ${SIZES[props.size ?? 'md']}`}
         />
       )}

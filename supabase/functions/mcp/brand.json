@@ -1,13 +1,12 @@
 {
   "name": "Orbit",
   "shortName": "Orbit",
-  "tagline": "Realtime kanban boards for you, your team — and your agents",
-  "description": "A realtime kanban board your team can work on together.",
+  "tagline": "A shared workspace for people and AI agents",
+  "description": "Boards, chat, and AI agents in one shared team workspace.",
   "legalName": "Orbit",
-  "contactEmail": "orbit@tejusgupta.dev",
+  "contactEmail": "support@orbit.tejusgupta.dev",
   "url": "https://orbit.tejusgupta.dev",
   "themeColor": "#4f46e5",
   "ogImage": "/og.png",
-  "social": [],
-  "senderEmail": "orbit@tejusgupta.dev"
+  "social": ["https://github.com/tejus3131/orbit"]
 }

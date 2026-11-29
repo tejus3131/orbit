@@ -1,5 +1,13 @@
 # Data playbook — from telemetry to product decisions
 
+**Type:** Guide  
+**Status:** Active  
+**Owner:** Tejus Gupta <hello@tejugupta.dev>  
+**Created:** 2026-11-27  
+**Last reviewed:** 2026-11-29  
+**Review trigger:** metric definitions or the decisions they drive change  
+**Purpose:** How telemetry becomes product decisions.
+
 How Orbit turns what it measures into what it builds. This is the
 process layer between the contracts — [`observability.md`](./observability.md)
 defines _what_ we capture and the budget rules; this doc defines _why_,

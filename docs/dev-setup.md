@@ -1,5 +1,13 @@
 # Local development setup
 
+**Type:** Runbook  
+**Status:** Active  
+**Owner:** Tejus Gupta <hello@tejugupta.dev>  
+**Created:** 2026-11-26  
+**Last reviewed:** 2026-11-29  
+**Review trigger:** setup steps, stack, or credential flow change  
+**Purpose:** Everything a new machine needs to run Orbit locally.
+
 Everything a new machine needs to run Orbit locally and connect to
 the preview environment's MCP server.
 
@@ -25,32 +33,9 @@ way local schema ever changes.
 ## Preview MCP (workspace `.mcp.json`)
 
 The committed `.mcp.json` connects VS Code's Copilot to the preview
-MCP server. The Cloudflare Access service-token headers use
-environment-variable references (`${NAME}`) — no secrets in the file.
-
-Set the two variables in your shell environment (VS Code must be
-launched from a shell that has them):
-
-```bash
-# macOS / Linux — ~/.zshrc or ~/.bashrc
-export FLOWDECK_PREVIEW_CF_ACCESS_CLIENT_ID="<client id>"
-export FLOWDECK_PREVIEW_CF_ACCESS_CLIENT_SECRET="<client secret>"
-```
-
-```powershell
-# Windows (PowerShell, persistent per-user)
-[Environment]::SetEnvironmentVariable("FLOWDECK_PREVIEW_CF_ACCESS_CLIENT_ID", "<client id>", "User")
-[Environment]::SetEnvironmentVariable("FLOWDECK_PREVIEW_CF_ACCESS_CLIENT_SECRET", "<client secret>", "User")
-```
-
-Where the values come from: Cloudflare Zero Trust → Access → Service
-Auth → the `orbit-preview-mcp` service token (ask a maintainer).
-The Client Secret is shown once at token creation.
-
-The first connection opens a browser for Orbit's OAuth consent
-(you're already past Cloudflare Access in that browser); the minted
-PAT authenticates the MCP session. The service token only passes
-Cloudflare's gate — Orbit's own auth is the second layer.
+MCP server. The endpoint is open at the edge — Orbit's own auth is
+the gate: the first connection opens a browser for Orbit's OAuth
+consent, and the minted PAT authenticates the MCP session.
 
 ## Local MCP
 

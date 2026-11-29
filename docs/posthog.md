@@ -1,5 +1,13 @@
 # The PostHog project — settings, environments, and flag governance
 
+**Type:** Runbook  
+**Status:** Active  
+**Owner:** Tejus Gupta <hello@tejugupta.dev>  
+**Created:** 2026-11-27  
+**Last reviewed:** 2026-11-29  
+**Review trigger:** PostHog settings, environments, or flag governance change  
+**Purpose:** The operational record of the PostHog integration and flag governance.
+
 The operational record of Orbit's PostHog integration (ADR-8 chose the
 stack; ADR-17 defines the flag contract; the runtime is
 `src/lib/flags/`). What exists, how it is configured, and who may change

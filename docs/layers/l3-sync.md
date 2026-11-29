@@ -1,5 +1,13 @@
 # L3 — Sync
 
+**Type:** Architecture  
+**Status:** Active  
+**Owner:** Tejus Gupta <hello@tejugupta.dev>  
+**Created:** 2026-11-26  
+**Last reviewed:** 2026-11-29  
+**Review trigger:** the write path or outbox semantics change  
+**Purpose:** The L3 contract: the outbox engine and the fold.
+
 The write path: the outbox engine plus the fold. Semantics locked by
 ADR-6; only payload shapes move to entity keys (ADR-1).
 

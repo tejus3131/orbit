@@ -170,11 +170,11 @@ async function handleNavigation(request: Request): Promise<Response> {
     if (isAppRoute) {
       // The precached shell: user-agnostic markup; the entity store
       // (IndexedDB) rehydrates the board, the outbox replays edits.
-      // The document is stored under its literal URL (/index.html —
-      // Cache API keys are exact), so the '/' lookup must use the
-      // stored key, not the request path.
+      // The document is stored under its precache URL (/_shell — Cache
+      // API keys are exact), so the '/' lookup must use the stored key,
+      // not the request path.
       const shell =
-        (await cache.match('/index.html')) ??
+        (await cache.match('/_shell')) ??
         (await cache.match(OFFLINE_URL)) ??
         (await cache.match(request));
       if (shell) return shell;
@@ -248,7 +248,7 @@ let image_puts = 0;
  *  carry no put time; a side header is the cheapest honest one). */
 async function cacheImage(cache: Cache, request: Request, response: Response) {
   const headers = new Headers(response.headers);
-  headers.set('x-fd-cached-at', String(Date.now()));
+  headers.set('x-orb-cached-at', String(Date.now()));
   await cache.put(
     request,
     new Response(response.body, {
@@ -268,7 +268,7 @@ async function sweepImages(cache: Cache) {
   const entries: { request: Request; cachedAt: number }[] = [];
   for (const request of requests) {
     const hit = await cache.match(request);
-    const cachedAt = hit ? Number(hit.headers.get('x-fd-cached-at') || 0) : now;
+    const cachedAt = hit ? Number(hit.headers.get('x-orb-cached-at') || 0) : now;
     if (now - cachedAt > IMAGE_TTL_MS) {
       await cache.delete(request);
     } else {
@@ -287,7 +287,7 @@ async function staleWhileRevalidateImage(request: Request): Promise<Response> {
   const cache = await caches.open(IMAGE_CACHE);
   const cached = await cache.match(request);
   if (cached) {
-    const age = Date.now() - Number(cached.headers.get('x-fd-cached-at') || 0);
+    const age = Date.now() - Number(cached.headers.get('x-orb-cached-at') || 0);
     if (age > IMAGE_TTL_MS) {
       // Past its life: answer from cache anyway (never block on the
       // network), but let the refresh below replace it.

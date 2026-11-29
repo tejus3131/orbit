@@ -1,5 +1,13 @@
 # Architecture decision records
 
+**Type:** Decision  
+**Status:** Active  
+**Owner:** Tejus Gupta <hello@tejugupta.dev>  
+**Created:** 2026-11-26  
+**Last reviewed:** 2026-11-29  
+**Review trigger:** a new decision supersedes or amends an existing one  
+**Purpose:** The record of every locked decision: context, decision, consequences.
+
 Each ADR: context → decision → consequences. Decisions here are **locked**
 — reopening one requires a new ADR that supersedes it, never an edit.
 
@@ -278,6 +286,14 @@ axes (gray, accent) resolve by feel in the playground, and their
 resolution is recorded as an amendment to this ADR — not a silent edit.
 The token layer is CSS-first (custom properties); Tailwind 4 reads the
 same values via `@theme`, so there is exactly one place a color lives.
+
+**Amendment (2026-11-29).** The token prefix was renamed `--fd-*` →
+`--orb-*` (with the Tailwind `@theme` mappings and the semantic `fd-*`
+utility/class names) as part of the brand rebrand — the prefix carried
+the old product's initial and no longer does. No values changed; this is
+a mechanical rename of names only, verified by the same tests. The
+frozen-value contract is unchanged: components read tokens, never
+hardcode.
 
 ## ADR-17: Typed flag boundary and server-gated developer playground
 

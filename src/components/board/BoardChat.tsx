@@ -157,8 +157,8 @@ export function BoardChat(props: {
         if (!row) return;
         anchoredId = anchorId;
         row.scrollIntoView({ block: 'center', behavior: 'smooth' });
-        row.classList.add('fd-chat-anchor');
-        setTimeout(() => row.classList.remove('fd-chat-anchor'), 2400);
+        row.classList.add('orb-chat-anchor');
+        setTimeout(() => row.classList.remove('orb-chat-anchor'), 2400);
       });
     },
   );
@@ -483,7 +483,7 @@ export function BoardChat(props: {
       // A backlink chip carries the citing message: land ON it, not just
       // on the board.
       const anchor = board.getAttribute('data-message-id');
-      navigate(`/b/${board.getAttribute('data-board-id') ?? ''}${anchor ? `?chat=${anchor}` : ''}`);
+      navigate(`/b/${board.getAttribute('data-board-id') ?? ''}${anchor ? `chat=${anchor}` : ''}`);
     }
   };
 

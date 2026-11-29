@@ -18,10 +18,10 @@ import { LifecycleTag } from './shell';
 function Row(props: { label: string; children: JSX.Element }) {
   return (
     <section class="mb-8">
-      <h3 class="mb-2 text-fd-xs font-semibold uppercase tracking-wider text-fd-text-3">
+      <h3 class="mb-2 text-orb-xs font-semibold uppercase tracking-wider text-orb-text-3">
         {props.label}
       </h3>
-      <div class="flex flex-wrap items-center gap-3 rounded-fd-md bg-fd-bg p-4">
+      <div class="flex flex-wrap items-center gap-3 rounded-orb-md bg-orb-bg p-4">
         {props.children}
       </div>
     </section>
@@ -38,8 +38,8 @@ function Row(props: { label: string; children: JSX.Element }) {
 function ThemePair(props: { children: () => JSX.Element }) {
   return (
     <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
-      <div class="rounded-fd-md bg-fd-bg p-4">{props.children()}</div>
-      <div class="dark rounded-fd-md bg-fd-bg p-4">{props.children()}</div>
+      <div class="rounded-orb-md bg-orb-bg p-4">{props.children()}</div>
+      <div class="dark rounded-orb-md bg-orb-bg p-4">{props.children()}</div>
     </div>
   );
 }
@@ -51,13 +51,13 @@ const BUTTON_VARIANTS: ButtonVariant[] = ['primary', 'secondary', 'ghost', 'dang
  *  that could drift). */
 export function ComponentList() {
   return (
-    <ul class="grid grid-cols-1 gap-fd-2 sm:grid-cols-2">
+    <ul class="grid grid-cols-1 gap-orb-2 sm:grid-cols-2">
       <For each={Object.entries(PAGES) as [string, PlaygroundPage][]}>
         {([name, page]: [string, PlaygroundPage]) => (
           <li>
             <a
               href={`/playground/components/${name}`}
-              class="flex items-center justify-between rounded-fd-md border border-fd-line px-fd-3 py-fd-2 text-fd-sm hover:bg-fd-bg-1"
+              class="flex items-center justify-between rounded-orb-md border border-orb-line px-orb-3 py-orb-2 text-orb-sm hover:bg-orb-bg-1"
             >
               <span class="font-medium">{page.title}</span>
               <LifecycleTag status={page.status} />
@@ -92,7 +92,7 @@ export const PAGES: Record<string, PlaygroundPage> = {
         </Row>
         <Row label="States — hover, focus-visible (keyboard), disabled">
           <Button>Hover me</Button>
-          <span class="text-fd-xs text-fd-text-3">← tab into the next one</span>
+          <span class="text-orb-xs text-orb-text-3">← tab into the next one</span>
           <Button onClick={() => {}}>Focus target</Button>
           <Button disabled>Disabled</Button>
         </Row>
@@ -131,7 +131,7 @@ export const PAGES: Record<string, PlaygroundPage> = {
           </div>
         </Row>
         <Row label="Loading — the cold-path skeleton (never on a warm open)">
-          <div class="h-[38px] w-full max-w-sm animate-pulse rounded-fd-sm bg-fd-bg-2" />
+          <div class="h-[38px] w-full max-w-sm animate-pulse rounded-orb-sm bg-orb-bg-2" />
         </Row>
       </>
     ),
@@ -159,19 +159,19 @@ export const PAGES: Record<string, PlaygroundPage> = {
     render: () => (
       <>
         <Row label="Tones — raised (level 1), well, page">
-          <Surface>A raised card — shadow-fd-1</Surface>
-          <Surface tone="well">A well — bg-fd-bg-2</Surface>
-          <Surface tone="page">A page — bg-fd-bg</Surface>
+          <Surface>A raised card — shadow-orb-1</Surface>
+          <Surface tone="well">A well — bg-orb-bg-2</Surface>
+          <Surface tone="page">A page — bg-orb-bg</Surface>
         </Row>
         <Row label="Flat vs elevated — the P2 experiment, side by side">
           <ThemePair>
             {() => (
               <div class="flex gap-3">
                 <Surface flat>
-                  <div class="p-4 text-fd-sm">Flat</div>
+                  <div class="p-4 text-orb-sm">Flat</div>
                 </Surface>
                 <Surface>
-                  <div class="p-4 text-fd-sm">Elevated</div>
+                  <div class="p-4 text-orb-sm">Elevated</div>
                 </Surface>
               </div>
             )}
@@ -186,11 +186,11 @@ export const PAGES: Record<string, PlaygroundPage> = {
     render: () => (
       <FixtureContext>
         <Row label="The REAL component — names resolve from the entity store via selectors">
-          <TagChip tagId="fd-fixture-tag-1" fallbackName="design" />
-          <TagChip tagId="fd-fixture-tag-2" fallbackName="backend" />
-          <TagChip tagId="fd-fixture-tag-3" fallbackName="needs-review" />
-          <TagChip tagId="fd-fixture-tag-unknown" fallbackName="cold-paint fallback" />
-          <TagChip tagId="fd-fixture-tag-1" variant="drawer" />
+          <TagChip tagId="orb-fixture-tag-1" fallbackName="design" />
+          <TagChip tagId="orb-fixture-tag-2" fallbackName="backend" />
+          <TagChip tagId="orb-fixture-tag-3" fallbackName="needs-review" />
+          <TagChip tagId="orb-fixture-tag-unknown" fallbackName="cold-paint fallback" />
+          <TagChip tagId="orb-fixture-tag-1" variant="drawer" />
         </Row>
       </FixtureContext>
     ),

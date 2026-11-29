@@ -1,5 +1,13 @@
 # Performance architecture
 
+**Type:** Architecture  
+**Status:** Active  
+**Owner:** Tejus Gupta <hello@tejugupta.dev>  
+**Created:** 2026-11-23  
+**Last reviewed:** 2026-11-29  
+**Review trigger:** a performance phase lands or the budget model changes  
+**Purpose:** Why the app was slow and the architecture that fixes it.
+
 Why Orbit feels slow, what we're building to fix it, and the order we're
 building it in. Companion doc: [`performance-rules.md`](./performance-rules.md) —
 the checklist every change must pass so we never drift back into the bad state.

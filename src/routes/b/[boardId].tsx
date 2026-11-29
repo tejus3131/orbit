@@ -704,7 +704,7 @@ export default function Board(props: RouteProps<'/b/:boardId'>) {
   };
 
   // ── per-device list collapse (localStorage — a preference, not data) ──
-  const collapsedKey = () => `fd-collapsed-lists:${props.params.boardId}`;
+  const collapsedKey = () => `orb-collapsed-lists:${props.params.boardId}`;
   const [collapsedLists, setCollapsedLists] = createSignal<Set<string>>(new Set());
   onSettled(() => {
     try {

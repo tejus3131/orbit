@@ -100,7 +100,7 @@ const renderer = {
     // board itself; the click routes to it. Backlink bodies append
     // ?m=<message-id> so the click can land ON the citing message.
     if (href.startsWith('board:')) {
-      const [boardId, query] = href.replace('board:', '').split('?');
+      const [boardId, query] = href.replace('board:', '').split('orb-');
       const label = (tokens ?? []).map((t) => t.raw ?? t.text ?? '').join('') || 'board';
       if (!UUID.test(boardId)) return label;
       const anchor = new URLSearchParams(query ?? '').get('m');
@@ -111,7 +111,7 @@ const renderer = {
     // ?c=<comment-id> or ?e=description so the click lands on the citing
     // comment / description event.
     if (href.startsWith('card:')) {
-      const [cardId, query] = href.replace('card:', '').split('?');
+      const [cardId, query] = href.replace('card:', '').split('orb-');
       const label = (tokens ?? []).map((t) => t.raw ?? t.text ?? '').join('') || 'card';
       if (!UUID.test(cardId)) return label;
       const params = new URLSearchParams(query ?? '');
@@ -251,7 +251,7 @@ function styleReferences(
   for (const anchor of [...doc.querySelectorAll('a[data-user-id]')]) {
     const member = byId.get(anchor.getAttribute('data-user-id') ?? '');
     const chip = doc.createElement('span');
-    chip.className = 'fd-mention';
+    chip.className = 'orb-mention';
     chip.setAttribute('data-user-id', anchor.getAttribute('data-user-id') ?? '');
     chip.textContent = `@${member?.display_name ?? member?.email?.split('@')[0] ?? anchor.textContent?.replace(/^@/, '') ?? 'member'}`;
     anchor.replaceWith(chip);
@@ -260,7 +260,7 @@ function styleReferences(
     const num = Number(anchor.getAttribute('data-card-ref'));
     const ref = cardRefs?.get(num);
     const chip = doc.createElement('span');
-    chip.className = 'fd-card-ref';
+    chip.className = 'orb-card-ref';
     chip.setAttribute('data-card-ref', anchor.getAttribute('data-card-ref') ?? '');
     // "Board › Card title" — the board disambiguates the number, the title
     // says what it actually is (falls back to "Board #N" without data).
@@ -278,12 +278,12 @@ function styleReferences(
     // References the viewer can't reach render as private — no board name,
     // no number (RLS keeps the data hidden; so does the presentation).
     if (accessibleCardIds && !accessibleCardIds.has(cardId)) {
-      chip.className = 'fd-locked-ref';
+      chip.className = 'orb-locked-ref';
       chip.textContent = '🔒 private card';
       anchor.replaceWith(chip);
       continue;
     }
-    chip.className = 'fd-card-ref';
+    chip.className = 'orb-card-ref';
     chip.setAttribute('data-card-id', cardId);
     // Backlink anchors ride along: the click opens the citing comment /
     // description event, not just the card.
@@ -312,12 +312,12 @@ function styleReferences(
     const boardId = anchor.getAttribute('data-board-id') ?? '';
     const known = boardById.get(boardId);
     if (boards && !known) {
-      chip.className = 'fd-locked-ref';
+      chip.className = 'orb-locked-ref';
       chip.textContent = '🔒 private board';
       anchor.replaceWith(chip);
       continue;
     }
-    chip.className = 'fd-board-ref';
+    chip.className = 'orb-board-ref';
     chip.setAttribute('data-board-id', boardId);
     // The backlink's source anchor rides along: the click lands ON the
     // citing message, not just the board.
@@ -333,7 +333,7 @@ function styleReferences(
   for (const anchor of [...doc.querySelectorAll('a[data-tag-id]')]) {
     const tag = tagsById.get(anchor.getAttribute('data-tag-id') ?? '');
     const chip = doc.createElement('span');
-    chip.className = 'fd-tag-ref';
+    chip.className = 'orb-tag-ref';
     chip.setAttribute('data-tag-id', anchor.getAttribute('data-tag-id') ?? '');
     chip.textContent = `#${tag?.name ?? anchor.textContent?.replace(/^#/, '') ?? 'tag'}`;
     anchor.replaceWith(chip);
@@ -342,14 +342,14 @@ function styleReferences(
   const teamsById = new Map((teams ?? []).map((team) => [team.id, team]));
   for (const anchor of [...doc.querySelectorAll('a[data-all]')]) {
     const chip = doc.createElement('span');
-    chip.className = 'fd-all-ref';
+    chip.className = 'orb-all-ref';
     chip.textContent = '@All';
     anchor.replaceWith(chip);
   }
   for (const anchor of [...doc.querySelectorAll('a[data-team-id]')]) {
     const team = teamsById.get(anchor.getAttribute('data-team-id') ?? '');
     const chip = doc.createElement('span');
-    chip.className = 'fd-mention fd-team-ref';
+    chip.className = 'orb-mention ?team-ref';
     chip.setAttribute('data-team-id', anchor.getAttribute('data-team-id') ?? '');
     chip.textContent = `@${team?.name ?? anchor.textContent?.replace(/^@/, '') ?? 'team'}`;
     anchor.replaceWith(chip);

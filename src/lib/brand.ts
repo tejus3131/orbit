@@ -8,9 +8,9 @@
 //
 // Renamed with the brand (pre-launch, sole user): wire-protocol strings
 // (`orb_` token prefix, `orbit-card-ref:`, `ob_*` cookies), storage keys,
-// the PostHog property (`orbit_workspace_id`) and DB identifiers. The one
-// deliberate holdout is the `--fd-*` CSS token prefix — the design system
-// is frozen (ADR-16) and the prefix carries no brand meaning.
+// the PostHog property (`orbit_workspace_id`), DB identifiers, and the
+// `--orb-*` CSS token prefix (was `--fd-*`; ADR-16 amended in the same
+// PR that renamed it).
 //
 // Server code imports this module directly (it is dependency-free and
 // isomorphic); the edge function cannot import `src/`, so its strings
@@ -25,13 +25,14 @@ export const brand = {
   /** The short name (manifest `short_name`; ≤ 12 chars). */
   shortName: import.meta.env?.VITE_APP_NAME ?? 'Orbit',
   /** The landing <h1> area / OG description. */
-  tagline: 'Realtime kanban boards for you, your team — and your agents',
+  tagline: 'A shared workspace for people and AI agents',
   /** The manifest + meta description seed. */
-  description: 'A realtime kanban board your team can work on together.',
+  description: 'Boards, chat, and AI agents in one shared team workspace.',
   /** The legal identity (privacy policy's data controller). */
   legalName: 'Orbit',
-  /** The policy + support contact. */
-  contactEmail: 'orbit@tejusgupta.dev',
+  /** The policy + support contact — env-driven (VITE_CONTACT_EMAIL,
+   *  set per deployment), falling back to the prod support address. */
+  contactEmail: import.meta.env?.VITE_CONTACT_EMAIL ?? 'support@orbit.tejusgupta.dev',
   /** The canonical/OG base URL — the deployment's own origin when
    *  advertised (VITE_APP_URL), the prod URL otherwise. */
   url: import.meta.env?.VITE_APP_URL ?? 'https://orbit.tejusgupta.dev',
@@ -39,10 +40,8 @@ export const brand = {
   themeColor: '#4f46e5',
   /** The OG/Twitter card image (1200×630), site-absolute. */
   ogImage: '/og.png',
-  /** Organization JSON-LD `sameAs` (empty until real profiles exist). */
-  social: [] as string[],
-  /** The invite-email sender — the RESEND_FROM default. */
-  senderEmail: 'orbit@tejusgupta.dev',
+  /** Organization JSON-LD `sameAs` — the public GitHub repo. */
+  social: ['https://github.com/tejus3131/orbit'] as string[],
 } as const;
 
 /** The app's display name — the one accessor most call sites want. */

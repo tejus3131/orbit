@@ -1,5 +1,13 @@
 # CI/CD runbook
 
+**Type:** Runbook  
+**Status:** Active  
+**Owner:** Tejus Gupta <hello@tejugupta.dev>  
+**Created:** 2026-11-26  
+**Last reviewed:** 2026-11-29  
+**Review trigger:** any workflow or deploy-matrix change (same-commit rule)  
+**Purpose:** The branch model, environments, workflows, and deploy matrix.
+
 The pipeline that enforces the architecture. Branch model and environments
 are locked in [ADR-11..14](./adr.md); this is the operating manual.
 
@@ -201,6 +209,7 @@ identical to prod.
 | `SUPABASE_POOLER_HOST` | Variable | preview pooler host | prod pooler host |
 | `VITE_SUPABASE_URL` | Variable | preview project URL | prod project URL |
 | `VITE_SUPABASE_PUBLISHABLE_KEY` | Variable | preview publishable key | prod publishable key |
+| `VITE_CONTACT_EMAIL` | Variable | `support@preview.orbit.tejusgupta.dev` | `support@orbit.tejusgupta.dev` |
 
 Repo-level **variables** (scheduled workflows run outside environments):
 `PREVIEW_SUPABASE_URL`, `PREVIEW_SUPABASE_PUBLISHABLE_KEY`,
@@ -268,11 +277,11 @@ it died on a missing `--yes` the migrations leg had already learned.
    - `/.well-known` — RFC 8414 OAuth metadata (public by design)
    - `/api/mcp*` — the MCP machine surface: register (RFC 7591,
      unauthenticated by design, rate-limited), token, protocol, resource
-     metadata. The PAT (`Bearer fd_…`) is its security model — identical
+     metadata. The PAT (`Bearer orb_…`) is its security model — identical
      to prod, which has no Access on the app domain.
      The rule: bypass paths are protocol plumbing, never app surfaces. All
      MCP endpoints are open — the entire machine surface lives under
-     `/api/mcp*` (the PAT, `Bearer fd_…`, is its security model, identical
+     `/api/mcp*` (the PAT, `Bearer orb_…`, is its security model, identical
      to prod, which has no Access on the app domain). Only human-facing
      pages stay behind Access: the UI routes, plus `/mcp/authorize` (the
      browser consent page — a UI surface, not a protocol endpoint).

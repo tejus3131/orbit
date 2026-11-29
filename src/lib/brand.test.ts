@@ -3,6 +3,11 @@
 // supabase/functions/mcp/brand.json. This test pins that file to
 // src/lib/brand.ts: a brand change that updates one side and not the
 // other fails here instead of shipping a split brand.
+//
+// contactEmail compares against brand.ts's FALLBACK (the prod support
+// address): the edge function reads no VITE_ vars, and CI builds never
+// set VITE_CONTACT_EMAIL — if a build ever does, update brand.json to
+// the value that build should advertise.
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -23,11 +28,10 @@ describe('brand parity — src/lib/brand.ts ↔ supabase/functions/mcp/brand.jso
     expect(edgeBrand.description).toBe(brand.description);
   });
 
-  it('carries the same tagline, legalName, contact and sender', () => {
+  it('carries the same tagline, legalName and contact', () => {
     expect(edgeBrand.tagline).toBe(brand.tagline);
     expect(edgeBrand.legalName).toBe(brand.legalName);
     expect(edgeBrand.contactEmail).toBe(brand.contactEmail);
-    expect(edgeBrand.senderEmail).toBe(brand.senderEmail);
   });
 
   it('carries the same themeColor, ogImage and social list', () => {

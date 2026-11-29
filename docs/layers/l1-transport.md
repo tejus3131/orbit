@@ -1,5 +1,13 @@
 # L1 — Transport
 
+**Type:** Architecture  
+**Status:** Active  
+**Owner:** Tejus Gupta <hello@tejugupta.dev>  
+**Created:** 2026-11-26  
+**Last reviewed:** 2026-11-29  
+**Review trigger:** the L1 boundary or event shape changes  
+**Purpose:** The L1 contract: typed row events between server and store.
+
 Moves typed row events between the server and the store. Knows connections;
 knows nothing about what the entities mean.
 

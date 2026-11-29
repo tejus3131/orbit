@@ -1,5 +1,13 @@
 # Brand, Rebrand & Legal Research — Orbit → Orbit
 
+**Type:** Research  
+**Status:** Active  
+**Owner:** Tejus Gupta <hello@tejugupta.dev>  
+**Created:** 2026-11-27  
+**Last reviewed:** 2026-11-29  
+**Review trigger:** brand, positioning, or legal exposure changes  
+**Purpose:** Sourced grounding for the brand config and rename practice.
+
 Deep research grounding for the rebrand: the single-source-of-truth brand
 config, the rename practice, and the legal/compliance page set a small SaaS
 ships. Companion docs: [`seo.md`](./seo.md), [`pwa-and-offline.md`](./pwa-and-offline.md),
@@ -36,8 +44,8 @@ derives its controller identity and contact from one place
 | `url`                                             | `VITE_APP_URL` (prod: orbit.tejusgupta.dev)                   | canonical/OG base                               |
 | `themeColor`                                      | `#4f46e5`                                                     | manifest + `<meta name="theme-color">`          |
 | `ogImage`                                         | to create (1200×630)                                          | OG/Twitter card                                 |
-| `social` / `sameAs`                               | to decide                                                     | Organization JSON-LD                            |
-| `senderEmail`                                     | `RESEND_FROM` default                                         | invite emails                                   |
+| `social` / `sameAs`                               | the public GitHub repo                                        | Organization JSON-LD                            |
+| invite sender                                     | `RESEND_FROM` (env-driven, no baked default)                  | invite emails                                   |
 
 **Consumers to migrate (the ~36 strings):** every `<Title>`, landing and
 sign-in headings, invite emails (server-side — needs a server-readable
@@ -48,10 +56,12 @@ notification title, manifest (generate or CI-substitute), OG/meta tags.
 grep guard like the hardcoded-color check in pr-prep.
 
 **What NOT to rename (decide explicitly):** internal identifiers — the
-`fd_` CSS token prefix, `orbit_workspace_id` PostHog property, cache
-names (`flowdeck-images-v1`), env var names, DB/schema identifiers.
-Renaming those is churn with zero user value and breaks PostHog
-continuity. Brand rename ≠ identifier rename.
+`orbit_workspace_id` PostHog property, cache names (`orbit-images-v1`),
+env var names, DB/schema identifiers. Renaming those is churn with zero
+user value and breaks PostHog continuity. Brand rename ≠ identifier
+rename. (The `--fd-*` token prefix was later renamed `--orb-*` anyway —
+see the ADR-16 amendment — because it carried the old product's
+initial.)
 
 ## Rebrand practice
 

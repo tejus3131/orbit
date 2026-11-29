@@ -1,5 +1,13 @@
 # Design playground — resolving the open axes
 
+**Type:** Plan  
+**Status:** Active  
+**Owner:** Tejus Gupta <hello@tejugupta.dev>  
+**Created:** 2026-11-27  
+**Last reviewed:** 2026-11-29  
+**Review trigger:** an open axis resolves through a variant  
+**Purpose:** How the still-open design axes resolve through experiments.
+
 The experiment layer over the frozen tokens: [`design-system.md`](./design-system.md)
 freezes the values; this doc defines the variants that still have two
 right answers, and how one gets picked. The developer playground's
@@ -19,7 +27,7 @@ contract lives in
 | Variant | Axis                   | What it renders                                                                              | The question it answers                                                                           |
 | ------- | ---------------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
 | **P1**  | Warm vs cool gray      | The same board under both text/surface sets (the two `:root` variants in `design-system.md`) | Which gray reads calmer at our density, in both themes                                            |
-| **P2**  | Accent; card elevation | Same board, indigo vs violet accent; `--fd-shadow-1` on vs off                               | Which accent carries selection and focus best; do cards need elevation to separate from the board |
+| **P2**  | Accent; card elevation | Same board, indigo vs violet accent; `--orb-shadow-1` on vs off                              | Which accent carries selection and focus best; do cards need elevation to separate from the board |
 | **P3**  | Spring calibration     | Completion moments (Done-drop, board cleared), deliberately over-sprung                      | Where the line is — how much spring reads as delight before it reads as a toy                     |
 | **P4**  | Type density           | Drawer and chat at 13px compact vs 14–16px comfortable                                       | Which body size holds up in a drawer people write in for hours                                    |
 

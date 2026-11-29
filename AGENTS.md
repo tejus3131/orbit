@@ -56,7 +56,7 @@ staged files automatically; preflight is the full check.
    change only when its own snapshot re-fetches — the staleness bug class
    this repo treats as a layering violation.**
 4. `docs/design-system.md` — the frozen visual layer (ADR-16): UI changes
-   read `--fd-*` tokens from it, never hardcode values; the still-open
+   read `--orb-*` tokens from it, never hardcode values; the still-open
    axes (gray, accent, elevation, spring, type density) resolve through
    `docs/design-playground.md`.
 5. `docs/adr.md` — decision records. **Before proposing anything already
@@ -71,6 +71,12 @@ staged files automatically; preflight is the full check.
    taxonomy and the free-tier budget. The behavioral layer — what humans
    do with the product, and how a number becomes a decision — lives in
    `docs/data-playbook.md`.
+9. `docs/brand-guidelines.md` — the brand source of truth (name, tagline,
+   voice, visual identity, claim discipline); every user-facing string
+   derives from it. `docs/content-and-discovery-guidelines.md` is the
+   editorial guide for any public page, doc, or blog post.
+   `docs/documentation-and-research-guidelines.md` is the standard for
+   internal docs and research (types, metadata, ownership, review).
 
 ## The canonical test
 

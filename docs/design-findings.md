@@ -1,5 +1,13 @@
 # Design findings — what we adopt, adapt, skip
 
+**Type:** Research  
+**Status:** Active  
+**Owner:** Tejus Gupta <hello@tejugupta.dev>  
+**Created:** 2026-11-27  
+**Last reviewed:** 2026-11-29  
+**Review trigger:** new research is adopted, adapted, or skipped  
+**Purpose:** The adopt/adapt/skip filter over the sourced design research.
+
 The filter over [`research/`](./research/): every finding scored against
 Orbit's actual product (boards + chat + agents; Solid 2.0 + Tailwind 4;
 solo-designed, team-used). Verdicts: **adopt** (do it), **adapt** (do a

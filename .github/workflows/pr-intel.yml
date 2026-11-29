@@ -148,7 +148,7 @@ jobs:
             const base = '${{ github.event.pull_request.base.sha }}';
             // Tool names only: `name: 'tool_name',` on its own line at
             // tool-def indentation (4 spaces). SERVER_INFO's inline
-            // `name: 'flowdeck'` doesn't match the line shape.
+            // `name: 'Orbit'` doesn't match the line shape.
             const extract = (rev) => execSync(
               `git show ${rev}:supabase/functions/mcp/index.ts`,
               { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 },

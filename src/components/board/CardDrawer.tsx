@@ -356,7 +356,7 @@ export function CardDrawer(props: {
     const label = member?.display_name ?? member?.email?.split('@')[0] ?? item.name ?? 'someone';
     if (!item.id) return <span class="font-medium">{label}</span>;
     return (
-      <span class="fd-mention" data-user-id={item.id}>
+      <span class="orb-mention" data-user-id={item.id}>
         {label}
       </span>
     );
@@ -367,7 +367,7 @@ export function CardDrawer(props: {
     const label = tag?.name ?? item.name ?? 'tag';
     if (!item.id) return <span class="font-medium">#{label}</span>;
     return (
-      <span class="fd-tag-ref" data-tag-id={item.id}>
+      <span class="orb-tag-ref" data-tag-id={item.id}>
         #{label}
       </span>
     );
@@ -396,7 +396,7 @@ export function CardDrawer(props: {
         return to ? (
           <>
             set priority to{' '}
-            <span class="fd-prio-ref" data-priority={to} title={`All cards with ${to} priority`}>
+            <span class="orb-prio-ref" data-priority={to} title={`All cards with ${to} priority`}>
               {to}
             </span>
           </>
@@ -465,7 +465,7 @@ export function CardDrawer(props: {
             <>
               mentioned this in the{' '}
               <a
-                class="fd-backlink"
+                class="orb-backlink"
                 href={`/b/${String(detail.board_id ?? '')}?chat=${String(detail.message_id ?? '')}`}
                 title={snippet}
               >
@@ -479,7 +479,7 @@ export function CardDrawer(props: {
             <>
               mentioned this in{' '}
               <a
-                class="fd-backlink"
+                class="orb-backlink"
                 href={`/b/${String(detail.board_id ?? '')}?card=${String(detail.card_id ?? '')}&event=description`}
                 title={snippet}
               >
@@ -492,7 +492,7 @@ export function CardDrawer(props: {
           <>
             mentioned this in a comment on{' '}
             <a
-              class="fd-backlink"
+              class="orb-backlink"
               href={`/b/${String(detail.board_id ?? '')}?card=${String(detail.card_id ?? '')}&comment=${String(detail.comment_id ?? '')}`}
               title={snippet}
             >
@@ -606,11 +606,11 @@ export function CardDrawer(props: {
         if (!row) return; // the tab switch / comments load re-fires this effect
         anchoredComment = commentId;
         row.scrollIntoView({ block: 'center', behavior: 'smooth' });
-        row.classList.add('fd-chat-anchor');
+        row.classList.add('orb-chat-anchor');
         // The param clears from the timer — a write from the effect's own
         // apply would feed back into its inputs.
         setTimeout(() => {
-          row.classList.remove('fd-chat-anchor');
+          row.classList.remove('orb-chat-anchor');
           setDrawerParams({ comment: '' }, { replace: true });
         }, 2400);
       });
@@ -647,24 +647,24 @@ export function CardDrawer(props: {
     () => [drawerParams.event ?? null, events().length, card()?.id, tab()] as const,
     ([event]) => {
       if (event !== 'description') return;
-      if (anchoredEventRow?.isConnected && anchoredEventRow.classList.contains('fd-chat-anchor'))
+      if (anchoredEventRow?.isConnected && anchoredEventRow.classList.contains('orb-chat-anchor'))
         return;
       queueMicrotask(() => {
         const rows = document.querySelectorAll('[data-event-kind="description"]');
         const row = rows[rows.length - 1];
         if (!row) return; // the tab switch / events load re-fires this effect
         if (anchoredEventRow === row) return;
-        anchoredEventRow?.classList.remove('fd-chat-anchor');
+        anchoredEventRow?.classList.remove('orb-chat-anchor');
         anchoredEventRow = row;
         row.scrollIntoView({ block: 'center', behavior: 'smooth' });
-        row.classList.add('fd-chat-anchor');
+        row.classList.add('orb-chat-anchor');
         // A timer per anchor: each cleans up the row it flashed and
         // clears the param (idempotent when timers overlap). A
         // once-per-session flag never re-armed, so a later anchor's
         // highlight stuck forever — no flag.
         const target = row;
         setTimeout(() => {
-          target.classList.remove('fd-chat-anchor');
+          target.classList.remove('orb-chat-anchor');
           setDrawerParams({ event: '' }, { replace: true });
         }, 2400);
       });
@@ -1145,7 +1145,7 @@ export function CardDrawer(props: {
       // on the board.
       const anchor = boardChip.getAttribute('data-message-id');
       navigate(
-        `/b/${boardChip.getAttribute('data-board-id') ?? ''}${anchor ? `?chat=${anchor}` : ''}`,
+        `/b/${boardChip.getAttribute('data-board-id') ?? ''}${anchor ? `chat=${anchor}` : ''}`,
       );
       return;
     }
@@ -1601,7 +1601,7 @@ export function CardDrawer(props: {
                 }
               >
                 <ol
-                  class="fd-timeline flex flex-col gap-1 border-l border-neutral-200 pl-3 dark:border-neutral-700"
+                  class="orb-timeline flex flex-col gap-1 border-l border-neutral-200 pl-3 dark:border-neutral-700"
                   onClick={onBodyClick}
                   onMouseOver={onBodyHover}
                 >
@@ -1620,7 +1620,7 @@ export function CardDrawer(props: {
                             </span>
                           }
                         >
-                          <span class="fd-mention" data-user-id={row.actor_id}>
+                          <span class="orb-mention" data-user-id={row.actor_id}>
                             {actorName(row.actor_id)}
                           </span>
                         </Show>{' '}

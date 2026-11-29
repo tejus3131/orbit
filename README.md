@@ -55,6 +55,17 @@ to **Cloudflare Workers**.
 - [`docs/performance-rules.md`](docs/performance-rules.md) — **read
   before adding any new data stream or touching UI**: the checklist that
   keeps the app fast.
+- [`docs/brand-guidelines.md`](docs/brand-guidelines.md) — the brand
+  source of truth: name, tagline, voice, visual identity, and claim
+  discipline. Every user-facing string derives from it.
+- [`docs/content-and-discovery-guidelines.md`](docs/content-and-discovery-guidelines.md)
+  — the editorial operating guide for public pages, docs, and blog:
+  audience, pillars, article structures, SEO and agent-discovery rules,
+  and the publishing checklist.
+- [`docs/documentation-and-research-guidelines.md`](docs/documentation-and-research-guidelines.md)
+  — the standard for internal docs and research: document types,
+  metadata blocks, ownership and review triggers, and the PR checklist
+  for documentation changes.
 
 ## Developing
 

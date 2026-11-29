@@ -7,8 +7,10 @@ import { formAction, query } from '@solidjs/router';
 import { getRequestEvent, redirect } from '@solidjs/web';
 import { parseCookie, stringifySetCookie } from 'cookie';
 
-import { createSupabaseRequestClient, createSupabaseServiceClient } from '../server/supabase';
+import { safeNext } from './next-path';
 import { friendlyError } from '../server/friendly';
+import { providerError, startProviderSignIn } from '../server/auth-provider';
+import { createSupabaseRequestClient, createSupabaseServiceClient } from '../server/supabase';
 import type { Database } from '../types/database.generated';
 
 export type Profile = Database['public']['Tables']['profiles']['Row'];
@@ -63,7 +65,7 @@ export const signIn = formAction(async (formData: FormData) => {
     .trim()
     .toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    throw new Error('Enter a valid email address');
+    throw friendlyError('Enter a valid email address');
   }
   const request = getRequestEvent()?.request;
   if (!request) throw new Error('signIn: no request event');
@@ -75,7 +77,7 @@ export const signIn = formAction(async (formData: FormData) => {
   // allowlist — a query string would break the match and GoTrue would
   // fall back to its site URL.
   const rawNext = String(formData.get('next') ?? '');
-  const next = rawNext.startsWith('/') && !rawNext.startsWith('//') ? rawNext : null;
+  const next = safeNext(rawNext);
   if (next) {
     getRequestEvent()?.response.headers.append(
       'set-cookie',
@@ -94,7 +96,7 @@ export const signIn = formAction(async (formData: FormData) => {
     email,
     options: { emailRedirectTo: `${origin}/auth/confirm` },
   });
-  if (error) throw new Error(error.message);
+  if (error) throw friendlyError(providerError(error));
 
   throw redirect('/sign-in?sent=1');
 });
@@ -105,6 +107,24 @@ export const signOut = formAction(async () => {
   const supabase = createSupabaseRequestClient();
   await supabase.auth.signOut();
   throw redirect('/');
+});
+
+/**
+ * Kick off a Google/GitHub OAuth round-trip. Runs as a plain form post so
+ * it works before hydration too: the browser leaves for the provider, the
+ * provider returns to Supabase's /auth/v1/callback, and Supabase 302s to
+ * OUR /auth/confirm with a PKCE code — the same landing the magic link
+ * uses, so session establishment and the `ob_next` hop are shared.
+ *
+ * The redirect_to must be EXACTLY `${origin}/auth/confirm` (no query) to
+ * match the Supabase Auth URL allowlist; the return path rides the
+ * `ob_next` cookie instead. Only the provider id is accepted from the
+ * client — the provider list is ours, not the caller's.
+ */
+export const signInWithProvider = formAction(async (formData: FormData) => {
+  'use server';
+  const { url } = await startProviderSignIn(formData);
+  throw redirect(url);
 });
 
 /**
@@ -169,7 +189,7 @@ export async function deleteAccount(): Promise<boolean> {
 
   const service = createSupabaseServiceClient();
   const { error } = await service.auth.admin.deleteUser(user.id);
-  if (error) throw new Error(error.message);
+  if (error) throw friendlyError(error.message);
 
   // The session is gone server-side; clear this device's cookies too
   // (signOut would 404 against a deleted user).
@@ -207,7 +227,7 @@ export async function checkEmail(email: string): Promise<{ exists: boolean; hasP
   }
   const supabase = createSupabaseRequestClient();
   const { data, error } = await supabase.rpc('auth_check_email', { p_email: clean });
-  if (error) throw new Error(error.message);
+  if (error) throw friendlyError(providerError(error));
   const result = (data ?? {}) as { exists?: boolean; has_passkey?: boolean };
   return { exists: !!result.exists, hasPasskey: !!result.has_passkey };
 }

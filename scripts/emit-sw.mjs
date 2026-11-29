@@ -35,7 +35,7 @@ const walk = (dir) => {
 walk(outDir);
 // The app shell document: the offline fallback for navigations is the app
 // itself (the entity store rehydrates the board), so the precache needs a
-// document at '/'. The build runs with SSR on — no static index.html is
+// document for '/'. The build runs with SSR on — no static index.html is
 // emitted — so this renders one through the built handler (the same
 // markup a signed-out visit gets: nav + loading shell; hydration adopts
 // it on load).
@@ -53,16 +53,21 @@ const response = await handleRequest(new Request('http://localhost/'), {
 });
 const html = await response.text();
 if (!html.includes('<html')) throw new Error('handler returned no HTML document');
-writeFileSync(path.join(outDir, 'index.html'), html);
-// Written after the walk — add it to the precache list directly.
-assets.push('/index.html');
+// NOT index.html: the asset layer answers `/` with dist/client/index.html
+// before the Worker runs, so every full load of `/` would get this
+// signed-out snapshot instead of a real render.
+writeFileSync(path.join(outDir, '_shell.html'), html);
+// Written after the walk — add it to the precache list directly, under
+// its extensionless URL: the asset layer 307s `/_shell.html` to `/_shell`,
+// and a redirected response cannot answer a navigation.
+assets.push('/_shell');
 const version = `assets-${Date.now().toString(36)}`;
 const precache = assets.filter(
   (url) =>
     (url.startsWith('/assets/') ||
       url === '/offline.html' ||
       url === '/manifest.webmanifest' ||
-      url === '/index.html') &&
+      url === '/_shell') &&
     !url.endsWith('.map') &&
     // The build also emits pre-compressed .br/.gz twins (served by the
     // asset layer's content-encoding negotiation) — the SW fetches by

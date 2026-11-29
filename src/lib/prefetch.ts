@@ -131,7 +131,7 @@ export function warmNotificationTarget(row: {
 
 // ── the dashboard journey (most recently opened boards) ─────────────────
 
-const RECENT_KEY = 'fd-recent-boards';
+const RECENT_KEY = 'orb-recent-boards';
 const RECENT_MAX = 5;
 
 function readRecent(): string[] {

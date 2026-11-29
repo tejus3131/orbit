@@ -1,5 +1,13 @@
 # UX Mechanisms Research Report: Notion, Canva, Linear, Figma, Arc
 
+**Type:** Research  
+**Status:** Active  
+**Owner:** Tejus Gupta <hello@tejugupta.dev>  
+**Created:** 2026-11-27  
+**Last reviewed:** 2026-11-29  
+**Review trigger:** a redesign milestone lands or a studied product changes materially  
+**Purpose:** Verified UX mechanisms from Notion, Canva, Linear, Figma, and Arc.
+
 **Method note:** Claims below are verified against production CSS bundles (Notion, Linear, Canva), official help docs, engineering blogs, and UX research. Where I could not verify a claim, I flag it explicitly. Orbit's current `src/app.css` (Tailwind 4, class-based dark mode, indigo accent) was reviewed to ground the recommendations.
 
 ---
@@ -77,9 +85,9 @@ The 708px measure ≈ 65–75 characters per line at 16px — the classic optima
 }
 /* tokens mirroring Tatami's semantic-alias approach */
 :root {
-  --fd-radius-popover: 12px;
-  --fd-radius-card: 16px;
-  --fd-radius-button: 8px;
+  --orb-radius-popover: 12px;
+  --orb-radius-card: 16px;
+  --orb-radius-button: 8px;
 }
 ```
 
@@ -163,12 +171,12 @@ From Notion's CSS bundles (frequency = occurrences in the bundle):
 
 ```css
 :root {
-  --fd-ease-out: cubic-bezier(0.16, 1, 0.3, 1); /* Notion's */
-  --fd-ease-panel: cubic-bezier(0.32, 0.72, 0, 1); /* Linear's */
-  --fd-ease-spring: cubic-bezier(0.45, 1.45, 0.8, 1); /* overshoot, rare */
-  --fd-dur-fast: 100ms;
-  --fd-dur-med: 200ms;
-  --fd-dur-slow: 300ms;
+  --orb-ease-out: cubic-bezier(0.16, 1, 0.3, 1); /* Notion's */
+  --orb-ease-panel: cubic-bezier(0.32, 0.72, 0, 1); /* Linear's */
+  --orb-ease-spring: cubic-bezier(0.45, 1.45, 0.8, 1); /* overshoot, rare */
+  --orb-dur-fast: 100ms;
+  --orb-dur-med: 200ms;
+  --orb-dur-slow: 300ms;
 }
 @media (prefers-reduced-motion: reduce) {
   *,
