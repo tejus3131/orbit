@@ -25,10 +25,7 @@ import sharp from 'sharp';
 import satori from 'satori';
 import { Resvg } from '@resvg/resvg-js';
 
-const ROOT = path.resolve(
-  path.dirname(fileURLToPath(import.meta.url)),
-  '..',
-);
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const LOGO = path.join(ROOT, 'brand', 'orbit-logo.svg');
 const FONT_DIR = path.join(ROOT, 'node_modules', '@fontsource', 'inter', 'files');
 
@@ -39,7 +36,10 @@ import { brand } from '../src/lib/brand.ts';
 // re-skins the cards on the next build — no second copy of the values.
 // OKLCH → sRGB hex is converted here (resvg has no OKLCH).
 function oklchToHex(css) {
-  const [L, C, h] = css.match(/oklch\(([^)]+)\)/)[1].split(/\s+/).map(Number);
+  const [L, C, h] = css
+    .match(/oklch\(([^)]+)\)/)[1]
+    .split(/\s+/)
+    .map(Number);
   const a = C * Math.cos((h * Math.PI) / 180);
   const b = C * Math.sin((h * Math.PI) / 180);
   const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
@@ -56,7 +56,9 @@ function oklchToHex(css) {
       .map((v) => {
         const c = Math.min(1, Math.max(0, v));
         const g = c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055;
-        return Math.round(g * 255).toString(16).padStart(2, '0');
+        return Math.round(g * 255)
+          .toString(16)
+          .padStart(2, '0');
       })
       .join('')
   );
@@ -130,7 +132,12 @@ async function emblemSquare(size) {
   const pad = Math.round(side * 0.08);
   const canvas = side + pad * 2;
   const padded = await sharp({
-    create: { width: canvas, height: canvas, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } },
+    create: {
+      width: canvas,
+      height: canvas,
+      channels: 4,
+      background: { r: 0, g: 0, b: 0, alpha: 0 },
+    },
   })
     .composite([{ input: data, gravity: 'center' }])
     .png()
@@ -239,12 +246,23 @@ async function ogCard(page) {
         text({ flexDirection: 'column', width: 680 }, [
           ...lines.map((line) =>
             text(
-              { fontSize: page.size ?? 68, fontWeight: 600, lineHeight: 1.08, letterSpacing: '-0.03em', color: CARD.text },
+              {
+                fontSize: page.size ?? 68,
+                fontWeight: 600,
+                lineHeight: 1.08,
+                letterSpacing: '-0.03em',
+                color: CARD.text,
+              },
               line,
             ),
           ),
           ...(page.description
-            ? [text({ marginTop: 24, fontSize: 32, lineHeight: 1.4, color: CARD.text2 }, page.description)]
+            ? [
+                text(
+                  { marginTop: 24, fontSize: 32, lineHeight: 1.4, color: CARD.text2 },
+                  page.description,
+                ),
+              ]
             : []),
         ]),
         // Bottom: chips.
@@ -309,6 +327,4 @@ for (const page of PAGES) {
   writeFileSync(out, await ogCard(page));
 }
 
-console.log(
-  `generate-assets: favicon.ico + 4 icons + ${PAGES.length} OG cards written`,
-);
+console.log(`generate-assets: favicon.ico + 4 icons + ${PAGES.length} OG cards written`);
