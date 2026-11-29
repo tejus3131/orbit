@@ -23,14 +23,16 @@ export default {
     // Optional: Resend API key for workspace invite emails. Without it,
     // invites still work — the UI shows a copyable accept link instead.
     RESEND_API_KEY: v.optional(v.string()),
-    // Optional: the verified Resend sender for invite emails.
-    RESEND_FROM: v.optional(v.string(), 'Orbit <orbit@tejusgupta.dev>'),
+    // Optional: the verified Resend sender for invite emails. No default —
+    // a sender is deployment-specific (each env sets its own in its env
+    // file); invites fall back to the copyable accept link without one.
+    RESEND_FROM: v.optional(v.string()),
     // Optional: web-push VAPID credentials (base64url). The public key is
     // served to clients for pushManager.subscribe; the private one signs
     // pushes. Without them notifications still work — just in-app only.
     VAPID_PUBLIC_KEY: v.optional(v.string()),
     VAPID_PRIVATE_KEY: v.optional(v.string()),
-    VAPID_SUBJECT: v.optional(v.string(), 'mailto:notifications@orbit.local'),
+    VAPID_SUBJECT: v.optional(v.string(), 'mailto:support@orbit.tejusgupta.dev'),
     // PostHog Cloud host for server-side flag evaluation (e.g.
     // https://us.i.posthog.com). Optional + absent → flag evaluation
     // short-circuits to the declared registry fallbacks (local dev, or a
@@ -49,6 +51,10 @@ export default {
     // them from this instead of hardcoding prod. Absent → local dev or a
     // build that doesn't advertise; those pages fall back to prod defaults.
     VITE_APP_URL: v.optional(v.pipe(v.string(), v.url())),
+    // The public support/policy contact shown on legal + contact pages.
+    // Set per environment (preview carries the preview address); absent →
+    // the prod support address from brand.ts.
+    VITE_CONTACT_EMAIL: v.optional(v.pipe(v.string(), v.email())),
     // Which deployment this build serves: preview | production. Rides
     // every telemetry event as the app_environment super property — the
     // one-project environment split (docs/posthog.md). Absent = local

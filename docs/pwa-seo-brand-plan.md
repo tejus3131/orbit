@@ -18,10 +18,10 @@ One source of truth for the brand; the SEO document head built on it.
 1. `src/lib/brand.ts` — the typed brand config (schema in
    [`research/brand-and-legal.md`](./research/brand-and-legal.md)):
    `name`, `shortName`, `tagline`, `description`, `legalName`,
-   `contactEmail`, `url`, `themeColor`, `ogImage`, `social`,
-   `senderEmail` (drives `RESEND_FROM`). Reads
-   `VITE_APP_NAME` as the override; server code (invite emails) imports
-   the same constant.
+   `contactEmail`, `url`, `themeColor`, `ogImage`, `social`. Reads
+   `VITE_APP_NAME` and `VITE_CONTACT_EMAIL` as overrides; server code
+   (invite emails) imports the same constant; the invite sender is
+   env-driven (`RESEND_FROM`, no baked default).
    **Edge-function exception:** `supabase/functions/mcp/index.ts` is a
    separately-deployed Deno bundle that cannot import `src/`. Its brand
    strings get a duplicated constant with a parity test (or the text is

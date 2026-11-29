@@ -201,6 +201,7 @@ identical to prod.
 | `SUPABASE_POOLER_HOST` | Variable | preview pooler host | prod pooler host |
 | `VITE_SUPABASE_URL` | Variable | preview project URL | prod project URL |
 | `VITE_SUPABASE_PUBLISHABLE_KEY` | Variable | preview publishable key | prod publishable key |
+| `VITE_CONTACT_EMAIL` | Variable | `support@preview.orbit.tejusgupta.dev` | `support@orbit.tejusgupta.dev` |
 
 Repo-level **variables** (scheduled workflows run outside environments):
 `PREVIEW_SUPABASE_URL`, `PREVIEW_SUPABASE_PUBLISHABLE_KEY`,

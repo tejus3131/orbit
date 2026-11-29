@@ -13,7 +13,7 @@ releases. Security fixes apply to the latest `main` only.
 
 Private vulnerability reporting is enabled on this repository. Use the
 **Report a vulnerability** button on the repository's **Security** tab
-(https://github.com/tejus3131/flowdeck/security/advisories/new) — it is
+(https://github.com/tejus3131/orbit/security/advisories/new) — it is
 private, and I am the only person who will see it.
 
 Please don't open a public issue for anything you believe is a security

@@ -4,12 +4,12 @@
       "url": "https://mcp.posthog.com/mcp",
       "type": "http"
     },
-    "flowdeck-preview": {
-      "url": "https://preview.flowdeck.tejusgupta.dev/api/mcp",
+    "orbit-preview": {
+      "url": "https://preview.orbit.tejusgupta.dev/api/mcp",
       "type": "http"
     },
-    "flowdeck": {
-      "url": "https://flowdeck.tejusgupta.dev/api/mcp",
+    "orbit": {
+      "url": "https://orbit.tejusgupta.dev/api/mcp",
       "type": "http"
     }
   }
