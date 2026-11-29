@@ -122,12 +122,22 @@ describe('GET /auth/confirm', () => {
   });
 
   it('handles a provider-side OAuth failure without echoing provider text', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const response = (await GET(
-      event('https://x.test/auth/confirm?error=server_error&error_description=internal+detail'),
+      event(
+        'https://x.test/auth/confirm?error=server_error&error_code=unexpected_failure&error_description=internal+detail',
+      ),
     )) as Response;
     const location = decodeURIComponent(response.headers.get('location') ?? '');
     expect(location).toContain('provider reported a problem');
     expect(location).not.toContain('internal detail');
+    // The real reason reaches the server log, never the user.
+    expect(warn).toHaveBeenCalledWith(
+      '[authConfirm] provider error:',
+      'server_error',
+      'unexpected_failure',
+      'internal detail',
+    );
   });
 
   it('rejects a callback with neither code nor token_hash', async () => {

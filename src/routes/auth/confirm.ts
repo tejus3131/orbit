@@ -70,6 +70,15 @@ export const GET: APIHandler = async (event) => {
   const oauthError = url.searchParams.get('error');
 
   if (oauthError) {
+    // The user only ever sees the neutral sentence below, so the provider's
+    // real reason (e.g. a duplicate-email linking conflict) lives in the
+    // Workers logs alone.
+    console.warn(
+      '[authConfirm] provider error:',
+      oauthError,
+      url.searchParams.get('error_code') ?? '',
+      url.searchParams.get('error_description') ?? '',
+    );
     const message =
       oauthError === 'access_denied'
         ? 'Sign-in was cancelled — nothing was shared.'
@@ -96,6 +105,7 @@ export const GET: APIHandler = async (event) => {
     }));
   }
   if (error) {
+    console.warn('[authConfirm] exchange failed:', error.code ?? '', error.message);
     const message = confirmError(error.code ?? null, error.message);
     return redirectTo(e, `/sign-in?error=${encodeURIComponent(message)}`);
   }
