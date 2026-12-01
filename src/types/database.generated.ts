@@ -1304,6 +1304,10 @@ export type Database = {
       purge_board: { Args: { p_board_id: string }; Returns: Json }
       purge_workspace_boards: { Args: { p_workspace_id: string }; Returns: Json }
       resolve_card: { Args: { p_card_id: string }; Returns: Json }
+      save_push_subscription: {
+        Args: { p_auth: string; p_endpoint: string; p_p256dh: string }
+        Returns: undefined
+      }
       unresolve_card: { Args: { p_card_id: string }; Returns: Json }
       get_chat_seen: {
         Args: { p_scope_id: string; p_scope_type: string }

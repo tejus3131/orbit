@@ -35,7 +35,6 @@ select is(
   '{}'::text[],
   'no PUBLIC or anon EXECUTE on any non-predicate mcp_% function');
 
-select todo('defense in depth: SECURITY DEFINER helper still anon-executable (guarded only by its own auth.uid() check) — revoke in a follow-up migration', 1);
 select ok(not has_function_privilege('anon', 'public.mcp_dismiss_access_requests(uuid, uuid, uuid)', 'execute'),
           'anon cannot execute mcp_dismiss_access_requests');
 
