@@ -69,7 +69,7 @@ read-order below puts `ui-data.md` before any view work.
 
 ```bash
 pnpm install
-pnpm typecheck && pnpm test && pnpm lint
+pnpm preflight
 ```
 
 If this is a server-side session: `supabase start && supabase db reset`
