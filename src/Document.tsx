@@ -2,6 +2,7 @@ import type { ParentProps } from 'solid-js';
 import { HydrationScript, getRequestEvent } from '@solidjs/web';
 
 import { brand } from './lib/brand';
+import { NO_FLASH_SCRIPT } from './lib/no-flash-script';
 
 // The document shell (the index.html replacement), picked up by the
 // src/Document.* convention; it must render the full <html> and ships no
@@ -14,9 +15,8 @@ import { brand } from './lib/brand';
 // no-flash half of the theme system. The server also renders the class for
 // explicit "dark" so even a JS-less load looks right. The cookie read is
 // inlined here (no app imports) so this shell never pulls server-only code
-// into the client graph.
-
-const NO_FLASH_SCRIPT = `try{var m=document.cookie.match(/(?:^|; )ob_theme=(system|light|dark)/);var t=m?m[1]:'system';var d=t==='dark'||(t==='system'&&matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.classList.toggle('dark',d);document.documentElement.style.colorScheme=d?'dark':'light';}catch(e){}`;
+// into the client graph. The script text lives in lib/no-flash-script.ts
+// so the CSP can hash it (src/server/security-headers.ts).
 
 function ssrThemeIsDark(): boolean {
   // getRequestEvent() is isomorphic and returns undefined outside a

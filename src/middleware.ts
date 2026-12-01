@@ -14,6 +14,7 @@ import routes from 'virtual:file-routes';
 import { env } from 'virtual:solid-env/server';
 
 import { authGuard } from './server/auth-guard';
+import { securityHeaders } from './server/security-headers';
 
 // The first-party PostHog proxy (docs/posthog.md): the browser SDK points
 // at OUR origin, and this leg forwards ONLY the SDK's known endpoint
@@ -148,6 +149,7 @@ const noindexAppRoutes: StartMiddleware = (event, next) => {
 };
 
 export default [
+  securityHeaders,
   posthogProxy,
   noindexAppRoutes,
   authGuard,
