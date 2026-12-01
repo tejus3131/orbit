@@ -4,18 +4,20 @@
 **Status:** Active  
 **Owner:** Tejus Gupta <hello@tejugupta.dev>  
 **Created:** 2026-11-23  
-**Last reviewed:** 2026-11-29  
+**Last verified:** 2026-12-01  
+**Describes:** evidence (the diagnosis, dated 2026-11-23) + target (the four layers and the budgets); status lives in `architecture.md`  
 **Review trigger:** a performance phase lands or the budget model changes  
 **Purpose:** Why the app was slow and the architecture that fixes it.
 
-Why Orbit feels slow, what we're building to fix it, and the order we're
-building it in. Companion doc: [`performance-rules.md`](./performance-rules.md) —
+Why Orbit felt slow (the diagnosis below records the state when this doc
+was written, before the cache and fold landed) and what we're building to
+fix it. Companion doc: [`performance-rules.md`](./performance-rules.md) —
 the checklist every change must pass so we never drift back into the bad state.
 
 Origin: board card **#45 — "application is slow, needs to be profiled and
 optimised."**
 
-## The diagnosis
+## The diagnosis (as of 2026-11-23)
 
 Orbit already has the hard half of a fast architecture. The **write path**
 (`src/lib/sync.ts`) is the same outbox design Linear uses: a user action
@@ -86,12 +88,13 @@ SolidStart to their client model. Extend, don't replace.
    user-perceived latency (echoes land sooner) and server cost (which
    scales per-viewer today).
 
-   **The revision is trustworthy now** (Phase 2a, migration `0032`):
+   **The revision is trustworthy now** (Perf 2a, migration `0032`):
    `board_revisions` is bumped by a database trigger, in the same
    transaction as every board-scoped change — deletions included, and
    regardless of which path wrote (server functions, MCP, direct SQL).
-   The app-side `activity` log stays as the human-readable audit trail;
-   it no longer powers the revision. Phase 2b folds realtime change
+   The revision no longer depends on the app-side `activity` log, which
+   was later retired in favour of the `events` table
+   (`supabase/migrations/0078_retire_card_events_activity.sql`, ADR-4). Perf 2b folds realtime change
    events into a per-connection in-memory snapshot — no database work on
    the hot path — keeping the wire shape (and the sync engine's echo,
    guard and revert semantics) untouched. Wire-level delta payloads can
@@ -116,19 +119,18 @@ optimistic mutations; the cache completes the picture on the read side.
 
 ## Phases
 
-Each phase lands as its own PR, each leaves the app fully working.
-
-| Phase | What                                                                                                                                                                                                     | Status       |
-| ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
-| 0     | **Profiling** — perf marks on every slow open path (board, chats, timeline, comments), a `?perf=1` debug panel with p50/p95 per label, server-side slow-path logs                                        | in flight    |
-| 1     | **Cache layer** — IndexedDB store + stale-while-revalidate hydration for board snapshots, chats, comments, timelines                                                                                     | in flight    |
-| 2     | **Delta sync** — 2a: trustworthy revision (`board_revisions`, migration 0032) ✓ · 2b: realtime events fold into the per-connection snapshot instead of full re-queries (engine and wire shape unchanged) | 2b in flight |
-| 3     | **Prefetch by journey** — notification-driven and grant-driven cache warming                                                                                                                             | in flight    |
-| 4     | **Idle refresh + eviction** — TTL/LRU background refresh so cached data stays fresh without user action                                                                                                  | planned      |
+The read-path phases (profiling, cache, delta sync, prefetch, idle
+refresh) used to have their own table here, with numbering that clashed
+with the architecture phases. They are now the **Perf 0–4** rows of the
+single phase table in
+[`architecture.md` → Part 3 — Phase status](./architecture.md#part-3--phase-status),
+which records each phase's status, verification date and board cards.
+Code comments that cite "Phase N of docs/performance.md" refer to those
+Perf rows. This doc keeps the diagnosis, the rationale and the budgets.
 
 ## Budgets
 
-"Fast" needs numbers, and the perf marks (Phase 0) measure them. Targets:
+"Fast" needs numbers, and the perf marks (Perf 0) measure them. Targets:
 
 | Path                                              | Budget       |
 | ------------------------------------------------- | ------------ |
