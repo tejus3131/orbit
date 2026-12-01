@@ -9,6 +9,24 @@ Run this before opening a PR (and again before requesting re-review after
 changes). It is the checklist the maintainer reviews against; a PR that
 skips it comes back with questions instead of a merge.
 
+## 0. The card
+
+Every PR delivers a card on the Orbit board
+([`docs/process/README.md`](../../../docs/process/README.md)).
+
+- **The card is linked**: `Card: #N` at the top of the PR body, `(#N)` in
+  every commit subject, and the branch named `<type>/<N>-<slug>`.
+- **The card was Ready** before work started (Definition of Ready, §3).
+  If it wasn't, stop and shape or assess it first.
+- **Acceptance criteria are demonstrated**: go through the card's
+  _Acceptance criteria_ one by one and point each at its evidence in the
+  PR (a test, a recording, a doc diff). An undemonstrated criterion means
+  the PR isn't done, or the card needs splitting.
+- **Docs impact is done**: every doc listed in the card's _Docs impact_ is
+  changed in this PR, not in a follow-up.
+- Fill the template's _Definition of Done_ checklist; after merge, link the
+  PR on the card.
+
 ## 1. Commit hygiene
 
 - Each commit is **self-sufficient**: checkouts of every commit build,
