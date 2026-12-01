@@ -1,5 +1,7 @@
 # Orbit
 
+[![Licence: PolyForm Noncommercial 1.0.0](https://img.shields.io/badge/licence-PolyForm%20Noncommercial%201.0.0-blue)](LICENSE)
+
 Orbit is a team workspace: kanban boards, cards, realtime chat, and an
 MCP server that lets AI agents work _as team members_ — every agent action
 runs under the acting user's permissions and lands in the same timelines
@@ -90,6 +92,22 @@ Branches: `main` = production, `preview` = integration. PRs target
 Pull requests are limited to the maintainer and invited collaborators —
 outside contributions go through issues; see
 [`CONTRIBUTING.md`](CONTRIBUTING.md).
+
+## Licence & contributing
+
+Orbit is source-available under the PolyForm Noncommercial License
+1.0.0: free for personal, research and noncommercial use; commercial use
+needs a separate licence. See [`LICENSE`](LICENSE).
+
+- **Found a problem or have an idea?** Open an issue; that is how outside
+  contributors take part. See [`CONTRIBUTING.md`](CONTRIBUTING.md).
+- **Want to contribute code?** Contact the maintainer through the
+  [contact page](https://orbit.tejusgupta.dev/contact); collaborators are
+  invited. See [CONTRIBUTING → Want to contribute code?](CONTRIBUTING.md#want-to-contribute-code).
+- **Commercial use?** Ask for a commercial licence through the same
+  contact page.
+- **Security issue?** Follow [`SECURITY.md`](SECURITY.md); never a public
+  issue.
 
 ## Deployment
 
