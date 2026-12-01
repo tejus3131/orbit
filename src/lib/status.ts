@@ -3,6 +3,7 @@
 // keeps a cache for gating toasts the instant a status changes.
 import { createSignal } from 'solid-js';
 import { createSupabaseRequestClient } from '../server/supabase';
+import { AuthRequiredError } from './auth-required';
 
 export type StatusPreset = { emoji: string | null; label: string | null; dnd: boolean };
 
@@ -111,7 +112,7 @@ export async function setStatus(input: {
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) throw new Error('Sign in first');
+  if (!user) throw new AuthRequiredError();
   const row = {
     user_id: user.id,
     emoji: input.emoji ?? null,
@@ -189,7 +190,7 @@ export async function setWorkHours(input: {
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) throw new Error('Sign in first');
+  if (!user) throw new AuthRequiredError();
   const { error } = await supabase.from('user_status').upsert(
     {
       user_id: user.id,

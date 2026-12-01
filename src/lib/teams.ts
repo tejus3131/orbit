@@ -7,6 +7,7 @@ import { createSupabaseRequestClient } from '../server/supabase';
 import { friendlyError } from '../server/friendly';
 import { filterInaccessible, insertNotifications } from '../server/notify';
 import { recapTokensForUsers } from './tokens';
+import { AuthRequiredError } from './auth-required';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -14,7 +15,7 @@ type Client = ReturnType<typeof createSupabaseRequestClient>;
 
 async function requireUser(supabase: Client) {
   const { data } = await supabase.auth.getUser();
-  if (!data.user) throw new Error('Sign in first');
+  if (!data.user) throw new AuthRequiredError();
   return data.user;
 }
 
