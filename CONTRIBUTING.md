@@ -61,8 +61,14 @@ people who can push branches and open mergeable PRs.
 Run the full gate before opening a PR:
 
 ```bash
-pnpm preflight    # lint + typecheck + tests — the exact gate CI runs
+pnpm preflight       # format:check + lint + typecheck + knip + client tests + build (no Docker)
+pnpm preflight:full  # preflight + server tests + deno check of the MCP function
 ```
+
+`preflight` matches CI's `format`, `lint`, `knip` and `client` jobs;
+`preflight:full` adds the `server` and `functions` jobs and needs the
+local Supabase stack (`supabase start && supabase db reset`) plus deno.
+Run `:full` when you touched server/DB code or `supabase/functions/`.
 
 Commits are self-sufficient (build, typecheck, and tests pass at that
 commit) and do one thing. PRs should be reviewable in one sitting —
