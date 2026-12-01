@@ -4,7 +4,8 @@
 **Status:** Active  
 **Owner:** Tejus Gupta <hello@tejugupta.dev>  
 **Created:** 2026-11-26  
-**Last reviewed:** 2026-11-29  
+**Last verified:** 2026-12-01  
+**Describes:** target (Owns, May not, Rules, worked example) + current (Known violations)  
 **Review trigger:** the L2 boundary or entity-store contract changes  
 **Purpose:** The L2 contract: the client's entity store and derivations.
 
@@ -51,7 +52,19 @@ The client's database: one reference per entity, views derived from it.
    entries are unreachable).
 7. **Never block user work for cache work** (performance-rules 13).
 
-## Worked example — the tag rename, after
+## Known violations
+
+_Describes: current. Verified against the code on 2026-12-01._ The
+sections above are the **target** contract. This table lists where today's
+code breaks it, and the board card that fixes each one. A PR must not add
+a row here. A PR that fixes one removes its row.
+
+| Violation | Path | Fixing card |
+| --- | --- | --- |
+| The entity store holds only tags and `card_tags` links. Cards, lists, members, teams, boards, `card_assignees` and counters still reach views as snapshot slices. | `src/lib/entity-store.ts:12` | #134 |
+| View-shaped cache keys remain ("May not: hold view-shaped blobs"; rule 5): `board:`, `board-chat:` and `ws-detail:`. Only tags are cached per entity (`tag:${id}`). | `src/routes/b/[boardId].tsx:166`, `src/routes/b/[boardId].tsx:874`, `src/routes/index.tsx:132` | #134 |
+
+## Worked example — the tag rename (target: after Phase 1)
 
 L1 delivers the event → store writes `tags[id].name = 'new'` → every
 selector reading that tag re-evaluates → every chip, feed row, and timeline

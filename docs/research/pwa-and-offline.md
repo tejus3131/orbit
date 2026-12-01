@@ -1,4 +1,4 @@
-# PWA & Offline Research — Orbit → Orbit
+# PWA & Offline Research — Flowdeck → Orbit
 
 **Type:** Research  
 **Status:** Active  

@@ -4,7 +4,8 @@
 **Status:** Active  
 **Owner:** Tejus Gupta <hello@tejugupta.dev>  
 **Created:** 2026-11-26  
-**Last reviewed:** 2026-11-29  
+**Last verified:** 2026-12-01  
+**Describes:** target (Owns, May not, Rules, worked example) + current (Known violations)  
 **Review trigger:** the write path or outbox semantics change  
 **Purpose:** The L3 contract: the outbox engine and the fold.
 
@@ -49,7 +50,19 @@ ADR-6; only payload shapes move to entity keys (ADR-1).
    `card:${id}` — incoming events for that entity wait; everything else
    applies. Finer-grained than the old snapshot guard, same semantics.
 
-## Worked example — a card move, after
+## Known violations
+
+_Describes: current. Verified against the code on 2026-12-01._ The
+sections above are the **target** contract. This table lists where today's
+code breaks it, and the board card that fixes each one. A PR must not add
+a row here. A PR that fixes one removes its row.
+
+| Violation | Path | Fixing card |
+| --- | --- | --- |
+| Payloads are still snapshot-shaped: the engine merges `BoardSnapshot` / `WorkspaceDetail` views, not entity-store entries (ADR-6 allows only the payload to move; it hasn't yet). | `src/lib/sync.ts`, `src/routes/b/[boardId].tsx` (`createBoardEngine`) | #134 |
+| Guards are per-entity but not typed keys (rule 6): `guardsFor` returns bare ids (`payload.cardId`, `payload.listId`), not `card:${id}` / `list:${id}`. | `src/lib/board-ops.ts:123` | #134 |
+
+## Worked example — a card move (target: after Phase 1)
 
 `move-card` op: apply to store draft (card entity + position), guard
 `card:${id}`, send, ACK, echo retires. Peers get the relayed op as

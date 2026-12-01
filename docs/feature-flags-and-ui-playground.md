@@ -148,7 +148,7 @@ supported workspace filter for explicitly targeted workspaces; it does not
 provide native percentage rollout or randomization by workspace.
 
 If workspace-randomized experiments become necessary under the $0 limit,
-use a Orbit-owned deterministic assignment keyed by
+use an Orbit-owned deterministic assignment keyed by
 `(experiment key, workspace UUID)` and emit exposure/outcome events with
 both the person identity and workspace ID as ordinary event properties.
 That is not a native PostHog group experiment: PostHog's experiment

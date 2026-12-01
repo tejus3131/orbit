@@ -1,4 +1,4 @@
-# SEO Research — Orbit → Orbit
+# SEO Research — Flowdeck → Orbit
 
 **Type:** Research  
 **Status:** Active  
@@ -18,7 +18,7 @@ implementation claim.
 `src/Document.tsx`; per-route `<Title>` exists on some routes; there are no
 meta descriptions, OG tags, canonicals, robots.txt, sitemap, or structured
 data. The 404 route already emits a real HTTP 404 via `httpStatus()`. Prod
-URL is `orbit.tejusgupta.dev` (`VITE_APP_URL`). `@solidjs/meta` v2 is
+URL is `flowdeck.tejusgupta.dev` (`VITE_APP_URL`). `@solidjs/meta` v2 is
 already a dependency.
 
 ## Core Web Vitals on the edge
@@ -186,7 +186,7 @@ product name — thin for a page that must rank for something. Give it a
 descriptive `<h1>`, a unique title, a meta description, OG tags, and
 `Organization` + `WebSite` + `SoftwareApplication` JSON-LD.
 
-## Rebrand migration (Orbit → Orbit)
+## Rebrand migration (Flowdeck → Orbit)
 
 **Scenario A — same domain, new name:** no URL changes → **no site move at
 all**. Update titles, OG, structured data, manifest, favicon, visible copy;
