@@ -280,7 +280,8 @@ export default function McpDocsPage() {
 
       <h2 class="mt-8 text-lg font-semibold tracking-tight">1. Connect</h2>
       <p class="mt-2 text-sm text-neutral-600 dark:text-neutral-300">
-        OAuth-supporting clients (Claude Desktop, Cursor, …) connect with no setup: they open
+        OAuth-supporting clients (Claude Code, Claude Desktop and claude.ai, VS Code, Cursor,
+        ChatGPT, Windsurf, MCP Inspector, …) connect with just the URL: they open
         {brand.name}
         's consent page in your browser, you pick the which workspaces it may act in and, per
         entity, exactly which actions (read, create, update, delete) it may take, and the client
@@ -310,7 +311,32 @@ export default function McpDocsPage() {
           {MCP_URL}
         </code>
       </p>
-      <p class="mt-3 text-xs font-medium text-neutral-400">Claude Desktop / any MCP HTTP client</p>
+      <p class="mt-3 text-xs font-medium text-neutral-400">Claude Code (OAuth)</p>
+      <pre class="mt-1 overflow-x-auto rounded-xl bg-neutral-950 p-4 text-xs leading-relaxed text-neutral-100">
+        <code>{`claude mcp add --transport http ${brand.name.toLowerCase()} ${MCP_URL}`}</code>
+      </pre>
+      <p class="mt-3 text-xs font-medium text-neutral-400">VS Code — .vscode/mcp.json (OAuth)</p>
+      <pre class="mt-1 overflow-x-auto rounded-xl bg-neutral-950 p-4 text-xs leading-relaxed text-neutral-100">
+        <code>{`{
+  "servers": {
+    "${brand.name.toLowerCase()}": { "type": "http", "url": "${MCP_URL}" }
+  }
+}`}</code>
+      </pre>
+      <p class="mt-3 text-xs font-medium text-neutral-400">
+        Cursor — ~/.cursor/mcp.json · Windsurf · most other clients (OAuth)
+      </p>
+      <pre class="mt-1 overflow-x-auto rounded-xl bg-neutral-950 p-4 text-xs leading-relaxed text-neutral-100">
+        <code>{`{
+  "mcpServers": {
+    "${brand.name.toLowerCase()}": { "url": "${MCP_URL}" }
+  }
+}`}</code>
+      </pre>
+      <p class="mt-3 text-xs font-medium text-neutral-400">
+        Claude Desktop / claude.ai / ChatGPT: add a custom connector with the URL above.
+      </p>
+      <p class="mt-3 text-xs font-medium text-neutral-400">Any client, with a manual token</p>
       <pre class="mt-1 overflow-x-auto rounded-xl bg-neutral-950 p-4 text-xs leading-relaxed text-neutral-100">
         <code>{`{
   "mcpServers": {

@@ -274,7 +274,11 @@ it died on a missing `--yes` the migrations leg had already learned.
 2. Zero Trust → Access → self-hosted app for that hostname; policy: emails
    in the allowlist. Free up to 50 users.
 3. **Access bypass apps** (protocol plumbing — never app surfaces):
-   - `/.well-known` — RFC 8414 OAuth metadata (public by design)
+   - `/.well-known/*` — OAuth discovery, public by design. It must cover
+     every path, not just one document: `oauth-authorization-server`
+     (RFC 8414) and `oauth-protected-resource` + its path-inserted form
+     `oauth-protected-resource/api/mcp` (RFC 9728 — the discovery URLs
+     MCP clients fall back to when a 401 has no `WWW-Authenticate`).
    - `/api/mcp*` — the MCP machine surface: register (RFC 7591,
      unauthenticated by design, rate-limited), token, protocol, resource
      metadata. The PAT (`Bearer orb_…`) is its security model — identical

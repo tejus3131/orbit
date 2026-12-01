@@ -20,6 +20,7 @@ describe('/.well-known/oauth-authorization-server', () => {
       grant_types_supported: ['authorization_code'],
       code_challenge_methods_supported: ['S256'],
       token_endpoint_auth_methods_supported: ['none'],
+      authorization_response_iss_parameter_supported: true,
     });
     // The RFC 7591 client-metadata names must not leak into server metadata.
     expect(body).not.toHaveProperty('response_types');

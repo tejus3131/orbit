@@ -41,6 +41,8 @@ export const GET: APIHandler = async (event: APIEvent) => {
     code_challenge_methods_supported: ['S256'],
     // Public clients only: PKCE is the authentication.
     token_endpoint_auth_methods_supported: ['none'],
+    // RFC 9207: the consent flow appends `iss` to every callback.
+    authorization_response_iss_parameter_supported: true,
     // No other directory information: local clients register themselves
     // by redirecting to loopback — RFC 8414 URL fields must be strings
     // when present, so nothing is nulled.
