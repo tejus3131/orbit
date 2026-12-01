@@ -1,0 +1,99 @@
+# Feature: Mentions and access requests
+
+**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-01 · **Describes:** current · **Cards:** #75→#111
+**Purpose:** Referencing people, teams, cards, boards, and tags in text, who gets notified, and the flow when a mentioned person can't see the board.
+
+## What it does (user's words)
+
+"I type @ to mention a person or team, or link a card, board, or tag. The
+people I mention get notified. If someone I mention can't see this
+board, Orbit tells me before it fails silently, and I can grant them
+access or ask an admin to. A card or board I reference shows a backlink,
+so its readers can see where it was discussed."
+
+## Rules & limits
+
+**Syntax** (markdown links, parsed in `src/lib/markdown.ts` and
+`src/server/notify.ts`). Each link points at an id, and the label is
+resolved at render time:
+
+| Link                       | Effect                                                                                                        |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `[Name](user:<uuid>)`      | direct mention: notification kind `mention`                                                                   |
+| `[Team](team:<uuid>)`      | fans out to each team member as their own row (`0023`)                                                        |
+| `[All](all:everyone)`      | `@all`: every audience member counts as directly mentioned, except people at level `none`                     |
+| `[#12 Title](card:<uuid>)` | card backlink: a `mentioned` event on the cited card's timeline (`0062`, `0065`)                              |
+| `[Board](board:<uuid>)`    | board backlink: a message in the cited board's chat (`0066`). Needs `edit` there; skipped if self-referencing |
+| `[tag](tag:<uuid>)`        | appears on the tag's page (`0064`)                                                                            |
+
+- **Where mentions work:** board chat, card comments, card descriptions.
+- **Who is notified:** only people who can see the board.
+  `filterInaccessible` (`src/server/notify.ts`) mirrors
+  `user_board_access`. Mentions are loud (toast, sound, push) at every
+  chat level except `none`. DND silences toasts and push.
+- **Blocked mentions start the access flow** (`0021`, `0043`;
+  `src/lib/access.ts`):
+  - **Grant** directly if the author is a workspace owner/admin, has
+    `edit` on a board with access delegation on, or is a team admin on
+    the board. The grant is `edit` (`board_access` /
+    `board_team_access`). The withheld mention is then delivered, along
+    with `access_granted` (to the subject) and `access_provided` (to the
+    author).
+  - **Request** otherwise: an `access_request` notification goes to every
+    workspace owner/admin except the author.
+  - **Resolve** (owners/admins): grant or deny. The first to act resolves
+    it for everyone. Askers get `access_provided` / `access_denied`, and
+    on a grant the subject gets the mention.
+- Notification bodies are excerpts of up to 200 characters.
+
+## Data
+
+`notifications` (kinds `mention`, `access_request`, `access_provided`,
+`access_denied`, `access_granted`), `board_access`, `board_team_access`,
+`events` (`mentioned` backlinks), `board_messages` (board backlinks).
+Backlink writers: `log_card_mentions`, `log_board_mentions`
+(`SECURITY DEFINER`, so a viewer's mention of a card still logs).
+
+## Web surface
+
+The mention picker in every composer (`SmartTextarea.tsx`). The
+access panel after sending when someone's blocked. Access-request
+actions inside notifications (`AccessRequestActions.tsx`). Chips render
+current names from the store or snapshot (`ui-data.md` rule 4).
+
+## MCP surface
+
+`check_mention_access` (blocked users and teams, plus `can_grant` /
+`can_request`, so agents can stop and ask their human),
+`grant_board_access`, `request_board_access`, `resolve_access_request`.
+`add_comment` and `post_board_message` deliver `user:` and `team:`
+mentions (`0044`). The syntax is in every chat-tool description
+(`MENTION_SYNTAX`, `supabase/functions/mcp/index.ts`). Permission group
+`access` (grant and resolve need admin).
+
+## Network & failure behaviour
+
+Notification and backlink writes are best effort. They're logged and
+never fail the message (`insertNotifications`, `notify.ts`). The message
+itself is optimistic (see [board-chat](./board-chat.md)).
+
+## Telemetry
+
+`notification_clicked` is in the playbook but not in code.
+
+## Known gaps
+
+- **MCP `grant_board_access` fails** with "DELETE requires a WHERE
+  clause" (#75 → #111, the inline op in `0085_rebrand_orbit.sql`).
+- **MCP-posted mentions are a reduced path.** The SQL op inserts
+  `mention` rows directly. It doesn't apply chat levels or `@all`, and it
+  doesn't web-push (push is only sent from the Worker,
+  `insertNotifications` → `pushToUsers`).
+- **Silently dropped for agents** unless they call
+  `check_mention_access` first. The tool description says so, but
+  nothing enforces it.
+- **Assignment notifications skip the access filter** (see
+  [assignees](./assignees.md)).
+- The MCP grant gate admits team admins on the board, while the
+  `board_access` insert policy (`0021`) is written for owners/admins and
+  delegated editors. Verify that team-admin grants succeed through RLS.

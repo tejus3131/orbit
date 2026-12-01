@@ -1,0 +1,116 @@
+# Feature: Workspaces and roles
+
+**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-01 · **Describes:** current · **Cards:** #76
+**Purpose:** The tenancy unit: who belongs, with what role, how people join, and what owners control.
+
+## What it does (user's words)
+
+"A workspace is my team's space. I create one, invite people by email or
+link, and give them a role. Teams group people so I can grant board
+access to a group at once. Owners decide who can create boards and which
+email domains can be invited."
+
+## Rules & limits
+
+- **Roles** (`workspace_members.role`, `0004_workspaces.sql`): `owner` |
+  `admin` | `member`. Invites carry `admin` or `member`, never `owner`.
+- **A role alone doesn't grant board access to members.** Owners and
+  admins get `edit` on every board in the workspace. A plain member sees
+  a board only if they own it, have a personal grant, or belong to a team
+  with a grant (`user_board_access`, latest in
+  `0023_teams_org_numbers_workspace.sql`). See
+  [boards-and-access](./boards-and-access.md).
+- **Signup creates no workspace** (`handle_new_user`, `0023`). New users
+  join what they were invited to, or create one.
+- **Name:** 1–80 characters. **Slug:** `^[a-z0-9][a-z0-9-]{1,39}$`,
+  unique (`0004`).
+- **Owner-only:** rename, board-creation policy, invite-domain
+  allowlist, delete (`renameWorkspace`, `updateBoardCreation`,
+  `updateInviteDomains`, `deleteWorkspace` in `src/lib/workspaces.ts`).
+- **Owners and admins** change roles (not their own) and remove members
+  (`updateMemberRole`, `removeMember`). Only owners grant or remove
+  `owner`. Promoting someone to owner or admin strips their personal
+  board overrides.
+- **Leaving:** the last owner can't leave ("promote someone else first",
+  `leaveWorkspace`).
+- **Board-creation policy** (`workspaces.board_creation`, `0024`):
+  `admins` | `team_admins` (default) | `everyone`.
+- **Invite-domain allowlist** (`workspaces.invite_domains`, `0023`):
+  empty means any address. Otherwise the invited email's domain must
+  match. It's checked when the invite is **created** (web and MCP
+  `invite_member`).
+- **Invites** (`workspace_invites`, `0004`): unique per (workspace,
+  email), status `pending` → `accepted` | `revoked`, with a 32-hex token.
+  An email goes out through Resend if configured, otherwise the UI shows
+  a copyable accept link.
+- **Delete guard** (`guard_workspace_delete`, latest in `0085`): refuses
+  while other members remain or while any board holds cards. Owners purge
+  boards first (`purge_workspace_boards`).
+- **Teams** (`0023`, `0025`): name 1–60 characters. Team role `admin` |
+  `member`. Workspace owners/admins create teams, and team admins manage
+  membership. A team with members can't be deleted
+  (`guard_team_delete`), so it's **deactivated** (`deactivated_at`) and can
+  be reinstated (`reinstateTeam`).
+
+## Data
+
+`workspaces`, `workspace_members`, `workspace_invites`, `teams`,
+`team_members`, `board_team_access`, `workspace_counters` (card numbers).
+Notifications of kind `invite`, `role_changed`, `team_added`,
+`team_removed`, `workspace_purged` (kind check in `0071_review_backstops.sql`).
+
+## Web surface
+
+- Workspace switcher (`src/components/WorkspaceSwitcher.tsx`). The
+  active workspace rides the `ob_ws` cookie (`switchWorkspace`).
+- `/w/[workspaceId]/members`: roster, roles, invites, teams, policy,
+  allowlist, danger zone.
+- `/w/[workspaceId]/t/[teamId]`: a team page.
+- `/invite/[token]`: accept an invite after sign-in.
+- Signed-out visits to `/w/…` redirect to sign-in and come back
+  (`src/server/auth-guard.ts`, #105).
+- Live: `workspaceStream` re-snapshots the roster on member, invite,
+  team, and access changes. `myMembershipWatch` tells every page when
+  you're removed or your role changes.
+
+## MCP surface
+
+`list_workspaces`, `create_workspace` (account bucket);
+`list_workspace_members`, `get_user`, `invite_member`,
+`list_pending_invites`, `list_teams`, `create_team`, `update_team`,
+`add_team_member`, `remove_team_member`. Permission groups: `people`
+(`invite` requires admin) and `teams` (`manage` requires admin) in
+`src/lib/mcp-permissions.ts`. There's no MCP tool to change roles,
+remove members, revoke invites, or change workspace settings.
+
+## Network & failure behaviour
+
+Member and role changes relay to other open pages on `ws-relay-<id>`
+(`src/lib/workspace-ops.ts`) and are confirmed by `workspaceStream`.
+Unconfirmed predictions revert. Server-side role checks throw readable
+errors (`friendlyError`). In production any other error shows as a
+generic server error, because unmarked server-fn errors are sanitised.
+There's no error catalogue yet (audit A-47).
+
+## Telemetry
+
+`teammate_invited` (`channel: email | link`) from the members page.
+`invite_accepted` is in the playbook taxonomy but not in code.
+
+## Known gaps
+
+- **Invite links are bearer tokens.** `accept_workspace_invite`
+  (`0004`) doesn't compare the signed-in user's email with the invited
+  email, invites never expire, and the domain allowlist isn't re-checked
+  on accept. Anyone holding a pending link can join with the invited
+  role.
+- **Ownership transfer has no single action.** There can be several
+  owners. Only an owner grants or removes `owner`, the last owner can't
+  be demoted, and demoting the owner on `workspaces.owner_id` moves that
+  pointer to another owner (`updateMemberRole`). A transfer is two
+  steps: promote, then have the new owner demote you.
+- **A workspace created via MCP is unusable by that connection** (#76):
+  the token's scope doesn't grow to include it.
+- **The board-creation policy is enforced in app code** (`createBoard`,
+  `mcp_exec`), not in RLS. `boards_insert_member` (`0004`) admits any
+  member who inserts directly through the REST API with their own JWT.

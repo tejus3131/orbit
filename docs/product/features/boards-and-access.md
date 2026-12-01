@@ -1,0 +1,99 @@
+# Feature: Boards and access
+
+**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-01 · **Describes:** current · **Cards:** #75→#111, #118
+**Purpose:** Boards, who can see and edit each one, view-only access, and access delegation.
+
+## What it does (user's words)
+
+"A board holds lists of cards for one stream of work. I decide who can
+see it and who can edit it, per person or per team. Someone can be a
+viewer: they read everything and comment on cards, but can't change the
+board. I can let editors invite others themselves."
+
+## Rules & limits
+
+- **Effective access** (`user_board_access`, latest in
+  `0023_teams_org_numbers_workspace.sql`). The first match wins:
+  1. a personal override (`board_access.access`: `edit` | `view`). This
+     wins even over an admin's role.
+  2. the board owner → `edit`
+  3. workspace owner/admin → `edit`
+  4. a team grant (`board_team_access`). `edit` if any of the user's
+     teams has edit, otherwise `view`
+  5. otherwise **no access**. A plain workspace member doesn't see
+     boards they weren't granted.
+- **View access:** reads everything, and can comment on cards
+  (`comments_insert_member` needs any access, `0004`). Can't post in
+  board chat (`board_messages_insert` needs `edit`, `0023`) or change
+  boards, lists, or cards (`boards_update_edit`, list and card policies).
+  MCP writes on a view-only board return a read-only error
+  (`mcp_write_error`, `0053`).
+- **Create:** any member may insert (`boards_insert_member`, `0004`).
+  The workspace's board-creation policy (`admins` / `team_admins` /
+  `everyone`) is enforced by `createBoard` (`src/lib/boards.ts`) and
+  `mcp_exec`. New boards get three lists: To do, In progress, Done
+  (`DEFAULT_LISTS`).
+- **Name** 1–80 characters (`0001`). **Description** ≤ 4,000 (web and MCP
+  truncate).
+- **Delete:** board owner or workspace owner/admin
+  (`boards_delete_admin`, `0004`). A board holding cards refuses
+  (`guard_board_delete`, `0060`, latest in `0085`) unless purged with an
+  explicit confirmation (`purge_board`, `0061`). Cards are never deleted
+  on their own.
+- **Access delegation** (`boards.access_delegation`, `0021`): off by
+  default. When on, anyone with `edit` may grant access. When off, only
+  workspace owners/admins can, plus team admins on boards their team can
+  edit (`user_is_team_admin_on_board`, `0024`).
+- **Revision cursor:** every board-scoped change bumps
+  `board_revisions.revision` in the same transaction (`0032`).
+
+## Data
+
+`boards` (`name`, `description`, `owner_id`, `workspace_id`,
+`access_delegation`), `board_access`, `board_team_access`,
+`board_revisions`. Notifications `access_granted`, `access_revoked`.
+
+## Web surface
+
+- `/`: the dashboard's board list (`boardsStream`).
+- `/b/[boardId]`: the board. **Settings** is a tab of the board's side
+  panel (`BoardSettings.tsx`): name, description, delegation, per-person
+  and per-team access, resolved cards.
+- Signed-out visits to `/b/…` redirect to sign-in and come back
+  (`src/server/auth-guard.ts`, #105). A signed-in visitor with no access
+  sees the denied state.
+- Access changes flip an open board between edit and view in place (the
+  `access-changed` relay op plus the guarded `myAccess`, in
+  `src/routes/b/[boardId].tsx`).
+
+## MCP surface
+
+`list_boards`, `get_board` (both include `your_access`),
+`get_board_full` (legacy, unbounded), `create_board`, `rename_board`,
+`update_board`, `delete_board`, `grant_board_access`. Permission group
+`boards`: `create` is offered only when the workspace policy allows it,
+and `delete` needs admin (`src/lib/mcp-permissions.ts`).
+
+## Network & failure behaviour
+
+Board edits are optimistic (`update-board` op). A denied or missing
+board renders the `denied` state from the snapshot. A deleted board
+re-snapshots straight away (`boardStream` → `resync: board-delete`).
+Offline: the board paints from the IndexedDB cache (`board:<id>`), and
+writes queue in memory.
+
+## Telemetry
+
+Open time is the `board-open` perf mark, reported as `page_open`.
+`board_created` is in the playbook taxonomy but **not in code**.
+
+## Known gaps
+
+- **`grant_board_access` via MCP fails** with "DELETE requires a WHERE
+  clause" (#75 → #111). The inline op in `0085_rebrand_orbit.sql` clears
+  its temp tables with an unqualified `delete`.
+- **The board-creation policy isn't in RLS.** A member can bypass it
+  through the REST API with their own JWT.
+- **`boardsStream` binds six tables unfiltered** (audit A-32). Any team
+  or member change anywhere re-snapshots every dashboard.
+- No error boundary: a failing board read takes down the page (#118).
