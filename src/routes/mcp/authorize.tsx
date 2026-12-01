@@ -4,13 +4,14 @@
 // sign-in the user sees exactly who is asking and what a token means
 // before Allow hands back a single-use authorization code.
 import { Title } from '@solidjs/meta';
-import { useSearchParams } from '@solidjs/router';
+import { useLocation, useSearchParams } from '@solidjs/router';
 import { Show, createEffect, createSignal } from 'solid-js';
 
 import { MembershipWatch } from '../../components/MembershipWatch';
 import { PermissionPicker } from '../../components/PermissionPicker';
 import { approveMcpClient, listMyWorkspaceChoices, mcpAuthSignedIn } from '../../lib/mcp-auth';
 import { brand } from '../../lib/brand';
+import { signInHref } from '../../lib/next-path';
 import {
   ACCOUNT_ENTITIES,
   WORKSPACE_ENTITIES,
@@ -21,6 +22,10 @@ import {
 
 export default function McpAuthorizePage() {
   const [params] = useSearchParams();
+  const location = useLocation();
+  // Signing in must come back HERE with the full OAuth request intact
+  // (client_id, PKCE challenge, state…) or the MCP client's flow is lost.
+  const signInUrl = () => signInHref(location.pathname + location.search);
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal<string | null>(null);
   const [denied, setDenied] = createSignal(false);
@@ -224,7 +229,7 @@ export default function McpAuthorizePage() {
             You need to sign in to authorize an agent.
           </p>
           <a
-            href="/sign-in"
+            href={signInUrl()}
             class="mt-3 inline-block rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-500"
           >
             Sign in
@@ -300,7 +305,7 @@ export default function McpAuthorizePage() {
           >
             {error()}{' '}
             <Show when={error()?.includes('sign in')}>
-              <a href="/sign-in" class="font-semibold underline">
+              <a href={signInUrl()} class="font-semibold underline">
                 Sign in
               </a>
             </Show>
