@@ -25,7 +25,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.119.2';
 import brand from './brand.json' with { type: 'json' };
 
-const PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
+const PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 const SERVER_INFO = { name: 'orbit', version: '1.0.0' };
 
 type ToolDef = {
@@ -792,9 +792,15 @@ const TOOLS: ToolDef[] = [
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'Authorization, Content-Type, Mcp-Session-Id, Last-Event-ID',
+  // Browser-based clients (MCP Inspector, web harnesses) send the MCP
+  // headers on every request; a preflight that doesn't list them fails
+  // before the request is ever made.
+  'Access-Control-Allow-Headers':
+    'Authorization, Content-Type, Accept, Mcp-Session-Id, Mcp-Protocol-Version, Mcp-Method, Mcp-Name, Last-Event-ID',
   'Access-Control-Allow-Methods': 'POST, GET, DELETE, OPTIONS',
-  'Access-Control-Expose-Headers': 'Mcp-Session-Id',
+  // WWW-Authenticate carries resource_metadata — browser clients can only
+  // start OAuth discovery from a 401 if they're allowed to read it.
+  'Access-Control-Expose-Headers': 'Mcp-Session-Id, WWW-Authenticate',
 };
 
 function json(body: unknown, status = 200, extra: Record<string, string> = {}): Response {
@@ -828,21 +834,29 @@ async function pkceChallenge(verifier: string): Promise<string> {
   return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
-/** https, or http only on a loopback host — the redirect-URI rule the
- * consent flow enforces (mcp-auth.ts), mirrored here so registration
- * and authorization agree on what a safe redirect is. */
+/** The redirect-URI rule — MIRRORS src/lib/mcp-redirect.ts (the
+ * consent flow's copy, which has the tests); keep the two in step.
+ * https anywhere; http on loopback only (any port); and RFC 8252
+ * private-use schemes of native apps (Cursor registers
+ * cursor://anysphere.cursor-mcp/oauth/callback). Browser-executable and
+ * local-state schemes, fragments and embedded credentials are refused. */
+const BLOCKED_REDIRECT_SCHEMES = new Set([
+  'javascript:', 'data:', 'file:', 'blob:', 'vbscript:', 'about:', 'filesystem:', 'ftp:',
+  'ws:', 'wss:', 'mailto:', 'tel:', 'sms:', 'intent:', 'chrome:', 'chrome-extension:', 'view-source:',
+]);
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 function safeRedirectUri(uri: string): boolean {
+  if (uri.length === 0 || uri.length > 512) return false;
   let u: URL;
   try {
     u = new URL(uri);
   } catch {
     return false;
   }
-  if (u.protocol === 'https:') return true;
-  if (u.protocol === 'http:') {
-    return u.hostname === '127.0.0.1' || u.hostname === 'localhost' || u.hostname === '[::1]';
-  }
-  return false;
+  if (u.hash || u.username || u.password) return false;
+  if (u.protocol === 'https:') return u.hostname.length > 0;
+  if (u.protocol === 'http:') return LOOPBACK_HOSTS.has(u.hostname);
+  return /^[a-z][a-z0-9+.-]*:$/.test(u.protocol) && !BLOCKED_REDIRECT_SCHEMES.has(u.protocol);
 }
 
 /** POST /register — RFC 7591 dynamic client registration, stateless.
@@ -873,7 +887,7 @@ async function oauthRegister(request: Request): Promise<Response> {
       return oauthError(
         400,
         'invalid_redirect_uri',
-        'Unsupported redirect URI — https required (http only for loopback).',
+        'Unsupported redirect URI — https, http on loopback, or a native-app scheme.',
       );
     }
   }
@@ -953,9 +967,15 @@ function oauthDiscovery(pathname: string): Response | null {
         // RFC 7591: harnesses (VS Code) auto-register before the browser
         // flow; the endpoint is stateless (PKCE is the authentication).
         registration_endpoint: `${MCP_PUBLIC_URL}/register`,
-        response_types: ['code'],
-        grant_types: ['authorization_code'],
-        code_challenge_methods: ['S256'],
+        // RFC 8414 field names (`*_supported`) — the RFC 7591 client names
+        // (`response_types`) fail strict clients' schema validation.
+        response_types_supported: ['code'],
+        grant_types_supported: ['authorization_code'],
+        code_challenge_methods_supported: ['S256'],
+        // Public clients only: PKCE is the authentication.
+        token_endpoint_auth_methods_supported: ['none'],
+        // RFC 9207: the consent flow appends `iss` to every callback.
+        authorization_response_iss_parameter_supported: true,
       },
       200,
       { 'Cache-Control': 'public, max-age=3600' },
@@ -1002,7 +1022,21 @@ async function oauthTokenExchange(request: Request, service: ReturnType<typeof c
   const grantType = params.get('grant_type');
   const code = params.get('code');
   const verifier = params.get('code_verifier');
-  const clientId = params.get('client_id');
+  // client_id rides the body for public clients; some harnesses send it
+  // as HTTP Basic (client_secret_basic with an empty secret) instead.
+  let clientId = params.get('client_id');
+  if (!clientId) {
+    const basic = /^Basic\s+(.+)$/i.exec(request.headers.get('authorization') ?? '');
+    if (basic) {
+      try {
+        const decoded = atob(basic[1]!.trim());
+        const user = decoded.slice(0, decoded.includes(':') ? decoded.indexOf(':') : undefined);
+        clientId = decodeURIComponent(user) || null;
+      } catch {
+        // Malformed header — falls through to the missing-client_id error.
+      }
+    }
+  }
   const redirectUri = params.get('redirect_uri');
 
   if (grantType !== 'authorization_code') {
@@ -1199,7 +1233,11 @@ Deno.serve(async (request) => {
     return json(
       { jsonrpc: '2.0', error: { code: -32001, message: 'Unknown token.' } },
       401,
-      { 'WWW-Authenticate': `Bearer resource_metadata="${MCP_PUBLIC_URL}/.well-known/oauth-protected-resource"` },
+      // error="invalid_token" (RFC 6750 §3.1) tells clients to drop the
+      // stored token and re-run OAuth rather than retry with it.
+      {
+        'WWW-Authenticate': `Bearer error="invalid_token", resource_metadata="${MCP_PUBLIC_URL}/.well-known/oauth-protected-resource"`,
+      },
     );
   }
   // Fire-and-forget last-used stamp (never blocks or fails the call).

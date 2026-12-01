@@ -69,6 +69,8 @@ export default function McpAuthorizePage() {
     if (host.includes('vscode.dev')) return 'VS Code';
     if (host.includes('cursor')) return 'Cursor';
     if (host.includes('claude')) return 'Claude';
+    if (host.includes('chatgpt') || host.includes('openai')) return 'ChatGPT';
+    if (host.includes('windsurf') || host.includes('codeium')) return 'Windsurf';
     if (loopback()) return 'MCP client';
     return host || 'MCP connection';
   };

@@ -123,6 +123,7 @@ export default defineConfig({
             'src/lib/mcp-permissions.test.ts',
             'src/lib/brand.test.ts',
             'src/lib/next-path.test.ts',
+            'src/lib/mcp-redirect.test.ts',
             'src/routes/**/*.test.ts',
           ],
           alias: [
