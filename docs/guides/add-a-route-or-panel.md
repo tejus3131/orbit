@@ -61,22 +61,34 @@ local. The target is in `docs/process/README.md` §8.
 
 ## 3. Signed-out visitors
 
-**There's no route guard** (card #105, audit A-23). A signed-out deep
-link to an authed page reaches your server fns, which throw
-(`requireUser` → "Sign in first"). Until #105 lands, handle it on the
-page:
+**Classify the route in the auth guard.** `src/server/auth-guard.ts`
+(#105) runs in the middleware chain (`src/middleware.ts`). Every path is
+one of:
 
-- Read `getMe()` (`src/lib/auth.ts`) and, when it resolves to no user,
-  render a sign-in link built with
-  **`signInHref(location.pathname + location.search)`** from
-  `src/lib/next-path.ts`. It validates the path with `safeNext` and
-  appends `?next=` so sign-in returns the visitor to the same URL.
-  `src/routes/mcp/authorize.tsx` is the reference (#111).
-- `safeNext` accepts same-origin paths up to **2,048** characters, and
-  the cookie-encoded form up to 3,072 (`MAX_NEXT_LENGTH` /
-  `MAX_ENCODED_NEXT_LENGTH`). Longer or unsafe values return `null`.
-- Never build `?next=` by hand. Encoding is the helper's job, and
-  `acceptInvite` building it raw is audit A-25.
+- **app** (`APP_PREFIXES` `/b/`, `/w/`, `/u/`, `/connection/`;
+  `APP_EXACT` `/profile`, `/search`): a signed-out `GET`/`HEAD` gets a
+  302 to `signInHref(path + query)`, which comes back after sign-in.
+- **public** (`PUBLIC_EXACT` / `PUBLIC_PREFIXES`: `/`, `/sign-in`,
+  `/contact`, `/mcp/authorize`, `/auth/`, `/docs/`, `/legal/`,
+  `/invite/`, `/api/`, `/.well-known/`, `/playground`): always passes.
+  These pages handle the signed-out case themselves.
+- **unknown**: passes through. `src/server/auth-guard.test.ts` walks
+  `src/routes` and **fails if a page route is unknown**, so a new route
+  has to be added to one list on purpose.
+
+Things the guard doesn't do:
+
+- It checks **cookie presence only** (no network). An expired or revoked
+  session passes the guard, and your server fn then throws
+  `AuthRequiredError` (`src/lib/auth-required.ts`, thrown by
+  `requireUser` in `src/lib/boards.ts`). Client code can recognise it
+  with `isAuthRequired(err)`.
+- Public pages that need a session for part of the page (the consent
+  page) render their own sign-in link with
+  **`signInHref(location.pathname + location.search)`**
+  (`src/lib/next-path.ts`, reference: `src/routes/mcp/authorize.tsx`,
+  #111). `safeNext` accepts same-origin paths up to **2,048** characters,
+  and the cookie-encoded form up to 3,072. Never build `?next=` by hand.
 
 ## 4. Data: read, keep live, paint from cache
 
@@ -131,6 +143,13 @@ protocol routes there.
   `public/sitemap.xml` (static, no `lastmod` — audit A-60). Copy follows
   [brand-guidelines.md](../brand-guidelines.md) and
   [content-and-discovery-guidelines.md](../content-and-discovery-guidelines.md).
+- **Security headers** (`src/server/security-headers.ts`, #107; the
+  standard is `docs/standards/security.md`): every page gets HSTS,
+  framing guards, Permissions-Policy, an enforced minimal CSP, and a
+  full report-only CSP. A page that loads a new third-party origin (a
+  script, frame, image host, or `connect-src`) needs that origin added
+  there, or it will appear in CSP reports and break once the full policy
+  is enforced.
 - On Preview, Cloudflare Access gates every UI route. Only
   `/.well-known/*` and `/api/mcp*` bypass it ([ci-cd.md](../ci-cd.md) →
   Preview access setup). A new **protocol** endpoint needs a bypass app
@@ -182,7 +201,8 @@ panel should:
 - [ ] File under `src/routes/`; props read, not destructured; links via `paths`
 - [ ] Route file stays under ~300 lines; panels/sections in `src/components/`
 - [ ] `<Errored>` around the page region and each panel (no app boundary until #118)
-- [ ] Signed-out case renders a `signInHref(pathname + search)` link (no route guard until #105)
+- [ ] Route classified in `src/server/auth-guard.ts` (app or public); `auth-guard.test.ts` green
+- [ ] New third-party origins added to the CSP in `src/server/security-headers.ts`
 - [ ] Reads via server fns + `liveQuery`; writes via an engine + op registry; no fetch in components
 - [ ] `cachedStream` + `perfFirstValue` for a warm open
 - [ ] App route added to **both** `src/sw.ts` and `src/lib/sw-update.ts` lists (or to the never-shell list)

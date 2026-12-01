@@ -227,7 +227,7 @@ export async function archiveWidget(widgetId: string): Promise<void> {
   'use server';
   const supabase = createSupabaseRequestClient(); // caller's JWT, RLS applies
   const id = assertId(widgetId, 'widget id');
-  const user = await requireUser(supabase); // throws 'Sign in first'
+  const user = await requireUser(supabase); // throws AuthRequiredError (src/lib/auth-required.ts)
   const { error } = await supabase
     .from('widgets')
     .update({ archived_at: new Date().toISOString() })
@@ -237,8 +237,12 @@ export async function archiveWidget(widgetId: string): Promise<void> {
 }
 ```
 
-- Use `friendlyError('…')` (`src/server/friendly.ts`) for messages meant
-  for users. Other errors reach `FailureToasts` raw today (audit A-47).
+- Use `friendlyError('…')` (`src/server/friendly.ts`) for any message a
+  user is meant to read. Production sanitises every other server-fn error
+  to "Internal Server Error" (only errors marked with `markSafeError`
+  pass), so a plain `new Error(error.message)` shows users the generic
+  text, and only shows the raw message in dev. There's no error
+  catalogue yet (audit A-47).
 - **Target (ADR-5):** call the per-op function instead, under the user's
   JWT: `supabase.rpc('mcp_archive_widget', { p_user_id: user.id, p_arg: { widget_id: id } })`.
   Leave `p_scope` / `p_ws_ops` at their defaults (unrestricted). The
