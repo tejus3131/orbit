@@ -76,7 +76,7 @@ a row here. A PR that fixes one removes its row.
 | Violation | Path | Fixing card |
 | --- | --- | --- |
 | The live `mcp_exec` inlines every op instead of dispatching: migration 0085 redefined it after 0083 had reduced it to a dispatcher, so the `mcp_<op>` functions (0080–0083) are never called. Rule 8's "one dispatch line in `mcp_exec`" is not how ops run today. | `supabase/migrations/0085_rebrand_orbit.sql:181` | #129–#132 |
-| Mutation logic lives in TypeScript, not in per-op functions: web server fns validate and write tables directly ("May not: contain business logic duplicated elsewhere"). | `src/lib/boards.ts:1305` (`updateCard`), `src/lib/workspaces.ts` | #129–#132 |
+| Mutation logic lives in TypeScript, not in per-op functions: web server fns validate and write tables directly ("May not: contain business logic duplicated elsewhere"). | `src/lib/boards.ts:1306` (`updateCard`), `src/lib/workspaces.ts` | #129–#132 |
 | Web mutations log their events in a separate request (`log_event` RPC after the write), not in the same transaction as the change (rule 4). | `src/lib/boards.ts` (`logCardEvent`, called from `updateCard`) | #129–#132 |
 
 ## Worked example — adding a mutation (target: after Phase 5)
