@@ -78,7 +78,7 @@ The first three points describe capabilities documented in the repository. The f
 
 ### Proof points available in the repository
 
-The README and architecture describe boards, lists, cards, realtime chat and comments, an MCP server, permission-scoped agent operations, shared timelines/notifications, and offline-friendly reads. Use these as product proof only after confirming each is available in the public release being described.
+The README and architecture describe boards, lists, cards, realtime chat and comments, an MCP server, permission-scoped agent operations, shared timelines/notifications, and cached reads for boards and workspace pages. Use these as product proof only after confirming each is available in the public release being described.
 
 ### Trust is part of the product story
 
@@ -94,6 +94,10 @@ Use a claim only when it is:
 - clear about important limits, availability, or setup requirements.
 
 Do not invent customer counts, adoption, speed improvements, productivity gains, reliability guarantees, security certifications, integrations, or testimonials. Do not describe an unreleased roadmap item in present tense.
+
+**Licence: say "source-available", never "open source"** ([ADR-0020](./decisions/0020-source-available-issues-only.md)). Orbit is licensed under PolyForm Noncommercial 1.0.0, which forbids commercial use and so is not an open-source licence. Do not write "open source", "OSS" or "free software" about Orbit anywhere: pages, docs, the repository description, listings, or posts. When the licence needs summarising, use the standard one-liner:
+
+> Orbit is source-available under the PolyForm Noncommercial License 1.0.0: free for personal, research and noncommercial use; commercial use needs a separate licence.
 
 ---
 
