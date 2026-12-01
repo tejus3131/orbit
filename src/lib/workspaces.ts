@@ -12,6 +12,7 @@ import { filterInaccessible, insertNotifications } from '../server/notify';
 import { recapTokensForUsers } from './tokens';
 import { env } from 'virtual:solid-env/server';
 import { brand } from './brand';
+import { signInHref } from './next-path';
 import { live } from '@solidjs/web/server-functions';
 import { producerControls } from './boards';
 
@@ -1446,8 +1447,10 @@ export async function acceptInvite(token: string): Promise<{ workspaceId: string
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) {
-    // Sign-in first; the invite page keeps the token in the URL.
-    throw redirect(`/sign-in?next=/invite/${token}`);
+    // Sign-in first; the invite page keeps the token in the URL. Both the
+    // token segment and the whole `next` are encoded — a raw `&` or `#` in
+    // the token would otherwise split or truncate the return path.
+    throw redirect(signInHref(`/invite/${encodeURIComponent(token)}`));
   }
   const { data, error } = await supabase.rpc('accept_workspace_invite', { p_token: token });
   if (error || !data) {

@@ -6,6 +6,7 @@ import { live } from '@solidjs/web/server-functions';
 
 import { producerControls } from './boards';
 import { createSupabaseRequestClient, createSupabaseServiceClient } from '../server/supabase';
+import { AuthRequiredError } from './auth-required';
 
 type Client = ReturnType<typeof createSupabaseRequestClient>;
 
@@ -54,7 +55,7 @@ export async function getMyInbox(): Promise<NotificationRow[]> {
   'use server';
   const supabase = createSupabaseRequestClient();
   const { data: auth } = await supabase.auth.getUser();
-  if (!auth.user) throw new Error('Sign in first');
+  if (!auth.user) throw new AuthRequiredError();
   const { data, error } = await supabase
     .from('notifications')
     .select(
@@ -109,7 +110,7 @@ export const notificationsStream = live(async function* (): AsyncGenerator<Notif
   'use server';
   const supabase = createSupabaseRequestClient();
   const { data: auth } = await supabase.auth.getUser();
-  if (!auth.user) throw new Error('Sign in first');
+  if (!auth.user) throw new AuthRequiredError();
 
   const control = producerControls();
 

@@ -25,6 +25,7 @@ import {
   notifyUsers,
 } from '../server/notify';
 import type { Database } from '../types/database.generated';
+import { AuthRequiredError } from './auth-required';
 
 export type BoardSummary = Database['public']['Tables']['boards']['Row'];
 export type ListRow = Database['public']['Tables']['lists']['Row'];
@@ -2314,7 +2315,7 @@ export async function deleteBoardMessage(messageId: string): Promise<void> {
 
 async function requireUser(supabase: ReturnType<typeof createSupabaseRequestClient>) {
   const { data } = await supabase.auth.getUser();
-  if (!data.user) throw new Error('Sign in first');
+  if (!data.user) throw new AuthRequiredError();
   return data.user;
 }
 

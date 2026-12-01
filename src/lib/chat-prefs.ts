@@ -3,6 +3,7 @@
 // comments): all messages, direct + team mentions, direct mentions only,
 // or nothing. Mentions stay loud; "all" also files quiet chat rows.
 import { createSupabaseRequestClient } from '../server/supabase';
+import { AuthRequiredError } from './auth-required';
 
 export type ChatLevel = 'all' | 'mentions_team' | 'direct' | 'none';
 
@@ -41,7 +42,7 @@ export async function setChatPref(
   'use server';
   const supabase = createSupabaseRequestClient();
   const { data: auth } = await supabase.auth.getUser();
-  if (!auth.user) throw new Error('Sign in first');
+  if (!auth.user) throw new AuthRequiredError();
   if (level === null) {
     await supabase
       .from('chat_prefs')
