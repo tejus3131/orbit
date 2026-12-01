@@ -1,0 +1,101 @@
+# Feature: Notifications and push
+
+**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-01 · **Describes:** current · **Cards:** #106
+**Purpose:** The inbox, in-app toasts, and web push: what notifies whom, how loudly, and how it's silenced.
+
+## What it does (user's words)
+
+"When I'm mentioned, assigned, asked for access, or added to a team, I
+get a notification: a toast with a chime if I'm in the app, a push on my
+phone or desktop if I allowed it, and a row in my bell. Clicking it takes
+me to the exact card or message. Do-not-disturb and work hours keep it
+quiet, and each chat can be set to as loud or quiet as I like."
+
+## Rules & limits
+
+- **Kinds** (`notifications_kind_check`, `0071_review_backstops.sql`):
+  `mention`, `assignment`, `comment`, `access_request`,
+  `access_provided`, `access_denied`, `access_granted`,
+  `access_revoked`, `role_changed`, `chat`, `team_added`,
+  `team_removed`, `workspace_purged`, `invite`.
+- **Private:** each row belongs to one user (`user_id`). Team mentions
+  fan out to one row per member.
+- **Who gets mention rows:** only people who can see the board (see the
+  mentions spec). Assignment rows aren't access-filtered (see the
+  assignees spec).
+- **Loudness** (`src/server/notify.ts`, `0024`):
+  - mentions and direct notifications: toast, chime, and push
+  - `chat` rows (a chat at level `all`): quiet, never pushed, in a
+    separate inbox section
+  - level `none`: nothing
+- **Silencing:**
+  - **DND** (`user_status.dnd`, honouring `clear_at`) suppresses toasts
+    in the browser (`NotificationFeed.tsx` → `dndActive`) **and** push
+    on the server (`src/server/push.ts` skips DND users). Rows still
+    land in the bell (`0030`).
+  - **Work hours** narrow toasts to direct mentions outside the window
+    (`insideWorkHours`, `src/lib/status.ts`).
+  - **Open scope:** a mention in a chat or card you're looking at is
+    marked read instead of toasted (`src/lib/open-scopes.ts`).
+- **Push:** Web Push with VAPID, signed in the Worker
+  (`src/server/push.ts`). One subscription row per browser
+  (`push_subscriptions`, `0022`). Endpoints that answer 404/410 are
+  deleted. It's only on if `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` are
+  set (`env.ts`). Without them, notifications are in-app only.
+- Bodies are excerpts of up to 200 characters (`insertNotifications`).
+
+## Data
+
+`notifications` (`user_id`, `kind`, `card_id`, `board_id`, `actor_id`,
+`subject_id`, `subject_team_id`, `body`, `href`, `seen_at`, `agent`),
+`push_subscriptions`, `chat_prefs`, `user_status`.
+
+## Web surface
+
+- The bell and inbox (`NotificationBell.tsx`). The 50 most recent rows,
+  live through `notificationsStream` (`src/lib/notifications.ts`,
+  filtered by `user_id`).
+- Toasts with a WebAudio chime (`NotificationFeed.tsx`), mounted
+  app-wide when signed in.
+- The push permission chip, offered once (`PushSetup.tsx`). Push clicks
+  focus or open the app at the row's link (`notificationclick` →
+  `orbit-navigate`, `src/sw.ts`).
+- Opening a board or card marks its notifications seen
+  (`markBoardNotificationsSeen` / `markCardNotificationsSeen`).
+- Notifications prefetch their target board, chat, or card into the
+  cache (`src/lib/prefetch.ts`).
+
+## MCP surface
+
+`list_notifications` (`filter: all | unread | read`, paginated),
+`mark_notification_read`, `mark_notification_unread`,
+`mark_all_notifications_read`. These are in the account bucket
+(`notifications` in `ACCOUNT_ENTITIES`, `src/lib/mcp-permissions.ts`).
+
+## Network & failure behaviour
+
+Notification writes are best effort: logged, never thrown, and never
+able to fail the action that caused them (`insertNotifications`). A push
+failure is per-recipient (`Promise.allSettled`). Offline, the bell shows
+the cached inbox, and new rows arrive on reconnect.
+
+## Telemetry
+
+`notification_clicked` is in the playbook taxonomy but not in code.
+
+## Known gaps
+
+- **Fail-open scope (#106).** A per-workspace MCP connection that holds
+  only the account bucket has an empty workspace scope, and
+  `list_notifications` treats empty as unrestricted. It returns
+  notifications from **every** workspace (`cardinality(v_scope) = 0` in
+  `mcp_exec`, `0085`; audit A-26).
+- **Agent-caused notifications don't push.** Rows inserted by
+  `mcp_exec` (MCP mentions, access flow) never pass through the Worker's
+  `insertNotifications`, so there's no web push. They're in-app only.
+- **VAPID key rotation would silently break push.** `PushSetup.tsx`
+  reuses an existing subscription without checking its key, and stale
+  rows are pruned only on 404/410.
+- No retention or cleanup for old notification rows.
+- The inbox shows 50 rows. Older ones are reachable through MCP paging
+  only.

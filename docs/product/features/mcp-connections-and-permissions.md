@@ -1,0 +1,128 @@
+# Feature: MCP connections and permissions
+
+**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-01 · **Describes:** current · **Cards:** #106, #76, #75→#111
+**Purpose:** How an AI agent connects to Orbit through MCP, what a person grants it (per workspace, per action), how the grant is enforced, and how agent actions are labelled.
+
+## What it does (user's words)
+
+"I add Orbit's MCP URL to my agent (Claude, Cursor, VS Code…). A browser
+page shows me which app is asking and lets me choose exactly what it
+may do in each workspace, plus account-level things like my
+notifications. My agent then works as me, never beyond what I allowed
+and never beyond what I could do myself, and everything it does is
+labelled as agent-made. I can rename, narrow, or revoke a connection at
+any time."
+
+## Rules & limits
+
+- **Endpoint:** `https://<app>/api/mcp`, a pass-through proxy
+  (`src/routes/api/mcp/[...path].ts`, `index.ts`) to the Supabase edge
+  function (`supabase/functions/mcp/index.ts`). It's streamable HTTP
+  and stateless: POST JSON-RPC only, with no sessions and no SSE stream.
+- **OAuth 2.1-style flow:**
+  - discovery at `/.well-known/oauth-authorization-server` and
+    `oauth-protected-resource` (RFC 8414 / 9728)
+  - dynamic client registration `POST …/register` (RFC 7591, stateless,
+    rate-limited)
+  - consent at `/mcp/authorize`
+  - `POST …/token` exchange
+  - PKCE **S256 required**
+  - codes are single-use with a **10-minute** TTL (`mcp_auth_codes`,
+    `0045`)
+  - the issuer is sent on the callback (RFC 9207)
+- **Redirect URIs:** https anywhere; http only on loopback; native-app
+  schemes (e.g. `cursor://…`). `javascript:`, `data:`, `file:` and
+  similar are refused, as are fragments and embedded credentials
+  (`src/lib/mcp-redirect.ts`, mirrored in the edge function).
+- **The token** is an `orb_…` bearer stored only as a SHA-256 hash
+  (`api_tokens.token_hash`), with `last_used_at` stamped on use. There's
+  no expiry. It's revoked by deleting the row.
+- **Acts as the person:** `mcp_exec` sets `role = authenticated` and
+  `request.jwt.claims.sub` to the token's user, so **RLS applies exactly
+  as on the web**.
+- **The permission model** (`src/lib/mcp-permissions.ts`):
+  - **Per-workspace entities:** boards, cards, lists, chat & comments,
+    search, tags, teams, people & invites, board access & mentions. Each
+    has actions (read, create, edit, delete…).
+  - **Account bucket** (`"*"` in `workspace_ops`): profile & status,
+    notifications, workspaces (list, create).
+  - **Baseline**, always on: `get_me`, `list_workspaces`.
+  - Writes imply reads, and dependencies resolve both ways
+    (`implies` / `requires`).
+  - **Role-capped:** the picker only offers what the person's workspace
+    role allows (`actionOffered`). The server re-caps
+    (`capSelection` in `approveMcpClient`, `src/lib/mcp-auth.ts`). Caps
+    are recomputed when roles change (`recapTokensForUsers`,
+    `src/lib/tokens.ts`).
+  - **Workspace-gated:** "Create boards" is offered only where the
+    board-creation policy allows the person.
+- **Enforcement:** `tools/list` delivers only permitted tools.
+  `tools/call` re-checks (`opAllowed`). Inside SQL every op checks
+  `mcp_scope_ok` (workspace boundary) and `mcp_op_ok` (per-workspace op
+  grant).
+- **Legacy tokens** (`allowed_ops` / `workspace_scope`, no
+  `workspace_ops`): `allowed_ops = null` means **every tool**. They
+  convert on their next edit.
+- **Provenance:** every row an agent writes to `events`,
+  `board_messages`, `card_comments`, or `notifications` gets
+  `agent = true` (trigger on `orbit.agent`, `0049`, renamed in `0085`).
+  The UI shows an agent badge in chat, comments, and the timeline.
+- **Rate limits** (per edge isolate, best effort): MCP calls 100 burst /
+  20 per second per IP; register and token 10 burst / 0.5 per second.
+
+## Data
+
+`api_tokens` (`name`, `token_hash`, `workspace_ops`, legacy
+`allowed_ops` / `workspace_scope`, `last_used_at`), `mcp_auth_codes`.
+
+## Web surface
+
+- `/mcp/authorize`: the consent page, with a connection name and the
+  org → entity → action picker (`PermissionPicker.tsx`). A signed-out
+  visitor gets a sign-in link that returns with the OAuth request intact
+  (`signInHref`, #104 / #111).
+- `/connection/[tokenId]`: rename, change permissions (same picker),
+  revoke.
+- `/profile`: the list of connections.
+- `/docs/mcp`: public setup docs and the tool list
+  (`src/routes/docs/mcp.tsx`).
+
+## MCP surface
+
+There are 52 tools in `TOOLS` (`supabase/functions/mcp/index.ts`). The
+per-feature specs list them. Every mutating tool returns the result of
+the change, never a silent null. Errors come back as
+`isError: true` text, not protocol errors.
+
+## Network & failure behaviour
+
+Each call is independent (stateless). A bad or unknown token gets 401
+with `WWW-Authenticate: … resource_metadata=…`, and `invalid_token`
+tells clients to re-run OAuth. A denied op returns a readable "not
+permitted" message that names the consent page. Telemetry capture is
+fire-and-forget with a 1 s bound.
+
+## Telemetry
+
+`mcp_tool_call` (`tool`, `op`, `workspace_id` when single, `ms`, `ok`,
+`rows`, `app_environment`). It never includes tool arguments, and is
+skipped when `POSTHOG_*` isn't set.
+
+## Known gaps
+
+- **#106: the empty scope fails open.** A connection that grants only
+  the account bucket (or nothing per-workspace) has scope `[]`, and
+  `mcp_scope_ok` / `list_notifications` treat empty as **unrestricted**
+  (audit A-26).
+- **#76:** `create_workspace` makes a workspace the same connection
+  can't use (scope doesn't grow).
+- **#75 → #111:** `grant_board_access` and `request_board_access` fail
+  with "DELETE requires a WHERE clause".
+- **No `resolve_card` / `unresolve_card` tools**, even though they're in
+  the permission taxonomy.
+- **`mcp_exec` regressed to the inline body** in `0085_rebrand_orbit.sql`.
+  The per-op functions (ADR-5) are no longer called.
+- Tokens never expire. Rate limits are per isolate, not global. The edge
+  function uses the legacy `SUPABASE_SERVICE_ROLE_KEY` and has no tests
+  beyond `deno check` (audit A-18 / A-31).
+- Legacy `allowed_ops = null` tokens still see every tool.
