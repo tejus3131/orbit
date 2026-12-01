@@ -13,6 +13,18 @@
 # the deploy pipeline doesn't have; the preview domains are
 # unlisted-and-fine (no private data renders signed-out).
 
+# Security baseline for every static file (docs/standards/security.md).
+# Safe as a wildcard, unlike robots: these hold in production too, and no
+# path-specific rule below sets any of them, so the merge never conflicts.
+# The CSP and Permissions-Policy are NOT here: they govern documents, and
+# every document is rendered by the Worker (src/server/security-headers.ts)
+# — the static offline.html fallback is self-contained and loads nothing.
+/*
+  Strict-Transport-Security: max-age=63072000; includeSubDomains
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  X-Frame-Options: DENY
+
 # /sw.js must never be cached: the browser re-fetches it on every page
 # load to discover new workers (developer.chrome.com/blog/fresher-sw).
 # A cached sw.js would freeze updates until the CDN entry expired.

@@ -17,6 +17,7 @@ The map, not the content. Metadata on every doc follows
 - [Performance rules](./performance-rules.md) — the checklist before any new data stream or UI work
 - [Design system](./design-system.md) — the frozen token layer (ADR-16)
 - [UI data wiring](./ui-data.md) — how a view reads the store and stays live
+- [Security headers](./standards/security.md) — every header, its value, and the CSP rollout plan
 
 ## Decisions and plans
 
