@@ -16,6 +16,11 @@ Private vulnerability reporting is enabled on this repository. Use the
 (https://github.com/tejus3131/orbit/security/advisories/new) — it is
 private, and I am the only person who will see it.
 
+If you can't use GitHub's private reporting, email
+`support@orbit.tejusgupta.dev` (the address on the
+[contact page](https://orbit.tejusgupta.dev/contact)) with "Security" in
+the subject.
+
 Please don't open a public issue for anything you believe is a security
 problem. Include what you can of: the affected area (app, MCP server,
 Supabase layer), steps to reproduce, and expected vs. actual behavior.
@@ -28,7 +33,8 @@ infrastructure, response times depend on my availability.
 
 - **RLS is the security gate.** Orbit treats Postgres Row Level
   Security as the only authorization boundary (see
-  [`docs/architecture.md`](docs/architecture.md) and
+  [`docs/architecture.md`](docs/architecture.md),
+  [`docs/standards/security.md`](docs/standards/security.md) and
   [`docs/adr.md`](docs/adr.md)). Missing client-side checks are not
   vulnerabilities by themselves; a policy that allows a wrong user's
   write or read is.
