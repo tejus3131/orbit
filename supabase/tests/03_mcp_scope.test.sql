@@ -6,7 +6,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(22);
+select plan(27);
 
 -- Tokens from supabase/seed.sql, resolved the way the edge function's
 -- scopeOf() does (workspace_ops keys minus '*').
@@ -109,12 +109,31 @@ select is(array(select (i->>'id')::uuid from jsonb_array_elements(pg_temp.mcp('a
                 where i->>'board_id' is not null),
           '{}'::uuid[], 'account-only: list_notifications returns no workspace-bound notifications');
 
--- ADR-5 / L0 rule 8: mcp_exec is the thin dispatcher (0083). 0085's
--- rebrand redefined it from an older, inline body, so the MCP path no
--- longer runs the per-op functions the web path does.
-select todo('0085_rebrand_orbit restored the pre-0083 inline mcp_exec — the per-op functions are bypassed on the MCP path', 1);
-select ok(pg_get_functiondef('public.mcp_exec(uuid, text, jsonb, uuid[], jsonb)'::regprocedure) ~ 'public\.mcp_list_notifications\(',
-          'mcp_exec dispatches to the per-op functions');
+-- ADR-5 / L0 rule 8: mcp_exec is the thin dispatcher (0083, restored by
+-- 0088 after 0085's rebrand had redefined it from an older inline body).
+select ok(p.prosrc ~ 'public\.mcp_list_boards\(' and p.prosrc ~ 'public\.mcp_list_notifications\(',
+          'mcp_exec dispatches to the per-op functions')
+  from pg_proc p where p.oid = 'public.mcp_exec(uuid, text, jsonb, uuid[], jsonb)'::regprocedure;
+select ok(p.prosrc !~* 'from\s+public\.(boards|cards|notifications)\b' and p.prosrc !~* '(insert\s+into|update|delete\s+from)\s+public\.',
+          'mcp_exec carries no inline reads or writes')
+  from pg_proc p where p.oid = 'public.mcp_exec(uuid, text, jsonb, uuid[], jsonb)'::regprocedure;
+select is(
+  array(select m[1] from pg_proc p, regexp_matches(p.prosrc, 'when ''([a-z_]+)'' then\s+return public\.mcp_([a-z_]+)\(', 'g') m
+        where p.oid = 'public.mcp_exec(uuid, text, jsonb, uuid[], jsonb)'::regprocedure and m[1] <> m[2]),
+  '{}'::text[], 'every dispatch line calls mcp_<the same op>');
+select is(
+  array(select p.proname::text from pg_proc p
+        where p.pronamespace = 'public'::regnamespace and p.prosrc ~* 'flowdeck\.' order by 1),
+  '{}'::text[], 'no function still reads or sets a flowdeck.* GUC (0085 renamed them to orbit.*)');
+-- merge_tags stands the capsule guard down with orbit.purge (0088): the
+-- owner merges perf into feature through the dispatcher.
+set local role service_role;
+select ok((public.mcp_exec('5eed0000-0000-4000-8000-000000000001', 'merge_tags',
+             '{"source_tag_id":"5eed0000-0000-4000-8006-0000000000a3","target_tag_id":"5eed0000-0000-4000-8006-0000000000a2"}',
+             '{}', null)->>'ok')::boolean,
+          'owner: merge_tags through mcp_exec deletes the source tag past the capsule guard');
+reset role;
+select is((select count(*)::int from public.tags where id = '5eed0000-0000-4000-8006-0000000000a3'), 0, 'the merged source tag is gone');
 
 select * from finish();
 rollback;
