@@ -130,8 +130,9 @@ when realtime delivers it.
 ### Timeline events
 
 `public.events` is the single event log (ADR-4, `0075_events_table.sql`).
-Writes go through `public.log_event(p_actor_id, p_kind, p_entity_type,
-p_entity_id, p_board_id, p_card_id, p_detail)` (latest definition in
+Writes go through `public.log_event` with the arguments
+`p_actor_id, p_kind, p_entity_type, p_entity_id, p_board_id, p_card_id, p_detail`
+(latest definition in
 `0079_event_tag_ids_trigger.sql`). It's `SECURITY INVOKER`, so the
 `events_insert` policy is the gate. Store `{id, name}` snapshots in
 `detail` so history still renders after the entity changes (the 0058
