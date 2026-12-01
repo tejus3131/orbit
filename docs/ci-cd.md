@@ -49,15 +49,26 @@ flowchart LR
 Path-classified (the Docker stack is ~60% of a run and only matters when
 server/DB code moved):
 
-| Job         | Runs when                          | What                                                                                                                                                              |
-| ----------- | ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `classify`  | always                             | paths-filter → ui / server / functions outputs                                                                                                                    |
-| `lint`      | always                             | oxlint + tsc (drafts included)                                                                                                                                    |
-| `format`    | always                             | prettier --check (drafts included) — the commit hooks' backstop: a `--no-verify` commit still cannot merge                                                        |
-| `knip`      | always                             | knip (drafts included) — unused files/dependencies fail the PR; export-level findings are scoped out for now (cleanup follow-up)                                  |
-| `client`    | UI paths, non-draft                | build (repo-level public `PREVIEW_*` vars — PR runs have no environment context) + jsdom tests                                                                    |
-| `server`    | server/DB paths, non-draft         | local `supabase start && db reset` + node tests (db-guards self-seeds)                                                                                            |
-| `functions` | `supabase/functions/**`, non-draft | `deno check` on the MCP function — the only place it's compiled; nothing in the test projects exercises edge functions. Review coverage is pr-intel's tool report |
+| Job         | Runs when                          | What (package script)                                                                                                                                                                      | Local equivalent |
+| ----------- | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------- |
+| `classify`  | always                             | paths-filter → ui / server / functions outputs                                                                                                                                             | —                |
+| `lint`      | always                             | `pnpm lint` (oxlint) + `pnpm typecheck` (tsc) (drafts included)                                                                                                                            | `preflight`      |
+| `format`    | always                             | `pnpm format:check` (prettier --check) (drafts included) — the commit hooks' backstop: a `--no-verify` commit still cannot merge                                                           | `preflight`      |
+| `knip`      | always                             | `pnpm knip` (drafts included) — unused files/dependencies fail the PR; export-level findings are scoped out for now (cleanup follow-up)                                                    | `preflight`      |
+| `client`    | UI paths, non-draft                | `pnpm build` (repo-level public `PREVIEW_*` vars — PR runs have no environment context) + `pnpm test:unit` (jsdom)                                                                         | `preflight`      |
+| `server`    | server/DB paths, non-draft         | `pnpm dev:stack && pnpm dev:reset` (local Supabase) + `pnpm test:server` (node; db-guards self-seeds)                                                                                      | `preflight:full` |
+| `functions` | `supabase/functions/**`, non-draft | `pnpm check:functions` (`deno check` on the MCP function) — the only place it's compiled; nothing in the test projects exercises edge functions. Review coverage is pr-intel's tool report | `preflight:full` |
+
+Every job runs a `package.json` script, never an inline command, so CI
+and local cannot drift — to change what a job checks, change the script.
+`pnpm preflight` (format:check + lint + typecheck + knip + test:unit +
+build) covers every always-on job plus `client` with no Docker;
+`pnpm preflight:full` adds `test:server` and `check:functions` and so
+covers the whole workflow (needs the local stack running and deno
+v2.9.8). The `functions` job runs its script with
+`--config.verify-deps-before-run=false` so pnpm 11 doesn't install deps
+it never uses. A future `test:db` (pgTAP) script slots into
+`preflight:full` and the `server` job the same way.
 
 **Zero provider credentials in this workflow** (ADR-15). Docs-only PRs
 run lint+typecheck only (~15s).
@@ -263,7 +274,7 @@ it died on a missing `--yes` the migrations leg had already learned.
 | `pnpm`       | `packageManager: pnpm@11.14.0` + action    | every job                                           | `--frozen-lockfile` on install — never resolve deps live                                                                                 |
 | `node`       | `node-version: 24` (setup-node)            | every job                                           | major pinned; patch floats with the distro — acceptable                                                                                  |
 | `supabase`   | `version: 3.4.0` (setup-cli action)        | quality (local stack), deploy-preview/prod (remote) | **every remote-mutating command carries `--yes`** — `db push` and `functions deploy` both; CI has no terminal to answer prompts          |
-| `deno`       | `deno-version: v2.9.8` (setup-deno action) | quality `functions` job (`deno check`)              | read-only typecheck — no flags needed                                                                                                    |
+| `deno`       | `deno-version: v2.9.8` (setup-deno action) | quality `functions` job (`pnpm check:functions`)    | read-only typecheck — no flags needed                                                                                                    |
 | `wrangler`   | devDependency, lockfile-pinned (^4.165.0)  | deploy-preview/prod (`pnpm exec wrangler deploy`)   | invoked via `pnpm exec`, **never `npx`** — npx silently downloads latest on resolution failure, floating the deploy version              |
 | `gh`         | preinstalled on ubuntu-latest (floats)     | deploy-preview/prod release steps                   | `GH_TOKEN` set explicitly; every command fully-argued (no interactive paths) — floats are acceptable, gh's release/API surface is stable |
 | `curl`/`git` | runner image                               | keep-alive, pr-intel                                | read-only usage — no pin needed                                                                                                          |
@@ -300,7 +311,9 @@ it died on a missing `--yes` the migrations leg had already learned.
 supabase start                 # Postgres + realtime + auth on :54321
 pnpm dev:node                  # SSR in Node (workerd blocks loopback ws)
 supabase functions serve mcp   # MCP locally
-pnpm test                      # both vitest projects
+pnpm test                      # both vitest projects, watch mode
+pnpm preflight                 # CI's format/lint/knip/client jobs (no Docker)
+pnpm preflight:full            # + server tests + deno check — the whole quality gate
 ```
 
 `supabase db reset` rebuilds local from migrations — the only way local

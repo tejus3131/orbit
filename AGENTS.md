@@ -28,16 +28,23 @@ AI agents. Solo-maintained, free-tier resources, deliberate over clever.
 pnpm install      # setup (installs the pre-commit hooks)
 pnpm dev          # dev server
 pnpm build        # production build (also generates dist/server/wrangler.json)
-pnpm test         # vitest
+pnpm test         # vitest (watch mode, both projects)
+pnpm test:unit    # vitest run --project client (jsdom)
+pnpm test:server  # vitest run --project server (needs the local Supabase stack)
+pnpm check:functions  # deno check on the MCP edge function (needs deno)
 pnpm typecheck    # tsc --noEmit — must pass before any PR
 pnpm lint         # oxlint src — 0 errors required (warnings: pre-existing, don't add)
-pnpm preflight    # lint + typecheck + tests — the exact gate CI runs
+pnpm preflight    # format:check + lint + typecheck + knip + test:unit + build — CI's format/lint/knip/client jobs, no Docker
+pnpm preflight:full  # preflight + test:server + check:functions — the whole CI gate (needs Docker stack + deno)
 pnpm format       # prettier write (format:check runs in CI once wired)
 supabase start && supabase db reset   # local stack for server work
 ```
 
 Run `pnpm preflight` before committing. Pre-commit hooks format and lint
-staged files automatically; preflight is the full check.
+staged files automatically; preflight runs the same package scripts as
+CI's always-on and client jobs. If you touched server/DB code or
+`supabase/functions/`, run `pnpm preflight:full` (after `supabase start &&
+supabase db reset`) to also cover the server and functions jobs.
 
 ## Read the docs in this order (the "init" sequence)
 
