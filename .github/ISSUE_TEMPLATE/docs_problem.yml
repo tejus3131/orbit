@@ -1,0 +1,36 @@
+name: Docs problem
+description: A doc is wrong, out of date, missing, unclear, or has a broken link.
+labels: [type:docs, area:docs]
+body:
+  - type: input
+    id: where
+    attributes:
+      label: Which doc?
+      description: The file path (e.g. docs/dev-setup.md) or the page URL, plus the section heading if you can.
+      placeholder: docs/dev-setup.md → Run the app locally
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What kind of problem?
+      options:
+        - Wrong — it contradicts the code or another doc
+        - Out of date
+        - Missing — something you needed isn't documented
+        - Unclear or hard to follow
+        - Broken link
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What's wrong?
+      description: Quote the sentence if it helps. If it contradicts the code or another doc, say which file and line.
+    validations:
+      required: true
+  - type: textarea
+    id: suggestion
+    attributes:
+      label: What should it say?
+      description: Optional. A suggested fix or what you expected to find.

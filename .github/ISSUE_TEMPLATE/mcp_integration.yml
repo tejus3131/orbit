@@ -1,0 +1,78 @@
+name: MCP / agent integration
+description: Problems connecting an AI agent or MCP client to Orbit, or with an MCP tool's behaviour.
+labels: [type:bug, area:agent-harness]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Never paste a token (`orb_…`), cookie, or OAuth code here. Redact them as `orb_REDACTED`.
+        Security problems (e.g. a token reaching another workspace's data) go through SECURITY.md, not a public issue.
+  - type: input
+    id: client
+    attributes:
+      label: MCP client
+      description: Which client or harness?
+      placeholder: Claude Code, Claude Desktop, claude.ai, VS Code (Copilot), Cursor, Windsurf, custom…
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Client version
+      description: The client's version (e.g. from its About screen or `--version`).
+    validations:
+      required: true
+  - type: dropdown
+    id: transport
+    attributes:
+      label: Transport
+      options:
+        - Streamable HTTP (remote URL)
+        - stdio via a proxy (e.g. mcp-remote)
+        - Other / not sure
+    validations:
+      required: true
+  - type: dropdown
+    id: auth
+    attributes:
+      label: How does the client authenticate?
+      options:
+        - OAuth (browser consent page)
+        - Manual personal access token (Authorization header)
+        - Not sure
+    validations:
+      required: true
+  - type: dropdown
+    id: environment
+    attributes:
+      label: Environment
+      options:
+        - Production (orbit.tejusgupta.dev)
+        - Preview
+        - Local stack (supabase functions serve mcp)
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: From adding the server to the client, through the tool call that fails. Include the tool name and its arguments (redacted).
+      placeholder: |
+        1. Add the server URL … to the client config
+        2. Sign in through the consent page, allow workspace '…'
+        3. Ask the agent to call `create_card` with …
+        4. See error
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected vs. actual
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Client logs or the tool's error output
+      description: Redact tokens and codes.
+      render: shell
