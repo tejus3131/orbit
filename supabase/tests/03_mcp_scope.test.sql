@@ -1,0 +1,120 @@
+-- Per-op workspace isolation through mcp_exec, called the way the edge
+-- function calls it (service_role, p_workspace_ids = the token's scope,
+-- p_ws_ops = its workspace_ops). Mia is a member of BOTH workspaces with
+-- edit on Beta board, so RLS alone would let her see B: only the
+-- connection scope stands in the way. Rolls back.
+begin;
+create extension if not exists pgtap with schema extensions;
+
+select plan(22);
+
+-- Tokens from supabase/seed.sql, resolved the way the edge function's
+-- scopeOf() does (workspace_ops keys minus '*').
+create temp table tok on commit drop as
+  select case t.id
+           when '5eed0000-0000-4000-8007-000000000001' then 'legacy'
+           when '5eed0000-0000-4000-8007-000000000002' then 'ws_a'
+           when '5eed0000-0000-4000-8007-000000000003' then 'account'
+         end as k,
+         t.user_id,
+         coalesce(array(select key::uuid from jsonb_object_keys(t.workspace_ops) key where key <> '*'),
+                  t.workspace_scope, '{}'::uuid[]) as scope,
+         t.workspace_ops as ws_ops
+  from public.api_tokens t
+  where t.id::text like '5eed0000-0000-4000-8007-%';
+grant select on tok to service_role, authenticated;
+
+-- mcp_exec as the edge function calls it. It flips the transaction to
+-- the PAT user's role, so restore service_role on every call.
+create function pg_temp.mcp(p_tok text, p_op text, p_arg jsonb default '{}') returns jsonb
+language plpgsql as $$
+declare r jsonb;
+begin
+  set local role service_role;
+  select public.mcp_exec(t.user_id, p_op, p_arg, t.scope, t.ws_ops) into r from tok t where t.k = p_tok;
+  set local role service_role;
+  return r;
+end $$;
+grant execute on function pg_temp.mcp(text, text, jsonb) to service_role, authenticated;
+
+create function pg_temp.board_ids(p jsonb) returns uuid[] language sql as $$
+  select coalesce(array_agg(distinct (i->>'board_id')::uuid), '{}') from jsonb_array_elements(p->'data'->'items') i
+$$;
+
+select is((select count(*)::int from tok), 3, 'the seed has the three MCP tokens');
+select is((select scope from tok where k = 'ws_a'), array['5eed0000-0000-4000-8001-00000000000a'::uuid],
+          'the workspace-A token resolves to scope {A}');
+
+-- ── positive control: the legacy token sees B ───────────────────────────
+select ok('5eed0000-0000-4000-8001-00000000000b' = any(
+            array(select (i->>'workspace_id')::uuid from jsonb_array_elements(pg_temp.mcp('legacy', 'list_boards')->'data'->'items') i)),
+          'legacy (unscoped): list_boards includes workspace B (RLS alone allows it)');
+
+-- ── list_boards ─────────────────────────────────────────────────────────
+select is(array(select distinct (i->>'workspace_id')::uuid from jsonb_array_elements(pg_temp.mcp('ws_a', 'list_boards')->'data'->'items') i),
+          array['5eed0000-0000-4000-8001-00000000000a'::uuid], 'A-scoped: list_boards returns only workspace A');
+select is(jsonb_array_length(pg_temp.mcp('ws_a', 'list_boards')->'data'->'items'), 4, 'A-scoped: all four A boards');
+
+-- ── get_board ───────────────────────────────────────────────────────────
+select throws_ok($$select pg_temp.mcp('ws_a', 'get_board', '{"board_id":"5eed0000-0000-4000-8003-00000000000b"}')$$,
+                 'P0001', 'this connection does not have that permission in this workspace', 'A-scoped: get_board on B refused');
+select is(pg_temp.mcp('ws_a', 'get_board', '{"board_id":"5eed0000-0000-4000-8003-000000000001"}')->'data'->'board'->>'name',
+          'Roadmap', 'A-scoped: get_board on A works');
+
+-- ── get_cards ───────────────────────────────────────────────────────────
+select throws_ok($$select pg_temp.mcp('ws_a', 'get_cards', '{"list_id":"5eed0000-0000-4000-8004-0000000000b1"}')$$,
+                 'P0001', 'this connection does not have that permission in this workspace', 'A-scoped: get_cards on a B list refused');
+select cmp_ok(jsonb_array_length(pg_temp.mcp('ws_a', 'get_cards', '{"list_id":"5eed0000-0000-4000-8004-000000000011"}')->'data'->'items'),
+              '>', 0, 'A-scoped: get_cards on an A list works');
+
+-- ── search ──────────────────────────────────────────────────────────────
+select ok('5eed0000-0000-4000-8003-00000000000b' = any(pg_temp.board_ids(pg_temp.mcp('legacy', 'search', '{"query":"workspace B"}'))),
+          'legacy: search finds workspace-B content (control)');
+select is(jsonb_array_length(pg_temp.mcp('ws_a', 'search', '{"query":"workspace B"}')->'data'->'items'), 0,
+          'A-scoped: search returns nothing from workspace B');
+select is(pg_temp.board_ids(pg_temp.mcp('ws_a', 'search', '{"query":"Seed card 1","limit":200}'))
+            && array['5eed0000-0000-4000-8003-00000000000b'::uuid], false,
+          'A-scoped: a query matching both workspaces returns only A boards');
+
+-- ── list_notifications ──────────────────────────────────────────────────
+select is(array(select (i->>'id')::uuid from jsonb_array_elements(pg_temp.mcp('ws_a', 'list_notifications')->'data'->'items') i),
+          array['5eed0000-0000-4000-800a-0000000000a1'::uuid], 'A-scoped: list_notifications returns only the A notification');
+
+-- ── create_card ─────────────────────────────────────────────────────────
+select throws_ok($$select pg_temp.mcp('ws_a', 'create_card', '{"list_id":"5eed0000-0000-4000-8004-0000000000b1","title":"leak"}')$$,
+                 'P0001', 'this connection does not have that permission in this workspace', 'A-scoped: create_card on a B list refused');
+select is((select count(*)::int from public.cards where board_id = '5eed0000-0000-4000-8003-00000000000b'), 5,
+          'A-scoped: workspace B card count unchanged');
+select ok((pg_temp.mcp('ws_a', 'create_card', '{"list_id":"5eed0000-0000-4000-8004-000000000011","title":"scoped ok"}')->>'ok')::boolean,
+          'A-scoped: create_card on an A list works');
+select throws_like($$select pg_temp.mcp('legacy', 'create_card', '{"list_id":"5eed0000-0000-4000-8004-000000000041","title":"nope"}')$$,
+                   '%read-only%', 'legacy: create_card on a view-only board refused with the read-only error');
+
+-- ── account-only connection ─────────────────────────────────────────────
+select is(jsonb_array_length(pg_temp.mcp('account', 'list_boards')->'data'->'items'), 0,
+          'account-only: list_boards sees no boards (no workspace bucket)');
+select throws_ok($$select pg_temp.mcp('account', 'get_board', '{"board_id":"5eed0000-0000-4000-8003-000000000001"}')$$,
+                 'P0001', 'this connection does not have that permission in this workspace', 'account-only: get_board refused');
+select throws_ok($$select pg_temp.mcp('account', 'create_card', '{"list_id":"5eed0000-0000-4000-8004-000000000011","title":"nope"}')$$,
+                 'P0001', 'this connection does not have that permission in this workspace', 'account-only: create_card refused');
+
+-- A-26: an account-only connection (scope {}, ws_ops = only "*") reads
+-- notifications from EVERY workspace — cardinality(scope) = 0 is treated
+-- as "unrestricted" even though no workspace bucket was granted.
+select diag('A-26 observed: account-only list_notifications returned ' ||
+            coalesce((select string_agg(i->>'id', ', ' order by i->>'id')
+                      from jsonb_array_elements(pg_temp.mcp('account', 'list_notifications')->'data'->'items') i), 'nothing'));
+select todo('A-26 / card #106 — fixed in follow-up', 1);
+select is(array(select (i->>'id')::uuid from jsonb_array_elements(pg_temp.mcp('account', 'list_notifications')->'data'->'items') i
+                where i->>'board_id' is not null),
+          '{}'::uuid[], 'account-only: list_notifications returns no workspace-bound notifications');
+
+-- ADR-5 / L0 rule 8: mcp_exec is the thin dispatcher (0083). 0085's
+-- rebrand redefined it from an older, inline body, so the MCP path no
+-- longer runs the per-op functions the web path does.
+select todo('0085_rebrand_orbit restored the pre-0083 inline mcp_exec — the per-op functions are bypassed on the MCP path', 1);
+select ok(pg_get_functiondef('public.mcp_exec(uuid, text, jsonb, uuid[], jsonb)'::regprocedure) ~ 'public\.mcp_list_notifications\(',
+          'mcp_exec dispatches to the per-op functions');
+
+select * from finish();
+rollback;
