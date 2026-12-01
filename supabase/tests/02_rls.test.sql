@@ -4,7 +4,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(55);
+select plan(67);
 
 -- Seed ids (see supabase/seed.sql).
 create temp table ids (k text primary key, v uuid) on commit drop;
@@ -94,11 +94,9 @@ select is(pg_temp.a_rows('board_messages'), 0, 'outsider: board_messages');
 select is(pg_temp.a_rows('lists'), 0, 'outsider: lists');
 select is(pg_temp.a_rows('cards'), 0, 'outsider: cards');
 select is(pg_temp.a_rows('card_tags'), 0, 'outsider: card_tags');
-select todo('RLS is not enabled on notifications / push_subscriptions / card_assignees (policies exist, ENABLE was never run) — fix migration pending', 1);
 select is(pg_temp.a_rows('card_assignees'), 0, 'outsider: card_assignees');
 select is(pg_temp.a_rows('card_comments'), 0, 'outsider: card_comments');
 select is(pg_temp.a_rows('card_counters'), 0, 'outsider: card_counters');
-select todo('RLS is not enabled on notifications / push_subscriptions / card_assignees (policies exist, ENABLE was never run) — fix migration pending', 1);
 select is(pg_temp.a_rows('notifications'), 0, 'outsider: notifications (none of their own)');
 select is(pg_temp.a_rows('api_tokens'), 0, 'outsider: api_tokens (none of their own)');
 select is((select count(*)::int from public.profiles), 1, 'outsider: profiles shows only themself');
@@ -119,7 +117,6 @@ select throws_ok(
 select throws_ok(
   $$insert into public.chat_seen (user_id, scope_type, scope_id) values ('5eed0000-0000-4000-8000-000000000003', 'board', '5eed0000-0000-4000-8003-000000000001')$$,
   '42501', null, 'outsider: chat_seen insert for another user refused');
-select todo('RLS is not enabled on notifications / push_subscriptions / card_assignees (policies exist, ENABLE was never run) — fix migration pending', 1);
 select throws_ok(
   $$insert into public.push_subscriptions (user_id, endpoint, p256dh, auth) values ('5eed0000-0000-4000-8000-000000000003', 'https://push.example.test/x', 'k', 'a')$$,
   '42501', null, 'outsider: push_subscriptions insert for another user refused');
@@ -150,7 +147,6 @@ set local role authenticated;
 select is((select array_agg(name::text order by name) from public.boards), array['Announcements', 'Roadmap'],
           'viewer: only the boards granted to them');
 select is(pg_temp.a_rows('board_access'), 2, 'viewer: board_access shows only their own grants');
-select todo('RLS is not enabled on notifications / push_subscriptions / card_assignees (policies exist, ENABLE was never run) — fix migration pending', 1);
 select is(pg_temp.a_rows('notifications'), 0, 'viewer: nobody else''s notifications');
 select is(pg_temp.a_rows('api_tokens'), 0, 'viewer: nobody else''s tokens');
 select throws_ok(
@@ -164,7 +160,6 @@ select is(pg_temp.affected($$update public.cards set title = 'hijacked' where id
 select throws_ok(
   $$insert into public.card_tags (card_id, tag_id) values ('5eed0000-0000-4000-8005-000000004001', '5eed0000-0000-4000-8006-0000000000a1')$$,
   '42501', null, 'viewer: card_tags insert on a view-only board refused');
-select todo('RLS is not enabled on notifications / push_subscriptions / card_assignees (policies exist, ENABLE was never run) — fix migration pending', 1);
 select throws_ok(
   $$insert into public.card_assignees (card_id, user_id) values ('5eed0000-0000-4000-8005-000000004001', '5eed0000-0000-4000-8000-000000000004')$$,
   '42501', null, 'viewer: card_assignees insert on a view-only board refused');
@@ -184,18 +179,48 @@ select set_config('request.jwt.claims', '{"role":"anon"}', true);
 set local role anon;
 select is((select count(*)::int from public.cards) + (select count(*)::int from public.boards)
           + (select count(*)::int from public.profiles), 0, 'anon: no cards, boards or profiles');
+select is((select count(*)::int from public.notifications), 0, 'anon: no notifications');
+select is((select count(*)::int from public.card_assignees), 0, 'anon: no card_assignees');
+select is((select count(*)::int from public.push_subscriptions), 0, 'anon: no push_subscriptions');
+select throws_ok(
+  $$insert into public.notifications (user_id, kind, body) values ('5eed0000-0000-4000-8000-000000000003', 'invite', 'spoof')$$,
+  '42501', null, 'anon: board-less notification insert refused');
+select throws_ok($$select count(*) from public.board_seq$$, '42501', null, 'anon: board_seq refused');
+select throws_ok($$select count(*) from public.list_seq$$, '42501', null, 'anon: list_seq refused');
+select throws_ok($$select count(*) from public.chat_seq$$, '42501', null, 'anon: chat_seq refused');
 reset role;
+
+-- ── allocators still work for the API roles (SECURITY DEFINER) ─────────
+select pg_temp.act_as('member');
+set local role authenticated;
+select throws_ok($$select count(*) from public.list_seq$$, '42501', null, 'member: list_seq not readable directly');
+select cmp_ok(public.allocate_card_position('5eed0000-0000-4000-8004-000000000041')
+                + public.allocate_list_position('5eed0000-0000-4000-8003-000000000001')
+                + public.allocate_chat_seq('board_message', '5eed0000-0000-4000-8003-000000000001')::float8,
+              '>', 0::float8, 'member: the three allocators still run through RLS-closed counters');
+reset role;
+
+-- ── push endpoints follow the browser's current account (0087) ─────────
+select pg_temp.act_as('member');
+set local role authenticated;
+select lives_ok($$select public.save_push_subscription('https://push.example.test/shared', 'k', 'a')$$,
+                'member: registers a push endpoint through the RPC');
+reset role;
+select pg_temp.act_as('outsider');
+set local role authenticated;
+select lives_ok($$select public.save_push_subscription('https://push.example.test/shared', 'k2', 'a2')$$,
+                'outsider: claiming an endpoint another account registered runs');
+reset role;
+select is((select user_id from public.push_subscriptions where endpoint = 'https://push.example.test/shared'),
+          (select v from ids where k = 'outsider'), 'the endpoint now belongs to the account that claimed it last');
 
 -- ── RLS switched on everywhere ──────────────────────────────────────────
 select is(
   array(select c.relname::text from pg_class c
         where c.relnamespace = 'public'::regnamespace and c.relkind = 'r' and not c.relrowsecurity
-          and c.relname not in ('board_seq', 'list_seq', 'chat_seq',
-                                'notifications', 'push_subscriptions', 'card_assignees')
         order by 1),
-  '{}'::text[], 'every public table outside the known gaps below has RLS enabled');
+  '{}'::text[], 'every public table has RLS enabled');
 
-select todo('RLS is not enabled on notifications / push_subscriptions / card_assignees (policies exist, ENABLE was never run) — fix migration pending', 1);
 select is(
   array(select c.relname::text from pg_class c
         where c.relnamespace = 'public'::regnamespace and c.relkind = 'r' and not c.relrowsecurity
@@ -203,11 +228,12 @@ select is(
         order by 1),
   '{}'::text[], 'notifications, push_subscriptions and card_assignees have RLS enabled');
 
-select todo('board_seq / list_seq / chat_seq (allocator rows) have RLS off and full anon/authenticated grants — any API caller can read or rewrite positions and chat seqs; revoke + enable RLS in a follow-up migration', 1);
 select is(
   array(select c.relname::text from pg_class c
         where c.relnamespace = 'public'::regnamespace and c.relkind = 'r'
-          and (not c.relrowsecurity or has_table_privilege('anon', c.oid, 'select'))
+          and (not c.relrowsecurity
+               or has_table_privilege('anon', c.oid, 'select, insert, update, delete')
+               or has_table_privilege('authenticated', c.oid, 'select, insert, update, delete'))
           and c.relname in ('board_seq', 'list_seq', 'chat_seq')
         order by 1),
   '{}'::text[], 'allocator tables are closed to the API roles');
