@@ -4,7 +4,8 @@
 **Status:** Active  
 **Owner:** Tejus Gupta <hello@tejugupta.dev>  
 **Created:** 2026-11-26  
-**Last reviewed:** 2026-11-29  
+**Last verified:** 2026-12-01  
+**Describes:** target (Owns, May not, Rules, worked example) + current (Known violations)  
 **Review trigger:** the L0 boundary or schema contract changes  
 **Purpose:** The L0 contract: Postgres as truth and security layer.
 
@@ -65,7 +66,20 @@ projection of it.
    role carries no JWT claims) — admin scripts go through `mcp_exec`,
    or set `request.jwt.claims` themselves.
 
-## Worked example — adding a mutation
+## Known violations
+
+_Describes: current. Verified against the code on 2026-12-01._ The
+sections above are the **target** contract. This table lists where today's
+code breaks it, and the board card that fixes each one. A PR must not add
+a row here. A PR that fixes one removes its row.
+
+| Violation | Path | Fixing card |
+| --- | --- | --- |
+| The live `mcp_exec` inlines every op instead of dispatching: migration 0085 redefined it after 0083 had reduced it to a dispatcher, so the `mcp_<op>` functions (0080–0083) are never called. Rule 8's "one dispatch line in `mcp_exec`" is not how ops run today. | `supabase/migrations/0085_rebrand_orbit.sql:181` | #129–#132 |
+| Mutation logic lives in TypeScript, not in per-op functions: web server fns validate and write tables directly ("May not: contain business logic duplicated elsewhere"). | `src/lib/boards.ts:1305` (`updateCard`), `src/lib/workspaces.ts` | #129–#132 |
+| Web mutations log their events in a separate request (`log_event` RPC after the write), not in the same transaction as the change (rule 4). | `src/lib/boards.ts` (`logCardEvent`, called from `updateCard`) | #129–#132 |
+
+## Worked example — adding a mutation (target: after Phase 5)
 
 `update_tag` becomes a domain function: validate (name ≤ 24, lowercased),
 update the row, log the `events` row with the old/new name snapshot, bump

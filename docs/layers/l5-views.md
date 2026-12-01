@@ -4,7 +4,8 @@
 **Status:** Active  
 **Owner:** Tejus Gupta <hello@tejugupta.dev>  
 **Created:** 2026-11-26  
-**Last reviewed:** 2026-11-29  
+**Last verified:** 2026-12-01  
+**Describes:** target (Owns, May not, Rules, worked example) + current (Known violations)  
 **Review trigger:** the view-layer boundary or component contract changes  
 **Purpose:** The L5 contract: components, panels, routes, tokens.
 
@@ -53,7 +54,22 @@ lives in — this contract is what makes the redesign safe.
 6. **A route is a wiring file.** If a route grows a component, the
    component moves out. Target: no route file over ~300 lines.
 
-## Worked example — a tag chip, after
+## Known violations
+
+_Describes: current. Verified against the code on 2026-12-01._ The
+sections above are the **target** contract. This table lists where today's
+code breaks it, and the board card that fixes each one. A PR must not add
+a row here. A PR that fixes one removes its row.
+
+| Violation | Path | Fixing card |
+| --- | --- | --- |
+| Components fetch ("May not: fetch"): `CardDrawer` calls `getCardComments` and `getCardEvents`; `BoardChat` calls `getBoardChatSnapshot`; `TagInput` calls `findOrCreateTag`. | `src/components/board/CardDrawer.tsx:245`, `:289`, `:324`, `:532`, `:576`; `src/components/board/BoardChat.tsx:133`; `src/components/board/TagInput.tsx:46` | #136 |
+| Routes are not wiring files (rule 6, ~300 lines): `b/[boardId].tsx` 1,699, `w/[workspaceId]/members.tsx` 1,363, `index.tsx` 738, `w/[workspaceId]/t/[teamId].tsx` 565, `w/[workspaceId]/tags/[tagId].tsx` 565, `profile.tsx` 545, and four more between 308 and 432 lines. | `src/routes/` | #137 |
+| A panel module far over size: `CardDrawer.tsx` is 2,006 lines. | `src/components/board/CardDrawer.tsx` | #137 |
+| Views hold server state ("May not"): the tag page keeps its feed in a component signal and re-fetches it on realtime pings. | `src/routes/w/[workspaceId]/tags/[tagId].tsx:195` | #136 |
+| Hardcoded Tailwind palette classes instead of `--orb-*` tokens (ADR-16) in most views, the app shell included. | `src/App.tsx`, `src/routes/**`, `src/components/**` (46 files) | none yet (audit A-55) |
+
+## Worked example — a tag chip (target: after Phase 1; true today for tag chips)
 
 A chip component receives a tag id and reads `tagById(props.tagId)` — one
 line. The rename lands in the store; the chip re-renders because its

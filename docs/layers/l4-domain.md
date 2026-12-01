@@ -4,7 +4,8 @@
 **Status:** Active  
 **Owner:** Tejus Gupta <hello@tejugupta.dev>  
 **Created:** 2026-11-26  
-**Last reviewed:** 2026-11-29  
+**Last verified:** 2026-12-01  
+**Describes:** target (Owns, May not, Rules, worked example) + current (Known violations)  
 **Review trigger:** the server API surface or domain split changes  
 **Purpose:** The L4 contract: thin server functions over L0 domain logic.
 
@@ -47,7 +48,21 @@ domain functions.
 6. **Every read path carries a perf mark** with a budget line
    (performance-rules 5).
 
-## Worked example — `updateTag`, after
+## Known violations
+
+_Describes: current. Verified against the code on 2026-12-01._ The
+sections above are the **target** contract. This table lists where today's
+code breaks it, and the board card that fixes each one. A PR must not add
+a row here. A PR that fixes one removes its row.
+
+| Violation | Path | Fixing card |
+| --- | --- | --- |
+| Web writes don't go through per-op functions (rule 2, "May not: contain mutation logic"): server fns write tables directly, for example `updateCard`, with ~13 sequential calls that delete and re-insert `card_assignees` and `card_tags`. No web server fn calls an `mcp_*` function. | `src/lib/boards.ts:1305` (`updateCard`), `createCard`, `moveCard`, … | #129–#132 |
+| A module over the 2,000-line limit: `src/lib/boards.ts` is 2,579 lines. | `src/lib/boards.ts` | #137 |
+| More producers per viewer than the target of one board + one workspace producer (rule 3): a board viewer holds three (`boardStream`, `workspaceStream`, `notificationsStream`). | `src/lib/boards.ts:366`, `src/lib/workspaces.ts:363`, `src/lib/notifications.ts:108` | #133 |
+| Page-shaped payloads with embedded display names ("May not"): `BoardSnapshot` cards carry their tags' names, and `WorkspaceDetail` is a page-shaped bundle. | `src/lib/boards.ts` (`snapshot()`, line 833), `src/lib/workspaces.ts` (`loadWorkspaceDetail`) | #134 |
+
+## Worked example — `updateTag` (target: after Phase 5)
 
 The server fn validates the id and text bounds, calls
 `update_tag(...)` (L0), returns `{name, description}`. The L0 function
