@@ -1,7 +1,7 @@
 # How Orbit is planned, assessed, documented, and built
 
 **Type:** Process
-**Status:** Proposed (adopt by merging; supersedes the ad-hoc flow)
+**Status:** Accepted (2026-12-01; supersedes the ad-hoc flow)
 **Owner:** Tejus Gupta
 **Created:** 2026-12-01
 **Review trigger:** a phase completes, or the process gets in the way twice
