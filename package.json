@@ -15,6 +15,7 @@
     "test": "vitest",
     "test:unit": "vitest run --project client",
     "test:server": "vitest run --project server",
+    "test:db": "supabase test db",
     "lint": "oxlint src",
     "typecheck": "tsc --noEmit",
     "format": "prettier --write .",
@@ -22,7 +23,7 @@
     "knip": "knip",
     "check:functions": "deno check supabase/functions/mcp/index.ts",
     "preflight": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm knip && pnpm test:unit && pnpm build",
-    "preflight:full": "pnpm preflight && pnpm test:server && pnpm check:functions",
+    "preflight:full": "pnpm preflight && pnpm test:server && pnpm test:db && pnpm check:functions",
     "prepare": "simple-git-hooks"
   },
   "simple-git-hooks": {

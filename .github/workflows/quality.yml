@@ -63,6 +63,8 @@ jobs:
               - 'supabase/config.toml'
               # db reset loads it: a seed change can break server tests.
               - 'supabase/seed.sql'
+              # pgTAP suites (pnpm test:db) run in the server job.
+              - 'supabase/tests/**'
               - 'src/server/**'
               - 'src/lib/**'
               - 'src/types/**'
@@ -184,6 +186,11 @@ jobs:
           SUPABASE_URL: http://127.0.0.1:54321
           SUPABASE_PUBLISHABLE_KEY: test-publishable-key-placeholder-value
           SUPABASE_SECRET_KEY: test-secret-key-placeholder-value
+      # pgTAP (supabase/tests/*.sql): grants, RLS, MCP scope isolation,
+      # schema invariants — against the seeded stack. Known gaps are
+      # pgTAP todo() tests: they report, they don't fail the job.
+      - name: DB tests (pgTAP)
+        run: pnpm test:db
 
   # MCP edge functions: nothing in the test projects exercises them —
   # this job type-checks the function with deno (the honest tool: the
