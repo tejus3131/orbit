@@ -1,0 +1,238 @@
+# Rotate secrets
+
+**Type:** Runbook
+**Status:** Active
+**Owner:** Tejus Gupta
+**Created:** 2026-12-01
+**Last verified:** 2026-12-01
+**Describes:** current
+**Purpose:** Every credential and configuration value Orbit depends on: where it lives, how to rotate it, how to check the rotation worked, and how often.
+
+> **Maintainer-run.** Rotating needs provider dashboards and the
+> credentials themselves. Agents never read, print, or set secret values
+> (AGENTS.md → Hard rules). This page names secrets and says where they
+> live. It never contains a value.
+
+Policy: [ADR-15](../adr.md). PR runs touch no provider credentials,
+deploy credentials live only in the `preview` / `production` GitHub
+environments, tokens are minimally scoped, and they're rotated on a
+cadence. [ci-cd.md](../ci-cd.md) → Secrets is the configuration record.
+This page is the operating procedure.
+
+## Inventory
+
+There are four places a value can live. Same-named values differ per
+environment unless noted.
+
+### A. GitHub environment secrets (`preview`, `production`)
+
+Used only by `.github/workflows/deploy-preview.yml` and
+`.github/workflows/deploy-prod.yml`.
+
+| Name                      | Used by (workflow step)                                      | Scope                                                                        | Cadence                         |
+| ------------------------- | ------------------------------------------------------------ | ---------------------------------------------------------------------------- | ------------------------------- |
+| `CLOUDFLARE_API_TOKEN`    | "Deploy worker" (`pnpm exec wrangler deploy`)                | One token per env. "Edit Cloudflare Workers" on this account + zone (ADR-15) | **90-day TTL** (ADR-15)         |
+| `SUPABASE_ACCESS_TOKEN`   | "Deploy MCP edge function"; also passed to "Push migrations" | Account-level personal access token, same value in both envs                 | **Quarterly** (ADR-15)          |
+| `SUPABASE_DB_PASSWORD`    | "Push migrations" (inside the `--remote` pooler URL)         | Per-project Postgres password                                                | Yearly, or on suspicion         |
+| `CF_ACCESS_CLIENT_ID`     | **No workflow reads it today** (meant for probe scripts)     | Cloudflare Access service token (preview only)                               | With the service token's expiry |
+| `CF_ACCESS_CLIENT_SECRET` | **No workflow reads it today**                               | Pair of the above                                                            | Same                            |
+
+### B. GitHub variables (public by design, not secrets)
+
+They're listed so a rotation doesn't miss a dependent value. Environment
+vars on `preview` / `production`: `CLOUDFLARE_ACCOUNT_ID`,
+`SUPABASE_PROJECT_REF`, `SUPABASE_POOLER_HOST`, `VITE_SUPABASE_URL`,
+`VITE_SUPABASE_PUBLISHABLE_KEY`, `VITE_CONTACT_EMAIL`, `VITE_APP_URL`,
+`VITE_POSTHOG_KEY`, `VITE_APP_ENV` (all read by the workflows' "Build"
+step). Repo-level vars for `.github/workflows/keep-alive.yml`:
+`PREVIEW_SUPABASE_URL`, `PREVIEW_SUPABASE_PUBLISHABLE_KEY`,
+`PROD_SUPABASE_URL`, `PROD_SUPABASE_PUBLISHABLE_KEY`.
+
+**Coupling:** a publishable key appears twice per environment (the
+`VITE_SUPABASE_PUBLISHABLE_KEY` env var **and** the repo-level
+`*_SUPABASE_PUBLISHABLE_KEY` var), plus once as a Worker value (C below).
+Rotate all copies together.
+
+### C. Worker runtime values (Cloudflare, per Worker)
+
+Declared and validated in `env.ts` (`server` block). Read from
+`process.env` at boot, so they rotate without a rebuild. `orbit` is
+production (top level of `wrangler.jsonc`). `orbit-preview` is
+`env.preview`. Set with `wrangler secret put <NAME>` (prod) or
+`wrangler secret put <NAME> --env preview`.
+
+| Name                                     | Required?                | What breaks without it                                                                            | Cadence                              |
+| ---------------------------------------- | ------------------------ | ------------------------------------------------------------------------------------------------- | ------------------------------------ |
+| `SUPABASE_SECRET_KEY`                    | yes (`env.ts`)           | Server admin client (`src/server/supabase.ts`) fails, and the Worker fails env validation at boot | Yearly, or on suspicion              |
+| `SUPABASE_PUBLISHABLE_KEY`               | yes (`env.ts`)           | Every server fn's Supabase client                                                                 | With the project's publishable key   |
+| `RESEND_API_KEY`                         | optional                 | Invite emails fall back to a copyable link                                                        | Yearly                               |
+| `RESEND_FROM`                            | optional                 | Same                                                                                              | n/a (not a secret)                   |
+| `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` | optional                 | Web push off (in-app notifications still work)                                                    | **Only on compromise** (see below)   |
+| `VAPID_SUBJECT`                          | optional (has a default) | n/a                                                                                               | n/a                                  |
+| `POSTHOG_KEY`                            | optional                 | Server-side flag evaluation falls back to registry defaults                                       | n/a (public-by-design project token) |
+
+`SUPABASE_URL` and `POSTHOG_HOST` are plain `vars` in `wrangler.jsonc`.
+They're not secrets.
+
+### D. Supabase Edge Function secrets (per project, function `mcp`)
+
+Read with `Deno.env.get` in `supabase/functions/mcp/index.ts`. Set in the
+dashboard (Edge Functions → Secrets) or with
+`supabase secrets set --project-ref <ref> NAME=…`. CI never sets them
+(ci-cd.md: "configuration that lives in the provider stays in the
+provider").
+
+| Name                                     | Source                   | Purpose                                                                        |
+| ---------------------------------------- | ------------------------ | ------------------------------------------------------------------------------ |
+| `APP_ORIGIN`                             | set by maintainer        | OAuth issuer / consent page origin                                             |
+| `MCP_PUBLIC_URL`                         | set by maintainer        | Advertised resource URL (`<app>/api/mcp`)                                      |
+| `POSTHOG_HOST`, `POSTHOG_KEY`, `APP_ENV` | set by maintainer        | `mcp_tool_call` telemetry (skipped when absent)                                |
+| `SUPABASE_URL`                           | injected by the platform | Client URL                                                                     |
+| `SUPABASE_SERVICE_ROLE_KEY`              | injected by the platform | **The legacy service-role key.** The function still reads it (audit A-18/A-31) |
+
+### E. Values not held by CI
+
+- **MCP personal access tokens** (`orb_…`): rows in `public.api_tokens`
+  (only the SHA-256 hash is stored). Each user revokes their own from
+  the profile / connection page. See "Leaked user token" below.
+- **The preview probe PAT** that ci-cd.md → Preview access setup step 5
+  says to store as a repo secret. No workflow reads one today.
+
+---
+
+## Procedures
+
+General pattern for every rotation: **create new → install new →
+verify → revoke old.** Never revoke first. Every deploy path is
+idempotent, so a forced redeploy is a safe way to prove a new credential
+works.
+
+### CLOUDFLARE_API_TOKEN (every 90 days, per environment)
+
+1. Cloudflare dashboard → My Profile → API Tokens → create a token with
+   the same permissions as the old one ("Edit Cloudflare Workers"
+   template, restricted to this account + zone), **TTL 90 days**. Name it
+   with the env and the expiry date.
+2. GitHub → Settings → Environments → `preview` (or `production`) →
+   update `CLOUDFLARE_API_TOKEN`.
+3. Verify: Actions → `deploy-preview` → Run workflow, **ref `preview`**,
+   `force: true`. The Worker leg must succeed. For production, dispatch
+   `deploy-prod` from `main` with `force: true` (it waits for the
+   environment approval).
+4. Revoke the old token in Cloudflare.
+5. Set the next reminder for 7 days before the new TTL.
+
+### SUPABASE_ACCESS_TOKEN (quarterly)
+
+1. Supabase dashboard → Account → Access Tokens → generate a new token.
+   Give it the minimum scopes ci-cd.md records (Migrations + Edge
+   Functions read-write on both projects) if the token UI offers scoping.
+   Otherwise it's account-wide; note that in the reminder.
+2. Update the secret in **both** the `preview` and `production`
+   environments (it's the same value in both).
+3. Verify: force-dispatch `deploy-preview` (ref `preview`). The "Deploy
+   MCP edge function" leg must succeed.
+4. Revoke the old token.
+
+### SUPABASE_DB_PASSWORD
+
+1. Supabase dashboard → Project settings → Database → reset the database
+   password. This affects every client using the password: the pooler URL
+   in CI, and any local `psql` sessions. App traffic goes through the API
+   keys, not this password.
+2. Update `SUPABASE_DB_PASSWORD` in that GitHub environment straight
+   away.
+3. Verify: force-dispatch the deploy. "Push migrations" should finish
+   with "Remote database is up to date" (or apply pending migrations).
+
+### Supabase API keys (`SUPABASE_SECRET_KEY`, publishable key)
+
+1. Supabase dashboard → Project settings → API keys. With the
+   publishable/secret key model you can create a second secret key next
+   to the old one. **Verify in dashboard** which key model each project
+   uses.
+2. `wrangler secret put SUPABASE_SECRET_KEY` (add `--env preview` for
+   preview). Wrangler deploys a new Worker version when a secret changes.
+3. Verify: sign in and open a board on that environment. Check Workers
+   Logs for env-validation or auth errors.
+4. Revoke the old key.
+
+Publishable key: same pattern, but update **all four** copies (B and C
+above) before revoking. The `VITE_` value is baked into the bundle, so it
+needs a Worker rebuild: force-dispatch the deploy after updating the
+variable.
+
+**Legacy JWT keys (anon / service_role):** the MCP function reads the
+injected `SUPABASE_SERVICE_ROLE_KEY`. Rotating the project's legacy JWT
+secret rotates that key **and the legacy anon key** together, and signs
+out every session. Treat it as an incident-level action and plan it
+alongside moving the function off the legacy key (audit A-18).
+
+### Supabase function secrets (`APP_ORIGIN`, `MCP_PUBLIC_URL`, `POSTHOG_*`, `APP_ENV`)
+
+These are configuration, not credentials (`POSTHOG_KEY` is
+public-by-design). Change them with `supabase secrets set`. Verify with
+an MCP `initialize` + `tools/list` from a client, and fetch
+`<MCP_PUBLIC_URL>/.well-known/oauth-protected-resource`.
+
+### RESEND_API_KEY (yearly)
+
+1. Resend dashboard → API Keys → create a sending-only key for the
+   verified domain.
+2. `wrangler secret put RESEND_API_KEY` (per env).
+3. Verify: invite a test address from a workspace's members page on
+   preview. The email arrives. If it doesn't, the UI falls back to a
+   copyable link, so a broken key fails **quietly**. Check Resend's logs.
+4. Delete the old key in Resend.
+
+### VAPID keypair (only on compromise)
+
+`.env.example` documents **one keypair for all environments**:
+subscriptions bind to the public key. Rotation breaks web push for every
+existing subscriber:
+
+- `syncSubscription` in `src/components/PushSetup.tsx` reuses any
+  existing browser subscription without comparing its
+  `applicationServerKey` with the server's current key, so browsers keep
+  the old-key subscription.
+- `src/server/push.ts` only drops a subscription on 404/410. Push
+  services reject a mismatched VAPID signature with a different status,
+  so stale rows are never cleaned up.
+
+Before rotating: land a change that unsubscribes and re-subscribes when
+the keys differ. Then generate a new pair (the `node -e` one-liner in
+`.env.example`), `wrangler secret put` both halves on **both** Workers,
+and verify push to a test device.
+
+### Cloudflare Access service token (`CF_ACCESS_*`)
+
+Zero Trust → Access → Service Auth → create a new token, update both
+preview secrets, delete the old one. Nothing in CI uses it today, so
+nothing in CI can break. Confirm by searching for the names under
+`.github/workflows/`.
+
+### Leaked user token (`orb_…`)
+
+Tokens are per user and hashed at rest. The owner revokes it from the
+profile page's API tokens / connection page (`src/routes/connection/`).
+If the owner isn't reachable, the maintainer deletes the row from
+`public.api_tokens` (matched by `id` or `name`, never by asking for the
+plaintext). The edge function looks up the token on every request, so
+revocation takes effect immediately.
+
+## On suspicion of a leak
+
+1. Rotate the affected credential using the procedure above. Skip the
+   "verify before revoke" wait if the leak is confirmed.
+2. Check the provider's audit trail: Cloudflare audit log, Supabase
+   project logs, GitHub Actions run history for unexpected
+   `workflow_dispatch` runs.
+3. Open an incident ([incident.md](./incident.md)), SEV2 at minimum.
+
+## Checklist
+
+- [ ] Calendar reminders exist: CF tokens (each env, 7 days before TTL), Supabase access token (quarterly)
+- [ ] Rotation done new → install → verify (forced deploy) → revoke old
+- [ ] Every copy of a coupled value updated (publishable key ×4)
+- [ ] No secret value pasted into an issue, PR, log, card, or this doc
+- [ ] `docs/ci-cd.md` still matches the inventory above (any drift goes in a PR to that file)
