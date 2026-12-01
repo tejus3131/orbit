@@ -1,6 +1,11 @@
 <!-- The structure every Orbit PR follows. The `pr-prep` skill
      (.agents/skills/pr-prep/SKILL.md) is the routine that fills this in. -->
 
+Card: #
+
+<!-- The Orbit board card this PR delivers (docs/process/README.md).
+     Every PR starts from a Ready card; cite it here and in each commit. -->
+
 ## What & why
 
 <!-- One paragraph: what changed, and the user-visible or system-visible
@@ -37,6 +42,17 @@
 - [ ] No secrets, no new provider credentials in PR-triggered CI (ADR-15)
 - [ ] PR is reviewable in one sitting (< ~400 changed lines); if not,
       split it
+
+## Definition of Done
+
+<!-- From docs/process/README.md §3. The card moves to Verified only when
+     every box is checked. -->
+
+- [ ] The card's acceptance criteria are demonstrated (video or test),
+      each one named above, on preview once this deploys
+- [ ] Docs updated in this PR: every item in the card's _Docs impact_
+- [ ] Telemetry is visible for the new behaviour (or N/A, with reason)
+- [ ] No budget regressions (`docs/performance-rules.md`)
 
 ## Risks & rollout
 
