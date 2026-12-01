@@ -28,15 +28,20 @@ flowchart LR
     F["feature branch"] -->|"PR → preview"| Q["quality gate"]
     Q -->|merge| P["preview branch"]
     P --> D["path-based deploy → preview env"]
-    D --> H["probe smoke vs preview URL"]
+    D -.-> H["probe smoke vs preview URL (planned, #161)"]
     P -->|"PR → main + approval"| R["path-based deploy → prod"]
 ```
+
+The dotted step is planned, not built: no workflow runs the probe
+scripts today (see [Known gotchas](#known-gotchas); card #161).
 
 - `main`, `preview`: protected, PR-only, all checks required.
 - Prod deploys require the `production` environment approval (the release
   click).
 - Cut feature branches from `preview`; rebase before PR when `preview`
   moved.
+- Merge methods: see [Merge methods](#merge-methods) — this file is the
+  one place they are defined.
 - **Exception — the Phase 0 pipeline itself**: PRs #41/#42 merged straight
   to `main` because the pipeline cannot gate its own birth (preview had no
   CI to run). A one-time bootstrap, recorded here so it stays one — every
@@ -77,8 +82,11 @@ written as pgTAP `todo()` tests naming their follow-up — they print as
 `Failed (TODO)` and do not fail the job; when the fix lands the test
 passes and its `todo()` line is deleted.
 
-**Zero provider credentials in this workflow** (ADR-15). Docs-only PRs
-run lint+typecheck only (~15s).
+**Zero provider credentials in this workflow** (ADR-15). A docs-only
+PR runs the always-on jobs — `classify`, `lint` (lint + typecheck),
+`format` and `knip` — and skips `client`, `server` and `functions`.
+(The header comment in `quality.yml` still says "lint+typecheck only";
+that comment is stale, the jobs above are what runs.)
 
 Promised follow-up (not in Phase 0): `supabase db push --dry-run` →
 PR comment with the migration diff.
@@ -172,14 +180,23 @@ Every deploy is a visible release — no deploy happens without a record:
   success only in the release step, after every leg passed. A failed
   leg never produces a success release: the release step runs after
   the deploy legs, not instead of them.
-- **Release PR merge method**: release PRs (`preview` → `main`) merge
-  with a **merge commit** (main's ruleset allows merge commits; the
-  preview ruleset stays squash-only for feature PRs). Squashing a
-  release diverges `main` from `preview` — the squash commit exists
-  only on `main`, so the next release's diff and commit list drift and
-  "absorb main's history into preview" merges become necessary. The
-  merge commit keeps the merge-base aligned and rollback is a single
-  revert of it.
+- **Release PR merge method**: a merge commit — see
+  [Merge methods](#merge-methods).
+
+### Merge methods
+
+The one place merge methods are defined; AGENTS.md and CONTRIBUTING.md
+link here.
+
+| PR                                                           | Method                    | Why                                                                                                                                                                                                                                                                         |
+| ------------------------------------------------------------ | ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Feature / fix / docs PR → `preview`                          | **Squash**                | One commit per PR on `preview`; the PR is the unit of review.                                                                                                                                                                                                               |
+| Release PR `preview` → `main`                                | **Create a merge commit** | Squashing a release diverges `main` from `preview`: the squash commit exists only on `main`, so the next release's diff and commit list drift. The merge commit keeps the merge-base aligned, and rollback is a single revert of it. `main`'s ruleset allows merge commits. |
+| History-absorption PR (`main` → `preview`, to re-align them) | **Create a merge commit** | Squash carries content but not history and re-breaks the merge-base.                                                                                                                                                                                                        |
+
+After resolving conflicts in any merge commit, verify the tree is
+marker-free before pushing: `git grep -n '^<<<<<<<\|^>>>>>>>' HEAD` must
+return nothing.
 
 ### W4 — `keep-alive` (cron, weekly)
 
@@ -210,24 +227,32 @@ Same name, different value per environment — the workflow declares
 `environment:` and GitHub injects the right set; no env-branching in
 workflow code.
 
-| Name                      | Type   | `preview` env               | `production` env |
-| ------------------------- | ------ | --------------------------- | ---------------- |
-| `CLOUDFLARE_API_TOKEN`    | Secret | preview CF token            | prod CF token    |
-| `SUPABASE_ACCESS_TOKEN`   | Secret | same (both-project token)   | same             |
-| `SUPABASE_DB_PASSWORD`    | Secret | preview DB password         | prod DB password |
-| `CF_ACCESS_CLIENT_ID`     | Secret | Access service token ID     | —                |
-| `CF_ACCESS_CLIENT_SECRET` | Secret | Access service token secret | —                |
+| Name                            | Type     | `preview` env                          | `production` env               |
+| ------------------------------- | -------- | -------------------------------------- | ------------------------------ |
+| `CLOUDFLARE_API_TOKEN`          | Secret   | preview CF token                       | prod CF token                  |
+| `SUPABASE_ACCESS_TOKEN`         | Secret   | same (both-project token)              | same                           |
+| `SUPABASE_DB_PASSWORD`          | Secret   | preview DB password                    | prod DB password               |
+| `CF_ACCESS_CLIENT_ID`           | Secret   | Access service token ID                | —                              |
+| `CF_ACCESS_CLIENT_SECRET`       | Secret   | Access service token secret            | —                              |
+| `CLOUDFLARE_ACCOUNT_ID`         | Variable | same                                   | same                           |
+| `SUPABASE_PROJECT_REF`          | Variable | preview ref                            | prod ref                       |
+| `SUPABASE_POOLER_HOST`          | Variable | preview pooler host                    | prod pooler host               |
+| `VITE_SUPABASE_URL`             | Variable | preview project URL                    | prod project URL               |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | Variable | preview publishable key                | prod publishable key           |
+| `VITE_CONTACT_EMAIL`            | Variable | `support@preview.orbit.tejusgupta.dev` | `support@orbit.tejusgupta.dev` |
+
+`SUPABASE_ACCESS_TOKEN` is passed to **both** Supabase steps of each
+deploy workflow: "Push migrations" and "Deploy MCP edge function"
+(`deploy-preview.yml` and `deploy-prod.yml`, the `env:` of each step).
+`db push` authenticates to the database with `SUPABASE_DB_PASSWORD` in
+the `--remote` URL, but it also receives the access token. ADR-15 item 2
+says the access token is used only for `functions deploy`; that is not
+true today — see [ADR-0015 → Verification](./decisions/0015-ci-credentials-policy.md#verification).
 
 The CF Access pair is for probe scripts hitting human-gated preview paths
-(UI smoke tests) — the MCP surface itself is Access-bypassed (see the
-preview access map below); MCP clients connect with Orbit's own OAuth,
-identical to prod.
-| `CLOUDFLARE_ACCOUNT_ID` | Variable | same | same |
-| `SUPABASE_PROJECT_REF` | Variable | preview ref | prod ref |
-| `SUPABASE_POOLER_HOST` | Variable | preview pooler host | prod pooler host |
-| `VITE_SUPABASE_URL` | Variable | preview project URL | prod project URL |
-| `VITE_SUPABASE_PUBLISHABLE_KEY` | Variable | preview publishable key | prod publishable key |
-| `VITE_CONTACT_EMAIL` | Variable | `support@preview.orbit.tejusgupta.dev` | `support@orbit.tejusgupta.dev` |
+(UI smoke tests, planned — #161) — the MCP surface itself is
+Access-bypassed (see the preview access map below); MCP clients connect
+with Orbit's own OAuth, identical to prod.
 
 Repo-level **variables** (scheduled workflows run outside environments):
 `PREVIEW_SUPABASE_URL`, `PREVIEW_SUPABASE_PUBLISHABLE_KEY`,
@@ -249,7 +274,7 @@ read-write on both projects; everything else None. Function secrets
 provider** — CI deploys things that live in the repo; configuration that
 lives in the provider stays in the provider.
 
-Credentials policy: [ADR-15](./adr.md) — PR runs get zero provider
+Credentials policy: [ADR-15](./decisions/0015-ci-credentials-policy.md) — PR runs get zero provider
 credentials; deploy tokens are scoped, TTL'd, and rotated. Cloudflare
 does **not** support per-Worker token scoping — the two-token split buys
 independent rotation and audit trail, not access isolation. Wrangler
@@ -314,38 +339,29 @@ it died on a missing `--yes` the migrations leg had already learned.
 
 ## Local development
 
-```bash
-supabase start                 # Postgres + realtime + auth on :54321
-pnpm dev:node                  # SSR in Node (workerd blocks loopback ws)
-supabase functions serve mcp   # MCP locally
-pnpm test                      # both vitest projects, watch mode
-pnpm preflight                 # CI's format/lint/knip/client jobs (no Docker)
-pnpm test:db                   # pgTAP suites (needs the stack, after db reset)
-pnpm preflight:full            # + server + pgTAP tests + deno check — the whole quality gate
-```
+Commands, the local default (`pnpm dev:node`), and the seeded accounts
+live in [`dev-setup.md`](./dev-setup.md). Which local command mirrors
+which CI job is the "Local equivalent" column of the W1 table above.
 
 `supabase db reset` rebuilds local from migrations — the only way local
-schema ever changes.
-It then loads `supabase/seed.sql` (deterministic fixtures — see
-`docs/dev-setup.md` → Seeded accounts). The seed is local/CI only: the
-deploy workflows run `supabase db push` without `--include-seed`, which
-applies migrations and never the seed.
+schema ever changes. It then loads `supabase/seed.sql` (deterministic
+fixtures). The seed is local/CI only: the deploy workflows run
+`supabase db push` without `--include-seed`, which applies migrations
+and never the seed.
 
 ## Known gotchas
 
-- Probe scripts hardcode `localhost:3001` + a local Brave path —
-  parameterize (`BASE`, headless chromium, Access service-token headers)
-  before CI can run them against preview.
-- `pnpm dev` (workerd) can't reach local Supabase realtime; `dev:node` is
-  the local-dev default.
+- The `scripts/probe-*.mjs` scripts are **local-only**. Most default to
+  `localhost:3001` and a local Brave binary; nothing in CI runs them.
+  Parameterizing them (`BASE`, headless Chromium, Access service-token
+  headers) so CI can run them against preview is card #154; the smoke
+  step in the branch-flow diagram is #161.
+- `pnpm dev` (workerd) can't reach local Supabase Realtime; `pnpm dev:node`
+  is the local default ([`dev-setup.md`](./dev-setup.md)).
 - Public repo: fork PRs get no secrets (fine — same-repo branches do).
-- Prettier/knip: not yet wired — add a normalization PR before enabling
-  `prettier --check`; knip after a cleanup pass.
-- Dependabot or Renovate on dependencies; knip after the cleanup PR.
 - `.env.production` is deleted from the repo — builds read `VITE_*` from
   CI environment variables. Its old values (public URL + publishable key)
   live in git history; they're public-by-design, so no rotation needed.
 - The MCP edge function still reads the deprecated
-  `SUPABASE_SERVICE_ROLE_KEY`; the migration to the injected
-  `SUPABASE_SECRET_KEYS` dictionary is the first order of business after
-  the pipeline is verified.
+  `SUPABASE_SERVICE_ROLE_KEY` (`supabase/functions/mcp/index.ts`). The
+  move to the injected `SUPABASE_SECRET_KEYS` dictionary is card #113.
