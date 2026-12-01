@@ -28,9 +28,10 @@ use requires a separate license from the maintainer.
 
 ## Setting up
 
-Local setup lives in [`docs/dev-setup.md`](docs/dev-setup.md): Node 24 +
-pnpm, Docker for the Supabase stack, and `supabase db reset` as the only
-way local schema changes.
+Local setup and the command reference live in
+[`docs/dev-setup.md`](docs/dev-setup.md): Node 24 + pnpm, Docker for the
+Supabase stack, `pnpm dev:node` as the local dev server, and
+`supabase db reset` as the only way local schema changes.
 
 ## Read the docs in this order
 
@@ -54,7 +55,9 @@ people who can push branches and open mergeable PRs.
 - Branches are `feat/*` or `fix/*` → PR → `preview` (CI + preview
   deploy) → release PR `preview` → `main` (production deploy).
 - Never push directly to `preview` or `main` — the ruleset blocks it.
-- Squash merging is the only allowed merge method.
+- Merge methods (squash for feature PRs, a merge commit for release and
+  history-absorption PRs) are defined in
+  [`docs/ci-cd.md` → Merge methods](docs/ci-cd.md#merge-methods).
 
 ## What "ready to merge" means
 

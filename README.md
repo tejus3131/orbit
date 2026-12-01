@@ -17,11 +17,15 @@ to **Cloudflare Workers**.
   reconciles against the database echo. No spinners on mutations.
 - **Board chat + card comments** with markdown, @mentions (people, teams,
   cards, boards, tags), and edit/delete with tombstones
-- **The MCP server** — connect Claude, Cursor, or any MCP client with a
-  personal access token; agents get a permission-scoped subset of the
-  same operations the web app has
-- **Offline-friendly reads** — an IndexedDB cache paints every surface
-  instantly on re-open; the network only revalidates
+- **The MCP server** — connect Claude, Cursor, VS Code, or any MCP
+  client: OAuth-capable clients sign in through Orbit's consent page,
+  where you pick the workspaces and permissions the agent gets; a
+  manually minted personal access token works for the rest. Agents get a
+  permission-scoped subset of the same operations the web app has
+- **Cached reads** — boards (cards, card details, chat) and the
+  workspace pages (members, teams, tags, search) paint from an IndexedDB
+  cache on re-open while the network revalidates; other pages, including
+  the dashboard's board list, still load from the network
 
 ## Project docs
 
@@ -71,12 +75,15 @@ to **Cloudflare Workers**.
 
 ```bash
 pnpm install
-supabase start     # local Postgres + auth + realtime
-pnpm dev:node      # the app on :3000 (Node SSR — see docs/dev-setup.md)
+supabase start && supabase db reset   # local Postgres + auth + realtime, seeded
+pnpm dev:node                         # the app on :3000 (Node SSR — the local default)
 ```
 
-`pnpm preflight` runs what CI runs: lint, typecheck, tests. Pre-commit
-hooks format and lint staged files automatically.
+The full command reference is in [`docs/dev-setup.md`](docs/dev-setup.md#commands).
+`pnpm preflight` runs CI's always-on and client checks (format, lint,
+typecheck, knip, unit tests, build); `pnpm preflight:full` adds the
+server, database and edge-function checks. Pre-commit hooks format and
+lint staged files automatically.
 
 Branches: `main` = production, `preview` = integration. PRs target
 `preview`; the release PR `preview` → `main` ships to production.
