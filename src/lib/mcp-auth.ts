@@ -10,6 +10,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 
 import { query } from '@solidjs/router';
+import { getRequestEvent } from '@solidjs/web';
 
 import { createSupabaseRequestClient } from '../server/supabase';
 
@@ -20,6 +21,7 @@ import {
   type PermissionSelection,
   type WorkspaceCap,
 } from './mcp-permissions';
+import { isSafeRedirectUri } from './mcp-redirect';
 
 export type McpAuthorizeInput = {
   clientId: string;
@@ -105,22 +107,6 @@ export const listMyWorkspaceChoices = query(
   'my-ws-choices',
 );
 
-function isHttpUrl(value: string): boolean {
-  try {
-    const url = new URL(value);
-    if (url.protocol !== 'https:' && url.protocol !== 'http:') return false;
-    // http is fine for local clients (127.0.0.1/localhost) only.
-    if (url.protocol === 'http:') {
-      return (
-        url.hostname === 'localhost' || url.hostname === '127.0.0.1' || url.hostname === '[::1]'
-      );
-    }
-    return url.hostname.length > 0 && !url.hash;
-  } catch {
-    return false;
-  }
-}
-
 /** Consent granted: mint a single-use authorization code and hand back
  * the redirect that carries it (with the caller's state, if any). */
 export async function approveMcpClient(input: McpAuthorizeInput): Promise<{ redirectTo: string }> {
@@ -199,8 +185,10 @@ export async function approveMcpClient(input: McpAuthorizeInput): Promise<{ redi
   if (!clientId || !redirectUri || !codeChallenge) {
     throw new Error('This authorization request is incomplete — ask the client to retry.');
   }
-  if (!isHttpUrl(redirectUri)) {
-    throw new Error('The redirect address must be a valid https URL (http only for localhost).');
+  if (!isSafeRedirectUri(redirectUri)) {
+    throw new Error(
+      'The redirect address must be https, http on localhost, or an app callback (e.g. cursor://).',
+    );
   }
   if (challengeMethod !== 'S256' || !/^[A-Za-z0-9_-]{43,128}$/.test(codeChallenge)) {
     throw new Error('This authorization request must use PKCE (S256) — ask the client to retry.');
@@ -230,5 +218,11 @@ export async function approveMcpClient(input: McpAuthorizeInput): Promise<{ redi
   const target = new URL(redirectUri);
   target.searchParams.set('code', code);
   if (state) target.searchParams.set('state', state);
+  // RFC 9207 mix-up defence (MCP 2026-07-28, SEP-2468): name the issuer
+  // on the callback. It is this app's origin — the same value the
+  // /.well-known/oauth-authorization-server route serves as `issuer`,
+  // which also advertises authorization_response_iss_parameter_supported.
+  const requestUrl = getRequestEvent()?.request.url;
+  if (requestUrl) target.searchParams.set('iss', new URL(requestUrl).origin);
   return { redirectTo: target.toString() };
 }
