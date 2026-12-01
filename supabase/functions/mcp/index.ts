@@ -953,9 +953,13 @@ function oauthDiscovery(pathname: string): Response | null {
         // RFC 7591: harnesses (VS Code) auto-register before the browser
         // flow; the endpoint is stateless (PKCE is the authentication).
         registration_endpoint: `${MCP_PUBLIC_URL}/register`,
-        response_types: ['code'],
-        grant_types: ['authorization_code'],
-        code_challenge_methods: ['S256'],
+        // RFC 8414 field names (`*_supported`) — the RFC 7591 client names
+        // (`response_types`) fail strict clients' schema validation.
+        response_types_supported: ['code'],
+        grant_types_supported: ['authorization_code'],
+        code_challenge_methods_supported: ['S256'],
+        // Public clients only: PKCE is the authentication.
+        token_endpoint_auth_methods_supported: ['none'],
       },
       200,
       { 'Cache-Control': 'public, max-age=3600' },
