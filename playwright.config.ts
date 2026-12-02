@@ -16,11 +16,18 @@ const PORT = 3000;
 const baseURL = `http://localhost:${PORT}`;
 const stack = localStack();
 
+// The canonical journeys (J6) measure observer fetches, so they run in
+// their own project, strictly after every other journey — see the
+// `chromium-canonical` project below.
+const CANONICAL = /j6-tag-rename\.spec\.ts/;
+
 export default defineConfig({
   testDir: './e2e',
   // Journeys share one seeded database; each one creates or restores
   // what it mutates, so files may run in parallel but tests within a
-  // file run in order.
+  // file run in order. The one exception is the canonical journeys
+  // (J6), which measure fetches and need a quiet fabric — see the
+  // `chromium-canonical` project.
   fullyParallel: false,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
@@ -45,6 +52,23 @@ export default defineConfig({
       name: 'chromium',
       use: { ...devices['Desktop Chrome'] },
       dependencies: ['setup'],
+      // J6 runs in its own project below.
+      testIgnore: CANONICAL,
+    },
+    // The canonical journeys (J6) assert ZERO observer refetches during
+    // a tag rename's propagation — a measurement, not just a journey,
+    // and only valid on a quiet fabric: a concurrently running
+    // journey's writes legitimately resync open observers (a
+    // team_members insert anywhere resyncs every open board — the
+    // unfiltered binding in src/lib/boards.ts — and J4 writes chat on
+    // the very board J6 observes), and those fetches would read as
+    // propagation refetches that are not. Hence this project runs
+    // strictly after every other journey has finished writing.
+    {
+      name: 'chromium-canonical',
+      use: { ...devices['Desktop Chrome'] },
+      dependencies: [...(process.env.E2E_WEBKIT ? ['webkit'] : []), 'chromium'],
+      testMatch: CANONICAL,
     },
     // Opt-in: `E2E_WEBKIT=1 pnpm test:e2e:smoke` also runs the smoke
     // journeys in WebKit (needs `pnpm exec playwright install webkit`).

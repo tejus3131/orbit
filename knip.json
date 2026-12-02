@@ -13,7 +13,6 @@
   "ignoreBinaries": ["supabase", "psql"],
   "ignoreDependencies": [
     "@solidjs/diagnostics",
-    "playwright-core",
     "@types/dompurify",
     "tailwindcss",
     "server-only",
