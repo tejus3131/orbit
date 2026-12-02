@@ -21,6 +21,7 @@
 import { createContext, createStore, useContext } from 'solid-js';
 
 import { cachePut } from './cache';
+import { captureSyncIngestMalformed } from './telemetry';
 import type { BoardSnapshot } from './boards';
 import type { WorkspaceDetail } from './workspaces';
 
@@ -197,6 +198,31 @@ export function createEntityStore(): EntityStore {
   };
 
   const ingestBoardSnapshot: EntityStore['ingestBoardSnapshot'] = (snapshot) => {
+    // This runs inside the engine's merge effect (sync.ts's
+    // applyWithRetire), where a throw is uncaught: it halts the whole
+    // reactive system mid-merge — the view never lands and no error
+    // reaches a handler (#231; a hydration race once fed this a
+    // boardless snapshot, and the throw froze the board silently). So
+    // the boundary never throws, whatever the wire handed it:
+    //   * denied — the server's EMPTY_BOARD placeholder
+    //     (`workspace_id: null`): a legitimate shape; ingests its
+    //     zero chips.
+    //   * null / no `board` / no `cards` — shapes the server never
+    //     sends: skip (a snapshot that lost its board may have lost
+    //     what its cards mean too) and report, so a wire or hydration
+    //     bug is a query away instead of a halted page.
+    if (!snapshot) {
+      captureSyncIngestMalformed({ shape: 'null' });
+      return;
+    }
+    if (!snapshot.board) {
+      captureSyncIngestMalformed({ shape: 'no_board' });
+      return;
+    }
+    if (!snapshot.cards) {
+      captureSyncIngestMalformed({ shape: 'no_cards' });
+      return;
+    }
     const workspaceId = snapshot.board.workspace_id ?? '';
     const tagRows = new Map<string, TagRow>();
     for (const card of snapshot.cards) {
