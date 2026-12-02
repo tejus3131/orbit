@@ -89,9 +89,6 @@ Open time is the `board-open` perf mark, reported as `page_open`.
 
 ## Known gaps
 
-- **`grant_board_access` via MCP fails** with "DELETE requires a WHERE
-  clause" (#75 → #111). The inline op in `0085_rebrand_orbit.sql` clears
-  its temp tables with an unqualified `delete`.
 - **The board-creation policy isn't in RLS.** A member can bypass it
   through the REST API with their own JWT.
 - **`boardsStream` binds six tables unfiltered** (audit A-32). Any team

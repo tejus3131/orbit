@@ -112,8 +112,6 @@ skipped when `POSTHOG_*` isn't set.
 
 - **#76:** `create_workspace` makes a workspace the same connection
   can't use (scope doesn't grow).
-- **#75 → #111:** `grant_board_access` and `request_board_access` fail
-  with "DELETE requires a WHERE clause".
 - **No `resolve_card` / `unresolve_card` tools**, even though they're in
   the permission taxonomy.
 - **`mcp_exec` regressed to the inline body** in `0085_rebrand_orbit.sql`.

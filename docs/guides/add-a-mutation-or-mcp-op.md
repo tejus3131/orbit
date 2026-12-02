@@ -111,10 +111,11 @@ Rules:
   page with the `mcp_cursor_*` helpers, returning `{items, next_cursor}`
   (see `mcp_list_boards`, 0083).
 - **No unqualified `DELETE`.** Supabase rejects `delete from t` without a
-  `WHERE` ("DELETE requires a WHERE clause"). The inline
-  `grant_board_access` in `0085_rebrand_orbit.sql` still clears its temp
-  tables that way, which is the #75 → #111 bug. Use `truncate` or
-  `delete … where true`.
+  `WHERE` ("DELETE requires a WHERE clause": PostgREST sessions load
+  pg-safeupdate; psql and pgTAP don't). That was the #111 bug, fixed in
+  `0090`. Use `delete … where true` for scratch tables;
+  `supabase/tests/05_access_flow.test.sql` rejects a WHERE-less DELETE in
+  any public function.
 - **Validate inputs** and raise human-readable messages. The edge
   function passes `error.message` straight to the agent
   (`isError: true`).

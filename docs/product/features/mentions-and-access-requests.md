@@ -83,8 +83,6 @@ itself is optimistic (see [board-chat](./board-chat.md)).
 
 ## Known gaps
 
-- **MCP `grant_board_access` fails** with "DELETE requires a WHERE
-  clause" (#75 → #111, the inline op in `0085_rebrand_orbit.sql`).
 - **MCP-posted mentions are a reduced path.** The SQL op inserts
   `mention` rows directly. It doesn't apply chat levels or `@all`, and it
   doesn't web-push (push is only sent from the Worker,
