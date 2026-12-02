@@ -13,7 +13,6 @@ import { TagInput } from './TagInput';
 import { tombstoneLine } from './lines';
 import { createEngine } from '../../lib/sync';
 import { mergeChatRows } from '../../lib/chat-rows';
-import { perfFirstValue } from '../../lib/perf';
 import { cachedStream } from '../../lib/cache';
 import { type BoardOpPayload } from '../../lib/board-ops';
 import { renderMarkdown } from '../../lib/markdown';
@@ -296,12 +295,10 @@ export function CardDrawer(props: {
           yield { list: [] };
           return;
         }
-        for await (const list of await perfFirstValue(
-          cachedStream(
-            `card-timeline:${key}`,
-            () => timelineSlice(key),
-            'card-timeline-revalidate',
-          ),
+        for await (const list of cachedStream(
+          `card-timeline:${key}`,
+          () => timelineSlice(key),
+          'card-timeline-revalidate',
           'card-timeline-open',
         )) {
           yield { list };
@@ -540,12 +537,10 @@ export function CardDrawer(props: {
         // Perf mark: drawer open → first comments page. Warm opens paint
         // the cached page instantly; the live value revalidates and
         // refreshes the cache.
-        for await (const list of await perfFirstValue(
-          cachedStream(
-            `card-comments:${key}`,
-            () => commentsSlice(key),
-            'card-comments-revalidate',
-          ),
+        for await (const list of cachedStream(
+          `card-comments:${key}`,
+          () => commentsSlice(key),
+          'card-comments-revalidate',
           'card-comments-open',
         )) {
           yield { list };

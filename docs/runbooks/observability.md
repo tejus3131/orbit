@@ -24,11 +24,12 @@ quarterly decision cadence. Read both before adding any event.
 
 ## The stack
 
-| Tool            | What it gives us                                                                         | Free tier                                                                                                        | Cost control                                                            |
-| --------------- | ---------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| PostHog Cloud   | product analytics, feature flags, experiments, session replay, exceptions                | Free monthly allowances; feature flags include 1M requests. Group Analytics is paid and excluded by the $0 rule. | Stay within free limits; lean taxonomy, sampled replays                 |
-| Workers Logs    | server-side logs: `[perf]` slow reads, `[boardStream]` fold/resync lines, channel errors | 3-day retention                                                                                                  | the escape hatch is Axiom Personal (500GB/mo) if retention ever matters |
-| `perf.ts` marks | client-side p50/p95 per open path (the `?perf=1` panel)                                  | free (ours)                                                                                                      | a batched sink → PostHog counters, not one event per mark               |
+| Tool            | What it gives us                                                                                      | Free tier                                                                                                        | Cost control                                                                |
+| --------------- | ----------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| PostHog Cloud   | product analytics, feature flags, experiments, session replay, exceptions                             | Free monthly allowances; feature flags include 1M requests. Group Analytics is paid and excluded by the $0 rule. | Stay within free limits; lean taxonomy, sampled replays                     |
+| Workers Logs    | server-side logs: `[perf]` slow reads, `[boardStream]` fold/resync lines, channel errors              | 3-day retention                                                                                                  | the escape hatch is Axiom Personal (500GB/mo) if retention ever matters     |
+| `perf.ts` marks | client-side p50/p95 per open path (the `?perf=1` panel)                                               | free (ours)                                                                                                      | a batched sink → PostHog counters, not one event per mark                   |
+| `Server-Timing` | per server function: auth/db/total ms + the Supabase round-trip count (`src/server/server-timing.ts`) | free (a response header — devtools read it; nothing is sent per request)                                         | timings + a count only, by URL-prefix classification — no SQL, ids or paths |
 
 Local dev sends nothing (`import.meta.env.DEV` guard on the sink); the
 PostHog key is `VITE_`-prefixed — public by design. The project's
@@ -42,24 +43,26 @@ event below answers a question we have already needed to answer by reading
 code. Names are `snake_case`, no PII — user/workspace identities are the
 existing UUIDs, never emails or display names.
 
-| Event                      | Properties                                                                                             | Answers                                                                                                                                                                                                                        |
-| -------------------------- | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `page_open`                | `route`, `authed`, `p50_ms`, `p95_ms`, `count` — one event per (open-mark label, minute bucket)        | is the redesign faster; where do users go                                                                                                                                                                                      |
-| `panel_open`               | `panel`, `authed`, `p50_ms`, `p95_ms`, `count` — same bucketing                                        | the budgets table's reality check (warm/cold reads from the cache counters, by entity type)                                                                                                                                    |
-| `mutation_echo`            | `op_kind`, `ms`, `ok`, `remote` (author's own op vs a received provisional)                            | is the outbox meeting its budgets — the author's echo retirement, and (with `remote: true`) the receiver's provisional→echo, which is the ≤500ms cross-viewer budget in [`performance.md`](../architecture/performance.md)     |
-| `sync_resync`              | `trigger` (`access` \| `board-delete` \| `vocabulary` \| `periodic`), `ms`                             | resyncs should be rare — a spike means a one-row change is falling off the fold (the canonical test, caught in prod)                                                                                                           |
-| `sync_ingest_malformed`    | `shape` (`null` \| `no_board` \| `no_cards`)                                                           | the #231 lesson: a snapshot shape the server never sends once threw inside the engine's merge effect and halted the page silently — the boundary now skips and reports it, so even one event is a wire or hydration bug to fix |
-| `dashboard_empty_shown`    | —                                                                                                      | the dashboard's "no boards in this workspace" painted — the create-first-board activation moment; the render gate (held by J0's journeys) keeps "still loading" from ever reading as "no boards"                               |
-| `cache_hit` / `cache_miss` | `entity_type`, `count` — **aggregated**: one counter per (type, hit/miss, minute), never per read      | did the cache layer earn its complexity                                                                                                                                                                                        |
-| `mcp_tool_call`            | `tool`, `op`, `workspace_id`, `ms`, `ok`, `rows` — captured in the MCP edge function                   | what agents actually do; which ops earn their surface                                                                                                                                                                          |
-| `exception`                | PostHog exceptions (SDK autocapture)                                                                   | client errors the replays explain                                                                                                                                                                                              |
-| `fold_applied`             | batch size, card fetches, duration — _not yet instrumented; lands with the sync-health dashboard work_ | the fold's health as it grows event kinds                                                                                                                                                                                      |
+| Event                      | Properties                                                                                                              | Answers                                                                                                                                                                                                                        |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `page_open`                | `route`, `authed`, `warm`, `p50_ms`, `p95_ms`, `count` — one event per (open-mark label, minute bucket, warm/cold side) | is the redesign faster; where do users go                                                                                                                                                                                      |
+| `panel_open`               | `panel`, `authed`, `warm`, `p50_ms`, `p95_ms`, `count` — same bucketing and split                                       | the budgets table's reality check, warm vs cold — a cold p95 inside the ≤1.5s budget with a warm p95 outside the ≤100ms one means the cache, not the fetch, is the problem                                                     |
+| `mutation_echo`            | `op_kind`, `ms`, `ok`, `remote` (author's own op vs a received provisional)                                             | is the outbox meeting its budgets — the author's echo retirement, and (with `remote: true`) the receiver's provisional→echo, which is the ≤500ms cross-viewer budget in [`performance.md`](../architecture/performance.md)     |
+| `sync_resync`              | `trigger` (`access` \| `board-delete` \| `vocabulary` \| `periodic`), `ms`                                              | resyncs should be rare — a spike means a one-row change is falling off the fold (the canonical test, caught in prod)                                                                                                           |
+| `sync_ingest_malformed`    | `shape` (`null` \| `no_board` \| `no_cards`)                                                                            | the #231 lesson: a snapshot shape the server never sends once threw inside the engine's merge effect and halted the page silently — the boundary now skips and reports it, so even one event is a wire or hydration bug to fix |
+| `dashboard_empty_shown`    | —                                                                                                                       | the dashboard's "no boards in this workspace" painted — the create-first-board activation moment; the render gate (held by J0's journeys) keeps "still loading" from ever reading as "no boards"                               |
+| `cache_hit` / `cache_miss` | `entity_type`, `count` — **aggregated**: one counter per (type, hit/miss, minute), never per read                       | did the cache layer earn its complexity                                                                                                                                                                                        |
+| `mcp_tool_call`            | `tool`, `op`, `workspace_id`, `ms`, `ok`, `rows` — captured in the MCP edge function                                    | what agents actually do; which ops earn their surface                                                                                                                                                                          |
+| `exception`                | PostHog exceptions (SDK autocapture)                                                                                    | client errors the replays explain                                                                                                                                                                                              |
+| `fold_applied`             | batch size, card fetches, duration — _not yet instrumented; lands with the sync-health dashboard work_                  | the fold's health as it grows event kinds                                                                                                                                                                                      |
 
-Every event also carries the `app_environment` super property
-(`preview` \| `production` — the one-project split,
-[`posthog.md`](./posthog.md)) and the SDK's automatic properties
-(`$current_url`, `$device_id`, …). The behavior layer's stable core
-(`card_created`, `card_completed`, `chat_message_sent`,
+Every event also carries the `app_environment` and `release` super
+properties (`preview` \| `production` — the one-project split,
+[`posthog.md`](./posthog.md); `preview-rN` \| `release-rN` — the deploy's
+tag, baked in at build time so a p95 shift can be attributed to a deploy;
+null on local dev, which sends nothing) and the SDK's automatic
+properties (`$current_url`, `$device_id`, …). The behavior layer's stable
+core (`card_created`, `card_completed`, `chat_message_sent`,
 `teammate_invited`) landed with the sink; the rest of its taxonomy
 follows the redesigned surfaces, one PR behind them.
 
@@ -102,7 +105,40 @@ data flows; preview vs prod reads the `app_environment` filter):
 
 1. **Pre-redesign baseline** — `page_open`/`panel_open` p50/p95 by route
    and panel vs. the budgets table in [`performance.md`](../architecture/performance.md):
-   the frozen "before" every redesign result compares against.
+   the frozen "before" every redesign result compares against. With the
+   warm/cold split (#125), this is four tiles per event kind — one per
+   (route, warm) — so each budget reads its own column, plus a
+   by-`release` trend to attribute a shift to a deploy:
+
+   | Tile             | Insight definition (PostHog)                                                                                           | Budget           |
+   | ---------------- | ---------------------------------------------------------------------------------------------------------------------- | ---------------- |
+   | Cold page opens  | Trends, event `page_open`, aggregation **average of `p95_ms`**, breakdown `route`, filter `warm = false`, last 30 days | ≤ 1.5 s p95      |
+   | Warm page opens  | same, filter `warm = true`                                                                                             | ≤ 100 ms         |
+   | Cold panel opens | Trends, event `panel_open`, aggregation average of `p95_ms`, breakdown `panel`, filter `warm = false`                  | ≤ 1.5 s p95      |
+   | Warm panel opens | same, filter `warm = true`                                                                                             | ≤ 100 ms         |
+   | Per-deploy shift | Trends, event `page_open` + `panel_open`, aggregation average of `p95_ms`, breakdown `release`                         | trend, no budget |
+
+   The minute-bucketed p95s make "average of `p95_ms`" a conservative
+   daily read (a single bad minute pulls it up, a good one cannot hide
+   it). When an exact number is needed, the same question in HogQL
+   (`SQL` insight, pin `app_environment = preview` while the baseline
+   collects):
+
+   ```sql
+   -- The day's worst minute bucket per route, cold opens, last 7 days.
+   SELECT
+     date_trunc('day', timestamp) AS day,
+     properties.route           AS route,
+     max(properties.p95_ms)     AS worst_minute_p95_ms,
+     sum(properties.count)      AS opens
+   FROM events
+   WHERE event = 'page_open'
+     AND properties.warm = false
+     AND timestamp >= now() - INTERVAL 7 DAY
+   GROUP BY day, route
+   ORDER BY day, route
+   ```
+
 2. **Sync health**: `mutation_echo` p95, `sync_resync` count by trigger —
    this is the "is the architecture holding" dashboard (fold stats join
    when `fold_applied` lands).
@@ -123,8 +159,14 @@ sync health — the cadence and the questions each tile answers are in
 
 1. **The 1M budget is a design constraint.** No high-frequency events: no
    per-row, per-keystroke, per-heartbeat telemetry. Batch, sample, or
-   aggregate first; the sink emits at most one event per (path, minute)
-   bucket for marks.
+   aggregate first; the sink emits at most one event per
+   (path, minute, warm/cold side) bucket for marks — the warm/cold split
+   (#125) at most doubles the worst case, and the per-load sampler
+   (`MARK_SAMPLE_RATE` in `src/lib/telemetry.ts`) is the dial before the
+   estimate approaches the cap, not after. Worst case at N active users:
+   N × 5 open labels × 2 sides × active minutes/day; at today's solo
+   scale (~10 users, ~1 active hour/day) that is ~6K events/day ≈ 180K/mo
+   against the 1M allowance, plus the behavior layer's per-action events.
 2. **Replays are 10% sampled** (project config: 10% baseline, 100% on
    signup/onboarding/invite URLs, 100% of exception sessions).
    Replay captures the DOM — board names, chat bodies, card text are

@@ -1,24 +1,21 @@
 // Perf mark tests: the recorder contract the debug panel relies on —
-// durations land, once per open, capped, and stream wrappers close their
-// marks exactly once (first value or failure, never both).
+// durations land, once per open, capped, and the warm/cold flag reaches
+// the telemetry sink untouched (cachedStream, lib/cache.ts, owns the
+// open marks over cached streams).
 import { afterEach, describe, expect, it } from 'vitest';
 
 import {
   perfCancel,
   perfClear,
   perfEnd,
-  perfFirstValue,
   perfInFlight,
   perfStart,
   perfStats,
   perfTrack,
+  setPerfSink,
 } from './perf';
 
 const stat = (label: string) => perfStats().find((row) => row.label === label);
-
-async function* stream<T>(...values: T[]): AsyncGenerator<T> {
-  for (const value of values) yield value;
-}
 
 describe('perf marks', () => {
   afterEach(() => {
@@ -93,57 +90,21 @@ describe('perf marks', () => {
     expect(stat('t-fail')).toMatchObject({ count: 1 });
   });
 
-  it('marks a stream at its first value, once', async () => {
-    const wrapped = perfFirstValue(stream(1, 2, 3), 't-stream');
-    const seen: number[] = [];
-    for await (const value of wrapped) seen.push(value);
-    expect(seen).toEqual([1, 2, 3]);
-    expect(stat('t-stream')).toMatchObject({ count: 1 });
-    expect(perfInFlight()).toEqual([]);
-  });
-
-  it('a stream finalizer after the first value records nothing more', async () => {
-    const wrapped = perfFirstValue(stream(1), 't-late-final');
-    const iterator = wrapped[Symbol.asyncIterator]();
-    await iterator.next(); // first value → the mark closed
-    await iterator.return?.(); // late finalizer → must be a no-op
-    expect(stat('t-late-final')!.count).toBe(1);
-  });
-
-  it('a stale stream finalizer cannot consume a newer open', async () => {
-    const old = perfFirstValue(stream(1), 't-stream-race');
-    const oldIterator = old[Symbol.asyncIterator]();
-    await oldIterator.next(); // old's own open records
-    const fresh = perfFirstValue(stream(5), 't-stream-race');
-    const freshIterator = fresh[Symbol.asyncIterator]();
-    await freshIterator.next(); // fresh records — two legit opens so far
-    await oldIterator.return?.(); // old's LATE finalizer → must not record
-    expect(stat('t-stream-race')!.count).toBe(2);
-  });
-
-  it('marks a stream that dies before its first value', async () => {
-    const dead = {
-      // eslint-disable-next-line require-yield -- fixture: throws before any value
-      async *[Symbol.asyncIterator]() {
-        throw new Error('dead');
-      },
-    };
-    const wrapped = perfFirstValue(dead, 't-dead');
-    await expect(async () => {
-      for await (const value of wrapped) void value;
-    }).rejects.toThrow('dead');
-    expect(stat('t-dead')).toMatchObject({ count: 1 });
-  });
-
-  it('leaves a never-started stream open (diagnosable as in-flight)', async () => {
-    const wrapped = perfFirstValue(stream(1), 't-abandoned');
-    const iterator = wrapped[Symbol.asyncIterator]();
-    // return() before the first next() never enters the body, so no end
-    // mark runs — the open stays visible in perfInFlight, which is the
-    // honest signal (a source created but never iterated).
-    await iterator.return?.();
-    expect(stat('t-abandoned')).toBeUndefined();
-    expect(perfInFlight()).toContain('t-abandoned');
+  it('rides the warm flag through the sink — the recorder is its only source', () => {
+    const taps: Array<{ label: string; warm?: boolean }> = [];
+    setPerfSink((label, _duration, _at, warm) => taps.push({ label, warm }));
+    try {
+      perfEnd('t-warm', perfStart('t-warm'), true);
+      perfEnd('t-cold', perfStart('t-cold'), false);
+      perfEnd('t-plain', perfStart('t-plain'));
+      expect(taps).toEqual([
+        { label: 't-warm', warm: true },
+        { label: 't-cold', warm: false },
+        { label: 't-plain', warm: undefined },
+      ]);
+    } finally {
+      setPerfSink(null);
+    }
   });
 
   it('caps the buffer per label at 100 samples', () => {

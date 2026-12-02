@@ -15,6 +15,7 @@ import { env } from 'virtual:solid-env/server';
 
 import { authGuard } from './server/auth-guard';
 import { securityHeaders } from './server/security-headers';
+import { serverTiming } from './server/server-timing';
 
 // The first-party PostHog proxy (docs/runbooks/posthog.md): the browser SDK points
 // at OUR origin, and this leg forwards ONLY the SDK's known endpoint
@@ -149,6 +150,9 @@ const noindexAppRoutes: StartMiddleware = (event, next) => {
 };
 
 export default [
+  // First so its `total` covers the whole chain: Server-Timing on every
+  // server-function request (src/server/server-timing.ts, card #125).
+  serverTiming,
   securityHeaders,
   posthogProxy,
   noindexAppRoutes,

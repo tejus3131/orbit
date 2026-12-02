@@ -6,7 +6,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { __testAge, cacheClear, cacheGet, cachePut, cacheSetUser, cachedStream } from './cache';
-import { perfStats } from './perf';
+import { perfStats, setPerfSink } from './perf';
 
 /** cachePut is fire-and-forget by design; tests wait a macrotask so every
  *  pending write (and any sweep it triggered) has landed. */
@@ -102,6 +102,53 @@ describe('client cache', () => {
     expect(seen).toEqual([5]);
     const mark = perfStats().find((row) => row.label === 'cs-live');
     expect(mark).toMatchObject({ count: 1 });
+  });
+
+  it('cachedStream: the open mark is stamped warm on a cache paint, cold on a fetch', async () => {
+    const taps: Array<{ label: string; warm?: boolean }> = [];
+    setPerfSink((label, _duration, _at, warm) => taps.push({ label, warm }));
+    try {
+      // Cold: no cache — the first live value ends the open.
+      for await (const value of cachedStream('cs5', () => stream(1), 'cs5-live', 'cs5-open'))
+        void value;
+      await settle(); // the live write lands in the cache
+      // Warm: the cached seed paints, then live revalidates.
+      for await (const value of cachedStream('cs5', () => stream(2), 'cs5-live', 'cs5-open'))
+        void value;
+      expect(taps).toEqual([
+        { label: 'cs5-open', warm: false },
+        { label: 'cs5-live', warm: undefined },
+        { label: 'cs5-open', warm: true },
+        { label: 'cs5-live', warm: undefined },
+      ]);
+    } finally {
+      setPerfSink(null);
+    }
+  });
+
+  it('cachedStream: a source error before any paint records a cold open', async () => {
+    const taps: Array<{ label: string; warm?: boolean }> = [];
+    setPerfSink((label, _duration, _at, warm) => taps.push({ label, warm }));
+    try {
+      await expect(async () => {
+        for await (const value of cachedStream(
+          'cs6',
+          () => {
+            throw new Error('source died');
+          },
+          'cs6-live',
+          'cs6-open',
+        )) {
+          void value;
+        }
+      }).rejects.toThrow('source died');
+      expect(taps).toEqual([
+        { label: 'cs6-open', warm: false },
+        { label: 'cs6-live', warm: undefined },
+      ]);
+    } finally {
+      setPerfSink(null);
+    }
   });
 
   it('cachedStream: a source error propagates after any seed', async () => {

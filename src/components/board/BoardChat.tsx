@@ -8,7 +8,6 @@ import { SmartTextarea } from './SmartTextarea';
 import { tombstoneLine } from './lines';
 import { createEngine } from '../../lib/sync';
 import { mergeChatRows } from '../../lib/chat-rows';
-import { perfFirstValue } from '../../lib/perf';
 import { cachedStream } from '../../lib/cache';
 import { renderMarkdown } from '../../lib/markdown';
 import { mentionIds, mentionTeamIds } from '../../lib/notification-text';
@@ -93,16 +92,15 @@ export function BoardChat(props: {
     streamSource: (key) =>
       (async function* (): AsyncGenerator<ChatSnapshot> {
         // Perf mark: chat panel open → first value. Warm opens paint the
-        // cached page instantly (cachedStream), the live value revalidates.
-        for await (const list of await perfFirstValue(
-          cachedStream(
-            `board-chat:${key}`,
-            () =>
-              (async function* (): AsyncGenerator<BoardMessageRow[]> {
-                for await (const composite of await topicLive(key)) yield composite.chat;
-              })(),
-            'board-chat-revalidate',
-          ),
+        // cached page instantly (cachedStream owns the mark), the live
+        // value revalidates and refreshes the cache.
+        for await (const list of cachedStream(
+          `board-chat:${key}`,
+          () =>
+            (async function* (): AsyncGenerator<BoardMessageRow[]> {
+              for await (const composite of await topicLive(key)) yield composite.chat;
+            })(),
+          'board-chat-revalidate',
           'board-chat-open',
         )) {
           yield { list };

@@ -4,7 +4,7 @@
 **Status:** Active  
 **Owner:** Tejus Gupta <hello@tejugupta.dev>  
 **Created:** 2026-11-26  
-**Last reviewed:** 2026-12-01  
+**Last reviewed:** 2026-12-02  
 **Last verified:** unverified  
 **Describes:** current  
 **Review trigger:** any workflow or deploy-matrix change (same-commit rule)  
@@ -186,7 +186,11 @@ Every deploy is a visible release — no deploy happens without a record:
   number). Notes = a header (environment, legs deployed, commit link)
   plus **auto-generated notes**: every PR merged since the previous
   release _of the same environment_, with contributor credits — the
-  changelog is the release history, assembled by GitHub.
+  changelog is the release history, assembled by GitHub. The same tag is
+  baked into the build as `VITE_RELEASE` (the build step's env) and
+  rides every telemetry event as the `release` super property
+  ([`observability.md`](./observability.md)) — the perf dashboard's
+  per-deploy slice, so a p95 shift is attributed to a deploy.
 - **Deployment record**: one success `Deployment` on the `preview` /
   `production` environment per deploy — the Environments tab is the
   browsable deploy history. The record is the one the environment gate
