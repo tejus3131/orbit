@@ -139,6 +139,13 @@ export function captureInstallChoice(accepted: boolean, dismissed = false): void
   });
 }
 
+/** dashboard_empty_shown — the dashboard's "no boards" message painted.
+ * `resolved: false` means it showed before the boards stream answered:
+ * the #234 loading contract regressed (the skeleton owns that window). */
+export function captureDashboardEmptyShown(resolved: boolean): void {
+  telemetryRuntime()?.capture('dashboard_empty_shown', { resolved });
+}
+
 /** mutation_echo — the outbox budget's reality check. Emitted by the sync
  *  engine at echo retirement (ok) and failure/stale (ok: false). */
 export function captureMutationEcho(input: {

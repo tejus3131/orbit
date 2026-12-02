@@ -17,7 +17,7 @@ import {
 } from '../lib/boards';
 import { createEngine } from '../lib/sync';
 import { warmRecentBoards } from '../lib/prefetch';
-import { cacheGet, cachePut } from '../lib/cache';
+import { cachedStream, cacheGet, cachePut } from '../lib/cache';
 import { SeoHead } from '../lib/seo';
 import { landingJsonLd } from '../lib/json-ld';
 import type { WorkspaceDetail } from '../lib/workspaces';
@@ -40,6 +40,7 @@ import {
   type WorkspaceOpPayload,
 } from '../lib/workspace-ops';
 import { errorMessage } from '../lib/error-message';
+import { captureDashboardEmptyShown } from '../lib/telemetry';
 
 type BoardOpBoards = BoardCreatedOp | BoardDeletedOp;
 
@@ -69,8 +70,12 @@ function BoardsDashboard(props: { profile: () => import('../lib/auth').MeProfile
   // One shared channel for the board list, request-scoped under SSR.
   const boardsLive = liveQuery(boardsStream, 'boards');
 
+  // Warm opens paint from the cache first (the same contract the board
+  // route gives board snapshots): the seed yields instantly, the live
+  // channel revalidates behind it, and every durable emission writes
+  // back — the copy always has an update path.
   const engine = createEngine<BoardsSnapshot>({
-    streamSource: () => boardsLive(),
+    streamSource: () => cachedStream('boards', () => boardsLive(), 'boards-revalidate'),
     key: () => 'boards',
     empty: EMPTY_BOARDS,
     clone: (snapshot) => ({ boards: snapshot.boards.slice(), access: snapshot.access }),
@@ -270,6 +275,19 @@ function BoardsDashboard(props: { profile: () => import('../lib/auth').MeProfile
   // Dev-only introspection hook (e2e suites + browser debugging).
   (globalThis as Record<string, unknown>).__orbit = { engine, boardsLive, boards };
 
+  // The empty state's telemetry (#234): it may only paint once the
+  // stream has resolved — `resolved: false` in the data means the
+  // skeleton gate above regressed and "loading" read as "no boards"
+  // again. The memo's equality holds the event to one capture per show
+  // (the effect's apply re-runs only when the boolean actually flips).
+  const emptyShown = createMemo(() => engine.resolved() && boards().length === 0);
+  createEffect(
+    () => emptyShown(),
+    (shown) => {
+      if (shown) captureDashboardEmptyShown(true);
+    },
+  );
+
   return (
     <div class="mt-8 space-y-10">
       <MembershipWatch />
@@ -397,35 +415,43 @@ function BoardsDashboard(props: { profile: () => import('../lib/auth').MeProfile
               </Show>
             </div>
 
-            <Show
-              when={boards().length > 0}
-              fallback={
-                <p class="text-sm text-neutral-400">
-                  No boards in this workspace yet — create your first one above.
-                </p>
-              }
-            >
-              {/* Masonry: cards flow into columns, each as tall as its content. */}
-              <ul class="columns-1 gap-3 sm:columns-2 lg:columns-3">
-                <For each={boards()}>
-                  {(board) => (
-                    <BoardCard
-                      board={board}
-                      isTemp={engine.isTemp(board.id)}
-                      access={engine.view().access[board.id]}
-                      members={wsMembers()}
-                      canDelete={
-                        board.owner_id === (me()?.id ?? '') ||
-                        workspaces().find((w) => w.current)?.role === 'owner' ||
-                        workspaces().find((w) => w.current)?.role === 'admin'
-                      }
-                      confirming={confirmingDelete() === board.id}
-                      onAskDelete={() => setConfirmingDelete(board.id)}
-                      onDelete={() => removeBoard(board.id)}
-                    />
-                  )}
-                </For>
-              </ul>
+            {/* The loading contract (#234): the skeleton owns the
+                unresolved window — the empty state may only paint once
+                the boards stream has actually answered (live, or a
+                cache-seeded warm open), so "still loading" can never
+                read as "no boards". SSR renders the skeleton (the
+                engine never subscribes during a document render). */}
+            <Show when={engine.resolved()} fallback={<BoardsSkeleton />}>
+              <Show
+                when={boards().length > 0}
+                fallback={
+                  <p class="text-sm text-neutral-400">
+                    No boards in this workspace yet — create your first one above.
+                  </p>
+                }
+              >
+                {/* Masonry: cards flow into columns, each as tall as its content. */}
+                <ul class="columns-1 gap-3 sm:columns-2 lg:columns-3">
+                  <For each={boards()}>
+                    {(board) => (
+                      <BoardCard
+                        board={board}
+                        isTemp={engine.isTemp(board.id)}
+                        access={engine.view().access[board.id]}
+                        members={wsMembers()}
+                        canDelete={
+                          board.owner_id === (me()?.id ?? '') ||
+                          workspaces().find((w) => w.current)?.role === 'owner' ||
+                          workspaces().find((w) => w.current)?.role === 'admin'
+                        }
+                        confirming={confirmingDelete() === board.id}
+                        onAskDelete={() => setConfirmingDelete(board.id)}
+                        onDelete={() => removeBoard(board.id)}
+                      />
+                    )}
+                  </For>
+                </ul>
+              </Show>
             </Show>
           </section>
 
@@ -589,6 +615,19 @@ function CreateWorkspaceCard() {
         <p class="mt-2 text-sm text-red-500">{error()}</p>
       </Show>
     </section>
+  );
+}
+
+/** The unresolved boards list: the shape the filled masonry takes (a
+ * few card shells), pulsing — honest "loading", never "empty". The
+ * empty state waits for a resolved stream (#234). */
+function BoardsSkeleton() {
+  return (
+    <ul class="columns-1 gap-3 sm:columns-2 lg:columns-3" aria-busy="true">
+      <li class="mb-3 h-32 animate-pulse break-inside-avoid rounded-2xl border border-neutral-200 bg-neutral-50 p-4 dark:border-neutral-800 dark:bg-neutral-800/50" />
+      <li class="mb-3 h-24 animate-pulse break-inside-avoid rounded-2xl border border-neutral-200 bg-neutral-50 p-4 dark:border-neutral-800 dark:bg-neutral-800/50" />
+      <li class="mb-3 h-28 animate-pulse break-inside-avoid rounded-2xl border border-neutral-200 bg-neutral-50 p-4 dark:border-neutral-800 dark:bg-neutral-800/50" />
+    </ul>
   );
 }
 
