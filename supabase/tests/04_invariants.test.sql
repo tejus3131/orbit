@@ -4,7 +4,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(10);
+select plan(16);
 
 select throws_like($$delete from public.cards where id = '5eed0000-0000-4000-8005-000000001001'$$,
                    'cards cannot be deleted%', 'cards cannot be deleted');
@@ -47,6 +47,35 @@ select is((select count(*)::int from public.boards b
 select is((select c.relreplident from pg_class c
            where c.oid = 'public.notifications'::regclass),
           'f', 'notifications keep replica identity full (filtered realtime DELETEs)');
+
+-- 0092 pinned the same rule for every table a #126 binding filters on a
+-- NON-key column: at DEFAULT identity a DELETE's old record carries only
+-- the primary key, the workspace filter can't evaluate, and the revoke /
+-- deletion event never reaches the workspace's viewers (boards: the
+-- dashboard's boards DELETE; the rest: revokes, team and roster changes,
+-- chat deletions). Key-column filters (workspace_members, card_tags,
+-- workspace_invites' own filters) evaluate out of the PK and stay
+-- DEFAULT. card_comments stays DEFAULT too: its only DELETEs are purge
+-- cascades — comment removal is a soft deleted_at UPDATE, which always
+-- carries the new row.
+select is((select c.relreplident from pg_class c
+           where c.oid = 'public.boards'::regclass),
+          'f', 'boards keep replica identity full (workspace-filtered DELETEs)');
+select is((select c.relreplident from pg_class c
+           where c.oid = 'public.teams'::regclass),
+          'f', 'teams keep replica identity full (workspace-filtered DELETEs)');
+select is((select c.relreplident from pg_class c
+           where c.oid = 'public.team_members'::regclass),
+          'f', 'team_members keep replica identity full (workspace-filtered DELETEs)');
+select is((select c.relreplident from pg_class c
+           where c.oid = 'public.board_access'::regclass),
+          'f', 'board_access keeps replica identity full (workspace-filtered DELETEs)');
+select is((select c.relreplident from pg_class c
+           where c.oid = 'public.board_team_access'::regclass),
+          'f', 'board_team_access keeps replica identity full (workspace-filtered DELETEs)');
+select is((select c.relreplident from pg_class c
+           where c.oid = 'public.board_messages'::regclass),
+          'f', 'board_messages keeps replica identity full (workspace-filtered DELETEs)');
 
 select * from finish();
 rollback;
