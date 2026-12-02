@@ -41,8 +41,9 @@ read-order below puts `ui-data.md` before any view work.
 
 ## 2. Read, in this order (don't skip ahead)
 
-1. `AGENTS.md` (root) — stack, commands, hard rules, gotchas, and the
-   Solid 2.0 primer at the bottom.
+1. `AGENTS.md` (root) — stack, commands, the card-first workflow, hard
+   rules, and the reading order; the Solid 2.0 primer is
+   `docs/guides/solid-2.md`.
 2. `docs/architecture.md` — the locked architecture: five principles, the
    layer model, the canonical test, the phase plan.
 3. `docs/layers/l0-database.md` … `l5-views.md` — skim each layer's
@@ -52,7 +53,7 @@ read-order below puts `ui-data.md` before any view work.
    snapshot slices). Required before any view work — see "The one bug
    class to internalize" below.
 5. `docs/design-system.md` — the frozen visual layer (ADR-16): UI changes
-   read `--fd-*` tokens, never hardcode values. The filtering behind it
+   read `--orb-*` tokens (ADR-18), never hardcode values. The filtering behind it
    (`docs/design-findings.md`) and the still-open axes
    (`docs/design-playground.md`) are one link away.
 6. `docs/adr.md` — the decision records. Scan the numbers and titles;
