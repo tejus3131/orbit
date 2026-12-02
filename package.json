@@ -16,6 +16,9 @@
     "test:unit": "vitest run --project client",
     "test:server": "vitest run --project server",
     "test:db": "supabase test db",
+    "test:e2e": "playwright test",
+    "test:e2e:smoke": "playwright test --grep @smoke",
+    "test:e2e:browsers": "playwright install --with-deps --only-shell chromium",
     "lint": "oxlint src",
     "typecheck": "tsc --noEmit",
     "format": "prettier --write .",
@@ -25,7 +28,7 @@
     "docs:check": "node scripts/check-docs.mjs",
     "docs:stale": "node scripts/check-docs.mjs --stale",
     "preflight": "pnpm format:check && pnpm docs:check && pnpm lint && pnpm typecheck && pnpm knip && pnpm test:unit && pnpm build",
-    "preflight:full": "pnpm preflight && pnpm test:server && pnpm test:db && pnpm check:functions",
+    "preflight:full": "pnpm preflight && pnpm test:server && pnpm test:db && pnpm check:functions && pnpm test:e2e",
     "prepare": "simple-git-hooks"
   },
   "simple-git-hooks": {
@@ -46,6 +49,7 @@
   "devDependencies": {
     "@cloudflare/vite-plugin": "^1.70.1",
     "@fontsource/inter": "^5.3.0",
+    "@playwright/test": "^1.65.1",
     "@resvg/resvg-js": "^2.6.2",
     "@solidjs/diagnostics": "^2.0.0",
     "@solidjs/start-devtools": "^1.0.0-next.4",
