@@ -25,9 +25,10 @@
     "format:check": "prettier --check .",
     "knip": "knip",
     "check:functions": "deno check supabase/functions/mcp/index.ts",
+    "check:realtime": "node scripts/check-realtime.mjs",
     "docs:check": "node scripts/check-docs.mjs",
     "docs:stale": "node scripts/check-docs.mjs --stale",
-    "preflight": "pnpm format:check && pnpm docs:check && pnpm lint && pnpm typecheck && pnpm knip && pnpm test:unit && pnpm build",
+    "preflight": "pnpm format:check && pnpm docs:check && pnpm check:realtime && pnpm lint && pnpm typecheck && pnpm knip && pnpm test:unit && pnpm build",
     "preflight:full": "pnpm preflight && pnpm test:server && pnpm test:db && pnpm check:functions && pnpm test:e2e",
     "prepare": "simple-git-hooks"
   },
