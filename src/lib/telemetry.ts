@@ -172,6 +172,19 @@ export function captureSyncResync(input: { trigger: string; ms: number }): void 
   });
 }
 
+/** sync_ingest_malformed — the store's ingest boundary met a snapshot
+ *  shape the server never sends (null, or one missing its `board` /
+ *  `cards`). #231: such a shape once threw inside the engine's merge
+ *  effect — uncaught, the reactive system halted and the snapshot never
+ *  landed, with no signal anywhere. The boundary now skips the shape and
+ *  reports it: any occurrence is a wire or hydration bug to fix, never
+ *  a shape to expect, so even one event is a bug report. */
+export function captureSyncIngestMalformed(input: {
+  shape: 'null' | 'no_board' | 'no_cards';
+}): void {
+  telemetryRuntime()?.capture('sync_ingest_malformed', { shape: input.shape });
+}
+
 // ── the auth state (a page_open property) ──────────────────────────────
 
 let authState: (() => boolean) | null = null;

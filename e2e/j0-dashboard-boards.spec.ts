@@ -32,6 +32,28 @@ function trackPageErrors(page: Page): () => string[] {
   return () => errors;
 }
 
+/** Collect console.error messages; assert on them at journey's end.
+ *  #231's lesson: the ingest throw was uncaught but never a pageerror —
+ *  it surfaced only as a console error while the board silently froze.
+ *  Every allowlist entry needs the reason it is benign; an entry without
+ *  one is a bug being waved through. */
+function trackConsoleErrors(page: Page): () => string[] {
+  const allowlist = [
+    // Playwright blocks service workers by config (serviceWorkers:
+    // 'block'), and some Chromium versions log the blocked registration
+    // as a console error. The SW never registers in e2e — by design.
+    /Service Worker registration blocked by Playwright/,
+  ];
+  const errors: string[] = [];
+  page.on('console', (msg) => {
+    if (msg.type() !== 'error') return;
+    const text = msg.text();
+    if (allowlist.some((pattern) => pattern.test(text))) return;
+    errors.push(text);
+  });
+  return () => errors;
+}
+
 /** The device's workspace choice, as `switchWorkspace` would have set it —
  *  the ob_ws cookie is what makes a workspace current (no server state). */
 async function choseWorkspace(page: Page, workspaceId: string): Promise<void> {
@@ -233,6 +255,7 @@ test('a full load of a board route mounts exactly one <main>', async ({ browser 
   });
   const page = await context.newPage();
   const pageErrors = trackPageErrors(page);
+  const consoleErrors = trackConsoleErrors(page);
 
   // The board route's engine runs the same outbox effect the dashboard's
   // does — before #234 its hydration id shifted too, and the route
@@ -240,6 +263,11 @@ test('a full load of a board route mounts exactly one <main>', async ({ browser 
   await gotoHydrated(page, `/b/${BOARDS.roadmap}`);
   await expect(page.locator('main')).toHaveCount(1);
   await expect(page.locator('article[data-card]').first()).toBeVisible();
+  // Let the live channel join and the first revalidate land: #231's
+  // throw fired on a snapshot emission, not on first paint, and it was
+  // never a pageerror — the console assertion is what catches it.
+  await page.waitForTimeout(2_000);
   expect(pageErrors(), 'no uncaught errors on the board route').toEqual([]);
+  expect(consoleErrors(), 'no console errors on the board route (#231)').toEqual([]);
   await context.close();
 });
