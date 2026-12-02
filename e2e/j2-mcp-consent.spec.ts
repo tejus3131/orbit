@@ -85,6 +85,35 @@ test('consent → code → token exchange → the minted PAT drives the MCP serv
     expect(me.content[0]!.text).toContain('Mia Member');
   });
 
+  await test.step('compressed responses stay readable (#227)', async () => {
+    // The exact negotiation that used to break the proxy: fetch decodes
+    // the gzipped upstream, and the proxy used to forward its stale
+    // `content-encoding`/`content-length` with the decoded body, so any
+    // client asking for compression got an undecodable response. Pinned
+    // asks — and every other call in this journey, over undici's
+    // default (`gzip, deflate`) — must get readable JSON-RPC back.
+    const gz = await mcpCall<{ serverInfo: { name: string } }>(
+      app,
+      accessToken,
+      'initialize',
+      {
+        protocolVersion: '2025-06-18',
+        capabilities: {},
+        clientInfo: { name: 'e2e-gzip-client', version: '0.0.0' },
+      },
+      'gzip',
+    );
+    expect(gz.serverInfo.name).toBe('orbit');
+    const negotiated = await mcpCall<{ tools: { name: string }[] }>(
+      app,
+      accessToken,
+      'tools/list',
+      {},
+      'gzip, deflate, br',
+    );
+    expect(negotiated.tools.map((tool) => tool.name)).toContain('get_me');
+  });
+
   await test.step('revoke kills the PAT server-side and the connection is gone for a fresh session', async () => {
     await gotoHydrated(page, '/profile');
     const row = page.getByRole('link', { name: new RegExp(`${connectionName}.*Manage`) });
@@ -102,7 +131,6 @@ test('consent → code → token exchange → the minted PAT drives the MCP serv
       headers: {
         authorization: `Bearer ${accessToken}`,
         'content-type': 'application/json',
-        'accept-encoding': 'identity',
       },
       body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }),
     });

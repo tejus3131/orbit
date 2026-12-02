@@ -4,8 +4,8 @@
 // (GET for the SSE stream, POST for JSON-RPC, DELETE to end a session,
 // OPTIONS for preflight) forwards verbatim — method, headers
 // (Authorization PAT, Mcp-Session-Id, Last-Event-ID), body and query —
-// and the upstream Response is returned untouched so SSE streams
-// through without buffering.
+// and the upstream Response streams back with only the encoding headers
+// fetch already made stale dropped (#227), so SSE never buffers.
 //
 // Discovery and OAuth ride the same path: /api/mcp/.well-known/* and
 // /api/mcp/token are proxied too, so a client only ever learns the app
