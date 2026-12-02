@@ -18,13 +18,33 @@ the way in. Someone who consistently shows up in issue discussions with
 good analysis can be invited as a collaborator, at which point the PR
 workflow below applies to them too.
 
-## Project license
+## Want to contribute code?
 
-By contributing, you agree your contributions are licensed under the
-[PolyForm Noncommercial License 1.0.0](LICENSE) that covers the
-project. Note what that means in practice: the code is free for
-personal, research, and noncommercial-organization use, but commercial
-use requires a separate license from the maintainer.
+Outside pull requests aren't accepted, but code contributors are welcome
+by invitation ([ADR-0020](docs/decisions/0020-source-available-issues-only.md)).
+Contact the maintainer through the
+[contact page](https://orbit.tejusgupta.dev/contact) or at
+`support@orbit.tejusgupta.dev`, with the subject "Contributor: <your
+GitHub username>", and include:
+
+- your GitHub username;
+- what you want to work on: an existing issue or Orbit card number, or a
+  short description;
+- issues, discussions or other work that show how you approach problems
+  (a well-researched issue on this repo counts most);
+- whether you've read [`docs/architecture.md`](docs/architecture.md) and
+  the layer contracts for the area you'd touch.
+
+The maintainer may invite you as a collaborator. From then on the
+[branch flow](#branch-flow) and PR rules below apply to you.
+
+## Project licence
+
+Orbit is source-available under the PolyForm Noncommercial License
+1.0.0: free for personal, research and noncommercial use; commercial use
+needs a separate licence ([`LICENSE`](LICENSE)). By contributing, you
+agree your contributions are licensed under the same licence. For a
+commercial licence, use the [contact page](https://orbit.tejusgupta.dev/contact).
 
 ## Setting up
 
