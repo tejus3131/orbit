@@ -640,6 +640,25 @@ describe('resolved', () => {
     }
   });
 
+  it('resolves on a genuinely empty first emission — a zero-board workspace', async () => {
+    // The brand-new-user path (#235 territory): the stream's first REAL
+    // answer is empty — a fresh object, content-equal to the engine's
+    // seed but never the seed reference, exactly what the server sends
+    // for a workspace with no boards. If resolved() failed to flip here,
+    // the dashboard would skeleton forever and the empty state could
+    // never paint.
+    const fresh = { ...EMPTY, board: { ...EMPTY.board } };
+    const h = makeHarness(fresh);
+    try {
+      await settle();
+      expect(h.engine.resolved()).toBe(true);
+      expect(h.engine.view().cards).toHaveLength(0);
+      expect(h.engine.view().lists).toHaveLength(0);
+    } finally {
+      h.dispose();
+    }
+  });
+
   it('stays false while the stream has not answered — a skeleton, not "no boards"', async () => {
     let unstall: (() => void) | undefined;
     async function* stalled(): AsyncGenerator<BoardSnapshot> {
