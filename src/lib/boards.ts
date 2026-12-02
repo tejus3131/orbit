@@ -26,6 +26,7 @@ import {
 } from '../server/notify';
 import type { Database } from '../types/database.generated';
 import { AuthRequiredError } from './auth-required';
+import { NotFoundError } from './not-found';
 
 export type BoardSummary = Database['public']['Tables']['boards']['Row'];
 export type ListRow = Database['public']['Tables']['lists']['Row'];
@@ -2007,7 +2008,7 @@ export async function editComment(commentId: string, body: string): Promise<void
     .eq('id', id)
     .is('deleted_at', null)
     .maybeSingle();
-  if (!current) throw new Error('Comment not found or no access');
+  if (!current) throw new NotFoundError();
   if (current.body === text) return;
   const { data, error } = await supabase
     .from('card_comments')
@@ -2016,7 +2017,7 @@ export async function editComment(commentId: string, body: string): Promise<void
     .is('deleted_at', null)
     .select('id');
   if (error) throw new Error(error.message);
-  if (!data || data.length === 0) throw new Error('Comment not found or no access');
+  if (!data || data.length === 0) throw new NotFoundError();
   // The EDIT writes backlinks too — idempotent on the comment anchor.
   const hostBoardId = (current.cards as { board_id: string } | null)?.board_id;
   if (hostBoardId) {
@@ -2054,7 +2055,13 @@ export async function deleteComment(commentId: string): Promise<void> {
   const id = assertId(commentId, 'comment id');
   await requireUser(supabase);
   const { error } = await supabase.rpc('delete_comment', { p_id: id });
-  if (error) throw new Error(error.message);
+  if (error) {
+    // The RPC's `if not found` raise (0057) is exact wording — map it to
+    // the typed error so the browser sees a safe, stable message instead
+    // of a sanitized 500.
+    if (error.message === 'comment not found or no access') throw new NotFoundError();
+    throw new Error(error.message);
+  }
 }
 
 // ── board chat ────────────────────────────────────────────────────────────
@@ -2263,7 +2270,7 @@ export async function editBoardMessage(messageId: string, body: string): Promise
     .eq('id', id)
     .is('deleted_at', null)
     .maybeSingle();
-  if (!current) throw new Error('Message not found or no access');
+  if (!current) throw new NotFoundError();
   if (current.body === text) return;
   const { data, error } = await supabase
     .from('board_messages')
@@ -2272,7 +2279,7 @@ export async function editBoardMessage(messageId: string, body: string): Promise
     .is('deleted_at', null)
     .select('id');
   if (error) throw new Error(error.message);
-  if (!data || data.length === 0) throw new Error('Message not found or no access');
+  if (!data || data.length === 0) throw new NotFoundError();
   // The EDIT writes backlinks too: a citation added by editing is a
   // live chip — its trail row and board message must exist behind it.
   // Both are idempotent on the message anchor.
@@ -2308,7 +2315,13 @@ export async function deleteBoardMessage(messageId: string): Promise<void> {
   const id = assertId(messageId, 'message id');
   await requireUser(supabase);
   const { error } = await supabase.rpc('delete_board_message', { p_id: id });
-  if (error) throw new Error(error.message);
+  if (error) {
+    // The RPC's `if not found` raise (0057) is exact wording — map it to
+    // the typed error so the browser sees a safe, stable message instead
+    // of a sanitized 500.
+    if (error.message === 'message not found or no access') throw new NotFoundError();
+    throw new Error(error.message);
+  }
 }
 
 // ── helpers ───────────────────────────────────────────────────────────────
