@@ -27,5 +27,6 @@
     "simple-git-hooks",
     "@fontsource/inter"
   ],
-  "include": ["files", "dependencies"]
+  "include": ["files", "dependencies"],
+  "playwright": false
 }
