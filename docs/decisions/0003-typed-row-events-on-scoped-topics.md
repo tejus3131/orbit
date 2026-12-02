@@ -40,8 +40,7 @@ State on 2026-12-01: **partial.**
   server `live()` producer, which re-yields the whole folded snapshot to
   the browser — not typed events on a shared topic. `workspaceStream`
   (`src/lib/workspaces.ts:364`) still re-fetches the whole workspace
-  detail on any bound change, a tag rename included. Several bindings are
-  unfiltered (`boardsStream` at `src/lib/boards.ts:164`; `team_members`
-  at `src/lib/boards.ts:447`; `workspaces` UPDATE at
-  `src/lib/workspaces.ts:549`). Board cards: #126 (filters), #133
-  (realtime RFC).
+  detail on any bound change, a tag rename included. (Every binding is
+  scoped to the viewer since #126 — `pnpm check:realtime` enforces it —
+  but the delivery shape is unchanged.) Board card: #133 (realtime
+  RFC).
