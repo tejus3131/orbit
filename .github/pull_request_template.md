@@ -26,7 +26,7 @@ Card: #
 - [ ] **Migrations** — guard note written (why the migration is safe,
       what it does to existing rows); `supabase/migrations/**` diff explained
 - [ ] **Docs** — `docs/**` updated in the same PR if this change makes any
-      doc untrue (`ci-cd.md` for workflow changes, ADR for new decisions)
+      doc untrue (`docs/runbooks/ci-cd.md` for workflow changes, ADR for new decisions)
 
 ## Self-review checklist
 
@@ -35,7 +35,7 @@ Card: #
 - [ ] `pnpm preflight` green before committing (`pnpm preflight:full` if
       this touches server/DB code or `supabase/functions/`)
 - [ ] Each commit is self-sufficient and does ONE thing
-- [ ] No layer contract violated (`docs/layers/`) — if it touches a
+- [ ] No layer contract violated (`docs/architecture/layers/`) — if it touches a
       boundary, the contract doc is cited above
 - [ ] The canonical test still holds (a one-row change updates every
       surface in one frame, zero resyncs)
@@ -52,7 +52,7 @@ Card: #
       each one named above, on preview once this deploys
 - [ ] Docs updated in this PR: every item in the card's _Docs impact_
 - [ ] Telemetry is visible for the new behaviour (or N/A, with reason)
-- [ ] No budget regressions (`docs/performance-rules.md`)
+- [ ] No budget regressions (`docs/standards/performance-rules.md`)
 
 ## Risks & rollout
 

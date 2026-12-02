@@ -5,7 +5,7 @@
 **Type:** Decision · **Owner:** Tejus Gupta · **Describes:** target (the decision); the Verification section describes current · **Last verified:** 2026-12-01
 
 _Recorded on 2026-11-27 as an in-place amendment to ADR-17; moved into its
-own ADR when `docs/adr.md` was split on 2026-12-01. The decision is
+own ADR when `docs/decisions/README.md` was split on 2026-12-01. The decision is
 unchanged._
 
 ## Context

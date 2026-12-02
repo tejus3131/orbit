@@ -5,14 +5,16 @@
 **Owner:** Tejus Gupta <hello@tejugupta.dev>  
 **Created:** 2026-11-29  
 **Last reviewed:** 2026-11-29  
+**Last verified:** unverified  
+**Describes:** current  
 **Review trigger:** audience, product capabilities, claims, or distribution channels change  
 **Purpose:** The editorial operating guide for public pages, docs, and blog.
 
 > Editorial operating guide for Orbit’s public website, docs, blog, technical guides, experiments, and case studies. Follow this before drafting or publishing. It is designed for human writers and AI writing agents.
 
 **Brand source:** [Orbit Brand Guidelines](./brand-guidelines.md)  
-**Repository SEO implementation plan:** [PWA, SEO & Brand plan](./pwa-seo-brand-plan.md)  
-**Repository SEO research:** [SEO research](./research/seo.md)
+**Repository SEO implementation plan:** [PWA, SEO & Brand plan](./plans/pwa-seo-brand-plan.md)  
+**Repository SEO research:** [SEO research](../research/seo.md)
 
 ---
 

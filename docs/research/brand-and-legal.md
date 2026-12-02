@@ -1,10 +1,12 @@
 # Brand, Rebrand & Legal Research — Flowdeck → Orbit
 
 **Type:** Research  
-**Status:** Active  
+**Status:** Accepted (frozen evidence)  
 **Owner:** Tejus Gupta <hello@tejugupta.dev>  
 **Created:** 2026-11-27  
 **Last reviewed:** 2026-11-29  
+**Last verified:** unverified  
+**Describes:** evidence  
 **Review trigger:** brand, positioning, or legal exposure changes  
 **Purpose:** Sourced grounding for the brand config and rename practice.
 
@@ -114,7 +116,7 @@ consensus, not law):
    section inside the privacy policy may suffice — decide when the
    PostHog foundation lands.
 8. **Changelog** — trust signal; release records already exist in
-   `docs/ci-cd.md`.
+   `docs/runbooks/ci-cd.md`.
 
 **Nice to have:** status page, pricing (if ever paid), docs index
 (`/docs/mcp` is the seed).

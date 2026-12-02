@@ -13,10 +13,10 @@
 > (AGENTS.md → Hard rules). This page names secrets and says where they
 > live. It never contains a value.
 
-Policy: [ADR-15](../adr.md). PR runs touch no provider credentials,
+Policy: [ADR-15](../decisions/README.md). PR runs touch no provider credentials,
 deploy credentials live only in the `preview` / `production` GitHub
 environments, tokens are minimally scoped, and they're rotated on a
-cadence. [ci-cd.md](../ci-cd.md) → Secrets is the configuration record.
+cadence. [ci-cd.md](ci-cd.md) → Secrets is the configuration record.
 This page is the operating procedure.
 
 ## Inventory
@@ -235,4 +235,4 @@ revocation takes effect immediately.
 - [ ] Rotation done new → install → verify (forced deploy) → revoke old
 - [ ] Every copy of a coupled value updated (publishable key ×4)
 - [ ] No secret value pasted into an issue, PR, log, card, or this doc
-- [ ] `docs/ci-cd.md` still matches the inventory above (any drift goes in a PR to that file)
+- [ ] `docs/runbooks/ci-cd.md` still matches the inventory above (any drift goes in a PR to that file)

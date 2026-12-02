@@ -5,15 +5,17 @@
 **Owner:** Tejus Gupta <hello@tejugupta.dev>  
 **Created:** 2026-11-27  
 **Last reviewed:** 2026-11-29  
-**Review trigger:** any token change (ADR-grade; gets an adr.md line too)  
+**Last verified:** unverified  
+**Describes:** current  
+**Review trigger:** any token change (ADR-grade; gets a decisions/ ADR too)  
 **Purpose:** The frozen visual token layer (ADR-16) UI changes must read.
 
 The playground experiments _within_ these tokens; nothing ships that
-invents a new value. Every number traces to [`design-findings.md`](./design-findings.md)
-or [`research/`](./research/). The axes still open — gray, accent,
+invents a new value. Every number traces to [`design-findings.md`](../product/design-findings.md)
+or [`research/`](../research/). The axes still open — gray, accent,
 elevation, spring, type density — resolve through the variants defined in
 [`design-playground.md`](./design-playground.md). Changes to this file are
-ADR-grade: they reopen decisions, so they get a line in `docs/adr.md` too.
+ADR-grade: they reopen decisions, so they get a line in `docs/decisions/README.md` too.
 
 **Implemented:** the values below are real — `src/styles/tokens.css`
 carries them as `--orb-*` custom properties (light, dark, and the
@@ -197,7 +199,7 @@ scale. If a component needs a value that doesn't exist, the token gets
 added _here first_ — that's the freeze.
 
 Two sources of truth, no overlap: this file owns how a component
-**looks**; [`ui-data.md`](./ui-data.md) owns what it **reads**. A
+**looks**; [`ui-data.md`](../architecture/ui-data.md) owns what it **reads**. A
 component that hardcodes a color violates the token freeze; a component
 that threads an entity name from a prop violates the store rule. Both
 are review blockers.

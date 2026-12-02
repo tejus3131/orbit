@@ -55,7 +55,7 @@ pnpm preflight:full   # + test:server + test:db + check:functions — when serve
 - If the change touches `supabase/migrations/**`: run `supabase db reset`
   locally and confirm the full stack comes up. Write the migration guard
   note for the PR (what the migration does to existing rows, why it's safe).
-- If the change touches `.github/workflows/**`: `docs/ci-cd.md` is updated
+- If the change touches `.github/workflows/**`: `docs/runbooks/ci-cd.md` is updated
   in the same commit, and every YAML is validated
   (`ruby -ryaml -e 'ARGV.each { |f| YAML.safe_load(File.read(f)) }' ...`).
 
@@ -63,22 +63,22 @@ pnpm preflight:full   # + test:server + test:db + check:functions — when serve
 
 Read your own diff as if you were the maintainer, with these open:
 
-- `docs/layers/` — does the change violate any layer's May-nots? Cite the
+- `docs/architecture/layers/` — does the change violate any layer's May-nots? Cite the
   contract in the PR if the change touches a boundary.
-- `docs/adr.md` — is anything here already decided against (CRDTs, bought
+- `docs/decisions/README.md` — is anything here already decided against (CRDTs, bought
   sync engines, RLS-only, outbox)? If a decision is genuinely changing, a
   new ADR number goes in the same PR.
-- `docs/architecture.md` — the canonical test: would a one-row change still
+- `docs/architecture/overview.md` — the canonical test: would a one-row change still
   update every surface in one frame with zero resyncs? New denormalized
   copies, new `resync` triggers, or new realtime channels fail this.
-- `docs/performance-rules.md` — budgets, unbounded stores, refetch storms.
-- `docs/observability.md` — new events follow the taxonomy and budget.
-- `docs/ui-data.md` — any UI change: run the two grep guards (snapshot-copy
+- `docs/standards/performance-rules.md` — budgets, unbounded stores, refetch storms.
+- `docs/runbooks/observability.md` — new events follow the taxonomy and budget.
+- `docs/architecture/ui-data.md` — any UI change: run the two grep guards (snapshot-copy
   reads of `props.workspaceTags` / `props.members` / `props.teams` /
   `detail().tags…`) and review every hit; the only acceptable ones are
   event handlers and the rule-4 snapshot fallbacks. Then run the canonical
   test by hand: change one row, confirm every surface updates in one frame.
-- `docs/design-system.md` — any UI change: run the hardcoded-value grep
+- `docs/standards/design-system.md` — any UI change: run the hardcoded-value grep
   (`rg -n '#[0-9a-fA-F]{3,8}\b' src/ --glob '!**/*.css'`) and review every
   hit; colors come from `--orb-*` tokens (ADR-18), spacing from the 8px scale, motion
   from the budget. A value that doesn't exist is added to the
@@ -98,7 +98,7 @@ Read your own diff as if you were the maintainer, with these open:
 | Server / data  | Data-path explanation + tests added/updated; `db reset` passes                    |
 | MCP tools      | Tested against local stack; the MCP docs page updated for schema/behavior changes |
 | Migrations     | Guard note in the PR                                                              |
-| CI / workflows | `docs/ci-cd.md` diff in the same commit + validated YAML                          |
+| CI / workflows | `docs/runbooks/ci-cd.md` diff in the same commit + validated YAML                 |
 | Docs           | The doc diffs are part of the PR, not a follow-up                                 |
 
 UI recording tip: a phone/screen recording of the two states is fine — it

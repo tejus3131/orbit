@@ -1,4 +1,4 @@
-// Prefetch by journey — Phase 3 of docs/performance.md (card #45's
+// Prefetch by journey — Phase 3 of docs/architecture/performance.md (card #45's
 // "optimistic caching": everything the user is about to see arrives in
 // the cache before they click).
 //
@@ -8,7 +8,7 @@
 //   * a grant notification → the granted board (same path, by kind)
 //   * the dashboard → the most recently opened boards
 //
-// The rules (docs/performance-rules.md 12–13): idle-time, deduped
+// The rules (docs/standards/performance-rules.md 12–13): idle-time, deduped
 // in-flight, warm-if-missing (cached targets revalidate on open —
 // re-fetching them is the thing we removed), and a warm that finishes
 // over an OPEN board never writes (the board's live channel owns its

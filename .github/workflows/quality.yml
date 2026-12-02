@@ -13,7 +13,7 @@
 #
 # Every job runs a package.json script, never an inline command, so CI
 # and `pnpm preflight` / `pnpm preflight:full` cannot drift — change the
-# script, not this file (docs/ci-cd.md maps jobs to preflight variants).
+# script, not this file (docs/runbooks/ci-cd.md maps jobs to preflight variants).
 name: quality
 
 on:

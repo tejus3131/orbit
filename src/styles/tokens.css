@@ -1,4 +1,4 @@
-/* The Orbit token layer — docs/design-system.md (ADR-16) implemented.
+/* The Orbit token layer — docs/standards/design-system.md (ADR-16) implemented.
    Every value here traces to that doc; nothing ships that invents a new
    value. Raw `--orb-*` custom properties carry the semantics; app.css
    maps them into Tailwind's theme so utilities (bg-orb-bg, text-orb-text,

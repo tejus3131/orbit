@@ -5,15 +5,17 @@
 **Owner:** Tejus Gupta <hello@tejugupta.dev>  
 **Created:** 2026-11-27  
 **Last reviewed:** 2026-11-29  
+**Last verified:** unverified  
+**Describes:** current + target  
 **Review trigger:** the flag registry or playground contract changes  
 **Purpose:** The contract for redesign flags and the developer-only playground.
 
 The implementation contract for the redesign flags and the developer-only
-variant gallery. This extends [the data playbook](./data-playbook.md)'s
-rollout policy and [L5](./layers/l5-views.md)'s flag rule. The flag runtime
+variant gallery. This extends [the data playbook](../product/data-playbook.md)'s
+rollout policy and [L5](../architecture/layers/l5-views.md)'s flag rule. The flag runtime
 is integrated — the typed registry, request-scoped evaluation, and client
 override lifecycle live in `src/lib/flags/` (one project, one
-`app_environment` property: [posthog.md](./posthog.md)) — and the
+`app_environment` property: [posthog.md](../runbooks/posthog.md)) — and the
 playground is built: `/playground/*` (gallery, tokens, components) is
 environment-gated (ADR-17's amendment: preview deployments and local
 dev) and renders the production components and tokens from synthetic
@@ -208,7 +210,7 @@ security, data integrity, or a time-critical operational incident.
    code reads the assigned value through PostHog's exposure-recording API.
    Pre-register the primary metric and duration. Collaborative experiments
    need workspace-level assignment; under the $0 rule this requires a
-   Orbit-owned assignment as described in [the playbook](./data-playbook.md).
+   Orbit-owned assignment as described in [the playbook](../product/data-playbook.md).
 
 For whole-page redesigns, branch at the route/surface boundary so the server
 renders only the selected experience. For smaller component variants,
@@ -326,7 +328,7 @@ The flag foundation and every flagged UI PR should demonstrate:
 
 No experiment runs by default. The current policy remains
 ship-and-observe, with the holdout and qualitative checks in the
-[data playbook](./data-playbook.md).
+[data playbook](../product/data-playbook.md).
 
 ## References
 

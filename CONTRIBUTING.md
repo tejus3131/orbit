@@ -32,7 +32,7 @@ GitHub username>", and include:
   short description;
 - issues, discussions or other work that show how you approach problems
   (a well-researched issue on this repo counts most);
-- whether you've read [`docs/architecture.md`](docs/architecture.md) and
+- whether you've read [`docs/architecture/overview.md`](docs/architecture/overview.md) and
   the layer contracts for the area you'd touch.
 
 The maintainer may invite you as a collaborator
@@ -50,23 +50,23 @@ commercial licence, use the [contact page](https://orbit.tejusgupta.dev/contact)
 ## Setting up
 
 Local setup and the command reference live in
-[`docs/dev-setup.md`](docs/dev-setup.md): Node 24 + pnpm, Docker for the
+[`docs/runbooks/dev-setup.md`](docs/runbooks/dev-setup.md): Node 24 + pnpm, Docker for the
 Supabase stack, `pnpm dev:node` as the local dev server, and
 `supabase db reset` as the only way local schema changes.
 
 ## Read the docs in this order
 
-1. [`docs/architecture.md`](docs/architecture.md) — the locked
+1. [`docs/architecture/overview.md`](docs/architecture/overview.md) — the locked
    architecture. Structural changes must not contradict it; if a change
    should change the doc, change the doc in the same PR.
-2. [`docs/layers/`](docs/layers/) — per-layer contracts (L0 database →
+2. [`docs/architecture/layers/`](docs/architecture/layers/) — per-layer contracts (L0 database →
    L5 views). Your change belongs to a layer; obey its contract.
-3. [`docs/adr.md`](docs/adr.md) — decision records. Check before
+3. [`docs/decisions/README.md`](docs/decisions/README.md) — decision records. Check before
    proposing anything already decided.
-4. [`docs/ci-cd.md`](docs/ci-cd.md) — branch model and environments.
-5. [`docs/performance-rules.md`](docs/performance-rules.md) — the 13
+4. [`docs/runbooks/ci-cd.md`](docs/runbooks/ci-cd.md) — branch model and environments.
+5. [`docs/standards/performance-rules.md`](docs/standards/performance-rules.md) — the 13
    rules; check your change against them.
-6. [`docs/observability.md`](docs/observability.md) — event taxonomy.
+6. [`docs/runbooks/observability.md`](docs/runbooks/observability.md) — event taxonomy.
 
 ## Branch flow
 
@@ -78,7 +78,7 @@ people who can push branches and open mergeable PRs.
 - Never push directly to `preview` or `main` — the ruleset blocks it.
 - Merge methods (squash for feature PRs, a merge commit for release and
   history-absorption PRs) are defined in
-  [`docs/ci-cd.md` → Merge methods](docs/ci-cd.md#merge-methods).
+  [`docs/runbooks/ci-cd.md` → Merge methods](docs/runbooks/ci-cd.md#merge-methods).
 
 ## What "ready to merge" means
 

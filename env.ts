@@ -36,7 +36,7 @@ export default {
     // PostHog Cloud host for server-side flag evaluation (e.g.
     // https://us.i.posthog.com). Optional + absent → flag evaluation
     // short-circuits to the declared registry fallbacks (local dev, or a
-    // deployment without flags). See docs/posthog.md.
+    // deployment without flags). See docs/runbooks/posthog.md.
     POSTHOG_HOST: v.optional(v.pipe(v.string(), v.url())),
     // The PostHog project token — public by design (the /flags endpoint
     // is the public evaluation API and returns nothing sensitive), but
@@ -57,7 +57,7 @@ export default {
     VITE_CONTACT_EMAIL: v.optional(v.pipe(v.string(), v.email())),
     // Which deployment this build serves: preview | production. Rides
     // every telemetry event as the app_environment super property — the
-    // one-project environment split (docs/posthog.md). Absent = local
+    // one-project environment split (docs/runbooks/posthog.md). Absent = local
     // dev (which sends nothing).
     VITE_APP_ENV: v.optional(v.picklist(['preview', 'production'])),
     // Public by design; used by the browser Supabase client (presence,
@@ -67,7 +67,7 @@ export default {
     VITE_SUPABASE_PUBLISHABLE_KEY: v.optional(v.pipe(v.string(), v.minLength(20))),
     // The PostHog public project token for the browser runtime. The SDK
     // talks to OUR origin (the worker's /ingest proxy forwards to
-    // PostHog — docs/posthog.md), so no client host var exists.
+    // PostHog — docs/runbooks/posthog.md), so no client host var exists.
     // Publishable; absent (local dev, PR builds) → the client SDK
     // no-ops and the server snapshot still resolves flags.
     VITE_POSTHOG_KEY: v.optional(v.pipe(v.string(), v.minLength(20))),

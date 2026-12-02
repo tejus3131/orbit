@@ -227,7 +227,7 @@ function isCacheable(response: Response): boolean {
 // The same avatar URL renders in the nav, boards, member lists, chats and
 // cursors — without a cache each render re-fetches it. Strategy: cache-first
 // with a background refresh (stale-while-revalidate, the same posture as
-// the app's data cache, docs/performance.md):
+// the app's data cache, docs/architecture/performance.md):
 //
 //   * hit  → the cached bytes answer instantly; a fetch refreshes the
 //     entry behind it, so an updated picture replaces itself even when
@@ -237,7 +237,7 @@ function isCacheable(response: Response): boolean {
 //     minted on upload), so a new picture is a new cache key — the old
 //     entry ages out in the sweep
 //
-// Bounded like every cache here (docs/performance-rules.md, rule 11):
+// Bounded like every cache here (docs/standards/performance-rules.md, rule 11):
 // TTL 7 days, at most MAX entries, swept every SWEEP_EVERY puts.
 const IMAGE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const IMAGE_MAX_ENTRIES = 100;

@@ -72,7 +72,7 @@
      names give utilities (p-orb-2, duration-orb-1) that read the same
      custom properties. Micro-spacing below the grid (≤ 2px, e.g. a
      badge's vertical inset) is the one documented exception — it rides
-     Tailwind's default scale (docs/design-system.md, spacing). */
+     Tailwind's default scale (docs/standards/design-system.md, spacing). */
   --spacing-orb-1: var(--orb-space-1);
   --spacing-orb-2: var(--orb-space-2);
   --spacing-orb-3: var(--orb-space-3);
@@ -110,7 +110,7 @@
 
 body {
   /* The frozen type token: one family (Inter variable) for everything
-     (docs/design-system.md — Typography). */
+     (docs/standards/design-system.md — Typography). */
   font-family: var(--orb-font);
   @apply bg-neutral-50 text-neutral-900 antialiased dark:bg-neutral-950 dark:text-neutral-100;
 }

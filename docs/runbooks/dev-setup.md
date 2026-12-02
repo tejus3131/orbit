@@ -5,6 +5,8 @@
 **Owner:** Tejus Gupta <hello@tejugupta.dev>  
 **Created:** 2026-11-26  
 **Last reviewed:** 2026-12-01  
+**Last verified:** unverified  
+**Describes:** current  
 **Review trigger:** setup steps, stack, or credential flow change  
 **Purpose:** Everything a new machine needs to run Orbit locally.
 
@@ -15,7 +17,7 @@ the preview environment's MCP server.
 
 - Node 24+, pnpm (`corepack enable`), Docker (for the Supabase stack)
 - Supabase CLI 3.4.0 (`brew install supabase/tap/supabase` — keep the
-  version in lockstep with CI, see `docs/ci-cd.md`)
+  version in lockstep with CI, see `docs/runbooks/ci-cd.md`)
 - Wrangler (`npx wrangler` — no global install needed)
 
 ## Run the app locally

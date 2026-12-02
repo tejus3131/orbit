@@ -5,7 +5,7 @@
 // no SDK: the contract requires a request-scoped fetch, not a per-
 // invocation cached client (PostHog's edge guidance — a Worker-local
 // client loses its cache between invocations; see
-// docs/feature-flags-and-ui-playground.md).
+// docs/standards/feature-flags-and-ui-playground.md).
 import type { RawFlagValue } from './evaluate';
 
 /** A transient, per-evaluation identity — the flag contract's context. */

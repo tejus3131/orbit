@@ -102,7 +102,7 @@ export function PerfPanel() {
         Marks: board-open, board-refresh, board-chat-open, card-comments-open, card-timeline-open
         (paint) / card-timeline-fetch (revalidate), ws-detail-open (roster paint) /
         ws-detail-revalidate, and the cached streams' *-revalidate legs. Budgets live in
-        docs/performance.md.
+        docs/architecture/performance.md.
       </p>
     </div>
   );

@@ -33,11 +33,11 @@ infrastructure, response times depend on my availability.
 
 - **RLS is the security gate.** Orbit treats Postgres Row Level
   Security as the only authorization boundary (see
-  [`docs/architecture.md`](docs/architecture.md),
+  [`docs/architecture/overview.md`](docs/architecture/overview.md),
   [`docs/standards/security.md`](docs/standards/security.md) and
-  [`docs/adr.md`](docs/adr.md)). Missing client-side checks are not
+  [`docs/decisions/README.md`](docs/decisions/README.md)). Missing client-side checks are not
   vulnerabilities by themselves; a policy that allows a wrong user's
   write or read is.
 - Secrets must never be committed. Publishable values (`VITE_*`,
   Supabase URL/anon key) are configuration, not secrets — see
-  [`docs/ci-cd.md`](docs/ci-cd.md) for the split.
+  [`docs/runbooks/ci-cd.md`](docs/runbooks/ci-cd.md) for the split.

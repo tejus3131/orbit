@@ -8,8 +8,8 @@
 **Describes:** current (sections 1–4) · target (section 5)
 **Purpose:** Who Orbit is for, what it promises, how success is measured, and what it deliberately isn't. This is the product truth that feature specs and roadmap cards trace back to.
 
-Sources: [brand-guidelines.md](../brand-guidelines.md) §1–4 (audience,
-promise, claim discipline) and [data-playbook.md](../data-playbook.md)
+Sources: [brand-guidelines.md](brand-guidelines.md) §1–4 (audience,
+promise, claim discipline) and [data-playbook.md](data-playbook.md)
 (North Star, measurement rules). This page restates them as product
 decisions. Where they disagree, the brand guide owns wording and the
 playbook owns measurement.
@@ -112,7 +112,7 @@ Orbit is **not**:
 - **An integration hub.** MCP is the one integration surface. There are
   no Slack/Jira/GitHub sync connectors.
 - **A real-time co-editor.** No CRDTs or character-level co-editing
-  (ADR decisions in [adr.md](../adr.md)). Last write wins per field, and
+  (ADR decisions in [decisions/README.md](../decisions/README.md)). Last write wins per field, and
   the server echo is the truth.
 - **Enterprise-ready today.** No SSO/SAML, no audit export, no data
   residency, no uptime commitment.

@@ -9,7 +9,7 @@
 **Purpose:** What protects Orbit's data today, a proposed scheduled logical backup, and the restore drill.
 
 Orbit's data lives in two free-tier Supabase projects (prod and preview,
-ADR-12, [ci-cd.md](../ci-cd.md) → Environments). Prod holds real user
+ADR-12, [ci-cd.md](ci-cd.md) → Environments). Prod holds real user
 data. Preview holds CI-owned test data and needs no backup.
 
 > **All steps in this runbook are maintainer-run.** They need the
@@ -79,7 +79,7 @@ environment, stored as a workflow artifact.
   before relying on it. If the dump grows, move to an R2 bucket with a
   lifecycle rule. R2's free tier covers this scale; verify current
   allowances first.
-- **Docs:** adding the workflow means adding it to `docs/ci-cd.md` in the
+- **Docs:** adding the workflow means adding it to `docs/runbooks/ci-cd.md` in the
   same commit (the same-commit rule), plus its CLIs to the CLI inventory.
 
 ### Why not just upgrade the plan
@@ -139,6 +139,6 @@ Only as part of an incident ([incident.md](./incident.md)).
 - [ ] Dashboard checked: current free-plan backup/PITR/pause-restore terms written into section 1 (replace each "verify in dashboard")
 - [ ] Decision recorded: implement section 2, or upgrade the plan (ADR)
 - [ ] If implemented: `backup` environment + read-only role + `BACKUP_DB_URL` secret + encryption key pair
-- [ ] `docs/ci-cd.md` updated in the same commit as the workflow
+- [ ] `docs/runbooks/ci-cd.md` updated in the same commit as the workflow
 - [ ] First restore drill (3a) completed and recorded
 - [ ] Quarterly drill reminder set

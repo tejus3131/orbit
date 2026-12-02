@@ -9,7 +9,7 @@ Orbit deploys continuously from `preview` (auto) and from `main`
 (release click). A prod release = one PR from `preview` into `main`
 (merged with a **merge commit** — main's ruleset allows merge commits;
 preview's stays squash-only), then the `production` environment
-approval. This skill is the whole run; `docs/ci-cd.md` is the source
+approval. This skill is the whole run; `docs/runbooks/ci-cd.md` is the source
 of truth it distills.
 
 ## 0. Preconditions

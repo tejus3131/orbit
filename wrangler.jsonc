@@ -5,7 +5,7 @@
   // served by the platform from dist/client; everything else hits the
   // Solid handler.
   //
-  // Environments (docs/ci-cd.md): the top level IS production (worker
+  // Environments (docs/runbooks/ci-cd.md): the top level IS production (worker
   // `orbit`, prod Supabase); `env.preview` deploys as
   // `orbit-preview` with the preview project's URL. Client env
   // (VITE_*) is baked at build time — CI feeds the right values per
@@ -29,7 +29,7 @@
     // PostHog Cloud host for server-side flag evaluation (public API
     // endpoint; the project token is a wrangler secret — POSTHOG_KEY —
     // public-by-design but kept out of the repo like the Supabase
-    // publishable key). See docs/posthog.md.
+    // publishable key). See docs/runbooks/posthog.md.
     "POSTHOG_HOST": "https://us.i.posthog.com",
   },
   "env": {

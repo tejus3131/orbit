@@ -5,6 +5,8 @@
 **Owner:** Tejus Gupta <hello@tejugupta.dev>  
 **Created:** 2026-11-27  
 **Last reviewed:** 2026-11-29  
+**Last verified:** unverified  
+**Describes:** current  
 **Review trigger:** PostHog settings, environments, or flag governance change  
 **Purpose:** The operational record of the PostHog integration and flag governance.
 
@@ -22,12 +24,12 @@ allowances are the design constraint, not an accident:
 | --------------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Events          | 1M/mo                         | the lean taxonomy + batched sinks ([`observability.md`](./observability.md) rule 1)                                                                          |
 | Flag requests   | 1M/mo (first bucket included) | request-scoped SSR evaluation, lazy: a route that reads no flag makes no `/flags` call; workspace override changes reload once per switch, not per component |
-| Session replays | 5K/mo                         | 10% sampling + trigger groups (the replay budget in [`data-playbook.md`](./data-playbook.md))                                                                |
+| Session replays | 5K/mo                         | 10% sampling + trigger groups (the replay budget in [`data-playbook.md`](../product/data-playbook.md))                                                       |
 
 The **no-card** posture is deliberate: usage stops at the free limits
 instead of billing, so quota exhaustion is a "flags fall back, replays
 stop" event, never an invoice. Every registered flag declares the
-fallback served in that state ([`feature-flags-and-ui-playground.md`](./feature-flags-and-ui-playground.md)).
+fallback served in that state ([`feature-flags-and-ui-playground.md`](../standards/feature-flags-and-ui-playground.md)).
 
 - **No Group Analytics** — a paid add-on billed across all identified
   events (excluded by ADR-8's $0 rule). The project has no group types;
@@ -67,7 +69,7 @@ split:
 - **Flag configuration is shared across environments.** A rollout change
   applies to preview and production simultaneously — there is no
   per-environment flag config. The mitigation is procedural, from
-  [`data-playbook.md`](./data-playbook.md)'s rollout ladder: target the
+  [`data-playbook.md`](../product/data-playbook.md)'s rollout ladder: target the
   maintainer's account first (canary — preview and prod both, but one
   user), watch guardrails on the `preview`-filtered tiles, then broaden.
   A flag change is a production change: treat it with the same review.
@@ -93,7 +95,7 @@ and the PostHog flag's description (for dashboard visibility):
 | Purpose  | release / operational kill switch / permission / experiment                                                                       |
 | Scope    | user or workspace (workspace rules: exact IDs, 100% rollout)                                                                      |
 | Owner    | the responsible maintainer                                                                                                        |
-| Expiry   | removal/review date; permanent flags say why (lifecycle table in [`data-playbook.md`](./data-playbook.md))                        |
+| Expiry   | removal/review date; permanent flags say why (lifecycle table in [`data-playbook.md`](../product/data-playbook.md))               |
 | Fallback | the exact value served when evaluation is missing/timed out/quota-limited/unknown — deny for permissions, existing UI for release |
 | Rollback | the exact behavior the fallback restores and how to trigger it                                                                    |
 
@@ -109,7 +111,7 @@ and the PostHog flag's description (for dashboard visibility):
    registry keys); registered keys must exist in PostHog or they resolve
    to their declared fallback (with a bounded diagnostic in Workers Logs).
 4. Permission flags fail closed and never replace server authorization
-   or RLS ([ADR-17](./adr.md)).
+   or RLS ([ADR-17](../decisions/README.md)).
 5. Never send PII to PostHog — the distinct ID is the Orbit user
    UUID. Flag conditions target UUIDs (`distinct_id`), never emails;
    the event property allowlist is the taxonomy.

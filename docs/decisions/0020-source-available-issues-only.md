@@ -60,7 +60,7 @@ The maintainer decided on 2026-12-01:
 State on 2026-12-01: **done.**
 
 - `LICENSE` is PolyForm Noncommercial 1.0.0; `package.json` declares it.
-- `docs/brand-guidelines.md` → _Claim discipline_ requires
+- `docs/product/brand-guidelines.md` → _Claim discipline_ requires
   "source-available" and carries the one-liner.
 - `README.md` has a licence badge and a _Licence & contributing_ section
   with the one-liner.

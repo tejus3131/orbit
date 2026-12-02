@@ -1,10 +1,12 @@
 # Legal & Compliance Research — GDPR/CCPA for a Tiny Free SaaS
 
 **Type:** Research  
-**Status:** Active  
+**Status:** Accepted (frozen evidence)  
 **Owner:** Tejus Gupta <hello@tejugupta.dev>  
 **Created:** 2026-11-27  
 **Last reviewed:** 2026-11-29  
+**Last verified:** unverified  
+**Describes:** evidence  
 **Review trigger:** legal or vendor policy changes; re-verify every 6 months  
 **Purpose:** The GDPR/CCPA grounding behind the public page set.
 

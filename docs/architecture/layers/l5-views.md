@@ -16,7 +16,7 @@ lives in — this contract is what makes the redesign safe.
 
 - Components and panels (each its own module; heavy ones lazy chunks)
 - Routes as composition: a route wires panels together, nothing more
-- Design tokens ([`design-system.md`](../design-system.md), the ADR-16
+- Design tokens ([`design-system.md`](../../standards/design-system.md), the ADR-16
   frozen layer — CSS custom properties that Tailwind 4 reads via `@theme`)
   and Tailwind classes
 - Local UI state only: which tab is open, panel width, hover, composer
@@ -50,7 +50,7 @@ lives in — this contract is what makes the redesign safe.
    read typed decisions from the request/client flag context; they never
    evaluate PostHog directly. New UI defaults to the existing surface.
    The evaluation, SSR, rollback, and developer-playground contract is in
-   [`feature-flags-and-ui-playground.md`](../feature-flags-and-ui-playground.md).
+   [`feature-flags-and-ui-playground.md`](../../standards/feature-flags-and-ui-playground.md).
 6. **A route is a wiring file.** If a route grows a component, the
    component moves out. Target: no route file over ~300 lines.
 

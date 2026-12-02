@@ -34,7 +34,7 @@ export function flagClient(): FlagClient | null {
   if (isServer || !env.VITE_POSTHOG_KEY) return null;
   // The shared runtime (lib/telemetry.ts) owns the instance: it talks to
   // OUR origin under /ingest — the worker's allowlisted proxy forwards
-  // to PostHog (docs/posthog.md), past the ad-blocker lists that match
+  // to PostHog (docs/runbooks/posthog.md), past the ad-blocker lists that match
   // *.posthog.com.
   return telemetryRuntime();
 }

@@ -1,4 +1,4 @@
-// The L2 entity store — Phase 1 of docs/architecture.md (ADR-1, ADR-2).
+// The L2 entity store — Phase 1 of docs/architecture/overview.md (ADR-1, ADR-2).
 // One reference per thing: a tag's name lives in exactly one place,
 // `tags[id]`, and every surface reads it through a selector. A rename is
 // one store write; every chip, the tag hub, and the per-tag page

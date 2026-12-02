@@ -5,6 +5,8 @@
 **Owner:** Tejus Gupta <hello@tejugupta.dev>  
 **Created:** 2026-11-27  
 **Last reviewed:** 2026-11-29  
+**Last verified:** unverified  
+**Describes:** current  
 **Review trigger:** store or entity-wiring contract changes  
 **Purpose:** How a view reads the store by id and stays live in one frame.
 

@@ -1,10 +1,12 @@
 # SEO Research — Flowdeck → Orbit
 
 **Type:** Research  
-**Status:** Active  
+**Status:** Accepted (frozen evidence)  
 **Owner:** Tejus Gupta <hello@tejugupta.dev>  
 **Created:** 2026-11-27  
 **Last reviewed:** 2026-11-29  
+**Last verified:** unverified  
+**Describes:** evidence  
 **Review trigger:** search platform policy changes; re-verify every 6-12 months  
 **Purpose:** Sourced SEO grounding for the rebrand and landing page.
 

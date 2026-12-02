@@ -25,7 +25,7 @@ are added only when a second maintainer takes an area.
   realtime topic or a new MCP capability class gets an RFC first
   ([template](docs/process/templates/rfc.md)). The decision it reaches is
   recorded as an ADR in [`docs/decisions/`](docs/decisions/), indexed in
-  [`docs/adr.md`](docs/adr.md). Accepted ADRs are locked: changing one
+  [`docs/decisions/README.md`](docs/decisions/README.md). Accepted ADRs are locked: changing one
   takes a new ADR that supersedes it.
 - The maintainer makes the final call. Collaborators propose through
   cards, RFCs and PRs.

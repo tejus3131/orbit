@@ -1,4 +1,4 @@
-// The board fold — Phase 2b of docs/performance.md.
+// The board fold — Phase 2b of docs/architecture/performance.md.
 //
 // Realtime events used to trigger a full 6-query re-snapshot of the
 // board, per viewer, per change (the snapshot storm). The fold instead

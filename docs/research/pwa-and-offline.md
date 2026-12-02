@@ -1,10 +1,12 @@
 # PWA & Offline Research — Flowdeck → Orbit
 
 **Type:** Research  
-**Status:** Active  
+**Status:** Accepted (frozen evidence)  
 **Owner:** Tejus Gupta <hello@tejugupta.dev>  
 **Created:** 2026-11-27  
 **Last reviewed:** 2026-11-29  
+**Last verified:** unverified  
+**Describes:** evidence  
 **Review trigger:** platform or standard changes; re-verify every 6-12 months  
 **Purpose:** Sourced PWA and offline grounding for phases 5-6.
 

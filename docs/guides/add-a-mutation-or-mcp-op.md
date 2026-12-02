@@ -188,7 +188,7 @@ Add a `ToolDef` to `TOOLS` in `supabase/functions/mcp/index.ts`:
   permission taxonomy, but have no tool. `delete_card`'s description
   tells agents to "use resolve_card instead", and they can't.
 - `pr-intel` posts a comment listing added and removed tools
-  ([ci-cd.md](../ci-cd.md) W1b). `pnpm check:functions` runs the same
+  ([ci-cd.md](../runbooks/ci-cd.md) W1b). `pnpm check:functions` runs the same
   `deno check` CI runs. It's also part of `pnpm preflight:full`.
 
 ### 5. The permission taxonomy

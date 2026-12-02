@@ -9,9 +9,9 @@
 **Purpose:** The steps for registering, reading, testing, and retiring a PostHog-backed feature flag, using the flag runtime in `src/lib/flags/`.
 
 The contract and the reasons for it are in
-[feature-flags-and-ui-playground.md](../feature-flags-and-ui-playground.md)
+[feature-flags-and-ui-playground.md](../standards/feature-flags-and-ui-playground.md)
 (ADR-17). Governance (who can change a production flag, required
-metadata, lifecycle) is in [posthog.md](../posthog.md) → Flag governance.
+metadata, lifecycle) is in [posthog.md](../runbooks/posthog.md) → Flag governance.
 This guide is the mechanics.
 
 **Current state:** the registry is **empty** (`FLAGS = {}` in
@@ -58,7 +58,7 @@ on fallbacks.
   permanent ones. Create the removal card now (posthog.md rule 2).
 - **Experiments** need a pre-registered metric and, for collaborative
   surfaces, Orbit-owned workspace assignment (the $0 rule forbids Group
-  Analytics). Read the [data playbook](../data-playbook.md) first.
+  Analytics). Read the [data playbook](../product/data-playbook.md) first.
 
 ## 2. Register it
 
