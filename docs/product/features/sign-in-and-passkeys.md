@@ -1,6 +1,6 @@
 # Feature: Sign-in and passkeys
 
-**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-01 · **Describes:** current · **Cards:** #104, #105
+**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-02 · **Describes:** current · **Cards:** #104, #105, #234
 **Purpose:** How people get in (passwordless: passkeys, one-time email links, Google or GitHub), how they come back to where they were, and how an account is deleted or exported.
 
 ## What it does (user's words)
@@ -27,7 +27,10 @@ takes me through sign-in and back to that exact page."
   the passkey ceremony and a magic link.
 - **Landing:** links and OAuth end at `/auth/confirm`
   (`src/routes/auth/confirm.ts`, PKCE code exchange), which sets the
-  session cookies.
+  session cookies. Every landing path — a full load through
+  `/auth/confirm`, the passkey ceremony's client-side navigation, and an
+  already-signed-in reload — lists the workspace's boards on the
+  dashboard with no manual reload (#234, held by the J0 journeys).
 - **Return path:** `?next=` is validated by `safeNext`
   (`src/lib/next-path.ts`): same-origin paths only, ≤ 2,048 characters,
   and ≤ 3,072 once cookie-encoded. It rides the `ob_next` cookie through

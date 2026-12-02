@@ -39,6 +39,11 @@ against a non-local Supabase. Both serve on :3000 (`vite.config.ts`).
 `supabase db reset` rebuilds local schema from migrations — the only
 way local schema ever changes.
 
+The stack enables passkey sign-ins (`[auth.passkey]` in
+`supabase/config.toml`): passkey sign-in is the product's default for
+returning users, and the J0 journey exercises the real ceremony
+against a Chromium virtual authenticator.
+
 ## Commands
 
 This table is the reference for the repo's commands; other docs link
