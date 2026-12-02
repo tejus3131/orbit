@@ -114,7 +114,7 @@ test('consent → code → token exchange → the minted PAT drives the MCP serv
     expect(negotiated.tools.map((tool) => tool.name)).toContain('get_me');
   });
 
-  await test.step('revoke kills the PAT server-side and the connection is gone for a fresh session', async () => {
+  await test.step('revoke kills the PAT server-side and the connection leaves the profile list without a reload', async () => {
     await gotoHydrated(page, '/profile');
     const row = page.getByRole('link', { name: new RegExp(`${connectionName}.*Manage`) });
     await expect(row).toBeVisible();
@@ -136,27 +136,14 @@ test('consent → code → token exchange → the minted PAT drives the MCP serv
     });
     expect(after.status).toBe(401);
 
-    // KNOWN BUG (reported on #154): this session's profile list keeps the
-    // revoked row — the `my-tokens` router query is never revalidated and
-    // no realtime channel covers api_tokens. Durability is therefore
-    // proven the honest way: a FRESH context (fresh query cache) sees
-    // the truth.
-    const fresh = await page
-      .context()
-      .browser()!
-      .newContext({
-        storageState: authFile('member'),
-        serviceWorkers: 'block',
-      });
-    const freshPage = await fresh.newPage();
-    try {
-      await gotoHydrated(freshPage, '/profile');
-      await expect(
-        freshPage.getByRole('link', { name: new RegExp(`${connectionName}.*Manage`) }),
-      ).toHaveCount(0);
-    } finally {
-      await fresh.close();
-    }
+    // The UX proof is client-side (#228, found by this journey in #154):
+    // the revoke revalidates `my-tokens`, so THIS session's profile list
+    // refetches on the navigation back — the row is gone with no reload
+    // and no fresh context. (Before the fix the cached query kept the
+    // revoked connection on /profile until a full reload.)
+    await expect(
+      page.getByRole('link', { name: new RegExp(`${connectionName}.*Manage`) }),
+    ).toHaveCount(0);
   });
 });
 
