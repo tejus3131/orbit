@@ -56,25 +56,27 @@ scripts today (see [Known gotchas](#known-gotchas); card #161).
 Path-classified (the Docker stack is ~60% of a run and only matters when
 server/DB code moved):
 
-| Job         | Runs when                                                                                          | What (package script)                                                                                                                                                                      | Local equivalent |
-| ----------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------- |
-| `classify`  | always                                                                                             | paths-filter → ui / server / functions / docs outputs                                                                                                                                      | —                |
-| `docs`      | `**/*.md`, `scripts/check-docs.mjs`, `package.json`, or any deleted/renamed file (drafts included) | `pnpm docs:check` (`scripts/check-docs.mjs`: metadata header on every doc, relative links + anchors, cited repo paths exist). Node built-ins + git only, so no install                     | `preflight`      |
-| `lint`      | always                                                                                             | `pnpm lint` (oxlint) + `pnpm typecheck` (tsc) (drafts included)                                                                                                                            | `preflight`      |
-| `format`    | always                                                                                             | `pnpm format:check` (prettier --check) (drafts included) — the commit hooks' backstop: a `--no-verify` commit still cannot merge                                                           | `preflight`      |
-| `knip`      | always                                                                                             | `pnpm knip` (drafts included) — unused files/dependencies fail the PR; export-level findings are scoped out for now (cleanup follow-up)                                                    | `preflight`      |
-| `client`    | UI paths, non-draft                                                                                | `pnpm build` (repo-level public `PREVIEW_*` vars — PR runs have no environment context) + `pnpm test:unit` (jsdom)                                                                         | `preflight`      |
-| `server`    | server/DB paths (incl. `supabase/seed.sql`, `supabase/tests/**`), non-draft                        | `pnpm dev:stack && pnpm dev:reset` (local Supabase: migrations + `seed.sql` fixtures) + `pnpm test:server` (node; db-guards also self-seeds) + `pnpm test:db` (pgTAP)                      | `preflight:full` |
-| `functions` | `supabase/functions/**`, non-draft                                                                 | `pnpm check:functions` (`deno check` on the MCP function) — the only place it's compiled; nothing in the test projects exercises edge functions. Review coverage is pr-intel's tool report | `preflight:full` |
+| Job         | Runs when                                                                                                                                                | What (package script)                                                                                                                                                                                                                                                                                                                                                                             | Local equivalent |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
+| `classify`  | always                                                                                                                                                   | paths-filter → ui / server / functions / docs / e2e outputs                                                                                                                                                                                                                                                                                                                                       | —                |
+| `docs`      | `**/*.md`, `scripts/check-docs.mjs`, `package.json`, or any deleted/renamed file (drafts included)                                                       | `pnpm docs:check` (`scripts/check-docs.mjs`: metadata header on every doc, relative links + anchors, cited repo paths exist). Node built-ins + git only, so no install                                                                                                                                                                                                                            | `preflight`      |
+| `lint`      | always                                                                                                                                                   | `pnpm lint` (oxlint) + `pnpm typecheck` (tsc) (drafts included)                                                                                                                                                                                                                                                                                                                                   | `preflight`      |
+| `format`    | always                                                                                                                                                   | `pnpm format:check` (prettier --check) (drafts included) — the commit hooks' backstop: a `--no-verify` commit still cannot merge                                                                                                                                                                                                                                                                  | `preflight`      |
+| `knip`      | always                                                                                                                                                   | `pnpm knip` (drafts included) — unused files/dependencies fail the PR; export-level findings are scoped out for now (cleanup follow-up)                                                                                                                                                                                                                                                           | `preflight`      |
+| `client`    | UI paths, non-draft                                                                                                                                      | `pnpm build` (repo-level public `PREVIEW_*` vars — PR runs have no environment context) + `pnpm test:unit` (jsdom)                                                                                                                                                                                                                                                                                | `preflight`      |
+| `server`    | server/DB paths (incl. `supabase/seed.sql`, `supabase/tests/**`), non-draft                                                                              | `pnpm dev:stack && pnpm dev:reset` (local Supabase: migrations + `seed.sql` fixtures) + `pnpm test:server` (node; db-guards also self-seeds) + `pnpm test:db` (pgTAP)                                                                                                                                                                                                                             | `preflight:full` |
+| `functions` | `supabase/functions/**`, non-draft                                                                                                                       | `pnpm check:functions` (`deno check` on the MCP function) — the only place it's compiled; nothing in the test projects exercises edge functions. Review coverage is pr-intel's tool report                                                                                                                                                                                                        | `preflight:full` |
+| `e2e`       | UI, server or DB paths (`src/**`, `public/**`, migrations, `config.toml`, `seed.sql`) plus `e2e/**`, `playwright.config.ts`, env/build config; non-draft | `pnpm test:e2e:browsers` (Chromium headless shell + apt deps; binaries cached on the lockfile hash) + `pnpm dev:stack && pnpm dev:reset` + `pnpm test:e2e` (Playwright: builds the app, serves it on :3000, runs the journeys in `e2e/`; one retry in CI; report + traces + videos uploaded as the `playwright-report` artifact on failure). **Not a required check** until it has a track record | `preflight:full` |
 
 Every job runs a `package.json` script, never an inline command, so CI
 and local cannot drift — to change what a job checks, change the script.
 `pnpm preflight` (format:check + docs:check + lint + typecheck + knip +
 test:unit + build) covers every always-on job plus `client` and `docs`
 with no Docker;
-`pnpm preflight:full` adds `test:server`, `test:db` and `check:functions` and so
-covers the whole workflow (needs the local stack running and deno
-v2.9.8). The `functions` and `docs` jobs run their scripts with
+`pnpm preflight:full` adds `test:server`, `test:db`, `check:functions` and
+`test:e2e` and so covers the whole workflow (needs the local stack
+running, deno v2.9.8, and the Playwright browser from
+`pnpm test:e2e:browsers`). The `functions` and `docs` jobs run their scripts with
 `--config.verify-deps-before-run=false` so pnpm 11 doesn't install deps
 they never use.
 
@@ -93,8 +95,8 @@ passes and its `todo()` line is deleted.
 
 **Zero provider credentials in this workflow** (ADR-15). A docs-only
 PR runs the always-on jobs — `classify`, `lint` (lint + typecheck),
-`format` and `knip` — plus `docs`, and skips `client`, `server` and
-`functions`.
+`format` and `knip` — plus `docs`, and skips `client`, `server`,
+`functions` and `e2e`.
 (The header comment in `quality.yml` still says "lint+typecheck only";
 that comment is stale, the jobs above are what runs.)
 
@@ -322,15 +324,16 @@ Adding a CLI to any workflow means adding its row here in the same
 commit — the #84 merge shipped the first-ever `functions` deploy leg and
 it died on a missing `--yes` the migrations leg had already learned.
 
-| CLI          | Pin                                        | Where invoked                                        | CI-safety rule                                                                                                                           |
-| ------------ | ------------------------------------------ | ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm`       | `packageManager: pnpm@11.14.0` + action    | every job                                            | `--frozen-lockfile` on install — never resolve deps live                                                                                 |
-| `node`       | `node-version: 24` (setup-node)            | every job                                            | major pinned; patch floats with the distro — acceptable                                                                                  |
-| `supabase`   | `version: 3.4.0` (setup-cli action)        | quality (local stack), deploy-preview/prod (remote)  | **every remote-mutating command carries `--yes`** — `db push` and `functions deploy` both; CI has no terminal to answer prompts          |
-| `deno`       | `deno-version: v2.9.8` (setup-deno action) | quality `functions` job (`pnpm check:functions`)     | read-only typecheck — no flags needed                                                                                                    |
-| `wrangler`   | devDependency, lockfile-pinned (^4.165.0)  | deploy-preview/prod (`pnpm exec wrangler deploy`)    | invoked via `pnpm exec`, **never `npx`** — npx silently downloads latest on resolution failure, floating the deploy version              |
-| `gh`         | preinstalled on ubuntu-latest (floats)     | deploy-preview/prod release steps                    | `GH_TOKEN` set explicitly; every command fully-argued (no interactive paths) — floats are acceptable, gh's release/API surface is stable |
-| `curl`/`git` | runner image                               | keep-alive, pr-intel, quality `docs`, docs-staleness | read-only usage — no pin needed                                                                                                          |
+| CLI          | Pin                                                         | Where invoked                                                 | CI-safety rule                                                                                                                            |
+| ------------ | ----------------------------------------------------------- | ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm`       | `packageManager: pnpm@11.14.0` + action                     | every job                                                     | `--frozen-lockfile` on install — never resolve deps live                                                                                  |
+| `node`       | `node-version: 24` (setup-node)                             | every job                                                     | major pinned; patch floats with the distro — acceptable                                                                                   |
+| `supabase`   | `version: 3.4.0` (setup-cli action)                         | quality (local stack), deploy-preview/prod (remote)           | **every remote-mutating command carries `--yes`** — `db push` and `functions deploy` both; CI has no terminal to answer prompts           |
+| `deno`       | `deno-version: v2.9.8` (setup-deno action)                  | quality `functions` job (`pnpm check:functions`)              | read-only typecheck — no flags needed                                                                                                     |
+| `playwright` | devDependency `@playwright/test`, lockfile-pinned (^1.65.1) | quality `e2e` job (`pnpm test:e2e:browsers`, `pnpm test:e2e`) | invoked via package scripts (`pnpm exec`), never `npx`; browsers come from the pinned version's own download, cached on the lockfile hash |
+| `wrangler`   | devDependency, lockfile-pinned (^4.165.0)                   | deploy-preview/prod (`pnpm exec wrangler deploy`)             | invoked via `pnpm exec`, **never `npx`** — npx silently downloads latest on resolution failure, floating the deploy version               |
+| `gh`         | preinstalled on ubuntu-latest (floats)                      | deploy-preview/prod release steps                             | `GH_TOKEN` set explicitly; every command fully-argued (no interactive paths) — floats are acceptable, gh's release/API surface is stable  |
+| `curl`/`git` | runner image                                                | keep-alive, pr-intel, quality `docs`, docs-staleness          | read-only usage — no pin needed                                                                                                           |
 
 ## Preview access setup (one-time)
 
@@ -372,11 +375,12 @@ and never the seed.
 
 ## Known gotchas
 
-- The `scripts/probe-*.mjs` scripts are **local-only**. Most default to
-  `localhost:3001` and a local Brave binary; nothing in CI runs them.
-  Parameterizing them (`BASE`, headless Chromium, Access service-token
-  headers) so CI can run them against preview is card #154; the smoke
-  step in the branch-flow diagram is #161.
+- The `scripts/probe-*.mjs` scripts are **local-only** debugging aids
+  (most default to `localhost:3001` and a local Brave binary) and stay
+  that way: CI's browser coverage is the Playwright suite in `e2e/`
+  (the `e2e` job, card #154; how to write one:
+  [`guides/testing.md`](../guides/testing.md)). Pointing that suite at
+  the preview URL is the smoke step in the branch-flow diagram (#161).
 - `pnpm dev` (workerd) can't reach local Supabase Realtime; `pnpm dev:node`
   is the local default ([`dev-setup.md`](./dev-setup.md)).
 - Public repo: fork PRs get no secrets (fine — same-repo branches do).

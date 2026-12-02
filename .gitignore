@@ -39,3 +39,7 @@ deno.lock
 
 # Allow example environment files
 !.env.example
+# Playwright (pnpm test:e2e): signed-in storageState per role, reports, traces
+/e2e/.auth
+/playwright-report
+/test-results
