@@ -117,6 +117,12 @@ export function isDocumentRender(): boolean {
 }
 
 const ACK_TIMEOUT_MS = 10_000;
+/** After a RETRY's send resolves, check for a lost echo this fast: the
+ *  first attempt's failure was likely transport-level (the write may
+ *  already be durable, the response lost), so the echo is expected
+ *  imminently — don't hold the guard for a full ACK window (#230's
+ *  dispatchOp refactor had silently widened this to ACK_TIMEOUT_MS). */
+const RETRY_SWEEP_MS = 200;
 
 // ── the global outbox registry (the SW update flow's counter) ─────────────
 // Each engine reports its own in-flight count; the update decision reads
@@ -488,8 +494,19 @@ function createEngineBody<S extends object>(
   // the durable ids its temp ids minted (its resolveIds, read off the
   // retiring snapshot); a follow-up on the provisional row (an edit or
   // delete) parks until then and sends the resolved id, never the
-  // provisional one.
+  // provisional one. Capped, mirroring the seenRemote registry above:
+  // entries outlive their consumers (a stale editor opened before the
+  // swap still resolves through the engine), so eviction is by age,
+  // never by "nobody awaits it right now".
+  const RESOLVED_IDS_MAX = 512;
   const resolvedIds = new Map<string, string>();
+  const rememberResolved = (tempId: string, durableId: string) => {
+    resolvedIds.set(tempId, durableId);
+    if (resolvedIds.size > RESOLVED_IDS_MAX) {
+      const oldest = resolvedIds.keys().next().value;
+      if (oldest !== undefined) resolvedIds.delete(oldest);
+    }
+  };
   const parked = new Map<string, OpSpec<S>>();
 
   /**
@@ -629,7 +646,7 @@ function createEngineBody<S extends object>(
       const resolved = specs.get(op.id)?.resolveIds?.(snapshot) ?? {};
       for (const tempId of op.tempIds) {
         const durableId = resolved[tempId];
-        if (durableId) resolvedIds.set(tempId, durableId);
+        if (durableId) rememberResolved(tempId, durableId);
         else unresolved.push(tempId);
       }
     }
@@ -747,8 +764,11 @@ function createEngineBody<S extends object>(
   }
 
   /** Fire an op — or park it behind the create still minting its id
-   *  (#230). ACK/timeout handling never blocks the caller. */
-  function dispatchOp(id: string, spec: OpSpec<S>): void {
+   *  (#230). ACK/timeout handling never blocks the caller. The sweep arm
+   *  after an ACK is ACK_TIMEOUT_MS for a fresh op; a RETRY passes
+   *  RETRY_SWEEP_MS (its write may already be durable — see the
+   *  constant). */
+  function dispatchOp(id: string, spec: OpSpec<S>, sweepDelayMs = ACK_TIMEOUT_MS): void {
     const send = spec.send;
     if (!send) return; // defensive: local ops always carry a send
     if (pendingCreates(spec.awaits ?? []).length > 0) {
@@ -809,14 +829,14 @@ function createEngineBody<S extends object>(
         let resolved = false;
         for (const [tempId, durableId] of Object.entries(spec.resolveAck?.(ack) ?? {})) {
           if (durableId) {
-            resolvedIds.set(tempId, durableId);
+            rememberResolved(tempId, durableId);
             resolved = true;
           }
         }
         if (resolved) pump();
         // ACK: the guard holds only until the echo retires it; the sweep
         // makes sure a lost echo can't wedge the view behind a stale guard.
-        setTimeout(() => sweep(), ACK_TIMEOUT_MS);
+        setTimeout(() => sweep(), sweepDelayMs);
         // Echo safety net: if the live stream doesn't deliver the echo
         // within the grace window (realtime can die silently), fetch the
         // durable snapshot directly and feed it — a landed write retires
@@ -878,7 +898,11 @@ function createEngineBody<S extends object>(
         retiring.push(...op.guards, ...op.tempIds);
       } else if (op.remote) {
         if (Date.now() - op.at > REMOTE_TTL_MS) expiredRemote.push(op.id);
-      } else if (Date.now() - op.at > ACK_TIMEOUT_MS * 4) {
+      } else if (!parked.has(op.id) && Date.now() - op.at > ACK_TIMEOUT_MS * 4) {
+        // Stale = ACK'd (or wedged) but the echo never landed. A PARKED
+        // follow-up is neither — it never sent, so nothing of ITS own can
+        // time out; it fails with its create through failAwaiting below,
+        // which also gives it the cause message this branch omits.
         stale.push(op.id);
       }
     }
@@ -974,7 +998,9 @@ function createEngineBody<S extends object>(
     setView((draft) => {
       spec.apply(draft);
     });
-    dispatchOp(opId, spec);
+    // The retried write may already be durable (a transport-level first
+    // failure) — arm the LOST-ECHO check fast, not the full ACK window.
+    dispatchOp(opId, spec, RETRY_SWEEP_MS);
   }
 
   /** Dismiss a failed op (its revert already ran). */
