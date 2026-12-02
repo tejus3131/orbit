@@ -47,7 +47,7 @@ Every PR delivers a card on the Orbit board
 ## 3. Checks — all green before committing
 
 ```bash
-pnpm preflight        # format:check + lint + typecheck + knip + test:unit + build
+pnpm preflight        # format:check + docs:check + lint + typecheck + knip + test:unit + build
 pnpm preflight:full   # + test:server + test:db + check:functions — when server/DB/functions changed
 ```
 
