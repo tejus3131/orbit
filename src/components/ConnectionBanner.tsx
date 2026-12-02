@@ -3,16 +3,18 @@
 // edits safe, so the banner says "changes will sync", not "you can't").
 // Reads the DEVICE's network (lib/offline-state), not the realtime wire —
 // the wire's own state already has per-board pills on the board header.
-import { Show, createSignal, onCleanup, onSettled } from 'solid-js';
+import { Show, createSignal, onSettled } from 'solid-js';
 
 import { isOnline, onConnectivityChange } from '../lib/offline-state';
 
 export function ConnectionBanner() {
   const [online, setOnline] = createSignal(isOnline());
 
+  // The cleanup is RETURNED, not registered with onCleanup — inside
+  // onSettled that call is forbidden and would throw mid-settle.
   onSettled(() => {
     const off = onConnectivityChange(() => setOnline(isOnline()));
-    onCleanup(off);
+    return off;
   });
 
   return (
