@@ -1,6 +1,6 @@
 # ADR-0017: Typed flag boundary and server-gated developer playground
 
-**Status:** Accepted; playground access mechanism superseded by ADR-0019 · **Date:** 2026-11-27 · **RFC:** none (contract: [`feature-flags-and-ui-playground.md`](../feature-flags-and-ui-playground.md)) · **Implementation:** done (verified 2026-12-01)
+**Status:** Accepted; playground access mechanism superseded by ADR-0019 · **Date:** 2026-11-27 · **RFC:** none (contract: [`feature-flags-and-ui-playground.md`](../standards/feature-flags-and-ui-playground.md)) · **Implementation:** done (verified 2026-12-01)
 
 **Type:** Decision · **Owner:** Tejus Gupta · **Describes:** target (the decision); the Verification section describes current · **Last verified:** 2026-12-01
 

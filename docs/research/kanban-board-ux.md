@@ -3,10 +3,12 @@
 # Kanban/Project Tool Design Research — Orbit Redesign
 
 **Type:** Research  
-**Status:** Active  
+**Status:** Accepted (frozen evidence)  
 **Owner:** Tejus Gupta <hello@tejugupta.dev>  
 **Created:** 2026-11-27  
 **Last reviewed:** 2026-11-29  
+**Last verified:** unverified  
+**Describes:** evidence  
 **Review trigger:** a redesign milestone lands or the UX direction changes  
 **Purpose:** Sourced kanban/project-tool UX grounding for the redesign.
 

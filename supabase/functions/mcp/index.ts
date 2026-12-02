@@ -1106,7 +1106,7 @@ async function oauthTokenExchange(request: Request, service: ReturnType<typeof c
   );
 }
 
-// Telemetry: the taxonomy's mcp_tool_call event (docs/observability.md).
+// Telemetry: the taxonomy's mcp_tool_call event (docs/runbooks/observability.md).
 // POSTs to PostHog's public /capture endpoint with the token owner's
 // user UUID as the distinct id; the properties are ids, timings, and
 // counts only — never tool args (no user content leaves the server).

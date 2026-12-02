@@ -1,12 +1,12 @@
 // The Phase 1 client cache — the read-side half of the performance plan
-// (docs/performance.md). One small store per device, stale-while-revalidate
+// (docs/architecture/performance.md). One small store per device, stale-while-revalidate
 // on every open path:
 //
 //   open  → paint from cache instantly; the live producer revalidates
 //   live  → every yielded value refreshes the cache, so the next open
 //           is warm (and other viewers' changes land in the cache with it)
 //
-// The rules it keeps (docs/performance-rules.md, "Cache hygiene"):
+// The rules it keeps (docs/standards/performance-rules.md, "Cache hygiene"):
 //   * never blocks the open — reads are ~1 ms, writes are fire-and-forget
 //   * never grows unbounded — LRU by last-write plus a TTL for abandoned
 //     keys (revoked boards, deleted cards age out)
@@ -258,7 +258,7 @@ export async function __testAge(key: string, byMs: number): Promise<void> {
 // ── the stale-while-revalidate wrapper ─────────────────────────────────
 
 /**
- * Wrap a live stream source with the cache (docs/performance.md, layer 1):
+ * Wrap a live stream source with the cache (docs/architecture/performance.md, layer 1):
  * a cached page — when one exists — yields FIRST so the engine's view
  * paints instantly, then every live value revalidates the view AND
  * refreshes the cache. The engine's merge reconciles the two (guards

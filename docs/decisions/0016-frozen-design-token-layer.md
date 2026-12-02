@@ -9,12 +9,12 @@
 The UI redesign (phase 6) needs its visual decisions made _before_
 component code moves, or every contributor re-derives taste per PR. Two
 sourced research reports (`docs/research/`) were filtered into
-adopt/adapt/skip findings (`docs/design-findings.md`), and the adopted
-numbers were frozen as tokens (`docs/design-system.md`).
+adopt/adapt/skip findings (`docs/product/design-findings.md`), and the adopted
+numbers were frozen as tokens (`docs/standards/design-system.md`).
 
 ## Decision
 
-`docs/design-system.md` is the single source of truth for visual values:
+`docs/standards/design-system.md` is the single source of truth for visual values:
 color (OKLCH; warm/cool gray and indigo/violet accent as named experiment
 axes until the playground picks), typography (Inter, 1.5 line-height,
 708px measure, no 700 weight), spacing (8px grid), radius (semantic

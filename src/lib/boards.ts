@@ -87,7 +87,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Perf: reads slower than this log a server-side warning (the client-side
  *  marks in lib/perf.ts carry the full user-perceived latency; these logs
- *  isolate the database's share — see docs/performance.md). */
+ *  isolate the database's share — see docs/architecture/performance.md). */
 const SLOW_READ_MS = 500;
 
 function warnSlow(startedAt: number, what: string): void {

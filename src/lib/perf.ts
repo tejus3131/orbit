@@ -16,7 +16,7 @@
 //     about what the BROWSER waits for.
 //
 // Adding a new open path? It gets a mark here with a budget in
-// docs/performance.md — rule 5 of docs/performance-rules.md.
+// docs/architecture/performance.md — rule 5 of docs/standards/performance-rules.md.
 import { createSignal, type Accessor } from 'solid-js';
 import { isServer } from '@solidjs/web';
 

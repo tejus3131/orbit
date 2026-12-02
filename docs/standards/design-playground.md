@@ -5,6 +5,8 @@
 **Owner:** Tejus Gupta <hello@tejugupta.dev>  
 **Created:** 2026-11-27  
 **Last reviewed:** 2026-11-29  
+**Last verified:** unverified  
+**Describes:** target (the open axes and how they resolve)  
 **Review trigger:** an open axis resolves through a variant  
 **Purpose:** How the still-open design axes resolve through experiments.
 
@@ -37,7 +39,7 @@ contract lives in
    evidence; a few days of actual boards is. Each axis ships behind a
    local toggle, not a PR-by-PR re-litigation.
 2. **Pick by feel, and record the pick**: an amendment line in
-   [`adr.md`](./adr.md) (ADR-16) plus the winning value written into
+   [`decisions/README.md`](../decisions/README.md) (ADR-16) plus the winning value written into
    `design-system.md` — in the same PR that adopts it. The losing value
    stays as a one-token swap.
 3. **"Neither wins" is a finding too.** The axis gets a new variant, not
@@ -48,5 +50,5 @@ contract lives in
 Unresolved axes block the components that consume them — P1 blocks the
 text tokens, P2 the accent and shadows, P4 the type scale — but they do
 not block structure. Layout, routing, and the store wiring from
-[`ui-data.md`](./ui-data.md) proceed regardless, so the playground PR and
+[`ui-data.md`](../architecture/ui-data.md) proceed regardless, so the playground PR and
 the first component PRs can run in parallel until the axes close.

@@ -1,4 +1,4 @@
-// One tag chip — the L5 worked example from docs/layers/l5-views.md: the
+// One tag chip — the L5 worked example from docs/architecture/layers/l5-views.md: the
 // name resolves from the entity store (L2), so a rename re-renders every
 // chip in the same frame it lands, with zero refetches. The chip has no
 // idea how the name arrived — that is the whole point.

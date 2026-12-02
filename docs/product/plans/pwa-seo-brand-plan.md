@@ -5,14 +5,16 @@
 **Owner:** Tejus Gupta <hello@tejugupta.dev>  
 **Created:** 2026-11-27  
 **Last reviewed:** 2026-11-29  
+**Last verified:** unverified  
+**Describes:** target (a phased plan; phase status lives in the doc)  
 **Review trigger:** a phase milestone, dependency, or scope changes  
 **Purpose:** The implementation contract for the PWA, SEO, and brand work.
 
 The implementation contract for the offline/PWA, SEO, and rebrand work,
-grounded in [`research/seo.md`](./research/seo.md),
-[`research/pwa-and-offline.md`](./research/pwa-and-offline.md),
-[`research/brand-and-legal.md`](./research/brand-and-legal.md), and
-[`research/legal-compliance.md`](./research/legal-compliance.md). These
+grounded in [`research/seo.md`](../../research/seo.md),
+[`research/pwa-and-offline.md`](../../research/pwa-and-offline.md),
+[`research/brand-and-legal.md`](../../research/brand-and-legal.md), and
+[`research/legal-compliance.md`](../../research/legal-compliance.md). These
 phases run **before the UI redesign sprint starts**, alongside the flag
 foundation (ADR-17) — the redesign consumes the brand config and the
 SEO'd document head that land here.
@@ -24,7 +26,7 @@ One source of truth for the brand; the SEO document head built on it.
 **Deliverables:**
 
 1. `src/lib/brand.ts` — the typed brand config (schema in
-   [`research/brand-and-legal.md`](./research/brand-and-legal.md)):
+   [`research/brand-and-legal.md`](../../research/brand-and-legal.md)):
    `name`, `shortName`, `tagline`, `description`, `legalName`,
    `contactEmail`, `url`, `themeColor`, `ogImage`, `social`. Reads
    `VITE_APP_NAME` and `VITE_CONTACT_EMAIL` as overrides; server code

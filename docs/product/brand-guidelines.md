@@ -5,12 +5,14 @@
 **Owner:** Tejus Gupta <hello@tejugupta.dev>  
 **Created:** 2026-11-29  
 **Last reviewed:** 2026-11-29  
+**Last verified:** unverified  
+**Describes:** current  
 **Review trigger:** audience, positioning, product promise, or visual identity change; every 6-12 months  
 **Purpose:** The brand source of truth: name, tagline, voice, visual identity, claims.
 
 > Working brand and growth guide for Orbit. This document is for the product team and any human or AI agent writing, designing, or describing Orbit. It is a strategic guide, not a claim that every planned feature has shipped.
 
-**Related repository docs:** [PWA, SEO & Brand plan](./pwa-seo-brand-plan.md), [SEO research](./research/seo.md), [Brand and legal research](./research/brand-and-legal.md), [Design system](./design-system.md), [Architecture](./architecture.md).
+**Related repository docs:** [PWA, SEO & Brand plan](./plans/pwa-seo-brand-plan.md), [SEO research](../research/seo.md), [Brand and legal research](../research/brand-and-legal.md), [Design system](../standards/design-system.md), [Architecture](../architecture/overview.md).
 
 ---
 
@@ -95,7 +97,7 @@ Use a claim only when it is:
 
 Do not invent customer counts, adoption, speed improvements, productivity gains, reliability guarantees, security certifications, integrations, or testimonials. Do not describe an unreleased roadmap item in present tense.
 
-**Licence: say "source-available", never "open source"** ([ADR-0020](./decisions/0020-source-available-issues-only.md)). Orbit is licensed under PolyForm Noncommercial 1.0.0, which forbids commercial use and so is not an open-source licence. Do not write "open source", "OSS" or "free software" about Orbit anywhere: pages, docs, the repository description, listings, or posts. When the licence needs summarising, use the standard one-liner:
+**Licence: say "source-available", never "open source"** ([ADR-0020](../decisions/0020-source-available-issues-only.md)). Orbit is licensed under PolyForm Noncommercial 1.0.0, which forbids commercial use and so is not an open-source licence. Do not write "open source", "OSS" or "free software" about Orbit anywhere: pages, docs, the repository description, listings, or posts. When the licence needs summarising, use the standard one-liner:
 
 > Orbit is source-available under the PolyForm Noncommercial License 1.0.0: free for personal, research and noncommercial use; commercial use needs a separate licence.
 

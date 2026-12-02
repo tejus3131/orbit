@@ -4,11 +4,11 @@
 // a PostHog key directly.
 //
 // Every registered flag records the metadata the flag contract requires
-// (docs/feature-flags-and-ui-playground.md): purpose, safe fallback, scope,
+// (docs/standards/feature-flags-and-ui-playground.md): purpose, safe fallback, scope,
 // owner, and expiry, plus the exact behavior the fallback restores. The
 // registry is code — a key is renamed by migration, and a flag is removed
 // here AND in PostHog when its lifecycle ends (governance and lifecycle
-// rules: docs/posthog.md).
+// rules: docs/runbooks/posthog.md).
 export type FlagPurpose = 'release' | 'operational' | 'permission' | 'experiment';
 
 /** Who the flag must be consistent for. Workspace-scoped flags evaluate
@@ -52,7 +52,7 @@ export type FlagDef = BooleanFlagDef | VariantFlagDef;
 // production always 404s; no PostHog flag involved). A flag registers
 // here ONLY with the PR that consumes it: the redesign's release flags
 // arrive with the first redesigned surface, each carrying the full
-// metadata plus its removal task (docs/posthog.md governs).
+// metadata plus its removal task (docs/runbooks/posthog.md governs).
 export const FLAGS = {} as const satisfies Record<string, FlagDef>;
 
 export type FlagKey = keyof typeof FLAGS;

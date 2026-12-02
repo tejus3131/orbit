@@ -1,5 +1,5 @@
 // The shared UI primitives — the frozen token layer's first consumers
-// (docs/design-system.md, ADR-16). Production surfaces and the developer
+// (docs/standards/design-system.md, ADR-16). Production surfaces and the developer
 // playground import the SAME implementations; nothing here hardcodes a
 // color, spacing, radius, or motion value — every one reads an --orb-*
 // token through its Tailwind mapping.

@@ -5,16 +5,18 @@
 **Owner:** Tejus Gupta <hello@tejugupta.dev>  
 **Created:** 2026-11-23  
 **Last reviewed:** 2026-11-29  
+**Last verified:** unverified  
+**Describes:** current  
 **Review trigger:** a new data stream or UI pattern is added  
 **Purpose:** The checklist that keeps the app fast; read before UI or data work.
 
 The checklist that keeps Orbit fast. The architecture landed once
-([`performance.md`](./performance.md)); these rules are how it _stays_
+([`performance.md`](../architecture/performance.md)); these rules are how it _stays_
 landed. They apply to every change that touches data or UI — bug fixes,
 features, revamps. A PR that breaks one of these is why we're slow again.
 
-> The layer contracts in [`architecture.md`](./architecture.md) +
-> [`layers/`](./layers/) are the structural rules; this file is the speed
+> The layer contracts in [`architecture/overview.md`](../architecture/overview.md) +
+> [`layers/`](../architecture/layers/) are the structural rules; this file is the speed
 > rules. A PR must pass both.
 
 ## Adding a new data stream or view

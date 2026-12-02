@@ -6,5 +6,5 @@ solid-env.d.ts
 file-routes.d.ts
 src/types/database.generated.ts
 supabase/functions
-docs/layers
+docs/architecture/layers
 .github/CODEOWNERS

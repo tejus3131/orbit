@@ -8,8 +8,8 @@
 **Describes:** current
 **Purpose:** The steps for adding a new kind of thing (a table) to Orbit: migration, RLS, revision and events wiring, realtime, the client store, and the cache, as the code does it today.
 
-Read first: [L0 database](../layers/l0-database.md),
-[L2 store](../layers/l2-store.md), and [ui-data.md](../ui-data.md) →
+Read first: [L0 database](../architecture/layers/l0-database.md),
+[L2 store](../architecture/layers/l2-store.md), and [ui-data.md](../architecture/ui-data.md) →
 "Adding an entity to the store". Those docs describe the **target** (a
 normalized store for every entity, `type:id` cache keys, typed row
 events). This guide describes **what the code does today** and marks each

@@ -26,6 +26,6 @@ anon keys are public by design; RLS is the gate.
 The Access policy, the custom domain and the preview project's signup
 settings are dashboard configuration. The repo shows only the side
 effects: `wrangler.jsonc` keeps custom domains out of `routes` so deploys
-don't overwrite them (comment at line 13), and `docs/ci-cd.md` documents
+don't overwrite them (comment at line 13), and `docs/runbooks/ci-cd.md` documents
 the Access-gated preview domain and the `CF_ACCESS_CLIENT_*` service-token
 secrets. ADR-0019 relies on this gate for the developer playground.

@@ -5,11 +5,13 @@
 **Owner:** Tejus Gupta <hello@tejugupta.dev>  
 **Created:** 2026-11-27  
 **Last reviewed:** 2026-11-29  
+**Last verified:** unverified  
+**Describes:** current  
 **Review trigger:** metric definitions or the decisions they drive change  
 **Purpose:** How telemetry becomes product decisions.
 
 How Orbit turns what it measures into what it builds. This is the
-process layer between the contracts — [`observability.md`](./observability.md)
+process layer between the contracts — [`observability.md`](../runbooks/observability.md)
 defines _what_ we capture and the budget rules; this doc defines _why_,
 _how we read it_, and _how a number becomes a decision_. Everything here is
 grounded in sourced research (frameworks, engineering blogs, the
@@ -37,7 +39,7 @@ same PostHog stream.
 | Answers  | faster? broken? within budget?                                           | used? ignored? abandoned? loved?                        |
 | Consumer | debugging, perf work                                                     | roadmap, redesign, kill decisions                       |
 
-[`observability.md`](./observability.md)'s taxonomy is mostly system
+[`observability.md`](../runbooks/observability.md)'s taxonomy is mostly system
 telemetry — deliberately, because the six phases were engineering work.
 The redesign's success metric is behavioral, so the behavior layer below
 lands with the PostHog foundation PR and rides the same PRs as the UI
@@ -82,7 +84,7 @@ No experiment launches with the baseline PR; the policy remains
 ship-and-observe with the canary → 100% → holdout ladder below.
 
 That foundation also implements the typed flag runtime and SSR contract in
-[`feature-flags-and-ui-playground.md`](./feature-flags-and-ui-playground.md):
+[`feature-flags-and-ui-playground.md`](../standards/feature-flags-and-ui-playground.md):
 the event baseline alone is not sufficient to make the UI rollout reversible.
 
 **The honesty rule.** Telemetry tells us _what_, never _why_ and never
@@ -298,7 +300,7 @@ So the playbook at our size:
   Orbit-owned deterministic workspace assignment and treat analysis as
   custom, not as a native PostHog group experiment. Details and SDK
   requirements:
-  [`feature-flags-and-ui-playground.md`](./feature-flags-and-ui-playground.md).
+  [`feature-flags-and-ui-playground.md`](../standards/feature-flags-and-ui-playground.md).
 - **Qualitative-first below ~100 users**: five good interviews outrank
   any test we can run. Ask about the _last time_ they did the task, not
   what they want.
@@ -321,7 +323,7 @@ is the canonical unmanaged-flag story).
 
 The registry, safe fallbacks, SSR evaluation, quota behavior, and
 developer-only playground access are specified in
-[`feature-flags-and-ui-playground.md`](./feature-flags-and-ui-playground.md).
+[`feature-flags-and-ui-playground.md`](../standards/feature-flags-and-ui-playground.md).
 In particular, permission flags fail closed and do not replace server
 authorization or database RLS.
 
@@ -359,7 +361,7 @@ cadences and the small-team rituals documented by others):
 
 - **Decision log** — ADR format (Title / Context / Decision / Status),
   one entry per build/kill/improve call, supersede never delete. Product
-  decisions join [`adr.md`](./adr.md) — the same discipline the
+  decisions join [`decisions/README.md`](../decisions/README.md) — the same discipline the
   architecture already uses.
 
 **The decision loop when a number moves:**

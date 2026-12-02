@@ -129,7 +129,7 @@ export default function Board(props: RouteProps<'/b/:boardId'>) {
   // today, the reference must not depend on that.
   const entities = useEntities();
   const engine = createBoardEngine(
-    // Perf mark: board open → first snapshot (docs/performance.md budget).
+    // Perf mark: board open → first snapshot (docs/architecture/performance.md budget).
     // The cached stream seeds the view instantly on a warm open; the live
     // producer revalidates and every yield refreshes the cache.
     (boardId) =>
@@ -192,7 +192,7 @@ export default function Board(props: RouteProps<'/b/:boardId'>) {
     },
   );
 
-  // Prefetch bookkeeping (docs/performance.md, layer 3): this board is
+  // Prefetch bookkeeping (docs/architecture/performance.md, layer 3): this board is
   // the user's most-recently-opened (the dashboard warms from that
   // list), and while it is open its live channel owns the cache — a
   // late warm finishing over it must not write stale.
@@ -301,7 +301,7 @@ export default function Board(props: RouteProps<'/b/:boardId'>) {
   // simply re-keys when it appears).
   const workspaceLive = liveQuery(workspaceStream, 'ws-detail');
   const wsEngine = createEngine<WorkspaceDetail>({
-    // Stale-while-revalidate like the board itself (docs/performance.md,
+    // Stale-while-revalidate like the board itself (docs/architecture/performance.md,
     // layer 1): the cached roster paints members — names, avatars — the
     // instant the page opens; the live producer revalidates behind it.
     // This is the fix for the reload flash on card #51: image BYTES were

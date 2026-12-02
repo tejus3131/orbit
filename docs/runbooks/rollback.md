@@ -11,7 +11,7 @@
 A release has three legs, deployed in this order by
 `.github/workflows/deploy-preview.yml` (push to `preview`) and
 `.github/workflows/deploy-prod.yml` (push to `main`): **migrations →
-MCP edge function → Worker** ([ci-cd.md](../ci-cd.md) W2/W3, ADR-14).
+MCP edge function → Worker** ([ci-cd.md](ci-cd.md) W2/W3, ADR-14).
 They roll back differently:
 
 | Leg                   | What ships                                            | How it rolls back                                                   |
@@ -214,7 +214,7 @@ Supabase credentials, and agents don't hold those.
 - MCP: from a connected client, call `get_me` then `list_workspaces`
   (both are always-on, `BASELINE_OPS` in `src/lib/mcp-permissions.ts`).
 - Workers Logs (Cloudflare dashboard, 3-day retention per
-  [observability.md](../observability.md)): no new exceptions.
+  [observability.md](observability.md)): no new exceptions.
 - Installed PWAs pick up the rolled-back Worker through the service worker
   update flow (`src/lib/sw-update.ts`). A waiting worker only takes over
   on the next navigation with an empty outbox, or when the user clicks

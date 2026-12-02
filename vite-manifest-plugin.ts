@@ -1,6 +1,6 @@
 // The manifest plugin: emits dist/client/manifest.webmanifest at build
 // time from src/lib/brand.ts — the PWA manifest has exactly one source
-// (the public/ copy is gone; docs/pwa-seo-brand-plan.md, phase 5).
+// (the public/ copy is gone; docs/product/plans/pwa-seo-brand-plan.md, phase 5).
 // Dev serves the same object from middleware so the browser gets a
 // manifest during `pnpm dev` too.
 import type { Plugin } from 'vite';

@@ -102,7 +102,7 @@ jobs:
             const pr = context.issue;
             // Path-based classification. NOTE: this filter set and
             // quality.yml's classify job encode overlapping knowledge —
-            // keep them in sync (docs/ci-cd.md holds the canonical split).
+            // keep them in sync (docs/runbooks/ci-cd.md holds the canonical split).
             const files = await github.paginate(github.rest.pulls.listFiles, {
               owner, repo, pull_number: pr.number, per_page: 100,
             });

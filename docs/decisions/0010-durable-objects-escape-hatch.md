@@ -33,6 +33,6 @@ The "~7 per viewer" figure in the context is from 2026-11-26. On
 2026-12-01 a board viewer opens three server `live()` producers
 (`boardStream`, `workspaceStream`, `notificationsStream`) plus three
 browser channels (board presence, workspace relay, theme sync); see
-`docs/architecture.md` for the current count. Phase 4 (consolidation) is
+`docs/architecture/overview.md` for the current count. Phase 4 (consolidation) is
 not done, so the ceiling this ADR guards is still the binding constraint.
 Board card: #133.

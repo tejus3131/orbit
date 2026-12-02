@@ -5,11 +5,13 @@
 **Owner:** Tejus Gupta <hello@tejugupta.dev>  
 **Created:** 2026-11-26  
 **Last reviewed:** 2026-12-01  
+**Last verified:** unverified  
+**Describes:** current  
 **Review trigger:** any workflow or deploy-matrix change (same-commit rule)  
 **Purpose:** The branch model, environments, workflows, and deploy matrix.
 
 The pipeline that enforces the architecture. Branch model and environments
-are locked in [ADR-11..14](./adr.md); this is the operating manual.
+are locked in [ADR-11..14](../decisions/README.md); this is the operating manual.
 
 ## Environments
 
@@ -247,7 +249,7 @@ deploy workflow: "Push migrations" and "Deploy MCP edge function"
 `db push` authenticates to the database with `SUPABASE_DB_PASSWORD` in
 the `--remote` URL, but it also receives the access token. ADR-15 item 2
 says the access token is used only for `functions deploy`; that is not
-true today — see [ADR-0015 → Verification](./decisions/0015-ci-credentials-policy.md#verification).
+true today — see [ADR-0015 → Verification](../decisions/0015-ci-credentials-policy.md#verification).
 
 The CF Access pair is for probe scripts hitting human-gated preview paths
 (UI smoke tests, planned — #161) — the MCP surface itself is
@@ -274,7 +276,7 @@ read-write on both projects; everything else None. Function secrets
 provider** — CI deploys things that live in the repo; configuration that
 lives in the provider stays in the provider.
 
-Credentials policy: [ADR-15](./decisions/0015-ci-credentials-policy.md) — PR runs get zero provider
+Credentials policy: [ADR-15](../decisions/0015-ci-credentials-policy.md) — PR runs get zero provider
 credentials; deploy tokens are scoped, TTL'd, and rotated. Cloudflare
 does **not** support per-Worker token scoping — the two-token split buys
 independent rotation and audit trail, not access isolation. Wrangler

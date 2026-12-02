@@ -22,13 +22,13 @@ This document has three parts, and they must not be mixed:
    `performance.md`.
 
 Companion docs: the per-layer contracts in [`layers/`](./layers/), the
-decisions in [`adr.md`](./adr.md) (an index of `decisions/`), the pipeline
-in [`ci-cd.md`](./ci-cd.md), the telemetry contract in
-[`observability.md`](./observability.md), the speed checklist
-[`performance-rules.md`](./performance-rules.md), the read-path rationale
+decisions in [`decisions/README.md`](../decisions/README.md) (an index of `decisions/`), the pipeline
+in [`ci-cd.md`](../runbooks/ci-cd.md), the telemetry contract in
+[`observability.md`](../runbooks/observability.md), the speed checklist
+[`performance-rules.md`](../standards/performance-rules.md), the read-path rationale
 and budgets in [`performance.md`](./performance.md), and the flag and
 developer-playground contract in
-[`feature-flags-and-ui-playground.md`](./feature-flags-and-ui-playground.md).
+[`feature-flags-and-ui-playground.md`](../standards/feature-flags-and-ui-playground.md).
 
 ---
 
@@ -255,7 +255,7 @@ reviewed against. It does not pass today; Part 1 says why.
 ### The locked decisions
 
 One line each here. Status, implementation and the full records are in
-the [ADR index](./adr.md).
+the [ADR index](../decisions/README.md).
 
 | #   | Decision                                                                                                   |
 | --- | ---------------------------------------------------------------------------------------------------------- |
@@ -308,7 +308,7 @@ This is the one roadmap table. "Phase N" rows are the architecture phases
 that used to be in this doc. "Perf N" rows are the read-path phases that
 used to be in [`performance.md`](./performance.md); code comments still
 cite them by those names (for example `src/lib/prefetch.ts`, "Phase 3 of
-docs/performance.md"). The plan itself lives on the Orbit board, and the
+docs/architecture/performance.md"). The plan itself lives on the Orbit board, and the
 Cards column links to it. The board's own phase codes (P0–P9) are numbered
 separately: the architecture completion work is under the **P3** epic
 **#124**; the **P4** (#142) and **P6** (#165) epics hold later work. Each

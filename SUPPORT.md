@@ -4,11 +4,11 @@ Orbit is a solo-maintained project, so support is best-effort —
 documentation first, then issues.
 
 - **Setup and local development:**
-  [`docs/dev-setup.md`](docs/dev-setup.md) covers prerequisites, the
+  [`docs/runbooks/dev-setup.md`](docs/runbooks/dev-setup.md) covers prerequisites, the
   Supabase stack, and connecting to the preview MCP server.
 - **Architecture questions:** start with
-  [`docs/architecture.md`](docs/architecture.md), then
-  [`docs/adr.md`](docs/adr.md) for decisions already made.
+  [`docs/architecture/overview.md`](docs/architecture/overview.md), then
+  [`docs/decisions/README.md`](docs/decisions/README.md) for decisions already made.
 - **Bugs, feature requests, docs problems, MCP / agent integration
   problems:** open an issue using the
   [forms](https://github.com/tejus3131/orbit/issues/new/choose). The first

@@ -4,6 +4,8 @@
 **Status:** Accepted (2026-12-01; supersedes the ad-hoc flow)
 **Owner:** Tejus Gupta
 **Created:** 2026-12-01
+**Last verified:** unverified
+**Describes:** current (the process in force)
 **Review trigger:** a phase completes, or the process gets in the way twice
 **Purpose:** One model that takes any idea from "noticed" to "shipped and verified", so humans and agents can follow the plan without re-deriving it.
 
@@ -19,12 +21,12 @@ it. The evidence behind the first round of cards is in
 Most of the current doc pain comes from mixing these. Every page must say
 which one it is.
 
-| Truth             | Question it answers                               | Lives in                                              | Changes how                                    |
-| ----------------- | ------------------------------------------------- | ----------------------------------------------------- | ---------------------------------------------- |
-| **Plan**          | What are we doing, in what order, and is it done? | Orbit board (cards)                                   | Moving or resolving cards                      |
-| **Current state** | How does the system work _today_?                 | `docs/architecture/current/`, layer docs, runbooks    | Same PR as the code change                     |
-| **Target state**  | Where are we taking it and why?                   | `docs/architecture/target.md` + ADRs                  | A new ADR, never a silent edit                 |
-| **Evidence**      | What did we learn?                                | `docs/research/` (dated, frozen), audits, postmortems | Never edited after acceptance, only superseded |
+| Truth             | Question it answers                               | Lives in                                                                      | Changes how                                    |
+| ----------------- | ------------------------------------------------- | ----------------------------------------------------------------------------- | ---------------------------------------------- |
+| **Plan**          | What are we doing, in what order, and is it done? | Orbit board (cards)                                                           | Moving or resolving cards                      |
+| **Current state** | How does the system work _today_?                 | `docs/architecture/overview.md` Part 1, `docs/architecture/layers/`, runbooks | Same PR as the code change                     |
+| **Target state**  | Where are we taking it and why?                   | `docs/architecture/overview.md` Parts 2–3 + `docs/decisions/`                 | A new ADR, never a silent edit                 |
+| **Evidence**      | What did we learn?                                | `docs/research/` (dated, frozen), audits, postmortems                         | Never edited after acceptance, only superseded |
 
 Rule: **a sentence that describes the target must never be written in the
 present tense in a current-state doc.** Most of today's architecture and
@@ -32,51 +34,14 @@ layer docs describe the target ("one board + one workspace topic per
 viewer", "web server fns call the same per-op functions") as if it were
 current. The audit lists each case.
 
-## 2. Doc taxonomy (proposed layout)
+## 2. Docs: where they live and what they must say
 
-```
-docs/
-  README.md                  map only
-  product/
-    vision.md                who it's for, the promise, the north star
-    roadmap.md               generated summary of the board's phases (not hand-maintained)
-    features/<feature>.md    one living spec per shipped feature (behavior, limits, MCP surface)
-  architecture/
-    current/                 how it works today (layers, data flow, sequence diagrams)
-    target.md                where we are going; links to ADRs; phase status table
-  decisions/
-    0001-<slug>.md           one ADR per file (MADR format), status: proposed|accepted|superseded
-  rfcs/
-    YYYY-MM-<slug>.md        design proposals for anything L/XL or cross-layer
-  guides/                    how-tos: add an entity, add an MCP op, add a route, add a flag
-  runbooks/                  deploy, rollback, rotate secrets, restore backup, incident
-  standards/                 design system, performance rules, security rules, a11y, content, brand
-  research/                  dated, frozen research; status Accepted|Superseded
-  postmortems/               YYYY-MM-DD-<slug>.md, blameless
-  process/                   this folder: the model + templates
-```
-
-Diátaxis split: _guides_ teach a task, _standards_ state rules, _architecture_
-explains, _runbooks_ operate. A doc that does two of these gets split.
-
-### Doc rules
-
-1. **Metadata header** on every doc: Type, Status, Owner, Created,
-   Last _verified_ (not "reviewed"), Describes (`current` | `target` | `evidence`).
-2. **Last verified means checked against code.** A bulk restamp is not
-   verification. CI flags docs not verified in 90 days.
-3. **Every claim about the code cites a path.** If the path stops
-   existing, the link checker fails the PR.
-4. **One owner per topic.** The same rule in two places (e.g. AGENTS.md
-   and CONTRIBUTING.md on merge method) is a contradiction waiting to
-   happen. Keep it in one place and link to it.
-5. **Agents read AGENTS.md first**, so AGENTS.md is short: stack, commands,
-   hard rules, and links. Long primers move to `guides/`.
-6. **Research is frozen.** It records what was true when written. Acting on
-   it produces an ADR or a standard, not edits to the research.
-7. **Brand/legal/marketing docs are product docs**, not engineering
-   docs. They go under `product/` and `standards/content.md`, and they don't
-   sit in the engineering reading order.
+The tree, the metadata header (Type, Status, Owner, Created, Last
+verified, Describes), and the doc rules are owned by one page:
+**[the documentation standard](../standards/documentation.md)**. In short:
+every doc says which truth it describes, `Last verified` means checked
+against the code (else `unverified`), every claim about the code cites a
+path, research is frozen, and one topic has one canonical doc.
 
 ## 3. The lifecycle of a card
 
@@ -111,7 +76,7 @@ Every card S or larger gets this filled in before work starts (template:
 line or marked N/A with a reason.
 
 1. **User outcome:** what does a user notice, in one sentence?
-2. **Layer(s):** L0–L5, from [the layer contracts](../layers/). Cross-layer work means an RFC.
+2. **Layer(s):** L0–L5, from [the layer contracts](../architecture/layers/). Cross-layer work means an RFC.
 3. **Data and security:** new tables or columns? RLS policy? Workspace/agent scope (can an MCP token scoped to workspace A see or change anything in B)?
 4. **Performance budget:** which perf mark, what budget, how many round-trips (Worker → Supabase) on the hot path?
 5. **Network states:** behaviour when offline, on a slow connection, and on reconnect (see §7).
@@ -165,11 +130,12 @@ existing tags are reused.
   any new table, any new realtime topic, any new MCP capability class, and
   the redesign's information architecture. Status: Draft → Review → Accepted/Rejected.
 - **ADR** (template [`templates/adr.md`](./templates/adr.md)) records the decision an
-  RFC reached. One file per ADR. The current `adr.md` gets split into
-  `decisions/0001…0017`, and amendments become new ADRs that supersede old ones.
+  RFC reached. One file per ADR under `docs/decisions/` (indexed in
+  [`decisions/README.md`](../decisions/README.md)); amendments become new
+  ADRs that supersede old ones.
 - An ADR describes a _decision_. Whether it's _implemented_ is tracked on
-  the board and shown in `architecture/target.md`'s phase table, which has a
-  Status column: `not started | partial | done (verified YYYY-MM-DD)`.
+  the board and shown in the phase table ([architecture overview, Part 3](../architecture/overview.md#part-3--phase-status)),
+  which has a Status column: `not started | partial | done (verified YYYY-MM-DD)`.
 
 ## 7. Network-state contract (applies to every feature)
 

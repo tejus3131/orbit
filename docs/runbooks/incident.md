@@ -34,7 +34,7 @@ When unsure, pick the higher severity and downgrade later.
    gh run list --workflow deploy-preview.yml --limit 5
    ```
    The release notes list the legs deployed (migrations / mcp-functions /
-   worker) and the PRs included ([ci-cd.md](../ci-cd.md) → Releases). If
+   worker) and the PRs included ([ci-cd.md](ci-cd.md) → Releases). If
    a release lines up with the start time, go to
    [rollback.md](./rollback.md). Rolling back first and diagnosing after
    is usually right for SEV1–2.
@@ -50,15 +50,15 @@ When unsure, pick the higher severity and downgrade later.
 
 ## Where to look
 
-| Source           | Where                                                                                                                   | What it tells you                                                                                                                                                                                  |
-| ---------------- | ----------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Deploy history   | GitHub Releases + Environments tab + Actions runs                                                                       | What changed and when. A failed deploy ships nothing and tags nothing (ci-cd.md W2)                                                                                                                |
-| Workers Logs     | Cloudflare dashboard → Workers & Pages → `orbit` / `orbit-preview` → Logs (`observability.enabled` in `wrangler.jsonc`) | Server fn errors, `[perf]` slow reads, `[boardStream]` fold/resync lines. **3-day retention** ([observability.md](../observability.md)), so export anything you need for the postmortem right away |
-| Supabase logs    | Supabase dashboard → Logs: Postgres, API (PostgREST), Auth, Realtime, Edge Functions (`mcp`)                            | RLS denials, function exceptions (`raise exception` text from `mcp_exec`), auth failures, realtime channel errors, MCP invocations                                                                 |
-| PostHog          | Project shared by both envs, split by `app_environment` ([posthog.md](../posthog.md))                                   | Error and exception events, `mcp_tool_call` with `ok=false` (emitted by `supabase/functions/mcp/index.ts`), drop-offs in core events                                                               |
-| The app itself   | Prod, signed in; `?perf=1` panel (`src/lib/perf.ts`)                                                                    | Reproduce. Client-side timings                                                                                                                                                                     |
-| Supabase usage   | Dashboard → Usage                                                                                                       | Free-tier limits hit (DB size, egress, realtime connections, function invocations). Hitting a limit looks like an outage                                                                           |
-| Cloudflare usage | Workers → Metrics                                                                                                       | Request volume and errors, CPU-limit exceptions                                                                                                                                                    |
+| Source           | Where                                                                                                                   | What it tells you                                                                                                                                                                               |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Deploy history   | GitHub Releases + Environments tab + Actions runs                                                                       | What changed and when. A failed deploy ships nothing and tags nothing (ci-cd.md W2)                                                                                                             |
+| Workers Logs     | Cloudflare dashboard → Workers & Pages → `orbit` / `orbit-preview` → Logs (`observability.enabled` in `wrangler.jsonc`) | Server fn errors, `[perf]` slow reads, `[boardStream]` fold/resync lines. **3-day retention** ([observability.md](observability.md)), so export anything you need for the postmortem right away |
+| Supabase logs    | Supabase dashboard → Logs: Postgres, API (PostgREST), Auth, Realtime, Edge Functions (`mcp`)                            | RLS denials, function exceptions (`raise exception` text from `mcp_exec`), auth failures, realtime channel errors, MCP invocations                                                              |
+| PostHog          | Project shared by both envs, split by `app_environment` ([posthog.md](posthog.md))                                      | Error and exception events, `mcp_tool_call` with `ok=false` (emitted by `supabase/functions/mcp/index.ts`), drop-offs in core events                                                            |
+| The app itself   | Prod, signed in; `?perf=1` panel (`src/lib/perf.ts`)                                                                    | Reproduce. Client-side timings                                                                                                                                                                  |
+| Supabase usage   | Dashboard → Usage                                                                                                       | Free-tier limits hit (DB size, egress, realtime connections, function invocations). Hitting a limit looks like an outage                                                                        |
+| Cloudflare usage | Workers → Metrics                                                                                                       | Request volume and errors, CPU-limit exceptions                                                                                                                                                 |
 
 Security-flavoured checks for a suspected SEV1 exposure:
 
@@ -83,7 +83,7 @@ Security-flavoured checks for a suspected SEV1 exposure:
   `docs/research/legal-compliance.md` for any notification duties before
   you write.
 - **Wording:** plain, specific, no blame, no speculation. Follow the
-  voice rules in [brand-guidelines.md](../brand-guidelines.md).
+  voice rules in [brand-guidelines.md](../product/brand-guidelines.md).
 - **Internal record:** the incident card carries the timeline, so the
   postmortem doesn't depend on memory.
 

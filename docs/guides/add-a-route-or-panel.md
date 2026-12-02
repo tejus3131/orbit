@@ -8,8 +8,8 @@
 **Describes:** current
 **Purpose:** How to add a page or a side panel today: file routes, data wiring, sign-in handling, the service worker's route lists, crawler rules, and the panel conventions on the board page.
 
-Read first: [L5 views](../layers/l5-views.md), [ui-data.md](../ui-data.md),
-[design-system.md](../design-system.md) (`--orb-*` tokens, never
+Read first: [L5 views](../architecture/layers/l5-views.md), [ui-data.md](../architecture/ui-data.md),
+[design-system.md](../standards/design-system.md) (`--orb-*` tokens, never
 hard-coded values), and [solid-2.md](./solid-2.md). Pattern-matching from
 React or Solid 1.x is the most common source of bugs in this repo.
 
@@ -111,7 +111,7 @@ The pattern every live page uses (`search.tsx`, the board route):
    producer revalidates behind it. Wrap the first value with
    `perfFirstValue(..., '<route>-open')` (`src/lib/perf.ts`) so the open
    time shows up in `?perf=1` and telemetry. Budgets are in
-   [performance-rules.md](../performance-rules.md).
+   [performance-rules.md](../standards/performance-rules.md).
 5. **Names** come from `useEntities()` selectors, not props-threaded
    slices (ui-data.md rule 1).
 
@@ -141,8 +141,8 @@ protocol routes there.
 - **Public routes:** mount `<SeoHead title description path />` from
   `src/lib/seo.tsx` (see `src/routes/docs/mcp.tsx`) and add the URL to
   `public/sitemap.xml` (static, no `lastmod` — audit A-60). Copy follows
-  [brand-guidelines.md](../brand-guidelines.md) and
-  [content-and-discovery-guidelines.md](../content-and-discovery-guidelines.md).
+  [brand-guidelines.md](../product/brand-guidelines.md) and
+  [content-and-discovery-guidelines.md](../product/content-and-discovery-guidelines.md).
 - **Security headers** (`src/server/security-headers.ts`, #107; the
   standard is `docs/standards/security.md`): every page gets HSTS,
   framing guards, Permissions-Policy, an enforced minimal CSP, and a
@@ -151,7 +151,7 @@ protocol routes there.
   there, or it will appear in CSP reports and break once the full policy
   is enforced.
 - On Preview, Cloudflare Access gates every UI route. Only
-  `/.well-known/*` and `/api/mcp*` bypass it ([ci-cd.md](../ci-cd.md) →
+  `/.well-known/*` and `/api/mcp*` bypass it ([ci-cd.md](../runbooks/ci-cd.md) →
   Preview access setup). A new **protocol** endpoint needs a bypass app
   in the Cloudflare dashboard (maintainer step). A new UI route doesn't.
 

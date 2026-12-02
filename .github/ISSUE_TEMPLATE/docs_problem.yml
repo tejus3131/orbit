@@ -6,8 +6,8 @@ body:
     id: where
     attributes:
       label: Which doc?
-      description: The file path (e.g. docs/dev-setup.md) or the page URL, plus the section heading if you can.
-      placeholder: docs/dev-setup.md → Run the app locally
+      description: The file path (e.g. docs/runbooks/dev-setup.md) or the page URL, plus the section heading if you can.
+      placeholder: docs/runbooks/dev-setup.md → Run the app locally
     validations:
       required: true
   - type: dropdown

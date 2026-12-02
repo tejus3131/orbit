@@ -5,13 +5,13 @@
 **Owner:** Tejus Gupta <hello@tejugupta.dev>  
 **Created:** 2026-11-23  
 **Last verified:** 2026-12-01  
-**Describes:** evidence (the diagnosis, dated 2026-11-23) + target (the four layers and the budgets); status lives in `architecture.md`  
+**Describes:** evidence (the diagnosis, dated 2026-11-23) + target (the four layers and the budgets); status lives in `docs/architecture/overview.md`  
 **Review trigger:** a performance phase lands or the budget model changes  
 **Purpose:** Why the app was slow and the architecture that fixes it.
 
 Why Orbit felt slow (the diagnosis below records the state when this doc
 was written, before the cache and fold landed) and what we're building to
-fix it. Companion doc: [`performance-rules.md`](./performance-rules.md) —
+fix it. Companion doc: [`performance-rules.md`](../standards/performance-rules.md) —
 the checklist every change must pass so we never drift back into the bad state.
 
 Origin: board card **#45 — "application is slow, needs to be profiled and
@@ -123,9 +123,9 @@ The read-path phases (profiling, cache, delta sync, prefetch, idle
 refresh) used to have their own table here, with numbering that clashed
 with the architecture phases. They are now the **Perf 0–4** rows of the
 single phase table in
-[`architecture.md` → Part 3 — Phase status](./architecture.md#part-3--phase-status),
+[`overview.md` → Part 3 — Phase status](./overview.md#part-3--phase-status),
 which records each phase's status, verification date and board cards.
-Code comments that cite "Phase N of docs/performance.md" refer to those
+Code comments that cite "Phase N of docs/architecture/performance.md" refer to those
 Perf rows. This doc keeps the diagnosis, the rationale and the budgets.
 
 ## Budgets

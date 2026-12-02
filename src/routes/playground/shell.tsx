@@ -1,4 +1,4 @@
-// The developer playground (docs/feature-flags-and-ui-playground.md):
+// The developer playground (docs/standards/feature-flags-and-ui-playground.md):
 // an environment-gated catalogue (ADR-17 amendment) of the REAL
 // production components and the token layer, rendered side by side from
 // synthetic fixtures. Gallery selection is explicitly local and

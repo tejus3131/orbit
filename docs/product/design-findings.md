@@ -5,10 +5,12 @@
 **Owner:** Tejus Gupta <hello@tejugupta.dev>  
 **Created:** 2026-11-27  
 **Last reviewed:** 2026-11-29  
+**Last verified:** unverified  
+**Describes:** evidence (the adopt/adapt/skip verdicts over frozen research)  
 **Review trigger:** new research is adopted, adapted, or skipped  
 **Purpose:** The adopt/adapt/skip filter over the sourced design research.
 
-The filter over [`research/`](./research/): every finding scored against
+The filter over [`research/`](../research/): every finding scored against
 Orbit's actual product (boards + chat + agents; Solid 2.0 + Tailwind 4;
 solo-designed, team-used). Verdicts: **adopt** (do it), **adapt** (do a
 Orbit-shaped version), **skip** (sounds nice, wrong for us — with the
@@ -68,7 +70,7 @@ reason).
 ## Open questions → answered by the playground, not by more research
 
 Each has a variant, a surface, and a resolution path — see
-[`design-playground.md`](./design-playground.md).
+[`design-playground.md`](../standards/design-playground.md).
 
 - Warm-gray vs cool-gray at _our_ densities (P2 vs P1 settles it by feel)
 - Indigo vs violet accent under both themes

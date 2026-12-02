@@ -1,5 +1,5 @@
 // The brand config — the single source of truth for every brand fact
-// (docs/pwa-seo-brand-plan.md, phase 5). Everything user-facing derives
+// (docs/product/plans/pwa-seo-brand-plan.md, phase 5). Everything user-facing derives
 // from here: page titles, headings, invite emails, the MCP server text,
 // the SW notification title, the manifest (emitted at build time by the
 // plugin in vite.config.ts). The name is NOT decided yet — this module

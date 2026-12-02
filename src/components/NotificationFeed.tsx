@@ -152,7 +152,7 @@ export function NotificationFeed() {
           const fresh = rows.filter((row) => !seen.has(row.id) && !isChatRow(row));
           if (fresh.length === 0) continue;
           for (const row of fresh) seen.add(row.id);
-          // Prefetch by journey (docs/performance.md, layer 3): every
+          // Prefetch by journey (docs/architecture/performance.md, layer 3): every
           // fresh row warms its target before the click — board first,
           // then chat and the card's pages. Runs whether or not the row
           // toasts (DND/work-hours quiet the bell, not the cache).
