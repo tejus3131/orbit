@@ -32,7 +32,7 @@
 // writes legitimately resync open observers — any team_members write
 // anywhere resyncs every open board (src/lib/boards.ts:447) — and
 // those fetches would read as propagation refetches that are not.
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Browser, type Page } from '@playwright/test';
 
 import { card, gotoHydrated } from './support/board';
 import { authFile, BOARDS, TAGS, WORKSPACE_ALPHA } from './support/seed';
@@ -95,6 +95,32 @@ const wsPushes = (page: Page) =>
     return (chunks.join('').match(/^data:/gm) ?? []).length;
   });
 
+// J6 deliberately xfails until workspaceStream stops re-reading on a tag
+// rename. Its restore cannot live inside either xfail: Playwright would
+// classify a restore error as the expected failure too. These ordinary
+// isolation checks run after each mutating journey, restore in a fresh
+// owner context, and fail independently if the seed cannot be made durable.
+async function restorePerfTag(browser: Browser): Promise<void> {
+  const restoreCtx = await browser.newContext({
+    storageState: authFile('owner'),
+    serviceWorkers: 'block',
+  });
+  const restore = await restoreCtx.newPage();
+  try {
+    await gotoHydrated(restore, `/w/${WORKSPACE_ALPHA}/tags/${TAGS.perf.id}`);
+    await restore.getByTitle('Rename tag').click();
+    await restore.getByRole('textbox').first().fill(TAGS.perf.name);
+    await restore.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(restore.getByText(`#${TAGS.perf.name}`)).toBeVisible({ timeout: 10_000 });
+    // A same-page assertion can see only the optimistic write. A fresh
+    // load makes this guard pass only when the database holds the seed name.
+    await gotoHydrated(restore, `/w/${WORKSPACE_ALPHA}/tags/${TAGS.perf.id}`);
+    await expect(restore.getByText(`#${TAGS.perf.name}`)).toBeVisible({ timeout: 10_000 });
+  } finally {
+    await restoreCtx.close();
+  }
+}
+
 // KNOWN EXPECTED FAILURE — see the file header: the board route opens
 // workspaceStream alongside boardStream, and the rename wakes it — the
 // server re-runs its full loadWorkspaceDetail read and pushes the value
@@ -143,7 +169,6 @@ test('a tag rename reaches the board chips with zero refetches', async ({ page, 
     serviceWorkers: 'block',
   });
   const olivia = await actorCtx.newPage();
-  let failed = false;
   try {
     await gotoHydrated(olivia, `/w/${WORKSPACE_ALPHA}/tags/${TAGS.perf.id}`);
     await expect(olivia.getByTitle('Rename tag')).toBeVisible();
@@ -186,43 +211,13 @@ test('a tag rename reaches the board chips with zero refetches', async ({ page, 
     // every other ws-detail holder must not re-read for a one-row change.
     const pushes = (await wsPushes(page)) - baselinePushes;
     expect(pushes, 'workspaceStream pushed values during propagation').toBe(0);
-  } catch (journeyError) {
-    failed = true;
-    throw journeyError;
   } finally {
     await actorCtx.close().catch(() => {});
-    // Restore the seed's name (testing.md: a journey restores what it
-    // changed) — in a FRESH owner context: a test timeout tears this
-    // test's pages down mid-flight, and the restore must not depend on
-    // whatever state they died in. Renaming to the same name is a
-    // no-op, so this is safe even when the journey never renamed. A
-    // restore that fails on a green journey FAILS the test (a silent
-    // rename would poison every later run); a journey failure stays
-    // the reported failure.
-    const restoreCtx = await browser.newContext({
-      storageState: authFile('owner'),
-      serviceWorkers: 'block',
-    });
-    const restore = await restoreCtx.newPage();
-    try {
-      await gotoHydrated(restore, `/w/${WORKSPACE_ALPHA}/tags/${TAGS.perf.id}`);
-      await restore.getByTitle('Rename tag').click();
-      await restore.getByRole('textbox').first().fill(TAGS.perf.name);
-      await restore.getByRole('button', { name: 'Save', exact: true }).click();
-      await expect(restore.getByText(`#${TAGS.perf.name}`)).toBeVisible({ timeout: 10_000 });
-      // Durability: the assert above can be the optimistic echo (the UI
-      // reverts silently when the server rejects — see the #154 bug
-      // reports). A fresh load re-reads the tag; the restore counts only
-      // if the seed name survives it.
-      await gotoHydrated(restore, `/w/${WORKSPACE_ALPHA}/tags/${TAGS.perf.id}`);
-      await expect(restore.getByText(`#${TAGS.perf.name}`)).toBeVisible({ timeout: 10_000 });
-    } catch (restoreError) {
-      if (!failed) throw restoreError;
-      console.error('[j6] tag-name restore failed (journey failure reported above):', restoreError);
-    } finally {
-      await restoreCtx.close();
-    }
   }
+});
+
+test('J6 board journey restores the perf-tag seed', async ({ browser }) => {
+  await restorePerfTag(browser);
 });
 
 // KNOWN EXPECTED FAILURE — docs/architecture/overview.md → "The
@@ -261,7 +256,6 @@ test('a tag rename reaches the tags hub with zero refetches', async ({ page, bro
     serviceWorkers: 'block',
   });
   const olivia = await actorCtx.newPage();
-  let failed = false;
   try {
     await gotoHydrated(olivia, `/w/${WORKSPACE_ALPHA}/tags/${TAGS.perf.id}`);
     await expect(olivia.getByTitle('Rename tag')).toBeVisible();
@@ -292,34 +286,11 @@ test('a tag rename reaches the tags hub with zero refetches', async ({ page, bro
       hubFetched,
       `hub observer refetched during propagation: ${hubFetched.join(' | ')}`,
     ).toEqual([]);
-  } catch (journeyError) {
-    failed = true;
-    throw journeyError;
   } finally {
     await actorCtx.close().catch(() => {});
-    // Same restore contract as the board journey above.
-    const restoreCtx = await browser.newContext({
-      storageState: authFile('owner'),
-      serviceWorkers: 'block',
-    });
-    const restore = await restoreCtx.newPage();
-    try {
-      await gotoHydrated(restore, `/w/${WORKSPACE_ALPHA}/tags/${TAGS.perf.id}`);
-      await restore.getByTitle('Rename tag').click();
-      await restore.getByRole('textbox').first().fill(TAGS.perf.name);
-      await restore.getByRole('button', { name: 'Save', exact: true }).click();
-      await expect(restore.getByText(`#${TAGS.perf.name}`)).toBeVisible({ timeout: 10_000 });
-      // Durability: the assert above can be the optimistic echo (the UI
-      // reverts silently when the server rejects — see the #154 bug
-      // reports). A fresh load re-reads the tag; the restore counts only
-      // if the seed name survives it.
-      await gotoHydrated(restore, `/w/${WORKSPACE_ALPHA}/tags/${TAGS.perf.id}`);
-      await expect(restore.getByText(`#${TAGS.perf.name}`)).toBeVisible({ timeout: 10_000 });
-    } catch (restoreError) {
-      if (!failed) throw restoreError;
-      console.error('[j6] tag-name restore failed (journey failure reported above):', restoreError);
-    } finally {
-      await restoreCtx.close();
-    }
   }
+});
+
+test('J6 tags-hub journey restores the perf-tag seed', async ({ browser }) => {
+  await restorePerfTag(browser);
 });
