@@ -16,10 +16,10 @@ const PORT = 3000;
 const baseURL = `http://localhost:${PORT}`;
 const stack = localStack();
 
-// The canonical journeys (J6) measure observer fetches, so they run in
-// their own project, strictly after every other journey — see the
+// The canonical journeys (J6, r126) measure observer fetches, so they run
+// in their own project, strictly after every other journey — see the
 // `chromium-canonical` project below.
-const CANONICAL = /j6-tag-rename\.spec\.ts/;
+const CANONICAL = /(j6-tag-rename|r126-scoped-bindings)\.spec\.ts/;
 
 export default defineConfig({
   testDir: './e2e',
@@ -55,15 +55,16 @@ export default defineConfig({
       // J6 runs in its own project below.
       testIgnore: CANONICAL,
     },
-    // The canonical journeys (J6) assert ZERO observer refetches during
-    // a tag rename's propagation — a measurement, not just a journey,
-    // and only valid on a quiet fabric: a concurrently running
-    // journey's writes legitimately resync open observers (a
-    // team_members insert anywhere resyncs every open board — the
-    // unfiltered binding in src/lib/boards.ts — and J4 writes chat on
-    // the very board J6 observes), and those fetches would read as
-    // propagation refetches that are not. Hence this project runs
-    // strictly after every other journey has finished writing.
+    // The measurement journeys (J6's fetch counts, r126's push counts)
+    // assert ZERO — or exactly-one — observer activity during a write's
+    // propagation, and are only valid on a quiet fabric: a concurrently
+    // running journey's writes legitimately resync open observers (J4
+    // writes chat on the very board J6 observes), and those fetches
+    // would read as propagation refetches that are not. Hence this
+    // project runs strictly after every other journey has finished
+    // writing. (#126 scoped the bindings, so cross-workspace writes no
+    // longer resync strangers — but a same-workspace write still
+    // legitimately wakes a same-workspace observer.)
     {
       name: 'chromium-canonical',
       use: { ...devices['Desktop Chrome'] },

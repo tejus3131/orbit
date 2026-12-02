@@ -26,6 +26,17 @@ export const USERS = {
 } as const;
 
 export const WORKSPACE_ALPHA = '5eed0000-0000-4000-8001-00000000000a';
+/** Workspace B (Seed Beta) — Bea's workspace; Mia is also a member.
+ *  The r126 isolation journey watches it while workspace A writes. */
+export const WORKSPACE_BETA = '5eed0000-0000-4000-8001-00000000000b';
+
+/** Bea Beta, owner of Seed Beta. Not in ROLES — no journey needs her
+ *  signed in at suite start (the setup project signs ROLES only); the
+ *  r126 isolation journey signs her in by email when it needs her. */
+export const BEA = { email: 'beta@example.test', name: 'Bea Beta' } as const;
+
+/** Seed Alpha's Platform team — the role-flip fixture (r126). */
+export const TEAMS = { platform: '5eed0000-0000-4000-8002-000000000001' } as const;
 
 export const BOARDS = {
   /** 200 cards; Mia edit, Vic view; tagged cards. */
