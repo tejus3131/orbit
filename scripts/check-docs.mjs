@@ -101,9 +101,15 @@ function anchorsOf(file) {
     if (h) slugSrc = h[1];
     for (const m of text.matchAll(/<a\s+(?:name|id)="([^"]+)"/g)) anchors.add(m[1]);
     if (slugSrc === null) continue;
-    let slug = slugSrc
-      .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
-      .replace(/<[^>]+>/g, '')
+    // Inline HTML in a heading doesn't reach the slug. Strip tags to a
+    // fixpoint (one pass leaves `<<a>b>`-style remnants); the result is
+    // only compared against link anchors, never rendered.
+    let stripped = slugSrc.replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1');
+    for (let prev = null; prev !== stripped;) {
+      prev = stripped;
+      stripped = stripped.replace(/<[^<>]*>/g, '');
+    }
+    let slug = stripped
       .toLowerCase()
       .replace(/[^\p{L}\p{N}\s_-]/gu, '')
       .replace(/\s/g, '-');
