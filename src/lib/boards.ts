@@ -13,6 +13,7 @@ import { getRequestEvent } from '@solidjs/web';
 import { live } from '@solidjs/web/server-functions';
 
 import { applyFold, planFold, type FoldEvent, type TagRow } from './board-fold';
+import { dashboardBindings } from './realtime-scopes';
 import { createSupabaseRequestClient } from '../server/supabase';
 import { friendlyError } from '../server/friendly';
 import { captureSyncResync } from './telemetry';
@@ -147,9 +148,17 @@ export const EMPTY_BOARDS: BoardsSnapshot = { boards: [], access: {} };
 /**
  * The user's boards as a live source: the first yield is the current list,
  * and every board row change (teammates creating, renaming, deleting)
- * re-emits. No workspace filter: the dashboard filters client-side, so
- * switching workspaces is instant (no resubscribe). Same contract as
- * boardStream — per-viewer producer, caller's JWT, RLS filters rows.
+ * re-emits. Same contract as boardStream — per-viewer producer, caller's
+ * JWT, RLS filters rows.
+ *
+ * Every binding is scoped (card #126, L1 rule 3): workspace-shaped rows
+ * filter on the viewer's workspaces (the dashboard lists them all and
+ * re-filters client-side, so switching is instant), membership rows on
+ * the viewer's own user id. Bindings are fixed at subscribe time, so
+ * after every wake the producer re-reads the workspace set and rebuilds
+ * the channel when it changed — the viewer's own membership binding is
+ * what fires on the join/leave, and the re-snapshot that follows runs on
+ * the new set.
  */
 export const boardsStream = live(async function* (): AsyncGenerator<BoardsSnapshot> {
   'use server';
@@ -159,50 +168,44 @@ export const boardsStream = live(async function* (): AsyncGenerator<BoardsSnapsh
   const { data: auth } = await supabase.auth.getUser();
   if (!auth.user) throw new Error('Sign in to see boards');
 
+  const userId = auth.user.id;
+  const myWorkspaceIds = async (): Promise<string[]> => {
+    const { data } = await supabase
+      .from('workspace_members')
+      .select('workspace_id')
+      .eq('user_id', userId);
+    return (data ?? []).map((row) => row.workspace_id as string);
+  };
+
   const control = producerControls();
 
-  const channel = supabase
-    .channel('boards:all')
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'boards' }, control.onChanged)
-    // Access grants are part of the list's shape: a board another admin
-    // grants me appears the moment the override row lands (and disappears
-    // on revoke) — no refresh needed.
-    .on(
-      'postgres_changes',
-      { event: '*', schema: 'public', table: 'board_access' },
-      control.onChanged,
-    )
-    // Role changes and team grants reshape the whole list too (made admin
-    // → every workspace board appears, live) — the "whatever screen I'm
-    // on updates" rule.
-    .on(
-      'postgres_changes',
-      { event: '*', schema: 'public', table: 'workspace_members' },
-      control.onChanged,
-    )
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'teams' }, control.onChanged)
-    .on(
-      'postgres_changes',
-      { event: '*', schema: 'public', table: 'team_members' },
-      control.onChanged,
-    )
-    .on(
-      'postgres_changes',
-      { event: '*', schema: 'public', table: 'board_team_access' },
-      control.onChanged,
-    )
+  let scopeIds = await myWorkspaceIds();
+  const subscribe = (workspaceIds: string[]) => {
+    const bindings = dashboardBindings(userId, workspaceIds);
+    let channel = supabase.channel('boards:all');
+    for (const binding of bindings) {
+      channel = channel.on(
+        'postgres_changes',
+        { event: binding.event, schema: 'public', table: binding.table, filter: binding.filter },
+        control.onChanged,
+      );
+    }
     // See boardStream: a rejected binding surfaces only as a `system`
     // error after the join reply. Log it loudly.
-    .on('system', {}, (payload: { status?: string; message?: string }) => {
-      if (payload?.status === 'error') {
-        console.error('[boardsStream] realtime system error:', payload.message);
-      }
-    });
-  channel.subscribe((status, err) => {
-    if (err) console.error('boardsStream channel error:', err);
-    if (status === 'CHANNEL_ERROR') console.error('boardsStream channel error status');
-    if (status === 'TIMED_OUT') console.error('boardsStream channel timed out');
-  });
+    channel
+      .on('system', {}, (payload: { status?: string; message?: string }) => {
+        if (payload?.status === 'error') {
+          console.error('[boardsStream] realtime system error:', payload.message);
+        }
+      })
+      .subscribe((status, err) => {
+        if (err) console.error('boardsStream channel error:', err);
+        if (status === 'CHANNEL_ERROR') console.error('boardsStream channel error status');
+        if (status === 'TIMED_OUT') console.error('boardsStream channel timed out');
+      });
+    return channel;
+  };
+  let channel = subscribe(scopeIds);
 
   try {
     yield await boardsSnapshot(supabase);
@@ -217,6 +220,17 @@ export const boardsStream = live(async function* (): AsyncGenerator<BoardsSnapsh
       control.pending = false;
       await new Promise((resolve) => setTimeout(resolve, 120));
       if (!control.pending) {
+        // A wake on the viewer's own membership row can have changed
+        // their workspace set (joined, left, removed): bindings are
+        // fixed at subscribe time, so rebuild before re-reading.
+        const next = await myWorkspaceIds();
+        const changed =
+          next.length !== scopeIds.length || next.some((id) => !scopeIds.includes(id));
+        if (changed) {
+          await supabase.removeChannel(channel);
+          scopeIds = next;
+          channel = subscribe(scopeIds);
+        }
         console.log('[boardsStream] change detected — re-snapshotting');
         yield await boardsSnapshot(supabase);
       }
@@ -445,8 +459,15 @@ export const boardStream = live(async function* (
       { event: '*', schema: 'public', table: 'board_team_access', filter: `board_id=eq.${id}` },
       () => push({ kind: 'resync', trigger: 'access' }),
     )
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'team_members' }, () =>
-      push({ kind: 'resync', trigger: 'access' }),
+    // Team membership is the viewer's own row (card #126): only MY
+    // join/leave can flip my access to this board (the snapshot reads
+    // nothing that other people's team rows shape — RLS scopes every
+    // read to the caller). The old binding heard every team_members
+    // row in the project and resynced every open board on each one.
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'team_members', filter: `user_id=eq.${auth.user.id}` },
+      () => push({ kind: 'resync', trigger: 'access' }),
     )
     .on(
       'postgres_changes',
@@ -509,8 +530,13 @@ export const boardStream = live(async function* (
 
   // The workspace's tag VOCABULARY rides scoped row events (ADR-3,
   // phase 2): a rename folds into the chips' embedded names in memory —
-  // zero queries, no re-snapshot. Boards without a workspace (no scope
-  // to filter on) keep the old resync.
+  // zero queries, no re-snapshot. A board with no workspace to scope by
+  // (a denied viewer's read, or a legacy pre-workspace row) binds
+  // nothing: there is no honest filter for it, and the unfiltered
+  // fallback it used to open RLS-checked every tag change in the
+  // project against this viewer. Vocabulary drift there is bounded by
+  // the periodic re-sync, the client's durable poll and the reconnect
+  // (a viewer whose access flips hears scoped events from then on).
   if (tagScopeId) {
     channel = channel.on(
       'postgres_changes',
@@ -519,10 +545,6 @@ export const boardStream = live(async function* (
         // Tags are never deleted — the 0067 trigger blocks it; upserts only.
         if (payload.new) push({ kind: 'tag-upsert', row: payload.new as TagRow });
       },
-    );
-  } else {
-    channel = channel.on('postgres_changes', { event: '*', schema: 'public', table: 'tags' }, () =>
-      push({ kind: 'resync', trigger: 'vocabulary' }),
     );
   }
   /** The burst's touched comment cards (its pages re-fetch). */

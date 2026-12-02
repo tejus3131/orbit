@@ -237,19 +237,49 @@ export default function TagPage(props: RouteProps<'/w/:workspaceId/tags/:tagId'>
     // card_tags covers add/remove events; cards UPDATEs (drags) are
     // deliberately not watched — a colleague rearranging a board would
     // keep resetting the debounce.
+    //
+    // Every binding is scoped (card #126): the tag's own join rows by
+    // tag_id (exact — this tag only, and the PK carries tag_id so
+    // DELETEs evaluate), the chat and comment tables by the workspace
+    // 0092 denormalized onto them (a mention of THIS tag can only be
+    // written in THIS workspace's boards; board_messages runs FULL so
+    // a deleted message leaves the feed live, card_comments is
+    // soft-delete so UPDATEs always carry the scope). Like the channel
+    // name's workspaceId, the tag_id filter is fixed at subscribe —
+    // no UI path navigates tag→tag in place (the hub remounts this
+    // route), so a param change re-subscribes with it.
     const channel = client
       .channel(`tag-events:${props.params.workspaceId}`)
       .on(
         'postgres_changes',
-        { event: '*', schema: 'public', table: 'board_messages' },
+        {
+          event: '*',
+          schema: 'public',
+          table: 'board_messages',
+          filter: `workspace_id=eq.${props.params.workspaceId}`,
+        },
         refreshWindow,
       )
       .on(
         'postgres_changes',
-        { event: '*', schema: 'public', table: 'card_comments' },
+        {
+          event: '*',
+          schema: 'public',
+          table: 'card_comments',
+          filter: `workspace_id=eq.${props.params.workspaceId}`,
+        },
         refreshWindow,
       )
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'card_tags' }, refreshWindow)
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'card_tags',
+          filter: `tag_id=eq.${props.params.tagId}`,
+        },
+        refreshWindow,
+      )
       .subscribe();
     return () => {
       clearTimeout(refreshTimer);
