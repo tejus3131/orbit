@@ -12,6 +12,7 @@ import { SmartTextarea } from './SmartTextarea';
 import { TagInput } from './TagInput';
 import { tombstoneLine } from './lines';
 import { createEngine } from '../../lib/sync';
+import { mergeChatRows } from '../../lib/chat-rows';
 import { perfFirstValue } from '../../lib/perf';
 import { cachedStream } from '../../lib/cache';
 import { type BoardOpPayload } from '../../lib/board-ops';
@@ -553,24 +554,10 @@ export function CardDrawer(props: {
     key: () => cardIdNow(),
     empty: { list: [] },
     clone: (snapshot) => ({ list: snapshot.list.slice() }),
+    // The shared chat merge (#230): kept rows win, and a kept provisional
+    // row swaps to its durable identity when its echo lands mid-follow-up.
     merge: (draft, snapshot, keep) => {
-      const kept = draft.list.filter((row) => keep.has(row.id));
-      const keptIds = new Set(kept.map((row) => row.id));
-      const prev = new Map(draft.list.map((row) => [row.id, row]));
-      const merged = [
-        ...snapshot.list
-          .filter((row) => !keptIds.has(row.id))
-          .map((row) => {
-            const old = prev.get(row.id);
-            return old && JSON.stringify(old) === JSON.stringify(row) ? old : { ...row };
-          }),
-        ...kept,
-      ].sort(
-        (a, b) => chatSeq(a) - chatSeq(b) || +new Date(a.created_at) - +new Date(b.created_at),
-      );
-      if (draft.list.length !== merged.length || draft.list.some((row, i) => row !== merged[i])) {
-        draft.list = merged;
-      }
+      mergeChatRows(draft, snapshot.list, keep);
     },
     status: () => commentsTopic.status(props.boardId),
     refresh: async () => ({ list: await getCardComments(cardIdNow(), props.clientOp ?? null) }),
@@ -714,6 +701,13 @@ export function CardDrawer(props: {
                   chatSeq(a) - chatSeq(b) || +new Date(a.created_at) - +new Date(b.created_at),
               );
             }
+          },
+          // The author mints the id; this viewer's follow-ups parked on
+          // the temp row still need the mapping when the echo retires
+          // it here (#230).
+          resolveIds: (durable) => {
+            const row = durable.list.find((entry) => entry.client_op === payload.clientOp);
+            return row ? { [payload.tempId]: row.id } : {};
           },
           echo: (durable) => durable.list.some((row) => row.client_op === payload.clientOp),
         },
@@ -947,6 +941,18 @@ export function CardDrawer(props: {
           props.onCommentFail(relayOpId);
           throw error;
         }),
+      // #230 — the create mints the durable id its follow-ups (an edit
+      // or delete inside the provisional window) send: straight off the
+      // ACK when the server returns the row, and off the retiring echo
+      // otherwise. Keyed by the temp id the follow-ups await on.
+      resolveAck: (ack) => {
+        const id = (ack as { id?: string } | null | undefined)?.id;
+        return id ? { [payload.tempId]: id } : {};
+      },
+      resolveIds: (durable) => {
+        const row = durable.list.find((entry) => entry.client_op === payload.clientOp);
+        return row ? { [payload.tempId]: row.id } : {};
+      },
       echo: (durable) => durable.list.some((row) => row.client_op === payload.clientOp),
     });
     props.onPostComment(payload, relayOpId);
@@ -983,14 +989,22 @@ export function CardDrawer(props: {
   onCleanup(() => clearTimeout(confirmCommentTimer));
 
   let commentEditOriginal = '';
+  // The row's client_op at editor-open time (#230): the identity that
+  // survives the provisional→durable id swap while the editor is open —
+  // the id it captured can go stale mid-edit.
+  let commentEditClientOp: string | null = null;
   const startCommentEdit = (comment: CommentRow) => {
     setEditingCommentId(comment.id);
     setCommentEditDraft(comment.body);
     commentEditOriginal = comment.body;
+    commentEditClientOp = comment.client_op;
   };
   /** Optimistic edit: the bubble swaps instantly, the guard holds until
    *  the live echo carries the new body (or the older-page row shows it).
-   *  An unchanged body closes the editor without stamping an edit. */
+   *  An unchanged body closes the editor without stamping an edit. A
+   *  just-posted row still carries its provisional id: the op queues
+   *  behind the create (awaits) and sends the durable id the create
+   *  resolved (#230) — never the provisional one. */
   const saveCommentEdit = () => {
     const id = editingCommentId();
     const body = commentEditDraft().trim();
@@ -999,6 +1013,7 @@ export function CardDrawer(props: {
       setEditingCommentId(null);
       return;
     }
+    const clientOp = commentEditClientOp;
     const editedAt = new Date().toISOString();
     const prev = older().find((row) => row.id === id) ?? null;
     setEditingCommentId(null);
@@ -1008,15 +1023,20 @@ export function CardDrawer(props: {
     commentsEngine.mutate({
       kind: 'comment-edited',
       guards: [id],
+      awaits: [id],
       apply: (draft) => {
-        const row = draft.list.find((entry) => entry.id === id);
+        // The row may have swapped to its durable id while the editor
+        // was open — client_op is the stable address across the swap.
+        const row = draft.list.find(
+          (entry) => entry.id === id || (clientOp !== null && entry.client_op === clientOp),
+        );
         if (row) {
           row.body = body;
           row.edited_at = editedAt;
         }
       },
-      send: () =>
-        editComment(id, body).catch((error) => {
+      send: (resolved) =>
+        editComment(resolved[id] ?? id, body).catch((error) => {
           if (prev) {
             setOlder((rows) =>
               rows.map((row) =>
@@ -1027,13 +1047,18 @@ export function CardDrawer(props: {
           throw error;
         }),
       echo: (durable) =>
-        durable.list.some((row) => row.id === id && row.body === body) ||
+        (clientOp !== null
+          ? durable.list.some((row) => row.client_op === clientOp && row.body === body)
+          : durable.list.some((row) => row.id === id && row.body === body)) ||
         (prev ? older().some((row) => row.id === id && row.body === body) : false),
     });
   };
   /** Optimistic delete: the row becomes a tombstone in place (who deleted
    *  it, in what role) — in the engine's list AND the older-pages list;
-   *  the guard holds until the echo carries the server-stamped trail. */
+   *  the guard holds until the echo carries the server-stamped trail. A
+   *  just-posted row still carries its provisional id: the op queues
+   *  behind the create (awaits) and sends the durable id the create
+   *  resolved (#230). */
   const removeComment = (comment: CommentRow) => {
     const as = deleteAsFor(comment);
     const at = new Date().toISOString();
@@ -1051,8 +1076,13 @@ export function CardDrawer(props: {
     commentsEngine.mutate({
       kind: 'comment-deleted',
       guards: [comment.id],
+      awaits: [comment.id],
       apply: (draft) => {
-        const row = draft.list.find((entry) => entry.id === comment.id);
+        const row = draft.list.find(
+          (entry) =>
+            entry.id === comment.id ||
+            (comment.client_op !== null && entry.client_op === comment.client_op),
+        );
         if (row) {
           row.deleted_at = at;
           row.deleted_by = props.myId;
@@ -1061,13 +1091,17 @@ export function CardDrawer(props: {
           row.body = '';
         }
       },
-      send: () =>
-        deleteComment(comment.id).catch((error) => {
+      send: (resolved) =>
+        deleteComment(resolved[comment.id] ?? comment.id).catch((error) => {
           if (hadOlder) setOlder(prevOlder);
           throw error;
         }),
       echo: (durable) =>
-        durable.list.some((row) => row.id === comment.id && Boolean(row.deleted_at)) ||
+        (comment.client_op !== null
+          ? durable.list.some(
+              (row) => row.client_op === comment.client_op && Boolean(row.deleted_at),
+            )
+          : durable.list.some((row) => row.id === comment.id && Boolean(row.deleted_at))) ||
         (hadOlder
           ? older().some((row) => row.id === comment.id && Boolean(row.deleted_at))
           : false),

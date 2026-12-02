@@ -4,7 +4,7 @@
 **Status:** Active  
 **Owner:** Tejus Gupta <hello@tejugupta.dev>  
 **Created:** 2026-11-26  
-**Last verified:** 2026-12-01  
+**Last verified:** 2026-12-02  
 **Describes:** target (Owns, May not, Rules, worked example) + current (Known violations)  
 **Review trigger:** the write path or outbox semantics change  
 **Purpose:** The L3 contract: the outbox engine and the fold.
@@ -16,6 +16,10 @@ ADR-6; only payload shapes move to entity keys (ADR-1).
 
 - The outbox: instant local apply → guards → server ACK → echo retirement
 - Provisional remote ops (relayed by peers, TTL revert, silent drop)
+- Follow-ups behind pending creates (#230): an op may await a create's
+  temp id — the engine parks it (ordered after the create), hands its
+  send the durable id the create resolved (its ACK value or its echo),
+  and fails it with the create
 - The fold (pure): planning and applying event batches to store drafts
 - Guard keys: entity-scoped (`card:${id}`, `tag:${id}`), not
   snapshot-scoped
@@ -49,6 +53,14 @@ ADR-6; only payload shapes move to entity keys (ADR-1).
 6. **Guards are entity keys now**: an in-flight `update-card` guards
    `card:${id}` — incoming events for that entity wait; everything else
    applies. Finer-grained than the old snapshot guard, same semantics.
+7. **A provisional id is never sent (#230)**: an id-addressed op on a
+   not-yet-durable row awaits the create's temp id — parked and ordered
+   after it, dispatched with the id the create resolved, failed with the
+   create if it fails. While the follow-up holds it, the merge swaps the
+   provisional row to its durable identity in place (keyed by
+   `client_op`, never a second row), so id-addressed affordances and an
+   editor open inside the row both survive the swap. The shared chat
+   fold (`src/lib/chat-rows.ts`) owns that swap for both chat surfaces.
 
 ## Known violations
 

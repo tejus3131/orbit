@@ -1,7 +1,7 @@
 // Sync engine tests: the outbox lifecycle. Every scenario here is a
 // behavior the product demands — instant application, concurrent ops,
 // no regressions on lagging echoes, failure reverts with retry.
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createRoot, flush } from 'solid-js';
 
 import { createBoardEngine, type OpSpec } from './sync';
@@ -686,6 +686,653 @@ describe('resolved', () => {
       expect(engine.view().cards).toHaveLength(1);
     } finally {
       dispose();
+    }
+  });
+});
+
+// ── follow-ups behind pending creates (#230) ───────────────────────────────
+// A create holds a provisional id until its write is durable; an edit or
+// delete on that row must queue behind it and send the id the create
+// minted — never the provisional one, which the database has never seen.
+
+describe('follow-ups behind pending creates (#230)', () => {
+  it('queues an edit behind a pending create and sends the id the ACK minted', async () => {
+    const h = makeHarness(snapshot([]));
+    try {
+      let ack: ((value: unknown) => void) | undefined;
+      const editSends: Array<{ resolved: Record<string, string>; resolve: () => void }> = [];
+      h.engine.mutate({
+        kind: 'addCard',
+        guards: ['temp-1'],
+        tempIds: ['temp-1'],
+        apply: (draft) => {
+          draft.cards.push({ ...card('temp-1', 'l1', 1, 'New card') });
+        },
+        send: () =>
+          new Promise((resolve) => {
+            ack = resolve;
+          }),
+        resolveAck: (value): Record<string, string> => {
+          const resolved: Record<string, string> = {};
+          if (typeof value === 'string') resolved['temp-1'] = value;
+          return resolved;
+        },
+        resolveIds: (d): Record<string, string> => {
+          const minted = d.cards.find((row) => row.title === 'New card');
+          const resolved: Record<string, string> = {};
+          if (minted) resolved['temp-1'] = minted.id;
+          return resolved;
+        },
+        echo: (d) => d.cards.some((row) => row.title === 'New card'),
+      });
+      flush();
+      // The follow-up lands while the create is still in flight — offline
+      // ordering: its server call must strictly follow the create's.
+      h.engine.mutate({
+        kind: 'editCard',
+        guards: ['temp-1'],
+        awaits: ['temp-1'],
+        apply: (draft) => {
+          const target = draft.cards.find((row) => row.id === 'temp-1');
+          if (target) target.title = 'Edited';
+        },
+        send: (resolved) =>
+          new Promise<void>((resolve) => {
+            editSends.push({ resolved, resolve });
+          }),
+        echo: (d) => d.cards.some((row) => row.title === 'Edited' && row.id === 'real-1'),
+      });
+      flush();
+      expect(h.engine.view().cards.find((row) => row.id === 'temp-1')?.title).toBe('Edited');
+      // Parked, not sent: the create's call is the only one in flight.
+      expect(editSends).toHaveLength(0);
+      // The create must NOT be superseded by its follow-up — the shared
+      // guard is a queueing link, not a competing write.
+      expect(h.engine.ops().map((op) => op.kind)).toEqual(['addCard', 'editCard']);
+
+      // The ACK returns the minted id: the follow-up dispatches with it.
+      ack!('real-1');
+      await settle();
+      expect(editSends).toHaveLength(1);
+      expect(editSends[0]!.resolved).toEqual({ 'temp-1': 'real-1' });
+
+      // The echo retires the create; the follow-up holds until its own.
+      h.push(snapshot([card('real-1', 'l1', 1, 'New card')]));
+      await settle();
+      expect(h.engine.ops().map((op) => op.kind)).toEqual(['editCard']);
+      editSends[0]!.resolve();
+      h.push(snapshot([card('real-1', 'l1', 1, 'Edited')]));
+      await settle();
+      expect(h.engine.ops()).toHaveLength(0);
+      expect(h.engine.view().cards[0]?.title).toBe('Edited');
+    } finally {
+      h.dispose();
+    }
+  });
+
+  it('dispatches a parked follow-up when the echo resolves the id (no ACK value)', async () => {
+    const h = makeHarness(snapshot([]));
+    try {
+      let ack: (() => void) | undefined;
+      const editSends: Array<Record<string, string>> = [];
+      h.engine.mutate({
+        kind: 'addCard',
+        guards: ['temp-1'],
+        tempIds: ['temp-1'],
+        apply: (draft) => {
+          draft.cards.push({ ...card('temp-1', 'l1', 1, 'New card') });
+        },
+        send: () =>
+          new Promise<void>((resolve) => {
+            ack = resolve;
+          }),
+        resolveIds: (d): Record<string, string> => {
+          const minted = d.cards.find((row) => row.title === 'New card');
+          const resolved: Record<string, string> = {};
+          if (minted) resolved['temp-1'] = minted.id;
+          return resolved;
+        },
+        echo: (d) => d.cards.some((row) => row.title === 'New card'),
+      });
+      flush();
+      h.engine.mutate({
+        kind: 'editCard',
+        guards: ['temp-1'],
+        awaits: ['temp-1'],
+        apply: (draft) => {
+          const target = draft.cards.find((row) => row.id === 'temp-1');
+          if (target) target.title = 'Edited';
+        },
+        send: (resolved) => {
+          editSends.push(resolved);
+          return new Promise<void>(() => {});
+        },
+        echo: (d) => d.cards.some((row) => row.title === 'Edited' && row.id === 'real-9'),
+      });
+      flush();
+      expect(editSends).toHaveLength(0);
+      // The write is durable, but the id rode the snapshot, not the ACK.
+      ack!();
+      await settle();
+      expect(editSends).toHaveLength(0); // still parked — nothing resolved
+      h.push(snapshot([card('real-9', 'l1', 1, 'New card')]));
+      await settle();
+      expect(editSends).toEqual([{ 'temp-1': 'real-9' }]);
+    } finally {
+      h.dispose();
+    }
+  });
+
+  it('fails the parked follow-ups when the create fails', async () => {
+    const h = makeHarness(snapshot([]));
+    try {
+      let rejectCreate: ((error: unknown) => void) | undefined;
+      h.engine.mutate({
+        kind: 'addCard',
+        guards: ['temp-1'],
+        tempIds: ['temp-1'],
+        apply: (draft) => {
+          draft.cards.push({ ...card('temp-1', 'l1', 1, 'New card') });
+        },
+        send: () =>
+          new Promise((_resolve, reject) => {
+            rejectCreate = reject;
+          }),
+        echo: (d) => d.cards.some((row) => row.title === 'New card'),
+      });
+      flush();
+      h.engine.mutate({
+        kind: 'editCard',
+        guards: ['temp-1'],
+        awaits: ['temp-1'],
+        apply: (draft) => {
+          const target = draft.cards.find((row) => row.id === 'temp-1');
+          if (target) target.title = 'Edited';
+        },
+        send: () => new Promise<void>(() => {}),
+        echo: (d) => d.cards.some((row) => row.title === 'Edited'),
+      });
+      flush();
+      expect(h.engine.saving()).toBe(true);
+      // The create fails: its follow-up can never resolve a sendable id —
+      // it fails with the create's cause instead of parking forever.
+      rejectCreate!(new Error('not allowed'));
+      await settle();
+      const failed = h.engine.failed();
+      expect(failed.map((op) => op.kind).sort()).toEqual(['addCard', 'editCard']);
+      expect(failed.find((op) => op.kind === 'editCard')?.error).toBe('not allowed');
+      // Both revert: the durable state wins again.
+      expect(h.engine.view().cards).toHaveLength(0);
+    } finally {
+      h.dispose();
+    }
+  });
+
+  it('awaits on a durable id never parks — plain edits send immediately', async () => {
+    const h = makeHarness(snapshot([card('c1', 'l1', 1, 'Old card')]));
+    try {
+      const editSends: Array<Record<string, string>> = [];
+      h.engine.mutate({
+        kind: 'editCard',
+        guards: ['c1'],
+        awaits: ['c1'],
+        apply: (draft) => {
+          const target = draft.cards.find((row) => row.id === 'c1');
+          if (target) target.title = 'Renamed';
+        },
+        send: (resolved) => {
+          editSends.push(resolved);
+          return Promise.resolve();
+        },
+        echo: (d) => d.cards.some((row) => row.title === 'Renamed'),
+      });
+      flush();
+      // Not provisional, never resolved: dispatched at once, args empty.
+      expect(editSends).toEqual([{}]);
+    } finally {
+      h.dispose();
+    }
+  });
+});
+
+// ── parked follow-ups: sweep, retry, dismiss (#230) ────────────────────────
+// A parked follow-up has no server call of its own — every path that
+// ends its create (staleness, relay TTL, dismissal) must release it
+// with the cause instead of leaving it queued behind a dead op, and a
+// retry must never send the provisional id.
+
+describe('parked follow-ups: sweep, retry, dismiss (#230)', () => {
+  /** settle() under fake timers: advance 0ms (fires due 0ms timers and
+   *  drains the microtask queue between them), then flush effects. */
+  const tick = async () => {
+    await vi.advanceTimersByTimeAsync(0);
+    flush();
+  };
+
+  it('a create that goes stale releases its parked follow-ups (the sweep)', async () => {
+    vi.useFakeTimers();
+    let h: ReturnType<typeof makeHarness> | undefined;
+    try {
+      h = makeHarness(snapshot([]));
+      await tick();
+      const acks: Array<(value?: unknown) => void> = [];
+      h.engine.mutate({
+        kind: 'addCard',
+        guards: ['temp-1'],
+        tempIds: ['temp-1'],
+        apply: (draft) => {
+          draft.cards.push({ ...card('temp-1', 'l1', 1, 'New card') });
+        },
+        send: () =>
+          new Promise((resolve) => {
+            acks.push(resolve);
+          }),
+        resolveIds: (d): Record<string, string> => {
+          const minted = d.cards.find((row) => row.title === 'New card');
+          const resolved: Record<string, string> = {};
+          if (minted) resolved['temp-1'] = minted.id;
+          return resolved;
+        },
+        echo: (d) => d.cards.some((row) => row.title === 'New card'),
+      });
+      flush();
+      const editSends: Array<Record<string, string>> = [];
+      h.engine.mutate({
+        kind: 'editCard',
+        guards: ['temp-1'],
+        awaits: ['temp-1'],
+        apply: (draft) => {
+          const target = draft.cards.find((row) => row.id === 'temp-1');
+          if (target) target.title = 'Edited';
+        },
+        send: (resolved) => {
+          editSends.push(resolved);
+          return new Promise<void>(() => {});
+        },
+        echo: (d) => d.cards.some((row) => row.title === 'Edited' && row.id === 'real-1'),
+      });
+      flush();
+      expect(editSends).toHaveLength(0); // parked behind the create
+
+      // The create ACKs — but no id rides the ACK, and the echo never
+      // lands: the follow-up stays parked with nothing to resolve.
+      acks[0]!(undefined);
+      await tick();
+      expect(editSends).toHaveLength(0);
+
+      // 45s: far past the 40s staleness bound. The sweep fails the
+      // create and releases the parked follow-up WITH THE CAUSE — a
+      // parked op never sent, so nothing of its own ever times out.
+      await vi.advanceTimersByTimeAsync(45_000);
+      flush();
+      const failed = h.engine.failed();
+      expect(failed.map((op) => op.kind).sort()).toEqual(['addCard', 'editCard']);
+      expect(failed.find((op) => op.kind === 'editCard')?.error).toBe('Timed out');
+      expect(h.engine.saving()).toBe(false);
+      // The view reverted: the durable state wins again.
+      expect(h.engine.view().cards).toHaveLength(0);
+
+      // The echo minting the id THIS late dispatches nothing — no
+      // parked entry survives the release.
+      h.push(snapshot([card('real-1', 'l1', 1, 'New card')]));
+      await tick();
+      expect(editSends).toHaveLength(0);
+    } finally {
+      h?.dispose();
+      vi.useRealTimers();
+    }
+  });
+
+  it('a relayed create that expires releases its parked follow-ups (the sweep)', async () => {
+    vi.useFakeTimers();
+    let h: ReturnType<typeof makeHarness> | undefined;
+    try {
+      h = makeHarness(snapshot([]));
+      await tick();
+      // Another viewer's create, predicted here: no send — the author
+      // owns the write, the TTL sweep is the safety net.
+      h.engine.applyRemote(
+        {
+          kind: 'create-card',
+          guards: ['tmp-9'],
+          tempIds: ['tmp-9'],
+          apply: (draft) => {
+            draft.cards.push({ ...card('tmp-9', 'l1', 2, 'Relayed') });
+          },
+          echo: (d) => d.cards.some((row) => row.id === 'real-9' && row.title === 'Relayed'),
+        },
+        'relay-1',
+      );
+      flush();
+      const editSends: Array<Record<string, string>> = [];
+      h.engine.mutate({
+        kind: 'editCard',
+        guards: ['tmp-9'],
+        awaits: ['tmp-9'],
+        apply: (draft) => {
+          const target = draft.cards.find((row) => row.id === 'tmp-9');
+          if (target) target.title = 'Edited';
+        },
+        send: (resolved) => {
+          editSends.push(resolved);
+          return new Promise<void>(() => {});
+        },
+        echo: (d) => d.cards.some((row) => row.title === 'Edited' && row.id === 'real-9'),
+      });
+      flush();
+      expect(editSends).toHaveLength(0); // parked behind the prediction
+      expect(h.engine.view().cards.find((row) => row.id === 'tmp-9')?.title).toBe('Edited');
+
+      // Past the remote TTL the author never landed the write: the
+      // prediction drops and the parked follow-up fails with it. (The
+      // sweep ticks every 5s — the first tick past the 15s TTL is 20s;
+      // at the 15s tick the age is exactly the TTL, not over it.)
+      await vi.advanceTimersByTimeAsync(20_000);
+      flush();
+      const failed = h.engine.failed();
+      expect(failed.map((op) => op.kind)).toEqual(['editCard']); // remotes never surface
+      expect(failed[0]?.error).toBe('Timed out');
+      expect(h.engine.view().cards).toHaveLength(0); // the prediction reverted
+      expect(h.engine.saving()).toBe(false);
+
+      // The durable row landing late dispatches nothing.
+      h.push(snapshot([card('real-9', 'l1', 2, 'Relayed')]));
+      await tick();
+      expect(editSends).toHaveLength(0);
+    } finally {
+      h?.dispose();
+      vi.useRealTimers();
+    }
+  });
+
+  it('retrying a failed follow-up re-parks while its create is pending, then sends the minted id', async () => {
+    const h = makeHarness(snapshot([]));
+    try {
+      const createSends: Array<{
+        resolve: (value: unknown) => void;
+        reject: (e: unknown) => void;
+      }> = [];
+      const editSends: Array<Record<string, string>> = [];
+      const createId = h.engine.mutate({
+        kind: 'addCard',
+        guards: ['temp-1'],
+        tempIds: ['temp-1'],
+        apply: (draft) => {
+          draft.cards.push({ ...card('temp-1', 'l1', 1, 'New card') });
+        },
+        send: () =>
+          new Promise<unknown>((resolve, reject) => {
+            createSends.push({ resolve, reject });
+          }),
+        resolveAck: (value): Record<string, string> => {
+          const resolved: Record<string, string> = {};
+          if (typeof value === 'string') resolved['temp-1'] = value;
+          return resolved;
+        },
+        resolveIds: (d): Record<string, string> => {
+          const minted = d.cards.find((row) => row.title === 'New card');
+          const resolved: Record<string, string> = {};
+          if (minted) resolved['temp-1'] = minted.id;
+          return resolved;
+        },
+        echo: (d) => d.cards.some((row) => row.title === 'New card'),
+      });
+      flush();
+      const editId = h.engine.mutate({
+        kind: 'editCard',
+        guards: ['temp-1'],
+        awaits: ['temp-1'],
+        apply: (draft) => {
+          const target = draft.cards.find((row) => row.id === 'temp-1');
+          if (target) target.title = 'Edited';
+        },
+        send: (resolved) => {
+          editSends.push(resolved);
+          return new Promise<void>(() => {});
+        },
+        echo: (d) => d.cards.some((row) => row.title === 'Edited' && row.id === 'real-1'),
+      });
+      flush();
+      expect(editSends).toHaveLength(0); // parked
+
+      // The create fails: the parked follow-up fails with it.
+      createSends[0]!.reject(new Error('not allowed'));
+      await settle();
+      expect(
+        h.engine
+          .failed()
+          .map((op) => op.kind)
+          .sort(),
+      ).toEqual(['addCard', 'editCard']);
+
+      // Retry the CREATE (a fresh server call), then the FOLLOW-UP:
+      // its create is pending again, so it re-parks — never sends the
+      // provisional id — and its optimistic edit is re-applied.
+      h.engine.retry(createId);
+      flush();
+      expect(createSends).toHaveLength(2);
+      h.engine.retry(editId);
+      flush();
+      expect(editSends).toHaveLength(0); // re-parked
+      expect(h.engine.view().cards.find((row) => row.id === 'temp-1')?.title).toBe('Edited');
+
+      // The retried create ACKs with the minted id: the parked
+      // follow-up dispatches with it.
+      createSends[1]!.resolve('real-1');
+      await settle();
+      expect(editSends).toEqual([{ 'temp-1': 'real-1' }]);
+    } finally {
+      h.dispose();
+    }
+  });
+
+  it('retrying a follow-up whose create already minted sends the resolved id at once', async () => {
+    const h = makeHarness(snapshot([]));
+    try {
+      const editSends: Array<Record<string, string>> = [];
+      h.engine.mutate({
+        kind: 'addCard',
+        guards: ['temp-1'],
+        tempIds: ['temp-1'],
+        apply: (draft) => {
+          draft.cards.push({ ...card('temp-1', 'l1', 1, 'New card') });
+        },
+        send: async () => 'real-1',
+        resolveAck: (value): Record<string, string> => {
+          const resolved: Record<string, string> = {};
+          if (typeof value === 'string') resolved['temp-1'] = value;
+          return resolved;
+        },
+        resolveIds: (d): Record<string, string> => {
+          const minted = d.cards.find((row) => row.title === 'New card');
+          const resolved: Record<string, string> = {};
+          if (minted) resolved['temp-1'] = minted.id;
+          return resolved;
+        },
+        echo: (d) => d.cards.some((row) => row.title === 'New card'),
+      });
+      flush();
+      // The create's send resolves: the minted id is in resolvedIds.
+      await settle();
+
+      let firstSend = true;
+      const editId = h.engine.mutate({
+        kind: 'editCard',
+        guards: ['temp-1'],
+        awaits: ['temp-1'],
+        apply: (draft) => {
+          const target = draft.cards.find((row) => row.id === 'temp-1');
+          if (target) target.title = 'Edited';
+        },
+        send: (resolved) => {
+          editSends.push(resolved);
+          // The first attempt fails server-side; the retry hangs open.
+          if (firstSend) {
+            firstSend = false;
+            return Promise.reject(new Error('flaky'));
+          }
+          return new Promise<void>(() => {});
+        },
+        echo: (d) => d.cards.some((row) => row.title === 'Edited' && row.id === 'real-1'),
+      });
+      flush();
+      // The id already minted: dispatched AT ONCE (no parking), with
+      // the durable id — then the server call fails.
+      await settle();
+      expect(editSends).toEqual([{ 'temp-1': 'real-1' }]);
+      expect(h.engine.failed().map((op) => op.kind)).toEqual(['editCard']);
+      expect(h.engine.failed()[0]?.error).toBe('flaky');
+
+      // The retry dispatches at once again — same resolved id, no
+      // parking, no provisional id.
+      h.engine.retry(editId);
+      flush();
+      expect(editSends).toEqual([{ 'temp-1': 'real-1' }, { 'temp-1': 'real-1' }]);
+    } finally {
+      h.dispose();
+    }
+  });
+
+  it('a superseded parked follow-up leaves no queue residue — only the newest intent sends', async () => {
+    const h = makeHarness(snapshot([]));
+    try {
+      const acks: Array<(value?: unknown) => void> = [];
+      h.engine.mutate({
+        kind: 'addCard',
+        guards: ['temp-1'],
+        tempIds: ['temp-1'],
+        apply: (draft) => {
+          draft.cards.push({ ...card('temp-1', 'l1', 1, 'New card') });
+        },
+        send: () =>
+          new Promise((resolve) => {
+            acks.push(resolve);
+          }),
+        resolveAck: (value): Record<string, string> => {
+          const resolved: Record<string, string> = {};
+          if (typeof value === 'string') resolved['temp-1'] = value;
+          return resolved;
+        },
+        resolveIds: (d): Record<string, string> => {
+          const minted = d.cards.find((row) => row.title === 'New card');
+          const resolved: Record<string, string> = {};
+          if (minted) resolved['temp-1'] = minted.id;
+          return resolved;
+        },
+        echo: (d) => d.cards.some((row) => row.title === 'New card'),
+      });
+      flush();
+      // The first edit parks…
+      const editSends: Array<Record<string, string>> = [];
+      h.engine.mutate({
+        kind: 'editCard',
+        guards: ['temp-1'],
+        awaits: ['temp-1'],
+        apply: (draft) => {
+          const target = draft.cards.find((row) => row.id === 'temp-1');
+          if (target) target.title = 'Edited A';
+        },
+        send: (resolved) => {
+          editSends.push(resolved);
+          return new Promise<void>(() => {});
+        },
+        echo: (d) => d.cards.some((row) => row.title === 'Edited A' && row.id === 'real-1'),
+      });
+      flush();
+      // …the second edit SUPERSEDES it (same guard, newest intent owns
+      // the write) and parks in its place.
+      h.engine.mutate({
+        kind: 'editCard',
+        guards: ['temp-1'],
+        awaits: ['temp-1'],
+        apply: (draft) => {
+          const target = draft.cards.find((row) => row.id === 'temp-1');
+          if (target) target.title = 'Edited B';
+        },
+        send: (resolved) => {
+          editSends.push(resolved);
+          return new Promise<void>(() => {});
+        },
+        echo: (d) => d.cards.some((row) => row.title === 'Edited B' && row.id === 'real-1'),
+      });
+      flush();
+      expect(editSends).toHaveLength(0); // both parked, nothing sent
+      expect(h.engine.ops().map((op) => op.kind)).toEqual(['addCard', 'editCard']);
+
+      // The create mints: the superseded entry drops out of the queue
+      // quietly — exactly ONE send fires, the newest intent's.
+      acks[0]!('real-1');
+      await settle();
+      expect(editSends).toEqual([{ 'temp-1': 'real-1' }]);
+
+      // And nothing else is left parked: a second id resolution (the
+      // echo, via resolveIds) dispatches no further send.
+      h.push(snapshot([card('real-1', 'l1', 1, 'New card')]));
+      await settle();
+      expect(editSends).toHaveLength(1);
+    } finally {
+      h.dispose();
+    }
+  });
+
+  it('dismissing a live create releases its parked follow-up — nothing left queued', async () => {
+    const h = makeHarness(snapshot([]));
+    try {
+      const editSends: Array<Record<string, string>> = [];
+      const createId = h.engine.mutate({
+        kind: 'addCard',
+        guards: ['temp-1'],
+        tempIds: ['temp-1'],
+        apply: (draft) => {
+          draft.cards.push({ ...card('temp-1', 'l1', 1, 'New card') });
+        },
+        send: () => new Promise<void>(() => {}), // never settles
+        resolveIds: (d): Record<string, string> => {
+          const minted = d.cards.find((row) => row.title === 'New card');
+          const resolved: Record<string, string> = {};
+          if (minted) resolved['temp-1'] = minted.id;
+          return resolved;
+        },
+        echo: (d) => d.cards.some((row) => row.title === 'New card'),
+      });
+      flush();
+      const editId = h.engine.mutate({
+        kind: 'editCard',
+        guards: ['temp-1'],
+        awaits: ['temp-1'],
+        apply: (draft) => {
+          const target = draft.cards.find((row) => row.id === 'temp-1');
+          if (target) target.title = 'Edited';
+        },
+        send: (resolved) => {
+          editSends.push(resolved);
+          return new Promise<void>(() => {});
+        },
+        echo: (d) => d.cards.some((row) => row.title === 'Edited' && row.id === 'real-1'),
+      });
+      flush();
+      expect(editSends).toHaveLength(0); // parked
+
+      // The defensive path: a live create dismissed out from under a
+      // parked follow-up — it must fail with the cause, not queue
+      // behind an op that no longer exists.
+      h.engine.dismiss(createId);
+      await settle();
+      expect(h.engine.ops().some((op) => op.id === createId)).toBe(false);
+      const failed = h.engine.failed();
+      expect(failed.map((op) => op.kind)).toEqual(['editCard']);
+      expect(failed[0]?.error).toBe('Timed out');
+      // The create's guard dropped with it: the view reverted.
+      expect(h.engine.view().cards).toHaveLength(0);
+
+      // The durable row landing late dispatches nothing — the parked
+      // entry is gone.
+      h.push(snapshot([card('real-1', 'l1', 1, 'New card')]));
+      await settle();
+      expect(editSends).toHaveLength(0);
+      h.engine.dismiss(editId); // clean up the failed follow-up
+    } finally {
+      h.dispose();
     }
   });
 });

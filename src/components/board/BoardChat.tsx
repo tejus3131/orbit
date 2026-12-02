@@ -7,6 +7,7 @@ import { Avatar } from '../Avatar';
 import { SmartTextarea } from './SmartTextarea';
 import { tombstoneLine } from './lines';
 import { createEngine } from '../../lib/sync';
+import { mergeChatRows } from '../../lib/chat-rows';
 import { perfFirstValue } from '../../lib/perf';
 import { cachedStream } from '../../lib/cache';
 import { renderMarkdown } from '../../lib/markdown';
@@ -110,24 +111,10 @@ export function BoardChat(props: {
     key: () => props.boardId,
     empty: { list: [] },
     clone: (snapshot) => ({ list: snapshot.list.slice() }),
+    // The shared chat merge (#230): kept rows win, and a kept provisional
+    // row swaps to its durable identity when its echo lands mid-follow-up.
     merge: (draft, snapshot, keep) => {
-      const kept = draft.list.filter((row) => keep.has(row.id));
-      const keptIds = new Set(kept.map((row) => row.id));
-      const prev = new Map(draft.list.map((row) => [row.id, row]));
-      const merged = [
-        ...snapshot.list
-          .filter((row) => !keptIds.has(row.id))
-          .map((row) => {
-            const old = prev.get(row.id);
-            return old && JSON.stringify(old) === JSON.stringify(row) ? old : { ...row };
-          }),
-        ...kept,
-      ].sort(
-        (a, b) => chatSeq(a) - chatSeq(b) || +new Date(a.created_at) - +new Date(b.created_at),
-      );
-      if (draft.list.length !== merged.length || draft.list.some((row, i) => row !== merged[i])) {
-        draft.list = merged;
-      }
+      mergeChatRows(draft, snapshot.list, keep);
     },
     status: () => topicLive.status(props.boardId),
     refresh: async () => ({ list: await getBoardChatSnapshot(props.boardId) }),
@@ -299,6 +286,18 @@ export function BoardChat(props: {
         );
       },
       send: () => postBoardMessage(props.boardId, body, clientOp),
+      // #230 — the create mints the durable id its follow-ups (an edit
+      // or delete inside the provisional window) send: straight off the
+      // ACK when the server returns the row, and off the retiring echo
+      // otherwise. Keyed by the temp id the follow-ups await on.
+      resolveAck: (ack) => {
+        const id = (ack as { id?: string } | null | undefined)?.id;
+        return id ? { [payload.tempId]: id } : {};
+      },
+      resolveIds: (durable) => {
+        const row = durable.list.find((entry) => entry.client_op === clientOp);
+        return row ? { [payload.tempId]: row.id } : {};
+      },
       // The board chat's behavior event (a card comment is a different
       // surface; the board chat is the collaboration pulse).
       telemetry: () => captureChatMessageSent({ boardId: props.boardId, length: body.length }),
@@ -336,14 +335,22 @@ export function BoardChat(props: {
   onCleanup(() => clearTimeout(confirmTimer));
 
   let editOriginal = '';
+  // The row's client_op at editor-open time: the identity that survives
+  // the provisional→durable id swap (#230) — the editor can stay open
+  // across the swap, and the id it captured goes stale.
+  let editClientOp: string | null = null;
   const startEdit = (message: BoardMessageRow) => {
     setEditingId(message.id);
     setEditDraft(message.body);
     editOriginal = message.body;
+    editClientOp = message.client_op;
   };
   /** Optimistic edit: the bubble swaps instantly, the guard holds until
    *  the live echo carries the new body. An unchanged body closes the
-   *  editor without stamping an edit. */
+   *  editor without stamping an edit. A just-posted row still carries
+   *  its provisional id: the op queues behind the create (awaits) and
+   *  sends the durable id the create resolved (#230) — never the
+   *  provisional one. */
   const saveEdit = () => {
     const id = editingId();
     const body = editDraft().trim();
@@ -352,33 +359,49 @@ export function BoardChat(props: {
       setEditingId(null);
       return;
     }
+    const clientOp = editClientOp;
     const editedAt = new Date().toISOString();
     setEditingId(null);
     engine.mutate({
       kind: 'message-edited',
       guards: [id],
+      awaits: [id],
       apply: (draft) => {
-        const row = draft.list.find((entry) => entry.id === id);
+        // The row may have swapped to its durable id while the editor
+        // was open — client_op is the stable address across the swap.
+        const row = draft.list.find(
+          (entry) => entry.id === id || (clientOp !== null && entry.client_op === clientOp),
+        );
         if (row) {
           row.body = body;
           row.edited_at = editedAt;
         }
       },
-      send: () => editBoardMessage(id, body),
-      echo: (durable) => durable.list.some((row) => row.id === id && row.body === body),
+      send: (resolved) => editBoardMessage(resolved[id] ?? id, body),
+      echo: (durable) =>
+        clientOp !== null
+          ? durable.list.some((row) => row.client_op === clientOp && row.body === body)
+          : durable.list.some((row) => row.id === id && row.body === body),
     });
   };
   /** Optimistic delete: the row becomes a tombstone in place (who deleted
    *  it, in what role); the guard holds until the echo carries the
-   *  server-stamped trail. */
+   *  server-stamped trail. A just-posted row still carries its
+   *  provisional id: the op queues behind the create (awaits) and sends
+   *  the durable id the create resolved (#230). */
   const removeMessage = (message: BoardMessageRow) => {
     const as = deleteAsFor(message);
     const at = new Date().toISOString();
     engine.mutate({
       kind: 'message-deleted',
       guards: [message.id],
+      awaits: [message.id],
       apply: (draft) => {
-        const row = draft.list.find((entry) => entry.id === message.id);
+        const row = draft.list.find(
+          (entry) =>
+            entry.id === message.id ||
+            (message.client_op !== null && entry.client_op === message.client_op),
+        );
         if (row) {
           row.deleted_at = at;
           row.deleted_by = props.myId;
@@ -387,9 +410,13 @@ export function BoardChat(props: {
           row.body = '';
         }
       },
-      send: () => deleteBoardMessage(message.id),
+      send: (resolved) => deleteBoardMessage(resolved[message.id] ?? message.id),
       echo: (durable) =>
-        durable.list.some((row) => row.id === message.id && Boolean(row.deleted_at)),
+        message.client_op !== null
+          ? durable.list.some(
+              (row) => row.client_op === message.client_op && Boolean(row.deleted_at),
+            )
+          : durable.list.some((row) => row.id === message.id && Boolean(row.deleted_at)),
     });
   };
   /** Two-step delete: the first click arms ("Delete?"), the second fires. */
