@@ -66,13 +66,31 @@ export interface OpSpec<S = unknown> {
   kind: string;
   guards?: string[];
   tempIds?: string[];
+  /** Temp ids this op's write DEPENDS on: it is a follow-up (an edit or
+   *  delete) on an entity a pending create is still minting. The engine
+   *  orders it behind that create — its send fires only once the
+   *  create's echo resolved the durable id, and it fails with the
+   *  create if the create fails — so a provisional id is never sent
+   *  (#230). */
+  awaits?: string[];
   /** Apply the op to the local view draft. Runs synchronously on mutate. */
   apply: (draft: S) => void;
   /** The server call — its resolution is the ACK. Absent for a
-   *  provisional (relayed) op: the write lives on the author's machine. */
-  send?: () => Promise<unknown>;
+   *  provisional (relayed) op: the write lives on the author's machine.
+   *  Receives the durable ids of the awaited temp ids, keyed by those
+   *  temp ids (empty when the op awaits nothing). */
+  send?: (resolved: Record<string, string>) => Promise<unknown>;
   /** True when the durable snapshot contains this op's change. */
   echo: (durable: S) => boolean;
+  /** A create op's id resolution (#230): given the durable snapshot
+   *  whose echo retired it, the durable ids it minted, keyed by its
+   *  temp ids. Follow-ups parked on those temp ids send these. */
+  resolveIds?: (durable: S) => Record<string, string>;
+  /** The same resolution off the ACK's VALUE instead of the echo —
+   *  a create's server call returns the minted row, so follow-ups
+   *  parked behind it send as soon as the write is durable, not a
+   *  round-trip later when the echo lands (#230). */
+  resolveAck?: (ack: unknown) => Record<string, string>;
   /** Behavior telemetry (the taxonomy's stable core): fires ONCE when
    *  this AUTHOR op's echo retires — the write is durable, which is the
    *  moment the action actually happened. Provisional (relayed) ops never
@@ -466,6 +484,13 @@ function createEngineBody<S extends object>(
 
   let lastDurable: S = empty;
   const specs = new Map<string, OpSpec<S>>();
+  // #230 — follow-ups behind pending creates. A create's echo resolves
+  // the durable ids its temp ids minted (its resolveIds, read off the
+  // retiring snapshot); a follow-up on the provisional row (an edit or
+  // delete) parks until then and sends the resolved id, never the
+  // provisional one.
+  const resolvedIds = new Map<string, string>();
+  const parked = new Map<string, OpSpec<S>>();
 
   /**
    * Re-merge the last durable snapshot under the CURRENT guard set —
@@ -537,12 +562,12 @@ function createEngineBody<S extends object>(
 
   /** Shared retire + merge pass (writes ops first, then merges once). */
   function applyWithRetire(snapshot: S, retiring: ReadonlySet<string>) {
+    const retired: PendingOp[] = [];
     if (retiring.size > 0) {
       // Retirements are collected (a store write runs its draft once) and
       // their telemetry emitted after the write — the echo landed, which
       // is the outbox budget's mutation_echo sample and the moment a
       // behavior event becomes true.
-      const retired: PendingOp[] = [];
       setOps((draft) => {
         for (const op of [...draft.list]) {
           const spec = specs.get(op.id);
@@ -565,11 +590,23 @@ function createEngineBody<S extends object>(
         });
         if (!op.remote) specs.get(op.id)?.telemetry?.();
       }
+      resolveRetired(retired, snapshot);
     }
-    // The guard set is read before any write (reads lag writes); released
-    // guards let the durable state win again for those entities.
+    // Reads lag writes: keepSet still shadows this pass's retirements —
+    // release those guards by hand so the durable state wins again.
     const keep = keepSet();
     for (const id of retiring) keep.delete(id);
+    // #230 — unless a LIVE op still holds a released id: a follow-up
+    // queued behind the retired create guards the provisional row through
+    // the identity swap this merge is about to fold. The stale read
+    // serving this pass already carries its (guard-extended) entry.
+    const retiredIds = new Set(retired.map((op) => op.id));
+    for (const op of ops.list) {
+      if (retiredIds.has(op.id) || op.status !== 'inFlight') continue;
+      for (const id of [...op.guards, ...op.tempIds]) {
+        if (retiring.has(id)) keep.add(id);
+      }
+    }
     // The entity store lands BEFORE the view merge: selectors reading it
     // see the rows in the same pass the view that carries them renders.
     // The source's LOADING placeholder (the `empty` seed) is not a
@@ -578,6 +615,64 @@ function createEngineBody<S extends object>(
     setView((draft) => {
       merge(draft, snapshot, keep);
     });
+  }
+
+  /** A retired create's echo resolved the durable ids its temp ids
+   *  minted — its `resolveIds`, read off the retiring snapshot. Hand
+   *  them to the follow-ups parked on those ids, and fail follow-ups
+   *  parked on ids the retirement never resolved: their create is gone
+   *  and with it the only path to a sendable id (#230). */
+  function resolveRetired(retired: PendingOp[], snapshot: S) {
+    let unresolved: string[] = [];
+    for (const op of retired) {
+      if (op.tempIds.length === 0) continue;
+      const resolved = specs.get(op.id)?.resolveIds?.(snapshot) ?? {};
+      for (const tempId of op.tempIds) {
+        const durableId = resolved[tempId];
+        if (durableId) resolvedIds.set(tempId, durableId);
+        else unresolved.push(tempId);
+      }
+    }
+    pump();
+    if (unresolved.length > 0) failAwaiting(unresolved, 'Timed out');
+  }
+
+  /** Dispatch parked follow-ups whose awaited ids have all resolved. */
+  function pump() {
+    if (parked.size === 0) return;
+    for (const [opId, spec] of [...parked]) {
+      const awaited = spec.awaits ?? [];
+      if (!awaited.every((tempId) => resolvedIds.has(tempId))) continue;
+      parked.delete(opId);
+      // Superseded or dismissed while parked: the newest intent owns
+      // the write — the parked entry goes quietly.
+      const op = ops.list.find((entry) => entry.id === opId);
+      if (!op || op.status !== 'inFlight') continue;
+      dispatchOp(opId, spec);
+    }
+  }
+
+  /** A create failed, went stale, or had its prediction dropped: the
+   *  follow-ups parked on its temp ids can never resolve a sendable id —
+   *  fail them with the cause so their optimistic applies revert instead
+   *  of parking forever (#230). */
+  function failAwaiting(tempIds: string[], message: string) {
+    if (tempIds.length === 0 || parked.size === 0) return;
+    let reverted = false;
+    for (const [opId, spec] of [...parked]) {
+      if (!(spec.awaits ?? []).some((tempId) => tempIds.includes(tempId))) continue;
+      parked.delete(opId);
+      setOps((draft) => {
+        const op = draft.list.find((entry) => entry.id === opId);
+        if (op && op.status === 'inFlight') {
+          op.status = 'failed';
+          op.error = message;
+        }
+      });
+      reverted = true;
+    }
+    // The view converges on the next emission pass (guards are gone).
+    if (reverted) requestReplay();
   }
 
   // ── mutation entry point ──────────────────────────────────────────────
@@ -591,13 +686,19 @@ function createEngineBody<S extends object>(
     // 2. Queue with guards. An in-flight op on the same entity is
     //    SUPERSEDED: its server call still lands, but the newest intent
     //    owns the guard — sequential drags never wedge on the first one.
+    //    EXCEPT a create this op AWAITS: a follow-up (an edit/delete on
+    //    the provisional row) shares the create's temp id as its guard,
+    //    which is a queueing link, not an alternative write — the create
+    //    must survive to mint the id the follow-up sends (#230).
     setOps((draft) => {
       const shared = new Set([...(spec.guards ?? []), ...(spec.tempIds ?? [])]);
+      const awaited = new Set(spec.awaits ?? []);
       const survivors = draft.list.filter(
         (entry) =>
           !(
             entry.status === 'inFlight' &&
-            [...entry.guards, ...entry.tempIds].some((id) => shared.has(id))
+            [...entry.guards, ...entry.tempIds].some((id) => shared.has(id)) &&
+            !entry.tempIds.some((id) => awaited.has(id))
           ),
       );
       draft.list = survivors;
@@ -616,8 +717,58 @@ function createEngineBody<S extends object>(
   function mutate(spec: OpSpec<S>): string {
     const id = crypto.randomUUID();
     enter(spec, id, false);
+    dispatchOp(id, spec);
+    return id;
+  }
 
-    // 3. Fire — ACK/timeout handling, never blocking the caller.
+  /** The durable ids of a spec's awaited temp ids, keyed by those temp
+   *  ids. Complete whenever this runs — dispatch parks the op until
+   *  every awaited id either resolved or was never provisional. */
+  function resolvedArgs(spec: OpSpec<S>): Record<string, string> {
+    const resolved: Record<string, string> = {};
+    for (const tempId of spec.awaits ?? []) {
+      const durableId = resolvedIds.get(tempId);
+      if (durableId) resolved[tempId] = durableId;
+    }
+    return resolved;
+  }
+
+  /** Awaited ids still being minted by a LIVE create — the only ids a
+   *  follow-up parks on. An id that is neither resolved nor live was
+   *  never provisional (or its create already failed): the op dispatches
+   *  immediately and its send passes the id through. */
+  function pendingCreates(tempIds: string[]): string[] {
+    const live = new Set<string>();
+    for (const op of ops.list) {
+      if (op.status !== 'inFlight') continue;
+      for (const id of op.tempIds) live.add(id);
+    }
+    return tempIds.filter((id) => !resolvedIds.has(id) && live.has(id));
+  }
+
+  /** Fire an op — or park it behind the create still minting its id
+   *  (#230). ACK/timeout handling never blocks the caller. */
+  function dispatchOp(id: string, spec: OpSpec<S>): void {
+    const send = spec.send;
+    if (!send) return; // defensive: local ops always carry a send
+    if (pendingCreates(spec.awaits ?? []).length > 0) {
+      parked.set(id, spec);
+      return;
+    }
+    // The guard must follow the identity swap: after the create's echo
+    // adopts the durable id onto the provisional row, that row answers
+    // to the NEW id — hold both until this op retires, or the merge
+    // would hand the row to the durable snapshot mid-flight.
+    const swapped = [...(spec.awaits ?? [])]
+      .map((tempId) => resolvedIds.get(tempId))
+      .filter((guard): guard is string => !!guard)
+      .filter((guard) => !(spec.guards ?? []).includes(guard));
+    if (swapped.length > 0) {
+      setOps((draft) => {
+        const op = draft.list.find((entry) => entry.id === id);
+        if (op && op.status === 'inFlight') op.guards = [...op.guards, ...swapped];
+      });
+    }
     let settled = false;
     const fail = (error: unknown) => {
       if (settled) return;
@@ -642,16 +793,27 @@ function createEngineBody<S extends object>(
           op.error = message;
         }
       });
+      // A failed create takes its parked follow-ups with it — the ids
+      // they wait on will never mint (#230).
+      failAwaiting([...(spec.tempIds ?? [])], message);
       requestReplay();
     };
 
     const timeout = setTimeout(() => fail(new Error('Timed out')), ACK_TIMEOUT_MS);
-    const send = spec.send;
-    if (!send) return id; // defensive: local ops always carry a send
-    send().then(
-      () => {
+    send(resolvedArgs(spec)).then(
+      (ack) => {
         settled = true;
         clearTimeout(timeout);
+        // A create's ACK often carries the minted row — resolve its
+        // follow-ups now, a round-trip before the echo would (#230).
+        let resolved = false;
+        for (const [tempId, durableId] of Object.entries(spec.resolveAck?.(ack) ?? {})) {
+          if (durableId) {
+            resolvedIds.set(tempId, durableId);
+            resolved = true;
+          }
+        }
+        if (resolved) pump();
         // ACK: the guard holds only until the echo retires it; the sweep
         // makes sure a lost echo can't wedge the view behind a stale guard.
         setTimeout(() => sweep(), ACK_TIMEOUT_MS);
@@ -663,7 +825,6 @@ function createEngineBody<S extends object>(
       },
       (error: unknown) => fail(error),
     );
-    return id;
   }
 
   // ── provisional (relayed) ops ─────────────────────────────────────────
@@ -687,6 +848,7 @@ function createEngineBody<S extends object>(
   }
 
   function failRemote(opId: string): void {
+    const tempIds = [...(ops.list.find((entry) => entry.id === opId)?.tempIds ?? [])];
     setOps((draft) => {
       const index = draft.list.findIndex((entry) => entry.id === opId);
       if (index >= 0 && draft.list[index].remote && draft.list[index].status === 'inFlight') {
@@ -694,7 +856,9 @@ function createEngineBody<S extends object>(
       }
     });
     specs.delete(opId);
-    // The prediction reverts on the next emission pass (guards released).
+    // The prediction reverts on the next emission pass (guards released);
+    // a follow-up parked behind it can never send — release it too (#230).
+    failAwaiting(tempIds, 'Timed out');
     requestReplay();
   }
 
@@ -742,6 +906,9 @@ function createEngineBody<S extends object>(
           });
           if (!op.remote) specs.get(op.id)?.telemetry?.();
         }
+        // A create that retired off-stream still minted its ids — its
+        // parked follow-ups dispatch against them (#230).
+        resolveRetired(retired, lastDurable);
       }
       if (stale.length > 0) {
         setOps((draft) => {
@@ -762,6 +929,12 @@ function createEngineBody<S extends object>(
             });
           }
         }
+        // A create stuck this long will never mint — release its parked
+        // follow-ups instead of leaving them queued behind a dead op.
+        failAwaiting(
+          stale.flatMap((id) => current.find((op) => op.id === id)?.tempIds ?? []),
+          'Timed out',
+        );
       }
       if (expiredRemote.length > 0) {
         setOps((draft) => {
@@ -771,6 +944,10 @@ function createEngineBody<S extends object>(
           );
         });
         for (const id of expiredRemote) specs.delete(id);
+        failAwaiting(
+          expiredRemote.flatMap((id) => current.find((op) => op.id === id)?.tempIds ?? []),
+          'Timed out',
+        );
       }
       // The view converges on the next emission pass (guards are gone).
       requestReplay();
@@ -778,7 +955,9 @@ function createEngineBody<S extends object>(
   }
 
   /** Retry a failed op's server call (the local change is still applied —
-   *  a successful echo retires it through the normal merge path). */
+   *  a successful echo retires it through the normal merge path). A
+   *  follow-up whose create is still pending re-parks; one whose create
+   *  has since minted sends the resolved id (#230). */
   function retry(opId: string) {
     const spec = specs.get(opId);
     if (!spec) return;
@@ -791,43 +970,24 @@ function createEngineBody<S extends object>(
         op.at = Date.now();
       }
     });
-    if (spec) {
-      // The revert undid the local change on failure — re-apply it.
-      setView((draft) => {
-        spec.apply(draft);
-      });
-    }
-    spec.send().then(
-      () => setTimeout(() => sweep(), 200),
-      (error: unknown) => {
-        const startedAt = ops.list.find((entry) => entry.id === opId)?.at ?? Date.now();
-        captureMutationEcho({
-          kind: spec.kind,
-          ms: Date.now() - startedAt,
-          ok: false,
-          remote: false,
-        });
-        setOps((draft) => {
-          const op = draft.list.find((entry) => entry.id === opId);
-          if (op) {
-            op.status = 'failed';
-            op.error = errorMessage(error);
-          }
-        });
-        // The failed retry reverts on the next emission pass: the op is
-        // failed again, so its guards no longer shadow the server.
-        requestReplay();
-      },
-    );
+    // The revert undid the local change on failure — re-apply it.
+    setView((draft) => {
+      spec.apply(draft);
+    });
+    dispatchOp(opId, spec);
   }
 
   /** Dismiss a failed op (its revert already ran). */
   function dismiss(opId: string) {
+    const tempIds = [...(ops.list.find((entry) => entry.id === opId)?.tempIds ?? [])];
     setOps((draft) => {
       const index = draft.list.findIndex((entry) => entry.id === opId);
       if (index >= 0) draft.list.splice(index, 1);
     });
     specs.delete(opId);
+    // Defensive: a live create dismissed out from under a parked
+    // follow-up leaves it queued behind an op that no longer exists.
+    failAwaiting(tempIds, 'Timed out');
     requestReplay();
   }
 
