@@ -1,6 +1,6 @@
 # Feature: Card comments
 
-**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-01 · **Describes:** current · **Cards:** #144, #118
+**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-02 · **Describes:** current · **Cards:** #144, #118, #230
 **Purpose:** The conversation on a single card: posting (viewers included), editing, deleting with tombstones, counts, and notification levels.
 
 ## What it does (user's words)
@@ -60,9 +60,15 @@ chat).
 
 Optimistic. The author's row appears instantly (`comment-created` op in
 `src/lib/board-ops.ts`). It's relayed to peers, who also bump the card's
-count, and retires on the echo. Comment changes re-read only the touched
-card's page (no board re-snapshot). Offline comments queue in memory only
-(#144).
+count, and retires on the echo. A freshly posted comment keeps its
+provisional client id only until the durable echo; an edit or delete
+inside that window queues behind the create and sends the durable id,
+and the guarded row swaps to its durable identity in place
+(`mergeChatRows`, `src/lib/chat-rows.ts`) — no reload, no duplicate
+(#230). Comment changes re-read only the touched card's page (no board
+re-snapshot). Offline comments queue in memory only (#144). A missing or
+inaccessible comment answers a typed `NotFoundError`
+(`src/lib/not-found.ts`), not a sanitized 500.
 
 ## Telemetry
 

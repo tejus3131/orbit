@@ -1,6 +1,6 @@
 # Feature: Board chat
 
-**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-01 · **Describes:** current · **Cards:** #173, #118
+**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-02 · **Describes:** current · **Cards:** #173, #118, #230
 **Purpose:** A conversation attached to each board, for people and agents: posting, editing, deleting with tombstones, unread state, and notification levels.
 
 ## What it does (user's words)
@@ -65,8 +65,14 @@ channel.
 
 Posting is optimistic through the chat engine (`BoardChat.tsx` →
 `engine.mutate`). The row appears instantly and retires when the echo
-matches its `client_op`. A failure shows Retry. Offline posts queue **in
-memory only** and are lost on reload.
+matches its `client_op`. A freshly posted row keeps its provisional
+client id only until the durable echo; an edit or delete inside that
+window queues behind the create and sends the durable id, and the
+guarded row swaps to its durable identity in place (`mergeChatRows`,
+`src/lib/chat-rows.ts`) — no reload, no duplicate (#230). A failure shows
+Retry. Offline posts queue **in memory only** and are lost on reload. A
+missing or inaccessible message answers a typed `NotFoundError`
+(`src/lib/not-found.ts`), not a sanitized 500.
 
 ## Telemetry
 

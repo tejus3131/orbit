@@ -3,15 +3,12 @@
 // autocomplete (@ a person, # a card), then the author's own edit and
 // the two-step delete that leaves a tombstone.
 //
-// KNOWN BUG (reported on #154): a freshly posted message/comment keeps
-// its PROVISIONAL client id in the live view (the durable echo never
-// re-keys it; only a fresh load shows the DB id), so editing or
-// deleting your own just-posted message sends the provisional id —
-// the server answers 500 "Message not found" and the engine silently
-// reverts the optimistic edit. The journeys below edit and delete
-// after a full reload (the id-addressed actions then hit the durable
-// row, exactly as when a user returns to a board), so they test the
-// edit/delete machinery without tripping that bug.
+// #230: both journeys edit and delete IMMEDIATELY after posting — inside
+// the provisional-id window. A just-posted row carries its client temp
+// id until the durable echo swaps it; the edit/delete op queues behind
+// the create and sends the durable id, and the guarded row swaps
+// identity in place (client_op keyed) instead of duplicating. No reload
+// anywhere — persistence is asserted in the same frame the user acted.
 import { expect, test } from '@playwright/test';
 
 import { card, gotoHydrated, liveBoard } from './support/board';
@@ -46,14 +43,8 @@ test('board chat: mention a member, edit, delete', async ({ page }) => {
     );
   });
 
-  // A full load: the chat re-opens from the durable snapshot — and the
-  // row carries its DB id (see the known-bug note above).
-  await gotoHydrated(page, `/b/${BOARDS.roadmap}`);
-  await liveBoard(page).getByTitle('Board chat').click();
-
-  await test.step('the author edits her own message', async () => {
+  await test.step('the author edits her just-posted message (no reload)', async () => {
     const row = page.locator('[data-msg-id]').filter({ hasText: body });
-    await expect(row).toBeVisible();
     await row.getByTitle('Edit message').click();
     const editor = page.locator('[data-placeholder="Edit message…"]');
     await editor.click();
@@ -69,16 +60,17 @@ test('board chat: mention a member, edit, delete', async ({ page }) => {
   });
 
   await test.step('delete leaves a tombstone, not silence', async () => {
-    const row = page.locator('[data-msg-id]').filter({ hasText: edited });
-    // Scoped to THIS message: earlier runs may have left other
-    // tombstones in the seeded board's chat.
-    const id = await row.getAttribute('data-msg-id');
+    const messages = page.locator('[data-msg-id]');
+    const tombstones = messages.filter({ hasText: 'You deleted this message' });
+    // Earlier runs left their own tombstones in the seeded board's
+    // chat — count the delta, don't assume a fresh board.
+    const before = await tombstones.count();
+    const row = messages.filter({ hasText: edited });
     await row.getByTitle('Delete message').click();
     await row.getByRole('button', { name: 'Delete?' }).click();
-    await expect(
-      page.locator(`[data-msg-id="${id}"]`).getByText('You deleted this message'),
-    ).toBeVisible();
-    await expect(page.locator(`[data-msg-id="${id}"]`)).not.toContainText(edited);
+    await expect(tombstones).toHaveCount(before + 1);
+    // The deleted message's text is gone from the chat.
+    await expect(messages.filter({ hasText: edited })).toHaveCount(0);
   });
 });
 
@@ -108,39 +100,28 @@ test('card comments: cite a card, edit, delete', async ({ page }) => {
     await expect(row.locator('.orb-card-ref')).toHaveText('Roadmap › Seed card 2');
   });
 
-  // Fresh load (see the known-bug note at the top of this file).
-  await gotoHydrated(page, `/b/${BOARDS.roadmap}`);
-  await card(page, 'Seed card 1').click();
-
-  await test.step('the author edits her own comment', async () => {
-    const row = page
-      .getByRole('complementary')
-      .locator('[data-comment-id]')
-      .filter({ hasText: body });
-    await expect(row).toBeVisible();
+  await test.step('the author edits her just-posted comment (no reload)', async () => {
+    const row = drawer.locator('[data-comment-id]').filter({ hasText: body });
     await row.getByTitle('Edit comment').click();
-    const editor = page.getByRole('complementary').locator('[data-placeholder="Edit comment…"]');
+    const editor = drawer.locator('[data-placeholder="Edit comment…"]');
     await editor.click();
     await editor.press('ControlOrMeta+a');
     await editor.type(edited);
     await row.getByRole('button', { name: 'Save', exact: true }).click();
-    const editedRow = page
-      .getByRole('complementary')
-      .locator('[data-comment-id]')
-      .filter({ hasText: edited });
+    const editedRow = drawer.locator('[data-comment-id]').filter({ hasText: edited });
     await expect(editedRow).toBeVisible();
   });
 
   await test.step('delete leaves a tombstone', async () => {
-    const drawer2 = page.getByRole('complementary');
-    const row = drawer2.locator('[data-comment-id]').filter({ hasText: edited });
-    // Scoped to THIS comment: earlier runs may have left other
-    // tombstones on the seeded card.
-    const id = await row.getAttribute('data-comment-id');
+    const comments = drawer.locator('[data-comment-id]');
+    const tombstones = comments.filter({ hasText: 'You deleted this comment' });
+    // Earlier runs left their own tombstones on the seeded card.
+    const before = await tombstones.count();
+    const row = comments.filter({ hasText: edited });
     await row.getByTitle('Delete comment').click();
     await row.getByRole('button', { name: 'Delete?' }).click();
-    await expect(
-      drawer2.locator(`[data-comment-id="${id}"]`).getByText('You deleted this comment'),
-    ).toBeVisible();
+    await expect(tombstones).toHaveCount(before + 1);
+    // The deleted comment's text is gone from the thread.
+    await expect(comments.filter({ hasText: edited })).toHaveCount(0);
   });
 });
