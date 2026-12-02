@@ -30,12 +30,15 @@ flowchart LR
     F["feature branch"] -->|"PR → preview"| Q["quality gate"]
     Q -->|merge| P["preview branch"]
     P --> D["path-based deploy → preview env"]
-    D -.-> H["probe smoke vs preview URL (planned, #161)"]
+    D -.-> H["smoke vs preview URL (planned, #161)"]
     P -->|"PR → main + approval"| R["path-based deploy → prod"]
 ```
 
-The dotted step is planned, not built: no workflow runs the probe
-scripts today (see [Known gotchas](#known-gotchas); card #161).
+The dotted step is planned, not built: no workflow runs a smoke check
+against the preview URL today. CI's browser coverage is the Playwright
+suite (`e2e` job, card #154; how to write one:
+[`guides/testing.md`](../guides/testing.md)), which runs against the
+local stack.
 
 - `main`, `preview`: protected, PR-only, all checks required.
 - Prod deploys require the `production` environment approval (the release
@@ -272,8 +275,8 @@ the `--remote` URL, but it also receives the access token. ADR-15 item 2
 says the access token is used only for `functions deploy`; that is not
 true today — see [ADR-0015 → Verification](../decisions/0015-ci-credentials-policy.md#verification).
 
-The CF Access pair is for probe scripts hitting human-gated preview paths
-(UI smoke tests, planned — #161) — the MCP surface itself is
+The CF Access pair is for the planned preview smoke run (#161) — a
+browser hitting the human-gated preview paths. The MCP surface itself is
 Access-bypassed (see the preview access map below); MCP clients connect
 with Orbit's own OAuth, identical to prod.
 
@@ -358,8 +361,9 @@ it died on a missing `--yes` the migrations leg had already learned.
      browser consent page — a UI surface, not a protocol endpoint).
 4. Preview Supabase: auth site URL + redirect URLs = preview domain;
    signups invite-only.
-5. Create one preview PAT (in the preview DB) for probe-mcp; store as a
-   repo secret.
+5. Create one preview PAT (in the preview DB) for future MCP-surface
+   smoke against preview; store as a repo secret. Nothing reads it yet —
+   the Playwright J2 journey mints its own through the real consent flow.
 
 ## Local development
 
@@ -375,12 +379,6 @@ and never the seed.
 
 ## Known gotchas
 
-- The `scripts/probe-*.mjs` scripts are **local-only** debugging aids
-  (most default to `localhost:3001` and a local Brave binary) and stay
-  that way: CI's browser coverage is the Playwright suite in `e2e/`
-  (the `e2e` job, card #154; how to write one:
-  [`guides/testing.md`](../guides/testing.md)). Pointing that suite at
-  the preview URL is the smoke step in the branch-flow diagram (#161).
 - `pnpm dev` (workerd) can't reach local Supabase Realtime; `pnpm dev:node`
   is the local default ([`dev-setup.md`](./dev-setup.md)).
 - Public repo: fork PRs get no secrets (fine — same-repo branches do).
