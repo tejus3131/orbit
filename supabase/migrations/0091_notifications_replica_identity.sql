@@ -1,0 +1,13 @@
+-- 0091: notifications run REPLICA IDENTITY FULL so UPDATE/DELETE events
+-- carry row data to RLS-filtered subscribers (#232) — the same reason
+-- 0001 put cards, lists and board_members on FULL.
+--
+-- The inbox channel filters every event on `user_id=eq.<me>`
+-- (src/lib/notifications.ts). At DEFAULT identity a DELETE's old record
+-- is just the primary key, so Realtime cannot evaluate that filter and
+-- drops the event: resolving an access request deleted the rows
+-- server-side (dismissAccessRequests) while every admin's bell kept
+-- showing the request until a reload. FULL ships the whole old row, the
+-- filter evaluates, and the DELETE reaches exactly the row's owner. The
+-- FK-cascade deletes (board and workspace purges) ride the same fix.
+alter table public.notifications replica identity full;

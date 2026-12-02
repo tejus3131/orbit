@@ -4,7 +4,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(9);
+select plan(10);
 
 select throws_like($$delete from public.cards where id = '5eed0000-0000-4000-8005-000000001001'$$,
                    'cards cannot be deleted%', 'cards cannot be deleted');
@@ -38,6 +38,15 @@ select is((select count(*)::int from public.cards c
 select is((select count(*)::int from public.boards b
            where not exists (select 1 from public.board_revisions r where r.board_id = b.id)),
           0, 'every board has a revision row');
+
+-- The inbox's realtime channel filters DELETEs on `user_id`
+-- (src/lib/notifications.ts). At DEFAULT identity the old record is only
+-- the primary key, the filter can't evaluate, and the event is dropped —
+-- resolved access requests lingered in admins' bells (#232). 0091 set
+-- FULL; this keeps it set.
+select is((select c.relreplident from pg_class c
+           where c.oid = 'public.notifications'::regclass),
+          'f', 'notifications keep replica identity full (filtered realtime DELETEs)');
 
 select * from finish();
 rollback;

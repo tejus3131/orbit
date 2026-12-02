@@ -3,6 +3,7 @@
 
 export const ROLES = {
   owner: { email: 'owner@example.test', name: 'Olivia Owner' },
+  admin: { email: 'admin@example.test', name: 'Adam Admin' },
   member: { email: 'member@example.test', name: 'Mia Member' },
   viewer: { email: 'viewer@example.test', name: 'Vic Viewer' },
   outsider: { email: 'outsider@example.test', name: 'Otto Outsider' },
