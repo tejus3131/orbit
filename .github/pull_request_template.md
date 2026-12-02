@@ -27,7 +27,8 @@
 
 <!-- Run the pr-prep skill for the full routine; this is the summary. -->
 
-- [ ] `pnpm typecheck && pnpm test && pnpm lint` green before committing
+- [ ] `pnpm preflight` green before committing (`pnpm preflight:full` if
+      this touches server/DB code or `supabase/functions/`)
 - [ ] Each commit is self-sufficient and does ONE thing
 - [ ] No layer contract violated (`docs/layers/`) — if it touches a
       boundary, the contract doc is cited above

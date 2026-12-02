@@ -29,7 +29,8 @@ skips it comes back with questions instead of a merge.
 ## 3. Checks — all green before committing
 
 ```bash
-pnpm typecheck && pnpm test && pnpm lint
+pnpm preflight        # format:check + lint + typecheck + knip + test:unit + build
+pnpm preflight:full   # + test:server + test:db + check:functions — when server/DB/functions changed
 ```
 
 - `lint` must report **0 errors** (warnings are pre-existing; never add one).
@@ -61,7 +62,7 @@ Read your own diff as if you were the maintainer, with these open:
   test by hand: change one row, confirm every surface updates in one frame.
 - `docs/design-system.md` — any UI change: run the hardcoded-value grep
   (`rg -n '#[0-9a-fA-F]{3,8}\b' src/ --glob '!**/*.css'`) and review every
-  hit; colors come from `--fd-*` tokens, spacing from the 8px scale, motion
+  hit; colors come from `--orb-*` tokens (ADR-18), spacing from the 8px scale, motion
   from the budget. A value that doesn't exist is added to the
   design-system doc first, never inlined. Drop-settle (330–550ms,
   distance-scaled) is the one budget exception.

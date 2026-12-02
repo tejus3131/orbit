@@ -26,7 +26,7 @@ AI agents. Solo-maintained, free-tier resources, deliberate over clever.
 
 ```bash
 pnpm install      # setup (installs the pre-commit hooks)
-pnpm dev          # dev server
+pnpm dev:node     # dev server, SSR in Node — the local default (`pnpm dev` = workerd, can't reach local realtime)
 pnpm build        # production build (also generates dist/server/wrangler.json)
 pnpm test         # vitest (watch mode, both projects)
 pnpm test:unit    # vitest run --project client (jsdom)
@@ -36,11 +36,12 @@ pnpm typecheck    # tsc --noEmit — must pass before any PR
 pnpm lint         # oxlint src — 0 errors required (warnings: pre-existing, don't add)
 pnpm preflight    # format:check + lint + typecheck + knip + test:unit + build — CI's format/lint/knip/client jobs, no Docker
 pnpm preflight:full  # preflight + test:server + check:functions — the whole CI gate (needs Docker stack + deno)
-pnpm format       # prettier write (format:check runs in CI once wired)
+pnpm format       # prettier write (CI's format job runs format:check)
 supabase start && supabase db reset   # local stack for server work
 ```
 
-Run `pnpm preflight` before committing. Pre-commit hooks format and lint
+The full command reference (and why `dev:node` is the default) is
+[`docs/dev-setup.md`](docs/dev-setup.md#commands). Run `pnpm preflight` before committing. Pre-commit hooks format and lint
 staged files automatically; preflight runs the same package scripts as
 CI's always-on and client jobs. If you touched server/DB code or
 `supabase/functions/`, run `pnpm preflight:full` (after `supabase start &&
@@ -120,12 +121,12 @@ re-read `docs/architecture.md`.
   performance-sensitive changes carry numbers, not adjectives.
 - **Never edit a merged migration** — CI blocks it (the migration guard).
   Write a new migration instead.
+- **Merge methods** are defined in one place,
+  [`docs/ci-cd.md` → Merge methods](docs/ci-cd.md#merge-methods): squash for
+  feature PRs; a merge commit for release PRs and history-absorption merges.
 - **Merge commits with conflict resolution:** after resolving, verify the
   tree is marker-free — `git grep -n '^<<<<<<<\|^>>>>>>>' HEAD` must return
   nothing — before pushing. (This rule is written in blood.)
-- **History-absorption merges** (syncing `main` into `preview`) must be
-  merged with **Create a merge commit**, never squash — squash carries
-  content but not history and re-breaks the merge-base.
 
 ## Hard rules (never violate)
 

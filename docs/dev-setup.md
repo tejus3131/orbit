@@ -21,14 +21,51 @@ the preview environment's MCP server.
 ## Run the app locally
 
 ```bash
-pnpm install
+pnpm install          # dependencies + the pre-commit hooks
 supabase start        # Postgres + auth + realtime on :54321
-pnpm dev:node         # SSR in Node (:3000) — workerd can't reach the
-                      # local realtime socket (see vite.config.ts)
+supabase db reset     # migrations + supabase/seed.sql fixtures
+pnpm dev:node         # the app on :3000, SSR in Node — the local default
 ```
+
+**`pnpm dev:node` is the local default.** It sets `DEV_EDGE=0`, which
+drops the Cloudflare Vite plugin so the SSR runs in Node. Plain
+`pnpm dev` runs the SSR in workerd (miniflare), which blocks outbound
+websockets to loopback addresses — so it can't reach the local Supabase
+Realtime socket. Use `pnpm dev` only to check Workers-runtime behaviour
+against a non-local Supabase. Both serve on :3000 (`vite.config.ts`).
 
 `supabase db reset` rebuilds local schema from migrations — the only
 way local schema ever changes.
+
+## Commands
+
+This table is the reference for the repo's commands; other docs link
+here instead of repeating it. Every script is in `package.json`.
+
+| Command                        | What it does                                                                                                        |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
+| `pnpm dev:node`                | Dev server, SSR in Node (:3000). The local default.                                                                 |
+| `pnpm dev`                     | Dev server, SSR in workerd (:3000). Can't reach local Realtime; see above.                                          |
+| `pnpm dev:stack`               | `supabase start`                                                                                                    |
+| `pnpm dev:reset`               | `supabase db reset` (migrations + seed)                                                                             |
+| `pnpm build`                   | Production build: the Worker + assets, `dist/server/wrangler.json`, then the service worker (`scripts/emit-sw.mjs`) |
+| `pnpm test`                    | Vitest, watch mode, both projects                                                                                   |
+| `pnpm test:unit`               | Vitest `client` project (jsdom)                                                                                     |
+| `pnpm test:server`             | Vitest `server` project (needs the local stack)                                                                     |
+| `pnpm test:db`                 | pgTAP suites in `supabase/tests/` (needs the stack, after `db reset`)                                               |
+| `pnpm check:functions`         | `deno check` on the MCP edge function (needs deno)                                                                  |
+| `pnpm typecheck`               | `tsc --noEmit`                                                                                                      |
+| `pnpm lint`                    | oxlint on `src` — 0 errors required                                                                                 |
+| `pnpm format`                  | Prettier, write                                                                                                     |
+| `pnpm format:check`            | Prettier, check (CI's `format` job)                                                                                 |
+| `pnpm knip`                    | Unused files and dependencies (CI's `knip` job)                                                                     |
+| `pnpm preflight`               | format:check + lint + typecheck + knip + test:unit + build — CI's always-on and `client` jobs, no Docker            |
+| `pnpm preflight:full`          | preflight + test:server + test:db + check:functions — the whole CI gate (needs the stack and deno)                  |
+| `supabase functions serve mcp` | The MCP edge function locally (see [Local MCP](#local-mcp))                                                         |
+
+Run `pnpm preflight` before every commit, and `pnpm preflight:full`
+when you touched server/DB code or `supabase/functions/`. Which CI job
+each one mirrors is in [`ci-cd.md` → W1](./ci-cd.md#w1--quality-pull_request--preview-main).
 
 ## Seeded accounts
 
