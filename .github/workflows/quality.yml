@@ -9,6 +9,7 @@
 #     still cannot merge — CI gates, hooks are a courtesy)
 #   build+client tests — UI PRs (src/, public/)
 #   docker+server tests — server PRs (supabase/, src/server/, src/lib/)
+#   docs checks — Markdown changes, or any deleted/renamed file
 # A docs-only PR runs lint+typecheck only (~15s).
 #
 # Every job runs a package.json script, never an inline command, so CI
@@ -41,6 +42,7 @@ jobs:
       ui: ${{ steps.filter.outputs.ui }}
       server: ${{ steps.filter.outputs.server }}
       functions: ${{ steps.filter.outputs.functions }}
+      docs: ${{ steps.filter.outputs.docs }}
     steps:
       # No checkout: paths-filter lists changed files via the API on
       # pull_request events — the clone would be wasted on every PR.
@@ -77,6 +79,13 @@ jobs:
             # stack. The tool report (pr-intel) covers the review side.
             functions:
               - 'supabase/functions/**'
+            # Docs checks: any Markdown change, the checker itself, or a
+            # deleted/renamed file anywhere (it may be a path a doc cites).
+            docs:
+              - '**/*.md'
+              - 'scripts/check-docs.mjs'
+              - 'package.json'
+              - deleted|renamed: '**'
 
   lint:
     runs-on: ubuntu-latest
@@ -220,3 +229,23 @@ jobs:
           deno-version: v2.9.8 # pinned: a floating v2.x could redden the job on a bad release
       - name: Type-check MCP function
         run: pnpm --config.verify-deps-before-run=false check:functions
+
+  # Docs checks (scripts/check-docs.mjs): metadata header on every doc,
+  # relative links + anchors, and every backticked repo path a doc cites.
+  # Offline and dependency-free (node built-ins + git), so no install;
+  # drafts included because it costs seconds.
+  docs:
+    needs: classify
+    if: needs.classify.outputs.docs == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@9bbca1e9dc2902adb87e8780fe5c98796985a62d # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24
+      - name: Docs checks
+        run: pnpm --config.verify-deps-before-run=false docs:check

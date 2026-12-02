@@ -44,26 +44,28 @@ way local schema ever changes.
 This table is the reference for the repo's commands; other docs link
 here instead of repeating it. Every script is in `package.json`.
 
-| Command                        | What it does                                                                                                        |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
-| `pnpm dev:node`                | Dev server, SSR in Node (:3000). The local default.                                                                 |
-| `pnpm dev`                     | Dev server, SSR in workerd (:3000). Can't reach local Realtime; see above.                                          |
-| `pnpm dev:stack`               | `supabase start`                                                                                                    |
-| `pnpm dev:reset`               | `supabase db reset` (migrations + seed)                                                                             |
-| `pnpm build`                   | Production build: the Worker + assets, `dist/server/wrangler.json`, then the service worker (`scripts/emit-sw.mjs`) |
-| `pnpm test`                    | Vitest, watch mode, both projects                                                                                   |
-| `pnpm test:unit`               | Vitest `client` project (jsdom)                                                                                     |
-| `pnpm test:server`             | Vitest `server` project (needs the local stack)                                                                     |
-| `pnpm test:db`                 | pgTAP suites in `supabase/tests/` (needs the stack, after `db reset`)                                               |
-| `pnpm check:functions`         | `deno check` on the MCP edge function (needs deno)                                                                  |
-| `pnpm typecheck`               | `tsc --noEmit`                                                                                                      |
-| `pnpm lint`                    | oxlint on `src` — 0 errors required                                                                                 |
-| `pnpm format`                  | Prettier, write                                                                                                     |
-| `pnpm format:check`            | Prettier, check (CI's `format` job)                                                                                 |
-| `pnpm knip`                    | Unused files and dependencies (CI's `knip` job)                                                                     |
-| `pnpm preflight`               | format:check + lint + typecheck + knip + test:unit + build — CI's always-on and `client` jobs, no Docker            |
-| `pnpm preflight:full`          | preflight + test:server + test:db + check:functions — the whole CI gate (needs the stack and deno)                  |
-| `supabase functions serve mcp` | The MCP edge function locally (see [Local MCP](#local-mcp))                                                         |
+| Command                        | What it does                                                                                                                  |
+| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm dev:node`                | Dev server, SSR in Node (:3000). The local default.                                                                           |
+| `pnpm dev`                     | Dev server, SSR in workerd (:3000). Can't reach local Realtime; see above.                                                    |
+| `pnpm dev:stack`               | `supabase start`                                                                                                              |
+| `pnpm dev:reset`               | `supabase db reset` (migrations + seed)                                                                                       |
+| `pnpm build`                   | Production build: the Worker + assets, `dist/server/wrangler.json`, then the service worker (`scripts/emit-sw.mjs`)           |
+| `pnpm test`                    | Vitest, watch mode, both projects                                                                                             |
+| `pnpm test:unit`               | Vitest `client` project (jsdom)                                                                                               |
+| `pnpm test:server`             | Vitest `server` project (needs the local stack)                                                                               |
+| `pnpm test:db`                 | pgTAP suites in `supabase/tests/` (needs the stack, after `db reset`)                                                         |
+| `pnpm check:functions`         | `deno check` on the MCP edge function (needs deno)                                                                            |
+| `pnpm typecheck`               | `tsc --noEmit`                                                                                                                |
+| `pnpm lint`                    | oxlint on `src` — 0 errors required                                                                                           |
+| `pnpm format`                  | Prettier, write                                                                                                               |
+| `pnpm format:check`            | Prettier, check (CI's `format` job)                                                                                           |
+| `pnpm knip`                    | Unused files and dependencies (CI's `knip` job)                                                                               |
+| `pnpm docs:check`              | Docs metadata, relative links + anchors, cited repo paths (CI's `docs` job)                                                   |
+| `pnpm docs:stale`              | The docs staleness report (the weekly `docs-staleness` workflow)                                                              |
+| `pnpm preflight`               | format:check + docs:check + lint + typecheck + knip + test:unit + build — CI's always-on, `docs` and `client` jobs, no Docker |
+| `pnpm preflight:full`          | preflight + test:server + test:db + check:functions — the whole CI gate (needs the stack and deno)                            |
+| `supabase functions serve mcp` | The MCP edge function locally (see [Local MCP](#local-mcp))                                                                   |
 
 Run `pnpm preflight` before every commit, and `pnpm preflight:full`
 when you touched server/DB code or `supabase/functions/`. Which CI job

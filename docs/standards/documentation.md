@@ -118,7 +118,7 @@ ADRs may use `Date` for `Created` (MADR style). `docs/README.md` and other
 
 1. **Every claim about the code cites a path** (`src/lib/sync.ts`,
    `supabase/migrations/0032_board_revisions.sql`). If the path stops
-   existing, the doc is wrong. A path in another repo goes right
+   existing, the docs check fails the PR (§8). A path in another repo goes right
    after its URL; a path a plan proposes is marked `` `path` (new) ``.
 2. **One owner per topic.** The same rule in two places is a contradiction
    waiting to happen: keep it in one place and link to it. If two docs
@@ -207,7 +207,9 @@ _inference_ (with the reasoning), _hypothesis_, _unknown_.
 
 A doc whose **Last verified** is `unverified` or older than 90 days is
 stale. Frozen evidence (`Describes: evidence`) is exempt: it records the
-past.
+past. The weekly `docs-staleness` workflow lists stale docs in its job
+summary (`pnpm docs:stale` locally; see
+[`runbooks/ci-cd.md`](../runbooks/ci-cd.md#w5--docs-staleness-cron-weekly-workflow_dispatch)).
 
 To verify a doc:
 
@@ -227,7 +229,23 @@ To verify a doc:
 | Brand and editorial                       | every 6–12 months                        | positioning, audience, or visual identity changes    |
 | Research                                  | never edited; superseded by new research | the platform, policy, or dependency it studied moves |
 
-## 8. Pull request checklist (docs)
+## 8. Checks
+
+`pnpm docs:check` (`scripts/check-docs.mjs`; part of `pnpm preflight` and
+the `docs` job in CI) runs three offline checks:
+
+- **metadata**: every doc under `docs/` (except `README.md` index files
+  and `process/templates/`) has the required fields (§3), `Describes`
+  starts with `current`, `target`, or `evidence`, and `Last verified` is a
+  date or `unverified`;
+- **links**: every relative link in every Markdown file in the repo
+  resolves, and so does its `#anchor` (GitHub's heading slugs);
+- **citations**: every backticked `src/…`, `supabase/…`, `scripts/…`,
+  `.github/…`, or `docs/…` path in Markdown exists. Globs and
+  placeholders (`*`, `<id>`, `…`) are skipped, and so are the two marked
+  exceptions in §4 rule 1.
+
+## 9. Pull request checklist (docs)
 
 - [ ] The header has every required field, and **Last verified** is only
       a date if you checked against the code.
@@ -236,9 +254,9 @@ To verify a doc:
 - [ ] Claims about code cite a path.
 - [ ] It links to the canonical source instead of duplicating it.
 - [ ] `docs/README.md` (or a parent doc) links to any new doc.
-- [ ] Every relative link and cited path resolves.
+- [ ] `pnpm docs:check` passes.
 
-## 9. For agents
+## 10. For agents
 
 1. Read the canonical docs for the area first (architecture, the layer,
    the ADRs, the relevant plan or spec).

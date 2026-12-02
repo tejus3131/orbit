@@ -85,7 +85,7 @@ people who can push branches and open mergeable PRs.
 Run the full gate before opening a PR:
 
 ```bash
-pnpm preflight       # format:check + lint + typecheck + knip + client tests + build (no Docker)
+pnpm preflight       # format:check + docs:check + lint + typecheck + knip + client tests + build (no Docker)
 pnpm preflight:full  # preflight + server tests + deno check of the MCP function
 ```
 

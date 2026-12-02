@@ -24,7 +24,7 @@ over clever. Work starts from an Orbit board card and lands as small PRs to
 ```bash
 pnpm install          # setup (installs the pre-commit hooks)
 pnpm dev:node         # dev server, SSR in Node — the local default
-pnpm preflight        # format:check + lint + typecheck + knip + test:unit + build
+pnpm preflight        # format:check + docs:check + lint + typecheck + knip + test:unit + build
 pnpm preflight:full   # + test:server + test:db + check:functions (needs the stack + deno)
 pnpm format           # prettier write
 supabase start && supabase db reset   # local stack for server work
