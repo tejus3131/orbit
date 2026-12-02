@@ -10,9 +10,25 @@ export function column(page: Page, listName: string): Locator {
     .filter({ has: page.locator('header').getByText(listName, { exact: true }) });
 }
 
-/** A card on the board (not the drawer), found by its title. */
+/** A card on the board (not the drawer), found by its exact title — the
+ *  title is its own <p>, so "Seed card 1" must not match "Seed card 10".
+ *  The title text is climbed to its article rather than filter({ has }):
+ *  a non-page-rooted has-locator re-roots per candidate and a
+ *  column-scoped chain never matches. */
 export function card(scope: Page | Locator, title: string): Locator {
-  return scope.locator('article[data-card]').filter({ hasText: title });
+  return scope.getByText(title, { exact: true }).locator('xpath=ancestor::article[@data-card][1]');
+}
+
+/** KNOWN BUG (reported on #154): a full page load of a board route
+ *  mounts its <main> TWICE — the SSR/hydrate copy stays in the DOM
+ *  frozen in the loading state (its header buttons have no handlers;
+ *  clicks are silently lost) ahead of the live client-rendered board.
+ *  Header controls (chat, settings) must be taken from the LIVE
+ *  instance — the main that actually renders cards. j3's home-hydration
+ *  repro flags the family; until this is fixed, scope header clicks
+ *  through this helper. */
+export function liveBoard(page: Page): Locator {
+  return page.locator('main').filter({ has: page.locator('article[data-card]') });
 }
 
 /**

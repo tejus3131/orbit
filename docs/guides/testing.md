@@ -73,14 +73,30 @@ The journeys drive a **production build** served by Node on :3000
 on :3000 locally). Port 3000 is load-bearing: the stack only sends magic
 links back to the origins allowed in `supabase/config.toml`.
 
-| File               | Covers                                                  |
-| ------------------ | ------------------------------------------------------- |
-| `auth.setup.ts`    | signs each role in once, saves `e2e/.auth/<role>.json`  |
-| `support/auth.ts`  | `signInWithMagicLink(page, email)`: the form + Mailpit  |
-| `support/stack.ts` | the stack's URL and keys, from `supabase status -o env` |
-| `support/seed.ts`  | the seed ids and names the journeys use                 |
-| `support/board.ts` | `gotoHydrated`, `openHome`, `column`, `card` locators   |
-| `j*.spec.ts`       | one file per journey (J1 sign-in, J3 board CRUD, …)     |
+| File                    | Covers                                                                                      |
+| ----------------------- | ------------------------------------------------------------------------------------------- |
+| `auth.setup.ts`         | signs each role in once, saves `e2e/.auth/<role>.json`                                      |
+| `support/auth.ts`       | `signInWithMagicLink(page, email)`: the form + Mailpit                                      |
+| `support/stack.ts`      | the stack's URL and keys, from `supabase status -o env`                                     |
+| `support/seed.ts`       | the seed ids and names the journeys use                                                     |
+| `support/board.ts`      | `gotoHydrated`, `openHome`, `liveBoard`, `column`, `card` locators                          |
+| `support/mcp-client.ts` | a fake OAuth client (PKCE) that drives the real consent page and speaks the MCP wire format |
+| `j*.spec.ts`            | one file per journey — the full set is below                                                |
+
+The journeys, one file each:
+
+| File                       | Journey                                                       |
+| -------------------------- | ------------------------------------------------------------- |
+| `j1-sign-in.spec.ts`       | J1 — magic-link sign-in, board deep link after sign-in        |
+| `j2-mcp-consent.spec.ts`   | J2 — MCP consent → code → PAT exchange → RPC calls → revoke   |
+| `j3-board-crud.spec.ts`    | J3 — create board/list/card → edit → move → resolve           |
+| `j4-chat-comments.spec.ts` | J4 — chat mention, comment citation, edit, two-step delete    |
+| `j5-invite-access.spec.ts` | J5 — invite accept joins live; blocked mention → access grant |
+| `j6-tag-rename.spec.ts`    | J6 — one tag rename reaches every chip with zero refetches    |
+
+J6 is the canonical test from [`ui-data.md`](../architecture/ui-data.md):
+it asserts the propagation budget (at most the engine's one re-snapshot),
+not just the end state.
 
 ### Signing in
 
