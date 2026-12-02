@@ -85,26 +85,31 @@ links back to the origins allowed in `supabase/config.toml`.
 
 The journeys, one file each:
 
-| File                       | Journey                                                                                                                                         |
-| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `j1-sign-in.spec.ts`       | J1 — magic-link sign-in, board deep link after sign-in                                                                                          |
-| `j2-mcp-consent.spec.ts`   | J2 — MCP consent → code → PAT exchange → RPC calls → revoke                                                                                     |
-| `j3-board-crud.spec.ts`    | J3 — create board/list/card → edit → move → resolve                                                                                             |
-| `j4-chat-comments.spec.ts` | J4 — chat mention, comment citation, edit, two-step delete                                                                                      |
-| `j5-invite-access.spec.ts` | J5 — invite accept joins live; blocked mention → access grant                                                                                   |
-| `j6-tag-rename.spec.ts`    | J6 — one tag rename reaches the board chips with **zero** refetches; the tags-hub journey asserts the same zero and is a known expected failure |
+| File                       | Journey                                                                                                                                  |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `j1-sign-in.spec.ts`       | J1 — magic-link sign-in, board deep link after sign-in                                                                                   |
+| `j2-mcp-consent.spec.ts`   | J2 — MCP consent → code → PAT exchange → RPC calls → revoke                                                                              |
+| `j3-board-crud.spec.ts`    | J3 — create board/list/card → edit → move → resolve                                                                                      |
+| `j4-chat-comments.spec.ts` | J4 — chat mention, comment citation, edit, two-step delete                                                                               |
+| `j5-invite-access.spec.ts` | J5 — invite accept joins live; blocked mention → access grant                                                                            |
+| `j6-tag-rename.spec.ts`    | J6 — one tag rename must reach the board chips and the tags hub with **zero** refetches; both journeys are known expected failures today |
 
 J6 is the canonical test from [`ui-data.md`](../architecture/ui-data.md):
-it asserts **zero** observer refetches, not just the end state. The
-board-surface journey (card face + open drawer) is accepted today —
-`boardStream` folds the change in memory, so the observer fetches
-nothing. The tags-hub journey asserts the same zero criterion and is a
-**known expected failure** (`test.fail`): `workspaceStream` re-runs its
-full read on a tags change
-([overview.md](../architecture/overview.md) → "The canonical test
-today: fails"), so the hub row still moves only through that re-fetch.
-It stays red-as-expected until the store/consolidation phase removes
-the workspace refetch; the day it passes, the `test.fail` line goes.
+it asserts **zero** observer refetches, not just the end state — and per
+[overview.md](../architecture/overview.md) → "The canonical test today:
+fails", **both** journeys are **known expected failures** (`test.fail`)
+with the same root cause: `workspaceStream` re-runs its full read on a
+tags change, a re-fetch per viewer for a one-row change. On the board
+journey the chips themselves move through `boardStream`'s in-memory
+fold — the observer's browser fetches exactly nothing, and the journey
+asserts that zero — but the board route also opens `workspaceStream`
+(for the settings drawer), and its re-fetch happens server-side inside
+the already-open stream, invisible to request capture; the journey
+counts the pushed values instead, and today one arrives. The hub
+journey sees the same push plus the counts liveQuery re-firing
+(`getTagCardCounts`). Both stay red-as-expected until the
+store/consolidation phase removes the workspace refetch; the day one
+passes, its `test.fail` line goes.
 
 Both J6 journeys measure fetches, so they run in their own Playwright
 project (`chromium-canonical`) strictly after every other journey has

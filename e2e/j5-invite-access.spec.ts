@@ -4,7 +4,7 @@
 // mention turned into an access request the admin grants from the bell.
 // Both journeys restore the seed: Otto's membership is removed, Vic's
 // granted board access is set back to None.
-import { expect, test, type Browser, type Page } from '@playwright/test';
+import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 
 import { gotoHydrated, liveBoard } from './support/board';
 import { authFile, BOARDS, ROLES, WORKSPACE_ALPHA } from './support/seed';
@@ -23,23 +23,29 @@ test('invite → the accept page joins the workspace → the roster updates live
   page,
   browser,
 }) => {
-  await gotoHydrated(page, `/w/${WORKSPACE_ALPHA}/members`);
-
-  let acceptUrl = '';
-  await test.step('the owner invites Otto', async () => {
-    await page.getByPlaceholder('teammate@company.com').fill(ROLES.outsider.email);
-    await page.getByRole('button', { name: 'Invite', exact: true }).click();
-    // No email provider locally: the members page surfaces the accept
-    // link itself (the same URL the email would carry).
-    const link = page.locator('input[readonly]');
-    await expect(link).toBeVisible();
-    acceptUrl = await link.inputValue();
-    expect(acceptUrl).toMatch(/^http:\/\/localhost:3000\/invite\//);
-    await expect(page.getByText(ROLES.outsider.email).first()).toBeVisible();
-  });
-
-  const otto = await pageAs(browser, 'outsider');
+  let failed = false;
+  let ottoCtx: BrowserContext | undefined;
   try {
+    await gotoHydrated(page, `/w/${WORKSPACE_ALPHA}/members`);
+
+    let acceptUrl = '';
+    await test.step('the owner invites Otto', async () => {
+      await page.getByPlaceholder('teammate@company.com').fill(ROLES.outsider.email);
+      await page.getByRole('button', { name: 'Invite', exact: true }).click();
+      // No email provider locally: the members page surfaces the accept
+      // link itself (the same URL the email would carry).
+      const link = page.locator('input[readonly]');
+      await expect(link).toBeVisible();
+      acceptUrl = await link.inputValue();
+      expect(acceptUrl).toMatch(/^http:\/\/localhost:3000\/invite\//);
+      await expect(page.getByText(ROLES.outsider.email).first()).toBeVisible();
+    });
+
+    ottoCtx = await browser.newContext({
+      storageState: authFile('outsider'),
+      serviceWorkers: 'block',
+    });
+    const otto = await ottoCtx.newPage();
     await test.step('Otto accepts and lands in the workspace', async () => {
       await gotoHydrated(otto, acceptUrl);
       await expect(otto).toHaveURL('/');
@@ -51,16 +57,59 @@ test('invite → the accept page joins the workspace → the roster updates live
       const row = page.locator('li').filter({ hasText: 'Otto Outsider' });
       await expect(row).toBeVisible();
     });
+  } catch (journeyError) {
+    failed = true;
+    throw journeyError;
   } finally {
-    await otto.close();
+    if (ottoCtx) await ottoCtx.close().catch(() => {});
+    // Restore the seed: Otto's membership is removed — in a FRESH owner
+    // context, like every restore here (a test timeout tears this
+    // test's pages down mid-flight, and the restore must not depend on
+    // whatever state they died in). A leftover member breaks every
+    // later run at the invite step ("That person is already in this
+    // workspace"), so the restore MUST run even when the journey
+    // failed — and one that fails on a green journey FAILS the test;
+    // a journey failure stays the reported failure. A pending invite
+    // left by a failed accept is harmless: the next invite reuses its
+    // row with a fresh token (upsert on workspace+email).
+    const restoreCtx = await browser.newContext({
+      storageState: authFile('owner'),
+      serviceWorkers: 'block',
+    });
+    const restore = await restoreCtx.newPage();
+    try {
+      await gotoHydrated(restore, `/w/${WORKSPACE_ALPHA}/members`);
+      // The roster has rendered — a seed member's row proves the list
+      // is live — before Otto's row is judged.
+      await expect(restore.locator('li').filter({ hasText: 'Mia Member' })).toBeVisible();
+      const ottoRow = restore.locator('li').filter({ hasText: 'Otto Outsider' });
+      // On a green journey Otto MUST be here — the roster step proved
+      // the join — so wait, never skip: a silently skipped restore
+      // would leave the member in place for every later run. (A failed
+      // journey may have ended before Otto joined; then there is
+      // nothing to remove and the probe below finds no row.)
+      if (!failed) await expect(ottoRow).toBeVisible();
+      if (await ottoRow.count()) {
+        await ottoRow.getByRole('button', { name: 'Remove' }).click();
+        await restore.getByRole('button', { name: 'Really remove?' }).click();
+        // Durability: the same-page disappearance can be the optimistic
+        // write (the UI reverts silently when the server rejects — see
+        // the #154 bug reports). A fresh load re-reads the roster; the
+        // restore counts only if the removal survives it.
+        await gotoHydrated(restore, `/w/${WORKSPACE_ALPHA}/members`);
+        await expect(restore.locator('li').filter({ hasText: 'Mia Member' })).toBeVisible();
+        await expect(ottoRow).toHaveCount(0);
+      }
+    } catch (restoreError) {
+      if (!failed) throw restoreError;
+      console.error(
+        '[j5] Otto-membership restore failed (journey failure reported above):',
+        restoreError,
+      );
+    } finally {
+      await restoreCtx.close();
+    }
   }
-
-  await test.step('restore: the owner removes Otto', async () => {
-    const row = page.locator('li').filter({ hasText: 'Otto Outsider' });
-    await row.getByRole('button', { name: 'Remove' }).click();
-    await page.getByRole('button', { name: 'Really remove?' }).click();
-    await expect(page.locator('li').filter({ hasText: 'Otto Outsider' })).toHaveCount(0);
-  });
 });
 
 test('a blocked mention becomes an access request the admin grants from the bell', async ({

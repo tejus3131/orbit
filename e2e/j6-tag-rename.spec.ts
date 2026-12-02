@@ -3,20 +3,28 @@
 // context) updates every visible chip in one frame, with ZERO
 // refetches: every surface resolves the name from the entity store.
 //
-// docs/architecture/overview.md → "The canonical test today: fails"
-// splits that criterion in two, and so does this file:
-// - the BOARD surfaces (card face + open drawer) propagate through
-//   boardStream's in-memory fold — the observer fetches nothing. That
-//   journey is the accepted-today half, and its budget is exactly
-//   zero: one fetch here is a layering bug, not a budget.
-// - the TAGS HUB row moves only through workspaceStream re-running its
-//   full loadWorkspaceDetail read (src/lib/workspaces.ts:364) — a
-//   re-fetch per viewer for a one-row change. Its browser-side shadows:
-//   the value pushed over the open stream, and the counts liveQuery
-//   re-firing (getTagCardCounts) off the re-ingested detail. The hub
-//   journey asserts the SAME zero criterion and is a KNOWN EXPECTED
-//   FAILURE (test.fail) until the store/consolidation phase removes the
-//   workspace refetch; the day it turns red, delete the test.fail line.
+// docs/architecture/overview.md → "The canonical test today: fails":
+// NO observer page is zero-refetch today, and both journeys assert the
+// full criterion anyway, as KNOWN EXPECTED FAILURES (test.fail) with
+// the same root cause:
+// - the BOARD surfaces (card face + open drawer) move through
+//   boardStream's in-memory fold — the observer's browser fetches
+//   exactly nothing (asserted: zero). But the board route ALSO opens
+//   workspaceStream (the ws-detail liveQuery that powers the settings
+//   drawer, keyed on the board's workspace — src/routes/b/[boardId].tsx),
+//   and the rename wakes it: the server re-runs its full
+//   loadWorkspaceDetail read (src/lib/workspaces.ts:364) and pushes the
+//   value over the ALREADY-OPEN stream. collectRefetches cannot see
+//   that re-fetch — the pushed value is its only browser-side shadow —
+//   so the journey counts pushes too and asserts zero. Today it
+//   receives 1 (probe, 2026-12-02): the page is not zero-refetch even
+//   though the chips themselves fetch nothing.
+// - the TAGS HUB row moves only through that same workspaceStream
+//   re-fetch, plus the counts liveQuery re-firing (getTagCardCounts)
+//   off the re-ingested detail — both browser-visible.
+// Both journeys stay red-as-expected until the store/consolidation
+// phase removes the workspace refetch; the day one turns green, delete
+// its test.fail line.
 //
 // Both journeys measure fetches on a shared realtime fabric, so they
 // run in the `chromium-canonical` Playwright project, strictly after
@@ -51,8 +59,11 @@ function collectRefetches(page: Page): () => string[] {
 }
 
 /** Init-script counter for workspaceStream's pushed values (SSE `data:`
- *  messages): the hub row moves only through such a push today, so a
- *  push during propagation is the re-fetch's shadow on the wire. */
+ *  messages). Any surface that moves only through the workspace
+ *  re-fetch today — the hub row, the board page's ws-detail engine —
+ *  does so via such a push: a push during propagation is the re-fetch's
+ *  shadow on the wire, the only one it casts (the read itself happens
+ *  server-side, inside the already-open stream). */
 const WS_PUSH_INIT = `
   window.__wsChunks = [];
   (() => {
@@ -84,7 +95,15 @@ const wsPushes = (page: Page) =>
     return (chunks.join('').match(/^data:/gm) ?? []).length;
   });
 
+// KNOWN EXPECTED FAILURE — see the file header: the board route opens
+// workspaceStream alongside boardStream, and the rename wakes it — the
+// server re-runs its full loadWorkspaceDetail read and pushes the value
+// over the open stream (1 push measured). The journey asserts the full
+// zero criterion anyway; test.fail() keeps CI green until the
+// store/consolidation phase removes the workspace refetch. The day the
+// journey starts PASSING, delete the test.fail() line and this note.
 test('a tag rename reaches the board chips with zero refetches', async ({ page, browser }) => {
+  test.fail();
   // Two live browser contexts, realtime propagation waits, and a
   // fresh-context seed restore — this journey earns a wider budget
   // than the default.
@@ -96,7 +115,10 @@ test('a tag rename reaches the board chips with zero refetches', async ({ page, 
 
   // Observer: Mia's board page with the drawer open on its Settings
   // tab — the two board surfaces that show the tag. Seed card 20
-  // carries the `perf` tag.
+  // carries the `perf` tag. The push counter is installed before the
+  // app loads: the board page's own workspaceStream (ws-detail) is one
+  // of the things this journey measures.
+  await page.addInitScript(WS_PUSH_INIT);
   await gotoHydrated(page, `/b/${BOARDS.roadmap}`);
   const faceChip = card(page, 'Seed card 20').getByText('#perf', { exact: true });
   await expect(faceChip).toBeVisible();
@@ -108,6 +130,11 @@ test('a tag rename reaches the board chips with zero refetches', async ({ page, 
   await drawer.getByRole('button', { name: '⚙ Settings' }).click();
   const drawerChip = drawer.getByText('#perf');
   await expect(drawerChip).toBeVisible();
+  // Let the opened streams settle — the ws-detail stream re-keys from
+  // '' to the board's workspace when the snapshot lands, and its
+  // initial value pushes arrive here — so the baselines below start on
+  // a quiet page and nothing is excused by load-time activity.
+  await page.waitForTimeout(3_500);
 
   // The actor renames in her own context (the per-tag page); Mia's
   // page stays put and must hear about it through realtime + the store.
@@ -121,11 +148,10 @@ test('a tag rename reaches the board chips with zero refetches', async ({ page, 
     await gotoHydrated(olivia, `/w/${WORKSPACE_ALPHA}/tags/${TAGS.perf.id}`);
     await expect(olivia.getByTitle('Rename tag')).toBeVisible();
 
-    // ── the zero-refetch window: everything Mia's page fetches from
-    // here until the chips have moved (plus a settle) is recorded. The
-    // assertion below is exactly ZERO — boardStream folds the row in
-    // memory and the chips read the entity store, so any request is a
-    // surface going refetching on its own.
+    // ── the zero-refetch window: everything Mia's page fetches or has
+    // pushed from here until the chips have moved (plus a settle) is
+    // recorded. Both assertions are exactly ZERO.
+    const baselinePushes = await wsPushes(page);
     const fetched = collectRefetches(page);
     await olivia.getByTitle('Rename tag').click();
     await olivia.getByRole('textbox').first().fill(renamed);
@@ -143,14 +169,23 @@ test('a tag rename reaches the board chips with zero refetches', async ({ page, 
     await expect(drawer.getByText(`#${renamed}`)).toBeVisible();
     await expect(drawerChip).toHaveCount(0);
     expect(page.url()).toContain(`/b/${BOARDS.roadmap}`);
-    // Let any late fetch land inside the window before judging it.
+    // Let any late fetch or push land inside the window before judging.
     await page.waitForTimeout(1_500);
 
+    // The half that works today: boardStream folds the row in memory
+    // and the chips read the entity store, so the observer's browser
+    // fetches exactly nothing.
     const observerFetches = fetched();
     expect(
       observerFetches,
       `board observer refetched during propagation: ${observerFetches.join(' | ')}`,
     ).toEqual([]);
+    // The half that does not: the page's own workspaceStream (ws-detail)
+    // woke and the server re-ran its full read — the pushed value is the
+    // re-fetch's shadow on the wire. THE CRITERION is zero — the hub and
+    // every other ws-detail holder must not re-read for a one-row change.
+    const pushes = (await wsPushes(page)) - baselinePushes;
+    expect(pushes, 'workspaceStream pushed values during propagation').toBe(0);
   } catch (journeyError) {
     failed = true;
     throw journeyError;
