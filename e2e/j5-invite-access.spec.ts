@@ -73,6 +73,7 @@ test('a blocked mention becomes an access request the admin grants from the bell
   // Mia can edit the Private board; Vic (a member) has no access to it.
   const mia = await pageAs(browser, 'member');
   const vic = await pageAs(browser, 'viewer');
+  let failed = false;
   try {
     await test.step('Mia mentions Vic — who cannot see the board', async () => {
       await gotoHydrated(mia, `/b/${BOARDS.private}`);
@@ -127,26 +128,47 @@ test('a blocked mention becomes an access request the admin grants from the bell
         page.locator('li').filter({ hasText: 'asked you to give Vic Viewer access' }),
       ).toHaveCount(0);
     });
+  } catch (journeyError) {
+    failed = true;
+    throw journeyError;
   } finally {
     await mia.close();
     await vic.close();
     // Restore the seed: Vic's granted access goes back to None. It MUST
     // run even when an assert failed — a leftover grant would break the
-    // blocked-mention step of every later run.
+    // blocked-mention step of every later run — and a restore that
+    // fails on a green journey FAILS the test: a silent leftover grant
+    // would poison the seed just as badly. A journey failure stays the
+    // reported failure.
     try {
       await gotoHydrated(page, `/b/${BOARDS.private}`);
       await liveBoard(page).getByTitle('Board settings — name, description, member access').click();
-      // The access list rows carry the None/View/Write segmented control;
-      // after a grant Vic sits on View or Write — anything but None.
+      // The access list always shows Vic (a workspace member) with his
+      // current segment — so WAIT for the row, never skip: a silently
+      // skipped restore would leave the grant in place for every later
+      // run (a raced panel render must fail the test, not pass it).
       const row = page.locator('li').filter({ hasText: 'Vic Viewer' });
-      if (await row.count()) {
-        await row.getByRole('button', { name: 'None', exact: true }).click();
-        await expect(row.getByRole('button', { name: 'None', exact: true })).toHaveClass(
-          /bg-indigo-600/,
-        );
-      }
+      await expect(row).toBeVisible();
+      await row.getByRole('button', { name: 'None', exact: true }).click();
+      await expect(row.getByRole('button', { name: 'None', exact: true })).toHaveClass(
+        /bg-indigo-600/,
+      );
+      // Durability: the highlighted class above can be the optimistic
+      // write (the UI reverts silently when the server rejects — see
+      // the #154 bug reports). A fresh load re-reads the access from
+      // the server; the restore counts only if None survives it.
+      await gotoHydrated(page, `/b/${BOARDS.private}`);
+      await liveBoard(page).getByTitle('Board settings — name, description, member access').click();
+      await expect(row).toBeVisible();
+      await expect(row.getByRole('button', { name: 'None', exact: true })).toHaveClass(
+        /bg-indigo-600/,
+      );
     } catch (restoreError) {
-      console.error('[j5] Vic board-access restore failed:', restoreError);
+      if (!failed) throw restoreError;
+      console.error(
+        '[j5] Vic-access restore failed (journey failure reported above):',
+        restoreError,
+      );
     }
   }
 });

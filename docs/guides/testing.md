@@ -85,18 +85,34 @@ links back to the origins allowed in `supabase/config.toml`.
 
 The journeys, one file each:
 
-| File                       | Journey                                                       |
-| -------------------------- | ------------------------------------------------------------- |
-| `j1-sign-in.spec.ts`       | J1 — magic-link sign-in, board deep link after sign-in        |
-| `j2-mcp-consent.spec.ts`   | J2 — MCP consent → code → PAT exchange → RPC calls → revoke   |
-| `j3-board-crud.spec.ts`    | J3 — create board/list/card → edit → move → resolve           |
-| `j4-chat-comments.spec.ts` | J4 — chat mention, comment citation, edit, two-step delete    |
-| `j5-invite-access.spec.ts` | J5 — invite accept joins live; blocked mention → access grant |
-| `j6-tag-rename.spec.ts`    | J6 — one tag rename reaches every chip with zero refetches    |
+| File                       | Journey                                                                                                                                         |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `j1-sign-in.spec.ts`       | J1 — magic-link sign-in, board deep link after sign-in                                                                                          |
+| `j2-mcp-consent.spec.ts`   | J2 — MCP consent → code → PAT exchange → RPC calls → revoke                                                                                     |
+| `j3-board-crud.spec.ts`    | J3 — create board/list/card → edit → move → resolve                                                                                             |
+| `j4-chat-comments.spec.ts` | J4 — chat mention, comment citation, edit, two-step delete                                                                                      |
+| `j5-invite-access.spec.ts` | J5 — invite accept joins live; blocked mention → access grant                                                                                   |
+| `j6-tag-rename.spec.ts`    | J6 — one tag rename reaches the board chips with **zero** refetches; the tags-hub journey asserts the same zero and is a known expected failure |
 
 J6 is the canonical test from [`ui-data.md`](../architecture/ui-data.md):
-it asserts the propagation budget (at most the engine's one re-snapshot),
-not just the end state.
+it asserts **zero** observer refetches, not just the end state. The
+board-surface journey (card face + open drawer) is accepted today —
+`boardStream` folds the change in memory, so the observer fetches
+nothing. The tags-hub journey asserts the same zero criterion and is a
+**known expected failure** (`test.fail`): `workspaceStream` re-runs its
+full read on a tags change
+([overview.md](../architecture/overview.md) → "The canonical test
+today: fails"), so the hub row still moves only through that re-fetch.
+It stays red-as-expected until the store/consolidation phase removes
+the workspace refetch; the day it passes, the `test.fail` line goes.
+
+Both J6 journeys measure fetches, so they run in their own Playwright
+project (`chromium-canonical`) strictly after every other journey has
+finished writing ([`playwright.config.ts`](../../playwright.config.ts)):
+a concurrently running journey's writes legitimately resync open
+observers — any `team_members` write anywhere resyncs every open
+board, and J4 writes chat on the very board J6 observes — and those
+fetches would read as propagation refetches that are not.
 
 ### Signing in
 
