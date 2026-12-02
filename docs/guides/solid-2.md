@@ -8,11 +8,10 @@
 **Describes:** current
 **Purpose:** The Solid 2.0 primer as a standalone guide, so AGENTS.md can link to it instead of carrying it inline (process doc rule 5).
 
-> **Move-ready copy.** Everything below the rule is a verbatim copy of the
-> primer at the bottom of `AGENTS.md` as of 2026-12-01, source comments
-> included. Until `AGENTS.md` links here instead, keep the two
-> identical. Once it does, this file is the only copy in the repo. The
-> upstream source of truth stays
+> **The only copy in the repo.** Everything below the rule is the primer
+> that used to sit at the bottom of `AGENTS.md`, verbatim as of
+> 2026-12-01, source comments included. `AGENTS.md` now links here
+> (card #97) and no longer carries it. The upstream source of truth stays
 > `packages/solid/skills/solid-2.0/SKILL.md` in solidjs/solid, branch
 > `next`.
 
