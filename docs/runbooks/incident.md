@@ -65,12 +65,13 @@ Security-flavoured checks for a suspected SEV1 exposure:
 - RLS is the only gate (AGENTS.md → Stack). Find the most recent
   migration touching the affected table's policies:
   `grep -ln "on public.<table>" supabase/migrations/*.sql | tail -3`.
-- MCP scope: a per-workspace token with only the account bucket gets an
-  empty scope, and an empty scope means unrestricted
-  (`mcp_scope_ok` / `cardinality(v_scope) = 0` in `mcp_exec`, latest in
-  `supabase/migrations/0085_rebrand_orbit.sql`; audit A-26, Orbit card
-  #106). Rule this out first for any "agent saw another workspace"
-  report.
+- MCP scope: since `0089_mcp_fail_closed_scope.sql` the scope is
+  fail-closed. NULL = unrestricted (legacy tokens only), `{}` = no
+  workspace, a list = those workspaces (`mcp_scope_ok`; `mcp_exec` derives
+  NULL vs `{}` from the token shape). For an "agent saw another
+  workspace" report, check the token's `workspace_ops` /
+  `workspace_scope` and whether 0089 is deployed on that project
+  (audit A-26, Orbit card #106).
 
 ## Communication
 

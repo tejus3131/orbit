@@ -6,10 +6,11 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(31);
+select plan(44);
 
 -- Tokens from supabase/seed.sql, resolved the way the edge function's
--- scopeOf() does (workspace_ops keys minus '*').
+-- scopeOf() does since 0089: workspace_ops keys minus '*' (always a list,
+-- possibly empty), else the legacy workspace_scope or NULL (unrestricted).
 create temp table tok on commit drop as
   select case t.id
            when '5eed0000-0000-4000-8007-000000000001' then 'legacy'
@@ -17,8 +18,9 @@ create temp table tok on commit drop as
            when '5eed0000-0000-4000-8007-000000000003' then 'account'
          end as k,
          t.user_id,
-         coalesce(array(select key::uuid from jsonb_object_keys(t.workspace_ops) key where key <> '*'),
-                  t.workspace_scope, '{}'::uuid[]) as scope,
+         case when t.workspace_ops is not null
+              then array(select key::uuid from jsonb_object_keys(t.workspace_ops) key where key <> '*')
+              else nullif(t.workspace_scope, '{}'::uuid[]) end as scope,
          t.workspace_ops as ws_ops
   from public.api_tokens t
   where t.id::text like '5eed0000-0000-4000-8007-%';
@@ -98,16 +100,50 @@ select throws_ok($$select pg_temp.mcp('account', 'get_board', '{"board_id":"5eed
 select throws_ok($$select pg_temp.mcp('account', 'create_card', '{"list_id":"5eed0000-0000-4000-8004-000000000011","title":"nope"}')$$,
                  'P0001', 'this connection does not have that permission in this workspace', 'account-only: create_card refused');
 
--- A-26: an account-only connection (scope {}, ws_ops = only "*") reads
--- notifications from EVERY workspace — cardinality(scope) = 0 is treated
--- as "unrestricted" even though no workspace bucket was granted.
-select diag('A-26 observed: account-only list_notifications returned ' ||
-            coalesce((select string_agg(i->>'id', ', ' order by i->>'id')
-                      from jsonb_array_elements(pg_temp.mcp('account', 'list_notifications')->'data'->'items') i), 'nothing'));
-select todo('A-26 / card #106 — fixed in follow-up', 1);
+-- A-26 / card #106 (0089): an account-only connection (scope {}, ws_ops =
+-- only "*") is fail-closed. It used to read notifications from EVERY
+-- workspace because an empty scope meant "unrestricted".
 select is(array(select (i->>'id')::uuid from jsonb_array_elements(pg_temp.mcp('account', 'list_notifications')->'data'->'items') i
                 where i->>'board_id' is not null),
           '{}'::uuid[], 'account-only: list_notifications returns no workspace-bound notifications');
+select is(pg_temp.mcp('account', 'mark_all_notifications_read')->'data'->'marked', '0'::jsonb,
+          'account-only: mark_all_notifications_read touches no workspace-bound notification');
+select is((select scope from tok where k = 'account'), '{}'::uuid[], 'account-only token resolves to an EMPTY scope, not NULL');
+select is((select scope from tok where k = 'legacy'), null::uuid[], 'legacy token without workspace_scope resolves to NULL (unrestricted)');
+-- Account-bucket ops still work for an account-only connection.
+select is(pg_temp.mcp('account', 'get_me')->'data'->'profile'->>'id', '5eed0000-0000-4000-8000-000000000003',
+          'account-only: get_me works');
+select is(jsonb_array_length(pg_temp.mcp('account', 'list_workspaces')->'data'->'items'), 2,
+          'account-only: list_workspaces lists the user''s workspaces (the account-level grant)');
+select is(array(select (i->>'id')::uuid from jsonb_array_elements(pg_temp.mcp('ws_a', 'list_workspaces')->'data'->'items') i),
+          array['5eed0000-0000-4000-8001-00000000000a'::uuid], 'A-scoped: list_workspaces still lists only A');
+-- Rollout window: an edge function deployed before 0089 sends [] for a
+-- legacy unscoped token. mcp_exec reads that as NULL (ws_ops is null).
+set local role service_role;
+select ok('5eed0000-0000-4000-8001-00000000000b' = any(
+            array(select (i->>'workspace_id')::uuid from jsonb_array_elements(
+              public.mcp_exec('5eed0000-0000-4000-8000-000000000003', 'list_boards', '{}', '{}', null)->'data'->'items') i)),
+          'legacy token sent with [] (pre-0089 edge function) stays unrestricted');
+reset role;
+-- The predicate itself.
+select ok(public.mcp_scope_ok(null, '5eed0000-0000-4000-8001-00000000000b'), 'mcp_scope_ok: NULL scope = unrestricted');
+select ok(not public.mcp_scope_ok('{}', '5eed0000-0000-4000-8001-00000000000b'), 'mcp_scope_ok: empty scope matches nothing');
+select ok(not public.mcp_scope_ok('{5eed0000-0000-4000-8001-00000000000a}', null), 'mcp_scope_ok: a scoped connection never matches a null workspace');
+-- A direct per-op call that omits the scope (the web path) is unrestricted:
+-- RLS is its only gate.
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"5eed0000-0000-4000-8000-000000000003","role":"authenticated"}', true);
+select ok('5eed0000-0000-4000-8001-00000000000b' = any(
+            array(select (i->>'workspace_id')::uuid from jsonb_array_elements(public.mcp_list_boards('5eed0000-0000-4000-8000-000000000003')->'data'->'items') i)),
+          'direct per-op call without p_scope sees every workspace RLS allows');
+reset role;
+select is(array(select p.proname::text from pg_proc p
+                where p.pronamespace = 'public'::regnamespace and p.proname like 'mcp\_%'
+                  and pg_get_function_arguments(p.oid) like '%p_scope uuid[] DEFAULT ''{}''%' order by 1),
+          '{}'::text[], 'every per-op p_scope defaults to NULL (unrestricted), not {}');
+select is(array(select p.proname::text from pg_proc p
+                where p.pronamespace = 'public'::regnamespace and p.prosrc ~ 'cardinality\(p_scope\) = 0 or' order by 1),
+          '{}'::text[], 'no per-op function treats an empty scope as unrestricted');
 
 -- ADR-5 / L0 rule 8: mcp_exec is the thin dispatcher (0083, restored by
 -- 0088 after 0085's rebrand had redefined it from an older inline body).
