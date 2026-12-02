@@ -1,6 +1,6 @@
 # Feature: MCP connections and permissions
 
-**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-01 · **Describes:** current · **Cards:** #106, #76, #75→#111
+**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-02 · **Describes:** current · **Cards:** #106, #76, #75→#111, #228
 **Purpose:** How an AI agent connects to Orbit through MCP, what a person grants it (per workspace, per action), how the grant is enforced, and how agent actions are labelled.
 
 ## What it does (user's words)
@@ -82,7 +82,12 @@ any time."
   visitor gets a sign-in link that returns with the OAuth request intact
   (`signInHref`, #104 / #111).
 - `/connection/[tokenId]`: rename, change permissions (same picker),
-  revoke.
+  revoke. Every successful mutation revalidates the router queries that
+  cache it — `my-tokens` on rename and revoke, `connection` on all
+  three — so the profile list and the detail page reflect the change on
+  their next read, with no reload (#228). Revoke shows its in-flight
+  state ("Revoking…") and is disabled while offline, with the reason
+  on the page (it can't be queued).
 - `/profile`: the list of connections.
 - `/docs/mcp`: public setup docs and the tool list
   (`src/routes/docs/mcp.tsx`).
@@ -112,6 +117,12 @@ skipped when `POSTHOG_*` isn't set.
 
 - **#76:** `create_workspace` makes a workspace the same connection
   can't use (scope doesn't grow).
+- **Cross-tab staleness:** `api_tokens` has no realtime channel, so a
+  connection minted or revoked in one tab doesn't appear or disappear
+  in another tab's open `/profile` until that tab revalidates. In-tab
+  mutations revalidate (#228); a token minted by the OAuth exchange
+  lands outside the browser entirely, so the list only catches it on
+  the next read.
 - **No `resolve_card` / `unresolve_card` tools**, even though they're in
   the permission taxonomy.
 - **`mcp_exec` regressed to the inline body** in `0085_rebrand_orbit.sql`.

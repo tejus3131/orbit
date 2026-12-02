@@ -2,7 +2,7 @@
 // do (the same org → entity → action picker the consent flow uses), and
 // revoke — with a warning that revoking means reconnecting the client.
 import { Title } from '@solidjs/meta';
-import { RouteProps, useNavigate } from '@solidjs/router';
+import { RouteProps, revalidate, useNavigate } from '@solidjs/router';
 import { liveQuery } from '@solidjs/router';
 import { Show, createEffect, createSignal, onCleanup, onSettled } from 'solid-js';
 
@@ -16,6 +16,7 @@ import {
   workspaceOpsToSelection,
   type PermissionSelection,
 } from '../../lib/mcp-permissions';
+import { isOnline, onConnectivityChange } from '../../lib/offline-state';
 import { myMembershipWatch } from '../../lib/workspaces';
 import { brand } from '../../lib/brand';
 import {
@@ -49,6 +50,14 @@ export default function ConnectionPage(props: RouteProps<'/connection/:tokenId'>
   const [error, setError] = createSignal<string | null>(null);
   const [busy, setBusy] = createSignal(false);
   const [confirmRevoke, setConfirmRevoke] = createSignal(false);
+  // Revoke has no offline path (api_tokens isn't part of the sync
+  // engine's outbox), so offline the button explains itself instead of
+  // failing after the click. Reads the device's network like the banner.
+  const [online, setOnline] = createSignal(isOnline());
+  onSettled(() => {
+    const off = onConnectivityChange(() => setOnline(isOnline()));
+    return off;
+  });
 
   createEffect(
     () => props.params.tokenId,
@@ -132,6 +141,11 @@ export default function ConnectionPage(props: RouteProps<'/connection/:tokenId'>
     setStatus('Saving…');
     try {
       await renameConnection(props.params.tokenId, name());
+      // The profile list shows the name and this page's `connection`
+      // query caches it — both must miss on their next read, else a
+      // revisit inside the cache window serves the old name (#228).
+      revalidate('my-tokens');
+      revalidate('connection');
       // Success is silence: the save just lands, no "Saved" banner.
       setStatus(null);
       if (lastFailed === 'name') lastFailed = null;
@@ -168,6 +182,9 @@ export default function ConnectionPage(props: RouteProps<'/connection/:tokenId'>
       } else {
         setStatus(null);
       }
+      // The stored grant changed: this page's `connection` query must
+      // not resurrect the pre-edit scope on the next visit (#228).
+      revalidate('connection');
       if (lastFailed === 'perms') lastFailed = null;
     } catch (err) {
       setStatus(null);
@@ -204,6 +221,14 @@ export default function ConnectionPage(props: RouteProps<'/connection/:tokenId'>
     setError(null);
     try {
       await revokeApiToken(props.params.tokenId);
+      // The row is gone server-side; every cached view of it must go
+      // before the navigation reads them: the profile list (`my-tokens`)
+      // and this page's own detail entry (`connection`) both miss on
+      // their next read. Without this the revoked connection sat on
+      // /profile until a full reload (#228), and the browser's back
+      // button resurrected a ghost detail page.
+      revalidate('my-tokens');
+      revalidate('connection');
       navigate('/profile');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Something went wrong');
@@ -274,23 +299,31 @@ export default function ConnectionPage(props: RouteProps<'/connection/:tokenId'>
           <Show
             when={!confirmRevoke()}
             fallback={
-              <div class="flex items-center gap-2">
-                <button
-                  type="button"
-                  disabled={busy()}
-                  onClick={() => void revoke()}
-                  class="rounded-xl bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-500 disabled:opacity-50"
-                >
-                  Yes, revoke it
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setConfirmRevoke(false)}
-                  class="rounded-xl border border-neutral-300 px-4 py-2 text-sm font-medium dark:border-neutral-700"
-                >
-                  Keep it
-                </button>
-              </div>
+              <>
+                <div class="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={busy() || !online()}
+                    onClick={() => void revoke()}
+                    class="rounded-xl bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-500 disabled:opacity-50"
+                  >
+                    {busy() ? 'Revoking…' : 'Yes, revoke it'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmRevoke(false)}
+                    class="rounded-xl border border-neutral-300 px-4 py-2 text-sm font-medium dark:border-neutral-700"
+                  >
+                    Keep it
+                  </button>
+                </div>
+                <Show when={!online()}>
+                  <p role="status" class="mt-2 text-xs text-amber-600 dark:text-amber-400">
+                    You're offline — revoking needs a connection and can't be queued. The agent
+                    keeps its access until you revoke it.
+                  </p>
+                </Show>
+              </>
             }
           >
             <button
