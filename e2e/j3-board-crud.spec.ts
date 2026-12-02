@@ -98,13 +98,12 @@ test(
   },
 );
 
-// Known bug (reported on #154): a FULL load of `/` leaves the dashboard
-// inert — its buttons never get handlers, so picking a workspace does
-// nothing; the same page reached client-side works (support/board.ts
-// `openHome` routes around it). Expected to fail until fixed; when it
-// starts passing, delete this test.fail() line and `openHome`'s detour.
+// Regression (#234): a full load of `/` must hydrate — the workspace
+// picker's buttons take clicks with no client-side detour. Before the
+// sync engine's outbox effect ran on both faces, every hydration key
+// after it shifted by one and the dashboard hydrated detached: dead
+// buttons, frozen list. j0's journeys hold the whole family.
 test('home is interactive on a full page load', async ({ page }) => {
-  test.fail();
   await gotoHydrated(page, '/');
   await page.getByRole('button', { name: /^Seed Alpha .*Open/ }).click();
   await expect(page.getByPlaceholder('Search boards…')).toBeVisible({ timeout: 5_000 });
