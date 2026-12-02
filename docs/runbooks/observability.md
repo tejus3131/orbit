@@ -29,7 +29,7 @@ quarterly decision cadence. Read both before adding any event.
 | PostHog Cloud   | product analytics, feature flags, experiments, session replay, exceptions                             | Free monthly allowances; feature flags include 1M requests. Group Analytics is paid and excluded by the $0 rule. | Stay within free limits; lean taxonomy, sampled replays                     |
 | Workers Logs    | server-side logs: `[perf]` slow reads, `[boardStream]` fold/resync lines, channel errors              | 3-day retention                                                                                                  | the escape hatch is Axiom Personal (500GB/mo) if retention ever matters     |
 | `perf.ts` marks | client-side p50/p95 per open path (the `?perf=1` panel)                                               | free (ours)                                                                                                      | a batched sink → PostHog counters, not one event per mark                   |
-| `Server-Timing` | per server function: auth/db/total ms + the Supabase round-trip count (`src/server/server-timing.ts`) | free (a response header — devtools read it; nothing is sent per request)                                         | timings + a count only, by URL-prefix classification — no SQL, ids or paths |
+| `Server-Timing` | per server function: auth/db/total ms + the Supabase round-trip count (`src/server/server-timing.ts`) | free (a response header — devtools and the perf journey read it; nothing is sent per request)                    | timings + a count only, by URL-prefix classification — no SQL, ids or paths |
 
 Local dev sends nothing (`import.meta.env.DEV` guard on the sink); the
 PostHog key is `VITE_`-prefixed — public by design. The project's
@@ -154,6 +154,33 @@ data flows; preview vs prod reads the `app_environment` filter):
 The weekly decision ritual reads one dashboard (the adoption one) plus
 sync health — the cadence and the questions each tile answers are in
 [`data-playbook.md`](../product/data-playbook.md).
+
+## The nightly perf journey (#125)
+
+The dashboards above read real usage; the perf journey
+(`e2e/j7-perf-baseline.spec.ts`) walks the same paths a person does —
+dashboard → board → card → chat → back, plus a warm board reopen — once
+a night against the deployed preview (`perf-nightly`, the W6 workflow in
+[`ci-cd.md`](./ci-cd.md)). It is the baseline that does not depend on a
+user being online:
+
+- **What it emits**: one `perf-journey.json` artifact per run — step wall
+  times, the app's own `perf.ts` marks with their warm/cold stamps
+  (read through the `?perf=1` panel's hook), and every server function's
+  `Server-Timing` (auth/db/total + Supabase round trips). Uploaded with
+  every run (30-day retention) and echoed into the run summary.
+- **Where its numbers go**: the preview column of
+  [`architecture/target.md`](../architecture/target.md) — ≥ 7 days of runs
+  before a phase is declared verified. The local run
+  (`pnpm test:e2e:perf`, local build + stack) fills the "local stack"
+  column; it is explicitly NOT a preview baseline.
+- **Sign-in without an inbox**: the journey mints its magic link through
+  GoTrue's admin API (`SUPABASE_SERVICE_ROLE_KEY` + `E2E_PERF_EMAIL`,
+  preview-environment secrets — scheduled/dispatched runs only, ADR-15)
+  and passes the Access gate with the `CF_ACCESS_*` service token.
+- The journey asserts its instrumentation (marks recorded, warm/cold
+  split correct, Server-Timing present on every server-function call) —
+  never a wall-clock bound; noise must not gate a deploy.
 
 ## Rules
 

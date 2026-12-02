@@ -18,6 +18,7 @@
     "test:db": "supabase test db",
     "test:e2e": "playwright test",
     "test:e2e:smoke": "playwright test --grep @smoke",
+    "test:e2e:perf": "E2E_PERF=1 playwright test --project=chromium-perf",
     "test:e2e:browsers": "playwright install --with-deps --only-shell chromium",
     "lint": "oxlint src",
     "typecheck": "tsc --noEmit",

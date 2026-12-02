@@ -233,6 +233,27 @@ docs as cards
 ([`standards/documentation.md`](../standards/documentation.md) §7).
 Local equivalent: `pnpm docs:stale`.
 
+### W6 — `perf-nightly` (cron, nightly; workflow_dispatch)
+
+04:17 UTC. Runs the perf journey (J7, `e2e/j7-perf-baseline.spec.ts`,
+card #125) against the deployed preview once a night: dashboard → board
+→ card → chat → back plus a warm board reopen, reading the app's own
+perf marks (the `?perf=1` hook, `src/lib/perf.ts`) and harvesting every
+server function's `Server-Timing` header (`src/server/server-timing.ts`).
+`BASE_URL` (defaults to the preview `VITE_APP_URL` var) points
+`playwright.config.ts` at the deployed origin — no local server, no
+local stack; the journey's sign-in mints its magic link through
+GoTrue's admin API (`SUPABASE_SERVICE_ROLE_KEY`, `E2E_PERF_EMAIL`/
+`E2E_PERF_NAME`) and rides the Access service-token headers. The
+artifact (`perf-journey.json`: step wall times, marks with warm/cold,
+Server-Timing per server function) uploads on every outcome — green or
+red — and lands in the job summary; the preview column of
+[`architecture/target.md`](../architecture/target.md) is filled from
+≥ 7 days of these runs. **No PR trigger (ADR-15)** — scheduled and
+dispatched runs only, `environment: preview` for the credentials.
+Local equivalent: `pnpm test:e2e:perf` (the local build + stack; its
+numbers are target.md's "local stack" column).
+
 ## Wrangler environments
 
 `wrangler.jsonc`: top level IS production (worker `orbit`, prod
@@ -257,19 +278,22 @@ Same name, different value per environment — the workflow declares
 `environment:` and GitHub injects the right set; no env-branching in
 workflow code.
 
-| Name                            | Type     | `preview` env                          | `production` env               |
-| ------------------------------- | -------- | -------------------------------------- | ------------------------------ |
-| `CLOUDFLARE_API_TOKEN`          | Secret   | preview CF token                       | prod CF token                  |
-| `SUPABASE_ACCESS_TOKEN`         | Secret   | same (both-project token)              | same                           |
-| `SUPABASE_DB_PASSWORD`          | Secret   | preview DB password                    | prod DB password               |
-| `CF_ACCESS_CLIENT_ID`           | Secret   | Access service token ID                | —                              |
-| `CF_ACCESS_CLIENT_SECRET`       | Secret   | Access service token secret            | —                              |
-| `CLOUDFLARE_ACCOUNT_ID`         | Variable | same                                   | same                           |
-| `SUPABASE_PROJECT_REF`          | Variable | preview ref                            | prod ref                       |
-| `SUPABASE_POOLER_HOST`          | Variable | preview pooler host                    | prod pooler host               |
-| `VITE_SUPABASE_URL`             | Variable | preview project URL                    | prod project URL               |
-| `VITE_SUPABASE_PUBLISHABLE_KEY` | Variable | preview publishable key                | prod publishable key           |
-| `VITE_CONTACT_EMAIL`            | Variable | `support@preview.orbit.tejusgupta.dev` | `support@orbit.tejusgupta.dev` |
+| Name                            | Type     | `preview` env                                       | `production` env               |
+| ------------------------------- | -------- | --------------------------------------------------- | ------------------------------ |
+| `CLOUDFLARE_API_TOKEN`          | Secret   | preview CF token                                    | prod CF token                  |
+| `SUPABASE_ACCESS_TOKEN`         | Secret   | same (both-project token)                           | same                           |
+| `SUPABASE_DB_PASSWORD`          | Secret   | preview DB password                                 | prod DB password               |
+| `CF_ACCESS_CLIENT_ID`           | Secret   | Access service token ID (also the perf journey, W6) | —                              |
+| `CF_ACCESS_CLIENT_SECRET`       | Secret   | Access service token secret (also W6)               | —                              |
+| `SUPABASE_SERVICE_ROLE_KEY`     | Secret   | perf-nightly sign-in (W6, #125)                     | —                              |
+| `E2E_PERF_EMAIL`                | Secret   | perf account email (W6)                             | —                              |
+| `E2E_PERF_NAME`                 | Secret   | perf account display name (W6)                      | —                              |
+| `CLOUDFLARE_ACCOUNT_ID`         | Variable | same                                                | same                           |
+| `SUPABASE_PROJECT_REF`          | Variable | preview ref                                         | prod ref                       |
+| `SUPABASE_POOLER_HOST`          | Variable | preview pooler host                                 | prod pooler host               |
+| `VITE_SUPABASE_URL`             | Variable | preview project URL                                 | prod project URL               |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | Variable | preview publishable key                             | prod publishable key           |
+| `VITE_CONTACT_EMAIL`            | Variable | `support@preview.orbit.tejusgupta.dev`              | `support@orbit.tejusgupta.dev` |
 
 `SUPABASE_ACCESS_TOKEN` is passed to **both** Supabase steps of each
 deploy workflow: "Push migrations" and "Deploy MCP edge function"
@@ -279,8 +303,9 @@ the `--remote` URL, but it also receives the access token. ADR-15 item 2
 says the access token is used only for `functions deploy`; that is not
 true today — see [ADR-0015 → Verification](../decisions/0015-ci-credentials-policy.md#verification).
 
-The CF Access pair is for the planned preview smoke run (#161) — a
-browser hitting the human-gated preview paths. The MCP surface itself is
+The CF Access pair is for the preview browser runs behind the human
+gate — the nightly perf journey (W6, #125) rides it today, and the
+planned preview smoke run (#161) will too. The MCP surface itself is
 Access-bypassed (see the preview access map below); MCP clients connect
 with Orbit's own OAuth, identical to prod.
 
@@ -331,16 +356,16 @@ Adding a CLI to any workflow means adding its row here in the same
 commit — the #84 merge shipped the first-ever `functions` deploy leg and
 it died on a missing `--yes` the migrations leg had already learned.
 
-| CLI          | Pin                                                         | Where invoked                                                 | CI-safety rule                                                                                                                            |
-| ------------ | ----------------------------------------------------------- | ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm`       | `packageManager: pnpm@11.14.0` + action                     | every job                                                     | `--frozen-lockfile` on install — never resolve deps live                                                                                  |
-| `node`       | `node-version: 24` (setup-node)                             | every job                                                     | major pinned; patch floats with the distro — acceptable                                                                                   |
-| `supabase`   | `version: 3.4.0` (setup-cli action)                         | quality (local stack), deploy-preview/prod (remote)           | **every remote-mutating command carries `--yes`** — `db push` and `functions deploy` both; CI has no terminal to answer prompts           |
-| `deno`       | `deno-version: v2.9.8` (setup-deno action)                  | quality `functions` job (`pnpm check:functions`)              | read-only typecheck — no flags needed                                                                                                     |
-| `playwright` | devDependency `@playwright/test`, lockfile-pinned (^1.65.1) | quality `e2e` job (`pnpm test:e2e:browsers`, `pnpm test:e2e`) | invoked via package scripts (`pnpm exec`), never `npx`; browsers come from the pinned version's own download, cached on the lockfile hash |
-| `wrangler`   | devDependency, lockfile-pinned (^4.165.0)                   | deploy-preview/prod (`pnpm exec wrangler deploy`)             | invoked via `pnpm exec`, **never `npx`** — npx silently downloads latest on resolution failure, floating the deploy version               |
-| `gh`         | preinstalled on ubuntu-latest (floats)                      | deploy-preview/prod release steps                             | `GH_TOKEN` set explicitly; every command fully-argued (no interactive paths) — floats are acceptable, gh's release/API surface is stable  |
-| `curl`/`git` | runner image                                                | keep-alive, pr-intel, quality `docs`, docs-staleness          | read-only usage — no pin needed                                                                                                           |
+| CLI          | Pin                                                         | Where invoked                                                                                                                | CI-safety rule                                                                                                                            |
+| ------------ | ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm`       | `packageManager: pnpm@11.14.0` + action                     | every job                                                                                                                    | `--frozen-lockfile` on install — never resolve deps live                                                                                  |
+| `node`       | `node-version: 24` (setup-node)                             | every job                                                                                                                    | major pinned; patch floats with the distro — acceptable                                                                                   |
+| `supabase`   | `version: 3.4.0` (setup-cli action)                         | quality (local stack), deploy-preview/prod (remote)                                                                          | **every remote-mutating command carries `--yes`** — `db push` and `functions deploy` both; CI has no terminal to answer prompts           |
+| `deno`       | `deno-version: v2.9.8` (setup-deno action)                  | quality `functions` job (`pnpm check:functions`)                                                                             | read-only typecheck — no flags needed                                                                                                     |
+| `playwright` | devDependency `@playwright/test`, lockfile-pinned (^1.65.1) | quality `e2e` job (`pnpm test:e2e:browsers`, `pnpm test:e2e`), perf-nightly (`pnpm test:e2e:browsers`, `pnpm test:e2e:perf`) | invoked via package scripts (`pnpm exec`), never `npx`; browsers come from the pinned version's own download, cached on the lockfile hash |
+| `wrangler`   | devDependency, lockfile-pinned (^4.165.0)                   | deploy-preview/prod (`pnpm exec wrangler deploy`)                                                                            | invoked via `pnpm exec`, **never `npx`** — npx silently downloads latest on resolution failure, floating the deploy version               |
+| `gh`         | preinstalled on ubuntu-latest (floats)                      | deploy-preview/prod release steps                                                                                            | `GH_TOKEN` set explicitly; every command fully-argued (no interactive paths) — floats are acceptable, gh's release/API surface is stable  |
+| `curl`/`git` | runner image                                                | keep-alive, pr-intel, quality `docs`, docs-staleness                                                                         | read-only usage — no pin needed                                                                                                           |
 
 ## Preview access setup (one-time)
 

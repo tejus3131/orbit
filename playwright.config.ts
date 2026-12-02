@@ -11,15 +11,20 @@ import { localStack } from './e2e/support/stack';
 // supabase/config.toml (`http://localhost:3000/auth/confirm`).
 //
 // Locally an already-running server on :3000 (e.g. `pnpm dev:node`) is
-// reused instead; CI always builds fresh.
+// reused instead; CI always builds fresh. BASE_URL overrides the target
+// (and skips the local server + stack entirely): the nightly perf run
+// (docs/runbooks/ci-cd.md) points it at preview.
 const PORT = 3000;
-const baseURL = `http://localhost:${PORT}`;
-const stack = localStack();
+const REMOTE = process.env.BASE_URL ?? null;
+const baseURL = REMOTE ?? `http://localhost:${PORT}`;
+const stack = REMOTE ? null : localStack();
 
-// The canonical journeys (J6) measure observer fetches, so they run in
-// their own project, strictly after every other journey — see the
-// `chromium-canonical` project below.
+// The canonical journeys (J6) measure observer fetches, and the perf
+// journey (J7) measures timings — both need a quiet fabric, so each runs
+// in its own project, strictly after every other journey — see the
+// project definitions below.
 const CANONICAL = /j6-tag-rename\.spec\.ts/;
+const PERF_JOURNEY = /j7-perf-baseline\.spec\.ts/;
 
 export default defineConfig({
   testDir: './e2e',
@@ -39,6 +44,19 @@ export default defineConfig({
   reporter: process.env.CI ? [['github'], ['html', { open: 'never' }]] : [['list']],
   use: {
     baseURL,
+    // Cloudflare Access service token (preview is Access-gated): when
+    // the env carries the pair, every request rides the two headers —
+    // the nightly perf journey's only way through the gate (#161's
+    // planned use of the same pair). Locally the env is empty and no
+    // headers are sent.
+    ...(process.env.CF_ACCESS_CLIENT_ID && process.env.CF_ACCESS_CLIENT_SECRET
+      ? {
+          extraHTTPHeaders: {
+            'CF-Access-Client-Id': process.env.CF_ACCESS_CLIENT_ID,
+            'CF-Access-Client-Secret': process.env.CF_ACCESS_CLIENT_SECRET,
+          },
+        }
+      : {}),
     // The service worker caches the shell across tests and would make
     // a signed-out navigation depend on what a previous test cached.
     serviceWorkers: 'block',
@@ -52,8 +70,8 @@ export default defineConfig({
       name: 'chromium',
       use: { ...devices['Desktop Chrome'] },
       dependencies: ['setup'],
-      // J6 runs in its own project below.
-      testIgnore: CANONICAL,
+      // J6 and J7 run in their own projects below.
+      testIgnore: [CANONICAL, PERF_JOURNEY],
     },
     // The canonical journeys (J6) assert ZERO observer refetches during
     // a tag rename's propagation — a measurement, not just a journey,
@@ -70,6 +88,25 @@ export default defineConfig({
       dependencies: [...(process.env.E2E_WEBKIT ? ['webkit'] : []), 'chromium'],
       testMatch: CANONICAL,
     },
+    // The perf journey (J7, card #125) and its own sign-in: the journey
+    // measures open timings and harvests Server-Timing, so it never
+    // runs inside the functional gate (`pnpm test:e2e` — the projects
+    // exist only under E2E_PERF/REMOTE, the E2E_WEBKIT pattern). Its
+    // sign-in does not use Mailpit: the perf target may be a deployed
+    // environment (BASE_URL — the nightly preview run,
+    // docs/runbooks/ci-cd.md W6), so the magic link is minted through
+    // GoTrue's admin API (e2e/support/perf-auth.ts).
+    ...(process.env.E2E_PERF || REMOTE
+      ? [
+          { name: 'perf-setup', testMatch: /perf\.setup\.ts/ },
+          {
+            name: 'chromium-perf',
+            use: { ...devices['Desktop Chrome'] },
+            dependencies: ['perf-setup'],
+            testMatch: PERF_JOURNEY,
+          },
+        ]
+      : []),
     // Opt-in: `E2E_WEBKIT=1 pnpm test:e2e:smoke` also runs the smoke
     // journeys in WebKit (needs `pnpm exec playwright install webkit`).
     ...(process.env.E2E_WEBKIT
@@ -83,21 +120,27 @@ export default defineConfig({
         ]
       : []),
   ],
-  webServer: {
-    command: 'pnpm build && pnpm start',
-    url: baseURL,
-    reuseExistingServer: !process.env.CI,
-    timeout: 180_000,
-    stdout: 'ignore',
-    stderr: 'pipe',
-    env: {
-      PORT: String(PORT),
-      // Client vars are baked at build time; server vars are read at boot.
-      VITE_SUPABASE_URL: stack.apiUrl,
-      VITE_SUPABASE_PUBLISHABLE_KEY: stack.publishableKey,
-      SUPABASE_URL: stack.apiUrl,
-      SUPABASE_PUBLISHABLE_KEY: stack.publishableKey,
-      SUPABASE_SECRET_KEY: stack.secretKey,
-    },
-  },
+  // BASE_URL runs against a deployed target: no local server to start
+  // (and, without one, no stack to read).
+  ...(REMOTE
+    ? {}
+    : {
+        webServer: {
+          command: 'pnpm build && pnpm start',
+          url: baseURL,
+          reuseExistingServer: !process.env.CI,
+          timeout: 180_000,
+          stdout: 'ignore',
+          stderr: 'pipe',
+          env: {
+            PORT: String(PORT),
+            // Client vars are baked at build time; server vars are read at boot.
+            VITE_SUPABASE_URL: stack!.apiUrl,
+            VITE_SUPABASE_PUBLISHABLE_KEY: stack!.publishableKey,
+            SUPABASE_URL: stack!.apiUrl,
+            SUPABASE_PUBLISHABLE_KEY: stack!.publishableKey,
+            SUPABASE_SECRET_KEY: stack!.secretKey,
+          },
+        },
+      }),
 });

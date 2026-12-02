@@ -73,15 +73,16 @@ The journeys drive a **production build** served by Node on :3000
 on :3000 locally). Port 3000 is load-bearing: the stack only sends magic
 links back to the origins allowed in `supabase/config.toml`.
 
-| File                    | Covers                                                                                      |
-| ----------------------- | ------------------------------------------------------------------------------------------- |
-| `auth.setup.ts`         | signs each role in once, saves `e2e/.auth/<role>.json`                                      |
-| `support/auth.ts`       | `signInWithMagicLink(page, email)`: the form + Mailpit                                      |
-| `support/stack.ts`      | the stack's URL and keys, from `supabase status -o env`                                     |
-| `support/seed.ts`       | the seed ids and names the journeys use                                                     |
-| `support/board.ts`      | `gotoHydrated`, `openHome`, `liveBoard`, `column`, `card` locators                          |
-| `support/mcp-client.ts` | a fake OAuth client (PKCE) that drives the real consent page and speaks the MCP wire format |
-| `j*.spec.ts`            | one file per journey — the full set is below                                                |
+| File                    | Covers                                                                                         |
+| ----------------------- | ---------------------------------------------------------------------------------------------- |
+| `auth.setup.ts`         | signs each role in once, saves `e2e/.auth/<role>.json`                                         |
+| `support/auth.ts`       | `signInWithMagicLink(page, email)`: the form + Mailpit                                         |
+| `support/stack.ts`      | the stack's URL and keys, from `supabase status -o env`                                        |
+| `support/seed.ts`       | the seed ids and names the journeys use                                                        |
+| `support/board.ts`      | `gotoHydrated`, `openHome`, `liveBoard`, `column`, `card` locators                             |
+| `support/perf-auth.ts`  | J7's sign-in: a magic link minted via GoTrue's admin API — works against a deployed target too |
+| `support/mcp-client.ts` | a fake OAuth client (PKCE) that drives the real consent page and speaks the MCP wire format    |
+| `j*.spec.ts`            | one file per journey — the full set is below                                                   |
 
 The journeys, one file each:
 
@@ -93,6 +94,7 @@ The journeys, one file each:
 | `j4-chat-comments.spec.ts` | J4 — chat mention, comment citation, edit, two-step delete                                                                               |
 | `j5-invite-access.spec.ts` | J5 — invite accept joins live; blocked mention → access grant                                                                            |
 | `j6-tag-rename.spec.ts`    | J6 — one tag rename must reach the board chips and the tags hub with **zero** refetches; both journeys are known expected failures today |
+| `j7-perf-baseline.spec.ts` | J7 — the perf journey: dashboard → board → card → chat → back + a warm reopen; emits `perf-journey.json` (marks, Server-Timing, budgets) |
 
 J6 is the canonical test from [`ui-data.md`](../architecture/ui-data.md):
 it asserts **zero** observer refetches, not just the end state — and per
@@ -118,6 +120,15 @@ a concurrently running journey's writes legitimately resync open
 observers — any `team_members` write anywhere resyncs every open
 board, and J4 writes chat on the very board J6 observes — and those
 fetches would read as propagation refetches that are not.
+
+J7 measures timings, so it gets the same treatment in reverse: it runs
+in its own project (`chromium-perf`, with its `perf-setup` sign-in) that
+exists only under `E2E_PERF=1` or `BASE_URL` — `pnpm test:e2e:perf` —
+and is never part of `pnpm test:e2e`. Its numbers land in
+[`architecture/target.md`](../architecture/target.md) and the nightly
+preview run ([`ci-cd.md`](../runbooks/ci-cd.md) → W6); locally it
+measures the production build + local stack, which is a **local**
+baseline, not a preview one.
 
 ### Signing in
 

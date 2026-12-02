@@ -30,6 +30,7 @@ was last verified against the code. The rules are in
 - [Layer contracts](./architecture/layers/) — [L0 database](./architecture/layers/l0-database.md) · [L1 transport](./architecture/layers/l1-transport.md) · [L2 store](./architecture/layers/l2-store.md) · [L3 sync](./architecture/layers/l3-sync.md) · [L4 domain](./architecture/layers/l4-domain.md) · [L5 views](./architecture/layers/l5-views.md)
 - [UI data wiring](./architecture/ui-data.md) — how a view reads the store and stays live
 - [Performance architecture](./architecture/performance.md) — why the app was slow, what fixes it
+- [Performance baseline](./architecture/target.md) — the measured numbers, by environment (local stack vs preview)
 
 ## `decisions/` — architecture decision records
 
