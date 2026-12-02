@@ -143,6 +143,11 @@ export type Engine<S> = {
   isSaving: (entityId: string) => boolean;
   /** A locally created entity whose real id hasn't been echoed yet. */
   isTemp: (entityId: string) => boolean;
+  /** True once the first durable snapshot (live or cache-seeded) has
+   *  merged — the difference between "still resolving" and "genuinely
+   *  empty". SSR renders unresolved; surfaces gate their empty states
+   *  on it (#234: a skeleton owns the unresolved window). */
+  resolved: () => boolean;
   /** Best-effort durable re-fetch, fed through the same merge path as
    *  the live stream — a no-op when the engine has no refresh source.
    *  Lets a page heal a stale cached snapshot on demand instead of
@@ -413,6 +418,12 @@ function createEngineBody<S extends object>(
   const durable = createMemo<S>(() => stream(), { lazy: true });
 
   // ── state ────────────────────────────────────────────────────────────
+  // Resolved flips on the first real emission (live or cache-seeded) —
+  // never on the source's LOADING seed, which is the same `empty`
+  // reference the engine was seeded with. It is what separates "still
+  // resolving" from "genuinely empty": the dashboard's empty state
+  // waits for it (#234).
+  const [resolved, setResolved] = createSignal(false);
   // `as never` — Solid's overload excludes function values (NoFn<T>), and TS
   // can't prove a naked generic `S extends object` is never callable. The
   // public createEngine boundary already constrains S to object. The
@@ -423,21 +434,30 @@ function createEngineBody<S extends object>(
   const [ops, setOps] = createStore<{ list: PendingOp[] }>({ list: [] });
   // The SW update flow watches the outbox: while an update waits, the
   // moment this count hits 0 (every queued edit acked) is the safe moment
-  // to apply it. Client-only; a no-op on the server and when nothing
-  // waits. The count is GLOBAL (a module-level registry across engines):
+  // to apply it. The count is GLOBAL (a module-level registry across engines):
   // a second engine's creation would otherwise report 0 while board A
   // still holds in-flight ops, and the update would apply mid-edit.
-  if (!isServer) {
-    const engineId = ++engineSeq;
-    createEffect(
-      () => ops.list.filter((op) => op.status === 'inFlight' && !op.remote).length,
-      (count) => {
-        enginePending.set(engineId, count);
-        swOutboxChanged([...enginePending.values()].reduce((sum, n) => sum + n, 0));
-      },
-    );
-    onCleanup(() => enginePending.delete(engineId));
-  }
+  //
+  // NOT gated by isServer, and that is load-bearing: createEffect consumes
+  // a hydration child id on the client, and a client-only effect leaves
+  // that slot unreserved on the server — every hydration key after this
+  // point shifts by one, the whole owning component hydrates detached
+  // (the SSR DOM stays frozen while the live client tree never reaches
+  // the document: the dashboard's dead board list, #234, and the board
+  // route's duplicate <main>, #229). The server's createEffect mirrors
+  // the id and discards the apply, so the registry work below stays
+  // client-only in practice.
+  const engineId = ++engineSeq;
+  createEffect(
+    () => ops.list.filter((op) => op.status === 'inFlight' && !op.remote).length,
+    (count) => {
+      enginePending.set(engineId, count);
+      swOutboxChanged([...enginePending.values()].reduce((sum, n) => sum + n, 0));
+    },
+  );
+  onCleanup(() => {
+    enginePending.delete(engineId);
+  });
   // Async continuations request a re-merge through this signal, carrying
   // the guard set to release (reads lag writes, so a re-merge can never
   // re-read the ops store to learn which guards just dropped); the merge
@@ -500,6 +520,9 @@ function createEngineBody<S extends object>(
     () => (started() ? durable() : undefined),
     (snapshot) => {
       if (snapshot === undefined) return; // pre-settle: nothing to merge yet
+      // The LOADING seed is not a durable answer (the same reference as
+      // `empty`); only real emissions — cached or live — resolve the view.
+      if (snapshot !== empty) setResolved(true);
       lastDurable = snapshot; // the sweep retires against the freshest state
       const retiring = new Set<string>();
       for (const op of [...ops.list]) {
@@ -811,6 +834,7 @@ function createEngineBody<S extends object>(
   return {
     view: () => view,
     status,
+    resolved: () => resolved(),
     ops: () => ops.list,
     failed: () => ops.list.filter((op) => op.status === 'failed' && !op.remote),
     saving: () => ops.list.some((op) => op.status === 'inFlight' && !op.remote),

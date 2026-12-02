@@ -19,14 +19,11 @@ export function card(scope: Page | Locator, title: string): Locator {
   return scope.getByText(title, { exact: true }).locator('xpath=ancestor::article[@data-card][1]');
 }
 
-/** KNOWN BUG (reported on #154): a full page load of a board route
- *  mounts its <main> TWICE — the SSR/hydrate copy stays in the DOM
- *  frozen in the loading state (its header buttons have no handlers;
- *  clicks are silently lost) ahead of the live client-rendered board.
- *  Header controls (chat, settings) must be taken from the LIVE
- *  instance — the main that actually renders cards. j3's home-hydration
- *  repro flags the family; until this is fixed, scope header clicks
- *  through this helper. */
+/** The live board main. Historically (#154) a full load mounted a
+ *  second, dead <main> beside the live one; the hydration fix (#234's
+ *  family — j0 asserts one <main>) removed it. Kept as the scoping
+ *  helper for header controls, so journeys address the board's own
+ *  main whatever else the document holds. */
 export function liveBoard(page: Page): Locator {
   return page.locator('main').filter({ has: page.locator('article[data-card]') });
 }
@@ -44,17 +41,13 @@ export async function gotoHydrated(page: Page, path: string): Promise<void> {
 }
 
 /**
- * Reach home by a client-side navigation. Known bug (reported on #154):
- * on a full page load of `/` the dashboard's buttons never hydrate (no
- * handlers attach; clicks are silently lost) while the same page
- * reached through the router works. Until that is fixed, journeys enter
- * home from a light page via the header logo. j3's `test.fail` repro
- * flags when the workaround can go.
+ * Reach home on a full page load, hydration settled. The pre-#234 detour
+ * (in via /legal/terms, because a full load of `/` hydrated detached and
+ * its buttons were dead) is gone — j3's interactivity test and j0's
+ * journeys hold the fix.
  */
 export async function openHome(page: Page): Promise<void> {
-  await gotoHydrated(page, '/legal/terms');
-  await page.getByRole('navigation').getByRole('link', { name: /Orbit/ }).click();
-  await expect(page).toHaveURL('/');
+  await gotoHydrated(page, '/');
 }
 
 /** Home: open a workspace from the picker when none is current yet. */

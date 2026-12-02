@@ -7,7 +7,7 @@
 // The copy never promises persistence: `navigator.storage.persist()` can
 // be denied (Chromium heuristics), so "keep your boards safe" is the
 // honest framing, never "guaranteed offline storage".
-import { Show, createSignal, onCleanup, onSettled } from 'solid-js';
+import { Show, createSignal, onSettled } from 'solid-js';
 import { isServer } from '@solidjs/web';
 
 import { captureInstallChoice } from '../lib/telemetry';
@@ -82,7 +82,10 @@ export function InstallCard() {
   // Event-driven: the capture and the edit threshold both re-run
   // installAvailable() — no polling timer (the perf rules' budget). The
   // board route's op effect calls noteEngagementEdit, which re-arms the
-  // card through the hook below.
+  // card through the hook below. The cleanup is RETURNED, not registered
+  // with onCleanup: inside onSettled that call is forbidden (it would
+  // throw mid-settle and abort the settle pass for everything queued
+  // behind it — the sync engines' stream start included).
   onSettled(() => {
     setAvailable(installAvailable());
     const rearm = () => setAvailable(installAvailable());
@@ -92,10 +95,10 @@ export function InstallCard() {
       setAvailable(false);
     };
     addEventListener('appinstalled', onInstalled);
-    onCleanup(() => {
+    return () => {
       engagementListeners.delete(rearm);
       removeEventListener('appinstalled', onInstalled);
-    });
+    };
   });
 
   const install = async () => {

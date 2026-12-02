@@ -1,6 +1,6 @@
 # Feature: Workspaces and roles
 
-**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-01 · **Describes:** current · **Cards:** #76
+**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-02 · **Describes:** current · **Cards:** #76, #234
 **Purpose:** The tenancy unit: who belongs, with what role, how people join, and what owners control.
 
 ## What it does (user's words)
@@ -63,6 +63,10 @@ Notifications of kind `invite`, `role_changed`, `team_added`,
 
 - Workspace switcher (`src/components/WorkspaceSwitcher.tsx`). The
   active workspace rides the `ob_ws` cookie (`switchWorkspace`).
+- The dashboard's boards list (`src/routes/index.tsx`): a skeleton owns
+  the window before the boards stream answers; the "no boards in this
+  workspace" message paints only once it has (a warm open may paint the
+  cached list first, revalidating behind it — #234).
 - `/w/[workspaceId]/members`: roster, roles, invites, teams, policy,
   allowlist, danger zone.
 - `/w/[workspaceId]/t/[teamId]`: a team page.

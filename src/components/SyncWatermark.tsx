@@ -3,7 +3,7 @@
 // that stamps the last durable snapshot the engine merged. While ops are
 // in flight the existing "Syncing" pill takes over; offline, the
 // watermark is the honest "here's how fresh this is".
-import { Show, createSignal, onCleanup, onSettled } from 'solid-js';
+import { Show, createSignal, onSettled } from 'solid-js';
 
 import { boardWatermark, onWatermarkChange } from '../lib/offline-state';
 
@@ -16,12 +16,14 @@ export function SyncWatermark(props: { boardId: string }) {
     boardWatermark(props.boardId)?.at ?? null,
   );
 
+  // The cleanup is RETURNED, not registered with onCleanup — inside
+  // onSettled that call is forbidden and would throw mid-settle.
   onSettled(() => {
     const off = onWatermarkChange((boardId) => {
       if (boardId !== props.boardId) return;
       setSyncedAt(boardWatermark(boardId)?.at ?? null);
     });
-    onCleanup(off);
+    return off;
   });
 
   return (

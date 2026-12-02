@@ -181,6 +181,14 @@ export function cacheSetUser(id: string): void {
 }
 
 function scoped(key: string): string {
+  // The unprefixed mode is the test harness's (cache.test.tsx drives its
+  // whole suite through it). Production never touches a key unscoped:
+  // every cacheGet/cachePut awaits `backend()` before calling scoped(),
+  // so the key is computed in a microtask — after the synchronous
+  // commit pass where App applies cacheSetUser — and every cache surface
+  // mounts inside an authed gate besides. A surface that ever touches
+  // keys synchronously before user scoping must harden here (no-op
+  // reads) instead of leaning on this fallback.
   return userId ? `${userId}:${key}` : key;
 }
 

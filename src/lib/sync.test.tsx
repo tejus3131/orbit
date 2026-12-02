@@ -624,3 +624,68 @@ describe('sync engine ingest', () => {
     h.dispose();
   });
 });
+
+// ── resolved (#234: surfaces gate their empty states on it) ────────────────
+
+describe('resolved', () => {
+  it('flips on the first real emission — never on the loading seed', async () => {
+    const h = makeHarness(snapshot([card('c1', 'l1', 1)]));
+    try {
+      expect(h.engine.resolved()).toBe(false);
+      await settle();
+      expect(h.engine.resolved()).toBe(true);
+      expect(h.engine.view().cards.map((row) => row.id)).toEqual(['c1']);
+    } finally {
+      h.dispose();
+    }
+  });
+
+  it('resolves on a genuinely empty first emission — a zero-board workspace', async () => {
+    // The brand-new-user path (#235 territory): the stream's first REAL
+    // answer is empty — a fresh object, content-equal to the engine's
+    // seed but never the seed reference, exactly what the server sends
+    // for a workspace with no boards. If resolved() failed to flip here,
+    // the dashboard would skeleton forever and the empty state could
+    // never paint.
+    const fresh = { ...EMPTY, board: { ...EMPTY.board } };
+    const h = makeHarness(fresh);
+    try {
+      await settle();
+      expect(h.engine.resolved()).toBe(true);
+      expect(h.engine.view().cards).toHaveLength(0);
+      expect(h.engine.view().lists).toHaveLength(0);
+    } finally {
+      h.dispose();
+    }
+  });
+
+  it('stays false while the stream has not answered — a skeleton, not "no boards"', async () => {
+    let unstall: (() => void) | undefined;
+    async function* stalled(): AsyncGenerator<BoardSnapshot> {
+      await new Promise<void>((resolve) => {
+        unstall = resolve;
+      });
+      yield snapshot([card('c1', 'l1', 1)]);
+    }
+    let engine!: ReturnType<typeof createBoardEngine>;
+    const dispose = createRoot((d) => {
+      engine = createBoardEngine(stalled, () => 'b1', EMPTY);
+      return d;
+    });
+    try {
+      await settle();
+      await settle();
+      // The source's LOADING seed is serving — identical in content to a
+      // genuinely empty workspace, so only it must not resolve the view.
+      expect(engine.resolved()).toBe(false);
+      expect(engine.view().cards).toHaveLength(0);
+      unstall!();
+      await settle();
+      await settle();
+      expect(engine.resolved()).toBe(true);
+      expect(engine.view().cards).toHaveLength(1);
+    } finally {
+      dispose();
+    }
+  });
+});
