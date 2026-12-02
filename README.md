@@ -109,6 +109,9 @@ needs a separate licence. See [`LICENSE`](LICENSE).
 - **Security issue?** Follow [`SECURITY.md`](SECURITY.md); never a public
   issue.
 
+Who maintains Orbit, how decisions are made, and how issues are triaged:
+[`MAINTAINERS.md`](MAINTAINERS.md).
+
 ## Deployment
 
 `vite build` emits the Cloudflare Worker + static assets; CI deploys on

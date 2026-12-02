@@ -35,7 +35,8 @@ GitHub username>", and include:
 - whether you've read [`docs/architecture.md`](docs/architecture.md) and
   the layer contracts for the area you'd touch.
 
-The maintainer may invite you as a collaborator. From then on the
+The maintainer may invite you as a collaborator
+([`MAINTAINERS.md` → Becoming a collaborator](MAINTAINERS.md#becoming-a-collaborator)). From then on the
 [branch flow](#branch-flow) and PR rules below apply to you.
 
 ## Project licence
@@ -115,9 +116,13 @@ Things that will get a PR sent back:
 
 - Security issues: follow [`SECURITY.md`](SECURITY.md) — do not open a
   public issue.
-- Bugs and feature requests: use the issue templates.
-- Usage questions: open a discussion or a question issue.
+- Bugs, feature requests, docs problems and MCP / agent integration
+  problems: use the [issue forms](https://github.com/tejus3131/orbit/issues/new/choose).
+- Usage questions: open a
+  [discussion](https://github.com/tejus3131/orbit/discussions).
 
 For everyone outside the collaborator team, this section is the whole
 workflow — report through issues and discussions; the maintainer handles
-the code change.
+the code change. How issues are labelled, accepted and turned into Orbit
+board cards, and the response times to expect, are in
+[`MAINTAINERS.md`](MAINTAINERS.md#issue-triage-policy).

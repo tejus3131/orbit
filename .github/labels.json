@@ -1,0 +1,147 @@
+[
+  {
+    "name": "type:bug",
+    "color": "d73a4a",
+    "description": "Something is broken or behaves differently than it should"
+  },
+  {
+    "name": "type:feature",
+    "color": "a2eeef",
+    "description": "A new capability or an improvement to an existing one"
+  },
+  {
+    "name": "type:docs",
+    "color": "0075ca",
+    "description": "A docs problem: wrong, missing, unclear, or a broken link"
+  },
+  {
+    "name": "type:question",
+    "color": "d876e3",
+    "description": "A usage or setup question"
+  },
+  {
+    "name": "type:chore",
+    "color": "cfd3d7",
+    "description": "Maintenance with no user-visible change"
+  },
+  {
+    "name": "area:docs",
+    "color": "1d76db",
+    "description": "Documentation"
+  },
+  {
+    "name": "area:process",
+    "color": "1d76db",
+    "description": "Planning, workflow and templates"
+  },
+  {
+    "name": "area:safety",
+    "color": "1d76db",
+    "description": "Security and isolation"
+  },
+  {
+    "name": "area:auth",
+    "color": "1d76db",
+    "description": "Sign-in, sessions and OAuth"
+  },
+  {
+    "name": "area:agent-harness",
+    "color": "1d76db",
+    "description": "MCP server and agent integrations"
+  },
+  {
+    "name": "area:performance",
+    "color": "1d76db",
+    "description": "Speed, budgets and round-trips"
+  },
+  {
+    "name": "area:offline",
+    "color": "1d76db",
+    "description": "Offline, caching and sync"
+  },
+  {
+    "name": "area:errors",
+    "color": "1d76db",
+    "description": "Error states and messages"
+  },
+  {
+    "name": "area:ci-cd",
+    "color": "1d76db",
+    "description": "Workflows, deploys and environments"
+  },
+  {
+    "name": "area:testing",
+    "color": "1d76db",
+    "description": "Tests and test infrastructure"
+  },
+  {
+    "name": "area:data",
+    "color": "1d76db",
+    "description": "Database, migrations and RLS"
+  },
+  {
+    "name": "area:design-system",
+    "color": "1d76db",
+    "description": "Design tokens and primitives"
+  },
+  {
+    "name": "area:ui",
+    "color": "1d76db",
+    "description": "Views and components"
+  },
+  {
+    "name": "area:seo",
+    "color": "1d76db",
+    "description": "Search and agent discovery"
+  },
+  {
+    "name": "area:content",
+    "color": "1d76db",
+    "description": "Public pages and copy"
+  },
+  {
+    "name": "area:sprints",
+    "color": "1d76db",
+    "description": "Sprints and planning features"
+  },
+  {
+    "name": "area:observability",
+    "color": "1d76db",
+    "description": "Telemetry, logs and dashboards"
+  },
+  {
+    "name": "area:brand-legal",
+    "color": "1d76db",
+    "description": "Brand, licence and legal pages"
+  },
+  {
+    "name": "area:pwa",
+    "color": "1d76db",
+    "description": "Installable app and service worker"
+  },
+  {
+    "name": "area:dx",
+    "color": "1d76db",
+    "description": "Developer experience"
+  },
+  {
+    "name": "status:needs-info",
+    "color": "fbca04",
+    "description": "Waiting on the reporter; closed after 30 days without a reply"
+  },
+  {
+    "name": "status:accepted",
+    "color": "0e8a16",
+    "description": "Valid and wanted; tracked as an Orbit board card"
+  },
+  {
+    "name": "status:wontfix",
+    "color": "ffffff",
+    "description": "Valid but out of scope or contrary to an ADR"
+  },
+  {
+    "name": "status:duplicate",
+    "color": "cfd3d7",
+    "description": "Duplicate of another issue (linked in a comment)"
+  }
+]

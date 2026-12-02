@@ -9,11 +9,18 @@ documentation first, then issues.
 - **Architecture questions:** start with
   [`docs/architecture.md`](docs/architecture.md), then
   [`docs/adr.md`](docs/adr.md) for decisions already made.
-- **Bugs and feature requests:** open an issue using the
-  [templates](https://github.com/tejus3131/orbit/issues/new/choose).
+- **Bugs, feature requests, docs problems, MCP / agent integration
+  problems:** open an issue using the
+  [forms](https://github.com/tejus3131/orbit/issues/new/choose). The first
+  response target is in [`MAINTAINERS.md`](MAINTAINERS.md#response-expectations).
+- **Connecting an MCP client:** the in-app guide at
+  [`/docs/mcp`](https://orbit.tejusgupta.dev/docs/mcp).
 - **Security issues:** follow [`SECURITY.md`](SECURITY.md) — private
   report only, never a public issue.
-- **Anything else:** open a discussion on the repository.
+- **Anything else:** open a
+  [discussion](https://github.com/tejus3131/orbit/discussions), or use the
+  [contact page](https://orbit.tejusgupta.dev/contact) for private
+  questions (contributing code, commercial licensing).
 
 If something in the docs is wrong or unclear, that's a bug too — an
 issue is always welcome. Pull requests are limited to the maintainer and
