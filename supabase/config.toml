@@ -394,6 +394,15 @@ inspector_port = 8083
 # The Deno major version to use.
 deno_version = 2
 
+# The MCP function authenticates with its own Bearer PAT (`orb_…`),
+# never a Supabase JWT — the runtime's JWT gate would reject every
+# real token (UNAUTHORIZED_INVALID_JWT_FORMAT). Both deploy workflows
+# deploy it with `--no-verify-jwt` (docs/runbooks/ci-cd.md); this makes
+# the local stack behave the same, so the OAuth/token exchange and the
+# PAT path are exercisable locally (the Playwright MCP journey, card #154).
+[functions.mcp]
+verify_jwt = false
+
 # [edge_runtime.secrets]
 # secret_key = "env(SECRET_VALUE)"
 
