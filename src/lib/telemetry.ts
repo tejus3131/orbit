@@ -139,11 +139,12 @@ export function captureInstallChoice(accepted: boolean, dismissed = false): void
   });
 }
 
-/** dashboard_empty_shown — the dashboard's "no boards" message painted.
- * `resolved: false` means it showed before the boards stream answered:
- * the #234 loading contract regressed (the skeleton owns that window). */
-export function captureDashboardEmptyShown(resolved: boolean): void {
-  telemetryRuntime()?.capture('dashboard_empty_shown', { resolved });
+/** dashboard_empty_shown — the dashboard's "no boards in this workspace"
+ * message painted: the create-first-board activation moment. The render
+ * gate (#234) only opens it on a resolved stream, so this firing always
+ * means a genuinely empty workspace — J0's journeys hold that gate. */
+export function captureDashboardEmptyShown(): void {
+  telemetryRuntime()?.capture('dashboard_empty_shown');
 }
 
 /** mutation_echo — the outbox budget's reality check. Emitted by the sync

@@ -275,16 +275,16 @@ function BoardsDashboard(props: { profile: () => import('../lib/auth').MeProfile
   // Dev-only introspection hook (e2e suites + browser debugging).
   (globalThis as Record<string, unknown>).__orbit = { engine, boardsLive, boards };
 
-  // The empty state's telemetry (#234): it may only paint once the
-  // stream has resolved — `resolved: false` in the data means the
-  // skeleton gate above regressed and "loading" read as "no boards"
-  // again. The memo's equality holds the event to one capture per show
-  // (the effect's apply re-runs only when the boolean actually flips).
+  // The empty state's telemetry (#234): the gate above means it can only
+  // paint on a resolved stream, so every capture marks a genuinely empty
+  // workspace — the create-first-board activation moment. The memo's
+  // equality holds the event to one capture per show (the effect's apply
+  // re-runs only when the boolean actually flips).
   const emptyShown = createMemo(() => engine.resolved() && boards().length === 0);
   createEffect(
     () => emptyShown(),
     (shown) => {
-      if (shown) captureDashboardEmptyShown(true);
+      if (shown) captureDashboardEmptyShown();
     },
   );
 
