@@ -1,0 +1,82 @@
+# Feature: Card comments
+
+**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-01 · **Describes:** current · **Cards:** #144, #118
+**Purpose:** The conversation on a single card: posting (viewers included), editing, deleting with tombstones, counts, and notification levels.
+
+## What it does (user's words)
+
+"Each card has its own thread. Anyone who can see the board can comment,
+viewers included. The card shows how many comments it has and whether
+there are new ones. I can edit my comments, and deletions leave a
+visible trace."
+
+## Rules & limits
+
+- **Post:** **any** access to the board, so `view` counts
+  (`comments_insert_member`, `0004_workspaces.sql`). This is the one
+  write a viewer can make.
+- **Body:** 1–4,000 characters on the web (`0001` check; `addComment`,
+  `src/lib/boards.ts`). **MCP truncates to 2,000** (`add_comment` /
+  `edit_comment` in `mcp_exec`, `0085`).
+- **Order:** a per-card monotonic `seq` (`0035_chat_sequence.sql`).
+- **Edit:** the author only, while they still have access to the board
+  (`comments_update`, `0057`).
+- **Delete:** a tombstone, with the same role rules as board chat:
+  author, workspace owner/admin, or team admin
+  (`delete_comment` RPC, `0057`). The body is blanked on read, and
+  `deleted_by` / `deleted_as` stay.
+- **Counts:** `card_counters.comment_count` / `last_comment_at`,
+  maintained by trigger and counting only live (non-tombstoned)
+  comments (`0074_card_counters.sql`). They drive the unread badge on
+  card faces.
+- **Notification level** per user per card (`chat_prefs` with
+  `scope_type = 'card'`, `0024`). Card **followers** (the creator and
+  the assignees) default to `all`, everyone else to `mentions_team`
+  (`chatLevelFor` / `notifyChatActivity`, `src/server/notify.ts`).
+- While the card drawer is open, its comments don't toast or push
+  (`openCardScope`, `src/lib/open-scopes.ts`).
+- Mentions and card/board backlinks work as in chat (the mentions spec).
+
+## Data
+
+`card_comments` (`card_id`, `user_id`, `body`, `seq`, `client_op`,
+`edited_at`, `deleted_*`, `agent`), `card_counters`, `chat_seq`,
+`chat_prefs`. Notification kinds `comment`, `mention`, `chat`.
+
+## Web surface
+
+The comments section of the card drawer (`CardDrawer.tsx`, its own
+`commentsEngine`). It shows the latest 30 per card from the board
+topic's `commentPages` digest (`boardStream`, `src/lib/boards.ts`).
+Agent-made comments carry an agent badge.
+
+## MCP surface
+
+`add_comment`, `edit_comment`, `delete_comment`, `list_comments`
+(paginated by `seq`). Permission group `chat` (the same group as board
+chat).
+
+## Network & failure behaviour
+
+Optimistic. The author's row appears instantly (`comment-created` op in
+`src/lib/board-ops.ts`). It's relayed to peers, who also bump the card's
+count, and retires on the echo. Comment changes re-read only the touched
+card's page (no board re-snapshot). Offline comments queue in memory only
+(#144).
+
+## Telemetry
+
+`comment_created` is in the playbook taxonomy but not in code. The
+`card-comments-open` perf mark → `panel_open`.
+
+## Known gaps
+
+- **Length mismatch:** a 3,000-character comment posted by an agent is
+  silently cut to 2,000. The web accepts 4,000.
+- **MCP comments notify without chat levels, `@all`, or push** (the SQL
+  path).
+- The drawer shows the latest 30 comments per card. Check scroll-back
+  before claiming full history on the web.
+- The `card_comments` realtime binding is unfiltered (no `board_id`
+  column), so every board stream receives every comment change.
+- No per-panel error boundary (#118).

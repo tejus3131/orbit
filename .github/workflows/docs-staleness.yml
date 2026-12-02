@@ -1,0 +1,28 @@
+# Docs staleness report — weekly. Lists docs whose **Last verified:** is
+# `unverified` or older than 90 days (frozen evidence is exempt) in the
+# run's job summary. Read-only: no issues, no comments, no write token,
+# no secrets. Same script as `pnpm docs:stale`.
+name: docs-staleness
+
+on:
+  schedule:
+    - cron: '41 5 * * 1' # Mondays 05:41 UTC — off the hour, after keep-alive
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@9bbca1e9dc2902adb87e8780fe5c98796985a62d # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24
+      - name: Staleness report → job summary
+        run: pnpm --silent --config.verify-deps-before-run=false docs:stale >> "$GITHUB_STEP_SUMMARY"

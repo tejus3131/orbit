@@ -3,6 +3,12 @@ contact_links:
   - name: Usage questions & discussions
     url: https://github.com/tejus3131/orbit/discussions
     about: Ask questions about setup, architecture, or usage before filing an issue.
+  - name: Become a contributor
+    url: https://orbit.tejusgupta.dev/contact
+    about: Want to contribute code? Outside PRs aren't accepted — contact the maintainer to be invited as a collaborator (see CONTRIBUTING.md).
+  - name: Commercial licensing
+    url: https://orbit.tejusgupta.dev/contact
+    about: Orbit is source-available under PolyForm Noncommercial 1.0.0; commercial use needs a separate licence. Ask through the contact page.
   - name: Security vulnerabilities
     url: https://github.com/tejus3131/orbit/security/advisories/new
     about: Report security issues privately via GitHub's vulnerability reporting — do not open a public issue.

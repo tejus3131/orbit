@@ -1,0 +1,70 @@
+# L4 — Domain
+
+**Type:** Architecture  
+**Status:** Active  
+**Owner:** Tejus Gupta <hello@tejugupta.dev>  
+**Created:** 2026-11-26  
+**Last verified:** 2026-12-01  
+**Describes:** target (Owns, May not, Rules, worked example) + current (Known violations)  
+**Review trigger:** the server API surface or domain split changes  
+**Purpose:** The L4 contract: thin server functions over L0 domain logic.
+
+Server functions: the app's API surface. Thin, domain-split, calling L0's
+domain functions.
+
+## Owns
+
+- Server functions (`'use server'`): reads through `query()`, live
+  producers through `live()`
+- Validation of caller input (ids, text bounds) before calling L0
+- Friendly errors (`friendlyError`) — the user-facing message contract
+- Notification fan-out orchestration (mentions parsing, access checks)
+- Perf marks on read paths (`SLOW_READ_MS` server warnings)
+
+## May not
+
+- Know views: no assembling page-shaped payloads, no embedding display
+  names where an id + store lookup suffices (embedded name copies are the
+  anti-pattern this architecture retires everywhere).
+- Contain mutation logic: validation + orchestration only; the write and
+  its event logging live in L0's per-op functions (ADR-5).
+- Grow unbounded files: domain reads and mutations split by concern as
+  they grow. A 2,000-line module is a review blocker.
+
+## Rules
+
+1. **Reads run under the caller's JWT** — `createSupabaseRequestClient()`
+   always; the service client is administrative-only (signed URLs), never
+   for anything user-shaped (the existing rule, kept).
+2. **One write path**: a mutation server fn calls the same per-op DB
+   function the MCP op calls. Duplication between web and MCP is a bug.
+3. **Producers are scoped and few** (L1's contract): a new `live()`
+   producer needs an ADR. The target shape is one board + one workspace
+   producer per viewer.
+4. **Session before subscribe** in every producer (the boardStream
+   lesson).
+5. **Failures never break the write that caused them** (notify's rule) —
+   but they log loudly.
+6. **Every read path carries a perf mark** with a budget line
+   (performance-rules 5).
+
+## Known violations
+
+_Describes: current. Verified against the code on 2026-12-01._ The
+sections above are the **target** contract. This table lists where today's
+code breaks it, and the board card that fixes each one. A PR must not add
+a row here. A PR that fixes one removes its row.
+
+| Violation | Path | Fixing card |
+| --- | --- | --- |
+| Web writes don't go through per-op functions (rule 2, "May not: contain mutation logic"): server fns write tables directly, for example `updateCard`, with ~13 sequential calls that delete and re-insert `card_assignees` and `card_tags`. No web server fn calls an `mcp_*` function. | `src/lib/boards.ts:1306` (`updateCard`), `createCard`, `moveCard`, … | #129–#132 |
+| A module over the 2,000-line limit: `src/lib/boards.ts` is 2,580 lines. | `src/lib/boards.ts` | #137 |
+| More producers per viewer than the target of one board + one workspace producer (rule 3): a board viewer holds three (`boardStream`, `workspaceStream`, `notificationsStream`). | `src/lib/boards.ts:367`, `src/lib/workspaces.ts:364`, `src/lib/notifications.ts:109` | #133 |
+| Page-shaped payloads with embedded display names ("May not"): `BoardSnapshot` cards carry their tags' names, and `WorkspaceDetail` is a page-shaped bundle. | `src/lib/boards.ts` (`snapshot()`, line 834), `src/lib/workspaces.ts` (`loadWorkspaceDetail`) | #134 |
+
+## Worked example — `updateTag` (target: after Phase 5)
+
+The server fn validates the id and text bounds, calls
+`update_tag(...)` (L0), returns `{name, description}`. The L0 function
+wrote the row, logged the event, bumped the revision. The realtime event
+carries the change to every viewer. The server fn is ~15 lines.

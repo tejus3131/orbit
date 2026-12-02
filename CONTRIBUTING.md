@@ -18,33 +18,55 @@ the way in. Someone who consistently shows up in issue discussions with
 good analysis can be invited as a collaborator, at which point the PR
 workflow below applies to them too.
 
-## Project license
+## Want to contribute code?
 
-By contributing, you agree your contributions are licensed under the
-[PolyForm Noncommercial License 1.0.0](LICENSE) that covers the
-project. Note what that means in practice: the code is free for
-personal, research, and noncommercial-organization use, but commercial
-use requires a separate license from the maintainer.
+Outside pull requests aren't accepted, but code contributors are welcome
+by invitation ([ADR-0020](docs/decisions/0020-source-available-issues-only.md)).
+Contact the maintainer through the
+[contact page](https://orbit.tejusgupta.dev/contact) or at
+`support@orbit.tejusgupta.dev`, with the subject "Contributor: <your
+GitHub username>", and include:
+
+- your GitHub username;
+- what you want to work on: an existing issue or Orbit card number, or a
+  short description;
+- issues, discussions or other work that show how you approach problems
+  (a well-researched issue on this repo counts most);
+- whether you've read [`docs/architecture/overview.md`](docs/architecture/overview.md) and
+  the layer contracts for the area you'd touch.
+
+The maintainer may invite you as a collaborator
+([`MAINTAINERS.md` → Becoming a collaborator](MAINTAINERS.md#becoming-a-collaborator)). From then on the
+[branch flow](#branch-flow) and PR rules below apply to you.
+
+## Project licence
+
+Orbit is source-available under the PolyForm Noncommercial License
+1.0.0: free for personal, research and noncommercial use; commercial use
+needs a separate licence ([`LICENSE`](LICENSE)). By contributing, you
+agree your contributions are licensed under the same licence. For a
+commercial licence, use the [contact page](https://orbit.tejusgupta.dev/contact).
 
 ## Setting up
 
-Local setup lives in [`docs/dev-setup.md`](docs/dev-setup.md): Node 24 +
-pnpm, Docker for the Supabase stack, and `supabase db reset` as the only
-way local schema changes.
+Local setup and the command reference live in
+[`docs/runbooks/dev-setup.md`](docs/runbooks/dev-setup.md): Node 24 + pnpm, Docker for the
+Supabase stack, `pnpm dev:node` as the local dev server, and
+`supabase db reset` as the only way local schema changes.
 
 ## Read the docs in this order
 
-1. [`docs/architecture.md`](docs/architecture.md) — the locked
+1. [`docs/architecture/overview.md`](docs/architecture/overview.md) — the locked
    architecture. Structural changes must not contradict it; if a change
    should change the doc, change the doc in the same PR.
-2. [`docs/layers/`](docs/layers/) — per-layer contracts (L0 database →
+2. [`docs/architecture/layers/`](docs/architecture/layers/) — per-layer contracts (L0 database →
    L5 views). Your change belongs to a layer; obey its contract.
-3. [`docs/adr.md`](docs/adr.md) — decision records. Check before
+3. [`docs/decisions/README.md`](docs/decisions/README.md) — decision records. Check before
    proposing anything already decided.
-4. [`docs/ci-cd.md`](docs/ci-cd.md) — branch model and environments.
-5. [`docs/performance-rules.md`](docs/performance-rules.md) — the 13
+4. [`docs/runbooks/ci-cd.md`](docs/runbooks/ci-cd.md) — branch model and environments.
+5. [`docs/standards/performance-rules.md`](docs/standards/performance-rules.md) — the 13
    rules; check your change against them.
-6. [`docs/observability.md`](docs/observability.md) — event taxonomy.
+6. [`docs/runbooks/observability.md`](docs/runbooks/observability.md) — event taxonomy.
 
 ## Branch flow
 
@@ -54,15 +76,23 @@ people who can push branches and open mergeable PRs.
 - Branches are `feat/*` or `fix/*` → PR → `preview` (CI + preview
   deploy) → release PR `preview` → `main` (production deploy).
 - Never push directly to `preview` or `main` — the ruleset blocks it.
-- Squash merging is the only allowed merge method.
+- Merge methods (squash for feature PRs, a merge commit for release and
+  history-absorption PRs) are defined in
+  [`docs/runbooks/ci-cd.md` → Merge methods](docs/runbooks/ci-cd.md#merge-methods).
 
 ## What "ready to merge" means
 
 Run the full gate before opening a PR:
 
 ```bash
-pnpm preflight    # lint + typecheck + tests — the exact gate CI runs
+pnpm preflight       # format:check + docs:check + lint + typecheck + knip + client tests + build (no Docker)
+pnpm preflight:full  # preflight + server tests + deno check of the MCP function
 ```
+
+`preflight` matches CI's `format`, `lint`, `knip` and `client` jobs;
+`preflight:full` adds the `server` and `functions` jobs and needs the
+local Supabase stack (`supabase start && supabase db reset`) plus deno.
+Run `:full` when you touched server/DB code or `supabase/functions/`.
 
 Commits are self-sufficient (build, typecheck, and tests pass at that
 commit) and do one thing. PRs should be reviewable in one sitting —
@@ -86,9 +116,13 @@ Things that will get a PR sent back:
 
 - Security issues: follow [`SECURITY.md`](SECURITY.md) — do not open a
   public issue.
-- Bugs and feature requests: use the issue templates.
-- Usage questions: open a discussion or a question issue.
+- Bugs, feature requests, docs problems and MCP / agent integration
+  problems: use the [issue forms](https://github.com/tejus3131/orbit/issues/new/choose).
+- Usage questions: open a
+  [discussion](https://github.com/tejus3131/orbit/discussions).
 
 For everyone outside the collaborator team, this section is the whole
 workflow — report through issues and discussions; the maintainer handles
-the code change.
+the code change. How issues are labelled, accepted and turned into Orbit
+board cards, and the response times to expect, are in
+[`MAINTAINERS.md`](MAINTAINERS.md#issue-triage-policy).

@@ -1,0 +1,211 @@
+# Add a route or a panel
+
+**Type:** Guide
+**Status:** Active
+**Owner:** Tejus Gupta
+**Created:** 2026-12-01
+**Last verified:** 2026-12-01
+**Describes:** current
+**Purpose:** How to add a page or a side panel today: file routes, data wiring, sign-in handling, the service worker's route lists, crawler rules, and the panel conventions on the board page.
+
+Read first: [L5 views](../architecture/layers/l5-views.md), [ui-data.md](../architecture/ui-data.md),
+[design-system.md](../standards/design-system.md) (`--orb-*` tokens, never
+hard-coded values), and [solid-2.md](./solid-2.md). Pattern-matching from
+React or Solid 1.x is the most common source of bugs in this repo.
+
+---
+
+## 1. The file
+
+Routes are file-based. `src/router.ts` builds the router from
+`fileRoutes(pageRoutes)` (`virtual:file-routes`) with
+`preloadLinks: intentPreload()`, so hovering or focusing a link warms its
+code.
+
+| You want                   | Create                                        | Example                                  |
+| -------------------------- | --------------------------------------------- | ---------------------------------------- |
+| a page                     | `src/routes/<name>.tsx`                       | `src/routes/search.tsx`                  |
+| a param page               | `src/routes/<seg>/[param].tsx`                | `src/routes/b/[boardId].tsx`             |
+| a nested workspace page    | `src/routes/w/[workspaceId]/<name>.tsx`       | `src/routes/w/[workspaceId]/members.tsx` |
+| an API endpoint (GET/POST) | `src/routes/api/<name>.ts` exporting handlers | `src/routes/api/account/export.ts`       |
+| a catch-all                | `[...name].tsx`                               | `src/routes/[...404].tsx`                |
+
+The default export is the page component, typed with
+`RouteProps<'/b/:boardId'>` (`@solidjs/router`). Read params as
+`props.params.boardId` inside JSX or memos, never destructured (Solid
+rule 1). Build links with the typed `paths` helper from `src/router.ts`
+(`paths['sign-in']()` in `src/App.tsx`).
+
+API routes are served by `createAPIHandler(routes)` in
+`src/middleware.ts`, before the page render.
+
+**Size rule:** L5 caps a route at 300 lines. Today the board route is
+1,699 lines and several others are over the cap (audit A-03). Put new
+panels and sections in `src/components/<area>/`, not in the route file.
+
+## 2. The shell around you
+
+`src/App.tsx` wraps every route in a `<Router>` with:
+
+- the nav bar, `NotificationFeed`/`PushSetup` (signed in only),
+  `SwUpdateChip`, `ConnectionBanner`, `InstallCard`
+- `<EntityContext value={entities}>`, so `useEntities()` works in any
+  route
+- **one** `<Loading>` around `props.children`
+
+There are **no `<Errored>` boundaries anywhere** (audit A-45, card
+#118). An error thrown by your route's reads takes down the whole page.
+Until #118 lands, wrap your page's main region (and each independent
+panel) in `<Errored fallback={(err, reset) => …}>` so one failure stays
+local. The target is in `docs/process/README.md` §8.
+
+## 3. Signed-out visitors
+
+**Classify the route in the auth guard.** `src/server/auth-guard.ts`
+(#105) runs in the middleware chain (`src/middleware.ts`). Every path is
+one of:
+
+- **app** (`APP_PREFIXES` `/b/`, `/w/`, `/u/`, `/connection/`;
+  `APP_EXACT` `/profile`, `/search`): a signed-out `GET`/`HEAD` gets a
+  302 to `signInHref(path + query)`, which comes back after sign-in.
+- **public** (`PUBLIC_EXACT` / `PUBLIC_PREFIXES`: `/`, `/sign-in`,
+  `/contact`, `/mcp/authorize`, `/auth/`, `/docs/`, `/legal/`,
+  `/invite/`, `/api/`, `/.well-known/`, `/playground`): always passes.
+  These pages handle the signed-out case themselves.
+- **unknown**: passes through. `src/server/auth-guard.test.ts` walks
+  `src/routes` and **fails if a page route is unknown**, so a new route
+  has to be added to one list on purpose.
+
+Things the guard doesn't do:
+
+- It checks **cookie presence only** (no network). An expired or revoked
+  session passes the guard, and your server fn then throws
+  `AuthRequiredError` (`src/lib/auth-required.ts`, thrown by
+  `requireUser` in `src/lib/boards.ts`). Client code can recognise it
+  with `isAuthRequired(err)`.
+- Public pages that need a session for part of the page (the consent
+  page) render their own sign-in link with
+  **`signInHref(location.pathname + location.search)`**
+  (`src/lib/next-path.ts`, reference: `src/routes/mcp/authorize.tsx`,
+  #111). `safeNext` accepts same-origin paths up to **2,048** characters,
+  and the cookie-encoded form up to 3,072. Never build `?next=` by hand.
+
+## 4. Data: read, keep live, paint from cache
+
+The pattern every live page uses (`search.tsx`, the board route):
+
+1. **Reads** are server fns (`query(...)` or `'use server'` functions in
+   `src/lib/*.ts`) running under the caller's JWT. Never fetch from a
+   component. L5 forbids it, and the existing exceptions are listed debt
+   (audit A-37).
+2. **Live:** `liveQuery(producer, '<name>')` (`@solidjs/router`) over a
+   server `live()` producer such as `boardStream`, `workspaceStream`, or
+   `notificationsStream`. See
+   [add-a-realtime-event.md](./add-a-realtime-event.md).
+3. **Writes:** go through a sync engine (`createEngine` /
+   `createBoardEngine` in `src/lib/sync.ts`) and an op registry. See
+   [add-a-mutation-or-mcp-op.md](./add-a-mutation-or-mcp-op.md).
+4. **Warm open:** wrap the stream with
+   `cachedStream('<key>', () => live(key), '<perf-mark>')` from
+   `src/lib/cache.ts`. The cached value paints immediately and the live
+   producer revalidates behind it. Wrap the first value with
+   `perfFirstValue(..., '<route>-open')` (`src/lib/perf.ts`) so the open
+   time shows up in `?perf=1` and telemetry. Budgets are in
+   [performance-rules.md](../standards/performance-rules.md).
+5. **Names** come from `useEntities()` selectors, not props-threaded
+   slices (ui-data.md rule 1).
+
+## 5. Register the route with the service worker
+
+There are **two copies** of the app-route allowlist, and they must
+match:
+
+- `src/sw.ts`: `APP_ROUTE_PREFIXES` / `APP_ROUTE_EXACT`. Offline,
+  navigations to these routes fall back to the cached app shell.
+  Anything else gets `offline.html`.
+- `src/lib/sw-update.ts`: same names. Client-side navigations to these
+  routes trigger `registration.update()`.
+
+Today: `['/b/', '/w/', '/u/', '/profile', '/search']` plus `'/'`. An
+authed page that should open offline needs adding to both.
+`src/sw.ts`'s navigation handler also has a never-shell list
+(`/sign-in`, `/auth`, `/invite`, `/api/`, `/mcp`, `/connection`, `/docs`,
+`/playground`, `/legal`, `/contact`, `/.well-known`). Add public or
+protocol routes there.
+
+## 6. Crawlers and SEO
+
+- **App (authed) routes:** add the prefix to `NOINDEX_PREFIXES` in
+  `src/middleware.ts`. It adds `X-Robots-Tag: noindex, nofollow`, so
+  board and workspace titles don't leak into search results.
+- **Public routes:** mount `<SeoHead title description path />` from
+  `src/lib/seo.tsx` (see `src/routes/docs/mcp.tsx`) and add the URL to
+  `public/sitemap.xml` (static, no `lastmod` — audit A-60). Copy follows
+  [brand-guidelines.md](../product/brand-guidelines.md) and
+  [content-and-discovery-guidelines.md](../product/content-and-discovery-guidelines.md).
+- **Security headers** (`src/server/security-headers.ts`, #107; the
+  standard is `docs/standards/security.md`): every page gets HSTS,
+  framing guards, Permissions-Policy, an enforced minimal CSP, and a
+  full report-only CSP. A page that loads a new third-party origin (a
+  script, frame, image host, or `connect-src`) needs that origin added
+  there, or it will appear in CSP reports and break once the full policy
+  is enforced.
+- On Preview, Cloudflare Access gates every UI route. Only
+  `/.well-known/*` and `/api/mcp*` bypass it ([ci-cd.md](../runbooks/ci-cd.md) →
+  Preview access setup). A new **protocol** endpoint needs a bypass app
+  in the Cloudflare dashboard (maintainer step). A new UI route doesn't.
+
+## 7. Panels on the board page
+
+The board route (`src/routes/b/[boardId].tsx`) owns **one right-side
+panel slot**, with three things that can fill it:
+
+- the board panel: `panel()` signal, `'chat' | 'settings' | null`,
+  changed through `switchPanel(tab)` / `openPanel(tab)`
+- the card drawer: `openCard(id, clientOp)`, `CardDrawer.tsx`
+
+"One panel, one owner": opening the card drawer calls `switchPanel(null)`
+and opening a board panel closes the drawer, so they never stack. A new
+panel should:
+
+1. Become a new tab value in the `panel()` union, not a third signal.
+2. Use the shared width: `createPanelWidth()` (`src/lib/panel-width.ts`,
+   per-device `localStorage`, 384–768 px, full width under 768 px) and
+   the route's `panelStyle()`.
+3. If it shows a conversation, register as open while visible
+   (`openBoardChat(boardId)` / `openCardScope(cardId)` in
+   `src/lib/open-scopes.ts`, which return a disposer). That stops the
+   notification engine from toasting or pushing for messages the user is
+   already looking at.
+4. Support a deep link if it's shareable. The route reads
+   `?card=<id>` / `?chat=1` through `useSearchParams`. The URL carries
+   only shareable open-state (ui-data.md → URL state).
+5. Live in `src/components/board/<Panel>.tsx` and read the board engine's
+   `view()` and the entity store. Don't start its own producer. Board
+   chat and comment pages already ride the board topic (`chat`,
+   `commentPages` in `BoardTopicSnapshot`, `src/lib/boards.ts`).
+6. Sit inside its own `<Errored>` (section 2).
+
+## 8. Prove it
+
+- UI evidence per the PR template: before/after recording or screenshots
+  in light and dark mode.
+- The canonical test if the page shows entity names.
+- Offline: open the page, go offline, reload. App routes should paint the
+  shell. Writes queue in memory only today (card #144), so a reload
+  loses them.
+- `pnpm preflight` (format, lint, typecheck, knip, unit tests, build).
+
+## Checklist
+
+- [ ] File under `src/routes/`; props read, not destructured; links via `paths`
+- [ ] Route file stays under ~300 lines; panels/sections in `src/components/`
+- [ ] `<Errored>` around the page region and each panel (no app boundary until #118)
+- [ ] Route classified in `src/server/auth-guard.ts` (app or public); `auth-guard.test.ts` green
+- [ ] New third-party origins added to the CSP in `src/server/security-headers.ts`
+- [ ] Reads via server fns + `liveQuery`; writes via an engine + op registry; no fetch in components
+- [ ] `cachedStream` + `perfFirstValue` for a warm open
+- [ ] App route added to **both** `src/sw.ts` and `src/lib/sw-update.ts` lists (or to the never-shell list)
+- [ ] `NOINDEX_PREFIXES` (app) or `SeoHead` + sitemap (public)
+- [ ] Panel: a `panel()` tab, shared width, open-scope registration, deep link
+- [ ] Light + dark evidence; `pnpm preflight` green

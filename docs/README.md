@@ -1,47 +1,75 @@
 # Orbit documentation
 
-The map, not the content. Metadata on every doc follows
-[documentation-and-research-guidelines.md](./documentation-and-research-guidelines.md)
-(type, status, owner, review trigger). Read top to bottom within a group.
+The map, not the content. Each folder holds one kind of doc; every doc's
+header says what it describes (current, target, or evidence) and when it
+was last verified against the code. The rules are in
+[the documentation standard](./standards/documentation.md).
 
 ## Start here
 
-- [Architecture](./architecture.md) — the locked system contract; read before anything structural
+- [AGENTS.md](../AGENTS.md) — the agent guide: stack, commands, card-first workflow, hard rules, reading order
 - [Contributing](../CONTRIBUTING.md) — workflow, commits, PR rules
-- [Development setup](./dev-setup.md) — local stack and MCP connections
-- [AGENTS.md](../AGENTS.md) — the agent guide (init sequence, hard rules)
+- [Development setup](./runbooks/dev-setup.md) — local stack and MCP connections
+- [Architecture overview](./architecture/overview.md) — the locked system contract; read before anything structural
+- [Solid 2.0 primer](./guides/solid-2.md) — the Solid 2.0 rules every component follows
+- [Process](./process/README.md) — how a card goes from idea to shipped and verified
 
-## System contracts
+## `product/` — what Orbit is and does
 
-- [Layer contracts](./layers/) — L0 database → L5 views; what each layer owns and may not do
-- [Performance rules](./performance-rules.md) — the checklist before any new data stream or UI work
-- [Design system](./design-system.md) — the frozen token layer (ADR-16)
-- [UI data wiring](./ui-data.md) — how a view reads the store and stays live
+- [Vision](./product/vision.md) — who Orbit is for, the promise, what it isn't
+- [Feature specs](./product/features/) — one living spec per shipped feature
+- [Brand guidelines](./product/brand-guidelines.md) — the brand source of truth
+- [Content & discovery guidelines](./product/content-and-discovery-guidelines.md) — the editorial operating guide
+- [Data playbook](./product/data-playbook.md) — how telemetry becomes product decisions
+- [Design findings](./product/design-findings.md) — the adopt/adapt/skip filter over the research
+- Plans: [PWA, SEO & brand plan](./product/plans/pwa-seo-brand-plan.md) — the phased implementation contract
 
-## Decisions and plans
+## `architecture/` — how the system works, and where it is going
 
-- [ADRs](./adr.md) — every locked decision: context → decision → consequences
-- [PWA, SEO & Brand plan](./pwa-seo-brand-plan.md) — the phased implementation contract
-- [Feature flags & UI playground](./feature-flags-and-ui-playground.md) — the flag and playground contract
-- [Design playground](./design-playground.md) — how the open design axes resolve
-- [Design findings](./design-findings.md) — the adopt/adapt/skip filter over research
+- [Overview](./architecture/overview.md) — Part 1 current, Part 2 target, Part 3 phase status
+- [Layer contracts](./architecture/layers/) — [L0 database](./architecture/layers/l0-database.md) · [L1 transport](./architecture/layers/l1-transport.md) · [L2 store](./architecture/layers/l2-store.md) · [L3 sync](./architecture/layers/l3-sync.md) · [L4 domain](./architecture/layers/l4-domain.md) · [L5 views](./architecture/layers/l5-views.md)
+- [UI data wiring](./architecture/ui-data.md) — how a view reads the store and stays live
+- [Performance architecture](./architecture/performance.md) — why the app was slow, what fixes it
 
-## Research
+## `decisions/` — architecture decision records
 
-All in [research/](./research/), each with status and review trigger:
+- [ADR index](./decisions/README.md) — every locked decision, its status, and how far the code implements it
+
+## `standards/` — rules every change follows
+
+- [Documentation](./standards/documentation.md) — the doc tree, metadata header, and doc rules
+- [Design system](./standards/design-system.md) — the frozen token layer (ADR-16)
+- [Design playground](./standards/design-playground.md) — how the open design axes resolve
+- [Feature flags & UI playground](./standards/feature-flags-and-ui-playground.md) — the flag and playground contract
+- [Performance rules](./standards/performance-rules.md) — the checklist before any new data stream or UI work
+- [Security headers](./standards/security.md) — every header, its value, and the CSP rollout plan
+
+## `guides/` — how to do a task
+
+- [Add an entity](./guides/add-an-entity.md) — migration, RLS, events, realtime, client store
+- [Add a mutation or an MCP op](./guides/add-a-mutation-or-mcp-op.md) — the per-op function, grants, dispatcher, web and MCP callers
+- [Add a realtime event](./guides/add-a-realtime-event.md) — from a database change to every open screen
+- [Add a route or a panel](./guides/add-a-route-or-panel.md) — file routes, data wiring, sign-in, service worker lists
+- [Add a feature flag](./guides/add-a-feature-flag.md) — register, read, test, retire
+- [Solid 2.0 primer](./guides/solid-2.md) — the rules that differ from React and Solid 1.x
+
+## `runbooks/` — operating Orbit
+
+- [CI/CD](./runbooks/ci-cd.md) — branch model, environments, workflows, deploy matrix
+- [Development setup](./runbooks/dev-setup.md) — local stack, commands, MCP connections
+- [Observability](./runbooks/observability.md) — event taxonomy and the free-tier budget
+- [PostHog](./runbooks/posthog.md) — settings, environments, flag governance
+- [Rollback](./runbooks/rollback.md) · [Backup & restore](./runbooks/backup-restore.md) · [Rotate secrets](./runbooks/rotate-secrets.md) · [Incident response](./runbooks/incident.md)
+
+## `research/` — dated, frozen evidence
+
+Accepted when written and never edited after; acting on research produces
+an ADR, a standard, or a plan.
 
 - [SEO](./research/seo.md) · [PWA & offline](./research/pwa-and-offline.md) · [Brand & legal](./research/brand-and-legal.md) · [Legal compliance](./research/legal-compliance.md) · [Kanban UX](./research/kanban-board-ux.md) · [UX mechanisms](./research/ux-ease-notion-canva.md)
 
-## Product and public content
+## `process/` — how work is planned and built
 
-- [Brand guidelines](./brand-guidelines.md) — the brand source of truth
-- [Content & discovery guidelines](./content-and-discovery-guidelines.md) — the editorial operating guide
-- [Documentation & research guidelines](./documentation-and-research-guidelines.md) — this repo's doc standard
-
-## Operations
-
-- [CI/CD](./ci-cd.md) — branch model, environments, deploy matrix
-- [Observability](./observability.md) — event taxonomy and the free-tier budget
-- [Data playbook](./data-playbook.md) — how telemetry becomes decisions
-- [PostHog](./posthog.md) — settings, environments, flag governance
-- [Performance architecture](./performance.md) — why the app was slow, what fixes it
+- [Process manual](./process/README.md) — the card lifecycle, assessment, Definitions of Ready and Done
+- [Audit 2026-12-01](./process/audit-2026-12-01.md) — the findings behind the first round of cards
+- [Templates](./process/templates/) — card, assessment, RFC, ADR, feature spec, postmortem

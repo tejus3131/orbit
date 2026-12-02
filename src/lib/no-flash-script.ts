@@ -1,0 +1,6 @@
+// The pre-paint theme script Document.tsx inlines into <head>. It lives in
+// its own constant-only module so the CSP (src/server/security-headers.ts)
+// can hash the exact bytes the document ships — edit it here and the
+// script-src hash follows automatically. No imports: Document.tsx must not
+// pull app code into the shell.
+export const NO_FLASH_SCRIPT = `try{var m=document.cookie.match(/(?:^|; )ob_theme=(system|light|dark)/);var t=m?m[1]:'system';var d=t==='dark'||(t==='system'&&matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.classList.toggle('dark',d);document.documentElement.style.colorScheme=d?'dark':'light';}catch(e){}`;

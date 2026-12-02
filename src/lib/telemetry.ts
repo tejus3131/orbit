@@ -1,11 +1,11 @@
 // The telemetry sink — the observability contract's client half
-// (docs/observability.md, the event taxonomy; behavior events per
-// docs/data-playbook.md's stable core). One posthog-js instance, shared
+// (docs/runbooks/observability.md, the event taxonomy; behavior events per
+// docs/product/data-playbook.md's stable core). One posthog-js instance, shared
 // with the flag runtime, initialized ONCE with the privacy posture:
 //
 //   * local dev sends nothing (import.meta.env.DEV guard — no SDK at all);
 //   * every event carries app_environment (preview | production) as a
-//     super property — the one-project environment split (docs/posthog.md);
+//     super property — the one-project environment split (docs/runbooks/posthog.md);
 //   * autocapture is ON for the friction signals (dead clicks read as
 //     rates per element) but text-free and attribute-free: the element
 //     chain says WHERE, never WHAT was on it (mask_all_text,
@@ -43,7 +43,7 @@ export function telemetryRuntime(): TelemetryRuntime | null {
   if (!instance) {
     posthog.init(env.VITE_POSTHOG_KEY, {
       // Our own origin under /ingest — the worker's allowlisted proxy
-      // forwards to PostHog (docs/posthog.md), past the ad-blocker
+      // forwards to PostHog (docs/runbooks/posthog.md), past the ad-blocker
       // lists that match *.posthog.com. posthog-js appends its
       // endpoint paths directly to api_host, so the /ingest prefix
       // must be part of the host itself.
@@ -84,7 +84,7 @@ export function telemetryRuntime(): TelemetryRuntime | null {
 
 // ── typed capture: the taxonomy is the ONLY set of event names ────────
 // Each function owns its property schema; a new property needs a line in
-// docs/observability.md (or data-playbook.md for behavior events).
+// docs/runbooks/observability.md (or data-playbook.md for behavior events).
 
 /** A message/comment length bucket — bounded, never a raw length. */
 export function messageLengthBucket(length: number): string {

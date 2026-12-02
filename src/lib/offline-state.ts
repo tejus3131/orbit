@@ -1,4 +1,4 @@
-// The offline UX layer's shared state (docs/pwa-seo-brand-plan.md, phase 6
+// The offline UX layer's shared state (docs/product/plans/pwa-seo-brand-plan.md, phase 6
 // deliverable 4): the app-wide connection banner and the per-board
 // last-synced watermark both read from here.
 //

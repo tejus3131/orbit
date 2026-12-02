@@ -25,6 +25,7 @@ import {
   notifyUsers,
 } from '../server/notify';
 import type { Database } from '../types/database.generated';
+import { AuthRequiredError } from './auth-required';
 
 export type BoardSummary = Database['public']['Tables']['boards']['Row'];
 export type ListRow = Database['public']['Tables']['lists']['Row'];
@@ -86,7 +87,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Perf: reads slower than this log a server-side warning (the client-side
  *  marks in lib/perf.ts carry the full user-perceived latency; these logs
- *  isolate the database's share — see docs/performance.md). */
+ *  isolate the database's share — see docs/architecture/performance.md). */
 const SLOW_READ_MS = 500;
 
 function warnSlow(startedAt: number, what: string): void {
@@ -2314,7 +2315,7 @@ export async function deleteBoardMessage(messageId: string): Promise<void> {
 
 async function requireUser(supabase: ReturnType<typeof createSupabaseRequestClient>) {
   const { data } = await supabase.auth.getUser();
-  if (!data.user) throw new Error('Sign in first');
+  if (!data.user) throw new AuthRequiredError();
   return data.user;
 }
 

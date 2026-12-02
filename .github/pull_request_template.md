@@ -1,6 +1,11 @@
 <!-- The structure every Orbit PR follows. The `pr-prep` skill
      (.agents/skills/pr-prep/SKILL.md) is the routine that fills this in. -->
 
+Card: #
+
+<!-- The Orbit board card this PR delivers (docs/process/README.md).
+     Every PR starts from a Ready card; cite it here and in each commit. -->
+
 ## What & why
 
 <!-- One paragraph: what changed, and the user-visible or system-visible
@@ -21,21 +26,33 @@
 - [ ] **Migrations** — guard note written (why the migration is safe,
       what it does to existing rows); `supabase/migrations/**` diff explained
 - [ ] **Docs** — `docs/**` updated in the same PR if this change makes any
-      doc untrue (`ci-cd.md` for workflow changes, ADR for new decisions)
+      doc untrue (`docs/runbooks/ci-cd.md` for workflow changes, ADR for new decisions)
 
 ## Self-review checklist
 
 <!-- Run the pr-prep skill for the full routine; this is the summary. -->
 
-- [ ] `pnpm typecheck && pnpm test && pnpm lint` green before committing
+- [ ] `pnpm preflight` green before committing (`pnpm preflight:full` if
+      this touches server/DB code or `supabase/functions/`)
 - [ ] Each commit is self-sufficient and does ONE thing
-- [ ] No layer contract violated (`docs/layers/`) — if it touches a
+- [ ] No layer contract violated (`docs/architecture/layers/`) — if it touches a
       boundary, the contract doc is cited above
 - [ ] The canonical test still holds (a one-row change updates every
       surface in one frame, zero resyncs)
 - [ ] No secrets, no new provider credentials in PR-triggered CI (ADR-15)
 - [ ] PR is reviewable in one sitting (< ~400 changed lines); if not,
       split it
+
+## Definition of Done
+
+<!-- From docs/process/README.md §3. The card moves to Verified only when
+     every box is checked. -->
+
+- [ ] The card's acceptance criteria are demonstrated (video or test),
+      each one named above, on preview once this deploys
+- [ ] Docs updated in this PR: every item in the card's _Docs impact_
+- [ ] Telemetry is visible for the new behaviour (or N/A, with reason)
+- [ ] No budget regressions (`docs/standards/performance-rules.md`)
 
 ## Risks & rollout
 

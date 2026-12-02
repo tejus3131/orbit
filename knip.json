@@ -5,14 +5,14 @@
     "src/server-config.ts",
     "scripts/emit-sw.mjs",
     "scripts/generate-assets.mjs",
-    "src/sw.ts"
+    "src/sw.ts",
+    "e2e/auth.setup.ts"
   ],
-  "project": ["src/**/*.{ts,tsx}", "env.ts", "vite.config.ts"],
+  "project": ["src/**/*.{ts,tsx}", "e2e/**/*.ts", "env.ts", "vite.config.ts"],
   "ignore": ["src/types/database.generated.ts", "src/vite-env.d.ts"],
   "ignoreBinaries": ["supabase", "psql"],
   "ignoreDependencies": [
     "@solidjs/diagnostics",
-    "playwright-core",
     "@types/dompurify",
     "tailwindcss",
     "server-only",
@@ -26,5 +26,6 @@
     "simple-git-hooks",
     "@fontsource/inter"
   ],
-  "include": ["files", "dependencies"]
+  "include": ["files", "dependencies"],
+  "playwright": false
 }

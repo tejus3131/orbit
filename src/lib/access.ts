@@ -17,6 +17,7 @@ import {
   insertNotifications,
   type NewNotification,
 } from '../server/notify';
+import { AuthRequiredError } from './auth-required';
 
 /** A team mentioned on a board it can't see — the same panel as users. */
 export type BlockedTeam = { teamId: string; name: string };
@@ -72,7 +73,7 @@ export async function grantMentionAccess(input: {
   'use server';
   const supabase = createSupabaseRequestClient();
   const { data: auth } = await supabase.auth.getUser();
-  if (!auth.user) throw new Error('Sign in first');
+  if (!auth.user) throw new AuthRequiredError();
   if (!UUID.test(input.boardId)) throw new Error('Invalid board id');
   const blocked = await checkMentionAccess(input.boardId, input.userIds);
   if (blocked.length === 0) return { granted: [] };
@@ -132,7 +133,7 @@ export async function requestMentionAccess(input: {
   'use server';
   const supabase = createSupabaseRequestClient();
   const { data: auth } = await supabase.auth.getUser();
-  if (!auth.user) throw new Error('Sign in first');
+  if (!auth.user) throw new AuthRequiredError();
   if (!UUID.test(input.boardId)) throw new Error('Invalid board id');
   const { data: board } = await supabase
     .from('boards')
@@ -184,7 +185,7 @@ export async function resolveAccessRequest(input: {
   'use server';
   const supabase = createSupabaseRequestClient();
   const { data: auth } = await supabase.auth.getUser();
-  if (!auth.user) throw new Error('Sign in first');
+  if (!auth.user) throw new AuthRequiredError();
   if (!UUID.test(input.boardId)) throw new Error('Invalid request');
   const isTeam = Boolean(input.teamId && UUID.test(input.teamId));
   if (!isTeam && !(input.userId && UUID.test(input.userId))) {
@@ -348,7 +349,7 @@ export async function grantTeamMentionAccess(input: {
   'use server';
   const supabase = createSupabaseRequestClient();
   const { data: auth } = await supabase.auth.getUser();
-  if (!auth.user) throw new Error('Sign in first');
+  if (!auth.user) throw new AuthRequiredError();
   if (!UUID.test(input.boardId)) throw new Error('Invalid board id');
   const blocked = await checkTeamMentionAccess(input.boardId, input.teamIds);
   if (blocked.length === 0) return { granted: [] };
@@ -411,7 +412,7 @@ export async function requestTeamMentionAccess(input: {
   'use server';
   const supabase = createSupabaseRequestClient();
   const { data: auth } = await supabase.auth.getUser();
-  if (!auth.user) throw new Error('Sign in first');
+  if (!auth.user) throw new AuthRequiredError();
   if (!UUID.test(input.boardId)) throw new Error('Invalid board id');
   const { data: board } = await supabase
     .from('boards')

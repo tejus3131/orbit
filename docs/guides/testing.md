@@ -1,0 +1,165 @@
+# Write a database or end-to-end test
+
+**Type:** Guide
+**Status:** Active
+**Owner:** Tejus Gupta
+**Created:** 2026-12-02
+**Last verified:** 2026-12-02
+**Describes:** current
+**Purpose:** Where the pgTAP and Playwright suites live, what the seed gives them, and how to add a test to each.
+
+Both suites run against the **local Supabase stack** with the
+deterministic fixtures in `supabase/seed.sql`, and neither needs a
+provider credential (ADR-15). Unit and server-runtime tests (Vitest)
+are covered by the commands table in
+[`dev-setup.md`](../runbooks/dev-setup.md#commands).
+
+```bash
+pnpm dev:stack && pnpm dev:reset   # stack up, migrations + seed
+pnpm test:db                       # pgTAP
+pnpm test:e2e:browsers             # once per Playwright version
+pnpm test:e2e                      # Playwright (pnpm test:e2e:smoke: J1 + J3)
+```
+
+## The seed is the contract
+
+`supabase/seed.sql` creates six users (`owner`, `admin`, `member`,
+`viewer`, `outsider`, `beta` `@example.test`), two workspaces, five
+boards with known access shapes, tags, chat, comments and three MCP
+tokens; the table is in
+[`dev-setup.md` → Seeded accounts](../runbooks/dev-setup.md#seeded-accounts).
+Every id starts `5eed0000-` and encodes its entity type, so tests can
+address rows directly. Both suites depend on its shape: change the seed
+and the tests that read it in the same PR.
+
+Tests must leave the seed as they found it. pgTAP gets this for free
+(`begin … rollback`). Playwright runs against a live database, so a
+journey either creates its own rows under a run-unique name
+(`E2E board <run id>`) or restores what it changed (e.g. a tag
+rename is renamed back in a `finally`). A failed run can still leave debris;
+`pnpm dev:reset` clears it.
+
+## pgTAP: `supabase/tests/*.test.sql`
+
+The database is the only security gate (RLS), so its rules are tested
+where they live. Files run in name order; each is one transaction:
+
+```sql
+begin;
+create extension if not exists pgtap with schema extensions;
+select plan(3);
+-- act as a seeded user: claims first, then the role
+select set_config('request.jwt.claims',
+  '{"sub":"5eed0000-0000-4000-8000-000000000004","role":"authenticated"}', true);
+set local role authenticated;
+select is((select count(*) from public.cards where board_id = '5eed…0003')::int, 0,
+  'viewer sees no cards on Private');
+-- …
+select * from finish();
+rollback;
+```
+
+Add a test to the file that owns its area (`02_rls` for row access,
+`03_mcp_scope` for MCP token scoping, `04_invariants` for schema
+rules), or a new numbered file for a new area. A known gap that is not
+fixed yet is written as a `todo()` test naming its follow-up card: it
+reports without failing the job, and its `todo()` line is deleted with
+the fix.
+
+## Playwright: `e2e/`
+
+The journeys drive a **production build** served by Node on :3000
+(`playwright.config.ts` builds and starts it, or reuses a server already
+on :3000 locally). Port 3000 is load-bearing: the stack only sends magic
+links back to the origins allowed in `supabase/config.toml`.
+
+| File                    | Covers                                                                                      |
+| ----------------------- | ------------------------------------------------------------------------------------------- |
+| `auth.setup.ts`         | signs each role in once, saves `e2e/.auth/<role>.json`                                      |
+| `support/auth.ts`       | `signInWithMagicLink(page, email)`: the form + Mailpit                                      |
+| `support/stack.ts`      | the stack's URL and keys, from `supabase status -o env`                                     |
+| `support/seed.ts`       | the seed ids and names the journeys use                                                     |
+| `support/board.ts`      | `gotoHydrated`, `openHome`, `liveBoard`, `column`, `card` locators                          |
+| `support/mcp-client.ts` | a fake OAuth client (PKCE) that drives the real consent page and speaks the MCP wire format |
+| `j*.spec.ts`            | one file per journey — the full set is below                                                |
+
+The journeys, one file each:
+
+| File                       | Journey                                                                                                                                  |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `j1-sign-in.spec.ts`       | J1 — magic-link sign-in, board deep link after sign-in                                                                                   |
+| `j2-mcp-consent.spec.ts`   | J2 — MCP consent → code → PAT exchange → RPC calls → revoke                                                                              |
+| `j3-board-crud.spec.ts`    | J3 — create board/list/card → edit → move → resolve                                                                                      |
+| `j4-chat-comments.spec.ts` | J4 — chat mention, comment citation, edit, two-step delete                                                                               |
+| `j5-invite-access.spec.ts` | J5 — invite accept joins live; blocked mention → access grant                                                                            |
+| `j6-tag-rename.spec.ts`    | J6 — one tag rename must reach the board chips and the tags hub with **zero** refetches; both journeys are known expected failures today |
+
+J6 is the canonical test from [`ui-data.md`](../architecture/ui-data.md):
+it asserts **zero** observer refetches, not just the end state — and per
+[overview.md](../architecture/overview.md) → "The canonical test today:
+fails", **both** journeys are **known expected failures** (`test.fail`)
+with the same root cause: `workspaceStream` re-runs its full read on a
+tags change, a re-fetch per viewer for a one-row change. On the board
+journey the chips themselves move through `boardStream`'s in-memory
+fold — the observer's browser fetches exactly nothing, and the journey
+asserts that zero — but the board route also opens `workspaceStream`
+(for the settings drawer), and its re-fetch happens server-side inside
+the already-open stream, invisible to request capture; the journey
+counts the pushed values instead, and today one arrives. The hub
+journey sees the same push plus the counts liveQuery re-firing
+(`getTagCardCounts`). Both stay red-as-expected until the
+store/consolidation phase removes the workspace refetch; the day one
+passes, its `test.fail` line goes.
+
+Both J6 journeys measure fetches, so they run in their own Playwright
+project (`chromium-canonical`) strictly after every other journey has
+finished writing ([`playwright.config.ts`](../../playwright.config.ts)):
+a concurrently running journey's writes legitimately resync open
+observers — any `team_members` write anywhere resyncs every open
+board, and J4 writes chat on the very board J6 observes — and those
+fetches would read as propagation refetches that are not.
+
+### Signing in
+
+There are no passwords. A journey that starts signed in uses a role's
+saved state:
+
+```ts
+import { authFile } from './support/seed';
+test.use({ storageState: authFile('member') });
+```
+
+A journey that tests sign-in itself starts signed out and calls
+`signInWithMagicLink`: it submits the real form (whose server action
+stores the PKCE verifier cookie in that browser context), reads the
+newest email for that address from Mailpit's API
+(`http://127.0.0.1:54324/api/v1/…`) and opens the link in the same
+context. GoTrue refuses a second link for one address within a second,
+so concurrent sign-ins use different seeded addresses.
+
+For two people at once, open one context per role with
+`browser.newContext({ storageState: authFile(role), serviceWorkers: 'block' })`.
+
+### Writing a journey
+
+- Select by role and visible text (`getByRole('button', { name: … })`).
+  The board's own `data-column` / `data-card` attributes back the
+  `column()` / `card()` helpers. Add a `data-testid` only when nothing
+  user-visible identifies an element.
+- After a full page load, wait for hydration (`gotoHydrated`) before
+  clicking: SSR renders real buttons before their handlers attach, and a
+  click in that window is lost.
+- Wait for the app's own signals, never a fixed sleep: a pending badge
+  clearing, an optimistic row's id swapping to the database id, a
+  server-function response.
+- Prove durability where it matters by reading from a fresh context
+  (no device cache, no optimistic state).
+- Tag the journeys that must stay fast and always-on with
+  `{ tag: '@smoke' }`.
+- A known product bug gets a `test.fail()` repro naming it: the suite
+  stays green, and the repro turns red the day the bug is fixed so the
+  workaround can be deleted.
+
+On failure, `test-results/` holds the trace, video and screenshot
+(`pnpm exec playwright show-trace <trace.zip>`); CI uploads the same as
+the `playwright-report` artifact.

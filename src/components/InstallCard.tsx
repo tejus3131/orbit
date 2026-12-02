@@ -1,4 +1,4 @@
-// The install UX (docs/pwa-seo-brand-plan.md, phase 6 deliverable 6):
+// The install UX (docs/product/plans/pwa-seo-brand-plan.md, phase 6 deliverable 6):
 // capture `beforeinstallprompt`, offer the install at an engagement
 // moment, read `userChoice` for analytics, and render iOS manual
 // instructions only in browser display-mode (installed PWAs never see

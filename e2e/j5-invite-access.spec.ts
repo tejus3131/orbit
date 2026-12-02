@@ -1,0 +1,223 @@
+// J5: membership and access — the two ways a person ends up able to see
+// things. An admin's invite (email-less local stack: the members page
+// shows the accept link) accepted on the invite page; and a blocked
+// mention turned into an access request the admin grants from the bell.
+// Both journeys restore the seed: Otto's membership is removed, Vic's
+// granted board access is set back to None.
+import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
+
+import { gotoHydrated, liveBoard } from './support/board';
+import { authFile, BOARDS, ROLES, WORKSPACE_ALPHA } from './support/seed';
+
+async function pageAs(browser: Browser, role: keyof typeof ROLES): Promise<Page> {
+  const context = await browser.newContext({
+    storageState: authFile(role),
+    serviceWorkers: 'block',
+  });
+  return context.newPage();
+}
+
+test.use({ storageState: authFile('owner') });
+
+test('invite → the accept page joins the workspace → the roster updates live', async ({
+  page,
+  browser,
+}) => {
+  let failed = false;
+  let ottoCtx: BrowserContext | undefined;
+  try {
+    await gotoHydrated(page, `/w/${WORKSPACE_ALPHA}/members`);
+
+    let acceptUrl = '';
+    await test.step('the owner invites Otto', async () => {
+      await page.getByPlaceholder('teammate@company.com').fill(ROLES.outsider.email);
+      await page.getByRole('button', { name: 'Invite', exact: true }).click();
+      // No email provider locally: the members page surfaces the accept
+      // link itself (the same URL the email would carry).
+      const link = page.locator('input[readonly]');
+      await expect(link).toBeVisible();
+      acceptUrl = await link.inputValue();
+      expect(acceptUrl).toMatch(/^http:\/\/localhost:3000\/invite\//);
+      await expect(page.getByText(ROLES.outsider.email).first()).toBeVisible();
+    });
+
+    ottoCtx = await browser.newContext({
+      storageState: authFile('outsider'),
+      serviceWorkers: 'block',
+    });
+    const otto = await ottoCtx.newPage();
+    await test.step('Otto accepts and lands in the workspace', async () => {
+      await gotoHydrated(otto, acceptUrl);
+      await expect(otto).toHaveURL('/');
+      // His current workspace is the one he just joined.
+      await expect(otto.getByTitle('Switch workspace')).toHaveText(/Seed Alpha/);
+    });
+
+    await test.step('the roster updates without a reload on the owner’s page', async () => {
+      const row = page.locator('li').filter({ hasText: 'Otto Outsider' });
+      await expect(row).toBeVisible();
+    });
+  } catch (journeyError) {
+    failed = true;
+    throw journeyError;
+  } finally {
+    if (ottoCtx) await ottoCtx.close().catch(() => {});
+    // Restore the seed: Otto's membership is removed — in a FRESH owner
+    // context, like every restore here (a test timeout tears this
+    // test's pages down mid-flight, and the restore must not depend on
+    // whatever state they died in). A leftover member breaks every
+    // later run at the invite step ("That person is already in this
+    // workspace"), so the restore MUST run even when the journey
+    // failed — and one that fails on a green journey FAILS the test;
+    // a journey failure stays the reported failure. A pending invite
+    // left by a failed accept is harmless: the next invite reuses its
+    // row with a fresh token (upsert on workspace+email).
+    const restoreCtx = await browser.newContext({
+      storageState: authFile('owner'),
+      serviceWorkers: 'block',
+    });
+    const restore = await restoreCtx.newPage();
+    try {
+      await gotoHydrated(restore, `/w/${WORKSPACE_ALPHA}/members`);
+      // The roster has rendered — a seed member's row proves the list
+      // is live — before Otto's row is judged.
+      await expect(restore.locator('li').filter({ hasText: 'Mia Member' })).toBeVisible();
+      const ottoRow = restore.locator('li').filter({ hasText: 'Otto Outsider' });
+      // On a green journey Otto MUST be here — the roster step proved
+      // the join — so wait, never skip: a silently skipped restore
+      // would leave the member in place for every later run. (A failed
+      // journey may have ended before Otto joined; then there is
+      // nothing to remove and the probe below finds no row.)
+      if (!failed) await expect(ottoRow).toBeVisible();
+      if (await ottoRow.count()) {
+        await ottoRow.getByRole('button', { name: 'Remove' }).click();
+        await restore.getByRole('button', { name: 'Really remove?' }).click();
+        // Durability: the same-page disappearance can be the optimistic
+        // write (the UI reverts silently when the server rejects — see
+        // the #154 bug reports). A fresh load re-reads the roster; the
+        // restore counts only if the removal survives it.
+        await gotoHydrated(restore, `/w/${WORKSPACE_ALPHA}/members`);
+        await expect(restore.locator('li').filter({ hasText: 'Mia Member' })).toBeVisible();
+        await expect(ottoRow).toHaveCount(0);
+      }
+    } catch (restoreError) {
+      if (!failed) throw restoreError;
+      console.error(
+        '[j5] Otto-membership restore failed (journey failure reported above):',
+        restoreError,
+      );
+    } finally {
+      await restoreCtx.close();
+    }
+  }
+});
+
+test('a blocked mention becomes an access request the admin grants from the bell', async ({
+  page,
+  browser,
+}) => {
+  const run = Date.now().toString(36);
+  const body = `J5 private ping ${run}`;
+
+  // Mia can edit the Private board; Vic (a member) has no access to it.
+  const mia = await pageAs(browser, 'member');
+  const vic = await pageAs(browser, 'viewer');
+  let failed = false;
+  try {
+    await test.step('Mia mentions Vic — who cannot see the board', async () => {
+      await gotoHydrated(mia, `/b/${BOARDS.private}`);
+      await liveBoard(mia).getByTitle('Board chat').click();
+      const composer = mia.locator(
+        '[data-placeholder="Message the board… @ to mention, # to cite a card or tag"]',
+      );
+      await composer.click();
+      await composer.type(`${body} @`);
+      await mia.getByRole('button', { name: /Vic Viewer/ }).click();
+      await mia.getByRole('button', { name: 'Send', exact: true }).click();
+
+      await expect(mia.getByText(/Vic Viewer can’t see this board/)).toBeVisible();
+      await mia.getByRole('button', { name: 'Ask admins to grant access' }).click();
+      await expect(mia.getByText(/Asked the workspace admins/)).toBeVisible();
+    });
+
+    await test.step('Olivia grants it from her bell', async () => {
+      // The owner's page is already signed in (this test's storageState).
+      await gotoHydrated(page, '/legal/terms');
+      await page.getByTitle('Notifications').click();
+      // A leftover request from an interrupted run matches too — the
+      // grant resolves the board+subject pair for every admin at once,
+      // so click the first and require them all gone.
+      const grant = page
+        .locator('li')
+        .filter({ hasText: 'Vic Viewer' })
+        .getByRole('button', { name: 'Grant', exact: true });
+      await expect(grant.first()).toBeVisible();
+      await grant.first().click();
+    });
+
+    await test.step('Vic can now open the board', async () => {
+      // The durable proof of the grant — it does not depend on any
+      // page's realtime having delivered the resolution.
+      await gotoHydrated(vic, `/b/${BOARDS.private}`);
+      await expect(vic.getByRole('button', { name: 'Private', exact: true })).toBeVisible();
+    });
+
+    await test.step('the request leaves the bell after a reload', async () => {
+      // The grant resolves the request server-side (the row is deleted).
+      // In-session the bell may keep showing it: the inbox's realtime
+      // channel filters on user_id, and with the notifications table at
+      // replica identity DEFAULT Supabase cannot evaluate that filter
+      // on DELETE payloads, so the delete never reaches the page and
+      // the feed only re-snapshots on events that DO arrive (reported
+      // on #154). The durable assertion is a fresh load: the new
+      // snapshot reflects the resolved request.
+      await gotoHydrated(page, '/legal/terms');
+      await page.getByTitle('Notifications').click();
+      await expect(
+        page.locator('li').filter({ hasText: 'asked you to give Vic Viewer access' }),
+      ).toHaveCount(0);
+    });
+  } catch (journeyError) {
+    failed = true;
+    throw journeyError;
+  } finally {
+    await mia.close();
+    await vic.close();
+    // Restore the seed: Vic's granted access goes back to None. It MUST
+    // run even when an assert failed — a leftover grant would break the
+    // blocked-mention step of every later run — and a restore that
+    // fails on a green journey FAILS the test: a silent leftover grant
+    // would poison the seed just as badly. A journey failure stays the
+    // reported failure.
+    try {
+      await gotoHydrated(page, `/b/${BOARDS.private}`);
+      await liveBoard(page).getByTitle('Board settings — name, description, member access').click();
+      // The access list always shows Vic (a workspace member) with his
+      // current segment — so WAIT for the row, never skip: a silently
+      // skipped restore would leave the grant in place for every later
+      // run (a raced panel render must fail the test, not pass it).
+      const row = page.locator('li').filter({ hasText: 'Vic Viewer' });
+      await expect(row).toBeVisible();
+      await row.getByRole('button', { name: 'None', exact: true }).click();
+      await expect(row.getByRole('button', { name: 'None', exact: true })).toHaveClass(
+        /bg-indigo-600/,
+      );
+      // Durability: the highlighted class above can be the optimistic
+      // write (the UI reverts silently when the server rejects — see
+      // the #154 bug reports). A fresh load re-reads the access from
+      // the server; the restore counts only if None survives it.
+      await gotoHydrated(page, `/b/${BOARDS.private}`);
+      await liveBoard(page).getByTitle('Board settings — name, description, member access').click();
+      await expect(row).toBeVisible();
+      await expect(row.getByRole('button', { name: 'None', exact: true })).toHaveClass(
+        /bg-indigo-600/,
+      );
+    } catch (restoreError) {
+      if (!failed) throw restoreError;
+      console.error(
+        '[j5] Vic-access restore failed (journey failure reported above):',
+        restoreError,
+      );
+    }
+  }
+});

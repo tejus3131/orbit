@@ -59,7 +59,7 @@ function BoardsDashboard(props: { profile: () => import('../lib/auth').MeProfile
   const me = createMemo(() => getMe());
   const workspaces = createMemo(() => getMyWorkspaces());
 
-  // The dashboard journey (docs/performance.md, layer 3): warm the boards
+  // The dashboard journey (docs/architecture/performance.md, layer 3): warm the boards
   // the user actually re-opens, idle-time — a click through to a recent
   // board then paints from cache instantly.
   onSettled(() => {

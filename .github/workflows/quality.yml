@@ -9,7 +9,13 @@
 #     still cannot merge — CI gates, hooks are a courtesy)
 #   build+client tests — UI PRs (src/, public/)
 #   docker+server tests — server PRs (supabase/, src/server/, src/lib/)
+#   docs checks — Markdown changes, or any deleted/renamed file
+#   docker+Playwright journeys — UI, server or DB PRs (the e2e job)
 # A docs-only PR runs lint+typecheck only (~15s).
+#
+# Every job runs a package.json script, never an inline command, so CI
+# and `pnpm preflight` / `pnpm preflight:full` cannot drift — change the
+# script, not this file (docs/runbooks/ci-cd.md maps jobs to preflight variants).
 name: quality
 
 on:
@@ -37,6 +43,8 @@ jobs:
       ui: ${{ steps.filter.outputs.ui }}
       server: ${{ steps.filter.outputs.server }}
       functions: ${{ steps.filter.outputs.functions }}
+      docs: ${{ steps.filter.outputs.docs }}
+      e2e: ${{ steps.filter.outputs.e2e }}
     steps:
       # No checkout: paths-filter lists changed files via the API on
       # pull_request events — the clone would be wasted on every PR.
@@ -57,6 +65,10 @@ jobs:
             server:
               - 'supabase/migrations/**'
               - 'supabase/config.toml'
+              # db reset loads it: a seed change can break server tests.
+              - 'supabase/seed.sql'
+              # pgTAP suites (pnpm test:db) run in the server job.
+              - 'supabase/tests/**'
               - 'src/server/**'
               - 'src/lib/**'
               - 'src/types/**'
@@ -69,6 +81,27 @@ jobs:
             # stack. The tool report (pr-intel) covers the review side.
             functions:
               - 'supabase/functions/**'
+            # Docs checks: any Markdown change, the checker itself, or a
+            # deleted/renamed file anywhere (it may be a path a doc cites).
+            docs:
+              - '**/*.md'
+              - 'scripts/check-docs.mjs'
+              - 'package.json'
+              - deleted|renamed: '**'
+            # Playwright journeys: anything the browser, the server or
+            # the seeded database can change, plus the suite itself.
+            e2e:
+              - 'src/**'
+              - 'public/**'
+              - 'supabase/migrations/**'
+              - 'supabase/config.toml'
+              - 'supabase/seed.sql'
+              - 'e2e/**'
+              - 'playwright.config.ts'
+              - 'env.ts'
+              - 'vite.config.ts'
+              - 'package.json'
+              - 'pnpm-lock.yaml'
 
   lint:
     runs-on: ubuntu-latest
@@ -141,7 +174,7 @@ jobs:
           VITE_SUPABASE_URL: ${{ vars.PREVIEW_SUPABASE_URL }}
           VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.PREVIEW_SUPABASE_PUBLISHABLE_KEY }}
       - name: Client tests (jsdom)
-        run: pnpm vitest run --project client
+        run: pnpm test:unit
 
   server:
     needs: classify
@@ -158,8 +191,9 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # The local Supabase stack: migrations apply fresh, db-guards
-      # self-seeds its fixture (see src/server/db-guards.test.ts).
+      # The local Supabase stack: migrations apply fresh, then
+      # supabase/seed.sql loads the shared fixtures; db-guards still
+      # self-seeds its own (see src/server/db-guards.test.ts).
       # CLI pinned (not latest): a floating CLI means floating
       # local-stack container digests — the server tests' environment
       # would change with zero code changes. Keep in lockstep with
@@ -168,15 +202,20 @@ jobs:
         uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
         with:
           version: 3.4.0
-      - name: Start stack + run migrations
-        run: supabase start && supabase db reset
+      - name: Start stack + run migrations + seed
+        run: pnpm dev:stack && pnpm dev:reset
       - name: Server tests (node)
-        run: pnpm vitest run --project server
+        run: pnpm test:server
         env:
           # The server project's env stub reads process.env at call time.
           SUPABASE_URL: http://127.0.0.1:54321
           SUPABASE_PUBLISHABLE_KEY: test-publishable-key-placeholder-value
           SUPABASE_SECRET_KEY: test-secret-key-placeholder-value
+      # pgTAP (supabase/tests/*.sql): grants, RLS, MCP scope isolation,
+      # schema invariants — against the seeded stack. Known gaps are
+      # pgTAP todo() tests: they report, they don't fail the job.
+      - name: DB tests (pgTAP)
+        run: pnpm test:db
 
   # MCP edge functions: nothing in the test projects exercises them —
   # this job type-checks the function with deno (the honest tool: the
@@ -193,8 +232,86 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
+      # pnpm + node only to run the package script — no install: deno
+      # resolves the function's https://esm.sh/ deps itself. pnpm 11
+      # auto-installs before `run` by default; the flag keeps this job
+      # install-free.
+      - uses: pnpm/action-setup@9bbca1e9dc2902adb87e8780fe5c98796985a62d # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24
       - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
         with:
           deno-version: v2.9.8 # pinned: a floating v2.x could redden the job on a bad release
       - name: Type-check MCP function
-        run: deno check supabase/functions/mcp/index.ts
+        run: pnpm --config.verify-deps-before-run=false check:functions
+
+  # Docs checks (scripts/check-docs.mjs): metadata header on every doc,
+  # relative links + anchors, and every backticked repo path a doc cites.
+  # Offline and dependency-free (node built-ins + git), so no install;
+  # drafts included because it costs seconds.
+  docs:
+    needs: classify
+    if: needs.classify.outputs.docs == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@9bbca1e9dc2902adb87e8780fe5c98796985a62d # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24
+      - name: Docs checks
+        run: pnpm --config.verify-deps-before-run=false docs:check
+
+  # Playwright journeys (e2e/) against a production build served by Node,
+  # on the same local Supabase stack the server job uses — magic links
+  # are read from the stack's Mailpit, so no provider credential exists
+  # anywhere in this job (ADR-15). Not a required check yet: it gates
+  # nothing until it has a track record (docs/runbooks/ci-cd.md).
+  e2e:
+    needs: classify
+    if: needs.classify.outputs.e2e == 'true' && github.event.pull_request.draft != true
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@9bbca1e9dc2902adb87e8780fe5c98796985a62d # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # Browser binaries are keyed on the lockfile (it pins the
+      # Playwright version); the OS packages they need come from apt
+      # every run — they are not cacheable here.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+      - name: Install Chromium (headless shell + OS deps)
+        run: pnpm test:e2e:browsers
+      - name: Start local Supabase stack
+        uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
+        with:
+          version: 3.4.0
+      - name: Start stack + run migrations + seed
+        run: pnpm dev:stack && pnpm dev:reset
+      # Builds the app and serves it on :3000 (playwright.config.ts
+      # webServer), then runs every journey; CI retries a failure once so
+      # a flake shows as "flaky" instead of red.
+      - name: E2E journeys (Playwright)
+        run: pnpm test:e2e
+      - name: Upload report, traces and videos
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7

@@ -13,7 +13,10 @@ import { createAPIHandler } from 'filesystem-routing/api';
 import routes from 'virtual:file-routes';
 import { env } from 'virtual:solid-env/server';
 
-// The first-party PostHog proxy (docs/posthog.md): the browser SDK points
+import { authGuard } from './server/auth-guard';
+import { securityHeaders } from './server/security-headers';
+
+// The first-party PostHog proxy (docs/runbooks/posthog.md): the browser SDK points
 // at OUR origin, and this leg forwards ONLY the SDK's known endpoint
 // families to PostHog — a same-domain path beats the ad-blocker blocklists
 // that match *.posthog.com.
@@ -146,7 +149,9 @@ const noindexAppRoutes: StartMiddleware = (event, next) => {
 };
 
 export default [
+  securityHeaders,
   posthogProxy,
   noindexAppRoutes,
+  authGuard,
   createAPIHandler(routes),
 ] satisfies StartMiddleware[];

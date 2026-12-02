@@ -1,0 +1,88 @@
+# Feature: Sign-in and passkeys
+
+**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-01 · **Describes:** current · **Cards:** #104, #105
+**Purpose:** How people get in (passwordless: passkeys, one-time email links, Google or GitHub), how they come back to where they were, and how an account is deleted or exported.
+
+## What it does (user's words)
+
+"There's no password. I enter my email: if I have a passkey, my device
+signs me in. If I'm new, I get a one-time link and Orbit offers to add a
+passkey. I can also continue with Google or GitHub. A link I was sent
+takes me through sign-in and back to that exact page."
+
+## Rules & limits
+
+- **Methods** (`src/routes/sign-in.tsx`, `src/lib/auth.ts`):
+  - **Passkey:** Supabase Auth WebAuthn (`client.auth.signInWithPasskey`
+    / `registerPasskey`, `src/lib/passkey.ts`). The ceremony is
+    discoverable, so no email is needed, and Conditional UI offers saved
+    passkeys as autofill. Raw WebAuthn errors are mapped to readable
+    text (`passkeyError`).
+  - **Email link:** `signInWithOtp`. The account is created on first
+    sign-in.
+  - **OAuth:** `google` and `github` only (`PROVIDERS`;
+    `src/server/auth-provider.ts` rejects anything else).
+- **Email branch:** `checkEmail` → `auth_check_email` RPC
+  (`0005` / `0010`) returns `{exists, has_passkey}` to choose between
+  the passkey ceremony and a magic link.
+- **Landing:** links and OAuth end at `/auth/confirm`
+  (`src/routes/auth/confirm.ts`, PKCE code exchange), which sets the
+  session cookies.
+- **Return path:** `?next=` is validated by `safeNext`
+  (`src/lib/next-path.ts`): same-origin paths only, ≤ 2,048 characters,
+  and ≤ 3,072 once cookie-encoded. It rides the `ob_next` cookie through
+  OAuth. Build it with `signInHref` (#111). The MCP consent page returns
+  to itself with the OAuth request intact (#104).
+- **Signed-out deep links:** app routes (`/b/`, `/w/`, `/u/`,
+  `/connection/`, `/profile`, `/search`) 302 to sign-in and back
+  (`src/server/auth-guard.ts`, #105). The guard checks cookie
+  **presence**. Expired sessions fail in server fns with
+  `AuthRequiredError` (`src/lib/auth-required.ts`).
+- **Signup** creates a profile and no workspace (`handle_new_user`,
+  `0023`). Preview is invite-only (ci-cd.md → Preview access setup).
+- **Account deletion** (`deleteAccount`): refused while you're an owner
+  of a workspace shared with others ("transfer ownership first"), or the
+  sole owner of a workspace that still holds content (`0011`).
+- **Data export:** `GET /api/account/export`
+  (`src/routes/api/account/export.ts`).
+
+## Data
+
+`auth.users` (Supabase Auth, including passkey credentials),
+`profiles` (`display_name`, `username`, `has_passkey`, `avatar_url`,
+which mirrors Auth metadata since `0086`).
+
+## Web surface
+
+`/sign-in`, `/auth/confirm`, the passkey prompt after sign-in
+(`PasskeyPrompt.tsx`, dismissible), `/profile` (passkeys, avatar, name,
+API connections, delete account).
+
+## MCP surface
+
+None for sign-in. MCP clients authenticate with OAuth and PKCE on the
+consent page (see the MCP connections spec). `get_me` / `update_me`
+cover the profile.
+
+## Network & failure behaviour
+
+Sign-in needs the network. Errors from providers or WebAuthn are mapped
+to friendly text (`providerError`, `passkeyError`). Cancelling a passkey
+ceremony isn't treated as an error.
+
+## Telemetry
+
+`user_signed_up` (by method) is in the playbook taxonomy but not in
+code.
+
+## Known gaps
+
+- **Account enumeration.** `checkEmail` is callable signed-out and
+  reveals whether an email has an account and a passkey. That's the
+  price of the passkey-first branch. Rate-limit it or accept it
+  explicitly.
+- **Cross-device iCloud Keychain** isn't offered natively on iOS
+  (audit A-24, Flowdeck #35).
+- **The auth guard checks cookie presence only.** Verifying the JWT
+  (`getClaims`) is a separate card. 58 `auth.getUser()` calls each make
+  a network round trip (audit A-33).

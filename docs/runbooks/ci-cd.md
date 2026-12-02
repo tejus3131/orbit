@@ -1,0 +1,390 @@
+# CI/CD runbook
+
+**Type:** Runbook  
+**Status:** Active  
+**Owner:** Tejus Gupta <hello@tejugupta.dev>  
+**Created:** 2026-11-26  
+**Last reviewed:** 2026-12-01  
+**Last verified:** unverified  
+**Describes:** current  
+**Review trigger:** any workflow or deploy-matrix change (same-commit rule)  
+**Purpose:** The branch model, environments, workflows, and deploy matrix.
+
+The pipeline that enforces the architecture. Branch model and environments
+are locked in [ADR-11..14](../decisions/README.md); this is the operating manual.
+
+## Environments
+
+|           | Local                                | Preview                             | Prod             |
+| --------- | ------------------------------------ | ----------------------------------- | ---------------- |
+| Supabase  | CLI stack (`supabase start`, :54321) | free project #2                     | free project #1  |
+| Worker    | `pnpm dev:node` (:3000)              | `orbit-preview` + Access domain     | `orbit`          |
+| MCP       | `supabase functions serve mcp`       | deployed to preview project         | deployed to prod |
+| Data      | disposable (`db reset`)              | CI-owned test data                  | real             |
+| Auth gate | none                                 | Cloudflare Access (email allowlist) | public           |
+
+## Branch flow
+
+```mermaid
+flowchart LR
+    F["feature branch"] -->|"PR → preview"| Q["quality gate"]
+    Q -->|merge| P["preview branch"]
+    P --> D["path-based deploy → preview env"]
+    D -.-> H["smoke vs preview URL (planned, #161)"]
+    P -->|"PR → main + approval"| R["path-based deploy → prod"]
+```
+
+The dotted step is planned, not built: no workflow runs a smoke check
+against the preview URL today. CI's browser coverage is the Playwright
+suite (`e2e` job, card #154; how to write one:
+[`guides/testing.md`](../guides/testing.md)), which runs against the
+local stack.
+
+- `main`, `preview`: protected, PR-only, all checks required.
+- Prod deploys require the `production` environment approval (the release
+  click).
+- Cut feature branches from `preview`; rebase before PR when `preview`
+  moved.
+- Merge methods: see [Merge methods](#merge-methods) — this file is the
+  one place they are defined.
+- **Exception — the Phase 0 pipeline itself**: PRs #41/#42 merged straight
+  to `main` because the pipeline cannot gate its own birth (preview had no
+  CI to run). A one-time bootstrap, recorded here so it stays one — every
+  PR after this follows the flow.
+
+## Workflows
+
+### W1 — `quality` (pull_request → preview, main)
+
+Path-classified (the Docker stack is ~60% of a run and only matters when
+server/DB code moved):
+
+| Job         | Runs when                                                                                                                                                | What (package script)                                                                                                                                                                                                                                                                                                                                                                             | Local equivalent |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
+| `classify`  | always                                                                                                                                                   | paths-filter → ui / server / functions / docs / e2e outputs                                                                                                                                                                                                                                                                                                                                       | —                |
+| `docs`      | `**/*.md`, `scripts/check-docs.mjs`, `package.json`, or any deleted/renamed file (drafts included)                                                       | `pnpm docs:check` (`scripts/check-docs.mjs`: metadata header on every doc, relative links + anchors, cited repo paths exist). Node built-ins + git only, so no install                                                                                                                                                                                                                            | `preflight`      |
+| `lint`      | always                                                                                                                                                   | `pnpm lint` (oxlint) + `pnpm typecheck` (tsc) (drafts included)                                                                                                                                                                                                                                                                                                                                   | `preflight`      |
+| `format`    | always                                                                                                                                                   | `pnpm format:check` (prettier --check) (drafts included) — the commit hooks' backstop: a `--no-verify` commit still cannot merge                                                                                                                                                                                                                                                                  | `preflight`      |
+| `knip`      | always                                                                                                                                                   | `pnpm knip` (drafts included) — unused files/dependencies fail the PR; export-level findings are scoped out for now (cleanup follow-up)                                                                                                                                                                                                                                                           | `preflight`      |
+| `client`    | UI paths, non-draft                                                                                                                                      | `pnpm build` (repo-level public `PREVIEW_*` vars — PR runs have no environment context) + `pnpm test:unit` (jsdom)                                                                                                                                                                                                                                                                                | `preflight`      |
+| `server`    | server/DB paths (incl. `supabase/seed.sql`, `supabase/tests/**`), non-draft                                                                              | `pnpm dev:stack && pnpm dev:reset` (local Supabase: migrations + `seed.sql` fixtures) + `pnpm test:server` (node; db-guards also self-seeds) + `pnpm test:db` (pgTAP)                                                                                                                                                                                                                             | `preflight:full` |
+| `functions` | `supabase/functions/**`, non-draft                                                                                                                       | `pnpm check:functions` (`deno check` on the MCP function) — the only place it's compiled; nothing in the test projects exercises edge functions. Review coverage is pr-intel's tool report                                                                                                                                                                                                        | `preflight:full` |
+| `e2e`       | UI, server or DB paths (`src/**`, `public/**`, migrations, `config.toml`, `seed.sql`) plus `e2e/**`, `playwright.config.ts`, env/build config; non-draft | `pnpm test:e2e:browsers` (Chromium headless shell + apt deps; binaries cached on the lockfile hash) + `pnpm dev:stack && pnpm dev:reset` + `pnpm test:e2e` (Playwright: builds the app, serves it on :3000, runs the journeys in `e2e/`; one retry in CI; report + traces + videos uploaded as the `playwright-report` artifact on failure). **Not a required check** until it has a track record | `preflight:full` |
+
+Every job runs a `package.json` script, never an inline command, so CI
+and local cannot drift — to change what a job checks, change the script.
+`pnpm preflight` (format:check + docs:check + lint + typecheck + knip +
+test:unit + build) covers every always-on job plus `client` and `docs`
+with no Docker;
+`pnpm preflight:full` adds `test:server`, `test:db`, `check:functions` and
+`test:e2e` and so covers the whole workflow (needs the local stack
+running, deno v2.9.8, and the Playwright browser from
+`pnpm test:e2e:browsers`). The `functions` and `docs` jobs run their scripts with
+`--config.verify-deps-before-run=false` so pnpm 11 doesn't install deps
+they never use.
+
+The `docs` job also runs on deleted or renamed files anywhere, because
+removing a source file breaks every doc that cites it without touching
+any Markdown. The rules it enforces are in
+[`standards/documentation.md`](../standards/documentation.md) §3 and §8.
+
+`pnpm test:db` (= `supabase test db`) runs the pgTAP suites in
+`supabase/tests/` against the seeded stack: function grants, the RLS
+matrix (every public table), MCP per-op workspace isolation through
+`mcp_exec`, and schema invariants. Known, not-yet-fixed gaps are
+written as pgTAP `todo()` tests naming their follow-up — they print as
+`Failed (TODO)` and do not fail the job; when the fix lands the test
+passes and its `todo()` line is deleted.
+
+**Zero provider credentials in this workflow** (ADR-15). A docs-only
+PR runs the always-on jobs — `classify`, `lint` (lint + typecheck),
+`format` and `knip` — plus `docs`, and skips `client`, `server`,
+`functions` and `e2e`.
+(The header comment in `quality.yml` still says "lint+typecheck only";
+that comment is stale, the jobs above are what runs.)
+
+Promised follow-up (not in Phase 0): `supabase db push --dry-run` →
+PR comment with the migration diff.
+
+### W1b — `pr-intel` (pull_request → preview, main)
+
+Deterministic review aids; read-only except labels + one report comment:
+
+- **Labels** (bot-owned; human labels never touched): `migration`,
+  `mcp`, `server`, `client`, `docs`, `infra`, `sync-engine`, `cache`,
+  `fold`, `misc` — computed from the diff, pruned when stale.
+  Same-repo PRs only (fork PRs run with a read-only token; the writes
+  would 403).
+- **Migration guard** (blocking, runs for every PR including forks):
+  modifying, deleting, or renaming an existing migration fails the PR
+  (L0 rule 1 — migrations are append-only; editing one desyncs every
+  database that already applied it). Diffs the **merge base**, not the
+  branch tip, so a base branch that moved mid-PR can't false-positive.
+  Fails closed: a failed diff is a red check, never "clean".
+- **MCP tool report**: when `supabase/functions/mcp` changes, diffs the
+  TOOLS array against the base and posts ONE comment (upserted per
+  push) listing added/removed tools or noting behavior-only changes.
+
+Path-classification knowledge lives in quality.yml's filter and
+pr-intel.yml's label regexes — keep them in sync when paths move.
+
+### W2 — `deploy-preview` (push → preview, workflow_dispatch)
+
+A deploy means **bring the preview environment to the state of the
+branch**, not "ship this merge's delta". The `changes` job resolves the
+diff base as the last **successful** deploy of the environment — the
+latest `preview-r*` tag, which the release step writes only after every
+leg passed — and diffs against it. The push event's `before` sha is
+never consulted: diffing "what this merge changed" is state blindness
+(a failed deploy would strand its migration until some merge happened
+to touch the same paths). If the tag is missing (first run) or its
+commit is not an ancestor of HEAD (untrustworthy history), the base is
+treated as empty and **all legs deploy** — failing safe toward
+over-deploy, since every leg is idempotent (`db push` applies only
+missing migrations; functions/worker upload current code). Any merge to
+the branch starts a run; a docs-only merge diffs to zero and skips in
+~30s. The run number is sparse across skipped runs (`preview-r10` may
+not exist); `sort -V` handles it.
+
+Deploy matrix, **in order**, environment `preview` — the table
+classifies **paths**; the diff window is "since the last successful
+deploy":
+
+| Changed paths (since last successful deploy)                                                          | Action                                                           |
+| ----------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| `supabase/migrations/**`, `supabase/config.toml`                                                      | `supabase db push --remote=<db url> --yes` (preview)             |
+| `supabase/functions/**`                                                                               | `supabase functions deploy mcp --no-verify-jwt --yes` (preview)  |
+| `src/**`, `public/**`, `env.ts`, `vite.config.ts`, `wrangler.jsonc`, `package.json`, `pnpm-lock.yaml` | `CLOUDFLARE_ENV=preview vite build && pnpm exec wrangler deploy` |
+
+`concurrency: deploy-preview` queues deploys (never cancels a
+mid-deploy). A queued run may compute its base before the in-flight run
+tags; it then deploys a superset of the strand — idempotent by design,
+not a bug.
+
+**Runbook:** a failed deploy ships nothing and tags nothing; fix, then
+the **next merge** (or a manual `workflow_dispatch` — `force: true`
+deploys every leg) heals it: the next run diffs from the last
+successful tag and picks up everything stranded. **Dispatch with the
+right ref**: `workflow_dispatch` defaults to the default branch — run
+deploy-preview with ref `preview`, never `main` (dispatching from
+`main` would bring preview to main's state; production is gated by its
+environment approval, preview is not). The deploy job's
+`if: migrations || functions || worker` gate is load-bearing — a no-op
+run must never tag, or it would poison the next run's base.
+
+### W3 — `deploy-prod` (push → main, workflow_dispatch)
+
+Same tag-based diffing against **`release-r*`** (never `preview-r*`),
+against prod refs, gated on the `production` environment approval.
+`pnpm exec wrangler deploy` (no `--env` — top level IS production).
+
+### Releases (both deploy workflows)
+
+Every deploy is a visible release — no deploy happens without a record:
+
+- **Tag + GitHub Release**: `preview-rN` / `release-rN` (N = workflow run
+  number). Notes = a header (environment, legs deployed, commit link)
+  plus **auto-generated notes**: every PR merged since the previous
+  release _of the same environment_, with contributor credits — the
+  changelog is the release history, assembled by GitHub.
+- **Deployment record**: one success `Deployment` on the `preview` /
+  `production` environment per deploy — the Environments tab is the
+  browsable deploy history. The record is the one the environment gate
+  creates when the deploy job starts (its `ref` is the branch name, so
+  the release step matches it by SHA, not by `ref`) and is marked
+  success only in the release step, after every leg passed. A failed
+  leg never produces a success release: the release step runs after
+  the deploy legs, not instead of them.
+- **Release PR merge method**: a merge commit — see
+  [Merge methods](#merge-methods).
+
+### Merge methods
+
+The one place merge methods are defined; AGENTS.md and CONTRIBUTING.md
+link here.
+
+| PR                                                           | Method                    | Why                                                                                                                                                                                                                                                                         |
+| ------------------------------------------------------------ | ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Feature / fix / docs PR → `preview`                          | **Squash**                | One commit per PR on `preview`; the PR is the unit of review.                                                                                                                                                                                                               |
+| Release PR `preview` → `main`                                | **Create a merge commit** | Squashing a release diverges `main` from `preview`: the squash commit exists only on `main`, so the next release's diff and commit list drift. The merge commit keeps the merge-base aligned, and rollback is a single revert of it. `main`'s ruleset allows merge commits. |
+| History-absorption PR (`main` → `preview`, to re-align them) | **Create a merge commit** | Squash carries content but not history and re-breaks the merge-base.                                                                                                                                                                                                        |
+
+After resolving conflicts in any merge commit, verify the tree is
+marker-free before pushing: `git grep -n '^<<<<<<<\|^>>>>>>>' HEAD` must
+return nothing.
+
+### W4 — `keep-alive` (cron, weekly)
+
+Ping both Supabase projects' REST endpoints (repo-level public variables)
+so the free tier never pauses either project.
+
+### W5 — `docs-staleness` (cron, weekly; workflow_dispatch)
+
+Mondays 05:41 UTC. Runs `pnpm docs:stale` and writes the table to the
+run's job summary: every doc whose **Last verified** is `unverified` or
+more than 90 days old. Frozen evidence (`Describes: evidence`) is exempt.
+Read-only (`contents: read`, no secrets, no install). It opens no issues
+and posts no comments. Read the latest run's summary, then verify the
+docs as cards
+([`standards/documentation.md`](../standards/documentation.md) §7).
+Local equivalent: `pnpm docs:stale`.
+
+## Wrangler environments
+
+`wrangler.jsonc`: top level IS production (worker `orbit`, prod
+Supabase URL in `vars`); `env.preview` deploys as `orbit-preview`
+with the preview project's URL. **The environment is selected at BUILD
+time** (`CLOUDFLARE_ENV=preview vite build`): the Vite plugin flattens
+the generated `dist/server/wrangler.json` for that environment, and
+`--env` at `wrangler deploy` time has no effect on a flattened config —
+the first preview deploy shipped to prod because of exactly that
+(caught in the run log: `Uploaded orbit`, prod URL in bindings).
+Custom domains are attached in the dashboard (they survive deploys;
+`routes` stays out of the config so deploys never fight the dashboard).
+**Disable each worker's `*.workers.dev` route** — the preview custom
+domain is Access-protected, the workers.dev route would bypass it.
+
+Secrets per env: `wrangler secret put SUPABASE_SECRET_KEY --env preview`
+vs no flag for prod. Same for `RESEND_*`, `VAPID_*`.
+
+## Secrets (GitHub)
+
+Same name, different value per environment — the workflow declares
+`environment:` and GitHub injects the right set; no env-branching in
+workflow code.
+
+| Name                            | Type     | `preview` env                          | `production` env               |
+| ------------------------------- | -------- | -------------------------------------- | ------------------------------ |
+| `CLOUDFLARE_API_TOKEN`          | Secret   | preview CF token                       | prod CF token                  |
+| `SUPABASE_ACCESS_TOKEN`         | Secret   | same (both-project token)              | same                           |
+| `SUPABASE_DB_PASSWORD`          | Secret   | preview DB password                    | prod DB password               |
+| `CF_ACCESS_CLIENT_ID`           | Secret   | Access service token ID                | —                              |
+| `CF_ACCESS_CLIENT_SECRET`       | Secret   | Access service token secret            | —                              |
+| `CLOUDFLARE_ACCOUNT_ID`         | Variable | same                                   | same                           |
+| `SUPABASE_PROJECT_REF`          | Variable | preview ref                            | prod ref                       |
+| `SUPABASE_POOLER_HOST`          | Variable | preview pooler host                    | prod pooler host               |
+| `VITE_SUPABASE_URL`             | Variable | preview project URL                    | prod project URL               |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | Variable | preview publishable key                | prod publishable key           |
+| `VITE_CONTACT_EMAIL`            | Variable | `support@preview.orbit.tejusgupta.dev` | `support@orbit.tejusgupta.dev` |
+
+`SUPABASE_ACCESS_TOKEN` is passed to **both** Supabase steps of each
+deploy workflow: "Push migrations" and "Deploy MCP edge function"
+(`deploy-preview.yml` and `deploy-prod.yml`, the `env:` of each step).
+`db push` authenticates to the database with `SUPABASE_DB_PASSWORD` in
+the `--remote` URL, but it also receives the access token. ADR-15 item 2
+says the access token is used only for `functions deploy`; that is not
+true today — see [ADR-0015 → Verification](../decisions/0015-ci-credentials-policy.md#verification).
+
+The CF Access pair is for the planned preview smoke run (#161) — a
+browser hitting the human-gated preview paths. The MCP surface itself is
+Access-bypassed (see the preview access map below); MCP clients connect
+with Orbit's own OAuth, identical to prod.
+
+Repo-level **variables** (scheduled workflows run outside environments):
+`PREVIEW_SUPABASE_URL`, `PREVIEW_SUPABASE_PUBLISHABLE_KEY`,
+`PROD_SUPABASE_URL`, `PROD_SUPABASE_PUBLISHABLE_KEY` — public-by-design
+values for the keep-alive pings.
+
+**PostHog (one project, both environments — [posthog.md](./posthog.md)):**
+`VITE_POSTHOG_KEY` + `VITE_APP_ENV` as environment variables on
+`preview` and `production` (the deploy workflows pass them to the build;
+the SDK talks to our own origin — the worker's /ingest proxy forwards to
+PostHog); `POSTHOG_HOST` rides `wrangler.jsonc` vars, `POSTHOG_KEY` is a
+wrangler secret per env (public-by-design value, kept out of the repo);
+the MCP edge function reads `POSTHOG_HOST`/`POSTHOG_KEY`/`APP_ENV` from
+Supabase function secrets.
+
+Supabase token scope (least privilege): Migrations + Edge Functions
+read-write on both projects; everything else None. Function secrets
+(`APP_ORIGIN`, `MCP_PUBLIC_URL`) are set **once per project in the
+provider** — CI deploys things that live in the repo; configuration that
+lives in the provider stays in the provider.
+
+Credentials policy: [ADR-15](../decisions/0015-ci-credentials-policy.md) — PR runs get zero provider
+credentials; deploy tokens are scoped, TTL'd, and rotated. Cloudflare
+does **not** support per-Worker token scoping — the two-token split buys
+independent rotation and audit trail, not access isolation. Wrangler
+runtime secrets (Supabase secret key, Resend, VAPID) live in Cloudflare,
+not GitHub.
+
+## CI hardening checklist (enforced in every workflow)
+
+- `permissions:` block per workflow — `contents: read` only; deploy
+  workflows add nothing else.
+- Every `uses:` pinned to a **full commit SHA** (not tags).
+- `persist-credentials: false` on checkout steps.
+- No `pull_request_target` with PR-head checkout — ever.
+- Deploy jobs reference environment secrets only (`environment: preview`
+  / `production`), so PR runs cannot read them.
+- **Workflow changes update this file in the same commit** — the docs
+  are the contract; behavior that outlives its documentation is a bug.
+  (This rule exists because the drift bit three reviews in a row.)
+
+### CLI inventory & policy (every external CLI in CI)
+
+Every CLI any workflow invokes, its pin, and its CI-safety requirement.
+Adding a CLI to any workflow means adding its row here in the same
+commit — the #84 merge shipped the first-ever `functions` deploy leg and
+it died on a missing `--yes` the migrations leg had already learned.
+
+| CLI          | Pin                                                         | Where invoked                                                 | CI-safety rule                                                                                                                            |
+| ------------ | ----------------------------------------------------------- | ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm`       | `packageManager: pnpm@11.14.0` + action                     | every job                                                     | `--frozen-lockfile` on install — never resolve deps live                                                                                  |
+| `node`       | `node-version: 24` (setup-node)                             | every job                                                     | major pinned; patch floats with the distro — acceptable                                                                                   |
+| `supabase`   | `version: 3.4.0` (setup-cli action)                         | quality (local stack), deploy-preview/prod (remote)           | **every remote-mutating command carries `--yes`** — `db push` and `functions deploy` both; CI has no terminal to answer prompts           |
+| `deno`       | `deno-version: v2.9.8` (setup-deno action)                  | quality `functions` job (`pnpm check:functions`)              | read-only typecheck — no flags needed                                                                                                     |
+| `playwright` | devDependency `@playwright/test`, lockfile-pinned (^1.65.1) | quality `e2e` job (`pnpm test:e2e:browsers`, `pnpm test:e2e`) | invoked via package scripts (`pnpm exec`), never `npx`; browsers come from the pinned version's own download, cached on the lockfile hash |
+| `wrangler`   | devDependency, lockfile-pinned (^4.165.0)                   | deploy-preview/prod (`pnpm exec wrangler deploy`)             | invoked via `pnpm exec`, **never `npx`** — npx silently downloads latest on resolution failure, floating the deploy version               |
+| `gh`         | preinstalled on ubuntu-latest (floats)                      | deploy-preview/prod release steps                             | `GH_TOKEN` set explicitly; every command fully-argued (no interactive paths) — floats are acceptable, gh's release/API surface is stable  |
+| `curl`/`git` | runner image                                                | keep-alive, pr-intel, quality `docs`, docs-staleness          | read-only usage — no pin needed                                                                                                           |
+
+## Preview access setup (one-time)
+
+1. DNS: `preview.<domain>` CNAME → the preview worker (Cloudflare zone).
+2. Zero Trust → Access → self-hosted app for that hostname; policy: emails
+   in the allowlist. Free up to 50 users.
+3. **Access bypass apps** (protocol plumbing — never app surfaces):
+   - `/.well-known/*` — OAuth discovery, public by design. It must cover
+     every path, not just one document: `oauth-authorization-server`
+     (RFC 8414) and `oauth-protected-resource` + its path-inserted form
+     `oauth-protected-resource/api/mcp` (RFC 9728 — the discovery URLs
+     MCP clients fall back to when a 401 has no `WWW-Authenticate`).
+   - `/api/mcp*` — the MCP machine surface: register (RFC 7591,
+     unauthenticated by design, rate-limited), token, protocol, resource
+     metadata. The PAT (`Bearer orb_…`) is its security model — identical
+     to prod, which has no Access on the app domain.
+     The rule: bypass paths are protocol plumbing, never app surfaces. All
+     MCP endpoints are open — the entire machine surface lives under
+     `/api/mcp*` (the PAT, `Bearer orb_…`, is its security model, identical
+     to prod, which has no Access on the app domain). Only human-facing
+     pages stay behind Access: the UI routes, plus `/mcp/authorize` (the
+     browser consent page — a UI surface, not a protocol endpoint).
+4. Preview Supabase: auth site URL + redirect URLs = preview domain;
+   signups invite-only.
+5. Create one preview PAT (in the preview DB) for future MCP-surface
+   smoke against preview; store as a repo secret. Nothing reads it yet —
+   the Playwright J2 journey mints its own through the real consent flow.
+
+## Local development
+
+Commands, the local default (`pnpm dev:node`), and the seeded accounts
+live in [`dev-setup.md`](./dev-setup.md). Which local command mirrors
+which CI job is the "Local equivalent" column of the W1 table above.
+
+`supabase db reset` rebuilds local from migrations — the only way local
+schema ever changes. It then loads `supabase/seed.sql` (deterministic
+fixtures). The seed is local/CI only: the deploy workflows run
+`supabase db push` without `--include-seed`, which applies migrations
+and never the seed.
+
+## Known gotchas
+
+- `pnpm dev` (workerd) can't reach local Supabase Realtime; `pnpm dev:node`
+  is the local default ([`dev-setup.md`](./dev-setup.md)).
+- Public repo: fork PRs get no secrets (fine — same-repo branches do).
+- `.env.production` is deleted from the repo — builds read `VITE_*` from
+  CI environment variables. Its old values (public URL + publishable key)
+  live in git history; they're public-by-design, so no rotation needed.
+- The MCP edge function still reads the deprecated
+  `SUPABASE_SERVICE_ROLE_KEY` (`supabase/functions/mcp/index.ts`). The
+  move to the injected `SUPABASE_SECRET_KEYS` dictionary is card #113.

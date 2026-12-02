@@ -1,10 +1,12 @@
 # UX Mechanisms Research Report: Notion, Canva, Linear, Figma, Arc
 
 **Type:** Research  
-**Status:** Active  
+**Status:** Accepted (frozen evidence)  
 **Owner:** Tejus Gupta <hello@tejugupta.dev>  
 **Created:** 2026-11-27  
 **Last reviewed:** 2026-11-29  
+**Last verified:** unverified  
+**Describes:** evidence  
 **Review trigger:** a redesign milestone lands or a studied product changes materially  
 **Purpose:** Verified UX mechanisms from Notion, Canva, Linear, Figma, and Arc.
 

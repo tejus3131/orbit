@@ -34,42 +34,43 @@ with zero refetches". A surface that updates late or never fails it by
 definition — the fix is never a timer, a poll, or a rebuild hack; it is
 rewiring the surface to read the store by id.
 
-**The rule and the fix live in `docs/ui-data.md`.** If you see the symptom
+**The rule and the fix live in `docs/architecture/ui-data.md`.** If you see the symptom
 in review or in the app, that doc is the checklist. This failure class is
 the most common way new UI goes wrong in this repo, and the reason the
 read-order below puts `ui-data.md` before any view work.
 
 ## 2. Read, in this order (don't skip ahead)
 
-1. `AGENTS.md` (root) — stack, commands, hard rules, gotchas, and the
-   Solid 2.0 primer at the bottom.
-2. `docs/architecture.md` — the locked architecture: five principles, the
+1. `AGENTS.md` (root) — stack, commands, the card-first workflow, hard
+   rules, and the reading order; the Solid 2.0 primer is
+   `docs/guides/solid-2.md`.
+2. `docs/architecture/overview.md` — the locked architecture: five principles, the
    layer model, the canonical test, the phase plan.
-3. `docs/layers/l0-database.md` … `l5-views.md` — skim each layer's
+3. `docs/architecture/layers/l0-database.md` … `l5-views.md` — skim each layer's
    Owns / May-not / Rules. You don't need to memorize; you need to know
    they exist and where to look when a change crosses a boundary.
-4. `docs/ui-data.md` — the UI data-wiring how-to (store selectors, not
+4. `docs/architecture/ui-data.md` — the UI data-wiring how-to (store selectors, not
    snapshot slices). Required before any view work — see "The one bug
    class to internalize" below.
-5. `docs/design-system.md` — the frozen visual layer (ADR-16): UI changes
-   read `--fd-*` tokens, never hardcode values. The filtering behind it
-   (`docs/design-findings.md`) and the still-open axes
-   (`docs/design-playground.md`) are one link away.
-6. `docs/adr.md` — the decision records. Scan the numbers and titles;
+5. `docs/standards/design-system.md` — the frozen visual layer (ADR-16): UI changes
+   read `--orb-*` tokens (ADR-18), never hardcode values. The filtering behind it
+   (`docs/product/design-findings.md`) and the still-open axes
+   (`docs/standards/design-playground.md`) are one link away.
+6. `docs/decisions/README.md` — the decision records. Scan the numbers and titles;
    read fully any that touch your upcoming work. **Never re-propose
    something an ADR already decided against.**
-7. `docs/ci-cd.md` — branch model (`feat/*` → PR → `preview` → release PR
+7. `docs/runbooks/ci-cd.md` — branch model (`feat/*` → PR → `preview` → release PR
    → `main`), the deploy legs, the release records, the secrets/vars split.
-8. `docs/performance-rules.md` and `docs/observability.md` — the budgets
+8. `docs/standards/performance-rules.md` and `docs/runbooks/observability.md` — the budgets
    and the event taxonomy. The behavioral layer — what humans do with the
    product, and how a number becomes a decision — lives in
-   `docs/data-playbook.md`.
+   `docs/product/data-playbook.md`.
 
 ## 3. Verify the environment actually works
 
 ```bash
 pnpm install
-pnpm typecheck && pnpm test && pnpm lint
+pnpm preflight
 ```
 
 If this is a server-side session: `supabase start && supabase db reset`
