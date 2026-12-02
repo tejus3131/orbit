@@ -110,10 +110,6 @@ skipped when `POSTHOG_*` isn't set.
 
 ## Known gaps
 
-- **#106: the empty scope fails open.** A connection that grants only
-  the account bucket (or nothing per-workspace) has scope `[]`, and
-  `mcp_scope_ok` / `list_notifications` treat empty as **unrestricted**
-  (audit A-26).
 - **#76:** `create_workspace` makes a workspace the same connection
   can't use (scope doesn't grow).
 - **#75 → #111:** `grant_board_access` and `request_board_access` fail

@@ -85,11 +85,12 @@ the cached inbox, and new rows arrive on reconnect.
 
 ## Known gaps
 
-- **Fail-open scope (#106).** A per-workspace MCP connection that holds
-  only the account bucket has an empty workspace scope, and
-  `list_notifications` treats empty as unrestricted. It returns
-  notifications from **every** workspace (`cardinality(v_scope) = 0` in
-  `mcp_exec`, `0085`; audit A-26).
+- **Account-only MCP connections see no notifications.** Since the
+  #106 fix (`0089`), a connection holding only the account bucket has
+  an empty workspace scope, which matches no workspace. Its
+  `list_notifications` returns nothing tied to a board, and board-less
+  rows (invites, team changes) are excluded too, the same as for a
+  workspace-scoped connection.
 - **Agent-caused notifications don't push.** Rows inserted by
   `mcp_exec` (MCP mentions, access flow) never pass through the Worker's
   `insertNotifications`, so there's no web push. They're in-app only.

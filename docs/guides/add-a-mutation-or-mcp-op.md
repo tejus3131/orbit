@@ -56,7 +56,7 @@ New migration `supabase/migrations/NNNN_mcp_<op>.sql`. The contract (from
 create or replace function public.mcp_archive_widget(
   p_user_id uuid,
   p_arg jsonb default '{}'::jsonb,
-  p_scope uuid[] default '{}'::uuid[],
+  p_scope uuid[] default null,
   p_ws_ops jsonb default null
 ) returns jsonb
 language plpgsql            -- SECURITY INVOKER (default): RLS decides
@@ -102,11 +102,11 @@ Rules:
 - **Account-level ops** (no workspace): call
   `mcp_op_ok(p_ws_ops, '<op>', null)`. That only passes through the `'*'`
   bucket (`0051_workspace_permissions.sql`).
-- **Known hole:** `mcp_scope_ok` treats an empty scope as unrestricted,
-  so a per-workspace token holding only the account bucket gets `[]` and
-  sees everything (audit A-26, card #106). Don't write
-  `cardinality(p_scope) = 0 or …` shortcuts into a new op. Account-level
-  reads that filter by workspace must handle the empty case explicitly.
+- **Scope is fail-closed** (`0089`): `p_scope` NULL = unrestricted
+  (legacy tokens, direct web calls), `{}` = no workspace, a list = those
+  workspaces. Filter with `mcp_scope_ok(p_scope, <ws>)`. Never write a
+  `cardinality(p_scope) = 0 or …` shortcut (pgTAP rejects it). Declare
+  `p_scope uuid[] default null`, not `'{}'`.
 - **Pagination** for list ops: clamp `limit` to 1..200 (default 50) and
   page with the `mcp_cursor_*` helpers, returning `{items, next_cursor}`
   (see `mcp_list_boards`, 0083).

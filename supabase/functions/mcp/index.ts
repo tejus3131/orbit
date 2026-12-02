@@ -69,13 +69,20 @@ function opAllowed(
   return allowedOps.includes(op);
 }
 
-/** The workspace ids a per-workspace token may act in (the jsonb keys,
- * excluding the account bucket). Legacy scope flows through unchanged. */
-function scopeOf(workspaceOps: Record<string, string[]> | null | undefined, workspaceScope: string[] | null): string[] {
+/** The workspace boundary mcp_exec enforces (fail-closed since 0089):
+ * - per-workspace token: its workspace_ops keys minus the account bucket,
+ *   ALWAYS a list. An account-only token sends [] and acts in no
+ *   workspace.
+ * - legacy token: its workspace_scope list, or null (unrestricted) when it
+ *   has none. */
+function scopeOf(
+  workspaceOps: Record<string, string[]> | null | undefined,
+  workspaceScope: string[] | null,
+): string[] | null {
   if (workspaceOps !== null && workspaceOps !== undefined) {
     return Object.keys(workspaceOps).filter((key) => key !== '*');
   }
-  return workspaceScope ?? [];
+  return workspaceScope && workspaceScope.length > 0 ? workspaceScope : null;
 }
 
 // Mention syntax, shared by every chat-surface description — the ONE
@@ -1329,7 +1336,8 @@ Deno.serve(async (request) => {
         p_user_id: tokenRow.user_id,
         p_op: tool.op,
         p_arg: args,
-        // The connection's workspace boundary (null = account-wide).
+        // The connection's workspace boundary: null = unrestricted (legacy
+        // only), [] = no workspace (account-only per-workspace token).
         p_workspace_ids: scopeOf(tokenRow.workspace_ops, tokenRow.workspace_scope),
         p_ws_ops: tokenRow.workspace_ops ?? null,
       });
