@@ -122,6 +122,9 @@ test('a blocked mention becomes an access request the admin grants from the bell
   // Mia can edit the Private board; Vic (a member) has no access to it.
   const mia = await pageAs(browser, 'member');
   const vic = await pageAs(browser, 'viewer');
+  // Adam is the OTHER workspace admin: access requests reach him too, and
+  // #232's bar is that HIS bell clears live when Olivia resolves one.
+  const adam = await pageAs(browser, 'admin');
   let failed = false;
   try {
     await test.step('Mia mentions Vic — who cannot see the board', async () => {
@@ -140,6 +143,17 @@ test('a blocked mention becomes an access request the admin grants from the bell
       await expect(mia.getByText(/Asked the workspace admins/)).toBeVisible();
     });
 
+    await test.step('Adam’s bell shows the request too', async () => {
+      // The other admin's page must be watching BEFORE the grant: the
+      // point of #232 is that the delete reaches a page already open on
+      // the row — a bell opened after the grant would prove nothing.
+      await gotoHydrated(adam, '/legal/terms');
+      await adam.getByTitle('Notifications').click();
+      await expect(
+        adam.locator('li').filter({ hasText: 'asked you to give Vic Viewer access' }),
+      ).toBeVisible();
+    });
+
     await test.step('Olivia grants it from her bell', async () => {
       // The owner's page is already signed in (this test's storageState).
       await gotoHydrated(page, '/legal/terms');
@@ -155,27 +169,28 @@ test('a blocked mention becomes an access request the admin grants from the bell
       await grant.first().click();
     });
 
+    await test.step('the request leaves both admins’ bells without a reload', async () => {
+      // #232: notifications runs REPLICA IDENTITY FULL, so the DELETE
+      // carries user_id and the inbox's per-viewer filter
+      // (`user_id=eq.<me>`) delivers it in-session — the acting admin's
+      // bell and the other admin's alike. The bar is "within a second";
+      // the 1.5s window allows the local stack's propagation slack
+      // without blessing a slow delivery. (At replica identity DEFAULT
+      // the filtered DELETE was dropped and the row survived until a
+      // reload — the workaround this replaced.) The clocks start at the
+      // grant, so this runs before anything else.
+      const gone = async (bell: Page) =>
+        expect(
+          bell.locator('li').filter({ hasText: 'asked you to give Vic Viewer access' }),
+        ).toHaveCount(0, { timeout: 1_500 });
+      await Promise.all([gone(page), gone(adam)]);
+    });
+
     await test.step('Vic can now open the board', async () => {
       // The durable proof of the grant — it does not depend on any
       // page's realtime having delivered the resolution.
       await gotoHydrated(vic, `/b/${BOARDS.private}`);
       await expect(vic.getByRole('button', { name: 'Private', exact: true })).toBeVisible();
-    });
-
-    await test.step('the request leaves the bell after a reload', async () => {
-      // The grant resolves the request server-side (the row is deleted).
-      // In-session the bell may keep showing it: the inbox's realtime
-      // channel filters on user_id, and with the notifications table at
-      // replica identity DEFAULT Supabase cannot evaluate that filter
-      // on DELETE payloads, so the delete never reaches the page and
-      // the feed only re-snapshots on events that DO arrive (reported
-      // on #154). The durable assertion is a fresh load: the new
-      // snapshot reflects the resolved request.
-      await gotoHydrated(page, '/legal/terms');
-      await page.getByTitle('Notifications').click();
-      await expect(
-        page.locator('li').filter({ hasText: 'asked you to give Vic Viewer access' }),
-      ).toHaveCount(0);
     });
   } catch (journeyError) {
     failed = true;
@@ -183,6 +198,7 @@ test('a blocked mention becomes an access request the admin grants from the bell
   } finally {
     await mia.close();
     await vic.close();
+    await adam.close();
     // Restore the seed: Vic's granted access goes back to None. It MUST
     // run even when an assert failed — a leftover grant would break the
     // blocked-mention step of every later run — and a restore that
