@@ -68,10 +68,9 @@ export default defineConfig({
     // NOT attached here: context-wide extraHTTPHeaders would ride every
     // request — including cross-origin ones to Supabase and any third
     // party (a credential leak into a public repo's artifacts, and a
-    // CORS preflight breaker). The perf setup exchanges the pair ONCE
-    // for an origin-scoped CF_Authorization cookie instead
-    // (e2e/support/perf-auth.ts); locally the env is empty and the
-    // exchange is a no-op.
+    // CORS preflight breaker). The perf projects add the headers to
+    // requests for the target origin only (e2e/support/perf-auth.ts);
+    // locally the env is empty and that is a no-op.
     // The service worker caches the shell across tests and would make
     // a signed-out navigation depend on what a previous test cached.
     serviceWorkers: 'block',
