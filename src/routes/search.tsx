@@ -1,6 +1,6 @@
 import { Title } from '@solidjs/meta';
 import { liveQuery, useSearchParams } from '@solidjs/router';
-import { For, Show, createEffect, createMemo, createSignal } from 'solid-js';
+import { For, Show, createEffect, createMemo, createSignal, onCleanup } from 'solid-js';
 
 import { Avatar } from '../components/Avatar';
 import { FilterDropdown } from '../components/FilterDropdown';
@@ -14,7 +14,7 @@ import {
   workspaceStream,
   type WorkspaceDetail,
 } from '../lib/workspaces';
-import { cacheGet, cachePut, cachedStream } from '../lib/cache';
+import { cacheGet, cachePut, cachedStream, type CancellableStream } from '../lib/cache';
 
 const PRIORITIES = ['', 'urgent', 'high', 'medium', 'low'];
 
@@ -33,6 +33,13 @@ export default function SearchPage() {
   // a refresh (the stream re-yields, the search re-runs).
   const [detail, setDetail] = createSignal<WorkspaceDetail | null>(null);
   const workspaceLive = liveQuery(workspaceStream, 'ws-search');
+  // #241 — this page owns one live roster subscription at a time: the
+  // effect run a workspace switch displaces, and the unmount itself, both
+  // cancel the stream they replace (a raw for-await parks on a quiet
+  // channel forever — the channel's wire would otherwise outlive the
+  // route that opened it).
+  let owned: CancellableStream<WorkspaceDetail> | null = null;
+  onCleanup(() => owned?.cancel());
   createEffect(
     () => workspaceId(),
     (id, prev) => {
@@ -42,6 +49,7 @@ export default function SearchPage() {
         setDirty(true);
       }
       void (async () => {
+        owned?.cancel(); // the displaced run's subscription releases now
         // Roster cache first (any board/members/team/search visit warms
         // the same key): the filter bar paints its people instantly, the
         // fetches behind revalidate and write back.
@@ -52,8 +60,10 @@ export default function SearchPage() {
           setDetail(first);
           cachePut(`ws-detail:${id}`, first);
         }
+        const stream = cachedStream(`ws-detail:${id}`, () => workspaceLive(id));
+        owned = stream;
         try {
-          for await (const next of cachedStream(`ws-detail:${id}`, () => workspaceLive(id))) {
+          for await (const next of stream) {
             setDetail(next);
             setDirty(true);
           }

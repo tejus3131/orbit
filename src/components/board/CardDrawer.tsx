@@ -13,7 +13,7 @@ import { TagInput } from './TagInput';
 import { tombstoneLine } from './lines';
 import { createEngine } from '../../lib/sync';
 import { chatRowKey, mergeChatRows } from '../../lib/chat-rows';
-import { cachedStream } from '../../lib/cache';
+import { cachedStream, cancellable, cancelSignal, type CancelSignal } from '../../lib/cache';
 import { type BoardOpPayload } from '../../lib/board-ops';
 import { renderMarkdown } from '../../lib/markdown';
 import { mentionIds, mentionTeamIds } from '../../lib/notification-text';
@@ -281,29 +281,44 @@ export function CardDrawer(props: {
   // id, the page by the CARD id — the wrong key would spin a phantom
   // topic whose digests never arrive, masked only by the 20s poll.
   const topicLive = liveQuery(boardStream, 'board');
-  const timelineSlice = (cardId: string) =>
+  const timelineSlice = (cardId: string, signal: CancelSignal) =>
     timelineSliceOver({
       boardId: props.boardId,
       cardId,
       topic: (boardId) => topicLive(boardId),
       fetchPage: (id) => getCardEvents(id),
+      signal,
     });
   const timelineEngine = createEngine<TimelineSnapshot>({
-    streamSource: (key) =>
-      (async function* (): AsyncGenerator<TimelineSnapshot> {
-        if (!key) {
-          yield { list: [] };
-          return;
-        }
-        for await (const list of cachedStream(
-          `card-timeline:${key}`,
-          () => timelineSlice(key),
-          'card-timeline-revalidate',
-          'card-timeline-open',
-        )) {
-          yield { list };
-        }
-      })(),
+    // #241 — the engine owns this stream's lifetime: it cancels on drawer
+    // close and on the tab key's recompute. The cascade settles every
+    // layer's parked pull in order (the wrapper's waiters, the
+    // cachedStream generator via its own inner cancel, the slice via its
+    // topic race), so the drawer's subscription to the shared board topic
+    // releases with the drawer — the board route's subscription keeps
+    // the channel alive (the router refcounts consumers).
+    streamSource: (key) => {
+      const signal = cancelSignal();
+      const stream = cachedStream(
+        `card-timeline:${key}`,
+        () => timelineSlice(key, signal),
+        'card-timeline-revalidate',
+        'card-timeline-open',
+      );
+      return cancellable<TimelineSnapshot>(
+        (async function* (): AsyncGenerator<TimelineSnapshot> {
+          if (!key) {
+            yield { list: [] };
+            return;
+          }
+          for await (const list of stream) yield { list };
+        })(),
+        () => {
+          stream.cancel();
+          signal.fire();
+        },
+      );
+    },
     key: () => (tab() === 'settings' ? cardIdNow() : ''),
     empty: { list: [] },
     clone: (snapshot) => ({ list: snapshot.list.slice() }),
@@ -522,30 +537,40 @@ export function CardDrawer(props: {
   // The slice (lib/board-slices, test-pinned): topic by the BOARD id,
   // digest pages replaced for this card only.
   const commentsTopic = liveQuery(boardStream, 'board');
-  const commentsSlice = (cardId: string) =>
+  // The card's client_op rides along on the cold fetch: the server
+  // resolves a mid-provisional (temp) key to the durable card before
+  // binding the query.
+  const commentsSlice = (cardId: string, signal: CancelSignal) =>
     commentsSliceOver({
       boardId: props.boardId,
       cardId,
       topic: (boardId) => commentsTopic(boardId),
       fetchPage: (id) => getCardComments(id, props.clientOp ?? null),
+      signal,
     });
   const commentsEngine = createEngine<CommentsSnapshot>({
-    streamSource: (key) =>
-      (async function* (): AsyncGenerator<CommentsSnapshot> {
-        // The card's client_op rides along: the server resolves a
-        // mid-provisional (temp) key to the durable card before binding.
-        // Perf mark: drawer open → first comments page. Warm opens paint
-        // the cached page instantly; the live value revalidates and
-        // refreshes the cache.
-        for await (const list of cachedStream(
-          `card-comments:${key}`,
-          () => commentsSlice(key),
-          'card-comments-revalidate',
-          'card-comments-open',
-        )) {
-          yield { list };
-        }
-      })(),
+    // #241 — same lifetime contract as the timeline engine above: the
+    // engine cancels on drawer close and card switch; the cascade unwinds
+    // the chain and the slice's finally releases this drawer's shared-
+    // topic subscription (the board route keeps the channel itself).
+    streamSource: (key) => {
+      const signal = cancelSignal();
+      const stream = cachedStream(
+        `card-comments:${key}`,
+        () => commentsSlice(key, signal),
+        'card-comments-revalidate',
+        'card-comments-open',
+      );
+      return cancellable<CommentsSnapshot>(
+        (async function* (): AsyncGenerator<CommentsSnapshot> {
+          for await (const list of stream) yield { list };
+        })(),
+        () => {
+          stream.cancel();
+          signal.fire();
+        },
+      );
+    },
     key: () => cardIdNow(),
     empty: { list: [] },
     clone: (snapshot) => ({ list: snapshot.list.slice() }),

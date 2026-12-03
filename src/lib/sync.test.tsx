@@ -2,7 +2,7 @@
 // behavior the product demands — instant application, concurrent ops,
 // no regressions on lagging echoes, failure reverts with retry.
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createRoot, flush } from 'solid-js';
+import { createRoot, createSignal, flush } from 'solid-js';
 
 import { createBoardEngine, type OpSpec } from './sync';
 import type { CardView } from './boards';
@@ -1333,6 +1333,134 @@ describe('parked follow-ups: sweep, retry, dismiss (#230)', () => {
       h.engine.dismiss(editId); // clean up the failed follow-up
     } finally {
       h.dispose();
+    }
+  });
+});
+
+// ── #241: the engine owns its stream lifetime ─────────────────────────────
+// An abandoned pull loop parks on a quiet live channel forever (a
+// generator suspended at that await can never process its return()), so
+// a source only ever closes when its engine tells it to. The engine owns
+// exactly the two abandonment paths: disposal (the route leaves) and the
+// key recompute (the same route switches boards). These pin the
+// discipline against a source shaped like the router's raw subscriber —
+// one parked pull at a time, a `cancel()` that settles it and returns
+// the iterator — which is what lib/cache.ts's `cancellable` provides in
+// production. Kept hand-rolled here so the contract fails on the pre-fix
+// engine for the behavior, not for a missing import.
+
+describe('#241: the engine owns its stream lifetime', () => {
+  /** A router-shaped cancelable source: yields its snapshots, then parks
+   *  on the quiet channel; `cancel()` settles the parked pull and
+   *  returns the subscriber iterator (releasing the channel's wire). */
+  function liveSource(snapshots: BoardSnapshot[]) {
+    const log: string[] = [];
+    let served = 0;
+    let cancelled = false;
+    let returned = false;
+    const parked: Array<(result: IteratorResult<BoardSnapshot>) => void> = [];
+    const iterator: AsyncIterator<BoardSnapshot> = {
+      next: () => {
+        if (cancelled) return Promise.resolve({ done: true as const, value: undefined });
+        if (served < snapshots.length)
+          return Promise.resolve({ done: false as const, value: snapshots[served++] });
+        return new Promise((resolve) => parked.push(resolve));
+      },
+      return: () => {
+        returned = true;
+        log.push('return');
+        return Promise.resolve({ done: true as const, value: undefined });
+      },
+    };
+    return {
+      log,
+      returned: () => returned,
+      source: {
+        [Symbol.asyncIterator]: () => iterator,
+        cancel: () => {
+          if (cancelled) return;
+          cancelled = true;
+          log.push('cancel');
+          for (const waiter of parked.splice(0)) waiter({ done: true, value: undefined });
+          void iterator.return?.();
+        },
+      } as AsyncIterable<BoardSnapshot> & { cancel(): void },
+    };
+  }
+
+  it('disposing the engine returns its source iterator', async () => {
+    const live = liveSource([snapshot([card('c1', 'l1', 1)])]);
+    let engine!: ReturnType<typeof createBoardEngine>;
+    const dispose = createRoot((d) => {
+      engine = createBoardEngine(
+        () => live.source,
+        () => 'b1',
+        EMPTY,
+      );
+      return d;
+    });
+    try {
+      await settle();
+      expect(engine.view().cards.map((c) => c.id)).toEqual(['c1']); // adopted + applied
+      dispose(); // the route leaves
+      await settle();
+      expect(live.log).toEqual(['cancel', 'return']); // the source was closed
+    } finally {
+      dispose();
+    }
+  });
+
+  it('recomputing the key returns the displaced source iterator, never the new one', async () => {
+    const [key, setKey] = createSignal('b1');
+    const sources = new Map<string, ReturnType<typeof liveSource>>();
+    const streamSource = (boardId: string) => {
+      const live = liveSource([snapshot([card(`${boardId}-card`, 'l1', 1)])]);
+      sources.set(boardId, live);
+      return live.source;
+    };
+    let engine!: ReturnType<typeof createBoardEngine>;
+    const dispose = createRoot((d) => {
+      engine = createBoardEngine(streamSource, () => key(), EMPTY);
+      return d;
+    });
+    try {
+      await settle();
+      expect(engine.view().cards.map((c) => c.id)).toEqual(['b1-card']);
+
+      setKey('b2'); // a board switch on the same route
+      await settle();
+      // The displaced source was closed; the new one is live and applied.
+      expect(sources.get('b1')?.log).toEqual(['cancel', 'return']);
+      expect(sources.get('b2')?.log).toEqual([]);
+      expect(engine.view().cards.map((c) => c.id)).toEqual(['b2-card']);
+    } finally {
+      dispose();
+    }
+  });
+
+  it('a source resolving after disposal is returned at the adopt point', async () => {
+    const live = liveSource([snapshot([card('c1', 'l1', 1)])]);
+    let land: (() => void) | undefined;
+    // The route leaves while the live query is still connecting; the
+    // source lands only afterwards. (streamSource's type is sync — the
+    // engine awaits it either way; the cast keeps the fixture honest.)
+    const streamSource = () =>
+      new Promise<AsyncIterable<BoardSnapshot>>((resolve) => {
+        land = () => resolve(live.source);
+      }) as unknown as AsyncIterable<BoardSnapshot>;
+    const dispose = createRoot((d) => {
+      createBoardEngine(streamSource, () => 'b1', EMPTY);
+      return d;
+    });
+    try {
+      await settle();
+      dispose(); // gone before the connection lands
+      land?.();
+      await settle();
+      // No pull will ever follow the adopt — the engine closes it there.
+      expect(live.log).toEqual(['cancel', 'return']);
+    } finally {
+      dispose();
     }
   });
 });

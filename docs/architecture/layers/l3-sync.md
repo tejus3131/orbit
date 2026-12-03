@@ -4,10 +4,10 @@
 **Status:** Active  
 **Owner:** Tejus Gupta <hello@tejugupta.dev>  
 **Created:** 2026-11-26  
-**Last verified:** 2026-12-02  
+**Last verified:** 2026-12-03  
 **Describes:** target (Owns, May not, Rules, worked example) + current (Known violations)  
 **Review trigger:** the write path or outbox semantics change  
-**Purpose:** The L3 contract: the outbox engine and the fold.
+**Purpose:** The L3 contract: the outbox engine, the fold, and the durable source's lifetime.
 
 The write path: the outbox engine plus the fold. Semantics locked by
 ADR-6; only payload shapes move to entity keys (ADR-1).
@@ -24,6 +24,9 @@ ADR-6; only payload shapes move to entity keys (ADR-1).
 - Guard keys: entity-scoped (`card:${id}`, `tag:${id}`), not
   snapshot-scoped
 - The durable poll (realtime's silent-death fallback) and the sweep
+- The durable source's lifetime (#241): the engine cancels its source
+  at owner disposal and at a key recompute — the only two abandonment
+  paths there are
 
 ## May not
 
@@ -61,6 +64,23 @@ ADR-6; only payload shapes move to entity keys (ADR-1).
    `client_op`, never a second row), so id-addressed affordances and an
    editor open inside the row both survive the swap. The shared chat
    fold (`src/lib/chat-rows.ts`) owns that swap for both chat surfaces.
+8. **A source only closes when its engine says so (#241)**: a quiet live
+   channel parks a pull forever, and a generator suspended at that park
+   cannot run its finally — so abandonment is never implicit. The engine
+   cancels at exactly two points: owner disposal and the adopt point
+   (the source a key recompute displaced). Sources opt in structurally
+   (`cancel?()` on the iterable — `lib/cache.ts`'s `cancellable` /
+   `cachedStream` provide it); plain iterables keep their pre-#241
+   behavior. The cancel must CASCADE: every generator layer between the
+   engine and the router settles its own parked pull (the wrapper's
+   waiters, `cachedStream`'s inner cancel, the slices' cancel-raced
+   topic pull), ending at the router's synchronous subscriber `return()`
+   — a chain that stops one layer short leaks the wire. Shared channels
+   are refcounted: EVERY consumer owns its subscription and releases it
+   with its owner — engines at the adopt point and disposal, non-engine
+   consumers the same way (`cancellable` + an owner-scoped cancel) —
+   the wire drops only when the last subscriber does. J8 pins the
+   wire-level truth.
 
 ## Known violations
 
