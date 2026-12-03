@@ -494,7 +494,7 @@ export const boardStream = live(async function* (
     )
     // Assignments ship their join rows (ADR-3 — phase 2): user ids fold
     // directly — nothing to resolve, no card fetch. The join row carries
-    // its card's board (0092's board_id), so the binding scopes to this
+    // its card's board (0095's board_id), so the binding scopes to this
     // board; the unassign DELETE evaluates the filter because
     // card_assignees is REPLICA IDENTITY FULL (#232's class otherwise).
     .on(
@@ -522,7 +522,7 @@ export const boardStream = live(async function* (
     // time against the stream's vocabulary (seeded by the first
     // snapshot, kept current by tag-upserts) — an unresolvable attach
     // degrades to one card fetch, never a guess. Scoped to this board by
-    // the join row's board_id (0092); the untag DELETE evaluates the
+    // the join row's board_id (0095); the untag DELETE evaluates the
     // filter because card_tags is REPLICA IDENTITY FULL.
     .on(
       'postgres_changes',
@@ -567,7 +567,7 @@ export const boardStream = live(async function* (
 
   channel
     // The comments ride the TOPIC (phase 4), scoped to this board by
-    // the row's board_id (0092). A comment DELETE is a purge cascade
+    // the row's board_id (0095). A comment DELETE is a purge cascade
     // behind its card — and the cards binding (REPLICA IDENTITY FULL
     // since 0001) carries that card's own DELETE — so a redundant
     // comment DELETE, dropped at card_comments' DEFAULT identity (the
@@ -627,7 +627,7 @@ export const boardStream = live(async function* (
     // Comment stats are counters now (ADR-7, migration 0074): the
     // maintenance trigger's UPDATE IS the event — the badge folds in O(1)
     // with no card fetch, for every writer (agents and API included, they
-    // all bump the trigger). Scoped by the counter row's board_id (0092):
+    // all bump the trigger). Scoped by the counter row's board_id (0095):
     // INSERTs and UPDATEs carry the new row, and the only DELETEs are
     // cascades behind the card, which the cards binding already carries
     // — so nothing is needed from a DELETE's old record (DEFAULT

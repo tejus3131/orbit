@@ -44,7 +44,7 @@ Browser-to-browser (never trusted, latency only):
 | -------------------------------------------------- | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
 | `boardStream` (`src/lib/boards.ts`)                | `board:<id>`            | lists, cards, boards, board_access, board_team_access, board_messages, board_revisions, events (filtered by board); tags (by workspace); team_members (own `user_id`); card_tags, card_assignees, card_comments, card_counters (unfiltered — the rule-3 named exception, `docs/architecture/layers/l1-transport.md`) | fold, or re-snapshot on `resync` and every 20th batch |
 | `boardsStream` (`src/lib/boards.ts`)               | `boards:all`            | boards, board_access, teams, board_team_access (the viewer's workspaces, `in`-chunked); boards (owner's legacy workspace-less rows); workspace_members, team_members (own `user_id`) — built by `dashboardBindings` (`src/lib/realtime-scopes.ts`)                                                                   | re-snapshot                                           |
-| `workspaceStream` (`src/lib/workspaces.ts`)        | `ws-delta:<id>`         | workspace_members, workspace_invites, workspaces, tags, teams, boards (filtered); board_access, team_members, board_team_access (by the `workspace_id` 0092 denormalized onto them)                                                                                                                                  | re-snapshot                                           |
+| `workspaceStream` (`src/lib/workspaces.ts`)        | `ws-delta:<id>`         | workspace_members, workspace_invites, workspaces, tags, teams, boards (filtered); board_access, team_members, board_team_access (by the `workspace_id` 0095 denormalized onto them)                                                                                                                                  | re-snapshot                                           |
 | `myMembershipWatch` (`src/lib/workspaces.ts`)      | `my-memberships:<user>` | own workspace_members rows; workspaces UPDATE (the viewer's workspaces, `in`-chunked)                                                                                                                                                                                                                                | yields `'removed' \| 'changed'`                       |
 | `notificationsStream` (`src/lib/notifications.ts`) | `inbox`                 | notifications filtered by `user_id`                                                                                                                                                                                                                                                                                  | re-snapshot (50 rows)                                 |
 
@@ -86,7 +86,7 @@ alter publication supabase_realtime add table public.widgets;
   row itself (`board_id=eq.<id>`, `workspace_id=eq.<id>`, `user_id=eq.<me>`
   — one filter per binding; a viewer spanning several workspaces uses an
   `in.(…)` chunk, `src/lib/realtime-scopes.ts`). If the table has no
-  scope column, denormalize one (0092 added `workspace_id` to
+  scope column, denormalize one (0095 added `workspace_id` to
   `team_members`, `board_access`, `board_team_access`, `board_messages`
   and `card_comments` — a BEFORE INSERT trigger from the parent, the
   parents' workspace is immutable). The card-side join tables are the
@@ -94,7 +94,7 @@ alter publication supabase_realtime add table public.widgets;
 - **DELETE payloads** carry only the old primary key by default. A
   filter on a **non-key** column then cannot evaluate and Realtime
   drops the DELETE (the #232 bug class) — set `REPLICA IDENTITY FULL`
-  on the table (0092 did: boards, teams, team_members, board_access,
+  on the table (0095 did: boards, teams, team_members, board_access,
   board_team_access, board_messages; pinned in
   `supabase/tests/04_invariants.test.sql`). Key-only filters evaluate
   out of the PK and need nothing. Check what your handler reads from

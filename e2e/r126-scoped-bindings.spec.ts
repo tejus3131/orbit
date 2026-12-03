@@ -8,7 +8,7 @@
 // storm, audit A-32 — and any team_members write anywhere resynced every
 // open dashboard). #126 scopes every binding to the viewer:
 // workspace-shaped rows to the viewer's own workspaces, membership rows
-// to their own user id — 0092 denormalized workspace_id onto the join
+// to their own user id — 0095 denormalized workspace_id onto the join
 // tables so those filters can exist at all.
 //
 // Journey 1 (isolation): a viewer of workspace B watches her dashboard
@@ -27,11 +27,11 @@
 // apply board-created — the durable, RLS-filtered stream is the
 // delivery, so the appearance itself proves the scoped binding); the
 // delete that follows arrives as one push too, which is only possible
-// because 0092 set boards REPLICA IDENTITY FULL — at DEFAULT identity a
+// because 0095 set boards REPLICA IDENTITY FULL — at DEFAULT identity a
 // DELETE's old record carries only the primary key, the workspace
 // filter cannot evaluate, and the event is dropped (#232's bug class).
 //
-// Journey 3 (the board topic's card-side bindings): 0092 gave the four
+// Journey 3 (the board topic's card-side bindings): 0095 gave the four
 // card-side tables (card_assignees, card_tags, card_comments,
 // card_counters) a board_id, and this card's client half binds each
 // with board_id=eq.<board> — the last unfiltered bindings. A teammate
@@ -320,7 +320,7 @@ test('workspace A noise never reaches a workspace B viewer', async ({ browser })
       await expect(adamRow).toBeVisible();
       await adamRow.getByTitle('Make a team admin').click();
       // The team page rides the ws-detail engine: the demote button
-      // appearing IS the scoped workspaceStream push landing (0092's
+      // appearing IS the scoped workspaceStream push landing (0095's
       // team_members.workspace_id delivered this).
       await expect(adamRow.getByTitle('Make a normal member')).toBeVisible();
     });
@@ -410,7 +410,7 @@ test('a teammate’s board change reaches the dashboard live, exactly once', asy
       await expect(page.getByRole('link', { name: boardName })).toHaveCount(0);
       await page.waitForTimeout(1_500);
       // The DELETE's old record must carry workspace_id for the filter
-      // to evaluate — 0092 set boards REPLICA IDENTITY FULL for exactly
+      // to evaluate — 0095 set boards REPLICA IDENTITY FULL for exactly
       // this; at DEFAULT identity the event is dropped and the count
       // stays 0 (the relay would still remove the row, so the PUSH is
       // the binding's own proof).

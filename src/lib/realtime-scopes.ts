@@ -101,7 +101,7 @@ export function dashboardBindings(userId: string, workspaceIds: string[]): Scope
   // Someone ELSE's grant never reshapes my list (RLS scopes every
   // snapshot read to me), so the workspace chunks must not carry these
   // rows either: they would only resnapshot me for other people's
-  // access changes. board_access is REPLICA IDENTITY FULL (0092), so
+  // access changes. board_access is REPLICA IDENTITY FULL (0095), so
   // the revoke (DELETE) evaluates this filter too.
   scoped.push({ table: 'board_access', event: '*', filter: `user_id=eq.${userId}` });
   scoped.push({ table: 'workspace_members', event: '*', filter: `user_id=eq.${userId}` });

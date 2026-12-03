@@ -43,7 +43,7 @@ knows nothing about what the entities mean.
 3. **Scope every subscription.** Unfiltered table subscriptions (the old
    `tags` handler) are review blockers — with **no exceptions**: every
    `postgres_changes` binding carries a server-side `filter`. Migration
-   0092 closed the last honest gap: the card-side join tables
+   0095 closed the last honest gap: the card-side join tables
    (`card_tags`, `card_assignees`, `card_comments`, `card_counters`)
    carried no column to filter by, so the board topic bound them
    unfiltered and folded by the snapshot's card set — they now carry a
@@ -55,7 +55,7 @@ knows nothing about what the entities mean.
    `cards.board_id`) are immutable once set. `pnpm check:realtime`
    enforces the rule (preflight): an unfiltered binding fails the
    build, and there is no allow-list — a table that genuinely cannot
-   be scoped needs a migration first (0092 is the pattern), not an
+   be scoped needs a migration first (0095 is the pattern), not an
    exemption.
    **DELETEs need the row's scope.** Realtime evaluates a binding's
    filter server-side, but a DELETE's old record carries only the
@@ -64,7 +64,7 @@ knows nothing about what the entities mean.
    `board_id` …) then cannot evaluate and the event is dropped (the
    #232 lesson: resolved access requests lingered in admins' bells).
    Any table whose DELETEs must pass a non-key filter runs FULL
-   (migration 0092 set the set; pinned in
+   (migration 0095 set the set; pinned in
    `supabase/tests/04_invariants.test.sql`). Key-only filters (the tag
    page's `tag_id`, a PK column) evaluate out of the PK and stay
    DEFAULT; `card_comments` and `card_counters` stay DEFAULT too —

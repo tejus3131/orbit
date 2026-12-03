@@ -6,10 +6,10 @@
 // #126), and it resnapshots open dashboards for changes they cannot
 // even see.
 //
-// There is no allow-list: 0092 gave every producer-bound table a scope
+// There is no allow-list: 0095 gave every producer-bound table a scope
 // column (workspace_id, board_id — or the row's own user_id), so an
 // "honest exception" no longer exists. A table that genuinely cannot
-// be scoped needs a migration first (see 0092), not an exemption.
+// be scoped needs a migration first (see 0095), not an exemption.
 //
 // Usage: node scripts/check-realtime.mjs   (wired into `pnpm preflight`)
 import { readdirSync, readFileSync, statSync } from 'node:fs';
@@ -85,7 +85,7 @@ if (violations.length > 0) {
   for (const violation of violations) console.error(`  ${violation}`);
   console.error('');
   console.error('Add a filter (workspace_id / user_id / board_id / tag_id …). If the table');
-  console.error('genuinely has no column to scope by, add one in a migration first (see 0092) —');
+  console.error('genuinely has no column to scope by, add one in a migration first (see 0095) —');
   console.error('an unfiltered binding RLS-checks every change against every viewer.');
   process.exit(1);
 }

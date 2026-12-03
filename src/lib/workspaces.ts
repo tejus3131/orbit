@@ -401,7 +401,7 @@ export const workspaceStream = live(async function* (
       control.onChanged,
     )
     // Access overrides, team rosters and team grants reshape the
-    // management surface: 0092 denormalized the board's (or team's)
+    // management surface: 0095 denormalized the board's (or team's)
     // workspace onto these tables, so the binding scopes to this
     // workspace — and the DELETE events (a revoke, a member removed)
     // still evaluate because all three run REPLICA IDENTITY FULL.

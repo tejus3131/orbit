@@ -242,7 +242,7 @@ export default function TagPage(props: RouteProps<'/w/:workspaceId/tags/:tagId'>
     // Every binding is scoped (card #126): the tag's own join rows by
     // tag_id (exact — this tag only, and the PK carries tag_id so
     // DELETEs evaluate), the chat and comment tables by the workspace
-    // 0092 denormalized onto them (a mention of THIS tag can only be
+    // 0095 denormalized onto them (a mention of THIS tag can only be
     // written in THIS workspace's boards; board_messages runs FULL so
     // a deleted message leaves the feed live, card_comments is
     // soft-delete so UPDATEs always carry the scope). Like the channel
