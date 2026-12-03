@@ -240,14 +240,18 @@ card #125) against the deployed preview once a night: dashboard → board
 → card → chat → back plus a warm board reopen, reading the app's own
 perf marks (the `?perf=1` hook, `src/lib/perf.ts`) and harvesting every
 server function's `Server-Timing` header (`src/server/server-timing.ts`).
-`BASE_URL` (defaults to the preview `VITE_APP_URL` var) points
+`BASE_URL` (the preview `VITE_APP_URL` var) points
 `playwright.config.ts` at the deployed origin — no local server, no
 local stack; the journey's sign-in mints its magic link through
 GoTrue's admin API (`SUPABASE_SERVICE_ROLE_KEY`, `E2E_PERF_EMAIL`/
-`E2E_PERF_NAME`) and rides the Access service-token headers. The
+`E2E_PERF_NAME`) and passes the Access gate with an origin-scoped
+`CF_Authorization` cookie — the service-token pair (`CF_ACCESS_*`) is
+exchanged once per run, never attached as browser request headers, so
+no cross-origin request (Supabase included) ever sees it. The
 artifact (`perf-journey.json`: step wall times, marks with warm/cold,
 Server-Timing per server function) uploads on every outcome — green or
-red — and lands in the job summary; the preview column of
+red, JSON only (the perf projects record no traces/videos/screenshots)
+— and lands in the job summary; the preview column of
 [`architecture/target.md`](../architecture/target.md) is filled from
 ≥ 7 days of these runs. **No PR trigger (ADR-15)** — scheduled and
 dispatched runs only, `environment: preview` for the credentials.

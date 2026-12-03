@@ -1,4 +1,4 @@
-import { defineConfig, devices } from '@playwright/test';
+import { defineConfig, devices, type Project } from '@playwright/test';
 
 import { localStack } from './e2e/support/stack';
 
@@ -26,6 +26,26 @@ const stack = REMOTE ? null : localStack();
 const CANONICAL = /j6-tag-rename\.spec\.ts/;
 const PERF_JOURNEY = /j7-perf-baseline\.spec\.ts/;
 
+// The perf projects (J7) exist only under E2E_PERF/BASE_URL — and they
+// record nothing but their numbers: a trace, video or failure
+// screenshot from these runs would carry the Access session cookie and
+// the sign-in token's URL, and a red nightly's artifacts upload to a
+// public repo. The functional projects keep their retain-on-failure
+// behavior.
+const PERF_PROJECTS: Project[] = [
+  {
+    name: 'perf-setup',
+    testMatch: /perf\.setup\.ts/,
+    use: { trace: 'off', video: 'off', screenshot: 'off' },
+  },
+  {
+    name: 'chromium-perf',
+    use: { ...devices['Desktop Chrome'], trace: 'off', video: 'off', screenshot: 'off' },
+    dependencies: ['perf-setup'],
+    testMatch: PERF_JOURNEY,
+  },
+];
+
 export default defineConfig({
   testDir: './e2e',
   // Journeys share one seeded database; each one creates or restores
@@ -44,19 +64,14 @@ export default defineConfig({
   reporter: process.env.CI ? [['github'], ['html', { open: 'never' }]] : [['list']],
   use: {
     baseURL,
-    // Cloudflare Access service token (preview is Access-gated): when
-    // the env carries the pair, every request rides the two headers —
-    // the nightly perf journey's only way through the gate (#161's
-    // planned use of the same pair). Locally the env is empty and no
-    // headers are sent.
-    ...(process.env.CF_ACCESS_CLIENT_ID && process.env.CF_ACCESS_CLIENT_SECRET
-      ? {
-          extraHTTPHeaders: {
-            'CF-Access-Client-Id': process.env.CF_ACCESS_CLIENT_ID,
-            'CF-Access-Client-Secret': process.env.CF_ACCESS_CLIENT_SECRET,
-          },
-        }
-      : {}),
+    // Preview is Cloudflare-Access-gated, but the service-token pair is
+    // NOT attached here: context-wide extraHTTPHeaders would ride every
+    // request — including cross-origin ones to Supabase and any third
+    // party (a credential leak into a public repo's artifacts, and a
+    // CORS preflight breaker). The perf setup exchanges the pair ONCE
+    // for an origin-scoped CF_Authorization cookie instead
+    // (e2e/support/perf-auth.ts); locally the env is empty and the
+    // exchange is a no-op.
     // The service worker caches the shell across tests and would make
     // a signed-out navigation depend on what a previous test cached.
     serviceWorkers: 'block',
@@ -96,17 +111,7 @@ export default defineConfig({
     // environment (BASE_URL — the nightly preview run,
     // docs/runbooks/ci-cd.md W6), so the magic link is minted through
     // GoTrue's admin API (e2e/support/perf-auth.ts).
-    ...(process.env.E2E_PERF || REMOTE
-      ? [
-          { name: 'perf-setup', testMatch: /perf\.setup\.ts/ },
-          {
-            name: 'chromium-perf',
-            use: { ...devices['Desktop Chrome'] },
-            dependencies: ['perf-setup'],
-            testMatch: PERF_JOURNEY,
-          },
-        ]
-      : []),
+    ...(process.env.E2E_PERF || REMOTE ? PERF_PROJECTS : []),
     // Opt-in: `E2E_WEBKIT=1 pnpm test:e2e:smoke` also runs the smoke
     // journeys in WebKit (needs `pnpm exec playwright install webkit`).
     ...(process.env.E2E_WEBKIT

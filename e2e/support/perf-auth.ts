@@ -17,7 +17,7 @@
 //   * nightly preview run: SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY +
 //     E2E_PERF_EMAIL/NAME from the workflow env (ADR-15: credentials
 //     only in scheduled/dispatched runs, never PR runs).
-import { expect, type Page } from '@playwright/test';
+import { expect, request, type Page } from '@playwright/test';
 
 import { localStack } from './stack';
 
@@ -47,8 +47,41 @@ type GenerateLinkResponse = {
   hashed_token?: string;
 };
 
-/** Mint a one-time magic-link token for `email` and redeem it through
- *  the app's own /auth/confirm route in `page`'s context. */
+/** Pass the Cloudflare Access gate in front of a deployed target: the
+ *  service-token pair is exchanged ONCE, through an API request
+ *  context — never the browser — for the CF_Authorization session
+ *  cookie. The cookie is domain-scoped to the target origin by
+ *  construction, so no cross-origin request (Supabase, any third
+ *  party) ever carries the credentials; context-wide request headers
+ *  would have attached them everywhere. No pair in the env (local
+ *  runs, no gate) is a no-op. */
+export async function passCloudflareAccess(page: Page, baseURL: string): Promise<void> {
+  const id = process.env.CF_ACCESS_CLIENT_ID;
+  const secret = process.env.CF_ACCESS_CLIENT_SECRET;
+  if (!id || !secret) return;
+  const api = await request.newContext({
+    baseURL,
+    extraHTTPHeaders: { 'CF-Access-Client-Id': id, 'CF-Access-Client-Secret': secret },
+  });
+  try {
+    // Any URL behind the gate makes Access validate the pair and set
+    // the CF_Authorization cookie on the origin.
+    await api.get('/');
+    const { cookies } = await api.storageState();
+    const cookie = cookies.find((c) => c.name === 'CF_Authorization');
+    if (!cookie) {
+      throw new Error(
+        'perf auth: Access set no CF_Authorization cookie — is the service token valid?',
+      );
+    }
+    await page.context().addCookies([cookie]);
+  } finally {
+    await api.dispose();
+  }
+}
+
+/** Mint a one-time magic-link token for the perf account and redeem it
+ *  through the app's own /auth/confirm route in `page`'s context. */
 export async function signInWithAdminLink(page: Page): Promise<void> {
   const { apiUrl, serviceKey, email, name } = perfTarget();
   const origin = new URL(page.url()).origin;
@@ -63,14 +96,33 @@ export async function signInWithAdminLink(page: Page): Promise<void> {
     body: JSON.stringify({ type: 'magiclink', email }),
   });
   if (!res.ok) {
-    throw new Error(`perf auth: generate_link failed (${res.status}) — is ${email} a user here?`);
+    // No email in the message: the perf account's address is a preview
+    // secret, and this repo's CI logs are public.
+    throw new Error(
+      `perf auth: generate_link failed (HTTP ${res.status}) — is the perf account a user on this target?`,
+    );
   }
   const tokenHash = ((await res.json()) as GenerateLinkResponse).hashed_token;
   if (!tokenHash) throw new Error('perf auth: generate_link returned no hashed_token');
 
-  await page.goto(`${origin}/auth/confirm?token_hash=${tokenHash}&type=magiclink`);
+  // The redemption URL carries the one-time token in its query, and a
+  // live token is redeemable by anyone who reads it — this repo is
+  // public, so a failure must NEVER re-print the URL (Playwright's own
+  // goto/waitForURL errors embed it). Catch and rethrow with the token
+  // stripped; the navigation failure itself is not actionable anyway.
+  try {
+    await page.goto(`${origin}/auth/confirm?token_hash=${tokenHash}&type=magiclink`);
+  } catch {
+    throw new Error('perf auth: the /auth/confirm navigation failed (token_hash redacted)');
+  }
   // confirm verifies, sets the session cookies and 302s to `/`; a used or
   // expired token lands on /sign-in?error=… instead.
-  await page.waitForURL((url) => !url.pathname.startsWith('/auth/'));
+  try {
+    await page.waitForURL((url) => !url.pathname.startsWith('/auth/'));
+  } catch {
+    throw new Error(
+      'perf auth: the session redirect never left /auth — the token was rejected (used, expired or malformed)',
+    );
+  }
   await expect(page.getByRole('button', { name })).toBeVisible({ timeout: 15_000 });
 }
