@@ -109,7 +109,19 @@ export default function App() {
                   </Show>
                 </Loading>
               </nav>
-              <Loading fallback={<main class="p-6 text-sm text-neutral-400">Loading…</main>}>
+              {/* A loading state is app chrome, not page content. A <main>
+                  here sits beside the mounted route's own <main> whenever
+                  both are on screen (a streamed SSR shell, a slow client
+                  navigation, a hydration-detached copy) — two landmarks,
+                  #229. A plain div with role="status" announces the wait
+                  without claiming one (docs/standards/accessibility.md). */}
+              <Loading
+                fallback={
+                  <div role="status" class="p-6 text-sm text-neutral-400">
+                    Loading…
+                  </div>
+                }
+              >
                 {props.children}
               </Loading>
               <Show when={me()}>
