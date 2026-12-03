@@ -4,8 +4,7 @@
 **Status:** Active  
 **Owner:** Tejus Gupta <hello@tejugupta.dev>  
 **Created:** 2026-11-26  
-**Last reviewed:** 2026-12-01  
-**Last verified:** unverified  
+**Last verified:** 2026-12-03  
 **Describes:** current  
 **Review trigger:** setup steps, stack, or credential flow change  
 **Purpose:** Everything a new machine needs to run Orbit locally.

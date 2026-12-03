@@ -4,8 +4,7 @@
 **Status:** Active  
 **Owner:** Tejus Gupta <hello@tejugupta.dev>  
 **Created:** 2026-11-27  
-**Last reviewed:** 2026-11-29  
-**Last verified:** unverified  
+**Last verified:** 2026-12-03  
 **Describes:** current  
 **Review trigger:** PostHog settings, environments, or flag governance change  
 **Purpose:** The operational record of the PostHog integration and flag governance.
@@ -49,10 +48,11 @@ fallback served in that state ([`feature-flags-and-ui-playground.md`](../standar
   endpoint (project token only, no secret on the evaluation path, no
   sensitive data returned). Verified live: distinct-ID conditions and
   `person_properties` overrides evaluate as documented.
-- The browser SDK (`posthog-js`) is initialized flags-only
-  (`autocapture`, pageview/leave capture, and session recording OFF)
-  until the telemetry sink lands with its privacy config — reviewed in
-  the observability PR, not here.
+- The browser SDK (`posthog-js`) runs the telemetry sink's config
+  (`src/lib/telemetry.ts`): pageview (`history_change`) + pageleave
+  capture, dead-click autocapture, `$exception` capture, and session
+  recording — all under the masking posture above. The privacy review
+  lives with the observability taxonomy ([`observability.md`](./observability.md)), not here.
 
 ## Environments: one project, one property
 
