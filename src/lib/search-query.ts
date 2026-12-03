@@ -53,14 +53,9 @@ export function parseCardQuery(query: string | undefined): CardQuery {
   };
 }
 
-/** Exact card-number matches first, preserving the caller's order
- *  (newest `updated_at`) within each group; a no-op for text queries. */
-export function rankCardNumberFirst<T extends { number: number | null }>(
-  hits: T[],
-  cardNumber: number | null,
-): T[] {
-  if (cardNumber === null) return hits;
-  return [...hits].sort(
-    (a, b) => (a.number === cardNumber ? 0 : 1) - (b.number === cardNumber ? 0 : 1),
-  );
+/** The exact number matches (fetched on their own), then the other
+ *  matches in their order, without repeating a card. */
+export function exactFirst<T extends { id: string }>(exact: T[], matched: T[]): T[] {
+  const seen = new Set(exact.map((row) => row.id));
+  return [...exact, ...matched.filter((row) => !seen.has(row.id))];
 }

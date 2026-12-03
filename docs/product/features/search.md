@@ -27,8 +27,9 @@ date."
     (multi-select; `__none` means "missing"), plus unassigned, no
     priority, untagged
   - resolved: `unresolved` (default) | `resolved` | `both`
-  - at most **200** rows, exact number matches first (if the query is
-    one), rest newest `updated_at` first
+  - at most **200** rows, newest `updated_at` first. A number query
+    fetches its exact matches separately and lists them first, so the
+    cap never drops the named card
 - **MCP (`search`, `0042`, number lookup `0096`):** `type` = `card` |
   `comment` | `message` | `board` | `all`, plus `query` (substring),
   `author_id`, `team_id` (author's team), `board_id`, `tag_id`,
@@ -73,9 +74,5 @@ from the `ws-detail:<id>` cache.
 - **Tag and "untagged" filters apply after the 200-row cap**, in
   application code. A tag filter can miss matches beyond the newest 200
   cards.
-- **Number-match ranking applies after the same 200-row cap**: the fetch
-  stays one newest-`updated_at` query, so with 200+ newer text matches
-  visible, the exact number match can fall outside the page (rare for
-  multi-digit queries, possible for single digits on large workspaces).
 - No full-text ranking. Substring scans will slow down as data grows.
 - Comments and chat aren't searchable on the web (MCP only).

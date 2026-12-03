@@ -5,7 +5,7 @@
 // decides, so both surfaces stay in step.
 import { describe, expect, it } from 'vitest';
 
-import { parseCardQuery, rankCardNumberFirst } from './search-query';
+import { exactFirst, parseCardQuery } from './search-query';
 
 describe('parseCardQuery', () => {
   it('treats a bare integer as a card-number lookup', () => {
@@ -59,25 +59,21 @@ describe('parseCardQuery', () => {
   });
 });
 
-describe('rankCardNumberFirst', () => {
-  const hits = [
-    { id: 'a', number: 7, title: 'Seed card 7' },
-    { id: 'b', number: 234, title: 'Contains 234 in the title' },
-    { id: 'c', number: 234, title: 'Another number 234' },
-    { id: 'd', number: null, title: 'Legacy card' },
-  ];
-
-  it('ranks exact number matches first, preserving the rest of the order', () => {
-    expect(rankCardNumberFirst(hits, 234).map((hit) => hit.id)).toEqual(['b', 'c', 'a', 'd']);
+describe('exactFirst', () => {
+  it('puts the exact matches first and does not repeat them', () => {
+    const exact = [{ id: 'b' }];
+    const matched = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
+    expect(exactFirst(exact, matched).map((row) => row.id)).toEqual(['b', 'a', 'c']);
   });
 
-  it('leaves the order untouched for a text query', () => {
-    expect(rankCardNumberFirst(hits, null)).toBe(hits);
+  it('keeps an exact match the capped text fetch left out', () => {
+    expect(exactFirst([{ id: 'old' }], [{ id: 'new' }]).map((row) => row.id)).toEqual([
+      'old',
+      'new',
+    ]);
   });
 
-  it('does not mutate the input array', () => {
-    const copy = [...hits];
-    rankCardNumberFirst(hits, 234);
-    expect(hits).toEqual(copy);
+  it('leaves a text query as it came', () => {
+    expect(exactFirst([], [{ id: 'a' }, { id: 'c' }])).toEqual([{ id: 'a' }, { id: 'c' }]);
   });
 });

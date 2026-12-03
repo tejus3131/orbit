@@ -28,7 +28,7 @@ import {
 import type { Database } from '../types/database.generated';
 import { AuthRequiredError } from './auth-required';
 import { NotFoundError } from './not-found';
-import { parseCardQuery, rankCardNumberFirst } from './search-query';
+import { exactFirst, parseCardQuery } from './search-query';
 
 export type BoardSummary = Database['public']['Tables']['boards']['Row'];
 export type ListRow = Database['public']['Tables']['lists']['Row'];
@@ -2525,39 +2525,11 @@ export async function searchCards(filters: {
   const supabase = createSupabaseRequestClient();
   const user = await requireUser(supabase);
 
-  let query = supabase
-    .from('cards')
-    .select(
-      'id, number, title, priority, resolved_at, created_by, created_at, updated_at, boards!inner(id, name), card_assignees(user_id), card_tags(tags(id, name))',
-    )
-    .order('updated_at', { ascending: false })
-    .limit(200);
-  // The time capsule (0059): the default view is unresolved cards only;
-  // the resolved shelf and the "both" view opt in explicitly.
-  if (filters.resolved !== 'both') {
-    query =
-      filters.resolved === 'resolved'
-        ? query.not('resolved_at', 'is', null)
-        : query.is('resolved_at', null);
-  }
-  if (filters.boardIds && filters.boardIds.length > 0) {
-    query = query.in('board_id', filters.boardIds);
-  }
-
-  const cardQuery = parseCardQuery(filters.query);
-  // A bare integer or #N is a card-number lookup (card #237): exact
-  // number matches plus the usual title/description text matches,
-  // ranked first in the post-filter below.
-  if (cardQuery.filter) {
-    query = query.or(cardQuery.filter);
-  }
   // Creator facet: multi-select union (legacy single value rides along).
   const creatorIds = [
     ...(filters.creatorIds ?? []),
     ...(filters.creatorId ? [filters.creatorId] : []),
   ].filter((id) => id && id !== '__none');
-  if (creatorIds.length > 0) query = query.in('created_by', creatorIds);
-  if (filters.boardId) query = query.eq('boards.id', filters.boardId);
   // Priority facet: a set of priorities plus (optionally) "no priority".
   const priorities = [
     ...(filters.priorities ?? []),
@@ -2567,9 +2539,6 @@ export async function searchCards(filters: {
     (filters.priorities ?? []).includes('__none') ||
     filters.priority === '__none' ||
     filters.noPriority === true;
-  // The pure "no priority" case is a cheap SQL filter; mixed selections
-  // (some priorities + no priority) resolve in the post-filter below.
-  if (priorities.length === 0 && includeNoPriority) query = query.is('priority', null);
   // Assignee facet: union of the selected people's cards; '__none' (the
   // "Unassigned" leading option) adds cards with no assignees. When it's
   // mixed with people, the SQL pre-filter can't express the union, so the
@@ -2580,18 +2549,58 @@ export async function searchCards(filters: {
   ].filter((id) => id && id !== '__none');
   const includeUnassigned =
     (filters.assigneeIds ?? []).includes('__none') || filters.unassigned === true;
+  let assignedCardIds: string[] | null = null;
   if (assigneeIds.length > 0 && !includeUnassigned) {
     const { data: mine } = await supabase
       .from('card_assignees')
       .select('card_id')
       .in('user_id', assigneeIds);
-    query = query.in('id', [...new Set((mine ?? []).map((row) => row.card_id as string))]);
+    assignedCardIds = [...new Set((mine ?? []).map((row) => row.card_id as string))];
   }
-  const { data, error } = await query;
+
+  // Everything but the text match, as a fresh query each time.
+  const filtered = () => {
+    let query = supabase
+      .from('cards')
+      .select(
+        'id, number, title, priority, resolved_at, created_by, created_at, updated_at, boards!inner(id, name), card_assignees(user_id), card_tags(tags(id, name))',
+      )
+      .order('updated_at', { ascending: false })
+      .limit(200);
+    // The time capsule (0059): the default view is unresolved cards only;
+    // the resolved shelf and the "both" view opt in explicitly.
+    if (filters.resolved !== 'both') {
+      query =
+        filters.resolved === 'resolved'
+          ? query.not('resolved_at', 'is', null)
+          : query.is('resolved_at', null);
+    }
+    if (filters.boardIds && filters.boardIds.length > 0) {
+      query = query.in('board_id', filters.boardIds);
+    }
+    if (creatorIds.length > 0) query = query.in('created_by', creatorIds);
+    if (filters.boardId) query = query.eq('boards.id', filters.boardId);
+    // The pure "no priority" case is a cheap SQL filter; mixed selections
+    // (some priorities + no priority) resolve in the post-filter below.
+    if (priorities.length === 0 && includeNoPriority) query = query.is('priority', null);
+    if (assignedCardIds) query = query.in('id', assignedCardIds);
+    return query;
+  };
+
+  // A bare integer or #N is a card-number lookup (card #237). The exact
+  // number matches get their own fetch, so the 200-row cap on the text
+  // matches can never push the named card out of the results.
+  const cardQuery = parseCardQuery(filters.query);
+  const [exact, matched] = await Promise.all([
+    cardQuery.number === null ? null : filtered().eq('number', cardQuery.number),
+    cardQuery.filter ? filtered().or(cardQuery.filter) : filtered(),
+  ]);
+  const error = exact?.error ?? matched.error;
   if (error) throw new Error(error.message);
+  const data = exactFirst(exact?.data ?? [], matched.data ?? []);
 
   const tagFilter = new Set(filters.tagIds ?? []);
-  const hits = (data ?? [])
+  return data
     .map((row) => {
       const board = row.boards as unknown as { id: string; name: string };
       const tags = ((row.card_tags ?? []) as { tags: { id: string; name: string } | null }[])
@@ -2631,7 +2640,4 @@ export async function searchCards(filters: {
       }
       return true;
     });
-  // The SQL filter returns number and text matches intermixed by
-  // updated_at; a number query ranks its exact matches first.
-  return rankCardNumberFirst(hits, cardQuery.number);
 }
