@@ -13,11 +13,18 @@ const OP_LABELS: Record<string, string> = {
   renameList: 'Couldn\u2019t rename that list',
   renameBoard: 'Couldn\u2019t rename the board',
 };
-import { For } from 'solid-js';
+import { For, Show } from 'solid-js';
 
-/** Bottom-right stack of retryable failures — the engine's error surface. */
+import { isRetryableCode, type ErrorCode } from '../../lib/errors/catalogue';
+
+/** Bottom-right stack of retryable failures — the engine's error surface.
+ *  The error line is the failure's human message (the catalogue keeps
+ *  the DB's specific text, #120); retry is offered only when it can
+ *  help — an unknown failure (network, timeout) or a retryable code. A
+ *  refusal the server will give again (FORBIDDEN, READ_ONLY, …) shows
+ *  the reason and only the dismiss affordance. */
 export function FailureToasts(props: {
-  failures: { id: string; kind: string; error?: string }[];
+  failures: { id: string; kind: string; error?: string; code?: ErrorCode }[];
   onRetry: (id: string) => void;
   onDismiss: (id: string) => void;
 }) {
@@ -30,13 +37,15 @@ export function FailureToasts(props: {
               <p class="font-medium">{OP_LABELS[failure.kind] ?? 'Something went wrong'}</p>
               <p class="mt-0.5 text-xs text-neutral-400">{failure.error}</p>
             </div>
-            <button
-              type="button"
-              class="rounded-md bg-indigo-600 px-2 py-1 text-xs font-semibold text-white hover:bg-indigo-500"
-              onClick={() => props.onRetry(failure.id)}
-            >
-              Retry
-            </button>
+            <Show when={failure.code === undefined || isRetryableCode(failure.code)}>
+              <button
+                type="button"
+                class="rounded-md bg-indigo-600 px-2 py-1 text-xs font-semibold text-white hover:bg-indigo-500"
+                onClick={() => props.onRetry(failure.id)}
+              >
+                Retry
+              </button>
+            </Show>
             <button
               type="button"
               class="rounded-md px-1.5 py-1 text-xs text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-200"
