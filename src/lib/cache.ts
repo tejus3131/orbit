@@ -278,35 +278,64 @@ export async function __testAge(key: string, byMs: number): Promise<void> {
  * LIVE value, regardless of what the seed painted. It ends on the first
  * live value or on a source error (a slow failure is still a slow open);
  * a stream that closes without yielding live values cancels it quietly.
+ *
+ * `openLabel`, when given, is the budgets-table open mark
+ * (docs/architecture/performance.md) — and this wrapper is the only
+ * place that can end it honestly: it starts when the stream source is
+ * called and ends at the FIRST value, stamped warm when that value was
+ * the cached seed (painted from the cache, the ≤100 ms budget) and cold
+ * when it was the first live value (the ≤1.5 s p95 budget). A source
+ * error before any value records a cold open — a slow failure is still
+ * a slow open. The telemetry sink reads the stamp to split page_open /
+ * panel_open p50s by warm/cold.
  */
 export function cachedStream<S>(
   key: string,
   source: () => AsyncIterable<S> | Promise<AsyncIterable<S>>,
   liveMark?: string,
+  openLabel?: string,
 ): AsyncIterable<S> {
   return {
     async *[Symbol.asyncIterator]() {
-      const token = liveMark ? perfStart(liveMark) : 0;
+      const liveToken = liveMark ? perfStart(liveMark) : 0;
+      const openToken = openLabel ? perfStart(openLabel) : 0;
       let live = false;
+      let painted = false; // the open mark ended (warm seed or first live value)
       try {
         const cached = await cacheGet<S>(key);
-        if (cached !== null) yield cached;
+        if (cached !== null) {
+          painted = true;
+          // Warm open: the seed IS the open's first paint.
+          if (openLabel) perfEnd(openLabel, openToken, true);
+          yield cached;
+        }
         const iterable = await source();
         for await (const value of iterable) {
-          if (!live && liveMark) {
+          if (!live) {
             live = true;
-            perfEnd(liveMark, token);
+            // Cold open: the first live value is the open's first paint.
+            if (openLabel && !painted) {
+              painted = true;
+              perfEnd(openLabel, openToken, false);
+            }
+            if (liveMark) perfEnd(liveMark, liveToken);
           }
           cachePut(key, value);
           yield value;
         }
-        // The source ended without a live value (empty stream): quiet.
-        if (liveMark && !live) perfCancel(liveMark, token);
+        // The source ended without a value: the open still completes
+        // (quietly cold — an empty stream paints an empty view), while
+        // the revalidate mark is cancelled (nothing was revalidated).
+        if (openLabel && !painted) perfEnd(openLabel, openToken, false);
+        if (liveMark && !live) perfCancel(liveMark, liveToken);
       } finally {
-        // A source ERROR before the first live value records — the
-        // timeline's rule: a slow failure is still a slow open. (After a
-        // perfCancel above, this is a no-op.)
-        if (liveMark && !live) perfEnd(liveMark, token);
+        // A source ERROR before any paint records — the timeline's
+        // rule: a slow failure is still a slow open. (After a recorded
+        // open above, this is a no-op.)
+        if (openLabel && !painted) perfEnd(openLabel, openToken, false);
+        // The revalidate mark keeps its own, older semantics: cancelled
+        // when the stream died quiet (above), recorded when it died slow.
+        if (liveMark && !live) perfEnd(liveMark, liveToken);
       }
     },
   };

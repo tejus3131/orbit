@@ -24,7 +24,6 @@ import {
 } from '../../../../lib/teams';
 import { errorMessage } from '../../../../lib/error-message';
 import { cachedStream, cachePut } from '../../../../lib/cache';
-import { perfFirstValue } from '../../../../lib/perf';
 import { brand } from '../../../../lib/brand';
 
 const EMPTY_DETAIL: WorkspaceDetail = {
@@ -50,8 +49,10 @@ export default function TeamPage(props: RouteProps<'/w/:workspaceId/t/:teamId'>)
     // same cache key (ws-detail:<id>), so a board visit warms this page
     // and vice versa. No more "?" avatars on reload.
     streamSource: (key) =>
-      perfFirstValue(
-        cachedStream(`ws-detail:${key}`, () => workspaceLive(key), 'ws-detail-revalidate'),
+      cachedStream(
+        `ws-detail:${key}`,
+        () => workspaceLive(key),
+        'ws-detail-revalidate',
         'ws-detail-open',
       ),
     key: () => props.params.workspaceId,

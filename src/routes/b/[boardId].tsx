@@ -12,7 +12,7 @@ import { BoardChat } from '../../components/board/BoardChat';
 import { CardDrawer } from '../../components/board/CardDrawer';
 import { BoardColumn } from '../../components/board/BoardColumn';
 import { ACCESS_ENTITY, createBoardEngine, createEngine } from '../../lib/sync';
-import { perfFirstValue, perfTrack } from '../../lib/perf';
+import { perfTrack } from '../../lib/perf';
 import { cachedStream, cacheGet, cachePut } from '../../lib/cache';
 import { useEntities } from '../../lib/entity-store';
 import { planDrop } from '../../lib/card-drop';
@@ -130,13 +130,11 @@ export default function Board(props: RouteProps<'/b/:boardId'>) {
   const entities = useEntities();
   const engine = createBoardEngine(
     // Perf mark: board open → first snapshot (docs/architecture/performance.md budget).
-    // The cached stream seeds the view instantly on a warm open; the live
-    // producer revalidates and every yield refreshes the cache.
+    // The cached stream owns the mark: the cached seed paints instantly on
+    // a warm open (stamped warm), the first live value ends a cold one;
+    // every live yield refreshes the cache.
     (boardId) =>
-      perfFirstValue(
-        cachedStream(`board:${boardId}`, () => boardLive(boardId), 'board-revalidate'),
-        'board-open',
-      ),
+      cachedStream(`board:${boardId}`, () => boardLive(boardId), 'board-revalidate', 'board-open'),
     () => props.params.boardId,
     EMPTY,
     () => boardLive.status(props.params.boardId),
@@ -309,8 +307,10 @@ export default function Board(props: RouteProps<'/b/:boardId'>) {
     // was a cold fetch, so every avatar showed the "?" fallback until it
     // landed. An empty key (pre-snapshot) ends quietly — nothing caches.
     streamSource: (key) =>
-      perfFirstValue(
-        cachedStream(`ws-detail:${key}`, () => workspaceLive(key), 'ws-detail-revalidate'),
+      cachedStream(
+        `ws-detail:${key}`,
+        () => workspaceLive(key),
+        'ws-detail-revalidate',
         'ws-detail-open',
       ),
     key: () => view().board.workspace_id ?? '',
