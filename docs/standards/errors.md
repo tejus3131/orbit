@@ -12,9 +12,10 @@
 Errors used to be free-text strings: the UI matched exact wording
 (`src/lib/boards.ts` checked `error.message === 'comment not found or no
 access'`), agents read whatever sentence a migration happened to write,
-and renaming a message broke a client. Since 0097 every domain failure
-carries a **stable machine handle** plus the human text, and each
-consumer picks the half it needs.
+and renaming a message broke a client. Since 0097 the per-op and web-write
+functions raise a **stable machine handle** plus the human text, and each
+consumer picks the half it needs. Some database functions do not yet
+([Not converted yet](#not-converted-yet)).
 
 ## The code set
 
@@ -114,6 +115,20 @@ Both halves matter: the handle lets agent harnesses key retry/permission
 logic on the code, the human text tells the person using the agent what
 to do. `RATE_LIMITED` is the one code the edge function raises itself
 (the 429 on the JSON-RPC endpoint) — the DB never sees that request.
+
+## Not converted yet
+
+These still raise plain text, so their failures carry no code:
+
+- The guard triggers: `check_card_list_board`, `guard_board_columns`,
+  `guard_board_delete`, `guard_card_delete`, `guard_cards_board_immutable`,
+  `guard_list_delete`, `guard_tag_delete`, `guard_team_delete`,
+  `guard_workspace_delete`, `guard_workspace_id`.
+- The event and mention loggers: `log_event`, `log_card_mentions`,
+  `log_board_mentions`.
+
+They back up checks that run earlier, or direct table writes. Convert one
+when a consumer needs to act on its code.
 
 ## Adding a failure
 
