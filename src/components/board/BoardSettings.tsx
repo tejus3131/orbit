@@ -15,6 +15,8 @@ import { errorMessage } from '../../lib/error-message';
  *  * per-member access to THIS board (workspace admins): none / view /
  *    write. Grants flip the affected viewer's page instantly (relay) and
  *    are confirmed by the echo — the same pattern as every other op.
+ *  * the mention-access (delegation) switch: workspace admins only —
+ *    members get a read-only status line (#115).
  *  * delete (board owner or workspace owner/admin).
  * Members with the plain role start at "no access" and are granted per
  * board; owners/admins and the board owner always hold write (their
@@ -281,41 +283,52 @@ export function BoardSettings(props: {
         <h3 class="text-xs font-semibold uppercase tracking-wider text-neutral-400">
           Mention access
         </h3>
-        <div class="mt-2 flex items-start gap-3 rounded-xl border border-neutral-200 p-3 dark:border-neutral-800">
-          <button
-            type="button"
-            role="switch"
-            aria-checked={props.accessDelegation ? 'true' : 'false'}
-            disabled={!props.isWsAdmin}
-            title={
-              props.isWsAdmin
-                ? 'Toggle who may grant access when someone is mentioned without it'
-                : 'Only workspace owners and admins can change this'
-            }
-            class={`relative h-6 w-11 shrink-0 rounded-full transition ${
-              props.accessDelegation ? 'bg-indigo-600' : 'bg-neutral-300 dark:bg-neutral-700'
-            } ${props.isWsAdmin ? 'cursor-pointer' : 'cursor-not-allowed opacity-60'}`}
-            onClick={() => props.onToggleDelegation(!props.accessDelegation)}
-          >
-            <span
-              class={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${
-                props.accessDelegation ? 'left-[1.375rem]' : 'left-0.5'
-              }`}
-            />
-          </button>
-          <div class="min-w-0">
-            <p class="text-sm font-medium">Anyone with access can grant board access</p>
-            <p class="mt-0.5 text-xs leading-relaxed text-neutral-400">
-              When someone is mentioned but can’t see this board:{' '}
-              <span class={props.accessDelegation ? 'text-indigo-600 dark:text-indigo-400' : ''}>
-                {props.accessDelegation
-                  ? 'the author can let them in directly and notify them.'
-                  : 'the author can only ask the workspace owners/admins to grant access.'}
+        {/* The switch is owners/admins only (enforced server-side too).
+            Members get one status line and none of the switch's labelling,
+            which reads as a statement of fact without the switch (#115). */}
+        <Show
+          when={props.isWsAdmin}
+          fallback={
+            <p class="mt-2 rounded-xl border border-neutral-200 p-3 text-xs leading-relaxed text-neutral-400 dark:border-neutral-800">
+              Members can grant access:{' '}
+              <span class="font-medium text-neutral-600 dark:text-neutral-300">
+                {props.accessDelegation ? 'on' : 'off'}
               </span>{' '}
-              Owners and admins can always grant, either way.
+              — set by workspace owners and admins.
             </p>
+          }
+        >
+          <div class="mt-2 flex items-start gap-3 rounded-xl border border-neutral-200 p-3 dark:border-neutral-800">
+            <button
+              type="button"
+              role="switch"
+              aria-checked={props.accessDelegation ? 'true' : 'false'}
+              title="Toggle who may grant access when someone is mentioned without it"
+              class={`relative h-6 w-11 shrink-0 cursor-pointer rounded-full transition ${
+                props.accessDelegation ? 'bg-indigo-600' : 'bg-neutral-300 dark:bg-neutral-700'
+              }`}
+              onClick={() => props.onToggleDelegation(!props.accessDelegation)}
+            >
+              <span
+                class={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${
+                  props.accessDelegation ? 'left-[1.375rem]' : 'left-0.5'
+                }`}
+              />
+            </button>
+            <div class="min-w-0">
+              <p class="text-sm font-medium">Anyone with access can grant board access</p>
+              <p class="mt-0.5 text-xs leading-relaxed text-neutral-400">
+                When someone is mentioned but can’t see this board:{' '}
+                <span class={props.accessDelegation ? 'text-indigo-600 dark:text-indigo-400' : ''}>
+                  {props.accessDelegation
+                    ? 'the author can let them in directly and notify them.'
+                    : 'the author can only ask the workspace owners/admins to grant access.'}
+                </span>{' '}
+                Owners and admins can always grant, either way.
+              </p>
+            </div>
           </div>
-        </div>
+        </Show>
       </section>
 
       {/* ── teams: grant the whole team access to this board ──────── */}

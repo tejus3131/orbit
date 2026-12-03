@@ -2,7 +2,7 @@
 
 **Type:** Architecture  
 **Status:** Active  
-**Owner:** Tejus Gupta <hello@tejugupta.dev>  
+**Owner:** Tejus Gupta <hello@tejusgupta.dev>  
 **Created:** 2026-11-23  
 **Last verified:** 2026-12-01  
 **Describes:** evidence (the diagnosis, dated 2026-11-23) + target (the four layers and the budgets); status lives in `docs/architecture/overview.md`  

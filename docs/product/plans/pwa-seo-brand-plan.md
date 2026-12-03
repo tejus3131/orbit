@@ -2,10 +2,9 @@
 
 **Type:** Plan  
 **Status:** Active  
-**Owner:** Tejus Gupta <hello@tejugupta.dev>  
+**Owner:** Tejus Gupta <hello@tejusgupta.dev>  
 **Created:** 2026-11-27  
-**Last reviewed:** 2026-11-29  
-**Last verified:** unverified  
+**Last verified:** 2026-12-03  
 **Describes:** target (a phased plan; phase status lives in the doc)  
 **Review trigger:** a phase milestone, dependency, or scope changes  
 **Purpose:** The implementation contract for the PWA, SEO, and brand work.
@@ -18,6 +17,40 @@ grounded in [`research/seo.md`](../../research/seo.md),
 phases run **before the UI redesign sprint starts**, alongside the flag
 foundation (ADR-17) — the redesign consumes the brand config and the
 SEO'd document head that land here.
+
+## Status — verified against the code on 2026-12-03
+
+Both phases have shipped.
+
+**Phase 5, landed:** `brand.ts` with the `brand.json` parity test; the
+brand-string migration with the pr-prep grep guard; the per-route
+`<Title>`/meta/OG/canonical head (the `Solid App` fallback is gone);
+`robots.txt` + `sitemap.xml`; the noindex middleware (which also covers
+`/playground`, added after this plan was written);
+[`public/_headers`](../../../public/_headers) — the static-asset security
+baseline plus `/sw.js`'s cache lifetime. It deliberately carries **no**
+`X-Robots-Tag`: a wildcard rule would noindex production too, and the
+deploy pipeline has no env-scoped headers, so the middleware stays
+authoritative for HTML and the preview domains rely on being unlisted;
+the landing page's JSON-LD; the self-hosted Inter preload; the build-time
+manifest
+(the `public/` copy is gone); the legal pages; and the
+export (`/api/account/export`) + delete-account flows. **Still open:**
+the manifest emits name/description/icons only — `id`, `shortcuts`,
+`screenshots` with `form_factor` labels, and `launch_handler` (deliverable 8) are not in it yet — and the subprocessors/DPA/`/.well-known/security.txt`
+pages (deliverable 9) have not landed. Search Console + Bing verification
+(deliverable 10) is the external post-merge task, tracked in the gate.
+
+**Phase 6, landed:** the app-shell precache with versioned caches; the
+allowlisted navigation fallback (`/b/`, `/w/`, `/u/`, `/profile`,
+`/search`, `/` — network-only for everything else, `offline.html` as the
+last resort); the outbox-aware update flow
+([`src/lib/sw-update.ts`](../../../src/lib/sw-update.ts) — no
+`skipWaiting`, the page applies updates, `/sw.js` served `max-age=0` via
+`_headers`) with the push/notification/subscription handlers carried over;
+the connection banner, per-board sync watermark, and pending badges;
+`navigator.storage.persist()` at the install moment; and the
+install card with `beforeinstallprompt` + `userChoice` analytics.
 
 ## Phase 5 — Brand foundation + SEO shell
 
@@ -70,7 +103,9 @@ One source of truth for the brand; the SEO document head built on it.
    (deprecated May 2026).
 7. Fonts: self-host Inter variable woff2 in `public/fonts/`, `preload` +
    `crossorigin` + `font-display: swap` + `size-adjust` fallback metrics
-   (no CSP in the codebase today, so no header changes needed).
+   (the enforced CSP that has since landed in
+   `src/server/security-headers.ts` sets `font-src 'self'`, which the
+   self-hosted font already satisfies — no header change needed).
 8. Manifest: `id`, `shortcuts` (2–3), `screenshots` with `form_factor` +
    `label`s, `launch_handler: focus-existing` — all derived from brand
    config. **Build-time emit:** a small Vite plugin writes

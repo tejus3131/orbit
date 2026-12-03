@@ -2,7 +2,7 @@
 
 **Type:** Standard  
 **Status:** Active  
-**Owner:** Tejus Gupta <hello@tejugupta.dev>  
+**Owner:** Tejus Gupta <hello@tejusgupta.dev>  
 **Created:** 2026-11-29  
 **Last verified:** 2026-12-02  
 **Describes:** current  
@@ -71,7 +71,7 @@ Immediately below the `#` title, before the first `##` heading:
 ```markdown
 **Type:** Architecture | Standard | Guide | Runbook | Decision | Feature spec | Plan | Research | Process | Evidence  
 **Status:** Draft | Proposed | Active | Live | Accepted | Superseded | Archived  
-**Owner:** Tejus Gupta <hello@tejugupta.dev>  
+**Owner:** Tejus Gupta <hello@tejusgupta.dev>  
 **Created:** YYYY-MM-DD  
 **Last verified:** YYYY-MM-DD | unverified  
 **Describes:** current | target | evidence (optionally a short qualifier)  
