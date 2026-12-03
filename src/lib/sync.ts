@@ -42,6 +42,12 @@ import { captureMutationEcho } from './telemetry';
 
 export type SyncStatus = 'connecting' | 'live' | 'reconnecting' | 'offline';
 
+/** A stream source the engine can close (#241): cache.ts's `cancellable`
+ *  and `cachedStream` return this shape. Structural on purpose — a plain
+ *  iterable (test doubles, an unwired source) simply has no `cancel` and
+ *  keeps its pre-#241 behavior; every production source is cancellable. */
+type CloseableSource<S> = AsyncIterable<S> & { cancel?: () => void };
+
 export interface PendingOp {
   id: string;
   kind: string;
@@ -369,10 +375,39 @@ function createEngineBody<S extends object>(
     }
   };
 
+  // ── stream lifetime (#241) ──────────────────────────────────────────
+  // An abandoned pull loop parks on a quiet channel forever (cache.ts's
+  // `cancellable` explains why), so a source only ever closes when its
+  // engine tells it to. The engine owns exactly the two abandonment
+  // paths: the source displaced by a key recompute (cancelled at the
+  // adopt point inside replayable) and the active one at owner disposal
+  // — a route leave now releases its live channels' HTTP wires.
+  let activeSource: CloseableSource<S> | null = null;
+  let disposed = false;
+  onCleanup(() => {
+    disposed = true;
+    activeSource?.cancel?.();
+    activeSource = null;
+  });
+
   async function* replayable(): AsyncGenerator<S> {
     // live() sources arrive through an async wrapper (in-process or over
     // the wire) — the source itself resolves from a promise.
     const source = await streamSource(boardId());
+    // #241 — the adopt point. The engine owns this source's lifetime:
+    // cancel the one this pull displaced (a key recompute started here
+    // while the older loop still held the old channel), and never adopt
+    // after disposal (the owner left while the source was resolving —
+    // no pull will follow, so close it now).
+    const closeable = source as CloseableSource<S>;
+    const displaced = activeSource;
+    activeSource = closeable;
+    if (disposed) {
+      closeable.cancel?.();
+      activeSource = null;
+      return;
+    }
+    displaced?.cancel?.();
     if (!wireStatus) {
       (source as { onstatus?: (next: string) => void }).onstatus = (next: string) => {
         if (next === 'connected') setStatus('live');
