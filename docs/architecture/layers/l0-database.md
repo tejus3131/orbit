@@ -65,6 +65,10 @@ projection of it.
    per-op function DIRECTLY is rejected by the caller guard (service
    role carries no JWT claims) — admin scripts go through `mcp_exec`,
    or set `request.jwt.claims` themselves.
+9. **A board's and a team's workspace never changes** (0092). Triggers
+   refuse the update for every writer, because access under both is derived
+   from `workspace_id`. Moving one needs its own migration with its own
+   authorization.
 
 ## Known violations
 
