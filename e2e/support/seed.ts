@@ -27,6 +27,11 @@ export const USERS = {
 
 export const WORKSPACE_ALPHA = '5eed0000-0000-4000-8001-00000000000a';
 
+export const TEAMS = {
+  /** Seed Alpha's Platform team (owner + two members). */
+  platform: '5eed0000-0000-4000-8002-000000000001',
+} as const;
+
 export const BOARDS = {
   /** 200 cards; Mia edit, Vic view; tagged cards. */
   roadmap: '5eed0000-0000-4000-8003-000000000001',

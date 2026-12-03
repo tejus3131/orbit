@@ -2,7 +2,7 @@
 
 **Type:** Standard  
 **Status:** Active  
-**Owner:** Tejus Gupta <hello@tejugupta.dev>  
+**Owner:** Tejus Gupta <hello@tejusgupta.dev>  
 **Created:** 2026-11-29  
 **Last verified:** 2026-12-02  
 **Describes:** current  
@@ -42,8 +42,9 @@ docs/
     ui-data.md           how a view reads the store
     performance.md       the performance architecture
   decisions/             one ADR per file; README.md is the index
-  standards/             rules: this standard, design system, design
-                         playground, flags, performance rules, security
+  standards/             rules: this standard, accessibility, design
+                         system, design playground, flags, performance
+                         rules, security
   guides/                how-tos: add an entity, an op, a route, a flag
   runbooks/              operate it: CI/CD, dev setup, PostHog,
                          observability, rollback, restore, incident, secrets
@@ -71,7 +72,7 @@ Immediately below the `#` title, before the first `##` heading:
 ```markdown
 **Type:** Architecture | Standard | Guide | Runbook | Decision | Feature spec | Plan | Research | Process | Evidence  
 **Status:** Draft | Proposed | Active | Live | Accepted | Superseded | Archived  
-**Owner:** Tejus Gupta <hello@tejugupta.dev>  
+**Owner:** Tejus Gupta <hello@tejusgupta.dev>  
 **Created:** YYYY-MM-DD  
 **Last verified:** YYYY-MM-DD | unverified  
 **Describes:** current | target | evidence (optionally a short qualifier)  
@@ -145,6 +146,7 @@ ADRs may use `Date` for `Created` (MADR style). `docs/README.md` and other
 | System invariants, current vs target      | [`architecture/overview.md`](../architecture/overview.md)                                                                                                        |
 | Layer responsibilities                    | [`architecture/layers/`](../architecture/layers/)                                                                                                                |
 | Decisions and their implementation        | [`decisions/`](../decisions/README.md)                                                                                                                           |
+| Landmarks and accessibility               | [`standards/accessibility.md`](./accessibility.md)                                                                                                               |
 | Visual token values (ADR-16)              | [`standards/design-system.md`](./design-system.md)                                                                                                               |
 | Branch model, workflows, merge methods    | [`runbooks/ci-cd.md`](../runbooks/ci-cd.md)                                                                                                                      |
 | Event taxonomy and telemetry budget       | [`runbooks/observability.md`](../runbooks/observability.md)                                                                                                      |

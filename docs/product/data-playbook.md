@@ -2,10 +2,9 @@
 
 **Type:** Guide  
 **Status:** Active  
-**Owner:** Tejus Gupta <hello@tejugupta.dev>  
+**Owner:** Tejus Gupta <hello@tejusgupta.dev>  
 **Created:** 2026-11-27  
-**Last reviewed:** 2026-11-29  
-**Last verified:** unverified  
+**Last verified:** 2026-12-03  
 **Describes:** current  
 **Review trigger:** metric definitions or the decisions they drive change  
 **Purpose:** How telemetry becomes product decisions.
@@ -32,12 +31,12 @@ Every event in this repo belongs to one of two layers. They answer
 different questions, serve different moods of work, and both live in the
 same PostHog stream.
 
-|          | System telemetry                                                         | Product analytics                                       |
-| -------- | ------------------------------------------------------------------------ | ------------------------------------------------------- |
-| Question | "Is the machine healthy?"                                                | "What do humans do?"                                    |
-| Events   | `mutation_echo`, `sync_resync`, `cache_hit`, `fold_applied`, `exception` | `card_created`, `chat_message_sent`, `teammate_invited` |
-| Answers  | faster? broken? within budget?                                           | used? ignored? abandoned? loved?                        |
-| Consumer | debugging, perf work                                                     | roadmap, redesign, kill decisions                       |
+|          | System telemetry                                                                   | Product analytics                                       |
+| -------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| Question | "Is the machine healthy?"                                                          | "What do humans do?"                                    |
+| Events   | `mutation_echo`, `sync_resync`, `cache_hit`, `fold_applied` (planned), `exception` | `card_created`, `chat_message_sent`, `teammate_invited` |
+| Answers  | faster? broken? within budget?                                                     | used? ignored? abandoned? loved?                        |
+| Consumer | debugging, perf work                                                               | roadmap, redesign, kill decisions                       |
 
 [`observability.md`](../runbooks/observability.md)'s taxonomy is mostly system
 telemetry — deliberately, because the six phases were engineering work.
@@ -162,10 +161,13 @@ more than a tidy name.
 **Provisional until the surfaces exist.** Affordance-dependent events
 (`composer_abandoned`, `undo_used`, `pref_changed`) are confirmed,
 renamed, or dropped when the redesign fixes what those affordances
-actually are. The foundation PR implements the stable core
-(`card_created`, `card_completed`, `chat_message_sent`,
-`teammate_invited`); the rest follow the redesigned surfaces, one PR
-behind them.
+actually are. Live today (the foundation sink — the same four
+[`observability.md`](../runbooks/observability.md) lists as landed):
+`card_created`, `card_completed`, `chat_message_sent`,
+`teammate_invited`. Nothing else in the table is captured yet —
+`board_created`, `card_moved`, `invite_accepted`, `tag_applied`,
+`notification_clicked`, and the rest follow the redesigned surfaces, one
+PR behind them.
 
 ## What we deliberately do not track
 
@@ -270,8 +272,8 @@ actually heard.
 N = 16·variance/d² exposures — detecting a 30% relative lift on a 10%
 baseline takes ~16,000 exposures. At our scale that is years, and
 underpowered tests don't just fail to detect effects — they _manufacture
-inflated fake winners_ (the winner's curse). PostHog itself refuses to
-analyze below 50 exposures per variant.
+inflated fake winners_ (the winner's curse). PostHog itself won't show
+experiment results below 50 total exposures across all variants.
 
 So the playbook at our size:
 

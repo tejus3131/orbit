@@ -2,7 +2,7 @@
 
 **Type:** Runbook  
 **Status:** Active  
-**Owner:** Tejus Gupta <hello@tejugupta.dev>  
+**Owner:** Tejus Gupta <hello@tejusgupta.dev>  
 **Created:** 2026-11-26  
 **Last reviewed:** 2026-12-02  
 **Last verified:** unverified  
@@ -418,6 +418,3 @@ and never the seed.
 - `.env.production` is deleted from the repo — builds read `VITE_*` from
   CI environment variables. Its old values (public URL + publishable key)
   live in git history; they're public-by-design, so no rotation needed.
-- The MCP edge function still reads the deprecated
-  `SUPABASE_SERVICE_ROLE_KEY` (`supabase/functions/mcp/index.ts`). The
-  move to the injected `SUPABASE_SECRET_KEYS` dictionary is card #113.

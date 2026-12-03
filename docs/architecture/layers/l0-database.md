@@ -2,9 +2,9 @@
 
 **Type:** Architecture  
 **Status:** Active  
-**Owner:** Tejus Gupta <hello@tejugupta.dev>  
+**Owner:** Tejus Gupta <hello@tejusgupta.dev>  
 **Created:** 2026-11-26  
-**Last verified:** 2026-12-01  
+**Last verified:** 2026-12-03  
 **Describes:** target (Owns, May not, Rules, worked example) + current (Known violations)  
 **Review trigger:** the L0 boundary or schema contract changes  
 **Purpose:** The L0 contract: Postgres as truth and security layer.
@@ -65,6 +65,19 @@ projection of it.
    per-op function DIRECTLY is rejected by the caller guard (service
    role carries no JWT claims) — admin scripts go through `mcp_exec`,
    or set `request.jwt.claims` themselves.
+9. **A board's and a team's workspace never changes** (0092). Triggers
+   refuse the update for every writer, because access under both is derived
+   from `workspace_id`. Moving one needs its own migration with its own
+   authorization.
+10. **A board's owner never changes, and `boards.access_delegation` is a
+    workspace owner/admin setting** (0093). The `owner_id` trigger binds
+    every writer, like the workspace rule: no surface reassigns a board,
+    and a departing owner's boards go with the account through the
+    `ON DELETE CASCADE`. The `access_delegation` trigger requires the
+    acting user (the JWT subject — web and MCP both carry one) to be a
+    workspace owner or admin; a maintenance role with no acting user
+    keeps its write, because the rule is about who is acting and the
+    pgTAP fixtures rely on that.
 
 ## Known violations
 

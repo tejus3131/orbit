@@ -82,13 +82,13 @@ dashboard (Edge Functions → Secrets) or with
 (ci-cd.md: "configuration that lives in the provider stays in the
 provider").
 
-| Name                                     | Source                   | Purpose                                                                        |
-| ---------------------------------------- | ------------------------ | ------------------------------------------------------------------------------ |
-| `APP_ORIGIN`                             | set by maintainer        | OAuth issuer / consent page origin                                             |
-| `MCP_PUBLIC_URL`                         | set by maintainer        | Advertised resource URL (`<app>/api/mcp`)                                      |
-| `POSTHOG_HOST`, `POSTHOG_KEY`, `APP_ENV` | set by maintainer        | `mcp_tool_call` telemetry (skipped when absent)                                |
-| `SUPABASE_URL`                           | injected by the platform | Client URL                                                                     |
-| `SUPABASE_SERVICE_ROLE_KEY`              | injected by the platform | **The legacy service-role key.** The function still reads it (audit A-18/A-31) |
+| Name                                     | Source                   | Purpose                                                                |
+| ---------------------------------------- | ------------------------ | ---------------------------------------------------------------------- |
+| `APP_ORIGIN`                             | set by maintainer        | OAuth issuer / consent page origin                                     |
+| `MCP_PUBLIC_URL`                         | set by maintainer        | Advertised resource URL (`<app>/api/mcp`)                              |
+| `POSTHOG_HOST`, `POSTHOG_KEY`, `APP_ENV` | set by maintainer        | `mcp_tool_call` telemetry (skipped when absent)                        |
+| `SUPABASE_URL`                           | injected by the platform | Client URL                                                             |
+| `SUPABASE_SECRET_KEYS`                   | injected by the platform | The function reads the secret key named `default` for its admin client |
 
 ### E. Values not held by CI
 
@@ -162,11 +162,26 @@ above) before revoking. The `VITE_` value is baked into the bundle, so it
 needs a Worker rebuild: force-dispatch the deploy after updating the
 variable.
 
-**Legacy JWT keys (anon / service_role):** the MCP function reads the
-injected `SUPABASE_SERVICE_ROLE_KEY`. Rotating the project's legacy JWT
-secret rotates that key **and the legacy anon key** together, and signs
-out every session. Treat it as an incident-level action and plan it
-alongside moving the function off the legacy key (audit A-18).
+The MCP function reads the secret key named `default` from the injected
+`SUPABASE_SECRET_KEYS`, so a project must always have a key with that
+name. **Verify in dashboard** how replacing it behaves before rotating it.
+
+### Legacy API keys and the legacy JWT secret
+
+Orbit uses neither: no `anon` or `service_role` key, and sessions are
+signed with Supabase **JWT Signing Keys**. Retire them per project, in
+this order:
+
+1. Deploy the app and the `mcp` function from a commit that reads only the
+   new keys, and verify both (sign in, open a board, one MCP
+   `tools/list` and one `tools/call`).
+2. Check anything outside this repository that calls the project
+   (webhooks, cron jobs, scripts, MCP clients with a pasted key).
+3. Project settings → API keys: disable the legacy keys. This can be
+   undone if something was missed.
+4. Project settings → JWT Keys: the current key should be an asymmetric
+   signing key. Revoke the previous legacy (HS256) key only after step 3
+   and after old access tokens have expired.
 
 ### Supabase function secrets (`APP_ORIGIN`, `MCP_PUBLIC_URL`, `POSTHOG_*`, `APP_ENV`)
 
