@@ -190,6 +190,9 @@ d('mcp per-op functions (local stack)', () => {
       ...asUser(MEMBER),
       `select public.mcp_create_card('${OWNER}', jsonb_build_object('list_id', (select id from public.lists where board_id = '${BOARD}' order by position limit 1), 'title', 'Spoofed'))`,
     );
+    expect(err).toContain('ORB_FORBIDDEN');
+    // The catalogue (0097): the handle is the message, the human reason
+    // travels in the DETAIL json.
     expect(err).toContain('unknown user');
   });
 

@@ -10,6 +10,7 @@ import { createSupabaseRequestClient, createSupabaseServiceClient } from '../ser
 import { friendlyError } from '../server/friendly';
 import { filterInaccessible, insertNotifications } from '../server/notify';
 import { recapTokensForUsers } from './tokens';
+import { orbitFromPostgrest } from './errors/catalogue';
 import { env } from 'virtual:solid-env/server';
 import { brand } from './brand';
 import { signInHref } from './next-path';
@@ -966,7 +967,9 @@ export async function purgeAllBoards(
   const { data, error } = await supabase.rpc('purge_workspace_boards', {
     p_workspace_id: workspaceId,
   });
-  if (error) throw new Error(error.message);
+  // Catalogue raises (0097) carry their own human text; anything else
+  // stays generic instead of leaking provider text to the UI.
+  if (error) throw orbitFromPostgrest(error) ?? new Error('Could not purge those boards');
   const result = (data ?? {}) as { boards_purged?: number; cards_deleted?: number };
   return {
     boardsPurged: result.boards_purged ?? 0,
@@ -1507,7 +1510,11 @@ export async function acceptInvite(token: string): Promise<{ workspaceId: string
   }
   const { data, error } = await supabase.rpc('accept_workspace_invite', { p_token: token });
   if (error || !data) {
-    throw new Error('That invite is invalid, revoked, or already used.');
+    // The not-found raise keeps the friendly text this surface always
+    // showed; other catalogue codes (0097) carry their own.
+    throw (
+      orbitFromPostgrest(error) ?? new Error('That invite is invalid, revoked, or already used.')
+    );
   }
   // Switch this device to the newly joined workspace.
   const event = getRequestEvent();

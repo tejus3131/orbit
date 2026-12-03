@@ -953,6 +953,25 @@ function clientIp(request: Request): string {
   return hops[hops.length - 1] ?? 'unknown';
 }
 
+/** The error catalogue (0097) as agents see it: domain raises arrive as
+ *  message 'ORB_<CODE>' with the human text in the DETAIL json —
+ *  supabase-js puts that in error.details. This bundle cannot import
+ *  src/ (same rule as brand.json), so the tiny parser is local: a
+ *  catalogue failure reads "ORB_<CODE> — <the human message>", anything
+ *  else passes through unchanged. The codes: docs/standards/errors.md. */
+function orbErrorText(error: { message?: string; details?: string | null } | null): string | undefined {
+  const raw = error?.message?.trim();
+  if (!raw) return undefined;
+  if (!/^ORB_[A-Z][A-Z_]*$/.test(raw)) return raw;
+  let detail: { message?: unknown } | null = null;
+  try {
+    detail = JSON.parse(error?.details ?? '');
+  } catch {
+    detail = null;
+  }
+  return typeof detail?.message === 'string' && detail.message ? `${raw} \u2014 ${detail.message}` : raw;
+}
+
 function oauthError(status: number, code: string, description: string): Response {
   return json({ error: code, error_description: description }, status, {
     'Cache-Control': 'no-store',
@@ -1219,8 +1238,11 @@ Deno.serve(async (request) => {
 
   // ── PAT auth ────────────────────────────────────────────────────────────
   if (!rateAllow(`mcp:${clientIp(request)}`, 100, 20)) {
+    // RATE_LIMITED is the one catalogue code the edge function raises
+    // itself (the DB never sees this request) — same handle shape as
+    // the domain raises, so agents can key on it (docs/standards/errors.md).
     return json(
-      { jsonrpc: '2.0', error: { code: -32000, message: 'Too many requests; slow down.' } },
+      { jsonrpc: '2.0', error: { code: -32000, message: 'ORB_RATE_LIMITED \u2014 Too many requests; slow down.' } },
       429,
       { 'Retry-After': '2' },
     );
@@ -1373,11 +1395,14 @@ Deno.serve(async (request) => {
       const result = (data ?? {}) as { ok?: boolean; data?: unknown };
       if (error || result.ok !== true) {
         // Tool-level failure: MCP expects isError, not a protocol error.
+        // The catalogue raises carry both the handle and the human
+        // reason ("ORB_READ_ONLY — Card: read-only — you only have VIEW
+        // access…"); agents see both.
         return reply({
           content: [
             {
               type: 'text',
-              text: `Error: ${error?.message ?? (result as { error?: string }).error ?? 'operation failed'}`,
+              text: `Error: ${orbErrorText(error) ?? (result as { error?: string }).error ?? 'operation failed'}`,
             },
           ],
           isError: true,
