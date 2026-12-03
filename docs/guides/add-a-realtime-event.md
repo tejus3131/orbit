@@ -115,7 +115,12 @@ batches without re-querying (`src/lib/board-fold.ts`, Phase 2b).
    write wins, deletes win over touches. Keep it **pure**. The module
    header says why: every ordering edge is unit-tested.
 3. **`applyFold`**: apply the plan to the snapshot draft. Return `true`
-   only when a full re-snapshot is the only correct answer.
+   only when a full re-snapshot is the only correct answer. Never mutate
+   a card the stream has already yielded in place — a changed card
+   lands as a NEW object (`{ ...card }`), untouched ones keep their
+   identities: the live wire re-serves the first-walk clone for any
+   identity it has already walked, so an in-place change never repaints
+   on a viewer (#243, L1 rule 6).
 4. **Bind it** in `boardStream`:
 
    ```ts
