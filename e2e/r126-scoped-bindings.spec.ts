@@ -451,6 +451,13 @@ test('a teammate’s board change reaches the dashboard live, exactly once', asy
 // line and this note. (Journey 1's isolation and journey 2's
 // dashboard arrival don't ride the board fold's join-row path and
 // stay live proofs.)
+//
+// The removal clicks below carry explicit 10 s timeouts for the same
+// reason: the revert can eat the chip the click waits for, and an
+// unbounded click hangs to the test deadline — a deadline timeout is
+// NOT an expected failure, so the xfail would count red (it did, in
+// the first full-suite run). A bounded locator timeout is an ordinary
+// failure, which the marker credits.
 test('a teammate’s untag and unassign land live on the open board', async ({ page, browser }) => {
   test.fail();
   test.setTimeout(150_000);
@@ -540,7 +547,11 @@ test('a teammate’s untag and unassign land live on the open board', async ({ p
 
     await test.step('the unassign lands live (a DELETE through replica identity full)', async () => {
       const fetched = collectRefetches(page, true);
-      await actorDrawer.getByTitle('Unassign Mia Member').click();
+      // Bounded (see the KNOWN EXPECTED FAILURE note): the untag step's
+      // fold push can revert the chips on the actor's own drawer too, and
+      // a hung click must fail as an ordinary locator timeout, never the
+      // test deadline.
+      await actorDrawer.getByTitle('Unassign Mia Member').click({ timeout: 10_000 });
       await expect(actorDrawer.getByTitle('Unassign Mia Member')).toHaveCount(0);
       await expect(card(page, 'Seed card 5').getByTitle('Assigned to Mia Member')).toHaveCount(0);
       await page.waitForTimeout(1_500);
@@ -553,7 +564,7 @@ test('a teammate’s untag and unassign land live on the open board', async ({ p
 
     await test.step('the untag lands live (a DELETE through replica identity full)', async () => {
       const fetched = collectRefetches(page, true);
-      await actorDrawer.getByTitle('Remove #bug').click();
+      await actorDrawer.getByTitle('Remove #bug').click({ timeout: 10_000 });
       await expect(actorDrawer.getByTitle('Remove #bug')).toHaveCount(0);
       await expect(card(page, 'Seed card 5').getByText('#bug', { exact: true })).toHaveCount(0);
       await page.waitForTimeout(1_500);
