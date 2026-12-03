@@ -35,11 +35,9 @@ export const WORKSPACE_BETA = '5eed0000-0000-4000-8001-00000000000b';
  *  r126 isolation journey signs her in by email when it needs her. */
 export const BEA = { email: 'beta@example.test', name: 'Bea Beta' } as const;
 
-/** Seed Alpha's Platform team — the role-flip fixture (r126). */
-export const TEAMS = { platform: '5eed0000-0000-4000-8002-000000000001' } as const;
-
 export const TEAMS = {
-  /** Seed Alpha's Platform team (owner + two members). */
+  /** Seed Alpha's Platform team (owner + two members): J8's landmark
+   *  sweep and r126's role-flip fixture. */
   platform: '5eed0000-0000-4000-8002-000000000001',
 } as const;
 
