@@ -15,7 +15,7 @@ import { createServerClient } from '@supabase/ssr';
 import { parseCookie, stringifySetCookie } from 'cookie';
 import { env } from 'virtual:solid-env/server';
 
-import { timedFetch, type ServerTimingTotals } from './server-timing';
+import { timedFetch } from './server-timing';
 import type { Database } from '../types/database.generated';
 
 function event(): RequestEvent & { response: ResponseStub } {
@@ -26,14 +26,6 @@ function event(): RequestEvent & { response: ResponseStub } {
     );
   }
   return e as RequestEvent & { response: ResponseStub };
-}
-
-/** The Server-Timing tally of the current server-function request, when
- *  there is one (the middleware sets it for /_server requests only —
- *  page renders and API routes have no header to feed, so their
- *  clients run unwrapped). */
-function requestTiming(): ServerTimingTotals | undefined {
-  return event().locals.serverTiming;
 }
 
 /**
@@ -70,10 +62,13 @@ export function createSupabaseRequestClient() {
  * The service-role client — RLS is OFF for this one. Administrative use
  * only (issuing signed storage URLs). Anything user-shaped goes through
  * createSupabaseRequestClient() so RLS applies. Its round trips count
- * into the request's Server-Timing tally like the request client's.
+ * into the request's Server-Timing tally like the request client's —
+ * but only when a request exists: pushToUsers and the notification
+ * fan-out build this client from realtime triggers, where there is no
+ * request event, no tally to feed, and (as before #125) no throw.
  */
 export function createSupabaseServiceClient() {
-  const timing = requestTiming();
+  const timing = getRequestEvent()?.locals.serverTiming;
   return createServerClient<Database>(env.SUPABASE_URL, env.SUPABASE_SECRET_KEY, {
     ...(timing ? { global: { fetch: timedFetch(timing) } } : {}),
     cookies: { getAll: () => [], setAll: () => {} },

@@ -191,8 +191,8 @@ user being online:
    (#125) at most doubles the worst case, and the per-load sampler
    (`MARK_SAMPLE_RATE` in `src/lib/telemetry.ts`) is the dial before the
    estimate approaches the cap, not after. Worst case at N active users:
-   N × 5 open labels × 2 sides × active minutes/day; at today's solo
-   scale (~10 users, ~1 active hour/day) that is ~6K events/day ≈ 180K/mo
+   N × 6 open labels × 2 sides × active minutes/day; at today's solo
+   scale (~10 users, ~1 active hour/day) that is ~7K events/day ≈ 216K/mo
    against the 1M allowance, plus the behavior layer's per-action events.
 2. **Replays are 10% sampled** (project config: 10% baseline, 100% on
    signup/onboarding/invite URLs, 100% of exception sessions).
