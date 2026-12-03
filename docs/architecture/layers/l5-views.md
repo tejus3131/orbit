@@ -2,7 +2,7 @@
 
 **Type:** Architecture  
 **Status:** Active  
-**Owner:** Tejus Gupta <hello@tejugupta.dev>  
+**Owner:** Tejus Gupta <hello@tejusgupta.dev>  
 **Created:** 2026-11-26  
 **Last verified:** 2026-12-01  
 **Describes:** target (Owns, May not, Rules, worked example) + current (Known violations)  
