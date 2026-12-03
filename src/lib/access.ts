@@ -11,6 +11,7 @@
 //     everyone: the request disappears from all their lists, the asker
 //     is told, and the mentioned person finally gets their mention.
 import { createSupabaseRequestClient } from '../server/supabase';
+import { requireUser, requireFreshUser } from './require-user';
 import {
   dismissAccessRequests,
   filterInaccessible,
@@ -34,8 +35,8 @@ export async function checkMentionAccess(
 ): Promise<BlockedMention[]> {
   'use server';
   const supabase = createSupabaseRequestClient();
-  const { data: auth } = await supabase.auth.getUser();
-  if (!auth.user) return [];
+  const user = await requireUser(supabase);
+  if (!user) return [];
   if (!UUID.test(boardId)) return [];
   const ids = [...new Set(userIds)].filter((id) => UUID.test(id));
   if (ids.length === 0) return [];
@@ -72,8 +73,10 @@ export async function grantMentionAccess(input: {
 }): Promise<{ granted: BlockedMention[] }> {
   'use server';
   const supabase = createSupabaseRequestClient();
-  const { data: auth } = await supabase.auth.getUser();
-  if (!auth.user) throw new AuthRequiredError();
+  // Sensitive (a board access grant): verified against Supabase Auth so a
+  // revoked session is refused at once.
+  const auth = await requireFreshUser(supabase);
+  if (!auth) throw new AuthRequiredError();
   if (!UUID.test(input.boardId)) throw new Error('Invalid board id');
   const blocked = await checkMentionAccess(input.boardId, input.userIds);
   if (blocked.length === 0) return { granted: [] };
@@ -94,23 +97,23 @@ export async function grantMentionAccess(input: {
       kind: 'mention',
       cardId: input.cardId ?? null,
       boardId: input.boardId,
-      actorId: auth.user.id,
+      actorId: auth.id,
       body: input.body ?? null,
     });
     rows.push({
       userId: person.userId,
       kind: 'access_granted',
       boardId: input.boardId,
-      actorId: auth.user.id,
+      actorId: auth.id,
       subjectId: null,
     });
     // The granter's confirmation ("you provided the access").
     rows.push({
-      userId: auth.user.id,
+      userId: auth.id,
       kind: 'access_provided',
       cardId: input.cardId ?? null,
       boardId: input.boardId,
-      actorId: auth.user.id,
+      actorId: auth.id,
       subjectId: person.userId,
     });
   }
@@ -132,8 +135,9 @@ export async function requestMentionAccess(input: {
 }): Promise<{ asked: number }> {
   'use server';
   const supabase = createSupabaseRequestClient();
-  const { data: auth } = await supabase.auth.getUser();
-  if (!auth.user) throw new AuthRequiredError();
+  // Sensitive (an access request): verified against Supabase Auth.
+  const auth = await requireFreshUser(supabase);
+  if (!auth) throw new AuthRequiredError();
   if (!UUID.test(input.boardId)) throw new Error('Invalid board id');
   const { data: board } = await supabase
     .from('boards')
@@ -148,7 +152,7 @@ export async function requestMentionAccess(input: {
     .select('user_id')
     .eq('workspace_id', board.workspace_id)
     .in('role', ['owner', 'admin'])
-    .neq('user_id', auth.user.id);
+    .neq('user_id', auth.id);
   const recipients = [...new Set((admins ?? []).map((row) => row.user_id as string))];
   if (recipients.length === 0) throw new Error('No workspace admins to ask');
   const rows: NewNotification[] = [];
@@ -159,7 +163,7 @@ export async function requestMentionAccess(input: {
         kind: 'access_request',
         cardId: input.cardId ?? null,
         boardId: input.boardId,
-        actorId: auth.user.id,
+        actorId: auth.id,
         subjectId: person.userId,
         body: input.body ?? null,
       });
@@ -184,8 +188,10 @@ export async function resolveAccessRequest(input: {
 }): Promise<{ ok: true }> {
   'use server';
   const supabase = createSupabaseRequestClient();
-  const { data: auth } = await supabase.auth.getUser();
-  if (!auth.user) throw new AuthRequiredError();
+  // Sensitive (resolves an access request, grants board access): verified
+  // against Supabase Auth.
+  const auth = await requireFreshUser(supabase);
+  if (!auth) throw new AuthRequiredError();
   if (!UUID.test(input.boardId)) throw new Error('Invalid request');
   const isTeam = Boolean(input.teamId && UUID.test(input.teamId));
   if (!isTeam && !(input.userId && UUID.test(input.userId))) {
@@ -201,7 +207,7 @@ export async function resolveAccessRequest(input: {
     .from('workspace_members')
     .select('role')
     .eq('workspace_id', board.workspace_id)
-    .eq('user_id', auth.user.id)
+    .eq('user_id', auth.id)
     .maybeSingle();
   if (me?.role !== 'owner' && me?.role !== 'admin') {
     throw new Error('Only owners and admins can resolve access requests');
@@ -239,7 +245,7 @@ export async function resolveAccessRequest(input: {
         userId: asker,
         kind: 'access_provided',
         boardId: input.boardId,
-        actorId: auth.user.id,
+        actorId: auth.id,
         subjectId: isTeam ? null : (input.userId ?? null),
         subjectTeamId: isTeam ? input.teamId : null,
         cardId: pending.find((row) => row.actor_id === asker)?.card_id ?? null,
@@ -272,7 +278,7 @@ export async function resolveAccessRequest(input: {
           userId: memberId,
           kind: 'access_granted',
           boardId: input.boardId,
-          actorId: auth.user.id,
+          actorId: auth.id,
         });
       }
     } else {
@@ -292,7 +298,7 @@ export async function resolveAccessRequest(input: {
         userId: input.userId!,
         kind: 'access_granted',
         boardId: input.boardId,
-        actorId: auth.user.id,
+        actorId: auth.id,
       });
     }
   } else {
@@ -301,7 +307,7 @@ export async function resolveAccessRequest(input: {
         userId: asker,
         kind: 'access_denied',
         boardId: input.boardId,
-        actorId: auth.user.id,
+        actorId: auth.id,
         subjectId: isTeam ? null : (input.userId ?? null),
         subjectTeamId: isTeam ? input.teamId : null,
       });
@@ -318,8 +324,8 @@ export async function checkTeamMentionAccess(
 ): Promise<BlockedTeam[]> {
   'use server';
   const supabase = createSupabaseRequestClient();
-  const { data: auth } = await supabase.auth.getUser();
-  if (!auth.user) return [];
+  const user = await requireUser(supabase);
+  if (!user) return [];
   if (!UUID.test(boardId)) return [];
   const ids = [...new Set(teamIds)].filter((id) => UUID.test(id));
   if (ids.length === 0) return [];
@@ -348,8 +354,9 @@ export async function grantTeamMentionAccess(input: {
 }): Promise<{ granted: BlockedTeam[] }> {
   'use server';
   const supabase = createSupabaseRequestClient();
-  const { data: auth } = await supabase.auth.getUser();
-  if (!auth.user) throw new AuthRequiredError();
+  // Sensitive (a board access grant): verified against Supabase Auth.
+  const auth = await requireFreshUser(supabase);
+  if (!auth) throw new AuthRequiredError();
   if (!UUID.test(input.boardId)) throw new Error('Invalid board id');
   const blocked = await checkTeamMentionAccess(input.boardId, input.teamIds);
   if (blocked.length === 0) return { granted: [] };
@@ -375,22 +382,22 @@ export async function grantTeamMentionAccess(input: {
         kind: 'mention',
         cardId: input.cardId ?? null,
         boardId: input.boardId,
-        actorId: auth.user.id,
+        actorId: auth.id,
         body: input.body ?? null,
       });
       rows.push({
         userId: member.user_id,
         kind: 'access_granted',
         boardId: input.boardId,
-        actorId: auth.user.id,
+        actorId: auth.id,
       });
     }
     rows.push({
-      userId: auth.user.id,
+      userId: auth.id,
       kind: 'access_provided',
       cardId: input.cardId ?? null,
       boardId: input.boardId,
-      actorId: auth.user.id,
+      actorId: auth.id,
       subjectTeamId: team.teamId,
     });
   }
@@ -411,8 +418,9 @@ export async function requestTeamMentionAccess(input: {
 }): Promise<{ asked: number }> {
   'use server';
   const supabase = createSupabaseRequestClient();
-  const { data: auth } = await supabase.auth.getUser();
-  if (!auth.user) throw new AuthRequiredError();
+  // Sensitive (an access request): verified against Supabase Auth.
+  const auth = await requireFreshUser(supabase);
+  if (!auth) throw new AuthRequiredError();
   if (!UUID.test(input.boardId)) throw new Error('Invalid board id');
   const { data: board } = await supabase
     .from('boards')
@@ -427,7 +435,7 @@ export async function requestTeamMentionAccess(input: {
     .select('user_id')
     .eq('workspace_id', board.workspace_id)
     .in('role', ['owner', 'admin'])
-    .neq('user_id', auth.user.id);
+    .neq('user_id', auth.id);
   const recipients = [...new Set((admins ?? []).map((row) => row.user_id as string))];
   if (recipients.length === 0) throw new Error('No workspace admins to ask');
   const rows: NewNotification[] = [];
@@ -438,7 +446,7 @@ export async function requestTeamMentionAccess(input: {
         kind: 'access_request',
         cardId: input.cardId ?? null,
         boardId: input.boardId,
-        actorId: auth.user.id,
+        actorId: auth.id,
         subjectTeamId: team.teamId,
         body: input.body ?? null,
       });

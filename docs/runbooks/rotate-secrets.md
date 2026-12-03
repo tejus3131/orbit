@@ -183,6 +183,34 @@ this order:
    signing key. Revoke the previous legacy (HS256) key only after step 3
    and after old access tokens have expired.
 
+### JWT Signing Keys (asymmetric)
+
+Everyday session checks verify access tokens **locally** (#127):
+`requireUser` (`src/lib/require-user.ts`) calls `auth.getClaims()`,
+which validates the token's signature and expiry against the project's
+JWKS (`/.well-known/jwks.json`, cached 10 minutes per server process).
+That local path exists only while the project signs with an asymmetric
+key, so a signing-key rotation is also an application-behavior event:
+
+1. **New key first.** Add the new asymmetric key in project settings →
+   JWT Keys before any revocation; the JWKS then serves both keys and
+   `getClaims` keeps verifying either token vintage locally.
+2. **Then revoke the old key** only after outstanding access tokens
+   minted with it have expired (they live at most 1 hour). Until then
+   both keys must stay listed.
+3. **Verify**: sign in on preview, open a board (the local gate), and
+   run a sensitive action (rename a connection on `/connection` — the
+   fresh gate). No `auth` round trip should appear in Server-Timing for
+   the first; the second shows exactly one.
+4. If a project signs symmetrically (HS256, no `kid`), `getClaims`
+   falls back to a network `getUser()` call — correct but without the
+   round-trip saving. The hosted preview and production projects, and
+   the local dev stack (verified: ES256 + `kid`, JWKS served at
+   `/.well-known/jwks.json`), all sign asymmetrically; a project that
+   regresses to a symmetric key silently loses the local path — watch
+   for a `getUser` round trip reappearing in Server-Timing on everyday
+   actions.
+
 ### Supabase function secrets (`APP_ORIGIN`, `MCP_PUBLIC_URL`, `POSTHOG_*`, `APP_ENV`)
 
 These are configuration, not credentials (`POSTHOG_KEY` is

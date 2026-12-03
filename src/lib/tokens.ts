@@ -8,6 +8,8 @@
 import { query } from '@solidjs/router';
 
 import { createSupabaseRequestClient, createSupabaseServiceClient } from '../server/supabase';
+import { requireFreshUser } from './require-user';
+import { AuthRequiredError } from './auth-required';
 
 import {
   capFromChoice,
@@ -73,6 +75,9 @@ export async function renameConnection(tokenId: string, name: string): Promise<v
     .slice(0, 80);
   if (!clean) throw new Error('Connection name cannot be empty');
   const supabase = createSupabaseRequestClient();
+  // Sensitive (editing an agent connection): verified against Supabase
+  // Auth so a revoked session is refused at once.
+  if (!(await requireFreshUser(supabase))) throw new AuthRequiredError();
   const { error } = await supabase.from('api_tokens').update({ name: clean }).eq('id', tokenId);
   if (error) throw new Error(error.message);
 }
@@ -88,14 +93,14 @@ export async function updateConnectionPermissions(
 ): Promise<Record<string, string[]> | null> {
   'use server';
   const supabase = createSupabaseRequestClient();
+  // Sensitive (editing an agent connection's permissions): verified
+  // against Supabase Auth so a revoked session is refused at once.
+  const me = await requireFreshUser(supabase);
+  if (!me) throw new AuthRequiredError();
   const normalized = normalizeSelection(permissions);
   const wsIds = Object.keys(normalized.workspaces);
   const caps: Record<string, WorkspaceCap> = {};
   if (wsIds.length > 0) {
-    const {
-      data: { user: me },
-    } = await supabase.auth.getUser();
-    if (!me) throw new Error('You need to sign in first');
     const { data: mine } = await supabase
       .from('workspace_members')
       .select('workspace_id, role, workspaces(board_creation)')
@@ -106,14 +111,12 @@ export async function updateConnectionPermissions(
       role: string;
       workspaces: { board_creation: string | null } | null;
     }[];
-    const { data: adminSeats } = me
-      ? await supabase
-          .from('team_members')
-          .select('teams(workspace_id)')
-          .eq('user_id', me.id)
-          .eq('role', 'admin')
-          .in('teams.workspace_id', wsIds)
-      : { data: null };
+    const { data: adminSeats } = await supabase
+      .from('team_members')
+      .select('teams(workspace_id)')
+      .eq('user_id', me.id)
+      .eq('role', 'admin')
+      .in('teams.workspace_id', wsIds);
     const teamAdminOf = new Set(
       ((adminSeats ?? []) as { teams: { workspace_id: string | null } | null }[])
         .map((seat) => seat.teams?.workspace_id)
@@ -157,6 +160,9 @@ export async function updateConnectionPermissions(
 export async function revokeApiToken(tokenId: string): Promise<boolean> {
   'use server';
   const supabase = createSupabaseRequestClient();
+  // Sensitive (revoking an agent connection): verified against Supabase
+  // Auth so a revoked session is refused at once.
+  if (!(await requireFreshUser(supabase))) throw new AuthRequiredError();
   const { error } = await supabase.from('api_tokens').delete().eq('id', tokenId);
   if (error) throw new Error(error.message);
   return true;
@@ -239,6 +245,14 @@ export async function recapTokensForUsers(userIds: string[]): Promise<void> {
   if (ids.length === 0) return;
   try {
     const supabase = createSupabaseRequestClient();
+    // This writes through the service client (sensitive by the #127
+    // rule), so the caller's session is verified against Supabase Auth.
+    // Failure logs and skips — the never-throw contract stands; every
+    // in-app caller has already passed its own fresh gate.
+    if (!(await requireFreshUser(supabase))) {
+      console.error('[recapTokensForUsers] no valid session — skipping the recap');
+      return;
+    }
     const caps = await capsForUsers(supabase, ids);
     const service = createSupabaseServiceClient();
     const { data: tokens } = await service

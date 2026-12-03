@@ -43,6 +43,25 @@ labelled control in settings for signing out everywhere."
   (`src/server/auth-guard.ts`, #105). The guard checks cookie
   **presence**. Expired sessions fail in server fns with
   `AuthRequiredError` (`src/lib/auth-required.ts`).
+- **Session verification (#127):** every server-fn session check goes
+  through the two gates in `src/lib/require-user.ts`. Everyday actions
+  (boards, chat, status, notifications, reads) verify the access token
+  **locally** (`requireUser` → `auth.getClaims()`: signature + expiry
+  against the project's JWKS, no Auth round trip). Sensitive actions —
+  account deletion and export, workspace membership/role/ownership and
+  team-membership changes, permanent deletion of a board or workspace,
+  invites and join/domain settings, board access grants and requests,
+  agent connections, profile security — ask Supabase Auth
+  (`requireFreshUser` → `auth.getUser()`). Consequence: a session
+  revoked server-side (another device's "sign out of all devices", an
+  admin revoke) keeps working for **everyday** actions until its access
+  token expires — up to 1 hour — and is refused **at once** by every
+  sensitive action. Expired and tampered tokens are always rejected by
+  both gates. Local verification needs the project's asymmetric JWT
+  signing key (the local dev stack and the hosted projects sign
+  asymmetrically — verified); a project reduced to a symmetric key
+  falls back to an Auth server call
+  (`docs/runbooks/rotate-secrets.md` → JWT Signing Keys).
 - **Sign-out scope (#238):** the user menu's Sign out is
   `signOut({ scope: 'local' })` — it ends ONLY the current device's
   session. Supabase's `signOut()` defaults to GLOBAL scope, which used to

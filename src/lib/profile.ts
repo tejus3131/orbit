@@ -3,6 +3,7 @@
 // errors before the database ever sees bad data. (Usernames are gone —
 // display names are the single identity surface.)
 import { createSupabaseRequestClient } from '../server/supabase';
+import { requireUser, requireFreshUser } from './require-user';
 
 export type ProfileInput = { displayName: string };
 
@@ -14,9 +15,9 @@ export async function updateProfile(input: ProfileInput): Promise<{ ok: boolean 
     .slice(0, 80);
 
   const supabase = createSupabaseRequestClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // Everyday: the only field this reads from the user object is the id,
+  // and the write is an RLS-scoped own-row update (card #127).
+  const user = await requireUser(supabase);
   if (!user) throw new Error('You need to sign in first');
 
   const { error } = await supabase
@@ -43,9 +44,11 @@ export async function setAvatarUrl(url: string | null): Promise<boolean> {
   }
 
   const supabase = createSupabaseRequestClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // Sensitive (writes the Auth user object — a profile-security surface):
+  // the fresh gate refuses a revoked session up front, and since the
+  // write below is itself an Auth-server call, the check adds no new
+  // round-trip class here.
+  const user = await requireFreshUser(supabase);
   if (!user) throw new Error('You need to sign in first');
 
   const { error } = await supabase.auth.updateUser({ data: { custom_avatar_url: clean } });
