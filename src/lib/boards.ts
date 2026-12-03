@@ -387,6 +387,11 @@ export async function getBoardRevision(boardId: string): Promise<number | null> 
  * connection drops, `live()` reconnects and this generator starts over —
  * first value current, never behind.
  */
+/** WIP DIAGNOSTICS (removed with the explanation): a running count of
+ *  boardStream producer instances, so the fold log can tell two
+ *  producers on the same board apart. */
+let boardStreamInstances = 0;
+
 export const boardStream = live(async function* (
   boardId: string,
 ): AsyncGenerator<BoardTopicSnapshot> {
@@ -400,6 +405,12 @@ export const boardStream = live(async function* (
   // joins anonymously and RLS silently filters every event to nothing.
   const { data: auth } = await supabase.auth.getUser();
   if (!auth.user) throw new Error('Sign in to view this board');
+  // WIP DIAGNOSTICS (removed with the explanation): distinguish
+  // producers on the same board in the server log.
+  const instance = ++boardStreamInstances;
+  console.log(
+    `[boardStream ${id.slice(0, 8)} u:${auth.user.id.slice(0, 4)} i:${instance}] producer opened`,
+  );
 
   // The board's workspace scopes the `tags` subscription (ADR-3 — phase 2):
   // Supabase bindings are fixed at subscribe time, so one tiny row read
@@ -458,14 +469,22 @@ export const boardStream = live(async function* (
     .on(
       'postgres_changes',
       { event: '*', schema: 'public', table: 'board_access', filter: `board_id=eq.${id}` },
-      () => push({ kind: 'resync', trigger: 'access' }),
+      () => {
+        console.log(`[boardStream ${id.slice(0, 8)} i:${instance}] resync source: board_access`);
+        push({ kind: 'resync', trigger: 'access' });
+      },
     )
     // Team grants reach this board the same way (a team this viewer is in
     // gains access → the page flips live).
     .on(
       'postgres_changes',
       { event: '*', schema: 'public', table: 'board_team_access', filter: `board_id=eq.${id}` },
-      () => push({ kind: 'resync', trigger: 'access' }),
+      () => {
+        console.log(
+          `[boardStream ${id.slice(0, 8)} i:${instance}] resync source: board_team_access`,
+        );
+        push({ kind: 'resync', trigger: 'access' });
+      },
     )
     // Team membership is the viewer's own row (card #126): only MY
     // join/leave can flip my access to this board (the snapshot reads
@@ -475,7 +494,10 @@ export const boardStream = live(async function* (
     .on(
       'postgres_changes',
       { event: '*', schema: 'public', table: 'team_members', filter: `user_id=eq.${auth.user.id}` },
-      () => push({ kind: 'resync', trigger: 'access' }),
+      () => {
+        console.log(`[boardStream ${id.slice(0, 8)} i:${instance}] resync source: team_members`);
+        push({ kind: 'resync', trigger: 'access' });
+      },
     )
     .on(
       'postgres_changes',
@@ -806,7 +828,7 @@ export const boardStream = live(async function* (
         // to a full re-snapshot; everything else applies in memory.
         if (plan.resync || ++batches % RESYNC_EVERY_BATCHES === 0) {
           console.log(
-            `[boardStream ${id.slice(0, 8)}] ${plan.resync ? 'visibility change' : 'periodic re-sync'} — re-snapshotting`,
+            `[boardStream ${id.slice(0, 8)} u:${auth.user.id.slice(0, 4)} i:${instance}] ${plan.resync ? 'visibility change' : 'periodic re-sync'} (trigger: ${plan.resyncTrigger ?? 'periodic'}) — re-snapshotting`,
           );
           // The taxonomy's sync_resync sample: rare by definition, so
           // one event per resync is inside the event budget — and a spike
@@ -859,7 +881,7 @@ export const boardStream = live(async function* (
             current = next;
           }
           console.log(
-            `[boardStream ${id.slice(0, 8)}] folded ${events.length} events — ${plan.cardTouches.size} card fetch, ${plan.cardDeletes.size} delete`,
+            `[boardStream ${id.slice(0, 8)} u:${auth.user.id.slice(0, 4)} i:${instance}] folded ${events.length} events — ${plan.cardTouches.size} card fetch, ${plan.cardDeletes.size} delete :: ${raw.map((event) => event.kind).join(',')}`,
           );
         }
         yield current;

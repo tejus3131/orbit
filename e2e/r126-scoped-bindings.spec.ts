@@ -146,7 +146,34 @@ const boardsPushes = (page: Page) =>
  *  arrives as exactly one `data:` message. */
 const BOARD_PUSH_INIT = `
   window.__boardChunks = [];
+  window.__cardTrace = [];
+  window.__t0 = Date.now();
   (() => {
+    const pushCount = () =>
+      (window.__boardChunks.join('').match(/^data:/gm) || []).length;
+    const sample = () => {
+      try {
+        const els = Array.from(document.querySelectorAll('article[data-card]'));
+        const c5 = els.find((e) => e.textContent.includes('Seed card 5'));
+        const drawer = document.querySelector('aside');
+        const drawerChip = drawer
+          ? Array.from(drawer.querySelectorAll('[title^="Remove #"]')).length
+          : -1;
+        const state = c5
+          ? [
+              'p' + pushCount(),
+              c5.textContent.includes('#bug') ? 'bug' : '-',
+              Array.from(c5.querySelectorAll('[title^="Assigned to"]'))
+                .map((b) => b.title.replace('Assigned to ', ''))
+                .join('+') || '-',
+              'd' + drawerChip,
+            ].join(':')
+          : 'no-card';
+        const trace = window.__cardTrace;
+        if (trace.length === 0 || trace[trace.length - 1][1] !== state)
+          trace.push([Date.now() - window.__t0, state]);
+      } catch {}
+    };
     const orig = window.fetch;
     window.fetch = async (...args) => {
       const res = await orig(...args);
@@ -160,6 +187,7 @@ const BOARD_PUSH_INIT = `
               const { done, value } = await reader.read();
               if (done) break;
               window.__boardChunks.push(dec.decode(value));
+              setTimeout(sample, 50);
             }
           })();
           return new Response(a, { headers: res.headers, status: res.status });
@@ -167,6 +195,7 @@ const BOARD_PUSH_INIT = `
       } catch {}
       return res;
     };
+    setInterval(sample, 200);
   })();
 `;
 const boardPushes = (page: Page) =>
@@ -439,6 +468,13 @@ test('a teammate’s untag and unassign land live on the open board', async ({ p
   // (both excluded above as drift). The push probe is installed before
   // the app loads.
   await page.addInitScript(BOARD_PUSH_INIT);
+  // WIP DIAGNOSTICS: the viewer's engine-level requests — whether his
+  // page ever left the fold path is half of the discrimination.
+  page.on('response', (response) => {
+    const name = response.url().split('/').pop()?.split('?')[0] ?? '';
+    if (/getBoardSnapshot|getBoardRevision|getBoardsSnapshot/.test(name))
+      console.log(`[diag] viewer ${response.status()} ${name}`);
+  });
   await gotoHydrated(page, `/b/${BOARDS.roadmap}`);
   await expect(card(page, 'Seed card 5')).toBeVisible();
   // The face starts clean: the seed's tag/assignee formulas skip card 5
@@ -461,6 +497,35 @@ test('a teammate’s untag and unassign land live on the open board', async ({ p
     serviceWorkers: 'block',
   });
   const olivia = await actorCtx.newPage();
+  // WIP DIAGNOSTICS (wip commit — removed with the explanation): the
+  // actor page's server responses and stream pushes, logged so a hang
+  // explains itself instead of eating the whole budget. The push counter
+  // is the same probe the viewer uses, pointed at the actor's stream:
+  // if her own writes never push back to her, the author's echo (and
+  // her op retirement) is what broke.
+  await olivia.addInitScript(BOARD_PUSH_INIT);
+  olivia.on('response', (response) => {
+    const url = response.url();
+    if (!url.includes('/_server/')) return;
+    const name = url.split('/').pop()?.split('?')[0] ?? url;
+    if (response.status() >= 400) {
+      void response
+        .text()
+        .then((body) =>
+          console.log(`[diag] actor ${response.status()} ${name} :: ${body.slice(0, 200)}`),
+        )
+        .catch(() => {});
+    } else {
+      console.log(`[diag] actor 200 ${name}`);
+    }
+  });
+  olivia.on('pageerror', (error) =>
+    console.log('[diag] actor pageerror:', String(error).slice(0, 300)),
+  );
+  olivia.on('console', (message) => {
+    if (message.type() === 'error')
+      console.log('[diag] actor console:', message.text().slice(0, 300));
+  });
   let failed = false;
   try {
     await gotoHydrated(olivia, `/b/${BOARDS.roadmap}`);
@@ -531,8 +596,67 @@ test('a teammate’s untag and unassign land live on the open board', async ({ p
     });
 
     await test.step('the untag lands live (a DELETE through replica identity full)', async () => {
+      // WIP DIAGNOSTICS: dump what the stuck locator actually sees —
+      // counts (scoped + page), visibility, bounding box, the toast
+      // stack, and the actor's stream-push count — then a bounded
+      // click whose error prints Playwright's actionability call log
+      // (the default timeout burned the whole budget waiting).
+      const chip = actorDrawer.getByTitle('Remove #bug');
+      console.log('[diag] pre-click dump —');
+      console.log('[diag]   complementary count:', await olivia.getByRole('complementary').count());
+      console.log('[diag]   Remove #bug scoped count:', await chip.count());
+      console.log(
+        '[diag]   Remove #bug page count:',
+        await olivia.getByTitle('Remove #bug').count(),
+      );
+      if ((await chip.count()) > 0) {
+        console.log('[diag]   visible:', await chip.first().isVisible());
+        console.log('[diag]   enabled:', await chip.first().isEnabled());
+        console.log('[diag]   boundingBox:', await chip.first().boundingBox());
+      }
+      const toastText = await olivia
+        .locator('.fixed.bottom-4.right-4')
+        .innerText()
+        .catch(() => '(no toast)');
+      console.log('[diag]   toasts:', toastText.replace(/\n/g, ' | ').slice(0, 200));
+      console.log(
+        '[diag]   actor stream pushes so far:',
+        await boardPushes(olivia),
+        '(writes so far: assign, tag, unassign)',
+      );
+      console.log(
+        '[diag]   viewer #bug chip count:',
+        await card(page, 'Seed card 5').getByText('#bug', { exact: true }).count(),
+        '| viewer avatar count:',
+        await card(page, 'Seed card 5')
+          .getByTitle(/^Assigned to /)
+          .count(),
+        '| viewer pushes:',
+        await boardPushes(page),
+      );
+      console.log(
+        '[diag]   drawer text head:',
+        (await actorDrawer.innerText().catch(() => '(drawer gone)'))
+          .replace(/\n/g, ' | ')
+          .slice(0, 400),
+      );
+      const traceOf = async (p: Page, who: string) => {
+        const trace = await p
+          .evaluate(() =>
+            JSON.stringify((window as unknown as { __cardTrace?: unknown[] }).__cardTrace ?? []),
+          )
+          .catch(() => '(evaluate failed)');
+        console.log(`[diag]   ${who} per-push card 5 trace:`, trace);
+      };
+      await traceOf(page, 'viewer');
+      await traceOf(olivia, 'actor');
       const fetched = collectRefetches(page, true);
-      await actorDrawer.getByTitle('Remove #bug').click();
+      try {
+        await chip.click({ timeout: 20_000 });
+      } catch (error) {
+        console.log('[diag] click failed with:', String(error).slice(0, 1500));
+        throw error;
+      }
       await expect(actorDrawer.getByTitle('Remove #bug')).toHaveCount(0);
       await expect(card(page, 'Seed card 5').getByText('#bug', { exact: true })).toHaveCount(0);
       await page.waitForTimeout(1_500);
@@ -546,12 +670,33 @@ test('a teammate’s untag and unassign land live on the open board', async ({ p
     expect(page.url()).toContain(`/b/${BOARDS.roadmap}`);
   } catch (error) {
     failed = true;
+    // WIP DIAGNOSTICS: dump both pages' chip timelines on any failure —
+    // the trace says which push (pN) flipped the state.
+    for (const [p, who] of [
+      [page, 'viewer'],
+      [olivia, 'actor'],
+    ] as const) {
+      const trace = await p
+        .evaluate(() =>
+          JSON.stringify((window as unknown as { __cardTrace?: unknown[] }).__cardTrace ?? []),
+        )
+        .catch(() => '(gone)');
+      console.log(`[diag] ${who} chip timeline:`, trace);
+    }
     throw error;
   } finally {
     await actorCtx.close().catch(() => {});
     // The journey's own removals restore the card on success; the
     // restore's fresh load is the durable gone-check either way.
-    if (failed) await restoreSeed(browser, { card: true }).catch(() => {});
-    else await restoreSeed(browser, { card: true });
+    if (process.env.R126_NO_RESTORE) {
+      // WIP forensics: leave the dirty seed in place so the post-run
+      // psql reads the exact rows the failure left behind (this branch
+      // goes away with the explanation commit).
+      console.log('[diag] R126_NO_RESTORE set — seed left dirty for forensics');
+    } else if (failed) {
+      await restoreSeed(browser, { card: true }).catch(() => {});
+    } else {
+      await restoreSeed(browser, { card: true });
+    }
   }
 });
