@@ -8,8 +8,9 @@
 // full criterion anyway, as KNOWN EXPECTED FAILURES (test.fail) with
 // the same root cause:
 // - the BOARD surfaces (card face + open drawer) move through
-//   boardStream's in-memory fold — the observer's browser fetches
-//   exactly nothing (asserted: zero). But the board route ALSO opens
+//   boardStream's in-memory fold — the face chip is zero-fetch, and
+//   since #243 the rename lands live under the fold's new card
+//   identities. But the board route ALSO opens
 //   workspaceStream (the ws-detail liveQuery that powers the settings
 //   drawer, keyed on the board's workspace — src/routes/b/[boardId].tsx),
 //   and the rename wakes it: the server re-runs its full
@@ -18,7 +19,10 @@
 //   that re-fetch — the pushed value is its only browser-side shadow —
 //   so the journey counts pushes too and asserts zero. Today it
 //   receives 1 (probe, 2026-12-02): the page is not zero-refetch even
-//   though the chips themselves fetch nothing.
+//   though the chips themselves fetch nothing. Since #243 there is a
+//   second red ahead of it: the open drawer reacts to the cards-store
+//   write the fold now produces (its comments/timeline slices
+//   re-subscribe, mark-seen re-POSTs — 3 fetches, probe 2026-12-03).
 // - the TAGS HUB row moves only through that same workspaceStream
 //   re-fetch, plus the counts liveQuery re-firing (getTagCardCounts)
 //   off the re-ingested detail — both browser-visible.
@@ -127,10 +131,16 @@ async function restorePerfTag(browser: Browser): Promise<void> {
 // KNOWN EXPECTED FAILURE — see the file header: the board route opens
 // workspaceStream alongside boardStream, and the rename wakes it — the
 // server re-runs its full loadWorkspaceDetail read and pushes the value
-// over the open stream (1 push measured). The journey asserts the full
-// zero criterion anyway; test.fail() keeps CI green until the
-// store/consolidation phase removes the workspace refetch. The day the
-// journey starts PASSING, delete the test.fail() line and this note.
+// over the open stream (1 push measured). Since #243 the rename also
+// lands live through boardStream's fold, and the first red moved
+// EARLIER, to this fetch assertion: the open drawer reacts to the
+// cards-store write by re-subscribing its comments and timeline slices
+// (2 cold pages) and re-POSTing markCardNotificationsSeen (probe,
+// 2026-12-03: 3 fetches) — a drawer-side follow-up of its own, with
+// the workspace-refetch push behind it. The journey asserts the full
+// zero criterion anyway; test.fail() keeps CI green until both halves
+// are fixed. The day the journey starts PASSING, delete the test.fail()
+// line and this note.
 test('a tag rename reaches the board chips with zero refetches', async ({ page, browser }) => {
   test.fail();
   // Two live browser contexts, realtime propagation waits, and a
@@ -200,9 +210,13 @@ test('a tag rename reaches the board chips with zero refetches', async ({ page, 
     // Let any late fetch or push land inside the window before judging.
     await page.waitForTimeout(1_500);
 
-    // The half that works today: boardStream folds the row in memory
-    // and the chips read the entity store, so the observer's browser
-    // fetches exactly nothing.
+    // The half that works for the chips themselves: boardStream folds
+    // the row and (#243) the rename lands live under new identities, so
+    // the chips repaint with zero fetches of their own. The open drawer
+    // is today's red: it reacts to the cards-store write — its comments
+    // and timeline slices re-subscribe (cold pages), and mark-seen
+    // re-POSTs — which is what this assertion catches (3 fetches,
+    // probe 2026-12-03).
     const observerFetches = fetched();
     expect(
       observerFetches,

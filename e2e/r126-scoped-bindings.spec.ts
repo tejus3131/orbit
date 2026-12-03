@@ -431,35 +431,11 @@ test('a teammate’s board change reaches the dashboard live, exactly once', asy
   }
 });
 
-// KNOWN EXPECTED FAILURE — the wire, not the bindings. The board
-// stream's fold mutates the yielded snapshot's card objects in place
-// (board-fold's join-row ops), but the live wire's per-connection
-// guard re-serves its FIRST-walk clones for every object identity it
-// has already seen (@solidjs/web server-functions' guardFailures/seen
-// state), so a fold push after the first serializes the cards as they
-// were at page-open: a join-row-only change (assign, tag, untag,
-// unassign — no cards-row write, so no fresh card view replaces the
-// object) never paints on a pure viewer, or reverts a chip a
-// refetch had painted. The server side is proven fine — the fold
-// logs show the events folded and the pushes arrive; the database
-// holds the rows. Reproduced identically on origin/preview WITHOUT
-// any of this card's code (control run), so the defect predates #126
-// and is tracked in a separate card — this journey is the card-side
-// bindings' live-delivery proof, and it flips back to a real
-// assertion the day that fix lands. Until then test.fail() keeps CI
-// green; the day the journey starts PASSING, delete the test.fail()
-// line and this note. (Journey 1's isolation and journey 2's
-// dashboard arrival don't ride the board fold's join-row path and
-// stay live proofs.)
-//
-// The removal clicks below carry explicit 10 s timeouts for the same
-// reason: the revert can eat the chip the click waits for, and an
-// unbounded click hangs to the test deadline — a deadline timeout is
-// NOT an expected failure, so the xfail would count red (it did, in
-// the first full-suite run). A bounded locator timeout is an ordinary
-// failure, which the marker credits.
+// The removal clicks below carry explicit 10 s timeouts so a hung click
+// fails as an ordinary locator timeout, never as the test deadline (a
+// deadline timeout would read as an unrelated failure, not this
+// journey's own assertion).
 test('a teammate’s untag and unassign land live on the open board', async ({ page, browser }) => {
-  test.fail();
   test.setTimeout(150_000);
 
   // The viewer: Adam on the open Roadmap board — no drawer, so the only
