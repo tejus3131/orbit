@@ -73,5 +73,9 @@ from the `ws-detail:<id>` cache.
 - **Tag and "untagged" filters apply after the 200-row cap**, in
   application code. A tag filter can miss matches beyond the newest 200
   cards.
+- **Number-match ranking applies after the same 200-row cap**: the fetch
+  stays one newest-`updated_at` query, so with 200+ newer text matches
+  visible, the exact number match can fall outside the page (rare for
+  multi-digit queries, possible for single digits on large workspaces).
 - No full-text ranking. Substring scans will slow down as data grows.
 - Comments and chat aren't searchable on the web (MCP only).
