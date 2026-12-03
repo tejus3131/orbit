@@ -49,45 +49,48 @@ preview nights.
 
 | Path                                              | Budget                           | Local stack (cold)                                            | Local stack (warm)              | Preview (≥ 7 nights) |
 | ------------------------------------------------- | -------------------------------- | ------------------------------------------------------------- | ------------------------------- | -------------------- |
-| `dashboard-open` (`page_open:dashboard`)          | ≤ 100 ms warm / ≤ 1.5 s p95 cold | 45 ms                                                         | 14 ms                           | — maintainer —       |
-| `board-open` (`page_open:board`)                  | same                             | 53 ms                                                         | 10 ms                           | — maintainer —       |
-| `ws-detail-open` (`page_open:ws-detail`)          | same                             | 11 ms                                                         | 5 ms                            | — maintainer —       |
+| `dashboard-open` (`page_open:dashboard`)          | ≤ 100 ms warm / ≤ 1.5 s p95 cold | 18 ms                                                         | 8 ms                            | — maintainer —       |
+| `board-open` (`page_open:board`)                  | same                             | 66 ms                                                         | 10 ms                           | — maintainer —       |
+| `ws-detail-open` (`page_open:ws-detail`)          | same                             | 10 ms                                                         | 1 ms                            | — maintainer —       |
 | `board-chat-open` (`panel_open:board-chat`)       | same                             | — (opened warm: the board page seeds the chat cache)          | 14 ms                           | — maintainer —       |
-| `card-comments-open` (`panel_open:card-comments`) | same                             | 94 ms                                                         | — (not reopened by the journey) | — maintainer —       |
+| `card-comments-open` (`panel_open:card-comments`) | same                             | 19 ms                                                         | — (not reopened by the journey) | — maintainer —       |
 | `card-timeline-open` (`panel_open:card-timeline`) | same                             | — (the drawer's settings tab; the journey keeps the chat tab) | —                               | — maintainer —       |
 
 All measured opens sit inside their budgets; the revalidate marks
-(`board-revalidate` 53 ms, `ws-detail-revalidate` 127 ms,
-`card-comments-revalidate` 94 ms, `board-chat-revalidate` 25 ms,
-`boards-revalidate` 45 ms cold / 15 ms warm) are inside the ≤ 300 ms
+(`board-revalidate` 66 ms, `ws-detail-revalidate` 31–35 ms,
+`card-comments-revalidate` 19 ms, `board-chat-revalidate` 24 ms,
+`boards-revalidate` 18 ms) are inside the ≤ 300 ms
 revalidate budget. The warm/cold contract is visible in both pairs the
-journey walks cold-then-warm: `dashboard-open` 45 → 14 ms and
-`board-open` 53 → 10 ms — the cache, not the wire.
+journey walks cold-then-warm: `dashboard-open` 18 → 8 ms and
+`board-open` 66 → 10 ms — the cache, not the wire. (The artifact also
+carries a probe board's marks — 21 ms cold open — from the
+card-less-board probe below; honest data, not a second sample of the
+journey board.)
 
 ### Server-Timing — per server function (local stack, one journey)
 
-34 calls across 16 functions. The shape, grouped by role (the artifact
+45 calls across 16 functions. The shape, grouped by role (the artifact
 carries every call):
 
 | Function (grouped)                                                                     | Calls | total ms | Supabase round trips |
 | -------------------------------------------------------------------------------------- | ----- | -------- | -------------------- |
-| `getWorkspaceSnapshot`                                                                 | 2     | 26–35    | 12                   |
-| `getMyWorkspaces`                                                                      | 3     | 9–28     | 3                    |
-| `getCrossBoardCards`                                                                   | 2     | 24–30    | 1                    |
-| `getMyStatus`                                                                          | 4     | 12–19    | 2                    |
-| `markBoardNotificationsSeen`                                                           | 2     | 22–23    | 2                    |
-| `markCardNotificationsSeen`                                                            | 1     | 25       | 2                    |
-| `fetchBoardChatSeen`                                                                   | 2     | 10–17    | 2                    |
-| `getChatPref`                                                                          | 2     | 13–50    | 2                    |
-| `getCardComments`                                                                      | 1     | 20       | 2                    |
+| `getWorkspaceSnapshot`                                                                 | 2     | 22–55    | 12                   |
+| `getMyWorkspaces`                                                                      | 4     | 9–19     | 3                    |
+| `getCrossBoardCards`                                                                   | 3     | 12–23    | 1                    |
+| `getMyStatus`                                                                          | 4     | 10–13    | 2                    |
+| `markBoardNotificationsSeen`                                                           | 3     | 9        | 2                    |
+| `markCardNotificationsSeen`                                                            | 1     | 11       | 2                    |
+| `fetchBoardChatSeen`                                                                   | 3     | 8–18     | 2                    |
+| `getChatPref`                                                                          | 2     | 8–9      | 2                    |
+| `getCardComments`                                                                      | 1     | 8        | 2                    |
 | `switchWorkspace`                                                                      | 1     | 9        | 2                    |
-| `getWorkspaceBoardList`                                                                | 2     | 10–13    | 1                    |
-| `myMembershipWatch`                                                                    | 1     | 0        | 0                    |
-| live streams (`boardsStream`, `boardStream`, `workspaceStream`, `notificationsStream`) | 11    | 0–1      | 0                    |
+| `getWorkspaceBoardList`                                                                | 3     | 3–6      | 1                    |
+| `myMembershipWatch`                                                                    | 3     | 0        | 0                    |
+| live streams (`boardsStream`, `boardStream`, `workspaceStream`, `notificationsStream`) | 15    | 0–1      | 0                    |
 
 The snapshot-reads carry the db time; the stream subscriptions are
 subscribe-only (0 round trips). The single heaviest call —
-`getWorkspaceSnapshot`, 26–35 ms over 12 round trips (two board visits,
+`getWorkspaceSnapshot`, 22–55 ms over 12 round trips (two board visits,
 hence two snapshots) — is the consolidation phase's known target.
 
 This table is a snapshot of one journey's calls — it shows the shape
@@ -99,13 +102,18 @@ nightly journey produces.
 
 | Step              | Local stack | Preview |
 | ----------------- | ----------- | ------- |
-| boot-and-flag     | 86 ms       | —       |
-| dashboard         | 157 ms      | —       |
-| board-cold        | 175 ms      | —       |
-| card-drawer       | 47 ms       | —       |
+| boot-and-flag     | 89 ms       | —       |
+| dashboard         | 173 ms      | —       |
+| board-cold        | 5201 ms *   | —       |
+| card-drawer       | 42 ms       | —       |
 | board-chat        | 72 ms       | —       |
-| back-to-dashboard | 74 ms       | —       |
-| board-warm        | 121 ms      | —       |
+| back-to-dashboard | 52 ms       | —       |
+| board-warm        | 134 ms      | —       |
+
+\* this run's board-cold step probed one card-less board first (the
+journey clicks dashboard links until one paints a card — leftover empty
+boards exist on a shared stack); the 5 s is that probe's timeout, not
+an open time. The marks above are the honest per-path numbers.
 
 Wall times include Playwright's own polling overhead; the marks (above)
 are the honest per-path numbers.
