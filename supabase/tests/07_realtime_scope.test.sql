@@ -1,10 +1,11 @@
--- 0092's denormalized scope columns (card #126): every realtime binding
+-- 0093's denormalized scope columns (card #126): every realtime binding
 -- filters on them, so the value must always match the parent — on
 -- INSERT (the trigger's path; app and MCP inserts never set the
 -- column), on UPDATE (recompute — a writer cannot point a row at
--- another scope, or null it), and on the parents themselves (the
--- scope keys boards.workspace_id / teams.workspace_id / cards.board_id
--- are immutable once set, so children can never go stale).
+-- another scope, or null it), and on the card's own scope key
+-- (cards.board_id is immutable once set, so children can never go
+-- stale; boards'/teams' workspace_id guards are 0092's, card #239 —
+-- see 06_workspace_guard.test.sql).
 --
 -- Runs as postgres (like 04) against supabase/seed.sql; the probes a
 -- real role could issue borrow 02_rls's JWT-claims pattern and always
@@ -15,13 +16,13 @@
 -- applies migrations BEFORE seed.sql, so the seeded rows go through
 -- the INSERT triggers and never see the backfill — the assertions
 -- below claim exactly that, nothing more. The backfill's own proof
--- (0092 applying to a populated pre-0092 database: zero NULLs, zero
+-- (0093 applying to a populated pre-0093 database: zero NULLs, zero
 -- mismatches after the deploy rehearsal) is recorded in the PR's
 -- migration notes.
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(50);
+select plan(46);
 
 -- Row-count helper (02_rls's pattern): an UPDATE that silently matches
 -- no row must not pass as a probe, so every recompute assertion is
@@ -289,33 +290,15 @@ select is((select cc.board_id from public.card_counters cc
                           where c.body = 'pgtap counters probe comment')),
           'nulling card_counters.board_id does not stick (recomputed)');
 
--- ── the parents' scope keys are immutable once set ────────────────────────
--- Mia: a seeded NON-owner editor (explicit edit on Roadmap) and team
--- admin (Platform) — the update-policy arms that could touch these
--- columns without being an owner.
+-- ── the card's scope key is immutable once set ────────────────────────────
+-- (boards.workspace_id and teams.workspace_id are 0092's guards, card
+-- #239 — their assertions live in 06_workspace_guard.test.sql, not
+-- here.) Mia: a seeded NON-owner editor (explicit edit on Roadmap) —
+-- the update-policy arm that could touch this column without being an
+-- owner.
 select set_config('request.jwt.claims',
   json_build_object('sub', '5eed0000-0000-4000-8000-000000000003', 'role', 'authenticated')::text, true);
 set role authenticated;
-select throws_ok(
-  $q$update public.boards set workspace_id = '5eed0000-0000-4000-8001-00000000000b'::uuid
-      where id = '5eed0000-0000-4000-8003-000000000001'$q$,
-  'P0001',
-  'boards.workspace_id is immutable once set — a move would strand every child row''s denormalized scope (card #126)',
-  'a non-owner editor cannot move a board to another workspace');
-select is(pg_temp.affected(
-  $q$update public.boards set description = 'pgtap immutability probe'
-      where id = '5eed0000-0000-4000-8003-000000000001'$q$),
-  1, 'the same editor can still edit the board (the guard is column-scoped)');
-select throws_ok(
-  $q$update public.teams set workspace_id = '5eed0000-0000-4000-8001-00000000000b'::uuid
-      where id = '5eed0000-0000-4000-8002-000000000001'$q$,
-  'P0001',
-  'teams.workspace_id is immutable once set — a move would strand every child row''s denormalized scope (card #126)',
-  'a team admin cannot move a team to another workspace');
-select is(pg_temp.affected(
-  $q$update public.teams set description = 'pgtap immutability probe'
-      where id = '5eed0000-0000-4000-8002-000000000001'$q$),
-  1, 'the same admin can still edit the team');
 select throws_ok(
   $q$update public.cards set board_id = '5eed0000-0000-4000-8003-000000000002'::uuid
       where id = (select k.id from public.cards k

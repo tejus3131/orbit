@@ -21,7 +21,6 @@ import {
 import { errorMessage } from '../../../../lib/error-message';
 import { cachedStream, cachePut } from '../../../../lib/cache';
 import { useEntities } from '../../../../lib/entity-store';
-import { perfFirstValue } from '../../../../lib/perf';
 import { brand } from '../../../../lib/brand';
 
 const EMPTY_DETAIL: WorkspaceDetail = {
@@ -52,8 +51,10 @@ export default function TagPage(props: RouteProps<'/w/:workspaceId/tags/:tagId'>
   const entities = useEntities();
   const engine = createEngine<WorkspaceDetail>({
     streamSource: (key) =>
-      perfFirstValue(
-        cachedStream(`ws-detail:${key}`, () => workspaceLive(key), 'ws-detail-revalidate'),
+      cachedStream(
+        `ws-detail:${key}`,
+        () => workspaceLive(key),
+        'ws-detail-revalidate',
         'ws-detail-open',
       ),
     key: () => props.params.workspaceId,

@@ -12,8 +12,7 @@ import { SmartTextarea } from './SmartTextarea';
 import { TagInput } from './TagInput';
 import { tombstoneLine } from './lines';
 import { createEngine } from '../../lib/sync';
-import { mergeChatRows } from '../../lib/chat-rows';
-import { perfFirstValue } from '../../lib/perf';
+import { chatRowKey, mergeChatRows } from '../../lib/chat-rows';
 import { cachedStream } from '../../lib/cache';
 import { type BoardOpPayload } from '../../lib/board-ops';
 import { renderMarkdown } from '../../lib/markdown';
@@ -296,12 +295,10 @@ export function CardDrawer(props: {
           yield { list: [] };
           return;
         }
-        for await (const list of await perfFirstValue(
-          cachedStream(
-            `card-timeline:${key}`,
-            () => timelineSlice(key),
-            'card-timeline-revalidate',
-          ),
+        for await (const list of cachedStream(
+          `card-timeline:${key}`,
+          () => timelineSlice(key),
+          'card-timeline-revalidate',
           'card-timeline-open',
         )) {
           yield { list };
@@ -540,12 +537,10 @@ export function CardDrawer(props: {
         // Perf mark: drawer open → first comments page. Warm opens paint
         // the cached page instantly; the live value revalidates and
         // refreshes the cache.
-        for await (const list of await perfFirstValue(
-          cachedStream(
-            `card-comments:${key}`,
-            () => commentsSlice(key),
-            'card-comments-revalidate',
-          ),
+        for await (const list of cachedStream(
+          `card-comments:${key}`,
+          () => commentsSlice(key),
+          'card-comments-revalidate',
           'card-comments-open',
         )) {
           yield { list };
@@ -556,8 +551,11 @@ export function CardDrawer(props: {
     clone: (snapshot) => ({ list: snapshot.list.slice() }),
     // The shared chat merge (#230): kept rows win, and a kept provisional
     // row swaps to its durable identity when its echo lands mid-follow-up.
+    // The row a UI affordance is open on (#230 reopened: an editor with a
+    // typed draft, an armed delete) is HELD through the swap — it swaps
+    // in place instead of being replaced, so its DOM survives with it.
     merge: (draft, snapshot, keep) => {
-      mergeChatRows(draft, snapshot.list, keep);
+      mergeChatRows(draft, snapshot.list, keep, heldCommentKey());
     },
     status: () => commentsTopic.status(props.boardId),
     refresh: async () => ({ list: await getCardComments(cardIdNow(), props.clientOp ?? null) }),
@@ -983,7 +981,14 @@ export function CardDrawer(props: {
     return { role: 'team_admin', teamId: props.myTeamAdmin?.teamId ?? null };
   };
   const [editingCommentId, setEditingCommentId] = createSignal<string | null>(null);
+  // The open editor's stable address (#230 reopened): the row's
+  // chatRowKey, which the provisional→durable id swap leaves untouched.
+  // The render gate compares THIS, never editingCommentId — the id goes
+  // stale mid-edit when the swap rewrites it.
+  const [commentEditKey, setCommentEditKey] = createSignal<string | null>(null);
   const [commentEditDraft, setCommentEditDraft] = createSignal('');
+  // The armed delete's address: a chatRowKey for the same reason (#230
+  // reopened) — an id-addressed confirm silently disarms at the swap.
   const [confirmCommentId, setConfirmCommentId] = createSignal<string | null>(null);
   let confirmCommentTimer: ReturnType<typeof setTimeout> | undefined;
   onCleanup(() => clearTimeout(confirmCommentTimer));
@@ -995,10 +1000,15 @@ export function CardDrawer(props: {
   let commentEditClientOp: string | null = null;
   const startCommentEdit = (comment: CommentRow) => {
     setEditingCommentId(comment.id);
+    setCommentEditKey(chatRowKey(comment));
     setCommentEditDraft(comment.body);
     commentEditOriginal = comment.body;
     commentEditClientOp = comment.client_op;
   };
+  /** #230 reopened — the key of the row a surface is interacting with:
+   *  the merge holds it through the identity swap (in place, DOM and
+   *  focus intact) so the editor or armed delete outlives it. */
+  const heldCommentKey = () => commentEditKey() ?? confirmCommentId();
   /** Optimistic edit: the bubble swaps instantly, the guard holds until
    *  the live echo carries the new body (or the older-page row shows it).
    *  An unchanged body closes the editor without stamping an edit. A
@@ -1011,12 +1021,14 @@ export function CardDrawer(props: {
     if (!id || !body) return;
     if (body === commentEditOriginal) {
       setEditingCommentId(null);
+      setCommentEditKey(null);
       return;
     }
     const clientOp = commentEditClientOp;
     const editedAt = new Date().toISOString();
     const prev = older().find((row) => row.id === id) ?? null;
     setEditingCommentId(null);
+    setCommentEditKey(null);
     setOlder((rows) =>
       rows.map((row) => (row.id === id ? { ...row, body, edited_at: editedAt } : row)),
     );
@@ -1107,14 +1119,16 @@ export function CardDrawer(props: {
           : false),
     });
   };
-  /** Two-step delete: the first click arms ("Delete?"), the second fires. */
+  /** Two-step delete: the first click arms ("Delete?"), the second fires.
+   *  The armed state is keyed by chatRowKey (#230 reopened): a confirm
+   *  armed on a provisional row stays armed across the id swap. */
   const askDeleteComment = (comment: CommentRow) => {
-    if (confirmCommentId() === comment.id) {
+    if (confirmCommentId() === chatRowKey(comment)) {
       clearTimeout(confirmCommentTimer);
       setConfirmCommentId(null);
       removeComment(comment);
     } else {
-      setConfirmCommentId(comment.id);
+      setConfirmCommentId(chatRowKey(comment));
       clearTimeout(confirmCommentTimer);
       confirmCommentTimer = setTimeout(() => setConfirmCommentId(null), 3000);
     }
@@ -1765,7 +1779,7 @@ export function CardDrawer(props: {
                               <span
                                 class={[
                                   'flex items-center gap-1 transition-opacity',
-                                  confirmCommentId() === comment.id
+                                  confirmCommentId() === chatRowKey(comment)
                                     ? 'opacity-100'
                                     : 'opacity-0 group-hover:opacity-100',
                                 ]}
@@ -1784,17 +1798,19 @@ export function CardDrawer(props: {
                                   <button
                                     type="button"
                                     title={
-                                      confirmCommentId() === comment.id
+                                      confirmCommentId() === chatRowKey(comment)
                                         ? 'Click again to delete'
                                         : 'Delete comment'
                                     }
                                     class={[
                                       'rounded px-1 text-[10px] font-semibold hover:bg-neutral-200 dark:hover:bg-neutral-700',
-                                      { 'text-red-500': confirmCommentId() === comment.id },
+                                      {
+                                        'text-red-500': confirmCommentId() === chatRowKey(comment),
+                                      },
                                     ]}
                                     onClick={() => askDeleteComment(comment)}
                                   >
-                                    {confirmCommentId() === comment.id ? 'Delete?' : '🗑'}
+                                    {confirmCommentId() === chatRowKey(comment) ? 'Delete?' : '🗑'}
                                   </button>
                                 </Show>
                               </span>
@@ -1824,7 +1840,12 @@ export function CardDrawer(props: {
                             }
                           >
                             <Show
-                              when={editingCommentId() !== comment.id}
+                              // Keyed by chatRowKey, not the id (#230
+                              // reopened): the id swaps mid-edit, the key
+                              // doesn't — an editor opened on a provisional
+                              // row stays open across the swap, draft and
+                              // focus intact.
+                              when={commentEditKey() !== chatRowKey(comment)}
                               fallback={
                                 <form
                                   class={[
@@ -1856,7 +1877,10 @@ export function CardDrawer(props: {
                                     <button
                                       type="button"
                                       class="rounded-md px-2 py-0.5 font-medium text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-800"
-                                      onClick={() => setEditingCommentId(null)}
+                                      onClick={() => {
+                                        setEditingCommentId(null);
+                                        setCommentEditKey(null);
+                                      }}
                                     >
                                       Cancel
                                     </button>

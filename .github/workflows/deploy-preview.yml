@@ -44,7 +44,7 @@ jobs:
       # failed exactly here), a 1-2 commit clone under-reports on
       # multi-commit pushes. The repo is small — a full clone costs ~2s;
       # a silently skipped deploy costs an incident.
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0
@@ -145,11 +145,11 @@ jobs:
     timeout-minutes: 30
     environment: preview
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - uses: pnpm/action-setup@9bbca1e9dc2902adb87e8780fe5c98796985a62d # v6.1.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
@@ -215,6 +215,10 @@ jobs:
           VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
           VITE_POSTHOG_KEY: ${{ vars.VITE_POSTHOG_KEY }}
           VITE_APP_ENV: ${{ vars.VITE_APP_ENV }}
+          # The release tag this run's Release step creates below — the same
+          # label rides every telemetry event (release super property) so
+          # the perf dashboard can attribute a p95 shift to a deploy.
+          VITE_RELEASE: preview-r${{ github.run_number }}
 
       # No --env: the generated config is already preview-flattened.
       # pnpm exec, not npx: wrangler is a lockfile-pinned devDependency —

@@ -1,4 +1,4 @@
--- 0092: workspace + board scope columns, parent-scope immutability and
+-- 0093: workspace + board scope columns, parent-scope immutability and
 -- replica identity for filtered realtime (card #126).
 --
 -- Every postgres_changes binding must carry a server-side filter (L1
@@ -25,13 +25,13 @@
 --     and an UPDATE that tries to point the row at another scope — or
 --     null it — is recomputed right back: the column can never disagree
 --     with its parent, whatever a writer sends.
---   * the parent's own scope key is immutable once set (boards'
---     workspace_id, teams' workspace_id, cards' board_id). Nothing in
---     the app or the MCP surface moves a board between workspaces or a
---     card between boards, and a move would strand every child row's
---     denormalized scope until its next touch — the guard turns
---     "should not happen" into "cannot happen". A future move feature
---     must ship its own child propagation, not lean on this column.
+--   * the card's own scope key is immutable once set (cards.board_id).
+--     Nothing in the app or the MCP surface moves a card between
+--     boards, and a move would strand every child row's denormalized
+--     scope until its next touch — the guard turns "should not happen"
+--     into "cannot happen". A future move feature must ship its own
+--     child propagation, not lean on this column. (The boards' and
+--     teams' workspace_id guards are 0092's, not duplicated here.)
 --
 -- REPLICA IDENTITY FULL lands on the tables whose DELETE events must
 -- still evaluate a NON-key filter. At DEFAULT identity a DELETE's old
@@ -80,7 +80,7 @@ alter table public.card_comments     add column board_id uuid;
 alter table public.card_counters     add column board_id uuid;
 
 -- Backfill from the parents (idempotent; the triggers below keep rows
--- current from here on). These UPDATEs run against every pre-0092 row
+-- current from here on). These UPDATEs run against every pre-0093 row
 -- exactly once, at deploy time.
 update public.team_members tm
    set workspace_id = t.workspace_id
@@ -253,31 +253,11 @@ create trigger card_counters_board
   before insert or update on public.card_counters
   for each row execute function public.set_card_side_board();
 
--- ── the parents' scope keys are immutable once set ───────────────────────
--- boards.workspace_id and teams.workspace_id may still be written when
--- NULL (the pre-0004 legacy backfill shape); once set they cannot move.
--- The functions compare NEW against OLD only, so no definer/search_path
--- setup applies.
-create or replace function public.guard_workspace_immutable()
-returns trigger
-language plpgsql
-as $$
-begin
-  if old.workspace_id is not null and new.workspace_id is distinct from old.workspace_id then
-    raise exception '%.workspace_id is immutable once set — a move would strand every child row''s denormalized scope (card #126)', tg_table_name;
-  end if;
-  return new;
-end;
-$$;
-
-create trigger boards_workspace_guard
-  before update on public.boards
-  for each row execute function public.guard_workspace_immutable();
-
-create trigger teams_workspace_guard
-  before update on public.teams
-  for each row execute function public.guard_workspace_immutable();
-
+-- ── the card's scope key is immutable once set ────────────────────────────
+-- (boards.workspace_id and teams.workspace_id are 0092's guards —
+-- #239, migration 0092_workspace_id_immutable.sql — and are not
+-- duplicated here. The function compares NEW against OLD only, so no
+-- definer/search_path setup applies.)
 create or replace function public.guard_cards_board_immutable()
 returns trigger
 language plpgsql

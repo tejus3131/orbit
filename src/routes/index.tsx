@@ -75,7 +75,12 @@ function BoardsDashboard(props: { profile: () => import('../lib/auth').MeProfile
   // channel revalidates behind it, and every durable emission writes
   // back — the copy always has an update path.
   const engine = createEngine<BoardsSnapshot>({
-    streamSource: () => cachedStream('boards', () => boardsLive(), 'boards-revalidate'),
+    // The dashboard's open mark (card #125): the boards list is the
+    // first open path the app has — cachedStream stamps it warm when
+    // the seed paints and cold when the wire does, the same contract
+    // as every other open.
+    streamSource: () =>
+      cachedStream('boards', () => boardsLive(), 'boards-revalidate', 'dashboard-open'),
     key: () => 'boards',
     empty: EMPTY_BOARDS,
     clone: (snapshot) => ({ boards: snapshot.boards.slice(), access: snapshot.access }),

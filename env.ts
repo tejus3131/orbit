@@ -60,6 +60,12 @@ export default {
     // one-project environment split (docs/runbooks/posthog.md). Absent = local
     // dev (which sends nothing).
     VITE_APP_ENV: v.optional(v.picklist(['preview', 'production'])),
+    // The deploy's release tag (preview-rN / release-rN — the GitHub
+    // Release of the same deploy, docs/runbooks/ci-cd.md). Rides every
+    // telemetry event as the release super property so the performance
+    // dashboard can attribute a p95 shift to a deploy. Public-by-design
+    // (a run number); absent = local dev or a PR build.
+    VITE_RELEASE: v.optional(v.pipe(v.string(), v.minLength(1))),
     // Public by design; used by the browser Supabase client (presence,
     // passkey ceremonies, avatar uploads). Absent → those features
     // gracefully no-op (e.g. a build without presence).
