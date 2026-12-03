@@ -1,6 +1,6 @@
 # Feature: Boards and access
 
-**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-01 · **Describes:** current · **Cards:** #75→#111, #118
+**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-03 · **Describes:** current · **Cards:** #75→#111, #115, #118
 **Purpose:** Boards, who can see and edit each one, view-only access, and access delegation.
 
 ## What it does (user's words)
@@ -43,7 +43,11 @@ board. I can let editors invite others themselves."
 - **Access delegation** (`boards.access_delegation`, `0021`): off by
   default. When on, anyone with `edit` may grant access. When off, only
   workspace owners/admins can, plus team admins on boards their team can
-  edit (`user_is_team_admin_on_board`, `0024`).
+  edit (`user_is_team_admin_on_board`, `0024`). Changing the flag itself
+  is owners/admins only, enforced at every surface: the web server
+  function (`updateBoard`, `src/lib/boards.ts`), MCP `update_board`, and
+  the settings UI, which shows members a read-only status line instead
+  of the switch (#115).
 - **Revision cursor:** every board-scoped change bumps
   `board_revisions.revision` in the same transaction (`0032`).
 
@@ -58,7 +62,10 @@ board. I can let editors invite others themselves."
 - `/`: the dashboard's board list (`boardsStream`).
 - `/b/[boardId]`: the board. **Settings** is a tab of the board's side
   panel (`BoardSettings.tsx`): name, description, delegation, per-person
-  and per-team access, resolved cards.
+  and per-team access, resolved cards. The delegation switch renders for
+  workspace owners/admins only; members read a status line
+  ("Members can grant access: on/off — set by workspace owners and
+  admins") and have no way to flip it (#115).
 - Signed-out visits to `/b/…` redirect to sign-in and come back
   (`src/server/auth-guard.ts`, #105). A signed-in visitor with no access
   sees the denied state.

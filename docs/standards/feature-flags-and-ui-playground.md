@@ -2,10 +2,9 @@
 
 **Type:** Plan  
 **Status:** Active  
-**Owner:** Tejus Gupta <hello@tejugupta.dev>  
+**Owner:** Tejus Gupta <hello@tejusgupta.dev>  
 **Created:** 2026-11-27  
-**Last reviewed:** 2026-11-29  
-**Last verified:** unverified  
+**Last verified:** 2026-12-03  
 **Describes:** current + target  
 **Review trigger:** the flag registry or playground contract changes  
 **Purpose:** The contract for redesign flags and the developer-only playground.
@@ -86,10 +85,11 @@ Each registered flag records:
 | Owner and expiry  | A responsible maintainer and removal/review date. Permanent flags require an explicit reason.             |
 | Rollback behavior | The exact route or behavior the fallback restores.                                                        |
 
-The public application layer should expose a single typed accessor (conceptually
-`flag("board-redesign")`), backed by a request-scoped snapshot on the server
-and a matching client context. A component selects a variant; it does not
-perform evaluation or decide how failures are handled.
+The public application layer exposes a single typed accessor —
+`flagValue(snapshot, key)`, with `useFlags()` as the reactive read
+(`src/lib/flags/snapshot.ts`) — backed by a request-scoped snapshot on
+the server and a matching client context. A component selects a variant;
+it does not perform evaluation or decide how failures are handled.
 
 ### Targeting unit: person or workspace
 
@@ -276,6 +276,11 @@ component implementation or a second design system.
   /surfaces/:name       comparable full-surface variants
   /journeys             optional multi-step flow previews
 ```
+
+The first four routes are live (`src/routes/playground/` — gallery,
+tokens, component index, one page per registered component);
+`/surfaces` and `/journeys` are the planned next pages of this
+catalogue, not yet built.
 
 Each component/surface page should:
 

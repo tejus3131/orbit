@@ -101,11 +101,33 @@ export const signIn = formAction(async (formData: FormData) => {
   throw redirect('/sign-in?sent=1');
 });
 
-/** Sign out: clears the Supabase session cookies and returns home. */
+/**
+ * Sign out: ends ONLY this device's session and returns home. Local scope
+ * by design (#238) — Supabase's `signOut` defaults to GLOBAL scope, which
+ * used to revoke every session for the account from one device. The
+ * global variant is a deliberate extra: "Sign out of all devices" in
+ * profile settings (`signOutAllDevices`).
+ */
 export const signOut = formAction(async () => {
   'use server';
   const supabase = createSupabaseRequestClient();
-  await supabase.auth.signOut();
+  await supabase.auth.signOut({ scope: 'local' });
+  throw redirect('/');
+});
+
+/**
+ * Sign out of all devices (global scope): revokes every session for the
+ * account — this browser and every other one. Lives behind a
+ * confirmation in profile settings, never in the user menu.
+ *
+ * MCP connections are `api_tokens` rows, not auth sessions: neither
+ * sign-out touches them — they stay connected until revoked from
+ * /profile.
+ */
+export const signOutAllDevices = formAction(async () => {
+  'use server';
+  const supabase = createSupabaseRequestClient();
+  await supabase.auth.signOut({ scope: 'global' });
   throw redirect('/');
 });
 

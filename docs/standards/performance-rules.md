@@ -2,10 +2,9 @@
 
 **Type:** Reference  
 **Status:** Active  
-**Owner:** Tejus Gupta <hello@tejugupta.dev>  
+**Owner:** Tejus Gupta <hello@tejusgupta.dev>  
 **Created:** 2026-11-23  
-**Last reviewed:** 2026-12-02  
-**Last verified:** unverified  
+**Last verified:** 2026-12-03  
 **Describes:** current  
 **Review trigger:** a new data stream or UI pattern is added  
 **Purpose:** The checklist that keeps the app fast; read before UI or data work.

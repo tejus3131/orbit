@@ -128,6 +128,5 @@ skipped when `POSTHOG_*` isn't set.
 - **`mcp_exec` regressed to the inline body** in `0085_rebrand_orbit.sql`.
   The per-op functions (ADR-5) are no longer called.
 - Tokens never expire. Rate limits are per isolate, not global. The edge
-  function uses the legacy `SUPABASE_SERVICE_ROLE_KEY` and has no tests
-  beyond `deno check` (audit A-18 / A-31).
+  function has no tests beyond `deno check` (audit A-31).
 - Legacy `allowed_ops = null` tokens still see every tool.

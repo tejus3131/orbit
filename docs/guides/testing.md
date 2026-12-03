@@ -18,7 +18,7 @@ are covered by the commands table in
 pnpm dev:stack && pnpm dev:reset   # stack up, migrations + seed
 pnpm test:db                       # pgTAP
 pnpm test:e2e:browsers             # once per Playwright version
-pnpm test:e2e                      # Playwright (pnpm test:e2e:smoke: J1 + J3)
+pnpm test:e2e                      # Playwright (pnpm test:e2e:smoke: J1 + J3 + J7)
 ```
 
 ## The seed is the contract
@@ -85,14 +85,16 @@ links back to the origins allowed in `supabase/config.toml`.
 
 The journeys, one file each:
 
-| File                       | Journey                                                                                                                                  |
-| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `j1-sign-in.spec.ts`       | J1 — magic-link sign-in, board deep link after sign-in                                                                                   |
-| `j2-mcp-consent.spec.ts`   | J2 — MCP consent → code → PAT exchange → RPC calls → revoke                                                                              |
-| `j3-board-crud.spec.ts`    | J3 — create board/list/card → edit → move → resolve                                                                                      |
-| `j4-chat-comments.spec.ts` | J4 — chat mention, comment citation, edit, two-step delete                                                                               |
-| `j5-invite-access.spec.ts` | J5 — invite accept joins live; blocked mention → access grant                                                                            |
-| `j6-tag-rename.spec.ts`    | J6 — one tag rename must reach the board chips and the tags hub with **zero** refetches; both journeys are known expected failures today |
+| File                         | Journey                                                                                                                                                    |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `j1-sign-in.spec.ts`         | J1 — magic-link sign-in, board deep link after sign-in                                                                                                     |
+| `j2-mcp-consent.spec.ts`     | J2 — MCP consent → code → PAT exchange → RPC calls → revoke                                                                                                |
+| `j3-board-crud.spec.ts`      | J3 — create board/list/card → edit → move → resolve                                                                                                        |
+| `j4-chat-comments.spec.ts`   | J4 — chat mention, comment citation, edit, two-step delete                                                                                                 |
+| `j5-invite-access.spec.ts`   | J5 — invite accept joins live; blocked mention → access grant                                                                                              |
+| `j6-tag-rename.spec.ts`      | J6 — one tag rename must reach the board chips and the tags hub with **zero** refetches; both journeys are known expected failures today                   |
+| `j7-first-workspace.spec.ts` | J7 — the first-run create: a brand-new user lands on the empty dashboard (#235); a failure keeps the form usable; no double submit                         |
+| `j8-landmarks.spec.ts`       | J8 — one `<main>` on a full load of every route (#229); the board fits the viewport at 1440x900 and 390x844, on a full load and a client navigation (#236) |
 
 J6 is the canonical test from [`ui-data.md`](../architecture/ui-data.md):
 it asserts **zero** observer refetches, not just the end state — and per

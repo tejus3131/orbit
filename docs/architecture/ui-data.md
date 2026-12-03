@@ -2,11 +2,10 @@
 
 **Type:** Guide  
 **Status:** Active  
-**Owner:** Tejus Gupta <hello@tejugupta.dev>  
+**Owner:** Tejus Gupta <hello@tejusgupta.dev>  
 **Created:** 2026-11-27  
-**Last reviewed:** 2026-11-29  
-**Last verified:** unverified  
-**Describes:** current  
+**Last verified:** 2026-12-03  
+**Describes:** target (the wiring rules) + current (in force for tags; the other entities land with #134)  
 **Review trigger:** store or entity-wiring contract changes  
 **Purpose:** How a view reads the store by id and stays live in one frame.
 
@@ -28,6 +27,14 @@ The rule underneath it all:
 > id through a selector, at render time. If a component's data arrives as a
 > copy, a change to the entity never reaches it, and the canonical test
 > fails ("a one-row change updates every surface in one frame").
+
+**Scope today:** the entity store carries tags and the `card_tags` join
+links — every tag surface (chips, the tag hub, the per-tag page) reads it
+through `tagById`. Cards, members, teams, and boards still reach views as
+snapshot slices; moving them into the store is the work L2's
+[Known violations](./layers/l2-store.md) table tracks (card #134). The
+rules below are the contract every UI PR is held to now, and they bind each
+remaining entity the moment it joins the store.
 
 ## Rule 1 — components read the store by id, never a props-threaded slice
 
