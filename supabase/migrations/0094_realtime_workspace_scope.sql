@@ -1,4 +1,4 @@
--- 0093: workspace + board scope columns, parent-scope immutability and
+-- 0094: workspace + board scope columns, parent-scope immutability and
 -- replica identity for filtered realtime (card #126).
 --
 -- Every postgres_changes binding must carry a server-side filter (L1
@@ -80,7 +80,7 @@ alter table public.card_comments     add column board_id uuid;
 alter table public.card_counters     add column board_id uuid;
 
 -- Backfill from the parents (idempotent; the triggers below keep rows
--- current from here on). These UPDATEs run against every pre-0093 row
+-- current from here on). These UPDATEs run against every pre-0094 row
 -- exactly once, at deploy time.
 update public.team_members tm
    set workspace_id = t.workspace_id
