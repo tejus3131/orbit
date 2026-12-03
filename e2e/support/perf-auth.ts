@@ -17,7 +17,7 @@
 //   * nightly preview run: SUPABASE_URL + SUPABASE_SECRET_KEY +
 //     E2E_PERF_EMAIL/NAME from the workflow env (ADR-15: credentials
 //     only in scheduled/dispatched runs, never PR runs).
-import { expect, request, type Page } from '@playwright/test';
+import { expect, request, type APIResponse, type Page } from '@playwright/test';
 
 import { localStack } from './stack';
 
@@ -65,18 +65,49 @@ export async function passCloudflareAccess(page: Page, baseURL: string): Promise
   try {
     // Any URL behind the gate makes Access validate the pair and set
     // the CF_Authorization cookie on the origin.
-    await api.get('/');
+    // No redirect following: the first response is Access's verdict, and
+    // the service-token headers never travel to another host.
+    const verdict = await api.get('/', { maxRedirects: 0 });
     const { cookies } = await api.storageState();
     const cookie = cookies.find((c) => c.name === 'CF_Authorization');
     if (!cookie) {
       throw new Error(
-        'perf auth: Access set no CF_Authorization cookie — is the service token valid?',
+        `perf auth: Access set no CF_Authorization cookie (${describeVerdict(verdict, id)})`,
       );
     }
     await page.context().addCookies([cookie]);
   } finally {
     await api.dispose();
   }
+}
+
+/** What Access answered, safe for a public log: the status, the host it
+ *  sent us to (never the query), whether it recognised the service token
+ *  (a flag its login redirect carries), and the shape of the client id.
+ *  No value of any credential or cookie. */
+function describeVerdict(response: APIResponse, clientId: string): string {
+  const facts = [`HTTP ${response.status()}`];
+  const location = response.headers()['location'];
+  if (location) {
+    const target = new URL(location, response.url());
+    facts.push(`redirects to ${target.host}`);
+    const claims = target.searchParams.get('meta')?.split('.')[1];
+    if (claims) {
+      try {
+        const recognised = (
+          JSON.parse(Buffer.from(claims, 'base64url').toString()) as {
+            service_token_status?: unknown;
+          }
+        ).service_token_status;
+        if (typeof recognised === 'boolean') facts.push(`token recognised: ${recognised}`);
+      } catch {
+        // an unreadable meta claim only costs this one fact
+      }
+    }
+  }
+  facts.push(`client id ends in .access: ${clientId.endsWith('.access')}`);
+  facts.push(`client id has surrounding space: ${clientId !== clientId.trim()}`);
+  return facts.join('; ');
 }
 
 /** Mint a one-time magic-link token for the perf account and redeem it
