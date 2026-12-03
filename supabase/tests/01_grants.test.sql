@@ -63,7 +63,7 @@ select set_config('request.jwt.claims',
   '{"sub":"5eed0000-0000-4000-8000-000000000005","role":"authenticated"}', true);
 select throws_ok(
   $$select public.mcp_list_boards('5eed0000-0000-4000-8000-000000000003'::uuid)$$,
-  'P0001', 'unknown user', 'a per-op call for someone else''s user id is refused');
+  'P0001', 'ORB_FORBIDDEN', 'a per-op call for someone else''s user id is refused');
 select lives_ok(
   $$select public.mcp_list_boards('5eed0000-0000-4000-8000-000000000005'::uuid)$$,
   'a per-op call for the JWT subject runs');

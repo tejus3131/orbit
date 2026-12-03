@@ -66,23 +66,29 @@ declare
   v_id uuid; v_board_id uuid; v_ws uuid;
 begin
   -- 1. the acting user must be the JWT subject (web: own JWT; MCP: mcp_exec impersonation)
-  if not public.mcp_caller_ok(p_user_id) then raise exception 'unknown user'; end if;
+  if not public.mcp_caller_ok(p_user_id) then
+    perform public.orb_raise('FORBIDDEN', 'unknown user', jsonb_build_object('entity', 'user'));
+  end if;
 
   -- 2. resolve the target; a missing row says so (not a permission error)
   v_id := (p_arg->>'widget_id')::uuid;
   select w.board_id into v_board_id from public.widgets w where w.id = v_id;
-  if v_board_id is null then raise exception 'widget not found or no access'; end if;
+  if v_board_id is null then
+    perform public.orb_raise('NOT_FOUND', 'widget not found or no access', jsonb_build_object('entity', 'widget'));
+  end if;
   select b.workspace_id into v_ws from public.boards b where b.id = v_board_id;
 
   -- 3. the connection's boundary: workspace scope + per-workspace op grant
   if not public.mcp_scope_ok(p_scope, v_ws)
      or not public.mcp_op_ok(p_ws_ops, 'archive_widget', v_ws) then
-    raise exception 'this connection does not have that permission in this workspace';
+    perform public.orb_raise('OUT_OF_SCOPE', 'this connection does not have that permission in this workspace', jsonb_build_object('entity', 'connection'));
   end if;
 
   -- 4. the write; RLS-dropped writes become a readable error
   update public.widgets set archived_at = now() where id = v_id;
-  if not found then raise exception '%', public.mcp_write_error(v_board_id, 'Widget'); end if;
+  if not found then
+    perform public.orb_raise(public.mcp_write_code(v_board_id), public.mcp_write_error(v_board_id, 'Widget'), jsonb_build_object('entity', 'widget'));
+  end if;
 
   -- 5. the event log (timeline)
   perform public.log_event(p_user_id, 'archived', 'widget', v_id, v_board_id, null,
@@ -116,9 +122,11 @@ Rules:
   `0090`. Use `delete … where true` for scratch tables;
   `supabase/tests/05_access_flow.test.sql` rejects a WHERE-less DELETE in
   any public function.
-- **Validate inputs** and raise human-readable messages. The edge
-  function passes `error.message` straight to the agent
-  (`isError: true`).
+- **Validate inputs** and raise through the error catalogue
+  (`orb_raise`, docs/standards/errors.md): the code is the stable handle
+  agents and the UI switch on, the human message travels in the raise's
+  DETAIL, and the edge function shows the agent both
+  (`Error: ORB_<CODE> — <message>`, `isError: true`).
 
 ### 2. Grants
 
@@ -242,8 +250,12 @@ export async function archiveWidget(widgetId: string): Promise<void> {
   user is meant to read. Production sanitises every other server-fn error
   to "Internal Server Error" (only errors marked with `markSafeError`
   pass), so a plain `new Error(error.message)` shows users the generic
-  text, and only shows the raw message in dev. There's no error
-  catalogue yet (audit A-47).
+  text, and only shows the raw message in dev. For an RPC whose function
+  raises catalogue codes (0097, docs/standards/errors.md), rethrow
+  through `orbitFromPostgrest(error) ?? new Error('…')` instead: the
+  catalogue failure carries its own safe human text, and anything else
+  stays generic. Never pass a raw `.message` through `friendlyError`
+  (`scripts/check-errors.mjs` blocks it).
 - **Target (ADR-5):** call the per-op function instead, under the user's
   JWT: `supabase.rpc('mcp_archive_widget', { p_user_id: user.id, p_arg: { widget_id: id } })`.
   Leave `p_scope` / `p_ws_ops` at their defaults (unrestricted). The

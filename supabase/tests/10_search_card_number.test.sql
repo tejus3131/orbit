@@ -136,9 +136,11 @@ select is(
   'page 2 keeps paging the text matches normally');
 
 -- A cursor with an unknown rank segment is rejected, not guessed.
+-- The catalogue (0097): the handle is the message, the human text
+-- ('malformed cursor') rides in the DETAIL json.
 select throws_ok(
   'select pg_temp.mcp(''member'', ''search'', ''{"query":"6","cursor":"2026-01-01 00:00:00+00|5eed0000-0000-4000-8000-000000000006|x"}'')',
-  'malformed cursor',
+  'ORB_VALIDATION',
   'a cursor with a bad rank segment is malformed');
 
 -- ── RLS: cards on boards the caller can't see never appear ─────────────

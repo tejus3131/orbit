@@ -42,7 +42,7 @@ select pg_temp.act_as('5eed0000-0000-4000-8000-000000000006');
 set local role authenticated;
 select throws_ok(
   $q$select public.purge_board('5eed0000-0000-4000-8003-000000000003')$q$,
-  'P0001', 'board not found or no access',
+  'P0001', 'ORB_NOT_FOUND',
   'someone outside the workspace cannot purge its board');
 
 reset role;
@@ -50,7 +50,7 @@ select pg_temp.act_as('5eed0000-0000-4000-8000-000000000003');
 set local role authenticated;
 select throws_ok(
   $q$select public.purge_board('5eed0000-0000-4000-8003-000000000004')$q$,
-  'P0001', 'board not found or no access',
+  'P0001', 'ORB_NOT_FOUND',
   'a plain member who does not own the board cannot purge it');
 
 reset role;
