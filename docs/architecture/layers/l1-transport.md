@@ -41,29 +41,35 @@ knows nothing about what the entities mean.
    bound only. A one-row change that emits `resync` is a bug (the canonical
    test).
 3. **Scope every subscription.** Unfiltered table subscriptions (the old
-   `tags` handler) are review blockers — with one named pattern: the
-   card-side join tables (`card_tags`, `card_assignees`, `card_comments`,
-   `card_counters`) carry no `board_id` to filter by, so the board topic
-   binds them unfiltered and filters by the snapshot's card set at the
-   fold (the phase-4 digest). The cost is stated and accepted: the
-   binding hears comment activity on any visible card across the
-   viewer's boards and wakes the topic for an empty digest. A board
-   column on those tables (denormalized scope) would close it if the
-   wake cost ever shows. `pnpm check:realtime` enforces the rule
-   (preflight): every `postgres_changes` binding must carry a
-   `filter`, and the script's allow-list is exactly this named
-   exception — an entry carries its reason, and a fixed violation takes
-   its entry with it.
+   `tags` handler) are review blockers — with **no exceptions**: every
+   `postgres_changes` binding carries a server-side `filter`. Migration
+   0092 closed the last honest gap: the card-side join tables
+   (`card_tags`, `card_assignees`, `card_comments`, `card_counters`)
+   carried no column to filter by, so the board topic bound them
+   unfiltered and folded by the snapshot's card set — they now carry a
+   trigger-maintained `board_id` and bind `board_id=eq.<board>` like
+   the rest (workspace-shaped rows filter on their `workspace_id`,
+   personal rows on their `user_id`). The trigger recompute is the
+   integrity story: a writer cannot null or retarget the column, and
+   the parent scope keys (`boards.workspace_id`, `teams.workspace_id`,
+   `cards.board_id`) are immutable once set. `pnpm check:realtime`
+   enforces the rule (preflight): an unfiltered binding fails the
+   build, and there is no allow-list — a table that genuinely cannot
+   be scoped needs a migration first (0092 is the pattern), not an
+   exemption.
    **DELETEs need the row's scope.** Realtime evaluates a binding's
    filter server-side, but a DELETE's old record carries only the
    primary key unless the table runs `REPLICA IDENTITY FULL` — a filter
-   on a non-key column (`workspace_id`, `user_id` …) then cannot
-   evaluate and the event is dropped (the #232 lesson: resolved access
-   requests lingered in admins' bells). Any table whose DELETEs must
-   pass a non-key filter runs FULL (migration 0092 set the set; pinned
-   in `supabase/tests/04_invariants.test.sql`) — key-only filters
-   (PK columns like `board_id`, `tag_id`) evaluate out of the PK and
-   stay DEFAULT.
+   on a non-key column (`workspace_id`, `user_id`, the join tables'
+   `board_id` …) then cannot evaluate and the event is dropped (the
+   #232 lesson: resolved access requests lingered in admins' bells).
+   Any table whose DELETEs must pass a non-key filter runs FULL
+   (migration 0092 set the set; pinned in
+   `supabase/tests/04_invariants.test.sql`). Key-only filters (the tag
+   page's `tag_id`, a PK column) evaluate out of the PK and stay
+   DEFAULT; `card_comments` and `card_counters` stay DEFAULT too —
+   their only DELETEs are purge cascades behind cards, which the cards
+   binding (FULL since 0001) already carries.
 4. **One connection per scope, reused** (performance-rules 4). Opening a
    panel subscribes to cached data; it never creates a channel.
 5. **Every topic carries the revision** so clients can ask "what changed
@@ -74,7 +80,7 @@ knows nothing about what the entities mean.
 
 ## Known violations
 
-_Describes: current. Verified against the code on 2026-12-02._ The
+_Describes: current. Verified against the code on 2026-12-03._ The
 sections above are the **target** contract. This table lists where today's
 code breaks it, and the board card that fixes each one. A PR must not add
 a row here. A PR that fixes one removes its row.
