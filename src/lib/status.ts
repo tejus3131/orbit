@@ -3,6 +3,7 @@
 // keeps a cache for gating toasts the instant a status changes.
 import { createSignal } from 'solid-js';
 import { createSupabaseRequestClient } from '../server/supabase';
+import { requireUser } from './require-user';
 import { AuthRequiredError } from './auth-required';
 
 export type StatusPreset = { emoji: string | null; label: string | null; dnd: boolean };
@@ -77,9 +78,7 @@ export function insideWorkHours(): boolean {
 export async function getMyStatus(): Promise<MyStatus> {
   'use server';
   const supabase = createSupabaseRequestClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await requireUser(supabase);
   if (!user) return EMPTY;
   const { data } = await supabase
     .from('user_status')
@@ -109,9 +108,7 @@ export async function setStatus(input: {
 }): Promise<MyStatus> {
   'use server';
   const supabase = createSupabaseRequestClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await requireUser(supabase);
   if (!user) throw new AuthRequiredError();
   const row = {
     user_id: user.id,
@@ -135,6 +132,8 @@ export async function setStatus(input: {
 export async function saveStatusPreset(preset: StatusPreset): Promise<MyStatus> {
   'use server';
   const supabase = createSupabaseRequestClient();
+  const user = await requireUser(supabase);
+  if (!user) throw new AuthRequiredError();
   const current = await getMyStatus();
   const presets = [
     ...current.presets.filter(
@@ -148,7 +147,7 @@ export async function saveStatusPreset(preset: StatusPreset): Promise<MyStatus> 
   ].slice(0, 8);
   const { error } = await supabase.from('user_status').upsert(
     {
-      user_id: (await supabase.auth.getUser()).data.user!.id,
+      user_id: user.id,
       presets,
       updated_at: new Date().toISOString(),
     },
@@ -163,11 +162,13 @@ export async function saveStatusPreset(preset: StatusPreset): Promise<MyStatus> 
 export async function deleteStatusPreset(index: number): Promise<MyStatus> {
   'use server';
   const supabase = createSupabaseRequestClient();
+  const user = await requireUser(supabase);
+  if (!user) throw new AuthRequiredError();
   const current = await getMyStatus();
   const presets = current.presets.filter((_, i) => i !== index);
   const { error } = await supabase.from('user_status').upsert(
     {
-      user_id: (await supabase.auth.getUser()).data.user!.id,
+      user_id: user.id,
       presets,
       updated_at: new Date().toISOString(),
     },
@@ -187,9 +188,7 @@ export async function setWorkHours(input: {
 }): Promise<MyStatus> {
   'use server';
   const supabase = createSupabaseRequestClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await requireUser(supabase);
   if (!user) throw new AuthRequiredError();
   const { error } = await supabase.from('user_status').upsert(
     {

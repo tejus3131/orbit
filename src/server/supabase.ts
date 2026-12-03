@@ -4,11 +4,15 @@ import 'server-only';
 // exactly like a session library: @supabase/ssr is a cookie library, and
 // the request event gives it a place to read and write.
 //
-// The request-scoped client carries the user's Supabase cookies, so
-// .auth.getUser() and every .from() query run under the caller's JWT and
-// Postgres RLS is the actual security layer. The service client bypasses
-// RLS and exists only for administrative calls (signed storage URLs) —
-// never for anything shaped like a user read.
+// The request-scoped client carries the user's Supabase cookies, so every
+// .from() query runs under the caller's JWT and Postgres RLS is the actual
+// security layer. Session checks go through the two gates in
+// src/lib/require-user.ts (#127): requireUser verifies the access token
+// locally (auth.getClaims — signature + expiry, no Auth round trip), and
+// requireFreshUser asks Supabase Auth (auth.getUser) for actions that
+// must refuse a revoked session at once. The service client bypasses RLS
+// and exists only for administrative calls (signed storage URLs) — never
+// for anything shaped like a user read.
 import { getRequestEvent } from '@solidjs/web';
 import type { RequestEvent, ResponseStub } from '@solidjs/web';
 import { createServerClient } from '@supabase/ssr';

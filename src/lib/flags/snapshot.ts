@@ -13,6 +13,7 @@ import { createMemo, type Accessor } from 'solid-js';
 import { env } from 'virtual:solid-env/server';
 
 import { createSupabaseRequestClient } from '../../server/supabase';
+import { requireUser } from '../require-user';
 import { evaluateAllFlags, type FlagValues } from './evaluate';
 import { posthogEvaluateFlags } from './provider';
 import { FLAGS, type FlagDef, type FlagKey, type FlagValue } from './registry';
@@ -33,9 +34,7 @@ export function readWorkspaceCandidate(cookieHeader: string): string | null {
  *  UUID (the PostHog distinct ID) and the verified active workspace. */
 async function resolveIdentity(): Promise<{ userId: string | null; workspaceId: string | null }> {
   const supabase = createSupabaseRequestClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await requireUser(supabase);
   if (!user) return { userId: null, workspaceId: null };
 
   const candidate = readWorkspaceCandidate(getRequestEvent()?.request.headers.get('cookie') ?? '');

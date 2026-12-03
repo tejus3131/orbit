@@ -8,6 +8,7 @@ import { getRequestEvent } from '@solidjs/web';
 import { stringifySetCookie } from 'cookie';
 
 import { createSupabaseRequestClient } from '../server/supabase';
+import { requireUser } from './require-user';
 
 export const THEMES = ['system', 'light', 'dark'] as const;
 export type Theme = (typeof THEMES)[number];
@@ -85,9 +86,7 @@ export async function saveTheme(theme: Theme): Promise<boolean> {
   if (!choice) throw new Error('Unknown theme');
 
   const supabase = createSupabaseRequestClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await requireUser(supabase);
   if (!user) throw new Error('Sign in to save your theme');
 
   const { error } = await supabase.from('profiles').update({ theme: choice }).eq('id', user.id);
