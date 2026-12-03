@@ -1,10 +1,9 @@
 // @vitest-environment node
 // The service client's build contract (card #125 review): it must
-// construct OUTSIDE a request too. pushToUsers and the notification
-// fan-out build it from realtime triggers, where no request event
-// exists — before #125 this never threw, and a throw there would
-// silently drop pushes. Outside a request: no throw, and no
-// Server-Timing fetch wrap (nothing to feed).
+// construct OUTSIDE a request too — before #125 this never required
+// one, so the #125 timing wrap must not sneak a request-event
+// requirement in through the back door. Outside a request: no throw,
+// and no Server-Timing fetch wrap (nothing to feed).
 import { describe, expect, it } from 'vitest';
 
 import { createSupabaseServiceClient } from './supabase';

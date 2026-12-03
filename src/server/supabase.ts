@@ -62,10 +62,10 @@ export function createSupabaseRequestClient() {
  * The service-role client — RLS is OFF for this one. Administrative use
  * only (issuing signed storage URLs). Anything user-shaped goes through
  * createSupabaseRequestClient() so RLS applies. Its round trips count
- * into the request's Server-Timing tally like the request client's —
- * but only when a request exists: pushToUsers and the notification
- * fan-out build this client from realtime triggers, where there is no
- * request event, no tally to feed, and (as before #125) no throw.
+ * into the request's Server-Timing tally like the request client's.
+ * Every caller today sits inside a server function, but the event
+ * lookup stays optional: this constructor never required a request
+ * before #125, and a request-less build simply skips the wrap.
  */
 export function createSupabaseServiceClient() {
   const timing = getRequestEvent()?.locals.serverTiming;
