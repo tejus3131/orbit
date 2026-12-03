@@ -211,7 +211,9 @@ export async function deleteAccount(): Promise<boolean> {
 
   const service = createSupabaseServiceClient();
   const { error } = await service.auth.admin.deleteUser(user.id);
-  if (error) throw friendlyError(error.message);
+  // The admin API's raw message is provider text (internals, hints) —
+  // never safe to mark for the UI (check-errors.mjs pins this).
+  if (error) throw friendlyError('Could not delete the account — try again in a moment');
 
   // The session is gone server-side; clear this device's cookies too
   // (signOut would 404 against a deleted user).

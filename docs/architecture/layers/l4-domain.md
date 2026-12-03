@@ -18,6 +18,10 @@ domain functions.
   producers through `live()`
 - Validation of caller input (ids, text bounds) before calling L0
 - Friendly errors (`friendlyError`) — the user-facing message contract
+- The error catalogue mapping: DB failures cross as typed codes
+  (`ORB_<CODE>`, docs/standards/errors.md) — server fns rethrow them
+  through `orbitFromPostgrest` (safe, human text attached), never by
+  string-matching the message or marking a raw `.message` safe
 - Notification fan-out orchestration (mentions parsing, access checks)
 - Perf marks on read paths (`SLOW_READ_MS` server warnings)
 
@@ -47,6 +51,11 @@ domain functions.
    but they log loudly.
 6. **Every read path carries a perf mark** with a budget line
    (performance-rules 5).
+7. **Domain failures carry catalogue codes** (docs/standards/errors.md):
+   a server fn maps an RPC failure through `orbitFromPostgrest` or
+   falls back to literal copy — it never matches the DB's message text
+   (the text is the DETAIL, not the signal; `scripts/check-errors.mjs`
+   blocks the raw `.message` leak).
 
 ## Known violations
 
