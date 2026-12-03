@@ -26,6 +26,7 @@ import { getMe } from '../lib/auth';
 import { warmNotificationTarget } from '../lib/prefetch';
 import { dndActive, insideWorkHours, refreshMyStatus } from '../lib/status';
 import { appName } from '../lib/brand';
+import { cancellable, type CancellableStream } from '../lib/cache';
 
 /** A short Slack-style chime via WebAudio (no assets, no network). */
 function chime(): void {
@@ -95,6 +96,16 @@ export function NotificationFeed() {
   const [toasts, setToasts] = createSignal<Toast[]>([]);
   let bootstrapped = false;
   let seen = new Set<string>();
+  // #241 — the shell owns this subscription while it is signed in
+  // (sign-out unmounts the feed): the cancel releases the inbox wire
+  // with the chrome — a raw for-await would park on the quiet channel
+  // forever, holding the socket to tab close.
+  let owned: CancellableStream<NotificationRow[]> | null = null;
+  let disposed = false;
+  onCleanup(() => {
+    disposed = true;
+    owned?.cancel();
+  });
 
   const dismiss = (key: string) =>
     setToasts((current) => current.filter((toast) => toast.key !== key));
@@ -142,7 +153,15 @@ export function NotificationFeed() {
     }
     void (async () => {
       try {
-        for await (const rows of await inboxLive()) {
+        // The adopt point (#241): the shell may unmount (sign-out) while
+        // the query resolves — nothing will ever pull that iterable.
+        const stream = cancellable(await inboxLive());
+        if (disposed) {
+          stream.cancel();
+          return;
+        }
+        owned = stream;
+        for await (const rows of stream) {
           // The stream's first yield is history, not news — seed silently.
           if (!bootstrapped) {
             bootstrapped = true;
