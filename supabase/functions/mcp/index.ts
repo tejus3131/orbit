@@ -587,7 +587,7 @@ const TOOLS: ToolDef[] = [
   {
     name: 'list_pending_invites',
     description:
-      'Pending workspace invites: who was invited, when, by whom (display name), and status. Workspace owners/admins only.',
+      'Pending workspace invites: who was invited, when, by whom (display name), status, and when the invite expires (expired: true past its seven-day window). Workspace owners/admins only.',
     inputSchema: {
       type: 'object',
       properties: { workspace_id: { type: 'string', format: 'uuid' }, ...PAGE_PARAMS },
@@ -726,7 +726,7 @@ const TOOLS: ToolDef[] = [
   {
     name: 'invite_member',
     description:
-      'Invite an email to a workspace (owners/admins; the domain allowlist applies). Returns the accept path to share.',
+      'Invite an email to a workspace (owners/admins; the domain allowlist applies). Returns the accept path to share. Inviting an address again resends: the invite gets a fresh accept link and a new seven-day window, so this is also the resend for an expired invite.',
     inputSchema: {
       type: 'object',
       properties: {

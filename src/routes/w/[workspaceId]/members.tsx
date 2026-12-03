@@ -254,7 +254,7 @@ export default function MembersPage(props: RouteProps<'/w/:workspaceId/members'>
 
   /** Apply + relay a fresh (server-minted) invite row provisionally. */
   const relayInvite = (
-    result: { id: string; token: string; createdAt: string },
+    result: { id: string; token: string; createdAt: string; expiresAt: string },
     email: string,
     role: InviteRole,
   ) => {
@@ -266,6 +266,7 @@ export default function MembersPage(props: RouteProps<'/w/:workspaceId/members'>
       role,
       token: result.token,
       createdAt: result.createdAt,
+      expiresAt: result.expiresAt,
     };
     engine.applyRemote(
       {
@@ -717,6 +718,14 @@ export default function MembersPage(props: RouteProps<'/w/:workspaceId/members'>
                         <li class="flex flex-wrap items-center gap-2 px-4 py-3 text-sm">
                           <span class="min-w-0 flex-1 truncate">{invite.email}</span>
                           <span class="capitalize text-neutral-400">{invite.role}</span>
+                          {/* The window (0099): a pending invite past its
+                              seven days can't be accepted — say so, next
+                              to the button that re-arms it. */}
+                          <Show when={new Date(invite.expires_at).getTime() < Date.now()}>
+                            <span class="text-xs font-medium text-amber-600 dark:text-amber-400">
+                              Expired
+                            </span>
+                          </Show>
                           <button
                             type="button"
                             class="rounded-lg px-2 py-1 text-xs font-medium text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800"

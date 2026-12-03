@@ -197,7 +197,8 @@ const TOOLS: { name: string; args: string; returns: string; note?: string }[] = 
   {
     name: 'list_pending_invites',
     args: 'workspace_id, cursor?, limit?',
-    returns: '{ items, next_cursor } — pending invites with inviter display names',
+    returns:
+      '{ items, next_cursor } — pending invites with inviter display names, expiry (expires_at, expired)',
     note: 'workspace owners/admins only',
   },
   { name: 'create_workspace', args: 'name', returns: 'workspace_id', note: 'you become its owner' },
@@ -205,7 +206,7 @@ const TOOLS: { name: string; args: string; returns: string; note?: string }[] = 
     name: 'invite_member',
     args: 'workspace_id, email, role?',
     returns: 'invite_path — the accept link to share',
-    note: 'owners/admins; the workspace invite allowlist applies',
+    note: 'owners/admins; the domain allowlist applies; re-inviting resends with a fresh link and seven-day window',
   },
   {
     name: 'list_teams',
