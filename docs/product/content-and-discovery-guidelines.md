@@ -4,8 +4,7 @@
 **Status:** Active  
 **Owner:** Tejus Gupta <hello@tejugupta.dev>  
 **Created:** 2026-11-29  
-**Last reviewed:** 2026-11-29  
-**Last verified:** unverified  
+**Last verified:** 2026-12-03  
 **Describes:** current  
 **Review trigger:** audience, product capabilities, claims, or distribution channels change  
 **Purpose:** The editorial operating guide for public pages, docs, and blog.
