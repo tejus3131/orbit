@@ -36,7 +36,7 @@ are noise), then `pnpm test:e2e:perf` — the artifact is
 `test-results/**/perf-journey.json`. Preview numbers come from the W6
 workflow's artifacts, never from a local run.
 
-## Baseline (measured 2026-12-02)
+## Baseline (measured 2026-12-03)
 
 Conditions for the local-stack column: the journey (`pnpm test:e2e:perf`,
 one run) against the local Supabase CLI stack freshly reset to the seed,
@@ -49,44 +49,46 @@ preview nights.
 
 | Path                                              | Budget                           | Local stack (cold)                                            | Local stack (warm)              | Preview (≥ 7 nights) |
 | ------------------------------------------------- | -------------------------------- | ------------------------------------------------------------- | ------------------------------- | -------------------- |
-| `board-open` (`page_open:board`)                  | ≤ 100 ms warm / ≤ 1.5 s p95 cold | 82 ms                                                         | 6 ms                            | — maintainer —       |
-| `ws-detail-open` (`page_open:ws-detail`)          | same                             | 19 ms                                                         | 5–9 ms                          | — maintainer —       |
-| `board-chat-open` (`panel_open:board-chat`)       | same                             | — (opened warm: the board page seeds the chat cache)          | 13 ms                           | — maintainer —       |
-| `card-comments-open` (`panel_open:card-comments`) | same                             | 50 ms                                                         | — (not reopened by the journey) | — maintainer —       |
+| `dashboard-open` (`page_open:dashboard`)          | ≤ 100 ms warm / ≤ 1.5 s p95 cold | 45 ms                                                         | 14 ms                           | — maintainer —       |
+| `board-open` (`page_open:board`)                  | same                             | 53 ms                                                         | 10 ms                           | — maintainer —       |
+| `ws-detail-open` (`page_open:ws-detail`)          | same                             | 11 ms                                                         | 5 ms                            | — maintainer —       |
+| `board-chat-open` (`panel_open:board-chat`)       | same                             | — (opened warm: the board page seeds the chat cache)          | 14 ms                           | — maintainer —       |
+| `card-comments-open` (`panel_open:card-comments`) | same                             | 94 ms                                                         | — (not reopened by the journey) | — maintainer —       |
 | `card-timeline-open` (`panel_open:card-timeline`) | same                             | — (the drawer's settings tab; the journey keeps the chat tab) | —                               | — maintainer —       |
 
 All measured opens sit inside their budgets; the revalidate marks
-(`board-revalidate` 82 ms, `ws-detail-revalidate` 87 ms,
-`card-comments-revalidate` 50 ms, `board-chat-revalidate` 23 ms,
-`boards-revalidate` 34 ms) are inside the ≤ 300 ms revalidate budget.
-The warm/cold contract is visible in the pair that matters most:
-`board-open` cold 82 ms vs warm 6 ms — the cache, not the wire.
+(`board-revalidate` 53 ms, `ws-detail-revalidate` 127 ms,
+`card-comments-revalidate` 94 ms, `board-chat-revalidate` 25 ms,
+`boards-revalidate` 45 ms cold / 15 ms warm) are inside the ≤ 300 ms
+revalidate budget. The warm/cold contract is visible in both pairs the
+journey walks cold-then-warm: `dashboard-open` 45 → 14 ms and
+`board-open` 53 → 10 ms — the cache, not the wire.
 
 ### Server-Timing — per server function (local stack, one journey)
 
-33 calls across 16 functions. The shape, grouped by role (the artifact
+34 calls across 16 functions. The shape, grouped by role (the artifact
 carries every call):
 
 | Function (grouped)                                                                     | Calls | total ms | Supabase round trips |
 | -------------------------------------------------------------------------------------- | ----- | -------- | -------------------- |
-| `getWorkspaceSnapshot`                                                                 | 1     | 97       | 12                   |
-| `getMyWorkspaces`                                                                      | 3     | 23–36    | 3                    |
-| `getCrossBoardCards`                                                                   | 2     | 30–37    | 1                    |
-| `getMyStatus`                                                                          | 4     | 10–21    | 2                    |
-| `markBoardNotificationsSeen`                                                           | 2     | 10–41    | 2                    |
-| `markCardNotificationsSeen`                                                            | 1     | 29       | 2                    |
-| `fetchBoardChatSeen`                                                                   | 2     | 18–24    | 2                    |
-| `getChatPref`                                                                          | 2     | 8–11     | 2                    |
-| `getCardComments`                                                                      | 1     | 11       | 2                    |
-| `switchWorkspace`                                                                      | 1     | 11       | 2                    |
-| `getWorkspaceBoardList`                                                                | 2     | 8–9      | 1                    |
-| `myMembershipWatch`                                                                    | 1     | 1        | 0                    |
+| `getWorkspaceSnapshot`                                                                 | 2     | 26–35    | 12                   |
+| `getMyWorkspaces`                                                                      | 3     | 9–28     | 3                    |
+| `getCrossBoardCards`                                                                   | 2     | 24–30    | 1                    |
+| `getMyStatus`                                                                          | 4     | 12–19    | 2                    |
+| `markBoardNotificationsSeen`                                                           | 2     | 22–23    | 2                    |
+| `markCardNotificationsSeen`                                                            | 1     | 25       | 2                    |
+| `fetchBoardChatSeen`                                                                   | 2     | 10–17    | 2                    |
+| `getChatPref`                                                                          | 2     | 13–50    | 2                    |
+| `getCardComments`                                                                      | 1     | 20       | 2                    |
+| `switchWorkspace`                                                                      | 1     | 9        | 2                    |
+| `getWorkspaceBoardList`                                                                | 2     | 10–13    | 1                    |
+| `myMembershipWatch`                                                                    | 1     | 0        | 0                    |
 | live streams (`boardsStream`, `boardStream`, `workspaceStream`, `notificationsStream`) | 11    | 0–1      | 0                    |
 
 The snapshot-reads carry the db time; the stream subscriptions are
 subscribe-only (0 round trips). The single heaviest call —
-`getWorkspaceSnapshot`, 97 ms over 12 round trips — is the
-consolidation phase's known target.
+`getWorkspaceSnapshot`, 26–35 ms over 12 round trips (two board visits,
+hence two snapshots) — is the consolidation phase's known target.
 
 This table is a snapshot of one journey's calls — it shows the shape
 (which functions cost what, and how many round trips each makes), not a
@@ -97,13 +99,13 @@ nightly journey produces.
 
 | Step              | Local stack | Preview |
 | ----------------- | ----------- | ------- |
-| boot-and-flag     | 113 ms      | —       |
-| dashboard         | 224 ms      | —       |
-| board-cold        | 233 ms      | —       |
-| card-drawer       | 51 ms       | —       |
-| board-chat        | 108 ms      | —       |
-| back-to-dashboard | 52 ms       | —       |
-| board-warm        | 163 ms      | —       |
+| boot-and-flag     | 86 ms       | —       |
+| dashboard         | 157 ms      | —       |
+| board-cold        | 175 ms      | —       |
+| card-drawer       | 47 ms       | —       |
+| board-chat        | 72 ms       | —       |
+| back-to-dashboard | 74 ms       | —       |
+| board-warm        | 121 ms      | —       |
 
 Wall times include Playwright's own polling overhead; the marks (above)
 are the honest per-path numbers.
