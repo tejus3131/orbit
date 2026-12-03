@@ -1,6 +1,6 @@
 # Feature: Boards and access
 
-**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-03 · **Describes:** current · **Cards:** #75→#111, #115, #118
+**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-03 · **Describes:** current · **Cards:** #75→#111, #115, #118, #221
 **Purpose:** Boards, who can see and edit each one, view-only access, and access delegation.
 
 ## What it does (user's words)
@@ -28,11 +28,14 @@ board. I can let editors invite others themselves."
   boards, lists, or cards (`boards_update_edit`, list and card policies).
   MCP writes on a view-only board return a read-only error
   (`mcp_write_error`, `0053`).
-- **Create:** any member may insert (`boards_insert_member`, `0004`).
-  The workspace's board-creation policy (`admins` / `team_admins` /
-  `everyone`) is enforced by `createBoard` (`src/lib/boards.ts`) and
-  `mcp_exec`. New boards get three lists: To do, In progress, Done
-  (`DEFAULT_LISTS`).
+- **Create:** `boards_insert_member` (latest in
+  `0098_board_creation_setting_rls.sql`) admits workspace owners/admins
+  always, and other members only under the workspace's board-creation
+  policy (`admins` / `team_admins` / `everyone`, via
+  `user_can_create_boards`). The same rule is pre-checked by
+  `createBoard` (`src/lib/boards.ts`) and `mcp_exec` for their
+  friendlier errors; the policy is the enforcement. New boards get
+  three lists: To do, In progress, Done (`DEFAULT_LISTS`).
 - **Name** 1–80 characters (`0001`). **Description** ≤ 4,000 (web and MCP
   truncate).
 - **Delete:** board owner or workspace owner/admin
@@ -96,8 +99,6 @@ Open time is the `board-open` perf mark, reported as `page_open`.
 
 ## Known gaps
 
-- **The board-creation policy isn't in RLS.** A member can bypass it
-  through the REST API with their own JWT.
 - **`boardsStream` re-snapshots on every matching change** (audit A-32's
   wake cost): any team or member change in the viewer's workspaces
   re-snapshots their dashboard. (#126 scoped the bindings, so a change
