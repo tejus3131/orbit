@@ -205,6 +205,7 @@ export function setAuthStateForTelemetry(state: () => boolean): void {
 /** The open-path marks that flow to PostHog (the revalidate marks stay
  *  local — the perf panel is their surface). */
 const MARK_EVENTS: Record<string, { event: 'page_open' | 'panel_open'; name: string }> = {
+  'dashboard-open': { event: 'page_open', name: 'dashboard' },
   'board-open': { event: 'page_open', name: 'board' },
   'ws-detail-open': { event: 'page_open', name: 'ws-detail' },
   'board-chat-open': { event: 'panel_open', name: 'board-chat' },
@@ -216,7 +217,7 @@ const MARK_EVENTS: Record<string, { event: 'page_open' | 'panel_open'; name: str
  *  aggregation is the primary volume control (one event per
  *  label·minute·warm at most — docs/runbooks/observability.md rule 1);
  *  this sampler is the dial for user-count scale: at N active users the
- *  worst case is N × 5 labels × active minutes × 2 (warm/cold), and the
+ *  worst case is N × 6 labels × active minutes × 2 (warm/cold), and the
  *  1M/mo free-tier allowance is the ceiling. 1.0 today (solo-scale —
  *  the estimate is in observability.md); lower it before the estimate
  *  approaches the allowance, not after. */

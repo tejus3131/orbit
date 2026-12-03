@@ -150,6 +150,24 @@ describe('mutation_echo and sync_resync', () => {
 // ── the minute buckets ─────────────────────────────────────────────────
 
 describe('mark buckets (page_open / panel_open)', () => {
+  it('maps the dashboard open to page_open:dashboard (card #125: every open path)', () => {
+    const { runtime, captured } = fakeRuntime();
+    setTelemetryRuntimeForTests(runtime);
+    const at = (Math.floor(Date.now() / 60_000) - 1) * 60_000;
+    __onPerfSampleForTests('dashboard-open', 40, at, true);
+    __flushTelemetryForTests();
+    expect(captured).toHaveLength(1);
+    expect(captured[0]!.event).toBe('page_open');
+    expect(captured[0]!.properties).toEqual({
+      route: 'dashboard',
+      authed: false,
+      warm: true,
+      p50_ms: 40,
+      p95_ms: 40,
+      count: 1,
+    });
+  });
+
   it('flushes ONE event per mapped label with p50/p95 and the auth state', () => {
     const { runtime, captured } = fakeRuntime();
     setTelemetryRuntimeForTests(runtime);
