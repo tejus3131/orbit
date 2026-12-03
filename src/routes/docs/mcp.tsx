@@ -15,8 +15,8 @@ const MCP_URL = env.VITE_APP_URL
   ? `${env.VITE_APP_URL.replace(/\/+$/, '')}/api/mcp`
   : `${brand.url.replace(/\/+$/, '')}/api/mcp`;
 
-/** The error catalogue as agents meet it (#120): every tool failure is
- *  typed — `Error: ORB_<CODE> — <the specific reason>` — so harnesses can
+/** The error catalogue as agents meet it (#120): a refusal from Orbit's
+ *  own checks is typed — `Error: ORB_<CODE> — <the specific reason>` — so harnesses can
  *  key on the code; the text after the dash says what actually happened.
  *  The full contract: docs/standards/errors.md. */
 const ERROR_CODES: { code: string; meaning: string; action: string }[] = [
@@ -478,9 +478,10 @@ export default function McpDocsPage() {
 
       <h2 class="mt-8 text-lg font-semibold tracking-tight">Error codes</h2>
       <p class="mt-2 text-sm text-neutral-600 dark:text-neutral-300">
-        Every tool failure is typed: <code>Error: ORB_&lt;CODE&gt; — the specific reason</code>. Key
-        your retry and permission logic on the code; read the text after the dash for what actually
-        happened. Two codes are easy to confuse and deliberately distinct:{' '}
+        A refusal from Orbit's own checks is typed:{' '}
+        <code>Error: ORB_&lt;CODE&gt; — the specific reason</code>. Key your retry and permission
+        logic on the code; read the text after the dash for what actually happened. An error with no
+        code is unexpected. Two codes are easy to confuse and deliberately distinct:{' '}
         <code>ORB_OUT_OF_SCOPE</code> is the connection's boundary (your human can widen it),{' '}
         <code>ORB_FORBIDDEN</code> is their role (no connection can ever do it).
       </p>

@@ -109,9 +109,11 @@ messages with filters: `type`, `author_id`, `team_id` (the author's team),
 
 ## Errors and etiquette
 
-Every tool failure is typed: `Error: ORB_<CODE> — the specific reason`.
-Key your logic on the code; the text after the dash says what actually
-happened (docs/standards/errors.md is the full contract).
+A refusal from Orbit's own checks is typed:
+`Error: ORB_<CODE> — the specific reason`. Key your logic on the code;
+the text after the dash says what actually happened
+(docs/standards/errors.md is the full contract). An error with no code is
+unexpected (a malformed id, for example): read it and don't retry blindly.
 
 - `ORB_OUT_OF_SCOPE` — the connection's grant boundary, not your human's
   permissions: either a workspace the credential isn't scoped to, or an

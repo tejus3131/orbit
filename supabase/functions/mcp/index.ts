@@ -1359,7 +1359,7 @@ Deno.serve(async (request) => {
           content: [
             {
               type: 'text',
-              text: `Error: this connection is not permitted to run ${name}. The owner can grant it on ${brand.name}'s consent page (re-connect) or from the profile page's API tokens.`,
+              text: `Error: ORB_OUT_OF_SCOPE \u2014 this connection is not permitted to run ${name}. The owner can grant it on ${brand.name}'s consent page (re-connect) or from the profile page's API tokens.`,
             },
           ],
           isError: true,
