@@ -13,6 +13,7 @@ import { query } from '@solidjs/router';
 import { getRequestEvent } from '@solidjs/web';
 
 import { createSupabaseRequestClient } from '../server/supabase';
+import { requireUser, requireFreshUser } from './require-user';
 
 import {
   capSelection,
@@ -39,10 +40,7 @@ export type McpAuthorizeInput = {
 export async function mcpAuthSignedIn(): Promise<boolean> {
   'use server';
   const supabase = createSupabaseRequestClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  return Boolean(user);
+  return Boolean(await requireUser(supabase));
 }
 
 /**
@@ -63,9 +61,7 @@ export const listMyWorkspaceChoices = query(
   > => {
     'use server';
     const supabase = createSupabaseRequestClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
+    const user = await requireUser(supabase);
     if (!user) return [];
     // ONLY MY OWN membership rows. RLS deliberately exposes every peer's
     // membership row (the roster needs it) — without this filter the
@@ -112,9 +108,9 @@ export const listMyWorkspaceChoices = query(
 export async function approveMcpClient(input: McpAuthorizeInput): Promise<{ redirectTo: string }> {
   'use server';
   const supabase = createSupabaseRequestClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // Sensitive (agent-connection consent): a revoked session is refused
+  // at once, so this one asks Supabase instead of verifying locally.
+  const user = await requireFreshUser(supabase);
   if (!user) throw new Error('You need to sign in first');
 
   const clientId = String(input.clientId ?? '')
@@ -143,17 +139,13 @@ export async function approveMcpClient(input: McpAuthorizeInput): Promise<{ redi
       workspaces: { board_creation: string | null } | null;
     }[];
     // My team-admin seats, for the team_admins board-creation policy.
-    const {
-      data: { user: me },
-    } = await supabase.auth.getUser();
-    const { data: adminSeats } = me
-      ? await supabase
-          .from('team_members')
-          .select('teams(workspace_id)')
-          .eq('user_id', me.id)
-          .eq('role', 'admin')
-          .in('teams.workspace_id', wantedWorkspaceIds)
-      : { data: null };
+    // The fresh user is already verified above — no second auth call.
+    const { data: adminSeats } = await supabase
+      .from('team_members')
+      .select('teams(workspace_id)')
+      .eq('user_id', user.id)
+      .eq('role', 'admin')
+      .in('teams.workspace_id', wantedWorkspaceIds);
     const teamAdminOf = new Set(
       ((adminSeats ?? []) as { teams: { workspace_id: string | null } | null }[])
         .map((seat) => seat.teams?.workspace_id)

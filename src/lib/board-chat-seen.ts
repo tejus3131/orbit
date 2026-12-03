@@ -11,6 +11,7 @@
 import { createSignal } from 'solid-js';
 
 import { createSupabaseRequestClient } from '../server/supabase';
+import { requireUser } from './require-user';
 
 const KEY = (boardId: string) => `orbit:board-chat-seen:${boardId}`;
 
@@ -88,8 +89,8 @@ export async function hydrateBoardChatSeen(boardId: string): Promise<void> {
 async function fetchBoardChatSeen(boardId: string): Promise<number> {
   'use server';
   const supabase = createSupabaseRequestClient();
-  const { data: auth } = await supabase.auth.getUser();
-  if (!auth.user) return 0;
+  const user = await requireUser(supabase);
+  if (!user) return 0;
   const { data, error } = await supabase.rpc('get_chat_seen', {
     p_scope_type: 'board',
     p_scope_id: boardId,
@@ -102,8 +103,8 @@ async function fetchBoardChatSeen(boardId: string): Promise<number> {
 async function pushBoardChatSeen(boardId: string, seenAt: number): Promise<void> {
   'use server';
   const supabase = createSupabaseRequestClient();
-  const { data: auth } = await supabase.auth.getUser();
-  if (!auth.user) return;
+  const user = await requireUser(supabase);
+  if (!user) return;
   const { error } = await supabase.rpc('mark_chat_seen', {
     p_scope_type: 'board',
     p_scope_id: boardId,

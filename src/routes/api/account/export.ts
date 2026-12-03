@@ -6,12 +6,14 @@
 import type { APIHandler, APIEvent } from 'filesystem-routing/api';
 
 import { createSupabaseRequestClient } from '../../../server/supabase';
+import { requireFreshUser } from '../../../lib/require-user';
 
 export const GET: APIHandler = async (event: APIEvent) => {
   const supabase = createSupabaseRequestClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // Sensitive (data export): verified against Supabase Auth so a revoked
+  // session is refused at once; email and created_at come from the Auth
+  // user object, which claims don't faithfully carry (card #127).
+  const user = await requireFreshUser(supabase);
   if (!user) {
     return new Response(JSON.stringify({ error: 'Sign in first' }), {
       status: 401,

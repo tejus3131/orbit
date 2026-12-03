@@ -2,6 +2,7 @@
 // (scoped to MY workspaces — the page is reachable for people you can
 // already see). Also powers the hover card's richer, future home.
 import { createSupabaseRequestClient } from '../server/supabase';
+import { requireUser } from './require-user';
 
 export type SharedTeam = {
   workspaceId: string;
@@ -29,9 +30,7 @@ export async function userProfile(userId: string): Promise<PublicProfile | null>
   'use server';
   const supabase = createSupabaseRequestClient();
   if (!/^[0-9a-f-]{36}$/i.test(userId)) return null;
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await requireUser(supabase);
   if (!user) return null;
   // RLS shows only peers (plus yourself) — a non-peer renders as null.
   const { data: profile } = await supabase

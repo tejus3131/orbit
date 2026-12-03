@@ -7,6 +7,7 @@ import { getRequestEvent, redirect } from '@solidjs/web';
 import { stringifySetCookie } from 'cookie';
 
 import { createSupabaseRequestClient, createSupabaseServiceClient } from '../server/supabase';
+import { requireUser, requireFreshUser } from './require-user';
 import { friendlyError } from '../server/friendly';
 import { filterInaccessible, insertNotifications } from '../server/notify';
 import { recapTokensForUsers } from './tokens';
@@ -36,9 +37,7 @@ async function myRoleIn(
   supabase: Awaited<ReturnType<typeof createSupabaseRequestClient>>,
   workspaceId: string,
 ): Promise<WorkspaceRole | null> {
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await requireUser(supabase);
   if (!user) return null;
   // RLS shows every peer's membership row — filter to the caller's own or
   // maybeSingle() breaks the moment a second member joins.
@@ -68,9 +67,7 @@ export type MyWorkspace = {
 export const getMyWorkspaces = query(async (): Promise<MyWorkspace[]> => {
   'use server';
   const supabase = createSupabaseRequestClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await requireUser(supabase);
   if (!user) return [];
 
   const { data } = await supabase
@@ -175,9 +172,7 @@ async function loadWorkspaceDetail(
   supabase: Awaited<ReturnType<typeof createSupabaseRequestClient>>,
   workspaceId: string,
 ): Promise<WorkspaceDetail | null> {
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await requireUser(supabase);
   if (!user) return null;
 
   const myRole = await myRoleIn(supabase, workspaceId);
@@ -337,9 +332,7 @@ export async function myProfileForRelay(workspaceId: string): Promise<{
 } | null> {
   'use server';
   const supabase = createSupabaseRequestClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await requireUser(supabase);
   if (!user) return null;
   const role = await myRoleIn(supabase, workspaceId);
   if (!role) return null;
@@ -373,8 +366,11 @@ export const workspaceStream = live(async function* (
   // '' (a hard realtime error, and noise in every log).
   if (!/^[0-9a-f-]{36}$/i.test(workspaceId)) return;
 
-  const { data: auth } = await supabase.auth.getUser();
-  if (!auth.user) throw new Error('Sign in to view this workspace');
+  // Session must be resident before the channel connects (the boardStream
+  // lesson): the local gate's getClaims loads it — no Auth round trip on
+  // every workspace open.
+  const user = await requireUser(supabase);
+  if (!user) throw new Error('Sign in to view this workspace');
 
   const control = producerControls();
 
@@ -514,9 +510,7 @@ export const workspaceStream = live(async function* (
 export const myMembershipWatch = live(async function* (): AsyncGenerator<'removed' | 'changed'> {
   'use server';
   const supabase = createSupabaseRequestClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await requireUser(supabase);
   if (!user) return;
   const control = producerControls();
   let removed = false;
@@ -768,9 +762,7 @@ export function enterWorkspaceOrdered<T>(enter: () => Promise<T>): Promise<T | '
 export async function createWorkspace(name: string): Promise<{ id: string }> {
   'use server';
   const supabase = createSupabaseRequestClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await requireUser(supabase);
   if (!user) throw new Error('You need to sign in first');
   const clean = String(name ?? '')
     .trim()
@@ -828,6 +820,10 @@ export async function updateBoardCreation(
 ): Promise<boolean> {
   'use server';
   const supabase = createSupabaseRequestClient();
+  // Sensitive (a governance setting that moves the create-board gate for
+  // every member): verified against Supabase Auth so a revoked session is
+  // refused at once (card #127).
+  if (!(await requireFreshUser(supabase))) throw new Error('You need to sign in first');
   if (!UUID.test(workspaceId)) throw new Error('Invalid workspace');
   const role = await myRoleIn(supabase, workspaceId);
   if (role !== 'owner') throw new Error('Only owners can change who can create boards');
@@ -853,6 +849,9 @@ export async function updateInviteDomains(
 ): Promise<boolean> {
   'use server';
   const supabase = createSupabaseRequestClient();
+  // Sensitive (join/domain settings): verified against Supabase Auth so a
+  // revoked session is refused at once (card #127).
+  if (!(await requireFreshUser(supabase))) throw new Error('You need to sign in first');
   if (!UUID.test(workspaceId)) throw new Error('Invalid workspace');
   const role = await myRoleIn(supabase, workspaceId);
   if (role !== 'owner') throw new Error('Only owners can manage the invite allowlist');
@@ -874,9 +873,9 @@ export async function deleteWorkspace(workspaceId: string): Promise<boolean> {
   'use server';
   const supabase = createSupabaseRequestClient();
   if (!UUID.test(workspaceId)) throw new Error('Invalid workspace');
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // Sensitive (irreversible, owner-only destruction): verified against
+  // Supabase Auth so a revoked session is refused at once (card #127).
+  const user = await requireFreshUser(supabase);
   if (!user) throw new Error('You need to sign in first');
   const { data: workspace } = await supabase
     .from('workspaces')
@@ -949,9 +948,10 @@ export async function purgeAllBoards(
   'use server';
   const supabase = createSupabaseRequestClient();
   if (!UUID.test(workspaceId ?? '')) throw new Error('Invalid workspace');
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // Sensitive (the bulk destructive act — every board in the workspace):
+  // verified against Supabase Auth so a revoked session is refused at
+  // once (card #127).
+  const user = await requireFreshUser(supabase);
   if (!user) throw new Error('You need to sign in first');
   // Friendly pre-check (the RPC re-verifies as the owner).
   const { data: role } = await supabase
@@ -1028,14 +1028,16 @@ export async function inviteMember(input: {
   const role: InviteRole = input.role === 'admin' ? 'admin' : 'member';
 
   const supabase = createSupabaseRequestClient();
+  // Sensitive (an invite, and the email→user lookup below runs on the
+  // service client): verified against Supabase Auth so a revoked session
+  // is refused at once — before the role check, so a signed-out caller
+  // hears "sign in", not the role error (card #127).
+  const user = await requireFreshUser(supabase);
+  if (!user) throw new Error('You need to sign in first');
   const myRole = await myRoleIn(supabase, input.workspaceId);
   if (myRole !== 'owner' && myRole !== 'admin') {
     throw new Error('Only owners and admins can invite people');
   }
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) throw new Error('You need to sign in first');
 
   const { data: workspace } = await supabase
     .from('workspaces')
@@ -1174,9 +1176,9 @@ export async function updateMemberRole(input: {
 }): Promise<boolean> {
   'use server';
   const supabase = createSupabaseRequestClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // Sensitive (role and ownership changes): verified against Supabase Auth
+  // so a revoked session is refused at once (card #127).
+  const user = await requireFreshUser(supabase);
   if (!user) throw new Error('You need to sign in first');
   if (input.userId === user.id) throw new Error('You cannot change your own role');
 
@@ -1282,9 +1284,10 @@ export async function updateMemberRole(input: {
 export async function leaveWorkspace(workspaceId: string): Promise<boolean> {
   'use server';
   const supabase = createSupabaseRequestClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // Sensitive (a membership change that can hand over workspace
+  // ownership): verified against Supabase Auth so a revoked session is
+  // refused at once (card #127).
+  const user = await requireFreshUser(supabase);
   if (!user) throw new Error('You need to sign in first');
 
   const myRole = await myRoleIn(supabase, workspaceId);
@@ -1356,9 +1359,9 @@ export async function removeMember(input: {
 }): Promise<boolean> {
   'use server';
   const supabase = createSupabaseRequestClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // Sensitive (removing a member): verified against Supabase Auth so a
+  // revoked session is refused at once (card #127).
+  const user = await requireFreshUser(supabase);
   if (!user) throw new Error('You need to sign in first');
   if (input.userId === user.id) throw new Error('Use Leave workspace to remove yourself');
 
@@ -1402,6 +1405,11 @@ export async function setBoardAccess(input: {
 }): Promise<boolean> {
   'use server';
   const supabase = createSupabaseRequestClient();
+  // Sensitive (board access grants): verified against Supabase Auth so a
+  // revoked session is refused at once — one fresh check up front instead
+  // of the two auth round trips this function used to make (card #127).
+  const user = await requireFreshUser(supabase);
+  if (!user) throw new Error('You need to sign in first');
   if (input.access === null) {
     const { error } = await supabase
       .from('board_access')
@@ -1412,17 +1420,14 @@ export async function setBoardAccess(input: {
     // Tell the person when the revoke actually locked them out (people
     // whose role or team still grants access hear nothing).
     try {
-      const {
-        data: { user: actor },
-      } = await supabase.auth.getUser();
       const blocked = await filterInaccessible(supabase, input.boardId, [input.userId]);
-      if (actor && blocked.includes(input.userId)) {
+      if (blocked.includes(input.userId)) {
         await insertNotifications([
           {
             userId: input.userId,
             kind: 'access_revoked',
             boardId: input.boardId,
-            actorId: actor.id,
+            actorId: user.id,
           },
         ]);
       }
@@ -1431,40 +1436,35 @@ export async function setBoardAccess(input: {
     }
     return true;
   }
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
   // Was this their first access to the board? People whose role already
   // implies write (owners/admins/board owner) never need the note. The
   // previous state is read BEFORE the write.
   let firstGrant = false;
-  if (user) {
-    try {
-      const { data: board } = await supabase
-        .from('boards')
-        .select('owner_id, workspace_id')
-        .eq('id', input.boardId)
-        .maybeSingle();
-      const [{ data: member }, { data: previous }] = await Promise.all([
-        supabase
-          .from('workspace_members')
-          .select('role')
-          .eq('workspace_id', board?.workspace_id ?? input.boardId)
-          .eq('user_id', input.userId)
-          .maybeSingle(),
-        supabase
-          .from('board_access')
-          .select('access')
-          .eq('board_id', input.boardId)
-          .eq('user_id', input.userId)
-          .maybeSingle(),
-      ]);
-      const implicit =
-        board?.owner_id === input.userId || member?.role === 'owner' || member?.role === 'admin';
-      firstGrant = !previous && !implicit;
-    } catch {
-      firstGrant = false; // the note is a nicety; never block the grant
-    }
+  try {
+    const { data: board } = await supabase
+      .from('boards')
+      .select('owner_id, workspace_id')
+      .eq('id', input.boardId)
+      .maybeSingle();
+    const [{ data: member }, { data: previous }] = await Promise.all([
+      supabase
+        .from('workspace_members')
+        .select('role')
+        .eq('workspace_id', board?.workspace_id ?? input.boardId)
+        .eq('user_id', input.userId)
+        .maybeSingle(),
+      supabase
+        .from('board_access')
+        .select('access')
+        .eq('board_id', input.boardId)
+        .eq('user_id', input.userId)
+        .maybeSingle(),
+    ]);
+    const implicit =
+      board?.owner_id === input.userId || member?.role === 'owner' || member?.role === 'admin';
+    firstGrant = !previous && !implicit;
+  } catch {
+    firstGrant = false; // the note is a nicety; never block the grant
   }
   const { error } = await supabase.from('board_access').upsert(
     {
@@ -1475,7 +1475,7 @@ export async function setBoardAccess(input: {
     { onConflict: 'board_id,user_id' },
   );
   if (error) throw new Error(error.message);
-  if (user && firstGrant) {
+  if (firstGrant) {
     try {
       await insertNotifications([
         {
@@ -1496,9 +1496,9 @@ export async function setBoardAccess(input: {
 export async function acceptInvite(token: string): Promise<{ workspaceId: string }> {
   'use server';
   const supabase = createSupabaseRequestClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // Sensitive (accepting an invite): verified against Supabase Auth so a
+  // revoked session is refused at once (card #127).
+  const user = await requireFreshUser(supabase);
   if (!user) {
     // Sign-in first; the invite page keeps the token in the URL. Both the
     // token segment and the whole `next` are encoded — a raw `&` or `#` in

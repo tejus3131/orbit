@@ -6,6 +6,7 @@ import { live } from '@solidjs/web/server-functions';
 
 import { producerControls } from './boards';
 import { createSupabaseRequestClient, createSupabaseServiceClient } from '../server/supabase';
+import { requireUser } from './require-user';
 import { AuthRequiredError } from './auth-required';
 
 type Client = ReturnType<typeof createSupabaseRequestClient>;
@@ -54,14 +55,14 @@ export type NotificationRow = {
 export async function getMyInbox(): Promise<NotificationRow[]> {
   'use server';
   const supabase = createSupabaseRequestClient();
-  const { data: auth } = await supabase.auth.getUser();
-  if (!auth.user) throw new AuthRequiredError();
+  const user = await requireUser(supabase);
+  if (!user) throw new AuthRequiredError();
   const { data, error } = await supabase
     .from('notifications')
     .select(
       'id, kind, card_id, board_id, actor_id, subject_id, subject_team_id, body, created_at, seen_at, agent, href, actor_profile:profiles!notifications_actor_id_fkey(display_name), subject_profile:profiles!notifications_subject_id_fkey(display_name), subject_team:teams!notifications_subject_team_id_fkey(name), cards!card_id(number, title), boards!board_id(name)',
     )
-    .eq('user_id', auth.user.id)
+    .eq('user_id', user.id)
     .order('created_at', { ascending: false })
     .limit(50);
   if (error) throw new Error(error.message);
@@ -96,12 +97,12 @@ export async function getMyInbox(): Promise<NotificationRow[]> {
 export async function markInboxSeen(): Promise<void> {
   'use server';
   const supabase = createSupabaseRequestClient();
-  const { data: auth } = await supabase.auth.getUser();
-  if (!auth.user) return;
+  const user = await requireUser(supabase);
+  if (!user) return;
   await supabase
     .from('notifications')
     .update({ seen_at: new Date().toISOString() })
-    .eq('user_id', auth.user.id)
+    .eq('user_id', user.id)
     .is('seen_at', null);
 }
 
@@ -109,8 +110,11 @@ export async function markInboxSeen(): Promise<void> {
 export const notificationsStream = live(async function* (): AsyncGenerator<NotificationRow[]> {
   'use server';
   const supabase = createSupabaseRequestClient();
-  const { data: auth } = await supabase.auth.getUser();
-  if (!auth.user) throw new AuthRequiredError();
+  // Session must be resident before subscribing (the boardStream lesson):
+  // requireUser's getClaims loads it from the cookies.
+  const user = await requireUser(supabase);
+  if (!user) throw new AuthRequiredError();
+  const userId = user.id;
 
   const control = producerControls();
 
@@ -122,7 +126,7 @@ export const notificationsStream = live(async function* (): AsyncGenerator<Notif
         event: '*',
         schema: 'public',
         table: 'notifications',
-        filter: `user_id=eq.${auth.user.id}`,
+        filter: `user_id=eq.${userId}`,
       },
       control.onChanged,
     )
@@ -137,14 +141,12 @@ export const notificationsStream = live(async function* (): AsyncGenerator<Notif
     });
 
   async function snapshot(): Promise<NotificationRow[]> {
-    const user = auth.user;
-    if (!user) return [];
     const { data, error } = await supabase
       .from('notifications')
       .select(
         'id, kind, card_id, board_id, actor_id, subject_id, subject_team_id, body, created_at, seen_at, agent, href, actor_profile:profiles!notifications_actor_id_fkey(display_name), subject_profile:profiles!notifications_subject_id_fkey(display_name), subject_team:teams!notifications_subject_team_id_fkey(name), cards!card_id(number, title), boards!board_id(name)',
       )
-      .eq('user_id', user.id)
+      .eq('user_id', userId)
       .order('created_at', { ascending: false })
       .limit(50);
     if (error) throw new Error(error.message);
@@ -232,12 +234,12 @@ export async function markNotificationSeen(id: string): Promise<void> {
 export async function markCardNotificationsSeen(cardId: string): Promise<void> {
   'use server';
   const supabase = createSupabaseRequestClient();
-  const { data: auth } = await supabase.auth.getUser();
-  if (!auth.user) return;
+  const user = await requireUser(supabase);
+  if (!user) return;
   await supabase
     .from('notifications')
     .update({ seen_at: new Date().toISOString() })
-    .eq('user_id', auth.user.id)
+    .eq('user_id', user.id)
     .eq('card_id', cardId)
     .is('seen_at', null);
 }
@@ -248,12 +250,12 @@ export async function markCardNotificationsSeen(cardId: string): Promise<void> {
 export async function markBoardNotificationsSeen(boardId: string): Promise<void> {
   'use server';
   const supabase = createSupabaseRequestClient();
-  const { data: auth } = await supabase.auth.getUser();
-  if (!auth.user) return;
+  const user = await requireUser(supabase);
+  if (!user) return;
   await supabase
     .from('notifications')
     .update({ seen_at: new Date().toISOString() })
-    .eq('user_id', auth.user.id)
+    .eq('user_id', user.id)
     .eq('board_id', boardId)
     .is('card_id', null)
     .is('seen_at', null);

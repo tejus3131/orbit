@@ -1,0 +1,70 @@
+// The session gates (card #127). Two verifications, two costs:
+//
+//  * requireUser — LOCAL: supabase.auth.getClaims() verifies the access
+//    token's signature and expiry against the project's cached JWKS
+//    (asymmetric signing keys), without a round trip to Supabase Auth.
+//    It proves the token is genuine — not that the session is still
+//    alive server-side. A signed-out or revoked session keeps passing
+//    until its access token expires (up to 1 hour) — the accepted
+//    window for everyday actions; RLS still scopes every row to the
+//    caller. An expired token with a usable refresh token is refreshed
+//    first (getClaims loads the session), and the rotated cookies ride
+//    the response as before.
+//  * requireFreshUser — FRESH: supabase.auth.getUser() asks Supabase
+//    Auth, so a revoked session is refused at once. Sensitive actions
+//    gate on this one: account deletion and data export; workspace
+//    member, role, ownership and team-membership changes; invites
+//    (create, resend, revoke, accept) and join/domain settings; board
+//    access grants and access requests; agent connections (MCP consent,
+//    creating, editing, revoking tokens); passkey and profile security
+//    changes; anything that uses the service client. When in doubt,
+//    use this one.
+//
+// Both return null when the caller has no valid session — each call
+// site keeps its own signed-out behavior (a throw, a redirect, an
+// empty result). Never use the result without the null check.
+//
+// The difference between requireUser and requireFreshUser is one line
+// of code away from a security hole, so scripts/check-auth-guards.mjs
+// (part of `pnpm lint`) fails on any direct .auth.getUser() /
+// .auth.getClaims() outside this file.
+import type { SupabaseClient, User } from '@supabase/supabase-js';
+
+/**
+ * The verified caller for everyday actions. Carries ONLY the id (the
+ * `sub` claim): the one field everyday call sites read. Claims also
+ * carry email and user/app metadata, but those are minted into the
+ * token at sign-in and go stale until it refreshes — a call site that
+ * needs them belongs on requireFreshUser (the full Auth user object).
+ */
+type LocalUser = { id: string };
+
+/**
+ * The everyday gate — local JWT verification (getClaims). Null = no
+ * valid session: missing cookie, a token past expiry with no usable
+ * refresh token, or a tampered token. Rejecting means "signed out",
+ * never a thrown decoding error — a mangled cookie is not a 500.
+ */
+export async function requireUser(supabase: SupabaseClient): Promise<LocalUser | null> {
+  try {
+    const { data, error } = await supabase.auth.getClaims();
+    if (error || !data?.claims?.sub) return null;
+    return { id: data.claims.sub };
+  } catch {
+    // getClaims rethrows non-Auth decode failures (a cookie token that
+    // is valid base64url but not JSON) instead of returning them; a
+    // garbage cookie is "no valid session", the same answer the Auth
+    // server would give.
+    return null;
+  }
+}
+
+/**
+ * The sensitive gate — asks Supabase Auth (getUser), so a session
+ * revoked server-side is refused at once. Null = no session.
+ */
+export async function requireFreshUser(supabase: SupabaseClient): Promise<User | null> {
+  const { data, error } = await supabase.auth.getUser();
+  if (error || !data?.user) return null;
+  return data.user;
+}

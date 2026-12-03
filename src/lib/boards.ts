@@ -28,6 +28,7 @@ import {
 import type { Database } from '../types/database.generated';
 import { AuthRequiredError } from './auth-required';
 import { NotFoundError } from './not-found';
+import { requireFreshUser, requireUser as requireLocalUser } from './require-user';
 import { exactFirst, parseCardQuery } from './search-query';
 
 export type BoardSummary = Database['public']['Tables']['boards']['Row'];
@@ -165,11 +166,13 @@ export const boardsStream = live(async function* (): AsyncGenerator<BoardsSnapsh
   'use server';
   const supabase = createSupabaseRequestClient();
 
-  // Session must be resident before subscribing (the boardStream lesson).
-  const { data: auth } = await supabase.auth.getUser();
-  if (!auth.user) throw new Error('Sign in to see boards');
+  // Session must be resident before subscribing (the boardStream lesson):
+  // the local gate's getClaims loads it from the cookies — no Auth round
+  // trip on the dashboard's hot path.
+  const user = await requireLocalUser(supabase);
+  if (!user) throw new Error('Sign in to see boards');
 
-  const userId = auth.user.id;
+  const userId = user.id;
   const myWorkspaceIds = async (): Promise<string[]> => {
     const { data, error } = await supabase
       .from('workspace_members')
@@ -399,8 +402,10 @@ export const boardStream = live(async function* (
   // request-scoped client loads its session lazily from cookies — so the
   // session must be resident BEFORE the channel connects, or the socket
   // joins anonymously and RLS silently filters every event to nothing.
-  const { data: auth } = await supabase.auth.getUser();
-  if (!auth.user) throw new Error('Sign in to view this board');
+  // The local gate makes it resident (getClaims loads the session) while
+  // skipping the Auth round trip on every board open.
+  const user = await requireLocalUser(supabase);
+  if (!user) throw new Error('Sign in to view this board');
 
   // The board's workspace scopes the `tags` subscription (ADR-3 — phase 2):
   // Supabase bindings are fixed at subscribe time, so one tiny row read
@@ -475,7 +480,7 @@ export const boardStream = live(async function* (
     // row in the project and resynced every open board on each one.
     .on(
       'postgres_changes',
-      { event: '*', schema: 'public', table: 'team_members', filter: `user_id=eq.${auth.user.id}` },
+      { event: '*', schema: 'public', table: 'team_members', filter: `user_id=eq.${user.id}` },
       () => push({ kind: 'resync', trigger: 'access' }),
     )
     .on(
@@ -1173,6 +1178,11 @@ export async function updateBoard(
   if (patch.description !== undefined)
     update.description = String(patch.description).slice(0, 4000);
   if (patch.accessDelegation !== undefined) {
+    // The delegation flag decides who may grant access on this board —
+    // a governance change, so the branch verifies against Supabase Auth
+    // and refuses a revoked session at once (card #127). The rename /
+    // description path above stays on the local gate.
+    if (!(await requireFreshUser(supabase))) throw new AuthRequiredError();
     const { data: boardRow } = await supabase
       .from('boards')
       .select('workspace_id')
@@ -2370,9 +2380,12 @@ export async function deleteBoardMessage(messageId: string): Promise<void> {
 // ── helpers ───────────────────────────────────────────────────────────────
 
 async function requireUser(supabase: ReturnType<typeof createSupabaseRequestClient>) {
-  const { data } = await supabase.auth.getUser();
-  if (!data.user) throw new AuthRequiredError();
-  return data.user;
+  // Board content is everyday territory: the shared local gate (card
+  // #127) verifies the token's signature and expiry without an Auth
+  // round trip, with this file's throwing contract preserved.
+  const user = await requireLocalUser(supabase);
+  if (!user) throw new AuthRequiredError();
+  return user;
 }
 
 /**
@@ -2387,9 +2400,7 @@ async function currentWorkspaceId(
   const match = header.match(/(?:^|;\s*)ob_ws=([0-9a-f-]{36})/);
   const candidate = match?.[1];
   if (!candidate) return null;
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await requireLocalUser(supabase);
   if (!user) return null;
   const { data } = await supabase
     .from('workspace_members')

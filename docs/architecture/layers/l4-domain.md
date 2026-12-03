@@ -35,7 +35,20 @@ domain functions.
 
 1. **Reads run under the caller's JWT** — `createSupabaseRequestClient()`
    always; the service client is administrative-only (signed URLs), never
-   for anything user-shaped (the existing rule, kept).
+   for anything user-shaped (the existing rule, kept). Session checks go
+   through the two gates in `src/lib/require-user.ts` (#127): everyday
+   actions verify the access token locally (`requireUser` →
+   `auth.getClaims()` — signature + expiry against the cached JWKS, no
+   Auth round trip; a revoked session stays readable until its token
+   expires, the accepted up-to-1-hour window); sensitive actions —
+   account deletion and export, workspace membership/role/ownership,
+   invites and join/domain settings, board access grants and requests,
+   agent connections, profile security, anything near the service client
+   — ask Supabase Auth (`requireFreshUser` → `auth.getUser()`), so a
+   revoked session is refused at once. No other direct
+   `.auth.getUser()`/`.auth.getClaims()` in `src`:
+   `scripts/check-auth-guards.mjs` (part of `pnpm lint`) enforces the
+   allow-list.
 2. **One write path**: a mutation server fn calls the same per-op DB
    function the MCP op calls. Duplication between web and MCP is a bug.
 3. **Producers are scoped and few** (L1's contract): a new `live()`

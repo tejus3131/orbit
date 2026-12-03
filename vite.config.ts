@@ -125,6 +125,7 @@ export default defineConfig({
             'src/lib/next-path.test.ts',
             'src/lib/mcp-redirect.test.ts',
             'src/lib/search-query.test.ts',
+            'src/lib/require-user.test.ts',
             'src/routes/**/*.test.ts',
           ],
           alias: [

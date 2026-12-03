@@ -7,16 +7,27 @@ import { createSupabaseRequestClient } from '../server/supabase';
 import { friendlyError } from '../server/friendly';
 import { filterInaccessible, insertNotifications } from '../server/notify';
 import { recapTokensForUsers } from './tokens';
+import { requireUser as requireLocalUser, requireFreshUser } from './require-user';
 import { AuthRequiredError } from './auth-required';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 type Client = ReturnType<typeof createSupabaseRequestClient>;
 
-async function requireUser(supabase: Client) {
-  const { data } = await supabase.auth.getUser();
-  if (!data.user) throw new AuthRequiredError();
-  return data.user;
+/** The local session gate with this file's throwing contract: the
+ *  everyday (team CRUD) callers keep their AuthRequiredError. */
+async function requireSignedIn(supabase: Client) {
+  const user = await requireLocalUser(supabase);
+  if (!user) throw new AuthRequiredError();
+  return user;
+}
+
+/** The fresh session gate for team MEMBERSHIP and board-grant changes —
+ *  sensitive actions, so a revoked session is refused at once. */
+async function requireFreshSignedIn(supabase: Client) {
+  const user = await requireFreshUser(supabase);
+  if (!user) throw new AuthRequiredError();
+  return user;
 }
 
 async function requireWsRole(
@@ -24,7 +35,7 @@ async function requireWsRole(
   workspaceId: string,
   roles: string[],
 ): Promise<void> {
-  const user = await requireUser(supabase);
+  const user = await requireSignedIn(supabase);
   const { data } = await supabase
     .from('workspace_members')
     .select('role')
@@ -51,7 +62,7 @@ async function myWsRole(
   supabase: Client,
   workspaceId: string,
 ): Promise<'owner' | 'admin' | 'member' | null> {
-  const user = await requireUser(supabase);
+  const user = await requireSignedIn(supabase);
   const { data } = await supabase
     .from('workspace_members')
     .select('role')
@@ -89,7 +100,7 @@ export async function createTeam(input: {
   // workspace powers (the GitHub org-owner model) and stay out of the
   // member list — and out of @team mentions — unless they join on
   // purpose. Ws admins and team creators still become team admin.
-  const user = await requireUser(supabase);
+  const user = await requireSignedIn(supabase);
   const role = await myWsRole(supabase, input.workspaceId);
   if (role !== 'owner') {
     await supabase
@@ -111,7 +122,7 @@ export async function updateTeam(input: {
   'use server';
   const supabase = createSupabaseRequestClient();
   if (!UUID.test(input.teamId)) throw new Error('Invalid team');
-  await requireUser(supabase);
+  await requireSignedIn(supabase);
   const patch: { name?: string; description?: string } = {};
   if (input.name !== undefined) {
     const name = String(input.name ?? '')
@@ -189,7 +200,9 @@ export async function addTeamMember(input: {
   'use server';
   const supabase = createSupabaseRequestClient();
   if (!UUID.test(input.teamId) || !UUID.test(input.userId)) throw new Error('Invalid member');
-  await requireUser(supabase);
+  // The verified caller doubles as the notification actor below — no
+  // second auth call.
+  const actor = await requireFreshSignedIn(supabase);
   const workspaceId = await teamWorkspaceId(supabase, input.teamId);
   // The person must belong to the workspace.
   const { data: member } = await supabase
@@ -213,7 +226,6 @@ export async function addTeamMember(input: {
   await recapTokensForUsers([input.userId]);
   // The person learns they're on the team (a toast wherever they are).
   try {
-    const actor = await requireUser(supabase);
     await insertNotifications([
       {
         userId: input.userId,
@@ -237,7 +249,7 @@ export async function setTeamMemberRole(input: {
   'use server';
   const supabase = createSupabaseRequestClient();
   if (!UUID.test(input.teamId) || !UUID.test(input.userId)) throw new Error('Invalid member');
-  await requireUser(supabase);
+  await requireFreshSignedIn(supabase);
   const { error } = await supabase
     .from('team_members')
     .update({ role: input.role })
@@ -256,7 +268,9 @@ export async function removeTeamMember(input: {
   'use server';
   const supabase = createSupabaseRequestClient();
   if (!UUID.test(input.teamId) || !UUID.test(input.userId)) throw new Error('Invalid member');
-  await requireUser(supabase);
+  // The verified caller doubles as the notification actor below — no
+  // second auth call.
+  const actor = await requireFreshSignedIn(supabase);
   const { error } = await supabase
     .from('team_members')
     .delete()
@@ -265,7 +279,6 @@ export async function removeTeamMember(input: {
   if (error) throw new Error(error.message);
   await recapTokensForUsers([input.userId]);
   try {
-    const actor = await requireUser(supabase);
     await insertNotifications([
       {
         userId: input.userId,
@@ -293,7 +306,8 @@ export async function setBoardTeamAccess(input: {
   'use server';
   const supabase = createSupabaseRequestClient();
   if (!UUID.test(input.boardId) || !UUID.test(input.teamId)) throw new Error('Invalid grant');
-  const user = await requireUser(supabase);
+  // Sensitive (a board access grant, team flavor): fresh.
+  const user = await requireFreshSignedIn(supabase);
   const { data: members } = await supabase
     .from('team_members')
     .select('user_id')

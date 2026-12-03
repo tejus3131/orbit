@@ -22,6 +22,12 @@ const state = vi.hoisted(() => ({
 vi.mock('./supabase', () => ({
   createSupabaseRequestClient: () => ({
     auth: {
+      // The local gate (requireUser): verified claims, no Auth round trip.
+      getClaims: async () => ({
+        data: state.userId ? { claims: { sub: state.userId } } : null,
+        error: null,
+      }),
+      // The fresh gate (requireFreshUser) the delegation branch uses.
       getUser: async () => ({
         data: { user: state.userId ? { id: state.userId } : null },
       }),
