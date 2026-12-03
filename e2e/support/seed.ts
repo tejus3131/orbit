@@ -38,6 +38,11 @@ export const BEA = { email: 'beta@example.test', name: 'Bea Beta' } as const;
 /** Seed Alpha's Platform team — the role-flip fixture (r126). */
 export const TEAMS = { platform: '5eed0000-0000-4000-8002-000000000001' } as const;
 
+export const TEAMS = {
+  /** Seed Alpha's Platform team (owner + two members). */
+  platform: '5eed0000-0000-4000-8002-000000000001',
+} as const;
+
 export const BOARDS = {
   /** 200 cards; Mia edit, Vic view; tagged cards. */
   roadmap: '5eed0000-0000-4000-8003-000000000001',
