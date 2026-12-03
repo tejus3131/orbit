@@ -11,6 +11,7 @@ import { safeNext } from './next-path';
 import { friendlyError } from '../server/friendly';
 import { providerError, startProviderSignIn } from '../server/auth-provider';
 import { createSupabaseRequestClient, createSupabaseServiceClient } from '../server/supabase';
+import { requireFreshUser } from './require-user';
 import type { Database } from '../types/database.generated';
 
 export type Profile = Database['public']['Tables']['profiles']['Row'];
@@ -30,8 +31,11 @@ export type MeProfile = Pick<
 export const getMe = query(async (): Promise<MeProfile | null> => {
   'use server';
   const supabase = createSupabaseRequestClient();
-  const { data } = await supabase.auth.getUser();
-  const user = data.user;
+  // Profile surface: the fallback below synthesizes email and created_at
+  // from the Auth user object — fields claims don't faithfully carry
+  // (created_at isn't a claim; email is minted at token issue) — so this
+  // one stays on the fresh gate (card #127).
+  const user = await requireFreshUser(supabase);
   if (!user) return null;
   const { data: profile } = await supabase
     .from('profiles')
@@ -160,9 +164,9 @@ export const signInWithProvider = formAction(async (formData: FormData) => {
 export async function deleteAccount(): Promise<boolean> {
   'use server';
   const supabase = createSupabaseRequestClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // Sensitive (account deletion, and it finishes on the service client):
+  // a revoked session is refused at once.
+  const user = await requireFreshUser(supabase);
   if (!user) throw new Error('You need to sign in first');
 
   // Refuse when an owned workspace still has other members: its cascade

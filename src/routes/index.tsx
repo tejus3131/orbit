@@ -16,6 +16,7 @@ import {
   type BoardSummary,
 } from '../lib/boards';
 import { createEngine } from '../lib/sync';
+import { isRetryableCode } from '../lib/errors/catalogue';
 import { warmRecentBoards } from '../lib/prefetch';
 import { cachedStream, cacheGet, cachePut } from '../lib/cache';
 import { SeoHead } from '../lib/seo';
@@ -460,7 +461,10 @@ function BoardsDashboard(props: { profile: () => import('../lib/auth').MeProfile
             </Show>
           </section>
 
-          {/* Retryable failure toasts — the engine's revert already ran. */}
+          {/* Failure toasts — the engine's revert already ran. Retry shows
+              only when it can help: an unknown failure (network, timeout)
+              or a retryable catalogue code (#120); a refusal the server
+              will repeat (FORBIDDEN, READ_ONLY, …) only offers dismiss. */}
           <div class="fixed bottom-4 right-4 z-50 flex flex-col gap-2">
             <For each={engine.failed()}>
               {(op) => (
@@ -468,13 +472,15 @@ function BoardsDashboard(props: { profile: () => import('../lib/auth').MeProfile
                   <span class="text-red-600 dark:text-red-400">
                     {OP_LABELS[op.kind] ?? "Couldn't do that"} — {op.error}
                   </span>
-                  <button
-                    type="button"
-                    class="rounded-lg bg-red-50 px-2 py-1 text-xs font-semibold text-red-600 hover:bg-red-100 dark:bg-red-950 dark:text-red-400"
-                    onClick={() => engine.retry(op.id)}
-                  >
-                    Retry
-                  </button>
+                  <Show when={op.code === undefined || isRetryableCode(op.code)}>
+                    <button
+                      type="button"
+                      class="rounded-lg bg-red-50 px-2 py-1 text-xs font-semibold text-red-600 hover:bg-red-100 dark:bg-red-950 dark:text-red-400"
+                      onClick={() => engine.retry(op.id)}
+                    >
+                      Retry
+                    </button>
+                  </Show>
                   <button
                     type="button"
                     class="rounded-lg px-1 text-neutral-400 hover:text-neutral-600"

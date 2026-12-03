@@ -3,6 +3,7 @@
 // comments): all messages, direct + team mentions, direct mentions only,
 // or nothing. Mentions stay loud; "all" also files quiet chat rows.
 import { createSupabaseRequestClient } from '../server/supabase';
+import { requireUser } from './require-user';
 import { AuthRequiredError } from './auth-required';
 
 export type ChatLevel = 'all' | 'mentions_team' | 'direct' | 'none';
@@ -21,12 +22,12 @@ export async function getChatPref(
 ): Promise<ChatLevel | null> {
   'use server';
   const supabase = createSupabaseRequestClient();
-  const { data: auth } = await supabase.auth.getUser();
-  if (!auth.user) return null;
+  const user = await requireUser(supabase);
+  if (!user) return null;
   const { data } = await supabase
     .from('chat_prefs')
     .select('level')
-    .eq('user_id', auth.user.id)
+    .eq('user_id', user.id)
     .eq('scope_type', scopeType)
     .eq('scope_id', scopeId)
     .maybeSingle();
@@ -41,20 +42,20 @@ export async function setChatPref(
 ): Promise<boolean> {
   'use server';
   const supabase = createSupabaseRequestClient();
-  const { data: auth } = await supabase.auth.getUser();
-  if (!auth.user) throw new AuthRequiredError();
+  const user = await requireUser(supabase);
+  if (!user) throw new AuthRequiredError();
   if (level === null) {
     await supabase
       .from('chat_prefs')
       .delete()
-      .eq('user_id', auth.user.id)
+      .eq('user_id', user.id)
       .eq('scope_type', scopeType)
       .eq('scope_id', scopeId);
     return true;
   }
   const { error } = await supabase.from('chat_prefs').upsert(
     {
-      user_id: auth.user.id,
+      user_id: user.id,
       scope_type: scopeType,
       scope_id: scopeId,
       level,

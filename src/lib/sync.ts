@@ -37,6 +37,7 @@ import { getRequestEvent, isServer } from '@solidjs/web';
 
 import type { BoardSnapshot } from './boards';
 import { errorMessage } from './error-message';
+import { errorCodeOf, type ErrorCode } from './errors/catalogue';
 import { swOutboxChanged } from './sw-update';
 import { captureMutationEcho } from './telemetry';
 
@@ -57,6 +58,10 @@ export interface PendingOp {
   tempIds: string[];
   status: 'inFlight' | 'failed';
   error?: string;
+  /** The failure's catalogue code (docs/standards/errors.md), when the
+   *  server raised one — drives the toast's per-code hint and whether
+   *  retry can help (#120). Cleared on retry with `error`. */
+  code?: ErrorCode;
   at: number;
   /**
    * A PROVISIONAL op relayed from another viewer (never sent by this
@@ -708,7 +713,7 @@ function createEngineBody<S extends object>(
    *  follow-ups parked on its temp ids can never resolve a sendable id —
    *  fail them with the cause so their optimistic applies revert instead
    *  of parking forever (#230). */
-  function failAwaiting(tempIds: string[], message: string) {
+  function failAwaiting(tempIds: string[], message: string, code?: ErrorCode) {
     if (tempIds.length === 0 || parked.size === 0) return;
     let reverted = false;
     for (const [opId, spec] of [...parked]) {
@@ -719,6 +724,7 @@ function createEngineBody<S extends object>(
         if (op && op.status === 'inFlight') {
           op.status = 'failed';
           op.error = message;
+          op.code = code;
         }
       });
       reverted = true;
@@ -829,6 +835,9 @@ function createEngineBody<S extends object>(
       if (settled) return;
       settled = true;
       const message = errorMessage(error);
+      // The catalogue code when the server raised one (#120) — the toast
+      // keys its hint and retry offer on it.
+      const code = errorCodeOf(error) ?? undefined;
       // The failed mutation_echo — a failed write is a budget sample too.
       const failed = ops.list.find((entry) => entry.id === id);
       if (failed) {
@@ -846,11 +855,12 @@ function createEngineBody<S extends object>(
         if (op && op.status === 'inFlight') {
           op.status = 'failed';
           op.error = message;
+          op.code = code;
         }
       });
       // A failed create takes its parked follow-ups with it — the ids
       // they wait on will never mint (#230).
-      failAwaiting([...(spec.tempIds ?? [])], message);
+      failAwaiting([...(spec.tempIds ?? [])], message, code);
       requestReplay();
     };
 
@@ -1026,6 +1036,7 @@ function createEngineBody<S extends object>(
       if (op) {
         op.status = 'inFlight';
         op.error = undefined;
+        op.code = undefined;
         op.at = Date.now();
       }
     });

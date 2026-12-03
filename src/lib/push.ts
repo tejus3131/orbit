@@ -5,6 +5,7 @@
 import { env } from 'virtual:solid-env/server';
 
 import { createSupabaseRequestClient } from '../server/supabase';
+import { requireUser } from './require-user';
 import { orbitFromPostgrest } from './errors/catalogue';
 
 /** The VAPID public key (base64url) — null when push isn't configured. */
@@ -22,8 +23,8 @@ export async function savePushSubscription(input: {
 }): Promise<boolean> {
   'use server';
   const supabase = createSupabaseRequestClient();
-  const { data: auth } = await supabase.auth.getUser();
-  if (!auth.user) return false;
+  const user = await requireUser(supabase);
+  if (!user) return false;
   if (!input.endpoint || !input.p256dh || !input.auth) return false;
   // An RPC, not an upsert: the endpoint may still belong to the account
   // that last signed in on this browser, and RLS hides that row (0087).
