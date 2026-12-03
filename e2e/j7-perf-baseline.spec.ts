@@ -16,7 +16,9 @@
 // (docs/architecture/performance.md): warm open ≤ 100 ms, cold panel
 // open ≤ 1.5 s p95. The journey asserts the instrumentation (marks and
 // headers recorded, warm/cold split correct) — never a wall-clock bound,
-// which would flake on CI noise.
+// which would flake on CI noise. The dashboard's open is marked too
+// (dashboard-open — Part A gives every open path a mark), so the
+// journey pins its warm/cold pair as well.
 import { writeFileSync } from 'node:fs';
 
 import { expect, test, type Page } from '@playwright/test';
@@ -101,6 +103,18 @@ async function lastMark(page: Page, label: string): Promise<JourneyMark | undefi
 test('perf journey: dashboard → board → card → chat → back', async ({ page }) => {
   const serverTiming: ServerTimingEntry[] = [];
   collectServerTiming(page, serverTiming);
+  // Credential hygiene (review B2): the Access gate is passed via the
+  // origin-scoped CF_Authorization cookie (perf.setup.ts), and the
+  // service-token headers must never ride a request — least of all a
+  // cross-origin one (Supabase, third parties). This audit fails the
+  // run if any request ever carries the pair again.
+  const credentialed: string[] = [];
+  page.on('request', (req) => {
+    const headers = req.headers();
+    if (headers['cf-access-client-id'] || headers['cf-access-client-secret']) {
+      credentialed.push(new URL(req.url()).origin);
+    }
+  });
   const steps: Record<string, number> = {};
   const timed = async (name: string, step: () => Promise<void>) => {
     const startedAt = Date.now();
@@ -133,6 +147,14 @@ test('perf journey: dashboard → board → card → chat → back', async ({ pa
     await expect(boardsSearch).toBeVisible();
   });
 
+  // The dashboard's own open mark (dashboard-open, Part A's review): a
+  // fresh context starts with an empty cache, so this first boards open
+  // is COLD — the wire, not a seed. Polled, not instant: the view shell
+  // can paint before the first stream value ends the mark.
+  await expect.poll(async () => (await lastMark(page, 'dashboard-open')) !== undefined).toBe(true);
+  const dashboardCold = await lastMark(page, 'dashboard-open');
+  expect(dashboardCold!.warm, 'the first dashboard open is cold (empty cache)').toBe(false);
+
   // 2. Board, COLD — the first board in the list that HAS cards. The
   //    list shows only name/description (no card count), so probe: open
   //    each link until one paints a card — leftover empty boards exist
@@ -158,8 +180,10 @@ test('perf journey: dashboard → board → card → chat → back', async ({ pa
         if (i === total - 1) {
           throw new Error('perf journey: no board on the dashboard has cards');
         }
-        // Plain <a> links (no router Link) — a full load each way, so
-        // goBack returns to the grid and the next link is a fresh query.
+        // Same-origin <a> clicks are client-side router navigations
+        // (the router intercepts anchors — no explicitLinks), so goBack
+        // pops history back to the grid and the next link is a fresh
+        // route mount with its own cache key.
         await page.goBack();
         await expect(links.nth(i + 1)).toBeVisible();
       }
@@ -201,9 +225,20 @@ test('perf journey: dashboard → board → card → chat → back', async ({ pa
     await page.getByRole('navigation').getByRole('link', { name: /Orbit/ }).click();
     await expect(page.getByPlaceholder('Search boards…')).toBeVisible();
   });
-  // The warm reload below starts a fresh marks buffer — capture this
-  // page load's marks now so the artifact carries the whole journey.
+  // The return's dashboard-open is the WARM half of the pair: the boards
+  // cache was seeded by step 1's cold open, so this open paints from the
+  // seed (the ≤ 100 ms budget — the same contract the warm board reopen
+  // below shows). Polled: the mark lands with the first cached seed,
+  // which the boards-search render can outrun by a beat.
+  await expect.poll(async () => (await lastMark(page, 'dashboard-open'))?.warm).toBe(true);
+  // One buffer holds everything since the boot load (the router
+  // intercepts same-origin anchors, so only step 6's goto is a full
+  // load) — capture it now so the artifact carries the whole journey.
   const marksBeforeReload = await readMarks(page);
+  expect(
+    marksBeforeReload.find((m) => m.label === 'dashboard-open')!.warm,
+    'the first dashboard open (step 1) was cold',
+  ).toBe(false);
 
   // 6. Board, WARM — a full page load of the same board: the cached
   //    seed paints first and ends board-open (warm: true) — the
@@ -229,10 +264,13 @@ test('perf journey: dashboard → board → card → chat → back', async ({ pa
     expect(entry.round_trips).toBeGreaterThanOrEqual(0);
     expect(entry.total_ms).toBeGreaterThanOrEqual(0);
   }
+  // The B2 invariant, proven on every run: no request — same-origin or
+  // cross — carried the Access service-token headers.
+  expect(credentialed, 'no request carries the CF Access service-token headers').toEqual([]);
 
   // The artifact: steps (wall), marks (the budgeted signal, warm/cold
-  // attributed, both page loads), Server-Timing per server function,
-  // and the budgets the numbers are judged against.
+  // attributed, across every page load), Server-Timing per server
+  // function, and the budgets the numbers are judged against.
   const artifact = {
     meta: {
       base: new URL(page.url()).origin,
