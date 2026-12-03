@@ -48,7 +48,7 @@ select is((select c.relreplident from pg_class c
            where c.oid = 'public.notifications'::regclass),
           'f', 'notifications keep replica identity full (filtered realtime DELETEs)');
 
--- 0092 pinned the same rule for every table a #126 binding filters on a
+-- 0093 pinned the same rule for every table a #126 binding filters on a
 -- NON-key column: at DEFAULT identity a DELETE's old record carries only
 -- the primary key, the filter can't evaluate, and the revoke /
 -- deletion event never reaches the scoped viewers (boards: the
