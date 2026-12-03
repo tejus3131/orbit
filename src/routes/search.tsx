@@ -38,8 +38,15 @@ export default function SearchPage() {
   // cancel the stream they replace (a raw for-await parks on a quiet
   // channel forever — the channel's wire would otherwise outlive the
   // route that opened it).
+  // The roster loads before it subscribes, so each run also checks it is
+  // still the newest: a run overtaken by a switch or an unmount while it
+  // awaited must not subscribe at all.
   let owned: CancellableStream<WorkspaceDetail> | null = null;
-  onCleanup(() => owned?.cancel());
+  let latestRun = 0;
+  onCleanup(() => {
+    latestRun += 1;
+    owned?.cancel();
+  });
   createEffect(
     () => workspaceId(),
     (id, prev) => {
@@ -48,14 +55,17 @@ export default function SearchPage() {
         setDetail(null);
         setDirty(true);
       }
+      const run = ++latestRun;
       void (async () => {
         owned?.cancel(); // the displaced run's subscription releases now
         // Roster cache first (any board/members/team/search visit warms
         // the same key): the filter bar paints its people instantly, the
         // fetches behind revalidate and write back.
         const cached = await cacheGet<WorkspaceDetail>(`ws-detail:${id}`);
+        if (run !== latestRun) return;
         if (cached) setDetail(cached);
         const first = await getWorkspaceSnapshot(id).catch(() => null);
+        if (run !== latestRun) return;
         if (first) {
           setDetail(first);
           cachePut(`ws-detail:${id}`, first);

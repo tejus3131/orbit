@@ -1,4 +1,4 @@
-// J8: live-socket lifetime (#241). Every route opens live channels over
+// J9: live-socket lifetime (#241). Every route opens live channels over
 // `/_server/live/` wires; the sync engine's pull loop parks on a quiet
 // channel forever, and an async generator suspended at that park can
 // never process its `return()` — so before #241, leaving a route

@@ -79,7 +79,7 @@ ADR-6; only payload shapes move to entity keys (ADR-1).
    are refcounted: EVERY consumer owns its subscription and releases it
    with its owner — engines at the adopt point and disposal, non-engine
    consumers the same way (`cancellable` + an owner-scoped cancel) —
-   the wire drops only when the last subscriber does. J8 pins the
+   the wire drops only when the last subscriber does. J9 pins the
    wire-level truth.
 
 ## Known violations
