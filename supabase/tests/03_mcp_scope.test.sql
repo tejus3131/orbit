@@ -59,13 +59,13 @@ select is(jsonb_array_length(pg_temp.mcp('ws_a', 'list_boards')->'data'->'items'
 
 -- ── get_board ───────────────────────────────────────────────────────────
 select throws_ok($$select pg_temp.mcp('ws_a', 'get_board', '{"board_id":"5eed0000-0000-4000-8003-00000000000b"}')$$,
-                 'P0001', 'this connection does not have that permission in this workspace', 'A-scoped: get_board on B refused');
+                 'P0001', 'ORB_OUT_OF_SCOPE', 'A-scoped: get_board on B refused');
 select is(pg_temp.mcp('ws_a', 'get_board', '{"board_id":"5eed0000-0000-4000-8003-000000000001"}')->'data'->'board'->>'name',
           'Roadmap', 'A-scoped: get_board on A works');
 
 -- ── get_cards ───────────────────────────────────────────────────────────
 select throws_ok($$select pg_temp.mcp('ws_a', 'get_cards', '{"list_id":"5eed0000-0000-4000-8004-0000000000b1"}')$$,
-                 'P0001', 'this connection does not have that permission in this workspace', 'A-scoped: get_cards on a B list refused');
+                 'P0001', 'ORB_OUT_OF_SCOPE', 'A-scoped: get_cards on a B list refused');
 select cmp_ok(jsonb_array_length(pg_temp.mcp('ws_a', 'get_cards', '{"list_id":"5eed0000-0000-4000-8004-000000000011"}')->'data'->'items'),
               '>', 0, 'A-scoped: get_cards on an A list works');
 
@@ -84,21 +84,21 @@ select is(array(select (i->>'id')::uuid from jsonb_array_elements(pg_temp.mcp('w
 
 -- ── create_card ─────────────────────────────────────────────────────────
 select throws_ok($$select pg_temp.mcp('ws_a', 'create_card', '{"list_id":"5eed0000-0000-4000-8004-0000000000b1","title":"leak"}')$$,
-                 'P0001', 'this connection does not have that permission in this workspace', 'A-scoped: create_card on a B list refused');
+                 'P0001', 'ORB_OUT_OF_SCOPE', 'A-scoped: create_card on a B list refused');
 select is((select count(*)::int from public.cards where board_id = '5eed0000-0000-4000-8003-00000000000b'), 5,
           'A-scoped: workspace B card count unchanged');
 select ok((pg_temp.mcp('ws_a', 'create_card', '{"list_id":"5eed0000-0000-4000-8004-000000000011","title":"scoped ok"}')->>'ok')::boolean,
           'A-scoped: create_card on an A list works');
-select throws_like($$select pg_temp.mcp('legacy', 'create_card', '{"list_id":"5eed0000-0000-4000-8004-000000000041","title":"nope"}')$$,
-                   '%read-only%', 'legacy: create_card on a view-only board refused with the read-only error');
+select throws_ok($$select pg_temp.mcp('legacy', 'create_card', '{"list_id":"5eed0000-0000-4000-8004-000000000041","title":"nope"}')$$,
+                 'P0001', 'ORB_READ_ONLY', 'legacy: create_card on a view-only board refused with the read-only error');
 
 -- ── account-only connection ─────────────────────────────────────────────
 select is(jsonb_array_length(pg_temp.mcp('account', 'list_boards')->'data'->'items'), 0,
           'account-only: list_boards sees no boards (no workspace bucket)');
 select throws_ok($$select pg_temp.mcp('account', 'get_board', '{"board_id":"5eed0000-0000-4000-8003-000000000001"}')$$,
-                 'P0001', 'this connection does not have that permission in this workspace', 'account-only: get_board refused');
+                 'P0001', 'ORB_OUT_OF_SCOPE', 'account-only: get_board refused');
 select throws_ok($$select pg_temp.mcp('account', 'create_card', '{"list_id":"5eed0000-0000-4000-8004-000000000011","title":"nope"}')$$,
-                 'P0001', 'this connection does not have that permission in this workspace', 'account-only: create_card refused');
+                 'P0001', 'ORB_OUT_OF_SCOPE', 'account-only: create_card refused');
 
 -- A-26 / card #106 (0089): an account-only connection (scope {}, ws_ops =
 -- only "*") is fail-closed. It used to read notifications from EVERY

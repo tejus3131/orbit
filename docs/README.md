@@ -42,6 +42,7 @@ was last verified against the code. The rules are in
 - [Accessibility](./standards/accessibility.md) — landmarks (one `<main>` per page) and the a11y rules every route follows
 - [Design system](./standards/design-system.md) — the frozen token layer (ADR-16)
 - [Design playground](./standards/design-playground.md) — how the open design axes resolve
+- [Error catalogue](./standards/errors.md) — the typed failure codes every domain raise carries (DB → UI → MCP)
 - [Feature flags & UI playground](./standards/feature-flags-and-ui-playground.md) — the flag and playground contract
 - [Performance rules](./standards/performance-rules.md) — the checklist before any new data stream or UI work
 - [Security headers](./standards/security.md) — every header, its value, and the CSP rollout plan

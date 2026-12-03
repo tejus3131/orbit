@@ -1,0 +1,128 @@
+# Orbit error catalogue — the typed failure contract
+
+**Type:** Reference  
+**Status:** Active  
+**Owner:** Tejus Gupta <hello@tejusgupta.dev>  
+**Created:** 2026-12-03  
+**Last verified:** 2026-12-03  
+**Describes:** current  
+**Review trigger:** any change to the code set, `orb_raise`, or how errors cross to the UI or MCP  
+**Purpose:** The fixed error-code set every domain failure raises with, and how it crosses DB → server fn → UI → MCP.
+
+Errors used to be free-text strings: the UI matched exact wording
+(`src/lib/boards.ts` checked `error.message === 'comment not found or no
+access'`), agents read whatever sentence a migration happened to write,
+and renaming a message broke a client. Since 0097 every domain failure
+carries a **stable machine handle** plus the human text, and each
+consumer picks the half it needs.
+
+## The code set
+
+The set is fixed — eight codes. Do not invent a ninth without an ADR;
+if none fits, the request or the state is wrong, and a code is the wrong
+fix.
+
+| Code           | Meaning                                                                                                              | UI action                                               |
+| -------------- | -------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| `NOT_FOUND`    | The addressed row does not exist for this caller — already deleted, or never visible under RLS.                      | Show "not found", don't offer retry.                    |
+| `FORBIDDEN`    | Your role cannot do this. A caller guard (acting as someone else), an owners/admins gate, a delegation refusal.      | Show the message; no connection can ever widen this.    |
+| `OUT_OF_SCOPE` | Outside this connection's scope — the MCP token's workspace boundary (an account-only or A-scoped token touching B). | Tell the agent to ask the user to widen the connection. |
+| `READ_ONLY`    | You only have VIEW access to the board.                                                                              | Point at asking for edit access.                        |
+| `CONFLICT`     | The change collides with existing state (reserved; no SQL site yet).                                                 | Re-fetch, then decide.                                  |
+| `VALIDATION`   | The request itself is malformed (bad cursor, bad enum, empty name, unknown op).                                      | Fix the request; retrying it unchanged fails again.     |
+| `RATE_LIMITED` | Too many requests, too fast.                                                                                         | Retry after a pause — the only retryable code.          |
+| `PRECONDITION` | A state the caller must change first (a list that still holds cards, an unresolved card).                            | Explain what to change; no retry.                       |
+
+**`OUT_OF_SCOPE` and `FORBIDDEN` are distinct on purpose** — the first is
+the _connection's_ boundary (the fix is widening the connection's
+workspace scope), the second is the _user's_ role (no connection can
+ever do it). Conflating them tells an agent to pester the user about
+permissions when the fix is a scope change — or vice versa.
+
+## The SQL contract
+
+One raise site for everything — `public.orb_raise` (0097):
+
+```sql
+perform public.orb_raise(
+  'PRECONDITION',                              -- the catalogue code
+  'this list still holds cards — move or resolve them first',  -- the human text
+  jsonb_build_object('entity', 'list'));       -- optional context
+```
+
+On the wire that is **errcode `P0001`, message `ORB_<CODE>`, DETAIL =
+`{"code": …, "message": …, "entity"?: …, …}`**. The message is the
+handle, the human text rides in the DETAIL json — logs and MCP results
+keep the specifics, and nothing downstream ever string-matches again.
+
+- The 0053 read-only family uses the code twin of the old helper:
+  `orb_raise(public.mcp_write_code(v_board_id), public.mcp_write_error(v_board_id, 'Card'), …)`.
+  `mcp_write_code` returns `READ_ONLY` when the caller has VIEW access,
+  `NOT_FOUND` otherwise — same predicate as `mcp_write_error`, never a
+  trusted argument.
+- Inside an `= 'view' then` pre-check the branch already proved VIEW
+  access: raise `'READ_ONLY'` directly, not the helper.
+- Guard order stays as it was (caller → existence → scope/op → write):
+  the codes made the refusals distinguishable, not reordered.
+
+## The TypeScript mirror
+
+`src/lib/errors/catalogue.ts` is the client- and server-side parser:
+
+- `orbitFromPostgrest(error)` — server fns call this on a supabase-js
+  error; it returns a safe `OrbitError` for a catalogue raise (the human
+  message from the detail) or `null` for anything else, so a network
+  failure never masquerades as a code.
+- `readOrbitError(cause)` — the UI reads a failure of any shape; the
+  result carries `{code, message, detail, retryable}` and `message` is
+  always human text, never the raw handle.
+- `isRetryableCode(code)` — only `RATE_LIMITED`.
+
+**The wire rule:** a failed server function carries only the error's
+`name` and `message` to the browser (SolidStart serialises safe errors
+as `{name, message}`; custom properties may not survive — the #230/#105
+lesson). So `OrbitError.name` **is** the handle (`ORB_READ_ONLY`), the
+message is the human text, and `errorCodeOf` recovers the code from any
+of the three shapes (in-process property, wire `name`, raw handle
+message).
+
+### What the UI may show
+
+- `friendlyError('…')` (`src/server/friendly.ts`) and `OrbitError` are
+  the **only** messages that survive production sanitisation — whatever
+  they carry is what users see.
+- Never pass another error's `.message` through either: that is the raw
+  provider/DB leak this catalogue exists to prevent. `scripts/check-errors.mjs`
+  (part of `pnpm lint`) fails the build on it. Route DB failures through
+  `orbitFromPostgrest`, or write literal copy.
+- A plain `new Error(error.message)` stays permitted but never reaches
+  the UI in production — the framework sanitises it to "Internal Server
+  Error". Use it only where the user seeing the generic text is
+  acceptable.
+
+## The MCP surface
+
+`supabase/functions/mcp/index.ts` cannot import `src/`, so it carries a
+tiny local parser (the brand.json rule) and formats a catalogue failure
+for the agent as:
+
+```
+Error: ORB_READ_ONLY — Card: read-only — you only have VIEW access to this board. Reads work; …
+```
+
+Both halves matter: the handle lets agent harnesses key retry/permission
+logic on the code, the human text tells the person using the agent what
+to do. `RATE_LIMITED` is the one code the edge function raises itself
+(the 429 on the JSON-RPC endpoint) — the DB never sees that request.
+
+## Adding a failure
+
+1. Pick a code from the table above — don't invent one, don't reuse
+   `FORBIDDEN` for a scope refusal (that's `OUT_OF_SCOPE`).
+2. Raise through `orb_raise`, with the human message and (when it helps)
+   an `entity` in the detail.
+3. Assert the code in pgTAP: `throws_ok($$ … $$, 'P0001', 'ORB_<CODE>', …)`
+   — and where the human text matters to a consumer, the detail.
+4. The UI copy and the MCP result get it for free; only add client
+   handling when the code needs an action (retry, "widen the
+   connection").
