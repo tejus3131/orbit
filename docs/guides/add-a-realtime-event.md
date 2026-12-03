@@ -155,10 +155,10 @@ For `workspaceStream` / `boardsStream`, add a `.on(...)` with
 `boardsSnapshot`). Any matching change re-reads the whole snapshot after
 a 120 ms debounce. **Filter the binding.** An unfiltered binding here
 re-snapshots every viewer on every matching change anywhere in the
-project (audit A-32), and `pnpm check:realtime` (preflight) fails the
-build on it: give the binding a scope filter, or — only for the named
-card-side exception — an allow-list entry in
-`scripts/check-realtime.mjs` with its reason.
+project (audit A-32), and `scripts/check-realtime.mjs` (part of
+`pnpm lint`) fails the build on it. There is no allow-list: if the table
+has no column to scope by, add one in a migration first (0095 is the
+pattern).
 
 ## 6. The client side
 

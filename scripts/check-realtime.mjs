@@ -11,7 +11,7 @@
 // "honest exception" no longer exists. A table that genuinely cannot
 // be scoped needs a migration first (see 0095), not an exemption.
 //
-// Usage: node scripts/check-realtime.mjs   (wired into `pnpm preflight`)
+// Usage: node scripts/check-realtime.mjs   (part of `pnpm lint`, so CI runs it)
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
