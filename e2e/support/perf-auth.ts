@@ -17,7 +17,13 @@
 //   * nightly preview run: SUPABASE_URL + SUPABASE_SECRET_KEY +
 //     E2E_PERF_EMAIL/NAME from the workflow env (ADR-15: credentials
 //     only in scheduled/dispatched runs, never PR runs).
-import { expect, request, type APIResponse, type Page } from '@playwright/test';
+import {
+  expect,
+  request,
+  type APIResponse,
+  type BrowserContext,
+  type Page,
+} from '@playwright/test';
 
 import { localStack } from './stack';
 
@@ -46,39 +52,47 @@ type GenerateLinkResponse = {
   hashed_token?: string;
 };
 
-/** Pass the Cloudflare Access gate in front of a deployed target: the
- *  service-token pair is exchanged ONCE, through an API request
- *  context — never the browser — for the CF_Authorization session
- *  cookie. The cookie is domain-scoped to the target origin by
- *  construction, so no cross-origin request (Supabase, any third
- *  party) ever carries the credentials; context-wide request headers
- *  would have attached them everywhere. No pair in the env (local
- *  runs, no gate) is a no-op. */
-export async function passCloudflareAccess(page: Page, baseURL: string): Promise<void> {
+/** Pass the Cloudflare Access gate in front of a deployed target by
+ *  sending the service-token pair on every request to the target's
+ *  origin, and to no other: a route on that origin adds the headers, so
+ *  Supabase and third parties never receive them (context-wide headers
+ *  would). Under strict service token authentication Access issues no
+ *  session cookie, so each request has to carry the pair. One probe
+ *  first turns a refusal into a readable error. No pair in the env
+ *  (local runs, no gate) is a no-op. */
+export async function passCloudflareAccess(
+  context: BrowserContext,
+  baseURL: string,
+): Promise<void> {
   const id = process.env.CF_ACCESS_CLIENT_ID;
   const secret = process.env.CF_ACCESS_CLIENT_SECRET;
   if (!id || !secret) return;
-  const api = await request.newContext({
-    baseURL,
-    extraHTTPHeaders: { 'CF-Access-Client-Id': id, 'CF-Access-Client-Secret': secret },
-  });
+  const headers = { 'cf-access-client-id': id, 'cf-access-client-secret': secret };
+  const origin = new URL(baseURL).origin;
+  const api = await request.newContext({ baseURL: origin, extraHTTPHeaders: headers });
+  let verdict: APIResponse;
   try {
-    // Any URL behind the gate makes Access validate the pair and set
-    // the CF_Authorization cookie on the origin.
     // No redirect following: the first response is Access's verdict, and
-    // the service-token headers never travel to another host.
-    const verdict = await api.get('/', { maxRedirects: 0 });
-    const { cookies } = await api.storageState();
-    const cookie = cookies.find((c) => c.name === 'CF_Authorization');
-    if (!cookie) {
-      throw new Error(
-        `perf auth: Access set no CF_Authorization cookie (${describeVerdict(verdict, id)})`,
-      );
-    }
-    await page.context().addCookies([cookie]);
+    // the headers never travel to another host.
+    verdict = await api.get('/', { maxRedirects: 0 });
+  } catch {
+    // Playwright's own error lists the request headers; never rethrow it.
+    throw new Error('perf auth: the Access probe request failed (details withheld)');
   } finally {
     await api.dispose();
   }
+  const location = verdict.headers()['location'];
+  const loginRedirect =
+    !!location && new URL(location, origin).host.endsWith('.cloudflareaccess.com');
+  if (verdict.status() === 401 || verdict.status() === 403 || loginRedirect) {
+    throw new Error(
+      `perf auth: Cloudflare Access refused the service token (${describeVerdict(verdict, id)})`,
+    );
+  }
+  await context.route(
+    (url) => url.origin === origin,
+    (route) => route.continue({ headers: { ...route.request().headers(), ...headers } }),
+  );
 }
 
 /** What Access answered, safe for a public log: the status, the host it

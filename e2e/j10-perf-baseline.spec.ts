@@ -24,6 +24,7 @@ import { writeFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 
 import { gotoHydrated, liveBoard } from './support/board';
+import { passCloudflareAccess } from './support/perf-auth';
 
 test.use({ storageState: 'e2e/.auth/perf.json' });
 test.setTimeout(120_000);
@@ -100,19 +101,23 @@ async function lastMark(page: Page, label: string): Promise<JourneyMark | undefi
   return all.at(-1);
 }
 
-test('perf journey: dashboard → board → card → chat → back', async ({ page }) => {
+test('perf journey: dashboard → board → card → chat → back', async ({ page, baseURL }) => {
+  const appOrigin = new URL(baseURL!).origin;
+  await passCloudflareAccess(page.context(), appOrigin);
   const serverTiming: ServerTimingEntry[] = [];
   collectServerTiming(page, serverTiming);
-  // Credential hygiene (review B2): the Access gate is passed via the
-  // origin-scoped CF_Authorization cookie (perf.setup.ts), and the
-  // service-token headers must never ride a request — least of all a
-  // cross-origin one (Supabase, third parties). This audit fails the
-  // run if any request ever carries the pair again.
+  // Credential hygiene: the service-token headers belong to the app's
+  // origin only (perf-auth.ts). This audit fails the run if a request to
+  // any other origin (Supabase, third parties) ever carries them.
   const credentialed: string[] = [];
   page.on('request', (req) => {
     const headers = req.headers();
-    if (headers['cf-access-client-id'] || headers['cf-access-client-secret']) {
-      credentialed.push(new URL(req.url()).origin);
+    const origin = new URL(req.url()).origin;
+    if (
+      origin !== appOrigin &&
+      (headers['cf-access-client-id'] || headers['cf-access-client-secret'])
+    ) {
+      credentialed.push(origin);
     }
   });
   const steps: Record<string, number> = {};
@@ -264,9 +269,8 @@ test('perf journey: dashboard → board → card → chat → back', async ({ pa
     expect(entry.round_trips).toBeGreaterThanOrEqual(0);
     expect(entry.total_ms).toBeGreaterThanOrEqual(0);
   }
-  // The B2 invariant, proven on every run: no request — same-origin or
-  // cross — carried the Access service-token headers.
-  expect(credentialed, 'no request carries the CF Access service-token headers').toEqual([]);
+  // No request to another origin carried the Access headers.
+  expect(credentialed, 'no other origin receives the CF Access service-token headers').toEqual([]);
 
   // The artifact: steps (wall), marks (the budgeted signal, warm/cold
   // attributed, across every page load), Server-Timing per server
