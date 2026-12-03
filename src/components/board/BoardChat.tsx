@@ -7,7 +7,7 @@ import { Avatar } from '../Avatar';
 import { SmartTextarea } from './SmartTextarea';
 import { tombstoneLine } from './lines';
 import { createEngine } from '../../lib/sync';
-import { mergeChatRows } from '../../lib/chat-rows';
+import { chatRowKey, mergeChatRows } from '../../lib/chat-rows';
 import { cachedStream } from '../../lib/cache';
 import { renderMarkdown } from '../../lib/markdown';
 import { mentionIds, mentionTeamIds } from '../../lib/notification-text';
@@ -111,8 +111,11 @@ export function BoardChat(props: {
     clone: (snapshot) => ({ list: snapshot.list.slice() }),
     // The shared chat merge (#230): kept rows win, and a kept provisional
     // row swaps to its durable identity when its echo lands mid-follow-up.
+    // The row a UI affordance is open on (#230 reopened: an editor with a
+    // typed draft, an armed delete) is HELD through the swap — it swaps
+    // in place instead of being replaced, so its DOM survives with it.
     merge: (draft, snapshot, keep) => {
-      mergeChatRows(draft, snapshot.list, keep);
+      mergeChatRows(draft, snapshot.list, keep, heldChatKey());
     },
     status: () => topicLive.status(props.boardId),
     refresh: async () => ({ list: await getBoardChatSnapshot(props.boardId) }),
@@ -327,7 +330,14 @@ export function BoardChat(props: {
     return { role: 'team_admin', teamId: props.myTeamAdmin?.teamId ?? null };
   };
   const [editingId, setEditingId] = createSignal<string | null>(null);
+  // The open editor's stable address (#230 reopened): the row's
+  // chatRowKey, which the provisional→durable id swap leaves untouched.
+  // The render gate compares THIS, never editingId — the id goes stale
+  // mid-edit when the swap rewrites it.
+  const [editingKey, setEditingKey] = createSignal<string | null>(null);
   const [editDraft, setEditDraft] = createSignal('');
+  // The armed delete's address: a chatRowKey for the same reason (#230
+  // reopened) — an id-addressed confirm silently disarms at the swap.
   const [confirmId, setConfirmId] = createSignal<string | null>(null);
   let confirmTimer: ReturnType<typeof setTimeout> | undefined;
   onCleanup(() => clearTimeout(confirmTimer));
@@ -339,10 +349,15 @@ export function BoardChat(props: {
   let editClientOp: string | null = null;
   const startEdit = (message: BoardMessageRow) => {
     setEditingId(message.id);
+    setEditingKey(chatRowKey(message));
     setEditDraft(message.body);
     editOriginal = message.body;
     editClientOp = message.client_op;
   };
+  /** #230 reopened — the key of the row a surface is interacting with:
+   *  the merge holds it through the identity swap (in place, DOM and
+   *  focus intact) so the editor or armed delete outlives it. */
+  const heldChatKey = () => editingKey() ?? confirmId();
   /** Optimistic edit: the bubble swaps instantly, the guard holds until
    *  the live echo carries the new body. An unchanged body closes the
    *  editor without stamping an edit. A just-posted row still carries
@@ -355,11 +370,13 @@ export function BoardChat(props: {
     if (!id || !body) return;
     if (body === editOriginal) {
       setEditingId(null);
+      setEditingKey(null);
       return;
     }
     const clientOp = editClientOp;
     const editedAt = new Date().toISOString();
     setEditingId(null);
+    setEditingKey(null);
     engine.mutate({
       kind: 'message-edited',
       guards: [id],
@@ -417,14 +434,16 @@ export function BoardChat(props: {
           : durable.list.some((row) => row.id === message.id && Boolean(row.deleted_at)),
     });
   };
-  /** Two-step delete: the first click arms ("Delete?"), the second fires. */
+  /** Two-step delete: the first click arms ("Delete?"), the second fires.
+   *  The armed state is keyed by chatRowKey (#230 reopened): a confirm
+   *  armed on a provisional row stays armed across the id swap. */
   const askDelete = (message: BoardMessageRow) => {
-    if (confirmId() === message.id) {
+    if (confirmId() === chatRowKey(message)) {
       clearTimeout(confirmTimer);
       setConfirmId(null);
       removeMessage(message);
     } else {
-      setConfirmId(message.id);
+      setConfirmId(chatRowKey(message));
       clearTimeout(confirmTimer);
       confirmTimer = setTimeout(() => setConfirmId(null), 3000);
     }
@@ -605,7 +624,7 @@ export function BoardChat(props: {
                           <span
                             class={[
                               'flex items-center gap-1 transition-opacity',
-                              confirmId() === message.id
+                              confirmId() === chatRowKey(message)
                                 ? 'opacity-100'
                                 : 'opacity-0 group-hover:opacity-100',
                             ]}
@@ -624,17 +643,17 @@ export function BoardChat(props: {
                               <button
                                 type="button"
                                 title={
-                                  confirmId() === message.id
+                                  confirmId() === chatRowKey(message)
                                     ? 'Click again to delete'
                                     : 'Delete message'
                                 }
                                 class={[
                                   'rounded px-1 text-[10px] font-semibold hover:bg-neutral-200 dark:hover:bg-neutral-700',
-                                  { 'text-red-500': confirmId() === message.id },
+                                  { 'text-red-500': confirmId() === chatRowKey(message) },
                                 ]}
                                 onClick={() => askDelete(message)}
                               >
-                                {confirmId() === message.id ? 'Delete?' : '🗑'}
+                                {confirmId() === chatRowKey(message) ? 'Delete?' : '🗑'}
                               </button>
                             </Show>
                           </span>
@@ -664,7 +683,11 @@ export function BoardChat(props: {
                         }
                       >
                         <Show
-                          when={editingId() !== message.id}
+                          // Keyed by chatRowKey, not the id (#230 reopened):
+                          // the id swaps mid-edit, the key doesn't — an
+                          // editor opened on a provisional row stays open
+                          // across the swap, draft and focus intact.
+                          when={editingKey() !== chatRowKey(message)}
                           fallback={
                             <form
                               class={[
@@ -696,7 +719,10 @@ export function BoardChat(props: {
                                 <button
                                   type="button"
                                   class="rounded-md px-2 py-0.5 font-medium text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-800"
-                                  onClick={() => setEditingId(null)}
+                                  onClick={() => {
+                                    setEditingId(null);
+                                    setEditingKey(null);
+                                  }}
                                 >
                                   Cancel
                                 </button>
