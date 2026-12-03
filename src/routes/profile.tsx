@@ -7,7 +7,7 @@ import { Avatar } from '../components/Avatar';
 import { PasskeyPrompt } from '../components/PasskeyPrompt';
 import { MembershipWatch } from '../components/MembershipWatch';
 import { ThemePicker } from '../components/ThemePicker';
-import { deleteAccount, getMe } from '../lib/auth';
+import { deleteAccount, getMe, signOutAllDevices } from '../lib/auth';
 import { uploadAvatar } from '../lib/avatar';
 import { addPasskey } from '../lib/passkey';
 import { setAvatarUrl, updateProfile } from '../lib/profile';
@@ -16,6 +16,7 @@ import { parseTheme } from '../lib/theme';
 import { getMyStatus, setWorkHours } from '../lib/status';
 import { errorMessage } from '../lib/error-message';
 import { brand } from '../lib/brand';
+import { cacheClear } from '../lib/cache';
 
 function Section(props: { title: string; children: JSX.Element }) {
   return (
@@ -216,6 +217,12 @@ export default function ProfilePage() {
     }
     revalidate('me'); // client-side-only change; the flag lives in the DB
   };
+
+  // ── sign out of all devices (Security) ────────────────────────────────
+  const [confirmSignOutEverywhere, setConfirmSignOutEverywhere] = createSignal<'idle' | 'confirm'>(
+    'idle',
+  );
+  const [signingOutEverywhere, setSigningOutEverywhere] = createSignal(false);
 
   // ── delete account ────────────────────────────────────────────────────
   const [confirmDelete, setConfirmDelete] = createSignal<'idle' | 'confirm'>('idle');
@@ -425,6 +432,67 @@ export default function ProfilePage() {
                   ✓ A passkey is set up — you can sign in with it on this device and any you add it
                   to.
                 </p>
+              </Show>
+            </Section>
+
+            {/* ── security: sessions ─────────────────────────────────── */}
+            <Section title="Security">
+              <p class="text-sm font-medium">Sign out of all devices</p>
+              <p class="mt-0.5 text-sm text-neutral-500 dark:text-neutral-400">
+                The menu's Sign out ends only the device you're on. This ends every session for your
+                account, on every browser and device — for when a shared or lost device stays signed
+                in.
+              </p>
+              <Show
+                when={confirmSignOutEverywhere() === 'idle'}
+                fallback={
+                  <div class="mt-3 flex flex-col gap-3">
+                    <div>
+                      <p class="text-sm text-neutral-600 dark:text-neutral-300">
+                        Sign out on every device — this browser included. You can sign back in
+                        anytime with a passkey or an email link.
+                      </p>
+                      <p class="mt-1 text-xs text-neutral-500 dark:text-neutral-400">
+                        AI agent (MCP) connections are NOT revoked — they stay connected until you
+                        remove them from MCP connections above.
+                      </p>
+                    </div>
+                    <form
+                      class="flex items-center gap-2"
+                      action={signOutAllDevices}
+                      method="post"
+                      // Same rule as the menu's sign-out: no cached data
+                      // outlives the session on a shared device.
+                      onSubmit={() => {
+                        cacheClear();
+                        setSigningOutEverywhere(true);
+                      }}
+                    >
+                      <button
+                        type="submit"
+                        disabled={signingOutEverywhere()}
+                        class="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-500 disabled:opacity-60"
+                      >
+                        {signingOutEverywhere() ? 'Signing out…' : 'Sign out everywhere'}
+                      </button>
+                      <button
+                        type="button"
+                        class="rounded-lg px-3 py-2 text-sm font-medium text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                        onClick={() => setConfirmSignOutEverywhere('idle')}
+                      >
+                        Cancel
+                      </button>
+                    </form>
+                  </div>
+                }
+              >
+                <button
+                  type="button"
+                  class="mt-3 w-fit rounded-lg border border-neutral-300 px-4 py-2 text-sm font-semibold hover:bg-neutral-50 dark:border-neutral-700 dark:hover:bg-neutral-800"
+                  onClick={() => setConfirmSignOutEverywhere('confirm')}
+                >
+                  Sign out of all devices…
+                </button>
               </Show>
             </Section>
 
