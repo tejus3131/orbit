@@ -6,27 +6,14 @@
 // #126), and it resnapshots open dashboards for changes they cannot
 // even see.
 //
-// The allow-list below is the documented exception surface: an entry
-// must carry a reason, must match a binding that exists (stale entries
-// fail the check — fix a violation and the entry goes with it), and a
-// PR that adds one justifies it in l1-transport.md too.
+// There is no allow-list: 0092 gave every producer-bound table a scope
+// column (workspace_id, board_id — or the row's own user_id), so an
+// "honest exception" no longer exists. A table that genuinely cannot
+// be scoped needs a migration first (see 0092), not an exemption.
 //
 // Usage: node scripts/check-realtime.mjs   (wired into `pnpm preflight`)
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-
-/** Unfiltered bindings that are honest, each with its reason. Keyed
- * `<file>:<table>`. */
-const ALLOW_UNFILTERED = {
-  'src/lib/boards.ts:card_assignees':
-    'card-side join table with no scope column (L1 rule 3 named exception): the board topic folds by the snapshot card set',
-  'src/lib/boards.ts:card_tags':
-    'card-side join table with no scope column (L1 rule 3 named exception): the board topic folds by the snapshot card set',
-  'src/lib/boards.ts:card_comments':
-    'card-side join table with no scope column (L1 rule 3 named exception): the board topic folds by the snapshot card set',
-  'src/lib/boards.ts:card_counters':
-    'card-side counter table (PK card_id, no board column — same class as the named exception): the fold skips counters for cards not in the board',
-};
 
 const SRC = ['src'];
 const WATCHED = /\.(ts|tsx)$/;
@@ -76,21 +63,15 @@ function bindingObjects(source) {
 const lineOf = (source, offset) => source.slice(0, offset).split('\n').length;
 
 const violations = [];
-const usedAllowKeys = new Set();
 
 for (const file of SRC.flatMap(walk)) {
-  const source = readFileSync(file, 'utf8');
+  const source = readFileSync(file, 'utf-8');
   for (const binding of bindingObjects(source)) {
     const table = /table\s*:\s*'([^']+)'/.exec(binding.text)?.[1];
     // `filter:` or the object-shorthand `filter,` (prettier collapses
     // `{ filter: filter }`); binding objects carry only these keys and
     // literal values, so the bare word cannot appear in a value.
     if (/\bfilter\b/.test(binding.text)) continue;
-    const key = `${file}:${table ?? '<unknown table>'}`;
-    if (ALLOW_UNFILTERED[key]) {
-      usedAllowKeys.add(key);
-      continue;
-    }
     violations.push(
       `${file}:${lineOf(source, binding.start)}  unfiltered postgres_changes binding on ${
         table ?? 'an unknown table'
@@ -99,24 +80,14 @@ for (const file of SRC.flatMap(walk)) {
   }
 }
 
-for (const key of Object.keys(ALLOW_UNFILTERED)) {
-  if (!usedAllowKeys.has(key)) {
-    violations.push(
-      `${key}  allow-list entry matches no unfiltered binding — the fix landed, remove the entry`,
-    );
-  }
-}
-
 if (violations.length > 0) {
   console.error('check-realtime: unfiltered postgres_changes bindings (L1 rule 3)');
   for (const violation of violations) console.error(`  ${violation}`);
   console.error('');
-  console.error('Add a filter (workspace_id / user_id / board_id / tag_id …), or, if the');
-  console.error('table genuinely has no scope column, add an ALLOW_UNFILTERED entry with a');
-  console.error('reason and justify it in docs/architecture/layers/l1-transport.md.');
+  console.error('Add a filter (workspace_id / user_id / board_id / tag_id …). If the table');
+  console.error('genuinely has no column to scope by, add one in a migration first (see 0092) —');
+  console.error('an unfiltered binding RLS-checks every change against every viewer.');
   process.exit(1);
 }
 
-console.log(
-  `check-realtime: every postgres_changes binding is filtered (${usedAllowKeys.size} documented exception${usedAllowKeys.size === 1 ? '' : 's'})`,
-);
+console.log('check-realtime: every postgres_changes binding is filtered (zero exceptions)');

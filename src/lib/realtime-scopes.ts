@@ -49,12 +49,12 @@ export type ScopedBinding = {
 
 /**
  * The dashboard producer's bindings (boardsStream), scoped to one
- * viewer. Workspace-shaped rows (boards, teams, grants, overrides)
- * filter on the viewer's workspaces — the dashboard lists every
- * workspace's boards and re-filters client-side, so switching is
- * instant and the subscription must span them all. Membership rows
- * filter on the viewer's own user id: only MY role change or team
- * join/leave reshapes MY list (other people's rows never do — RLS
+ * viewer. Workspace-shaped rows (boards, teams, team grants) filter on
+ * the viewer's workspaces — the dashboard lists every workspace's
+ * boards and re-filters client-side, so switching is instant and the
+ * subscription must span them all. Membership and grant rows filter on
+ * the viewer's own user id: only MY role change, team join/leave or
+ * personal grant reshapes MY list (other people's rows never do — RLS
  * already limits what each snapshot reads). The `owner_id` binding is
  * the legacy escape: boards without a workspace predate 0004 and match
  * no workspace filter, but their owner still sees them.
@@ -64,7 +64,6 @@ export function dashboardBindings(userId: string, workspaceIds: string[]): Scope
   const scoped: ScopedBinding[] = [];
   for (const filter of workspace) {
     scoped.push({ table: 'boards', event: '*', filter });
-    scoped.push({ table: 'board_access', event: '*', filter });
     scoped.push({ table: 'teams', event: '*', filter });
     scoped.push({ table: 'board_team_access', event: '*', filter });
   }
@@ -74,6 +73,18 @@ export function dashboardBindings(userId: string, workspaceIds: string[]): Scope
   // at all this is the only boards binding; the viewer's first
   // workspace join rebuilds the channel with the workspace filters.
   scoped.push({ table: 'boards', event: '*', filter: `owner_id=eq.${userId}` });
+  // Personal grants are the viewer's OWN rows, not the workspace's: a
+  // delegation grant (0021) or an MCP grant_board_access can name a
+  // user who is not a member of the board's workspace, and
+  // user_board_access honours the row regardless of membership — that
+  // board then appears on THIS dashboard while no workspace filter of
+  // theirs matches it, so the grant must ride a user_id binding.
+  // Someone ELSE's grant never reshapes my list (RLS scopes every
+  // snapshot read to me), so the workspace chunks must not carry these
+  // rows either: they would only resnapshot me for other people's
+  // access changes. board_access is REPLICA IDENTITY FULL (0092), so
+  // the revoke (DELETE) evaluates this filter too.
+  scoped.push({ table: 'board_access', event: '*', filter: `user_id=eq.${userId}` });
   scoped.push({ table: 'workspace_members', event: '*', filter: `user_id=eq.${userId}` });
   scoped.push({ table: 'team_members', event: '*', filter: `user_id=eq.${userId}` });
   return scoped;

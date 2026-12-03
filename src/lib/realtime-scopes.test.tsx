@@ -90,6 +90,7 @@ describe('dashboardBindings', () => {
   it('a viewer with no workspaces still watches their own rows (the first join rebuilds)', () => {
     const none = dashboardBindings(VIEWER_A, []);
     expect(none.map((b) => b.table).sort()).toEqual([
+      'board_access',
       'boards',
       'team_members',
       'workspace_members',
@@ -99,6 +100,17 @@ describe('dashboardBindings', () => {
         binding.table === 'boards' ? `owner_id=eq.${VIEWER_A}` : `user_id=eq.${VIEWER_A}`,
       );
     }
+  });
+
+  it('personal grants ride the viewer user_id — a delegated grant outside the workspaces still lands', () => {
+    // A delegation grant (0021) or an MCP grant can name a user who is
+    // not a member of the board's workspace: user_board_access honours
+    // the row regardless, so the grant (and its revoke) must reach this
+    // dashboard through a user_id binding, not a workspace one.
+    const bindings = dashboardBindings(VIEWER_A, [WS_A]);
+    expect(bindings.filter((b) => b.table === 'board_access')).toEqual([
+      { table: 'board_access', event: '*', filter: `user_id=eq.${VIEWER_A}` },
+    ]);
   });
 
   it('two viewers of different workspaces never share a filter', () => {

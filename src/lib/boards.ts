@@ -485,10 +485,13 @@ export const boardStream = live(async function* (
       },
     )
     // Assignments ship their join rows (ADR-3 — phase 2): user ids fold
-    // directly — nothing to resolve, no card fetch.
+    // directly — nothing to resolve, no card fetch. The join row carries
+    // its card's board (0092's board_id), so the binding scopes to this
+    // board; the unassign DELETE evaluates the filter because
+    // card_assignees is REPLICA IDENTITY FULL (#232's class otherwise).
     .on(
       'postgres_changes',
-      { event: '*', schema: 'public', table: 'card_assignees' },
+      { event: '*', schema: 'public', table: 'card_assignees', filter: `board_id=eq.${id}` },
       (payload: {
         eventType: string;
         new: { card_id?: string; user_id?: string } | null;
@@ -510,10 +513,12 @@ export const boardStream = live(async function* (
     // tag NAME is not in the payload: it lands raw and resolves at plan
     // time against the stream's vocabulary (seeded by the first
     // snapshot, kept current by tag-upserts) — an unresolvable attach
-    // degrades to one card fetch, never a guess.
+    // degrades to one card fetch, never a guess. Scoped to this board by
+    // the join row's board_id (0092); the untag DELETE evaluates the
+    // filter because card_tags is REPLICA IDENTITY FULL.
     .on(
       'postgres_changes',
-      { event: '*', schema: 'public', table: 'card_tags' },
+      { event: '*', schema: 'public', table: 'card_tags', filter: `board_id=eq.${id}` },
       (payload: {
         eventType: string;
         new: { card_id?: string; tag_id?: string } | null;
@@ -553,12 +558,16 @@ export const boardStream = live(async function* (
   const eventBatch: Array<CardEventRow & { card_id: string | null }> = [];
 
   channel
-    // The comments ride the TOPIC (phase 4): the card-side binding is
-    // unfiltered (the card_assignees pattern — no board column to scope
-    // by), the snapshot's card set filters other boards out.
+    // The comments ride the TOPIC (phase 4), scoped to this board by
+    // the row's board_id (0092). A comment DELETE is a purge cascade
+    // behind its card — and the cards binding (REPLICA IDENTITY FULL
+    // since 0001) carries that card's own DELETE — so a redundant
+    // comment DELETE, dropped at card_comments' DEFAULT identity (the
+    // old record is only the PK), buys nothing. INSERTs and the soft
+    // deleted_at UPDATE always carry the new row.
     .on(
       'postgres_changes',
-      { event: '*', schema: 'public', table: 'card_comments' },
+      { event: '*', schema: 'public', table: 'card_comments', filter: `board_id=eq.${id}` },
       (payload: { new: { card_id?: string } | null; old: { card_id?: string } | null }) => {
         const cardId = (payload.new ?? payload.old)?.card_id;
         if (cardId) {
@@ -610,11 +619,14 @@ export const boardStream = live(async function* (
     // Comment stats are counters now (ADR-7, migration 0074): the
     // maintenance trigger's UPDATE IS the event — the badge folds in O(1)
     // with no card fetch, for every writer (agents and API included, they
-    // all bump the trigger). Comment DELETEs converge the same way — the
-    // old card-touch gap ("a DELETE carries no card to touch") is gone.
+    // all bump the trigger). Scoped by the counter row's board_id (0092):
+    // INSERTs and UPDATEs carry the new row, and the only DELETEs are
+    // cascades behind the card, which the cards binding already carries
+    // — so nothing is needed from a DELETE's old record (DEFAULT
+    // identity keeps it at the PK, and that is fine here).
     .on(
       'postgres_changes',
-      { event: '*', schema: 'public', table: 'card_counters' },
+      { event: '*', schema: 'public', table: 'card_counters', filter: `board_id=eq.${id}` },
       (payload: {
         new: { card_id?: string; comment_count?: number; last_comment_at?: string | null } | null;
       }) => {
