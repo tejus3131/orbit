@@ -27,6 +27,7 @@ import {
 import type { Database } from '../types/database.generated';
 import { AuthRequiredError } from './auth-required';
 import { NotFoundError } from './not-found';
+import { parseCardQuery, rankCardNumberFirst } from './search-query';
 
 export type BoardSummary = Database['public']['Tables']['boards']['Row'];
 export type ListRow = Database['public']['Tables']['lists']['Row'];
@@ -2501,14 +2502,12 @@ export async function searchCards(filters: {
     query = query.in('board_id', filters.boardIds);
   }
 
-  const text = filters.query?.trim();
-  if (text) {
-    const asNumber = text.startsWith('#') ? Number(text.slice(1)) : NaN;
-    if (Number.isFinite(asNumber)) {
-      query = query.eq('number', asNumber);
-    } else {
-      query = query.or(`title.ilike.%${text}%,description.ilike.%${text}%`);
-    }
+  const cardQuery = parseCardQuery(filters.query);
+  // A bare integer or #N is a card-number lookup (card #237): exact
+  // number matches plus the usual title/description text matches,
+  // ranked first in the post-filter below.
+  if (cardQuery.filter) {
+    query = query.or(cardQuery.filter);
   }
   // Creator facet: multi-select union (legacy single value rides along).
   const creatorIds = [
@@ -2550,7 +2549,7 @@ export async function searchCards(filters: {
   if (error) throw new Error(error.message);
 
   const tagFilter = new Set(filters.tagIds ?? []);
-  return (data ?? [])
+  const hits = (data ?? [])
     .map((row) => {
       const board = row.boards as unknown as { id: string; name: string };
       const tags = ((row.card_tags ?? []) as { tags: { id: string; name: string } | null }[])
@@ -2590,4 +2589,7 @@ export async function searchCards(filters: {
       }
       return true;
     });
+  // The SQL filter returns number and text matches intermixed by
+  // updated_at; a number query ranks its exact matches first.
+  return rankCardNumberFirst(hits, cardQuery.number);
 }

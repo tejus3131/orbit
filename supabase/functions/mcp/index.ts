@@ -440,11 +440,15 @@ const TOOLS: ToolDef[] = [
   {
     name: 'search',
     description:
-      "Search across boards, cards, card comments, and board messages. Filters: query (case-insensitive substring), type ('card' | 'comment' | 'message' | 'board' | 'all'), author_id, team_id (author's team), board_id, tag_id (cards), priority (cards), from/to (ISO 8601, bounds created_at). Results carry a type discriminator plus board name and card number/title for context. Returns { items, next_cursor } — pass next_cursor as cursor to page through.",
+      "Search across boards, cards, card comments, and board messages. Filters: query (case-insensitive substring), type ('card' | 'comment' | 'message' | 'board' | 'all'), author_id, team_id (author's team), board_id, tag_id (cards), priority (cards), from/to (ISO 8601, bounds created_at). A bare integer or #N query is a card-number lookup: cards carrying that number rank first (numbers are unique per workspace, so at most one card per workspace — every workspace the connection can see is returned), then the usual text matches on the digits. Results carry a type discriminator plus board name and card number/title for context. Returns { items, next_cursor } — pass next_cursor as cursor to page through.",
     inputSchema: {
       type: 'object',
       properties: {
-        query: { type: 'string', description: 'Case-insensitive substring match.' },
+        query: {
+          type: 'string',
+          description:
+            'Case-insensitive substring match. A bare integer or #N is a card-number lookup: exact number matches first, then text matches on the digits.',
+        },
         type: { type: 'string', enum: ['card', 'comment', 'message', 'board', 'all'] },
         author_id: { type: 'string', format: 'uuid' },
         team_id: { type: 'string', format: 'uuid', description: "Only results whose author is on this team." },
