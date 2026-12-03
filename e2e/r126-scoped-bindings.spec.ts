@@ -1,5 +1,5 @@
-// r126: the scoped-bindings contract (card #126) — two journeys, one
-// negative and one positive, that hold the realtime filters to account.
+// r126: the scoped-bindings contract (card #126) — three journeys, one
+// negative and two positive, that hold the realtime filters to account.
 //
 // boardsStream's bindings used to be unfiltered: every boards /
 // board_access / workspace_members / teams / team_members /
@@ -31,6 +31,24 @@
 // DELETE's old record carries only the primary key, the workspace
 // filter cannot evaluate, and the event is dropped (#232's bug class).
 //
+// Journey 3 (the board topic's card-side bindings): 0092 gave the four
+// card-side tables (card_assignees, card_tags, card_comments,
+// card_counters) a board_id, and this card's client half binds each
+// with board_id=eq.<board> — the last unfiltered bindings. A teammate
+// assigns and tags a card on the viewer's open board, then removes
+// both; every step must land live, in place, with zero refetches.
+// Each write's row events (the join row plus its events-log row) land
+// inside one 80ms debounce window, so every step asserts exactly one
+// stream push. The push alone cannot prove the REMOVALS — the events
+// row wakes the topic even if the join-row DELETE is dropped — so the
+// removal steps pin the board engine's 20s drift-poll phase first and
+// then count that poll's endpoint in their fetch logs: inside the
+// pinned window the chips can only move through the fold. In the
+// broken case (a DELETE whose old record cannot evaluate the board_id
+// filter — REPLICA IDENTITY DEFAULT) the chips would stick until the
+// poll, and the poll's fetch would have to appear in the log before
+// any move: the journey fails on either count.
+//
 // Both journeys count pushes on the wire (SSE `data:` messages on the
 // open boardsStream response — the same probe J6 uses for
 // workspaceStream), so they measure actual delivery, not the UI's shadow
@@ -40,9 +58,9 @@
 // after every other journey has finished writing.
 import { expect, test, type Browser, type Page } from '@playwright/test';
 
-import { gotoHydrated, openWorkspace } from './support/board';
+import { card, gotoHydrated, openWorkspace } from './support/board';
 import { signInWithMagicLink } from './support/auth';
-import { BEA, TEAMS, WORKSPACE_ALPHA, WORKSPACE_BETA, authFile } from './support/seed';
+import { BEA, BOARDS, TEAMS, WORKSPACE_ALPHA, WORKSPACE_BETA, authFile } from './support/seed';
 
 // Journey 2's viewer rides the default page: Adam, workspace A's admin
 // (admins see every A board — a colleague's fresh board must appear).
@@ -51,18 +69,27 @@ test.use({ storageState: authFile('admin') });
 /** The observer's refetch-class requests, collected while active:
  *  server functions and direct Supabase REST reads. Realtime
  *  websockets are transport, not refetches, and are excluded. The
- *  engine's durable drift poll (POLL_MS = 20s, src/lib/sync.ts —
+ *  engines' durable drift poll (POLL_MS = 20s, src/lib/sync.ts —
  *  realtime's silent-death fallback, the drift bound the architecture
- *  keeps on purpose) is excluded by endpoint: its phase is independent
- *  of the writes these journeys measure, and the viewer writes nothing,
- *  so no echo-grace refresh can fire either. */
-function collectRefetches(page: Page): () => string[] {
+ *  keeps on purpose) is excluded by endpoint — getBoardsSnapshot (the
+ *  dashboard engine), getBoardSnapshot (the board engine) and
+ *  getWorkspaceSnapshot (the ws-detail engine) — its phase is
+ *  independent of the writes these journeys measure, and the viewer
+ *  writes nothing, so no echo-grace refresh can fire either. The one
+ *  exception: with `watchBoardPoll` the board engine's endpoint is
+ *  COUNTED — journey 3's removal windows pin that poll's phase first,
+ *  so inside them the poll's own fetch is the discriminator (a chip
+ *  that moved via the poll shows its fetch; the ws-detail poll stays
+ *  excluded — workspace detail never moves a card's chips). */
+function collectRefetches(page: Page, watchBoardPoll = false): () => string[] {
   const seen: string[] = [];
   const onRequest = (request: { url: () => string; resourceType: () => string }) => {
     if (request.resourceType() === 'websocket') return;
     const url = request.url();
     if (!url.includes('/_server/') && !url.includes(':54321')) return;
     if (url.includes('getBoardsSnapshot')) return;
+    if (!watchBoardPoll && url.includes('getBoardSnapshot')) return;
+    if (url.includes('getWorkspaceSnapshot')) return;
     seen.push(url.replace(/^https?:\/\/[^/]+/, '').split('?')[0]);
   };
   page.on('request', onRequest);
@@ -106,6 +133,42 @@ const boardsPushes = (page: Page) =>
     return (chunks.join('').match(/^data:/gm) ?? []).length;
   });
 
+/** The same probe for the BOARD topic (boardStream — the liveQuery URL
+ *  carries the producer's name; 'boardsStream' does not contain
+ *  'boardStream', so this matches only the board page's stream). One
+ *  debounced fold burst yields one value, so a single join-row write
+ *  arrives as exactly one `data:` message. */
+const BOARD_PUSH_INIT = `
+  window.__boardChunks = [];
+  (() => {
+    const orig = window.fetch;
+    window.fetch = async (...args) => {
+      const res = await orig(...args);
+      try {
+        if (String(args[0]).includes('boardStream')) {
+          const [a, b] = res.body.tee();
+          const reader = b.getReader();
+          const dec = new TextDecoder();
+          (async () => {
+            while (true) {
+              const { done, value } = await reader.read();
+              if (done) break;
+              window.__boardChunks.push(dec.decode(value));
+            }
+          })();
+          return new Response(a, { headers: res.headers, status: res.status });
+        }
+      } catch {}
+      return res;
+    };
+  })();
+`;
+const boardPushes = (page: Page) =>
+  page.evaluate(() => {
+    const chunks = (window as unknown as { __boardChunks?: string[] }).__boardChunks ?? [];
+    return (chunks.join('').match(/^data:/gm) ?? []).length;
+  });
+
 /** The device's workspace choice, as `switchWorkspace` would have set it —
  *  the ob_ws cookie is what makes a workspace current (no server state). */
 async function choseWorkspace(page: Page, workspaceId: string): Promise<void> {
@@ -137,17 +200,18 @@ async function deleteBoardCard(page: Page, boardName: string): Promise<void> {
   await expect(page.getByRole('link', { name: boardName })).toHaveCount(0);
 }
 
-/** The journeys mutate the seed (a team role, a board); each restores in
- *  a fresh owner context — including on failure (the J6 restore rule:
- *  strict on success so a dirty seed surfaces, quiet when the real
- *  error is already being reported). A fresh load also makes the
- *  success-path board check durable: the guard passes only when the
- *  database really holds the deleted state, not the optimistic one. */
+/** The journeys mutate the seed (a team role, a board, a card's
+ *  assignee/tag); each restores in a fresh owner context — including on
+ *  failure (the J6 restore rule: strict on success so a dirty seed
+ *  surfaces, quiet when the real error is already being reported). A
+ *  fresh load also makes the success-path board check durable: the
+ *  guard passes only when the database really holds the deleted state,
+ *  not the optimistic one. */
 async function restoreSeed(
   browser: Browser,
-  options: { team?: boolean; boardName?: string } = {},
+  options: { team?: boolean; boardName?: string; card?: boolean } = {},
 ): Promise<void> {
-  if (!options.team && !options.boardName) return;
+  if (!options.team && !options.boardName && !options.card) return;
   const ctx = await browser.newContext({
     storageState: authFile('owner'),
     serviceWorkers: 'block',
@@ -180,6 +244,23 @@ async function restoreSeed(
         }
       }
       await expect(page.getByRole('link', { name: options.boardName })).toHaveCount(0);
+    }
+    // Seed card 5 (untagged and unassigned in the seed): journey 3's own
+    // removals restore it on success; a failure between assign and
+    // untag leaves the row or the tag behind — remove each if present,
+    // then the fresh load below is the durable gone-check.
+    if (options.card) {
+      await gotoHydrated(page, `/b/${BOARDS.roadmap}`);
+      await card(page, 'Seed card 5').click();
+      const drawer = page.getByRole('complementary');
+      await drawer.getByRole('button', { name: '⚙ Settings' }).click();
+      const unassign = drawer.getByTitle('Unassign Mia Member');
+      if (await unassign.isVisible()) await unassign.click();
+      const removeTag = drawer.getByTitle('Remove #bug');
+      if (await removeTag.isVisible()) await removeTag.click();
+      await gotoHydrated(page, `/b/${BOARDS.roadmap}`);
+      await expect(card(page, 'Seed card 5').getByText('#bug', { exact: true })).toHaveCount(0);
+      await expect(card(page, 'Seed card 5').getByTitle(/^Assigned to /)).toHaveCount(0);
     }
   } finally {
     await ctx.close();
@@ -341,5 +422,126 @@ test('a teammate’s board change reaches the dashboard live, exactly once', asy
     // gone-check on success (a fresh load must not list it).
     if (failed) await restoreSeed(browser, { boardName }).catch(() => {});
     else await restoreSeed(browser, { boardName });
+  }
+});
+
+test('a teammate’s untag and unassign land live on the open board', async ({ page, browser }) => {
+  test.setTimeout(150_000);
+
+  // The viewer: Adam on the open Roadmap board — no drawer, so the only
+  // engine polls are the board engine's and the ws-detail engine's
+  // (both excluded above as drift). The push probe is installed before
+  // the app loads.
+  await page.addInitScript(BOARD_PUSH_INIT);
+  await gotoHydrated(page, `/b/${BOARDS.roadmap}`);
+  await expect(card(page, 'Seed card 5')).toBeVisible();
+  // The face starts clean: the seed's tag/assignee formulas skip card 5
+  // (5 % 4 ≠ 0, 5 % 7 ≠ 0) — the arrivals below can only be the folds.
+  await expect(card(page, 'Seed card 5').getByText('#bug', { exact: true })).toHaveCount(0);
+  await expect(card(page, 'Seed card 5').getByTitle(/^Assigned to /)).toHaveCount(0);
+  // Let the opened streams settle — initial value pushes included — so
+  // the push baselines below start quiet (the J6 settle).
+  await page.waitForTimeout(3_500);
+  let basePushes = await boardPushes(page);
+
+  // The actor: Olivia (owner) assigns Mia and tags #bug on the same
+  // card from her own context, then removes both. The removals are the
+  // journey's point: each is a single join-row DELETE — the only wake
+  // the topic can get for it (updateCard logs no events row for an
+  // assignee or tag change) — so the push count is the binding's own
+  // proof.
+  const actorCtx = await browser.newContext({
+    storageState: authFile('owner'),
+    serviceWorkers: 'block',
+  });
+  const olivia = await actorCtx.newPage();
+  let failed = false;
+  try {
+    await gotoHydrated(olivia, `/b/${BOARDS.roadmap}`);
+    await card(olivia, 'Seed card 5').click();
+    const actorDrawer = olivia.getByRole('complementary');
+    await actorDrawer.getByRole('button', { name: '⚙ Settings' }).click();
+
+    await test.step('the assign lands live (card_assignees, board_id filter)', async () => {
+      const fetched = collectRefetches(page);
+      await actorDrawer.getByRole('button', { name: '+ Assign' }).click();
+      await actorDrawer.getByRole('button', { name: /Mia Member/ }).click();
+      await expect(actorDrawer.getByTitle('Unassign Mia Member')).toBeVisible();
+      // The avatar's title carries the member's name — the fold applied
+      // on the viewer's side, in place, no navigation.
+      await expect(card(page, 'Seed card 5').getByTitle('Assigned to Mia Member')).toBeVisible();
+      await page.waitForTimeout(1_500);
+      const pushes = (await boardPushes(page)) - basePushes;
+      expect(pushes, 'the assign arrived as exactly one stream push').toBe(1);
+      const refetches = fetched();
+      expect(refetches, `viewer refetched: ${refetches.join(' | ')}`).toEqual([]);
+      basePushes = await boardPushes(page);
+    });
+
+    await test.step('the tag lands live (card_tags, board_id filter)', async () => {
+      const fetched = collectRefetches(page);
+      // Close the assign picker first — its dropdown overlays the rows
+      // below it while open.
+      await actorDrawer.getByRole('button', { name: '+ Assign' }).click();
+      const tagInput = actorDrawer.getByPlaceholder('+ tag…');
+      await tagInput.fill('bug');
+      await tagInput.press('Enter');
+      await expect(actorDrawer.getByTitle('Remove #bug')).toBeVisible();
+      await expect(card(page, 'Seed card 5').getByText('#bug', { exact: true })).toBeVisible();
+      await page.waitForTimeout(1_500);
+      const pushes = (await boardPushes(page)) - basePushes;
+      expect(pushes, 'the tag arrived as exactly one stream push').toBe(1);
+      const refetches = fetched();
+      expect(refetches, `viewer refetched: ${refetches.join(' | ')}`).toEqual([]);
+      basePushes = await boardPushes(page);
+    });
+
+    // Pin the board engine's drift-poll phase before the removals: this
+    // wait ends ON a poll, so the next getBoardSnapshot is ~20s out and
+    // neither removal window below can contain one. From here the
+    // collectors watch the poll's endpoint too (collectRefetches(…,
+    // true)): inside the pinned window a chip can only move through the
+    // fold — a dropped DELETE would have to wait for the poll, whose
+    // fetch would then appear in the log before any move.
+    await page.waitForRequest((request) => request.url().includes('getBoardSnapshot'), {
+      timeout: 30_000,
+    });
+
+    await test.step('the unassign lands live (a DELETE through replica identity full)', async () => {
+      const fetched = collectRefetches(page, true);
+      await actorDrawer.getByTitle('Unassign Mia Member').click();
+      await expect(actorDrawer.getByTitle('Unassign Mia Member')).toHaveCount(0);
+      await expect(card(page, 'Seed card 5').getByTitle('Assigned to Mia Member')).toHaveCount(0);
+      await page.waitForTimeout(1_500);
+      const pushes = (await boardPushes(page)) - basePushes;
+      expect(pushes, 'the unassign arrived as exactly one stream push').toBe(1);
+      const refetches = fetched();
+      expect(refetches, `viewer refetched: ${refetches.join(' | ')}`).toEqual([]);
+      basePushes = await boardPushes(page);
+    });
+
+    await test.step('the untag lands live (a DELETE through replica identity full)', async () => {
+      const fetched = collectRefetches(page, true);
+      await actorDrawer.getByTitle('Remove #bug').click();
+      await expect(actorDrawer.getByTitle('Remove #bug')).toHaveCount(0);
+      await expect(card(page, 'Seed card 5').getByText('#bug', { exact: true })).toHaveCount(0);
+      await page.waitForTimeout(1_500);
+      const pushes = (await boardPushes(page)) - basePushes;
+      expect(pushes, 'the untag arrived as exactly one stream push').toBe(1);
+      const refetches = fetched();
+      expect(refetches, `viewer refetched: ${refetches.join(' | ')}`).toEqual([]);
+    });
+
+    // No navigation at any point — every arrival was a fold.
+    expect(page.url()).toContain(`/b/${BOARDS.roadmap}`);
+  } catch (error) {
+    failed = true;
+    throw error;
+  } finally {
+    await actorCtx.close().catch(() => {});
+    // The journey's own removals restore the card on success; the
+    // restore's fresh load is the durable gone-check either way.
+    if (failed) await restoreSeed(browser, { card: true }).catch(() => {});
+    else await restoreSeed(browser, { card: true });
   }
 });
