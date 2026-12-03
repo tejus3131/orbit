@@ -1012,8 +1012,8 @@ function escapeHtml(text: string): string {
 }
 
 /**
- * Invite by email. Re-inviting the same email resets the pending invite with
- * a fresh token. Returns the invite row (id/token for instant relays) plus
+ * Invite by email. Re-inviting the same email resets the row to pending with
+ * a fresh window; the accept link is unchanged. Returns the invite row (id/token for instant relays) plus
  * the accept link so the UI can show a copyable fallback when email isn't
  * configured.
  */
@@ -1066,7 +1066,7 @@ export async function inviteMember(input: {
   }
 
   // Reset-or-create: the unique (workspace_id, email) makes re-invites reuse
-  // the row with a fresh token and pending status.
+  // the row (same token), back to pending.
   // Already a member? Say so instead of sending a doomed invite.
   // The email→user lookup needs the service client: profiles are only
   // readable for people you SHARE a workspace with, and the invite target
@@ -1515,16 +1515,6 @@ export async function setBoardAccess(input: {
 }
 
 /** Accept an invitation with its token; lands the user on the workspace. */
-
-/** Mask an invited address for display: the first character of the local
- *  part, then the domain — enough to recognise the right account, not
- *  enough to hand the full address to whoever holds the link. */
-function maskInviteEmail(email: string): string {
-  const at = email.indexOf('@');
-  if (at <= 0 || at === email.length - 1) return 'a different address';
-  return `${email.slice(0, 1)}***@${email.slice(at + 1)}`;
-}
-
 export async function acceptInvite(token: string): Promise<{ workspaceId: string }> {
   'use server';
   const supabase = createSupabaseRequestClient();
@@ -1540,33 +1530,24 @@ export async function acceptInvite(token: string): Promise<{ workspaceId: string
   const { data, error } = await supabase.rpc('accept_workspace_invite', { p_token: token });
   if (error || !data) {
     // The refusal reasons are catalogue codes (0099): the wrong account
-    // (FORBIDDEN, the invited address riding in the detail so it can be
-    // shown masked), the expiry (PRECONDITION) and the allowlist
-    // re-check (FORBIDDEN, no address). Copy is written here so each
-    // case says what to do next — and it travels as an OrbitError,
-    // whose name is the catalogue handle: the invite page keys its
-    // state on the code. Anything else keeps the not-found text this
-    // surface always showed.
+    // (FORBIDDEN, with a masked hint of the invited address), the expiry
+    // (PRECONDITION) and the allowlist re-check (FORBIDDEN, no hint).
+    // Copy is written here so each case says what to do next — and it
+    // travels as an OrbitError, whose name is the catalogue handle: the
+    // invite page keys its state on the code. Anything else keeps the
+    // not-found text this surface always showed.
     const orbit = orbitFromPostgrest(error);
-    const invited =
-      orbit?.code === 'FORBIDDEN' && typeof orbit.detail?.email === 'string'
-        ? orbit.detail.email
-        : null;
-    if (invited !== null) {
+    if (orbit?.code === 'FORBIDDEN') {
+      const hint = orbit.detail?.email_hint;
       throw new OrbitError(
         'FORBIDDEN',
-        `This invite was sent to ${maskInviteEmail(invited)} — sign in with that account to accept it.`,
-        orbit?.detail ?? null,
+        typeof hint === 'string'
+          ? `This invite was sent to ${hint} — sign in with that account to accept it.`
+          : 'This workspace no longer allows your email domain — ask an admin to allow it.',
       );
     }
     if (orbit?.code === 'PRECONDITION') {
       throw new OrbitError('PRECONDITION', 'This invite has expired — ask an admin to resend it.');
-    }
-    if (orbit?.code === 'FORBIDDEN') {
-      throw new OrbitError(
-        'FORBIDDEN',
-        'This workspace no longer allows invites to this email address — ask an admin to resend it.',
-      );
     }
     throw orbit ?? new Error('That invite is invalid, revoked, or already used.');
   }

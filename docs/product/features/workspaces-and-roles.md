@@ -53,7 +53,8 @@ email domains can be invited."
   Past it the accept page shows the expired state and the row stays
   pending (`ORB_PRECONDITION`), so a **resend** revives it: the web
   Reinvite button and MCP `invite_member` both re-upsert the row with a
-  fresh token and window. The members page badges expired invites.
+  fresh window (the link is unchanged). The members page badges expired
+  invites. Only workspace owners and admins can write invite rows.
 - **Delete guard** (`guard_workspace_delete`, latest in `0085`): refuses
   while other members remain or while any board holds cards. Owners purge
   boards first (`purge_workspace_boards`).

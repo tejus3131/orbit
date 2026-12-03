@@ -20,9 +20,13 @@
 -- Guard order is identity → state → policy: a token holder learns the
 -- invite is not for them before anything about its window or the
 -- workspace's policy. Resend is the existing re-invite, not a new op:
--- both writers upsert on (workspace_id, email), which resets the token
--- and status — and now the window. The web Reinvite button and MCP
--- invite_member are the resend.
+-- both writers upsert on (workspace_id, email), which resets the status
+-- — and now the window. The link itself is unchanged. The web Reinvite
+-- button and MCP invite_member are the resend.
+--
+-- Invite rows are written by workspace owners and admins only.
+-- Acceptance goes through accept_workspace_invite (security definer),
+-- so the addressee needs no write access to the row.
 
 -- ── the expiry column ────────────────────────────────────────────────
 -- Every invite gets a window: fresh inserts from any writer (the
@@ -66,11 +70,13 @@ begin
   end if;
 
   -- The binding: the invite names its recipient, and acceptance is
-  -- that address's alone. The invited email rides in the DETAIL so the
-  -- web can show it masked; the message itself names no address.
+  -- that address's alone. The DETAIL carries only a masked hint of the
+  -- invited address — masked here, because the caller of this function
+  -- may be anyone holding the link.
   if lower(coalesce(auth.jwt() ->> 'email', '')) <> lower(v_email) then
     perform public.orb_raise('FORBIDDEN', 'this invite was sent to a different email address',
-      jsonb_build_object('entity', 'invite', 'email', v_email));
+      jsonb_build_object('entity', 'invite', 'email_hint',
+        left(v_email, 1) || '***@' || split_part(v_email, '@', 2)));
   end if;
 
   if v_expires < now() then
@@ -109,11 +115,18 @@ $$;
 revoke execute on function public.accept_workspace_invite(text) from public, anon;
 grant execute on function public.accept_workspace_invite(text) to authenticated, service_role;
 
+-- ── invite rows: owner/admin writes only ─────────────────────────────
+drop policy ws_invites_update_accept on public.workspace_invites;
+create policy ws_invites_update_admin on public.workspace_invites
+  for update
+  using (public.user_workspace_role(workspace_id) in ('owner', 'admin'))
+  with check (public.user_workspace_role(workspace_id) in ('owner', 'admin'));
+
 -- ── mcp_invite_member: latest definition 0097_error_catalogue.sql ───
 -- Only the write changes: the insert stamps the window, and the
 -- conflict arm re-arms it — a re-invite of the same address is the
 -- resend, so an expired invite comes back to pending with a fresh
--- seven days and a fresh token.
+-- seven days; the token is unchanged.
 create or replace function public.mcp_invite_member(
   p_user_id uuid,
   p_arg jsonb default '{}'::jsonb,

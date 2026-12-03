@@ -254,7 +254,7 @@ const TOOLS: { name: string; args: string; returns: string; note?: string }[] = 
     name: 'invite_member',
     args: 'workspace_id, email, role?',
     returns: 'invite_path — the accept link to share',
-    note: 'owners/admins; the domain allowlist applies; re-inviting resends with a fresh link and seven-day window',
+    note: 'owners/admins; the domain allowlist applies; re-inviting restarts the seven-day window (same link)',
   },
   {
     name: 'list_teams',

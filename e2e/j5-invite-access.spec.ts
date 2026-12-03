@@ -73,7 +73,7 @@ test('invite → the accept page joins the workspace → the roster updates live
     // failed — and one that fails on a green journey FAILS the test;
     // a journey failure stays the reported failure. A pending invite
     // left by a failed accept is harmless: the next invite reuses its
-    // row with a fresh token (upsert on workspace+email).
+    // row (upsert on workspace+email).
     const restoreCtx = await browser.newContext({
       storageState: authFile('owner'),
       serviceWorkers: 'block',
@@ -315,7 +315,7 @@ test('an expired invite is refused — and only its addressee may accept', async
     const mia = await miaCtx.newPage();
     await test.step('Mia sees the wrong-account state, address masked', async () => {
       await gotoHydrated(mia, acceptUrl);
-      await expect(mia.getByText('Wrong account')).toBeVisible();
+      await expect(mia.getByText("You can't accept this invite")).toBeVisible();
       await expect(mia.getByRole('alert')).toContainText('o***@example.test');
       // The wrong-account copy says what to do; the resend hint would
       // point the holder of the wrong link the wrong way (#222).

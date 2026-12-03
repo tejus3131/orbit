@@ -7,7 +7,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(8);
+select plan(10);
 
 -- One authenticated session; act_as swaps the acting user (and the
 -- email claim the binding check reads).
@@ -34,6 +34,37 @@ values ('5eed0000-0000-4000-8001-00000000000a', 'outsider@example.test', 'member
 insert into public.workspace_invites (workspace_id, email, role, token, invited_by)
 values ('5eed0000-0000-4000-8001-00000000000a', 'disallowed@example.test', 'member',
         'j13allowlist', '5eed0000-0000-4000-8000-000000000001');
+
+-- ── invite rows are not the addressee's to edit ──────────────────────
+select pg_temp.act_as('5eed0000-0000-4000-8000-000000000005', 'outsider@example.test');
+update public.workspace_invites
+   set role = 'admin', expires_at = now() + interval '1 year'
+ where token = 'j13expired';
+
+select pg_temp.act_as('5eed0000-0000-4000-8000-000000000001', 'owner@example.test');
+select is(
+  (select i.role = 'member' and i.expires_at < now()
+     from public.workspace_invites i where i.token = 'j13expired'),
+  true,
+  'the addressee cannot change the role or window of their invite');
+
+-- ── the refusal never carries the full invited address ───────────────
+create function pg_temp.refusal_detail(p_token text) returns text language plpgsql as $$
+declare v_detail text;
+begin
+  perform public.accept_workspace_invite(p_token);
+  return null;
+exception when others then
+  get stacked diagnostics v_detail = pg_exception_detail;
+  return v_detail;
+end;
+$$;
+
+select pg_temp.act_as('5eed0000-0000-4000-8000-000000000003', 'member@example.test');
+select ok(
+  pg_temp.refusal_detail('j13wrongacct') like '%m***@example.test%'
+    and pg_temp.refusal_detail('j13wrongacct') not like '%mixed@%',
+  'the wrong-account refusal carries a masked address only');
 
 -- ── the binding: only the invited address may accept ──────────────────
 select pg_temp.act_as('5eed0000-0000-4000-8000-000000000003', 'member@example.test');

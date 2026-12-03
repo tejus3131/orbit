@@ -64,13 +64,14 @@ export default function AcceptInvite(props: RouteProps<'/invite/:token'>) {
   });
 
   // The refusal reasons are catalogue codes (0099): expired invites get
-  // their own state, wrong-account ones speak to the person holding the
-  // link, and everything else stays the generic invalid-invite card.
+  // their own state; a refusal of this account (wrong address, or a
+  // domain no longer allowed) says so; everything else stays the generic
+  // invalid-invite card.
   const heading = () =>
     errorCode() === 'PRECONDITION'
       ? 'Invite expired'
       : errorCode() === 'FORBIDDEN'
-        ? 'Wrong account'
+        ? "You can't accept this invite"
         : 'Invitation problem';
 
   return (
@@ -85,8 +86,8 @@ export default function AcceptInvite(props: RouteProps<'/invite/:token'>) {
               <p role="alert" class="mt-2 text-sm text-red-600 dark:text-red-400">
                 {error()}
               </p>
-              {/* The wrong-account copy already says what to do next; the
-                  resend hint would point the person the wrong way. */}
+              {/* A refused account's message already says what to do next;
+                  the resend hint would point the person the wrong way. */}
               <Show when={errorCode() !== 'FORBIDDEN'}>
                 <p class="mt-3 text-sm text-neutral-500 dark:text-neutral-400">
                   Ask an admin to resend it — links can be used only once.

@@ -726,7 +726,7 @@ const TOOLS: ToolDef[] = [
   {
     name: 'invite_member',
     description:
-      'Invite an email to a workspace (owners/admins; the domain allowlist applies). Returns the accept path to share. Inviting an address again resends: the invite gets a fresh accept link and a new seven-day window, so this is also the resend for an expired invite.',
+      'Invite an email to a workspace (owners/admins; the domain allowlist applies). Returns the accept path to share. Inviting an address again restarts its seven-day window on the same accept link, so this is also the resend for an expired invite.',
     inputSchema: {
       type: 'object',
       properties: {
