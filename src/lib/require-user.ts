@@ -13,12 +13,16 @@
 //  * requireFreshUser — FRESH: supabase.auth.getUser() asks Supabase
 //    Auth, so a revoked session is refused at once. Sensitive actions
 //    gate on this one: account deletion and data export; workspace
-//    member, role, ownership and team-membership changes; invites
+//    member, role, ownership and team-membership changes (including
+//    creating, deleting and reinstating a team); permanent deletion
+//    of a board or workspace; invites
 //    (create, resend, revoke, accept) and join/domain settings; board
 //    access grants and access requests; agent connections (MCP consent,
 //    creating, editing, revoking tokens); passkey and profile security
-//    changes; anything that uses the service client. When in doubt,
-//    use this one.
+//    changes; account-level actions that finish on the service client.
+//    A service-client side effect (sending notifications, filling actor
+//    names into the inbox) does not change an action's class. When in
+//    doubt, use this one.
 //
 // Both return null when the caller has no valid session — each call
 // site keeps its own signed-out behavior (a throw, a redirect, an

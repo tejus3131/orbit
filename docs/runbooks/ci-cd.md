@@ -244,10 +244,13 @@ server function's `Server-Timing` header (`src/server/server-timing.ts`).
 `playwright.config.ts` at the deployed origin — no local server, no
 local stack; the journey's sign-in mints its magic link through
 GoTrue's admin API (`SUPABASE_SECRET_KEY`, `E2E_PERF_EMAIL`/
-`E2E_PERF_NAME`) and passes the Access gate with an origin-scoped
-`CF_Authorization` cookie — the service-token pair (`CF_ACCESS_*`) is
-exchanged once per run, never attached as browser request headers, so
-no cross-origin request (Supabase included) ever sees it. The
+`E2E_PERF_NAME`) and passes the Access gate by sending the
+service-token pair (`CF_ACCESS_*`) on every request to the preview
+origin and no other, so Supabase never sees it. Access issues no cookie
+under strict service token authentication, which is why each request
+carries the pair. Adding headers this way turns off the browser's HTTP
+cache, so preview step wall times include refetched assets; the app's
+perf marks are unaffected. The
 artifact (`perf-journey.json`: step wall times, marks with warm/cold,
 Server-Timing per server function) uploads on every outcome — green or
 red, JSON only (the perf projects record no traces/videos/screenshots)
@@ -255,6 +258,9 @@ red, JSON only (the perf projects record no traces/videos/screenshots)
 [`architecture/target.md`](../architecture/target.md) is filled from
 ≥ 7 days of these runs. **No PR trigger (ADR-15)** — scheduled and
 dispatched runs only, `environment: preview` for the credentials.
+The journey writes no data, so the perf account needs, once, a
+workspace with a board that has at least one card: sign in to preview
+with that account and create them.
 Local equivalent: `pnpm test:e2e:perf` (the local build + stack; its
 numbers are target.md's "local stack" column).
 

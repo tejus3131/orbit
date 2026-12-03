@@ -67,15 +67,15 @@ test('sign out ends only this device; all devices ends every one — MCP connect
   const pageA = await contextA.newPage();
   const pageB = await contextB.newPage();
 
-  // The OTP request fires inside signInWithMagicLink's Continue click;
-  // stamping BEFORE the call keeps the wait conservative. 1.1s covers
-  // GoTrue's 1s max_frequency with margin for the request's own flight.
-  let otpSentAt = 0;
+  // The wait counts from the end of the previous sign-in, which is after
+  // GoTrue sent that link. Counting from before the request let a slow
+  // first send leave less than max_frequency between the two (CI flake).
+  let signedInAt = 0;
   const signInDevice = async (page: Page) => {
-    const waitMs = 1100 - (Date.now() - otpSentAt);
+    const waitMs = 1100 - (Date.now() - signedInAt);
     if (waitMs > 0) await page.waitForTimeout(waitMs);
-    otpSentAt = Date.now();
     await signInWithMagicLink(page, email);
+    signedInAt = Date.now();
   };
 
   try {

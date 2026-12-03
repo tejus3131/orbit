@@ -72,8 +72,8 @@ jobs:
         run: pnpm test:e2e:browsers
       # BASE_URL makes playwright.config.ts target the deployed origin
       # (no local server, no local stack); the perf projects sign in via
-      # GoTrue's admin API and pass the Access gate with an origin-scoped
-      # session cookie (the service token never rides browser requests).
+      # GoTrue's admin API and pass the Access gate by sending the service
+      # token on requests to the target origin only.
       - name: Run the perf journey
         env:
           BASE_URL: ${{ vars.VITE_APP_URL }}

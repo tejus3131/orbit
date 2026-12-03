@@ -24,6 +24,7 @@ import { writeFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 
 import { gotoHydrated, liveBoard } from './support/board';
+import { passCloudflareAccess } from './support/perf-auth';
 
 test.use({ storageState: 'e2e/.auth/perf.json' });
 test.setTimeout(120_000);
@@ -38,6 +39,10 @@ const BUDGETS = {
   echo_ms: 500,
   revalidate_ms: 300,
 } as const;
+
+// The journey writes no data, so the signed-in account has to bring it.
+const NEEDS_DATA =
+  'the perf account needs a workspace with a board that has at least one card (docs/runbooks/ci-cd.md)';
 
 type JourneyMark = { label: string; duration: number; warm?: boolean };
 type ServerTimingEntry = {
@@ -100,19 +105,23 @@ async function lastMark(page: Page, label: string): Promise<JourneyMark | undefi
   return all.at(-1);
 }
 
-test('perf journey: dashboard → board → card → chat → back', async ({ page }) => {
+test('perf journey: dashboard → board → card → chat → back', async ({ page, baseURL }) => {
+  const appOrigin = new URL(baseURL!).origin;
+  await passCloudflareAccess(page.context(), appOrigin);
   const serverTiming: ServerTimingEntry[] = [];
   collectServerTiming(page, serverTiming);
-  // Credential hygiene (review B2): the Access gate is passed via the
-  // origin-scoped CF_Authorization cookie (perf.setup.ts), and the
-  // service-token headers must never ride a request — least of all a
-  // cross-origin one (Supabase, third parties). This audit fails the
-  // run if any request ever carries the pair again.
+  // Credential hygiene: the service-token headers belong to the app's
+  // origin only (perf-auth.ts). This audit fails the run if a request to
+  // any other origin (Supabase, third parties) ever carries them.
   const credentialed: string[] = [];
   page.on('request', (req) => {
     const headers = req.headers();
-    if (headers['cf-access-client-id'] || headers['cf-access-client-secret']) {
-      credentialed.push(new URL(req.url()).origin);
+    const origin = new URL(req.url()).origin;
+    if (
+      origin !== appOrigin &&
+      (headers['cf-access-client-id'] || headers['cf-access-client-secret'])
+    ) {
+      credentialed.push(origin);
     }
   });
   const steps: Record<string, number> = {};
@@ -142,8 +151,14 @@ test('perf journey: dashboard → board → card → chat → back', async ({ pa
     await page.getByRole('navigation').getByRole('link', { name: /Orbit/ }).click();
     const pick = page.getByRole('button', { name: /Open →$/ }).first();
     const boardsSearch = page.getByPlaceholder('Search boards…');
-    await expect(pick.or(boardsSearch).first()).toBeVisible();
+    const createWorkspace = page.getByRole('heading', { name: 'Create your workspace' });
+    await expect(pick.or(boardsSearch).or(createWorkspace).first()).toBeVisible();
+    // The workspace picker offers creation too, so the pick wins; the
+    // creation card alone means the account is in no workspace.
     if (await pick.isVisible()) await pick.click();
+    else if (await createWorkspace.isVisible()) {
+      throw new Error(`perf journey: no workspace — ${NEEDS_DATA}`);
+    }
     await expect(boardsSearch).toBeVisible();
   });
 
@@ -168,6 +183,7 @@ test('perf journey: dashboard → board → card → chat → back', async ({ pa
   await timed('board-cold', async () => {
     const links = page.locator('a[href^="/b/"]');
     const total = await links.count();
+    if (total === 0) throw new Error(`perf journey: no boards — ${NEEDS_DATA}`);
     for (let i = 0; i < total; i++) {
       await links.nth(i).click();
       try {
@@ -178,7 +194,7 @@ test('perf journey: dashboard → board → card → chat → back', async ({ pa
         return;
       } catch {
         if (i === total - 1) {
-          throw new Error('perf journey: no board on the dashboard has cards');
+          throw new Error(`perf journey: no board has cards — ${NEEDS_DATA}`);
         }
         // Same-origin <a> clicks are client-side router navigations
         // (the router intercepts anchors — no explicitLinks), so goBack
@@ -264,9 +280,8 @@ test('perf journey: dashboard → board → card → chat → back', async ({ pa
     expect(entry.round_trips).toBeGreaterThanOrEqual(0);
     expect(entry.total_ms).toBeGreaterThanOrEqual(0);
   }
-  // The B2 invariant, proven on every run: no request — same-origin or
-  // cross — carried the Access service-token headers.
-  expect(credentialed, 'no request carries the CF Access service-token headers').toEqual([]);
+  // No request to another origin carried the Access headers.
+  expect(credentialed, 'no other origin receives the CF Access service-token headers').toEqual([]);
 
   // The artifact: steps (wall), marks (the budgeted signal, warm/cold
   // attributed, across every page load), Server-Timing per server

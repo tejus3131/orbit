@@ -14,16 +14,17 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 type Client = ReturnType<typeof createSupabaseRequestClient>;
 
-/** The local session gate with this file's throwing contract: the
- *  everyday (team CRUD) callers keep their AuthRequiredError. */
+/** The local session gate with this file's throwing contract, for
+ *  everyday callers (renaming a team) and follow-up id lookups. */
 async function requireSignedIn(supabase: Client) {
   const user = await requireLocalUser(supabase);
   if (!user) throw new AuthRequiredError();
   return user;
 }
 
-/** The fresh session gate for team MEMBERSHIP and board-grant changes —
- *  sensitive actions, so a revoked session is refused at once. */
+/** The fresh session gate for team MEMBERSHIP and board-grant changes
+ *  (including creating, deleting and reinstating a team) — sensitive
+ *  actions, so a revoked session is refused at once. */
 async function requireFreshSignedIn(supabase: Client) {
   const user = await requireFreshUser(supabase);
   if (!user) throw new AuthRequiredError();
@@ -35,7 +36,8 @@ async function requireWsRole(
   workspaceId: string,
   roles: string[],
 ): Promise<void> {
-  const user = await requireSignedIn(supabase);
+  // Callers create, delete or reinstate teams: fresh.
+  const user = await requireFreshSignedIn(supabase);
   const { data } = await supabase
     .from('workspace_members')
     .select('role')

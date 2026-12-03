@@ -27,6 +27,7 @@ import {
 } from '../server/notify';
 import type { Database } from '../types/database.generated';
 import { AuthRequiredError } from './auth-required';
+import { orbitFromPostgrest } from './errors/catalogue';
 import { NotFoundError } from './not-found';
 import { requireFreshUser, requireUser as requireLocalUser } from './require-user';
 import { exactFirst, parseCardQuery } from './search-query';
@@ -1219,13 +1220,19 @@ export async function deleteBoard(boardId: string, purge?: boolean): Promise<voi
   'use server';
   const supabase = createSupabaseRequestClient();
   const id = assertId(boardId, 'board id');
-  await requireUser(supabase);
+  // A purge destroys the board's cards for good: fresh. Deleting an
+  // empty board stays everyday.
   if (purge) {
+    if (!(await requireFreshUser(supabase))) throw new AuthRequiredError();
     const { error } = await supabase.rpc('purge_board', { p_board_id: id });
-    if (error) throw new Error(error.message);
+    // The catalogue (0097) carries the refusal's human text ("this board
+    // still holds cards — delete it with force: true…"); non-catalogue
+    // failures stay generic instead of leaking provider text.
+    if (error) throw orbitFromPostgrest(error) ?? new Error('Could not delete that board');
     return;
   }
   // The friendly pre-check — the DB trigger (0060) is the guarantee.
+  await requireUser(supabase);
   const { count, error: countError } = await supabase
     .from('cards')
     .select('id', { count: 'exact', head: true })
@@ -1757,7 +1764,9 @@ export async function resolveCard(cardId: string): Promise<void> {
   const id = assertId(cardId, 'card id');
   await requireUser(supabase);
   const { error } = await supabase.rpc('resolve_card', { p_card_id: id });
-  if (error) throw new Error(error.message);
+  // Catalogue raises (0097) arrive with their human text ("this card is
+  // resolved — unresolve it first"); anything else stays generic.
+  if (error) throw orbitFromPostgrest(error) ?? new Error('Could not resolve that card');
 }
 
 /**
@@ -1772,7 +1781,9 @@ export async function unresolveCard(cardId: string): Promise<void> {
   const id = assertId(cardId, 'card id');
   await requireUser(supabase);
   const { error } = await supabase.rpc('unresolve_card', { p_card_id: id });
-  if (error) throw new Error(error.message);
+  // Catalogue raises (0097) arrive with their human text ("the board has
+  // no lists to restore this card to"); anything else stays generic.
+  if (error) throw orbitFromPostgrest(error) ?? new Error('Could not restore that card');
 }
 
 /**
@@ -2109,11 +2120,14 @@ export async function deleteComment(commentId: string): Promise<void> {
   await requireUser(supabase);
   const { error } = await supabase.rpc('delete_comment', { p_id: id });
   if (error) {
-    // The RPC's `if not found` raise (0057) is exact wording — map it to
-    // the typed error so the browser sees a safe, stable message instead
-    // of a sanitized 500.
-    if (error.message === 'comment not found or no access') throw new NotFoundError();
-    throw new Error(error.message);
+    // The not-found refusal is the expected race (someone else deleted
+    // the comment first) — keep it typed so the browser shows the
+    // stable message (#230). Every other catalogue raise (0097) carries
+    // its own human text; non-catalogue failures stay generic instead
+    // of leaking provider text.
+    const orbit = orbitFromPostgrest(error);
+    if (orbit?.code === 'NOT_FOUND') throw new NotFoundError();
+    throw orbit ?? new Error('Could not delete the comment');
   }
 }
 
@@ -2369,11 +2383,12 @@ export async function deleteBoardMessage(messageId: string): Promise<void> {
   await requireUser(supabase);
   const { error } = await supabase.rpc('delete_board_message', { p_id: id });
   if (error) {
-    // The RPC's `if not found` raise (0057) is exact wording — map it to
-    // the typed error so the browser sees a safe, stable message instead
-    // of a sanitized 500.
-    if (error.message === 'message not found or no access') throw new NotFoundError();
-    throw new Error(error.message);
+    // Same shape as deleteComment above: the not-found race stays
+    // typed (#230), other catalogue raises carry their own text (0097),
+    // and non-catalogue failures stay generic.
+    const orbit = orbitFromPostgrest(error);
+    if (orbit?.code === 'NOT_FOUND') throw new NotFoundError();
+    throw orbit ?? new Error('Could not delete the message');
   }
 }
 

@@ -347,6 +347,8 @@ import { createRequestEvent, type RequestEvent } from '@solidjs/web';
 
 import { revokeApiToken, renameConnection } from './tokens';
 import { getMyStatus } from './status';
+import { deleteBoard } from './boards';
+import { createTeam, deleteTeam, reinstateTeam } from './teams';
 
 // 'use server' functions refuse to run outside the request scope — the
 // same harness board-delegation.test.ts uses.
@@ -409,6 +411,28 @@ describe('the local/fresh split under a revoked session', () => {
       'Sign in first',
     );
     expect(from).not.toHaveBeenCalled();
+  });
+
+  it('a permanent board delete refuses the session at once', async () => {
+    const boardId = '44444444-4444-4444-4444-444444444444';
+    await expect(runInScope(() => deleteBoard(boardId, true))).rejects.toThrowError(
+      'Sign in first',
+    );
+    expect(getUser).toHaveBeenCalled();
+  });
+
+  it('creating, deleting and reinstating a team refuse the session at once', async () => {
+    const id = '55555555-5555-5555-5555-555555555555';
+    // The team → workspace lookup is a plain read that runs first.
+    from.mockImplementation(() => table({ workspace_id: id }));
+    for (const action of [
+      () => createTeam({ workspaceId: id, name: 'ops' }),
+      () => deleteTeam(id),
+      () => reinstateTeam(id),
+    ]) {
+      await expect(runInScope<unknown>(action)).rejects.toThrowError('Sign in first');
+    }
+    expect(from).not.toHaveBeenCalledWith('workspace_members');
   });
 
   it('the same sensitive actions serve a live session', async () => {

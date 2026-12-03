@@ -117,7 +117,7 @@ select throws_ok(
 reset role;
 
 select throws_like($$select pg_temp.mcp('member', 'update_board', '{"board_id":"5eed0000-0000-4000-8003-000000000001","access_delegation":true}')$$,
-  'only workspace owners and admins can change who may grant board access',
+  'ORB_FORBIDDEN%',
   'MCP: a plain member is refused by the op''s own gate');
 select is(pg_temp.mcp('owner', 'update_board', '{"board_id":"5eed0000-0000-4000-8003-000000000001","access_delegation":true}')->>'ok',
   'true', 'MCP: a workspace owner can still change it');

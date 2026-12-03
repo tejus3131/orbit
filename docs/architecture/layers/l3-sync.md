@@ -46,7 +46,10 @@ ADR-6; only payload shapes move to entity keys (ADR-1).
    store is written only from reactive effect contexts; async
    continuations request merges through signals; draft setters only.
 3. **The fold stays pure** — every ordering edge unit-tested, not
-   discovered in production.
+   discovered in production. The wire's identity contract applies to it
+   (#243, L1 rule 6): the fold never mutates a previously yielded
+   object — a card whose tags, assignees or counters changed lands as a
+   NEW card object, untouched ones keep their identities.
 4. **Ops are registered, not inlined**: the op registry (one per scope)
    is the vocabulary; a mutation outside it is a bug
    (performance-rules 8).

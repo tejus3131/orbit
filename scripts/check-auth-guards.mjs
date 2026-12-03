@@ -55,5 +55,5 @@ if (violations.length > 0) {
 }
 
 console.log(
-  'check-auth-guards: every session check flows through require-user.ts (zero exceptions)',
+  `check-auth-guards: every session check flows through require-user.ts (${ALLOWED.size - 1} allow-listed browser call site)`,
 );

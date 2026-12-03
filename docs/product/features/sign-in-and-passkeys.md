@@ -48,9 +48,10 @@ labelled control in settings for signing out everywhere."
   (boards, chat, status, notifications, reads) verify the access token
   **locally** (`requireUser` → `auth.getClaims()`: signature + expiry
   against the project's JWKS, no Auth round trip). Sensitive actions —
-  account deletion and export, workspace membership/role/ownership
-  changes, invites and join/domain settings, board access grants and
-  requests, agent connections, profile security — ask Supabase Auth
+  account deletion and export, workspace membership/role/ownership and
+  team-membership changes, permanent deletion of a board or workspace,
+  invites and join/domain settings, board access grants and requests,
+  agent connections, profile security — ask Supabase Auth
   (`requireFreshUser` → `auth.getUser()`). Consequence: a session
   revoked server-side (another device's "sign out of all devices", an
   admin revoke) keeps working for **everyday** actions until its access
