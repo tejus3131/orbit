@@ -1127,6 +1127,10 @@ export async function inviteMember(input: {
 export async function revokeInvite(inviteId: string): Promise<boolean> {
   'use server';
   const supabase = createSupabaseRequestClient();
+  // Sensitive (revoking an invite): verified against Supabase Auth so a
+  // revoked session is refused at once — RLS alone would still honor the
+  // token for up to 1 hour (card #127).
+  if (!(await requireFreshUser(supabase))) throw new Error('You need to sign in first');
   const { error } = await supabase.from('workspace_invites').delete().eq('id', inviteId);
   if (error) throw new Error(error.message);
   return true;
