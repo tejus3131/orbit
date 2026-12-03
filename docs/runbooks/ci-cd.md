@@ -258,6 +258,9 @@ red, JSON only (the perf projects record no traces/videos/screenshots)
 [`architecture/target.md`](../architecture/target.md) is filled from
 ≥ 7 days of these runs. **No PR trigger (ADR-15)** — scheduled and
 dispatched runs only, `environment: preview` for the credentials.
+The journey writes no data, so the perf account needs, once, a
+workspace with a board that has at least one card: sign in to preview
+with that account and create them.
 Local equivalent: `pnpm test:e2e:perf` (the local build + stack; its
 numbers are target.md's "local stack" column).
 
