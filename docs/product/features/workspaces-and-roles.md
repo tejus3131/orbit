@@ -130,6 +130,3 @@ generic server error, because unmarked server-fn errors are sanitised.
   steps: promote, then have the new owner demote you.
 - **A workspace created via MCP is unusable by that connection** (#76):
   the token's scope doesn't grow to include it.
-- **The board-creation policy is enforced in app code** (`createBoard`,
-  `mcp_exec`), not in RLS. `boards_insert_member` (`0004`) admits any
-  member who inserts directly through the REST API with their own JWT.
