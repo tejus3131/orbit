@@ -1,6 +1,6 @@
 # Feature: Workspaces and roles
 
-**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-03 · **Describes:** current · **Cards:** #76, #234, #235
+**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-03 · **Describes:** current · **Cards:** #76, #222, #234, #235
 **Purpose:** The tenancy unit: who belongs, with what role, how people join, and what owners control.
 
 ## What it does (user's words)
@@ -38,11 +38,23 @@ email domains can be invited."
 - **Invite-domain allowlist** (`workspaces.invite_domains`, `0023`):
   empty means any address. Otherwise the invited email's domain must
   match. It's checked when the invite is **created** (web and MCP
-  `invite_member`).
+  `invite_member`) and **re-checked at accept time**
+  (`accept_workspace_invite`, `0099`) — narrowing the allowlist refuses
+  invites already sent (`ORB_FORBIDDEN`).
 - **Invites** (`workspace_invites`, `0004`): unique per (workspace,
   email), status `pending` → `accepted` | `revoked`, with a 32-hex token.
   An email goes out through Resend if configured, otherwise the UI shows
   a copyable accept link.
+- **Acceptance is bound and expires** (`0099`): only the invited address
+  may accept — the signed-in email must match the invite's
+  (case-insensitive; a mismatch shows the invited address masked, never
+  in full) — and every invite carries a seven-day window
+  (`expires_at`, from the invite, not from a later accept attempt).
+  Past it the accept page shows the expired state and the row stays
+  pending (`ORB_PRECONDITION`), so a **resend** revives it: the web
+  Reinvite button and MCP `invite_member` both re-upsert the row with a
+  fresh window (the link is unchanged). The members page badges expired
+  invites. Only workspace owners and admins can write invite rows.
 - **Delete guard** (`guard_workspace_delete`, latest in `0085`): refuses
   while other members remain or while any board holds cards. Owners purge
   boards first (`purge_workspace_boards`).
@@ -99,9 +111,10 @@ remove members, revoke invites, or change workspace settings.
 Member and role changes relay to other open pages on `ws-relay-<id>`
 (`src/lib/workspace-ops.ts`) and are confirmed by `workspaceStream`.
 Unconfirmed predictions revert. Server-side role checks throw readable
-errors (`friendlyError`). In production any other error shows as a
+errors (`friendlyError`); domain failures raise the error catalogue
+(`orb_raise`, `0097` — accept refusals carry `ORB_FORBIDDEN` /
+`ORB_PRECONDITION`, `0099`). In production any other error shows as a
 generic server error, because unmarked server-fn errors are sanitised.
-There's no error catalogue yet (audit A-47).
 
 ## Telemetry
 
@@ -110,11 +123,6 @@ There's no error catalogue yet (audit A-47).
 
 ## Known gaps
 
-- **Invite links are bearer tokens.** `accept_workspace_invite`
-  (`0004`) doesn't compare the signed-in user's email with the invited
-  email, invites never expire, and the domain allowlist isn't re-checked
-  on accept. Anyone holding a pending link can join with the invited
-  role.
 - **Ownership transfer has no single action.** There can be several
   owners. Only an owner grants or removes `owner`, the last owner can't
   be demoted, and demoting the owner on `workspaces.owner_id` moves that

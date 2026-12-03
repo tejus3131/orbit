@@ -11,7 +11,7 @@ import { requireUser, requireFreshUser } from './require-user';
 import { friendlyError } from '../server/friendly';
 import { filterInaccessible, insertNotifications } from '../server/notify';
 import { recapTokensForUsers } from './tokens';
-import { orbitFromPostgrest } from './errors/catalogue';
+import { orbitFromPostgrest, OrbitError } from './errors/catalogue';
 import { env } from 'virtual:solid-env/server';
 import { brand } from './brand';
 import { signInHref } from './next-path';
@@ -131,6 +131,7 @@ export type Invite = {
   role: InviteRole;
   token: string;
   created_at: string;
+  expires_at: string;
 };
 
 export type WorkspaceDetail = {
@@ -200,7 +201,7 @@ async function loadWorkspaceDetail(
     // only shows them to owners/admins anyway.
     supabase
       .from('workspace_invites')
-      .select('id, email, role, token, created_at')
+      .select('id, email, role, token, created_at, expires_at')
       .eq('workspace_id', workspaceId)
       .eq('status', 'pending')
       .order('created_at'),
@@ -1011,8 +1012,8 @@ function escapeHtml(text: string): string {
 }
 
 /**
- * Invite by email. Re-inviting the same email resets the pending invite with
- * a fresh token. Returns the invite row (id/token for instant relays) plus
+ * Invite by email. Re-inviting the same email resets the row to pending with
+ * a fresh window; the accept link is unchanged. Returns the invite row (id/token for instant relays) plus
  * the accept link so the UI can show a copyable fallback when email isn't
  * configured.
  */
@@ -1020,7 +1021,14 @@ export async function inviteMember(input: {
   workspaceId: string;
   email: string;
   role: InviteRole;
-}): Promise<{ acceptUrl: string; emailed: boolean; id: string; token: string; createdAt: string }> {
+}): Promise<{
+  acceptUrl: string;
+  emailed: boolean;
+  id: string;
+  token: string;
+  createdAt: string;
+  expiresAt: string;
+}> {
   'use server';
   const email = String(input.email ?? '')
     .trim()
@@ -1058,7 +1066,7 @@ export async function inviteMember(input: {
   }
 
   // Reset-or-create: the unique (workspace_id, email) makes re-invites reuse
-  // the row with a fresh token and pending status.
+  // the row (same token), back to pending.
   // Already a member? Say so instead of sending a doomed invite.
   // The email→user lookup needs the service client: profiles are only
   // readable for people you SHARE a workspace with, and the invite target
@@ -1080,6 +1088,11 @@ export async function inviteMember(input: {
     if (member) throw friendlyError('That person is already in this workspace');
   }
 
+  // The seven-day acceptance window (0099): a fresh invite arms it from
+  // now, and so does every re-invite — the upsert below reuses the row,
+  // and an explicit expires_at is what makes the conflict arm re-arm it
+  // (PostgREST's upsert SET only covers the columns in the payload).
+  const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
   const { data: invite, error } = await supabase
     .from('workspace_invites')
     .upsert(
@@ -1089,10 +1102,11 @@ export async function inviteMember(input: {
         role,
         status: 'pending',
         invited_by: user.id,
+        expires_at: expiresAt,
       },
       { onConflict: 'workspace_id,email' },
     )
-    .select('id, token, created_at')
+    .select('id, token, created_at, expires_at')
     .single();
   if (error || !invite) throw new Error(error?.message ?? 'Could not create the invitation');
 
@@ -1124,6 +1138,7 @@ export async function inviteMember(input: {
     id: invite.id,
     token: invite.token,
     createdAt: invite.created_at,
+    expiresAt: invite.expires_at,
   };
 }
 
@@ -1514,11 +1529,27 @@ export async function acceptInvite(token: string): Promise<{ workspaceId: string
   }
   const { data, error } = await supabase.rpc('accept_workspace_invite', { p_token: token });
   if (error || !data) {
-    // The not-found raise keeps the friendly text this surface always
-    // showed; other catalogue codes (0097) carry their own.
-    throw (
-      orbitFromPostgrest(error) ?? new Error('That invite is invalid, revoked, or already used.')
-    );
+    // The refusal reasons are catalogue codes (0099): the wrong account
+    // (FORBIDDEN, with a masked hint of the invited address), the expiry
+    // (PRECONDITION) and the allowlist re-check (FORBIDDEN, no hint).
+    // Copy is written here so each case says what to do next — and it
+    // travels as an OrbitError, whose name is the catalogue handle: the
+    // invite page keys its state on the code. Anything else keeps the
+    // not-found text this surface always showed.
+    const orbit = orbitFromPostgrest(error);
+    if (orbit?.code === 'FORBIDDEN') {
+      const hint = orbit.detail?.email_hint;
+      throw new OrbitError(
+        'FORBIDDEN',
+        typeof hint === 'string'
+          ? `This invite was sent to ${hint} — sign in with that account to accept it.`
+          : 'This workspace no longer allows your email domain — ask an admin to allow it.',
+      );
+    }
+    if (orbit?.code === 'PRECONDITION') {
+      throw new OrbitError('PRECONDITION', 'This invite has expired — ask an admin to resend it.');
+    }
+    throw orbit ?? new Error('That invite is invalid, revoked, or already used.');
   }
   // Switch this device to the newly joined workspace.
   const event = getRequestEvent();

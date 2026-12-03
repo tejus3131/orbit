@@ -11,11 +11,13 @@ import { Show, createSignal, onSettled } from 'solid-js';
 import { acceptInvite, enterWorkspaceOrdered, myProfileForRelay } from '../../lib/workspaces';
 import { broadcastMemberJoined } from '../../lib/workspace-relay';
 import { errorMessage } from '../../lib/error-message';
+import { errorCodeOf, type ErrorCode } from '../../lib/errors/catalogue';
 import { brand } from '../../lib/brand';
 
 export default function AcceptInvite(props: RouteProps<'/invite/:token'>) {
   const navigate = useNavigate();
   const [error, setError] = createSignal<string | null>(null);
+  const [errorCode, setErrorCode] = createSignal<ErrorCode | null>(null);
 
   /** Best-effort announcement of THIS member to the workspace's viewers. */
   const broadcastMemberJoinedFor = async (workspaceId: string) => {
@@ -55,10 +57,22 @@ export default function AcceptInvite(props: RouteProps<'/invite/:token'>) {
         }
       } catch (err) {
         // Genuine failures only — redirects resolved above.
+        setErrorCode(errorCodeOf(err));
         setError(errorMessage(err, 'Could not accept the invitation'));
       }
     })();
   });
+
+  // The refusal reasons are catalogue codes (0099): expired invites get
+  // their own state; a refusal of this account (wrong address, or a
+  // domain no longer allowed) says so; everything else stays the generic
+  // invalid-invite card.
+  const heading = () =>
+    errorCode() === 'PRECONDITION'
+      ? 'Invite expired'
+      : errorCode() === 'FORBIDDEN'
+        ? "You can't accept this invite"
+        : 'Invitation problem';
 
   return (
     <main class="mx-auto flex min-h-[80vh] max-w-sm flex-col justify-center px-4">
@@ -68,13 +82,17 @@ export default function AcceptInvite(props: RouteProps<'/invite/:token'>) {
           when={!error()}
           fallback={
             <>
-              <p class="text-lg font-semibold">Invitation problem</p>
+              <p class="text-lg font-semibold">{heading()}</p>
               <p role="alert" class="mt-2 text-sm text-red-600 dark:text-red-400">
                 {error()}
               </p>
-              <p class="mt-3 text-sm text-neutral-500 dark:text-neutral-400">
-                Ask an admin to resend it — links can be used only once.
-              </p>
+              {/* A refused account's message already says what to do next;
+                  the resend hint would point the person the wrong way. */}
+              <Show when={errorCode() !== 'FORBIDDEN'}>
+                <p class="mt-3 text-sm text-neutral-500 dark:text-neutral-400">
+                  Ask an admin to resend it — links can be used only once.
+                </p>
+              </Show>
               <a
                 href="/"
                 class="mt-5 inline-block rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-500"

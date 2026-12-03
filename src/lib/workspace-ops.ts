@@ -25,6 +25,7 @@ export type InviteCreatedOp = {
   role: InviteRole;
   token: string;
   createdAt: string;
+  expiresAt: string;
 };
 export type InviteRevokedOp = { kind: 'invite-revoked'; inviteId: string };
 export type MemberJoinedOp = {
@@ -174,6 +175,7 @@ export function applyDetailOp(
             role: payload.role,
             token: payload.token,
             created_at: payload.createdAt,
+            expires_at: payload.expiresAt,
           },
         ];
       }
