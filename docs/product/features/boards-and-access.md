@@ -98,6 +98,10 @@ Open time is the `board-open` perf mark, reported as `page_open`.
 
 - **The board-creation policy isn't in RLS.** A member can bypass it
   through the REST API with their own JWT.
-- **`boardsStream` binds six tables unfiltered** (audit A-32). Any team
-  or member change anywhere re-snapshots every dashboard.
+- **`boardsStream` re-snapshots on every matching change** (audit A-32's
+  wake cost): any team or member change in the viewer's workspaces
+  re-snapshots their dashboard. (#126 scoped the bindings, so a change
+  in a workspace the viewer doesn't belong to no longer wakes them at
+  all — the re-snapshot remains for the viewer's own workspaces, which
+  is the #133 delivery gap.)
 - No error boundary: a failing board read takes down the page (#118).

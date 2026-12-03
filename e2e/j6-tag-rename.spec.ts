@@ -29,9 +29,12 @@
 // Both journeys measure fetches on a shared realtime fabric, so they
 // run in the `chromium-canonical` Playwright project, strictly after
 // every other journey (playwright.config.ts): a concurrent journey's
-// writes legitimately resync open observers — any team_members write
-// anywhere resyncs every open board (src/lib/boards.ts:447) — and
-// those fetches would read as propagation refetches that are not.
+// writes legitimately resync open observers (J4 writes chat on the
+// very board J6 observes), and those fetches would read as
+// propagation refetches that are not. (#126 scoped the bindings, so
+// cross-workspace writes no longer resync strangers — but a
+// same-workspace write still legitimately wakes a same-workspace
+// observer.)
 import { expect, test, type Browser, type Page } from '@playwright/test';
 
 import { card, gotoHydrated } from './support/board';

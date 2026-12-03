@@ -17,6 +17,7 @@ import {
   type PermissionSelection,
 } from '../../lib/mcp-permissions';
 import { isOnline, onConnectivityChange } from '../../lib/offline-state';
+import { cancellable, type CancellableStream } from '../../lib/cache';
 import { myMembershipWatch } from '../../lib/workspaces';
 import { brand } from '../../lib/brand';
 import {
@@ -99,10 +100,26 @@ export default function ConnectionPage(props: RouteProps<'/connection/:tokenId'>
   // caps, so a demotion takes admin actions out of the picker while the
   // page is open — not on the next reload.
   const wsWatch = liveQuery(myMembershipWatch, 'my-ws');
+  // #241 — this page owns its watch subscription: leaving the route
+  // cancels it (a raw for-await parks on the quiet channel forever).
+  let owned: CancellableStream<'removed' | 'changed'> | null = null;
+  let disposed = false;
+  onCleanup(() => {
+    disposed = true;
+    owned?.cancel();
+  });
   onSettled(() => {
     void (async () => {
       try {
-        for await (const _event of await wsWatch()) {
+        // The adopt point (#241): the route may leave while the query
+        // resolves — nothing will ever pull that iterable; close it.
+        const stream = cancellable(await wsWatch());
+        if (disposed) {
+          stream.cancel();
+          return;
+        }
+        owned = stream;
+        for await (const _event of stream) {
           const choices = await listMyWorkspaceChoices();
           setWorkspaces(choices);
           const caps = Object.fromEntries(choices.map((ws) => [ws.id, capFromChoice(ws)]));

@@ -1,0 +1,93 @@
+// check-realtime: every `postgres_changes` binding must carry a
+// server-side `filter` (L1 rule 3 — docs/architecture/layers/
+// l1-transport.md). An unfiltered binding makes Supabase RLS-check
+// every change on that table against every connected viewer; on the
+// free tier that is the biggest server-side cost (audit A-32, card
+// #126), and it resnapshots open dashboards for changes they cannot
+// even see.
+//
+// There is no allow-list: 0095 gave every producer-bound table a scope
+// column (workspace_id, board_id — or the row's own user_id), so an
+// "honest exception" no longer exists. A table that genuinely cannot
+// be scoped needs a migration first (see 0095), not an exemption.
+//
+// Usage: node scripts/check-realtime.mjs   (part of `pnpm lint`, so CI runs it)
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+
+const SRC = ['src'];
+const WATCHED = /\.(ts|tsx)$/;
+
+function walk(dir) {
+  const out = [];
+  for (const entry of readdirSync(dir)) {
+    const path = join(dir, entry);
+    if (statSync(path).isDirectory()) out.push(...walk(path));
+    else if (WATCHED.test(path)) out.push(path);
+  }
+  return out;
+}
+
+/** The `postgres_changes` binding objects in a source file, with their
+ * character ranges: `.on('postgres_changes', { … }, handler)`. The
+ * object is flat (event/schema/table/filter strings), but filter
+ * values are template literals — `${id}` carries braces — so the
+ * object is walked with a brace counter instead of a lazy match. */
+function bindingObjects(source) {
+  const objects = [];
+  const needle = "'postgres_changes'";
+  let at = source.indexOf(needle);
+  while (at !== -1) {
+    const open = source.indexOf('{', at);
+    if (open === -1) break;
+    let depth = 0;
+    let close = -1;
+    for (let i = open; i < source.length; i++) {
+      if (source[i] === '{') depth++;
+      else if (source[i] === '}') {
+        depth--;
+        if (depth === 0) {
+          close = i;
+          break;
+        }
+      }
+    }
+    if (close === -1) break;
+    objects.push({ text: source.slice(open, close + 1), start: open });
+    at = source.indexOf(needle, close);
+  }
+  return objects;
+}
+
+/** 1-based line of a character offset, for actionable messages. */
+const lineOf = (source, offset) => source.slice(0, offset).split('\n').length;
+
+const violations = [];
+
+for (const file of SRC.flatMap(walk)) {
+  const source = readFileSync(file, 'utf-8');
+  for (const binding of bindingObjects(source)) {
+    const table = /table\s*:\s*'([^']+)'/.exec(binding.text)?.[1];
+    // `filter:` or the object-shorthand `filter,` (prettier collapses
+    // `{ filter: filter }`); binding objects carry only these keys and
+    // literal values, so the bare word cannot appear in a value.
+    if (/\bfilter\b/.test(binding.text)) continue;
+    violations.push(
+      `${file}:${lineOf(source, binding.start)}  unfiltered postgres_changes binding on ${
+        table ?? 'an unknown table'
+      }`,
+    );
+  }
+}
+
+if (violations.length > 0) {
+  console.error('check-realtime: unfiltered postgres_changes bindings (L1 rule 3)');
+  for (const violation of violations) console.error(`  ${violation}`);
+  console.error('');
+  console.error('Add a filter (workspace_id / user_id / board_id / tag_id …). If the table');
+  console.error('genuinely has no column to scope by, add one in a migration first (see 0095) —');
+  console.error('an unfiltered binding RLS-checks every change against every viewer.');
+  process.exit(1);
+}
+
+console.log('check-realtime: every postgres_changes binding is filtered (zero exceptions)');

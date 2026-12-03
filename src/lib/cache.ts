@@ -266,6 +266,151 @@ export async function __testAge(key: string, byMs: number): Promise<void> {
 // ── the stale-while-revalidate wrapper ─────────────────────────────────
 
 /**
+ * A stream whose pending pull settles as done the moment `cancel()` is
+ * called (#241). The lifetime problem this solves: an engine's pull loop
+ * parks awaiting a quiet live channel (the router's subscriber iterator
+ * resolves `next()` only when a value lands — a quiet board holds it
+ * forever), and an async generator suspended at an `await` cannot finish
+ * its `return()` until that await settles — so disposing the engine left
+ * the source, its channel subscription and its HTTP wire open on every
+ * route leave, until six leaked streams saturated the browser's
+ * per-origin connection cap and the next open queued forever.
+ *
+ * `cancel()` closes the delegate too: its `return()` runs the for-await
+ * close chain synchronously down to the router's channel release (the
+ * router's iterator `return()` is synchronous), which drops the wire.
+ */
+export type CancellableStream<S> = AsyncIterable<S> & {
+  cancel(): void;
+  /** True once cancelled (or closed via the iterator's `return()`). */
+  readonly cancelled: boolean;
+};
+
+/** The done result a cancelled (or exhausted) pull settles with. */
+const DONE = { done: true, value: undefined } as IteratorResult<unknown, undefined>;
+
+/** Wrap a delegate iterable so its consumer can always stop: settle the
+ *  parked pull AND close the delegate (#241). Multiple concurrent pulls
+ *  are not expected (the engine and Solid's async memo both pull one
+ *  value at a time) but are kept correct anyway: one in-flight delegate
+ *  pull at a time, waiters answered in order.
+ *
+ *  `cascade`, when given, runs on cancel — the composition hook that
+ *  carries the cancellation one layer DOWN (the wiring that makes a
+ *  multi-generator chain unwind: every generator parked on the layer
+ *  below must have that layer's cancel triggered by hand, because a
+ *  suspended generator cannot run any code — including its `finally` —
+ *  until its current await settles). */
+export function cancellable<S>(
+  delegate: AsyncIterable<S>,
+  cascade?: () => void,
+): CancellableStream<S> {
+  let iterator: AsyncIterator<S> | null = null;
+  let cancelled = false;
+  const waiters: Array<{
+    resolve: (result: IteratorResult<S>) => void;
+    reject: (error: unknown) => void;
+  }> = [];
+
+  const pump = () => {
+    const pull = iterator!.next();
+    pull.then(
+      (result) => {
+        const waiter = waiters.shift();
+        waiter?.resolve(result);
+        if (!cancelled && waiters.length > 0) pump();
+      },
+      (error: unknown) => {
+        const waiter = waiters.shift();
+        waiter?.reject(error);
+        if (!cancelled && waiters.length > 0) pump();
+      },
+    );
+  };
+
+  const stop = () => {
+    if (cancelled) return;
+    cancelled = true;
+    // The parked consumer settles FIRST — its return() can complete
+    // without waiting on the delegate's close.
+    for (const waiter of waiters.splice(0)) waiter.resolve(DONE as IteratorResult<S>);
+    const closing = iterator?.return?.();
+    // The delegate's close is best effort (a generator delegate parked on
+    // a quiet channel finishes closing only once the cascade settles
+    // that park). Never surface its rejection.
+    if (closing && typeof (closing as PromiseLike<unknown>).then === 'function') {
+      (closing as PromiseLike<unknown>).then(null, () => {});
+    }
+    iterator = null;
+    cascade?.();
+  };
+
+  return {
+    [Symbol.asyncIterator]() {
+      return {
+        next: (): Promise<IteratorResult<S>> => {
+          if (cancelled) return Promise.resolve(DONE as IteratorResult<S>);
+          if (waiters.length === 0) {
+            try {
+              iterator ??= delegate[Symbol.asyncIterator]();
+            } catch (error) {
+              return Promise.reject(error);
+            }
+            pump();
+          }
+          return new Promise((resolve, reject) => {
+            waiters.push({ resolve, reject });
+          });
+        },
+        // For-await close semantics (#241): a consumer ending its loop
+        // (a break, a throw, or its own generator being closed at a
+        // yield) releases the delegate exactly like an explicit cancel.
+        return: () => {
+          stop();
+          return Promise.resolve(DONE as IteratorResult<S>);
+        },
+      };
+    },
+    cancel: stop,
+    get cancelled() {
+      return cancelled;
+    },
+  };
+}
+
+/**
+ * A one-shot cancel signal (#241). A generator suspended at an `await`
+ * cannot process its `return()` until that await settles — and a quiet
+ * live channel parks its `next()` forever, so nothing upstream of the
+ * channel can ever close. The signal is the out-of-band way to break
+ * that park: pulls racing it settle the moment the stream's owner fires.
+ * Never rejects; firing after the first time is a no-op.
+ */
+export type CancelSignal = { readonly promise: Promise<void>; fire(): void };
+
+export function cancelSignal(): CancelSignal {
+  let fire: (() => void) | null = null;
+  const promise = new Promise<void>((resolve) => {
+    fire = resolve;
+  });
+  return { promise, fire: () => fire?.() };
+}
+
+/**
+ * Race one source pull against a cancel signal (#241). The losing pull
+ * can never surface an unhandled rejection: the derived catch swallows
+ * it while the race still passes a WINNING pull's settlement — rejection
+ * included — through unchanged.
+ */
+export async function raceCancel<T>(
+  pull: Promise<IteratorResult<T>>,
+  signal: CancelSignal,
+): Promise<IteratorResult<T> | 'cancelled'> {
+  void pull.catch(() => {});
+  return Promise.race([pull, signal.promise.then(() => 'cancelled' as const)]);
+}
+
+/**
  * Wrap a live stream source with the cache (docs/architecture/performance.md, layer 1):
  * a cached page — when one exists — yields FIRST so the engine's view
  * paints instantly, then every live value revalidates the view AND
@@ -294,49 +439,109 @@ export function cachedStream<S>(
   source: () => AsyncIterable<S> | Promise<AsyncIterable<S>>,
   liveMark?: string,
   openLabel?: string,
-): AsyncIterable<S> {
-  return {
-    async *[Symbol.asyncIterator]() {
-      const liveToken = liveMark ? perfStart(liveMark) : 0;
-      const openToken = openLabel ? perfStart(openLabel) : 0;
-      let live = false;
-      let painted = false; // the open mark ended (warm seed or first live value)
-      try {
-        const cached = await cacheGet<S>(key);
-        if (cached !== null) {
-          painted = true;
-          // Warm open: the seed IS the open's first paint.
-          if (openLabel) perfEnd(openLabel, openToken, true);
-          yield cached;
-        }
-        const iterable = await source();
-        for await (const value of iterable) {
-          if (!live) {
-            live = true;
-            // Cold open: the first live value is the open's first paint.
-            if (openLabel && !painted) {
-              painted = true;
-              perfEnd(openLabel, openToken, false);
-            }
-            if (liveMark) perfEnd(liveMark, liveToken);
+): CancellableStream<S> {
+  // #241 — this stream owns its source's lifetime. `inner` adopts the
+  // source the moment it resolves: our cancel must break the generator's
+  // own parked pull (a plain for-await parks on a quiet channel forever),
+  // which only cancelling the adopted source can do. `cancelled` mirrors
+  // the wrapper's cancel for the generator's mark hygiene — the finally
+  // cannot see the wrapper directly.
+  let inner: CancellableStream<S> | null = null;
+  let cancelled = false;
+  return cancellable<S>(
+    {
+      async *[Symbol.asyncIterator]() {
+        const liveToken = liveMark ? perfStart(liveMark) : 0;
+        const openToken = openLabel ? perfStart(openLabel) : 0;
+        let live = false;
+        let painted = false; // the open mark ended (warm seed or first live value)
+        let resolving: Promise<AsyncIterable<S>> | null = null;
+        try {
+          const cached = await cacheGet<S>(key);
+          if (cached !== null) {
+            painted = true;
+            // Warm open: the seed IS the open's first paint.
+            if (openLabel) perfEnd(openLabel, openToken, true);
+            yield cached;
           }
-          cachePut(key, value);
-          yield value;
+          // source() runs HERE, after the seed — a source that throws
+          // synchronously must not block the warm seed (the pinned
+          // order), and its throw must run the finally below (the pinned
+          // error marks). #241 keeps the promise in `resolving` so a
+          // cancel landing mid-resolution can still close the iterable
+          // nobody will ever pull.
+          resolving = Promise.resolve(source());
+          const iterable = await resolving;
+          inner = cancellable<S>(iterable);
+          if (cancelled) {
+            // The owner left while the source was resolving (#241):
+            // nothing will ever pull the adopted iterable — return it
+            // NOW. Cancelling inner alone closes nothing: a wrapper no
+            // pull ever started has no iterator of its own to return,
+            // so the raw subscriber is closed by hand.
+            inner.cancel();
+            void iterable[Symbol.asyncIterator]().return?.();
+            return;
+          }
+          for await (const value of inner) {
+            if (!live) {
+              live = true;
+              // Cold open: the first live value is the open's first paint.
+              if (openLabel && !painted) {
+                painted = true;
+                perfEnd(openLabel, openToken, false);
+              }
+              if (liveMark) perfEnd(liveMark, liveToken);
+            }
+            cachePut(key, value);
+            yield value;
+          }
+          // The source ended without a value: the open still completes
+          // (quietly cold — an empty stream paints an empty view), while
+          // the revalidate mark is cancelled (nothing was revalidated).
+          // A source WE cancelled is not an open at all — the finally
+          // cancels the marks instead of recording a false cold open.
+          if (!inner.cancelled) {
+            if (openLabel && !painted) perfEnd(openLabel, openToken, false);
+            if (liveMark && !live) perfCancel(liveMark, liveToken);
+          }
+        } finally {
+          // Cancelled before the source was adopted: nothing else will
+          // ever pull the resolved iterable — close it here (#241). A
+          // rejected (or never-assigned — a source that threw
+          // synchronously) resolution has nothing to close.
+          if (!inner && resolving) {
+            resolving.then(
+              (iterable) => {
+                void iterable[Symbol.asyncIterator]().return?.();
+              },
+              () => {},
+            );
+          }
+          const abandoned = cancelled || (inner?.cancelled ?? false);
+          // A source ERROR before any paint records — the timeline's
+          // rule: a slow failure is still a slow open. (After a recorded
+          // open above, this is a no-op.) A stream its owner abandoned
+          // was never opened — its mark cancels, never records.
+          if (openLabel && !painted) {
+            if (abandoned) perfCancel(openLabel, openToken);
+            else perfEnd(openLabel, openToken, false);
+          }
+          // The revalidate mark keeps its own, older semantics: recorded
+          // when the stream died slow — source errors included, pinned by
+          // the error tests — and cancelled only when the owner abandoned
+          // the stream (or it ended quiet above): nothing was
+          // revalidated, and an abandonment is not a revalidate sample.
+          if (liveMark && !live) {
+            if (abandoned) perfCancel(liveMark, liveToken);
+            else perfEnd(liveMark, liveToken);
+          }
         }
-        // The source ended without a value: the open still completes
-        // (quietly cold — an empty stream paints an empty view), while
-        // the revalidate mark is cancelled (nothing was revalidated).
-        if (openLabel && !painted) perfEnd(openLabel, openToken, false);
-        if (liveMark && !live) perfCancel(liveMark, liveToken);
-      } finally {
-        // A source ERROR before any paint records — the timeline's
-        // rule: a slow failure is still a slow open. (After a recorded
-        // open above, this is a no-op.)
-        if (openLabel && !painted) perfEnd(openLabel, openToken, false);
-        // The revalidate mark keeps its own, older semantics: cancelled
-        // when the stream died quiet (above), recorded when it died slow.
-        if (liveMark && !live) perfEnd(liveMark, liveToken);
-      }
+      },
     },
-  };
+    () => {
+      cancelled = true;
+      inner?.cancel();
+    },
+  );
 }

@@ -5,7 +5,17 @@
 // wrapper is the same logic with a real store behind it.
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { __testAge, cacheClear, cacheGet, cachePut, cacheSetUser, cachedStream } from './cache';
+import {
+  __testAge,
+  cacheClear,
+  cacheGet,
+  cachePut,
+  cacheSetUser,
+  cachedStream,
+  cancelSignal,
+  cancellable,
+  raceCancel,
+} from './cache';
 import { perfStats, setPerfSink } from './perf';
 
 /** cachePut is fire-and-forget by design; tests wait a macrotask so every
@@ -163,5 +173,139 @@ describe('client cache', () => {
       }
     }).rejects.toThrow('source died');
     expect(seen).toEqual(['cached']);
+  });
+
+  // ── #241: stream lifetime ────────────────────────────────────────────
+  // A quiet live channel parks `next()` forever, and a generator
+  // suspended at that await can never run its finally — so the consumer
+  // of a live chain needs an out-of-band stop. `cancellable` is that
+  // stop: cancel settles the parked pull AND closes the delegate; the
+  // cascade hook carries the cancellation down multi-generator chains
+  // (see the docblock in cache.ts — this is what unwinds a route's
+  // sources to the router's synchronous release).
+
+  it('cancellable: cancel settles the parked pull with done and stays done', async () => {
+    async function* quiet(): AsyncGenerator<number> {
+      yield 1;
+      await new Promise<void>(() => {}); // a quiet channel parks forever
+    }
+    const stream = cancellable(quiet());
+    const iterator = stream[Symbol.asyncIterator]();
+    expect((await iterator.next()).value).toBe(1);
+    const parked = iterator.next(); // parks on the quiet channel
+    stream.cancel();
+    expect((await parked).done).toBe(true); // settled out-of-band
+    expect(await iterator.next()).toEqual({ done: true, value: undefined });
+    expect(stream.cancelled).toBe(true);
+    stream.cancel(); // idempotent
+    expect((await iterator.next()).done).toBe(true);
+  });
+
+  it('cancellable: cancel returns a closeable delegate immediately (the router shape)', async () => {
+    const log: string[] = [];
+    const stream = cancellable<number>({
+      [Symbol.asyncIterator]: () => ({
+        next: () => new Promise<IteratorResult<number>>(() => {}), // parks
+        return: () => {
+          log.push('return');
+          return Promise.resolve({ done: true, value: undefined });
+        },
+      }),
+    });
+    const parked = stream[Symbol.asyncIterator]().next();
+    stream.cancel();
+    // The raw subscriber iterator's return() ran SYNCHRONOUSLY with the
+    // cancel — the wire releases at route leave, not when the parked
+    // pull would have settled (never).
+    expect(log).toEqual(['return']);
+    expect((await parked).done).toBe(true);
+  });
+
+  it('cancellable: a for-await break closes the delegate like an explicit cancel', async () => {
+    const log: string[] = [];
+    const stream = cancellable<number>({
+      [Symbol.asyncIterator]: () => ({
+        next: () => Promise.resolve({ done: false, value: 1 }),
+        return: () => {
+          log.push('return');
+          return Promise.resolve({ done: true, value: undefined });
+        },
+      }),
+    });
+    for await (const value of stream) {
+      expect(value).toBe(1);
+      break; // a consumer ending its loop must release the chain
+    }
+    expect(log).toEqual(['return']);
+    expect(stream.cancelled).toBe(true);
+  });
+
+  it('cancellable: the cascade hook runs on cancel, carrying it down the chain', async () => {
+    async function* quiet(): AsyncGenerator<number> {
+      yield 1;
+      await new Promise<void>(() => {});
+    }
+    const log: string[] = [];
+    const inner = cancellable(quiet());
+    const outer = cancellable(quiet(), () => {
+      log.push('cascade');
+      inner.cancel(); // the layer below unwinds with us
+    });
+    const iterator = outer[Symbol.asyncIterator]();
+    await iterator.next(); // 1
+    const parked = iterator.next(); // parks on the quiet channel
+    outer.cancel();
+    expect((await parked).done).toBe(true);
+    expect(log).toEqual(['cascade']);
+    expect(inner.cancelled).toBe(true);
+  });
+
+  it('raceCancel: the signal wins against a parked pull, a live pull passes through, a losing rejection never surfaces', async () => {
+    const fired = cancelSignal();
+    fired.fire();
+    // A pull parked BEFORE the cancel (the quiet channel) loses the race
+    // the moment the signal fires; its much-later rejection surfaces
+    // nowhere (the derived catch). A rejection that already settled does
+    // NOT lose — a dying channel surfaces its error even mid-cancel —
+    // which is why the fixture rejects only after the race is over.
+    let reject!: (error: unknown) => void;
+    const parked = new Promise<IteratorResult<number>>((_, fail) => {
+      reject = fail;
+    });
+    expect(await raceCancel(parked, fired)).toBe('cancelled');
+    reject(new Error('late'));
+    const live = cancelSignal();
+    expect(await raceCancel(Promise.resolve({ done: false as const, value: 5 }), live)).toEqual({
+      done: false,
+      value: 5,
+    });
+  });
+
+  it('cachedStream: cancel settles the consumer and releases the live source (#241)', async () => {
+    const log: string[] = [];
+    // A quiet channel that never yields: the open is still cold (in
+    // flight) when the owner cancels — an abandonment, not an open.
+    const live: AsyncIterable<number> = {
+      [Symbol.asyncIterator]: () => ({
+        next: () => new Promise<IteratorResult<number>>(() => {}), // parks forever
+        return: () => {
+          log.push('return');
+          return Promise.resolve({ done: true, value: undefined });
+        },
+      }),
+    };
+    const stream = cachedStream('cs4', () => live, 'cs4-live', 'cs4-open');
+    const iterator = stream[Symbol.asyncIterator]();
+    const parked = iterator.next(); // the cold open parks on the quiet channel
+    stream.cancel();
+    expect((await parked).done).toBe(true); // the consumer settles immediately
+    // The unwind behind it (generator resume → inner.cancel → the
+    // source's return) is a microtask chain; a macrotask drains it.
+    await settle();
+    expect(log).toEqual(['return']); // the source's subscriber returned
+    // An abandoned open cancels its perf marks, never records them.
+    const marks = perfStats();
+    expect(marks.find((m) => m.label === 'cs4-open')).toBeUndefined();
+    expect(marks.find((m) => m.label === 'cs4-live')).toBeUndefined();
   });
 });

@@ -197,14 +197,20 @@ test('passkey sign-in lists the boards without a reload', async ({ browser }) =>
     await expect(page.getByRole('menuitem', { name: 'Add a passkey' })).toHaveCount(0);
     expect(pageErrors(), 'registration is clean').toEqual([]);
 
-    // Sign the context out — WITHOUT the app's sign-out action: supabase's
-    // signOut defaults to GLOBAL scope (it revoked every member session,
-    // including the setup project's storageState that j2/j4/j5 ride for
-    // the rest of the suite — observed as session_not_found 403s and
-    // signed-out journeys mid-suite). Clearing the cookies signs THIS
-    // context out and nothing else; the passkey ceremony is what the
-    // journey measures, not the sign-out.
-    await context.clearCookies();
+    // Sign the context out through the app's own sign-out action. It is
+    // local scope (#238): it ends only THIS device's session, so the
+    // setup project's storageState — the sessions j2/j4/j5 ride for the
+    // rest of the suite — stays valid. (Before #238 the app's sign-out
+    // was global — it revoked every member session, observed as
+    // session_not_found 403s and signed-out journeys mid-suite — so this
+    // journey cleared cookies instead of using it.) The passkey ceremony
+    // is what the journey measures, not the sign-out.
+    await page.keyboard.press('Escape'); // close the still-open menu (no-op if shut)
+    await page.getByRole('button', { name: ROLES.member.name }).click();
+    await page.getByRole('menuitem', { name: 'Sign out' }).click();
+    // The nav's Sign in link (the landing page has one too) — the
+    // signed-out proof.
+    await expect(page.getByRole('navigation').getByRole('link', { name: 'Sign in' })).toBeVisible();
     await choseWorkspace(page, WORKSPACE_ALPHA);
 
     await gotoHydrated(page, '/sign-in');

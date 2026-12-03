@@ -8,7 +8,8 @@ import { SmartTextarea } from './SmartTextarea';
 import { tombstoneLine } from './lines';
 import { createEngine } from '../../lib/sync';
 import { chatRowKey, mergeChatRows } from '../../lib/chat-rows';
-import { cachedStream } from '../../lib/cache';
+import { chatSlice } from '../../lib/board-slices';
+import { cachedStream, cancellable, cancelSignal } from '../../lib/cache';
 import { renderMarkdown } from '../../lib/markdown';
 import { mentionIds, mentionTeamIds } from '../../lib/notification-text';
 import {
@@ -89,23 +90,32 @@ export function BoardChat(props: {
   // one connection instead of opening its own producer and socket.
   const topicLive = liveQuery(boardStream, 'board');
   const engine = createEngine<ChatSnapshot>({
-    streamSource: (key) =>
-      (async function* (): AsyncGenerator<ChatSnapshot> {
+    // #241 — same lifetime contract as the drawer's engines: the engine
+    // cancels on panel close (route leave / panel unmount); the cascade
+    // unwinds the chain and the slice's finally releases the panel's
+    // shared-topic subscription — the board route's own subscription
+    // keeps the channel (the router refcounts consumers).
+    streamSource: (key) => {
+      const signal = cancelSignal();
+      const stream = cachedStream(
+        `board-chat:${key}`,
         // Perf mark: chat panel open → first value. Warm opens paint the
         // cached page instantly (cachedStream owns the mark), the live
         // value revalidates and refreshes the cache.
-        for await (const list of cachedStream(
-          `board-chat:${key}`,
-          () =>
-            (async function* (): AsyncGenerator<BoardMessageRow[]> {
-              for await (const composite of await topicLive(key)) yield composite.chat;
-            })(),
-          'board-chat-revalidate',
-          'board-chat-open',
-        )) {
-          yield { list };
-        }
-      })(),
+        () => chatSlice({ boardId: key, topic: (id) => topicLive(id), signal }),
+        'board-chat-revalidate',
+        'board-chat-open',
+      );
+      return cancellable<ChatSnapshot>(
+        (async function* (): AsyncGenerator<ChatSnapshot> {
+          for await (const list of stream) yield { list };
+        })(),
+        () => {
+          stream.cancel();
+          signal.fire();
+        },
+      );
+    },
     key: () => props.boardId,
     empty: { list: [] },
     clone: (snapshot) => ({ list: snapshot.list.slice() }),
