@@ -13,7 +13,7 @@ import { getRequestEvent } from '@solidjs/web';
 import { live } from '@solidjs/web/server-functions';
 
 import { applyFold, planFold, type FoldEvent, type TagRow } from './board-fold';
-import { dashboardBindings } from './realtime-scopes';
+import { dashboardBindings, scopeAfterWake } from './realtime-scopes';
 import { createSupabaseRequestClient } from '../server/supabase';
 import { friendlyError } from '../server/friendly';
 import { captureSyncResync } from './telemetry';
@@ -170,10 +170,16 @@ export const boardsStream = live(async function* (): AsyncGenerator<BoardsSnapsh
 
   const userId = auth.user.id;
   const myWorkspaceIds = async (): Promise<string[]> => {
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from('workspace_members')
       .select('workspace_id')
       .eq('user_id', userId);
+    // Throwing — not `data ?? []` — is the contract: an error on the
+    // first read fails the stream loudly, and an error on a wake keeps
+    // the previous scope (scopeAfterWake). Either way a transient
+    // failure must never rebuild the channel with NO workspace
+    // bindings, which would silently blind the dashboard.
+    if (error) throw new Error(error.message);
     return (data ?? []).map((row) => row.workspace_id as string);
   };
 
@@ -222,8 +228,10 @@ export const boardsStream = live(async function* (): AsyncGenerator<BoardsSnapsh
       if (!control.pending) {
         // A wake on the viewer's own membership row can have changed
         // their workspace set (joined, left, removed): bindings are
-        // fixed at subscribe time, so rebuild before re-reading.
-        const next = await myWorkspaceIds();
+        // fixed at subscribe time, so rebuild before re-reading. A
+        // failed re-read keeps the previous scope — never an empty
+        // rebuild.
+        const next = await scopeAfterWake(scopeIds, myWorkspaceIds());
         const changed =
           next.length !== scopeIds.length || next.some((id) => !scopeIds.includes(id));
         if (changed) {

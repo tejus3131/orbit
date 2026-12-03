@@ -48,6 +48,25 @@ export type ScopedBinding = {
 };
 
 /**
+ * A wake-time workspace-set re-read. A failure must degrade to the
+ * PREVIOUS scope, never to an empty list — a rebuild with [] silently
+ * unsubscribes the viewer from every workspace binding and the
+ * dashboard goes stale with no error anywhere. The INITIAL read (which
+ * has nothing to fall back to) stays a bare await: its failure fails
+ * the stream loudly, like the auth read above it.
+ */
+export async function scopeAfterWake(
+  previous: string[],
+  read: Promise<string[]>,
+): Promise<string[]> {
+  try {
+    return await read;
+  } catch {
+    return previous;
+  }
+}
+
+/**
  * The dashboard producer's bindings (boardsStream), scoped to one
  * viewer. Workspace-shaped rows (boards, teams, team grants) filter on
  * the viewer's workspaces — the dashboard lists every workspace's

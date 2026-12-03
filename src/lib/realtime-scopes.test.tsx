@@ -7,7 +7,12 @@
 // delivery behavior end to end.
 import { describe, expect, it } from 'vitest';
 
-import { dashboardBindings, inFilterChunks, IN_FILTER_CHUNK } from './realtime-scopes';
+import {
+  dashboardBindings,
+  inFilterChunks,
+  IN_FILTER_CHUNK,
+  scopeAfterWake,
+} from './realtime-scopes';
 
 const VIEWER_A = '5eed0000-0000-4000-8000-000000000004';
 const VIEWER_B = '5eed0000-0000-4000-8000-000000000006';
@@ -118,5 +123,29 @@ describe('dashboardBindings', () => {
     const b = dashboardBindings(VIEWER_B, [WS_B]).map((b) => b.filter);
     expect(a).not.toEqual(b);
     expect(a.some((filter) => b.includes(filter))).toBe(false);
+  });
+});
+
+describe('scopeAfterWake', () => {
+  it('a successful re-read replaces the scope — a new workspace is heard from here on', async () => {
+    const next = await scopeAfterWake([WS_A], Promise.resolve([WS_A, WS_B]));
+    expect(next).toEqual([WS_A, WS_B]);
+  });
+
+  it('a failed re-read keeps the PREVIOUS scope — never an empty rebuild', async () => {
+    // The C2 contract: a transient error on the wake re-read must not
+    // rebuild the channel with no workspace bindings, which would
+    // silently unsubscribe the viewer from every workspace change.
+    const kept = await scopeAfterWake([WS_A], Promise.reject(new Error('network glitch')));
+    expect(kept).toEqual([WS_A]);
+  });
+
+  it('an honest empty is an empty — only failures fall back', async () => {
+    // The old `data ?? []` conflated the two: removed from every
+    // workspace (a real []) and a failed read both rebuilt with no
+    // bindings. The empty is a legitimate answer (the viewer's last
+    // membership really is gone) and must be honored.
+    const emptied = await scopeAfterWake([WS_A], Promise.resolve([]));
+    expect(emptied).toEqual([]);
   });
 });

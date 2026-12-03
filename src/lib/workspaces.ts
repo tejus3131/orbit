@@ -15,7 +15,7 @@ import { brand } from './brand';
 import { signInHref } from './next-path';
 import { live } from '@solidjs/web/server-functions';
 import { producerControls } from './boards';
-import { inFilterChunks } from './realtime-scopes';
+import { inFilterChunks, scopeAfterWake } from './realtime-scopes';
 
 export type WorkspaceRole = 'owner' | 'admin' | 'member';
 export type InviteRole = 'admin' | 'member';
@@ -521,10 +521,15 @@ export const myMembershipWatch = live(async function* (): AsyncGenerator<'remove
   const control = producerControls();
   let removed = false;
   const myWorkspaceIds = async (): Promise<string[]> => {
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from('workspace_members')
       .select('workspace_id')
       .eq('user_id', user.id);
+    // Throwing — not `data ?? []` — is the contract (see boardsStream):
+    // a transient failure must never rebuild this channel with NO
+    // workspace bindings, which would silently stop policy changes from
+    // arriving.
+    if (error) throw new Error(error.message);
     return (data ?? []).map((row) => row.workspace_id as string);
   };
   const subscribe = (workspaceIds: string[]) => {
@@ -605,8 +610,9 @@ export const myMembershipWatch = live(async function* (): AsyncGenerator<'remove
       removed = false;
       // The yield's own event may have changed the workspace set —
       // rebind before sleeping so a newly joined workspace's policy
-      // changes are heard from here on.
-      const next = await myWorkspaceIds();
+      // changes are heard from here on. A failed re-read keeps the
+      // previous scope — never an empty rebuild.
+      const next = await scopeAfterWake(scopeIds, myWorkspaceIds());
       const changed = next.length !== scopeIds.length || next.some((id) => !scopeIds.includes(id));
       if (changed) {
         await supabase.removeChannel(channel);
