@@ -31,6 +31,34 @@ export type ChatRow = {
 };
 
 /**
+ * The stable identity of a chat row across the provisional→durable id
+ * swap (#230): the create's client_op when the row carries one (it
+ * rides the wire with the row, temp and durable alike), the id
+ * otherwise. UI state that must survive the swap — an open editor, an
+ * armed delete — addresses rows by this key, never by the id, which the
+ * swap rewrites mid-interaction.
+ */
+export const chatRowKey = (row: Pick<ChatRow, 'id' | 'client_op'>): string =>
+  row.client_op ?? row.id;
+
+/** Equal chat rows, compared per key — NOT by JSON string. A row that
+ *  swapped identity in place keeps the optimistic prediction's key
+ *  order (durable fields spliced in after), while the server's rows
+ *  arrive in the query's order; JSON.stringify is key-ORDER sensitive,
+ *  so it would call the unchanged swapped row "changed" and replace
+ *  its object one fold after the swap — tearing down the very DOM the
+ *  in-place swap went to the trouble of preserving (#230 reopened).
+ *  Per-key compare also tolerates an `undefined`-valued key against a
+ *  missing one (JSON drops both). */
+const sameRow = (a: ChatRow, b: ChatRow): boolean => {
+  for (const key of Object.keys(a))
+    if (a[key as keyof ChatRow] !== b[key as keyof ChatRow]) return false;
+  for (const key of Object.keys(b))
+    if (a[key as keyof ChatRow] !== b[key as keyof ChatRow]) return false;
+  return true;
+};
+
+/**
  * Fold a durable chat page into the live view's list (#230).
  *
  * Kept rows (guarded by an in-flight op) win over the durable snapshot.
@@ -46,19 +74,41 @@ export type ChatRow = {
  *
  * A provisional row whose create already retired keeps nothing — it
  * falls out of the list and its durable twin takes its place (the
- * pre-#230 swap, one frame instead of in place).
+ * pre-#230 swap, one frame instead of in place) — UNLESS a surface is
+ * interacting with it (`hold`, #230 reopened): an editor with a typed
+ * draft or an armed two-step delete. The held row swaps identity in
+ * place like a guarded one, so its DOM — focus and draft included — is
+ * not torn down mid-interaction. The hold applies only while the swap is
+ * actually happening this pass (a durable twin under a different id);
+ * a held row that is already durable folds normally, so remote edits
+ * still land on it.
+ *
+ * `hold` is the held row's `chatRowKey` (its client_op), not an id.
  */
 export function mergeChatRows<T extends ChatRow>(
   draft: { list: T[] },
   server: T[],
   keep: ReadonlySet<string>,
+  hold: string | null = null,
 ): void {
-  const kept = draft.list.filter((row) => keep.has(row.id));
   // Durable rows by client_op — the key that survives the temp→real id
   // swap. Null ops (rows minted outside this client, e.g. MCP) never
   // match: a kept provisional row always carries one.
   const byOp = new Map<string, T>();
   for (const row of server) if (row.client_op) byOp.set(row.client_op, row);
+  // #230 reopened — a UI hold keeps its row through THIS pass's swap:
+  // only when the row is provisional and its durable twin is here
+  // (different id, same client_op). No twin means no swap — a failed
+  // create still reverts (the row must not linger behind an open
+  // editor) — and a held durable row — the hold outlives the swap it
+  // was opened for — must not turn into a local-wins guard, or remote
+  // edits would stop landing on it.
+  const held = (row: T): boolean => {
+    if (hold === null || row.client_op !== hold) return false;
+    const twin = byOp.get(row.client_op);
+    return twin !== undefined && twin.id !== row.id;
+  };
+  const kept = draft.list.filter((row) => keep.has(row.id) || held(row));
   const adopted = kept.map((row) => {
     if (!row.client_op) return row;
     const durable = byOp.get(row.client_op);
@@ -73,6 +123,18 @@ export function mergeChatRows<T extends ChatRow>(
     row.avatar_url = durable.avatar_url;
     if (durable.seq !== undefined) row.seq = durable.seq;
     if (durable.agent !== undefined) row.agent = durable.agent;
+    // #230 reopened — the tombstone fields an optimistic create never
+    // carried: adopt the durable values so the swapped row compares
+    // EQUAL to its server twin on the next fold and is never replaced
+    // (a replacement one fold later — the post-echo refresh, 2.5s
+    // after the ACK — tore the editor's DOM down all over again). An
+    // in-flight DELETE's optimistic stamps (a value, never undefined)
+    // always win over the durable ones.
+    if (row.deleted_at === undefined) row.deleted_at = durable.deleted_at ?? null;
+    if (row.deleted_by === undefined) row.deleted_by = durable.deleted_by ?? null;
+    if (row.deleted_as === undefined) row.deleted_as = durable.deleted_as ?? null;
+    if (row.deleted_as_team_id === undefined)
+      row.deleted_as_team_id = durable.deleted_as_team_id ?? null;
     // The optimistic content (body, edit stamp, tombstone) stays: the
     // follow-up's guard holds it until ITS echo lands.
     return row;
@@ -85,8 +147,9 @@ export function mergeChatRows<T extends ChatRow>(
       .map((row) => {
         const old = prev.get(row.id);
         // Identity-stable: an unchanged durable row keeps its view
-        // object so <For> (keyed by reference) reuses the DOM.
-        return old && JSON.stringify(old) === JSON.stringify(row) ? old : { ...row };
+        // object so <For> (keyed by reference) reuses the DOM —
+        // compared per key (see sameRow), never by JSON string.
+        return old && sameRow(old, row) ? old : { ...row };
       }),
     ...adopted,
   ].sort((a, b) => chatSeq(a) - chatSeq(b) || +new Date(a.created_at) - +new Date(b.created_at));
