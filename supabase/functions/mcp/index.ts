@@ -829,6 +829,14 @@ async function sha256Hex(value: string): Promise<string> {
 // at <app>/api/mcp, so the PUBLIC resource URL — what discovery documents
 // and 401 challenges advertise — is that proxy path, not this direct
 // Supabase URL. The direct URL keeps working as a fallback entry point.
+/** The project's secret key (`sb_secret_…`) named `default`, from the
+ *  dictionary the platform (and the local runtime) injects. */
+function secretKey(): string {
+  const keys = JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') ?? '{}') as Record<string, string>;
+  if (!keys.default) throw new Error('SUPABASE_SECRET_KEYS has no key named "default"');
+  return keys.default;
+}
+
 const APP_ORIGIN = Deno.env.get('APP_ORIGIN') ?? 'https://orbit.tejusgupta.dev';
 const RESOURCE_URL = `${new URL(Deno.env.get('SUPABASE_URL') ?? 'https://supabase.co').origin}/functions/v1/mcp`;
 const MCP_PUBLIC_URL = Deno.env.get('MCP_PUBLIC_URL') ?? `${APP_ORIGIN}/api/mcp`;
@@ -1189,7 +1197,7 @@ Deno.serve(async (request) => {
     }
     const service = createClient(
       Deno.env.get('SUPABASE_URL')!,
-      Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
+      secretKey(),
       { auth: { persistSession: false } },
     );
     // The cast aligns the inferred client instantiation with the
@@ -1228,7 +1236,7 @@ Deno.serve(async (request) => {
 
   const service = createClient(
     Deno.env.get('SUPABASE_URL')!,
-    Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
+    secretKey(),
     { auth: { persistSession: false } },
   );
   const { data: tokenRow, error: tokenError } = await service
