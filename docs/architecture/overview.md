@@ -2,7 +2,7 @@
 
 **Type:** Architecture  
 **Status:** Active  
-**Owner:** Tejus Gupta <hello@tejugupta.dev>  
+**Owner:** Tejus Gupta <hello@tejusgupta.dev>  
 **Created:** 2026-11-26  
 **Last verified:** 2026-12-01  
 **Describes:** current + target — [Part 1](#part-1--current-state) is current (how the code works today), [Part 2](#part-2--target) is target (where it is going), and [Part 3](#part-3--phase-status) is the status of getting from one to the other  
@@ -140,8 +140,8 @@ dashboard it's `boardsStream`, `myMembershipWatch` and
    `oauthTokenExchange`). The consent screen is the app's
    `src/routes/mcp/authorize.tsx`.
 2. The function hashes the token (`sha256Hex`) and looks it up in
-   `api_tokens` with a **service-role** client (`SUPABASE_SERVICE_ROLE_KEY`,
-   line 1224). That gives it the user id, the workspace scope and the
+   `api_tokens` with a **secret-key** client (the `default` key in
+   `SUPABASE_SECRET_KEYS`). That gives it the user id, the workspace scope and the
    allowed ops.
 3. For `tools/call`, it checks the op against the token (`opAllowed`),
    then calls `service.rpc('mcp_exec', …)` with the token's user id, the

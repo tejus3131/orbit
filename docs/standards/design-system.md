@@ -2,10 +2,9 @@
 
 **Type:** Reference  
 **Status:** Active  
-**Owner:** Tejus Gupta <hello@tejugupta.dev>  
+**Owner:** Tejus Gupta <hello@tejusgupta.dev>  
 **Created:** 2026-11-27  
-**Last reviewed:** 2026-11-29  
-**Last verified:** unverified  
+**Last verified:** 2026-12-03  
 **Describes:** current  
 **Review trigger:** any token change (ADR-grade; gets a decisions/ ADR too)  
 **Purpose:** The frozen visual token layer (ADR-16) UI changes must read.
@@ -22,16 +21,19 @@ carries them as `--orb-*` custom properties (light, dark, and the
 `[data-gray="cool"]` P1-B swap), `src/app.css` maps them into Tailwind's
 theme (`bg-orb-bg`, `text-orb-sm`, `rounded-orb-md`… read the same
 variables), and `src/components/ui/` holds the shared primitives that
-consume them. Production surfaces and the playground import those
-primitives; the P-variants render by flipping data attributes, not by
-copying values.
+consume them. The playground imports those primitives
+(`src/routes/playground/component-registry.tsx`); production surfaces
+adopt them as the redesign lands — none imports them yet. The P-variants
+render by flipping data attributes, not by copying values.
 
 ## Color
 
 Built in OKLCH (Tailwind 4 native; Stripe's finding: HSL lightness is
-perceptually broken). Two grays are the P1 experiment: **warm** (Notion's
-calm) vs **cool** (current). The playground renders both; whichever wins
-by feel becomes the default and the other stays as a one-token swap.
+perceptually broken). Two grays are the P1 experiment: **warm**
+(Notion's calm — the current `:root` default) vs **cool** (the
+`[data-gray="cool"]` swap in `src/styles/tokens.css`). The playground
+renders both; whichever wins by feel becomes the default and the other
+stays as a one-token swap.
 
 ```css
 :root {
@@ -39,7 +41,7 @@ by feel becomes the default and the other stays as a one-token swap.
   --orb-text: oklch(0.22 0.01 80); /* ≈ #37352f, Notion's warm near-black */
   --orb-text-2: oklch(0.45 0.01 80); /* secondary */
   --orb-text-3: oklch(0.62 0.01 80); /* placeholders, timestamps */
-  /* text — cool variant (P1-B): same lightness, hue 250, chroma 0.005-0.01 */
+  /* text — cool variant (P1-B): same lightness, hue 250, chroma 0.002–0.008 */
 
   /* surfaces — light */
   --orb-bg: oklch(1 0 0); /* page */
@@ -119,7 +121,10 @@ line-height + a reading measure; we inherit all three.
 | `--orb-mono`      | `ui-monospace, SFMono-Regular, monospace`            | code chips                                    |
 
 Weights: 400 body, 500 emphasis/labels, 600 titles. No 700 — Inter at
-600 reads bold enough and stays calm.
+600 reads bold enough and stays calm. In `src/styles/tokens.css` each
+scale step is a `-size`/`-lh` pair (`--orb-text-sm-size`,
+`--orb-text-sm-lh`…); `src/app.css`'s `@theme` maps each pair into its
+`text-orb-*` utility with the line-height attached.
 
 ## Spacing & radius
 
@@ -186,9 +191,12 @@ Two levels only (Linear's "felt not seen"):
 ```
 
 Flat vs elevated cards is the P2 experiment; both use these two shadows.
+Dark overrides both alphas — `--orb-shadow-1: 0 1px 2px oklch(0 0 0 / 0.3)`
+and `--orb-shadow-2: 0 8px 24px oklch(0 0 0 / 0.5)` — in the `.dark`
+block of `src/styles/tokens.css`.
 
 Tailwind carries the budget as `duration-orb-1…3` / `ease-orb-*`
-utilities (`--duration-orb-*` in `app.css`'s `@theme`).
+utilities (`--transition-duration-orb-*` in `app.css`'s `@theme`).
 
 ## Component tokens (the contract)
 
@@ -215,8 +223,14 @@ first second consumer tokenizes them here first:
   eight hues.
 
 **Known follow-ups** (pre-existing, tracked here so the freeze has an
-owner): raw hex values still live in `Document.tsx`, `presence.ts`, and
-`workspaces.ts`'s email HTML; `app.css` still carries pre-existing
+owner): raw hex values still live in `presence.ts` and `workspaces.ts`'s
+email HTML (`Document.tsx` now reads `brand.themeColor` from
+`src/lib/brand.ts`); pre-redesign surfaces still carry `font-bold` (700)
+title/label weight — `src/App.tsx`, `src/routes/b/[boardId].tsx`,
+`src/routes/docs/mcp.tsx`, `src/routes/mcp/authorize.tsx`,
+`src/routes/u/[userId].tsx`, `src/routes/connection/[tokenId].tsx`,
+`src/components/NotificationBell.tsx`, `src/components/PermissionPicker.tsx`;
+`app.css` still carries pre-existing
 `@apply` layers that bypass tokens (one duplicates the Input
 primitive's style); `--orb-measure` has no consumer yet. Each becomes a
 token-consumption PR of its own — none ship new values.

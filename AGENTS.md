@@ -83,7 +83,11 @@ is its operating manual.
 - **Secrets are never read, printed, committed, or sent.** No `.env`,
   tokens, keys, passwords, or credential commands. If a task needs one,
   the maintainer does that step.
-- Publishable values (`VITE_*`, Supabase URL/anon key, project refs) are
+- Use only Supabase **publishable** and **secret** keys (`sb_publishable_…`,
+  `sb_secret_…`) and **JWT Signing Keys**. Never the legacy `anon` or
+  `service_role` keys or the legacy JWT secret. A secret key goes in the
+  `apikey` header, not `Authorization: Bearer`.
+- Publishable values (`VITE_*`, Supabase URL, publishable key, project refs) are
   **vars**, not secrets; see `docs/runbooks/ci-cd.md` for the split.
 - CI credentials policy is ADR-15: **zero provider credentials in PR
   runs**. Never add a secret or env-gated value to a PR-triggered job.

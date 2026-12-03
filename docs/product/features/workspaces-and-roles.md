@@ -1,6 +1,6 @@
 # Feature: Workspaces and roles
 
-**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-02 · **Describes:** current · **Cards:** #76, #234
+**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-03 · **Describes:** current · **Cards:** #76, #234, #235
 **Purpose:** The tenancy unit: who belongs, with what role, how people join, and what owners control.
 
 ## What it does (user's words)
@@ -67,6 +67,13 @@ Notifications of kind `invite`, `role_changed`, `team_added`,
   the window before the boards stream answers; the "no boards in this
   workspace" message paints only once it has (a warm open may paint the
   cached list first, revalidating behind it — #234).
+- The zero-workspace state (`CreateWorkspaceCard`,
+  `src/routes/index.tsx`): a new account's whole first run. One form
+  creates the workspace (`createWorkspace` writes `ob_ws` server-side)
+  and lands on its empty dashboard with no reload — the `workspaces` and
+  `boards` queries revalidate on the spot. A failed create shows the
+  error and keeps the typed name; the submit shows its pending state
+  and can't be double-sent (#235, held by the J7 journeys).
 - `/w/[workspaceId]/members`: roster, roles, invites, teams, policy,
   allowlist, danger zone.
 - `/w/[workspaceId]/t/[teamId]`: a team page.
