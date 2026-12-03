@@ -2,7 +2,7 @@
 
 **Type:** Reference  
 **Status:** Active  
-**Owner:** Tejus Gupta <hello@tejugupta.dev>  
+**Owner:** Tejus Gupta <hello@tejusgupta.dev>  
 **Created:** 2026-12-02  
 **Last verified:** unverified  
 **Describes:** evidence  

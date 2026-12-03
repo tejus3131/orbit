@@ -19,11 +19,11 @@ const REMOTE = process.env.BASE_URL ?? null;
 const baseURL = REMOTE ?? `http://localhost:${PORT}`;
 const stack = REMOTE ? null : localStack();
 
-// The canonical journeys (J6) measure observer fetches, and the perf
-// journey (J10) measures timings — both need a quiet fabric, so each
+// The canonical journeys (J6, r126) measure observer fetches, and the
+// perf journey (J10) measures timings — both need a quiet fabric, so each
 // runs in its own project, strictly after every other journey — see the
 // project definitions below.
-const CANONICAL = /j6-tag-rename\.spec\.ts/;
+const CANONICAL = /(j6-tag-rename|r126-scoped-bindings)\.spec\.ts/;
 const PERF_JOURNEY = /j10-perf-baseline\.spec\.ts/;
 
 // The perf projects (J10) exist only under E2E_PERF/BASE_URL — and they
@@ -88,15 +88,16 @@ export default defineConfig({
       // J6 and J10 run in their own projects below.
       testIgnore: [CANONICAL, PERF_JOURNEY],
     },
-    // The canonical journeys (J6) assert ZERO observer refetches during
-    // a tag rename's propagation — a measurement, not just a journey,
-    // and only valid on a quiet fabric: a concurrently running
-    // journey's writes legitimately resync open observers (a
-    // team_members insert anywhere resyncs every open board — the
-    // unfiltered binding in src/lib/boards.ts — and J4 writes chat on
-    // the very board J6 observes), and those fetches would read as
-    // propagation refetches that are not. Hence this project runs
-    // strictly after every other journey has finished writing.
+    // The measurement journeys (J6's fetch counts, r126's push counts)
+    // assert ZERO — or exactly-one — observer activity during a write's
+    // propagation, and are only valid on a quiet fabric: a concurrently
+    // running journey's writes legitimately resync open observers (J4
+    // writes chat on the very board J6 observes), and those fetches
+    // would read as propagation refetches that are not. Hence this
+    // project runs strictly after every other journey has finished
+    // writing. (#126 scoped the bindings, so cross-workspace writes no
+    // longer resync strangers — but a same-workspace write still
+    // legitimately wakes a same-workspace observer.)
     {
       name: 'chromium-canonical',
       use: { ...devices['Desktop Chrome'] },

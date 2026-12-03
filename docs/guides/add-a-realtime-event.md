@@ -4,7 +4,7 @@
 **Status:** Active
 **Owner:** Tejus Gupta
 **Created:** 2026-12-01
-**Last verified:** 2026-12-01
+**Last verified:** 2026-12-02
 **Describes:** current
 **Purpose:** How a database change reaches every open screen today (server `live()` producers bound to `postgres_changes`, the board fold, client engines and relays) and how to add a new one without making the canonical test worse.
 
@@ -40,13 +40,13 @@ Browser-to-browser (never trusted, latency only):
 
 ### Producers today
 
-| Producer (file)                                    | Channel                 | Bindings                                                                                                                                                                                                                        | On change                                             |
-| -------------------------------------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
-| `boardStream` (`src/lib/boards.ts`)                | `board:<id>`            | lists, cards, boards, board_access, board_team_access, board_messages, board_revisions, events (filtered by board); tags (by workspace); team_members, card_tags, card_assignees, card_comments, card_counters (**unfiltered**) | fold, or re-snapshot on `resync` and every 20th batch |
-| `boardsStream` (`src/lib/boards.ts`)               | `boards:all`            | boards, board_access, workspace_members, teams, team_members, board_team_access (**all unfiltered**, audit A-32)                                                                                                                | re-snapshot                                           |
-| `workspaceStream` (`src/lib/workspaces.ts`)        | `ws-delta:<id>`         | workspace_members, workspace_invites, workspaces, tags, teams, boards (filtered); board_access, team_members, board_team_access (unfiltered)                                                                                    | re-snapshot                                           |
-| `myMembershipWatch` (`src/lib/workspaces.ts`)      | `my-memberships:<user>` | own workspace_members rows; workspaces UPDATE (unfiltered)                                                                                                                                                                      | yields `'removed' \| 'changed'`                       |
-| `notificationsStream` (`src/lib/notifications.ts`) | `inbox`                 | notifications filtered by `user_id`                                                                                                                                                                                             | re-snapshot (50 rows)                                 |
+| Producer (file)                                    | Channel                 | Bindings                                                                                                                                                                                                                                                                                                             | On change                                             |
+| -------------------------------------------------- | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| `boardStream` (`src/lib/boards.ts`)                | `board:<id>`            | lists, cards, boards, board_access, board_team_access, board_messages, board_revisions, events (filtered by board); tags (by workspace); team_members (own `user_id`); card_tags, card_assignees, card_comments, card_counters (unfiltered — the rule-3 named exception, `docs/architecture/layers/l1-transport.md`) | fold, or re-snapshot on `resync` and every 20th batch |
+| `boardsStream` (`src/lib/boards.ts`)               | `boards:all`            | boards, board_access, teams, board_team_access (the viewer's workspaces, `in`-chunked); boards (owner's legacy workspace-less rows); workspace_members, team_members (own `user_id`) — built by `dashboardBindings` (`src/lib/realtime-scopes.ts`)                                                                   | re-snapshot                                           |
+| `workspaceStream` (`src/lib/workspaces.ts`)        | `ws-delta:<id>`         | workspace_members, workspace_invites, workspaces, tags, teams, boards (filtered); board_access, team_members, board_team_access (by the `workspace_id` 0095 denormalized onto them)                                                                                                                                  | re-snapshot                                           |
+| `myMembershipWatch` (`src/lib/workspaces.ts`)      | `my-memberships:<user>` | own workspace_members rows; workspaces UPDATE (the viewer's workspaces, `in`-chunked)                                                                                                                                                                                                                                | yields `'removed' \| 'changed'`                       |
+| `notificationsStream` (`src/lib/notifications.ts`) | `inbox`                 | notifications filtered by `user_id`                                                                                                                                                                                                                                                                                  | re-snapshot (50 rows)                                 |
 
 Every producer follows the same shape (copy it):
 
@@ -83,14 +83,22 @@ alter publication supabase_realtime add table public.widgets;
 ```
 
 - **Filterable column.** `postgres_changes` filters on a column of the
-  row itself (`board_id=eq.<id>`). Card-side tables without `board_id`
-  must bind unfiltered, so every viewer of every board receives (and
-  RLS-checks) every change, and the producer drops other boards' rows.
-  Add `board_id` to the table if you can.
-- **DELETE payloads** carry only the old primary key by default. That's
-  why the board stream treats a `boards` DELETE as `resync`, and why
-  `card_tags` / `card_assignees` deletes rely on `old` including the
-  join columns. Check what your handler reads from `old`.
+  row itself (`board_id=eq.<id>`, `workspace_id=eq.<id>`, `user_id=eq.<me>`
+  — one filter per binding; a viewer spanning several workspaces uses an
+  `in.(…)` chunk, `src/lib/realtime-scopes.ts`). If the table has no
+  scope column, denormalize one (0095 added `workspace_id` to
+  `team_members`, `board_access`, `board_team_access`, `board_messages`
+  and `card_comments` — a BEFORE INSERT trigger from the parent, the
+  parents' workspace is immutable). The card-side join tables are the
+  one named exception that stays unfiltered (L1 rule 3).
+- **DELETE payloads** carry only the old primary key by default. A
+  filter on a **non-key** column then cannot evaluate and Realtime
+  drops the DELETE (the #232 bug class) — set `REPLICA IDENTITY FULL`
+  on the table (0095 did: boards, teams, team_members, board_access,
+  board_team_access, board_messages; pinned in
+  `supabase/tests/04_invariants.test.sql`). Key-only filters evaluate
+  out of the PK and need nothing. Check what your handler reads from
+  `old` either way.
 - **Board revision.** Attach `bump_board_revision` (see
   [add-an-entity.md](./add-an-entity.md) §3). The revision event is what
   lets the client's revision-gated poll and cache know something changed.
@@ -147,7 +155,10 @@ For `workspaceStream` / `boardsStream`, add a `.on(...)` with
 `boardsSnapshot`). Any matching change re-reads the whole snapshot after
 a 120 ms debounce. **Filter the binding.** An unfiltered binding here
 re-snapshots every viewer on every matching change anywhere in the
-project (audit A-32).
+project (audit A-32), and `scripts/check-realtime.mjs` (part of
+`pnpm lint`) fails the build on it. There is no allow-list: if the table
+has no column to scope by, add one in a migration first (0095 is the
+pattern).
 
 ## 6. The client side
 
@@ -193,8 +204,8 @@ durable binding behind it.
 ## Checklist
 
 - [ ] Event routed to an existing producer (new channel ⇒ RFC)
-- [ ] Table in `supabase_realtime`; filterable scope column; `bump_board_revision` attached
-- [ ] Binding filtered (`board_id=eq.` / `workspace_id=eq.` / `user_id=eq.`), or the unfiltered cost justified
+- [ ] Table in `supabase_realtime`; filterable scope column (denormalize one if missing); `bump_board_revision` attached
+- [ ] Binding filtered (`board_id=eq.` / `workspace_id=eq.` / `user_id=eq.` / `in.(…)`); if a DELETE must pass the filter and the column is not the PK, `REPLICA IDENTITY FULL`; unfiltered only as the named card-side exception, with an allow-list entry in `scripts/check-realtime.mjs`
 - [ ] Board: `FoldEvent` + `planFold` + `applyFold` (pure) + binding + fold tests; no `resync` unless visibility changes
 - [ ] Re-snapshot producers: loader extended; binding filtered
 - [ ] Engine `merge`/`clone`/`ingest` updated if the snapshot shape grew
