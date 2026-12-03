@@ -1,6 +1,6 @@
 import { Title } from '@solidjs/meta';
 import { liveQuery, useSearchParams } from '@solidjs/router';
-import { For, Show, createEffect, createMemo, createSignal } from 'solid-js';
+import { For, Show, createEffect, createMemo, createSignal, onCleanup } from 'solid-js';
 
 import { Avatar } from '../components/Avatar';
 import { FilterDropdown } from '../components/FilterDropdown';
@@ -14,7 +14,7 @@ import {
   workspaceStream,
   type WorkspaceDetail,
 } from '../lib/workspaces';
-import { cacheGet, cachePut, cachedStream } from '../lib/cache';
+import { cacheGet, cachePut, cachedStream, type CancellableStream } from '../lib/cache';
 
 const PRIORITIES = ['', 'urgent', 'high', 'medium', 'low'];
 
@@ -33,6 +33,20 @@ export default function SearchPage() {
   // a refresh (the stream re-yields, the search re-runs).
   const [detail, setDetail] = createSignal<WorkspaceDetail | null>(null);
   const workspaceLive = liveQuery(workspaceStream, 'ws-search');
+  // #241 — this page owns one live roster subscription at a time: the
+  // effect run a workspace switch displaces, and the unmount itself, both
+  // cancel the stream they replace (a raw for-await parks on a quiet
+  // channel forever — the channel's wire would otherwise outlive the
+  // route that opened it).
+  // The roster loads before it subscribes, so each run also checks it is
+  // still the newest: a run overtaken by a switch or an unmount while it
+  // awaited must not subscribe at all.
+  let owned: CancellableStream<WorkspaceDetail> | null = null;
+  let latestRun = 0;
+  onCleanup(() => {
+    latestRun += 1;
+    owned?.cancel();
+  });
   createEffect(
     () => workspaceId(),
     (id, prev) => {
@@ -41,19 +55,25 @@ export default function SearchPage() {
         setDetail(null);
         setDirty(true);
       }
+      const run = ++latestRun;
       void (async () => {
+        owned?.cancel(); // the displaced run's subscription releases now
         // Roster cache first (any board/members/team/search visit warms
         // the same key): the filter bar paints its people instantly, the
         // fetches behind revalidate and write back.
         const cached = await cacheGet<WorkspaceDetail>(`ws-detail:${id}`);
+        if (run !== latestRun) return;
         if (cached) setDetail(cached);
         const first = await getWorkspaceSnapshot(id).catch(() => null);
+        if (run !== latestRun) return;
         if (first) {
           setDetail(first);
           cachePut(`ws-detail:${id}`, first);
         }
+        const stream = cachedStream(`ws-detail:${id}`, () => workspaceLive(id));
+        owned = stream;
         try {
-          for await (const next of cachedStream(`ws-detail:${id}`, () => workspaceLive(id))) {
+          for await (const next of stream) {
             setDetail(next);
             setDirty(true);
           }
