@@ -2,7 +2,7 @@
 
 **Type:** Plan  
 **Status:** Active  
-**Owner:** Tejus Gupta <hello@tejugupta.dev>  
+**Owner:** Tejus Gupta <hello@tejusgupta.dev>  
 **Created:** 2026-11-27  
 **Last verified:** 2026-12-03  
 **Describes:** current + target  

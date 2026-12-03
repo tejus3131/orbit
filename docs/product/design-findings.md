@@ -2,7 +2,7 @@
 
 **Type:** Research  
 **Status:** Active  
-**Owner:** Tejus Gupta <hello@tejugupta.dev>  
+**Owner:** Tejus Gupta <hello@tejusgupta.dev>  
 **Created:** 2026-11-27  
 **Last reviewed:** 2026-11-29  
 **Last verified:** unverified  

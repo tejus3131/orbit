@@ -2,7 +2,7 @@
 
 **Type:** Architecture  
 **Status:** Active  
-**Owner:** Tejus Gupta <hello@tejugupta.dev>  
+**Owner:** Tejus Gupta <hello@tejusgupta.dev>  
 **Created:** 2026-11-26  
 **Last verified:** 2026-12-01  
 **Describes:** current + target — [Part 1](#part-1--current-state) is current (how the code works today), [Part 2](#part-2--target) is target (where it is going), and [Part 3](#part-3--phase-status) is the status of getting from one to the other  
