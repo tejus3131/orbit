@@ -4,7 +4,7 @@
 **Status:** Active  
 **Owner:** Tejus Gupta <hello@tejusgupta.dev>  
 **Created:** 2026-11-26  
-**Last verified:** 2026-12-02  
+**Last verified:** 2026-12-03  
 **Describes:** target (Owns, May not, Rules, worked example) + current (Known violations)  
 **Review trigger:** the L1 boundary or event shape changes  
 **Purpose:** The L1 contract: typed row events between server and store.
@@ -74,7 +74,19 @@ knows nothing about what the entities mean.
    panel subscribes to cached data; it never creates a channel.
 5. **Every topic carries the revision** so clients can ask "what changed
    since N".
-6. **The escape hatch is here** (ADR-10): when the connection ceiling
+6. **A live producer never mutates a previously yielded object** (#243).
+   The live wire serializes every yield of a connection through ONE refs
+   table and re-serves the first-walk clone for any object identity it
+   has already walked — an in-place mutation is invisible on the wire
+   while the fresh top-level revision still arrives, so a pure viewer
+   never repaints (or a refetch's paint reverts on the next push).
+   Changed content must land under a NEW identity (a touched card
+   becomes a new card object; a renamed chip a new chip in a new tags
+   array); untouched objects keep theirs — a content-equal ref is both
+   correct and the wire's cheapest payload. The board fold
+   (`src/lib/board-fold.ts`) is the worked example; its unit tests pin
+   the identity split.
+7. **The escape hatch is here** (ADR-10): when the connection ceiling
    bites, a Durable Objects hub replaces this layer's internals — nothing
    above L1 changes.
 

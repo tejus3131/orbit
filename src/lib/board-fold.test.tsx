@@ -268,6 +268,25 @@ describe('applyFold', () => {
     expect(draft.cards[0]!.tags.map((tag) => tag.id)).toEqual(['t1', 't2']);
   });
 
+  it('a tag rename lands NEW identities for renamed cards and chips only (#243)', () => {
+    // The live wire re-serves the first-walk clone for every object
+    // identity a connection has already seen, so a chip renamed in place
+    // never repaints on a viewer who is only watching. A renamed card
+    // must arrive as a NEW card with a NEW tags array and a NEW chip;
+    // cards that carry no renamed chip keep their identities (their
+    // content-equal refs are the wire's cheapest payload).
+    const untouched = { ...card('c1', 'l1', 1), tags: [{ id: 't2', name: 'beta' }] };
+    const chip = { id: 't1', name: 'zzz-old' };
+    const renamed = { ...card('c2', 'l1', 2), tags: [chip] };
+    const draft = snapshot([list('l1', 1)], [untouched, renamed]);
+    fold(draft, [{ kind: 'tag-upsert', row: { id: 't1', name: 'aaa-new' } }]);
+    expect(draft.cards[0]).toBe(untouched); // no renamed chip — identity kept
+    expect(draft.cards[1]).not.toBe(renamed); // the wire must re-walk it
+    expect(draft.cards[1]!.tags).not.toBe(renamed.tags); // and its chips' array
+    expect(draft.cards[1]!.tags[0]).not.toBe(chip); // the chip changed content
+    expect(draft.cards[1]!.tags[0]!.name).toBe('aaa-new');
+  });
+
   it('a rename of a tag no card carries is a no-op on the draft', () => {
     const draft = snapshot(
       [list('l1', 1)],
@@ -312,6 +331,43 @@ describe('applyFold', () => {
       { kind: 'card-assignee-set', cardId: 'other-board-card', userId: 'u1', assigned: true },
     ]);
     expect(draft).toEqual(frozen);
+  });
+
+  it('a join-row fold lands NEW identities for touched cards only — untouched cards keep theirs (#243)', () => {
+    // The live wire re-serves the first-walk clone for every object
+    // identity a connection has already seen, so a card the fold mutates
+    // in place never repaints on a viewer who is only watching (and the
+    // fresh top-level revision makes the client treat the stale card as
+    // newer). A touched card therefore lands as a NEW object; a card no
+    // join row touched keeps its identity — a content-equal ref is both
+    // correct and the wire's cheapest payload.
+    const untouched = { ...card('c1', 'l1', 1), tags: [{ id: 't2', name: 'beta' }] };
+    const tagged = { ...card('c2', 'l1', 2), tags: [{ id: 't2', name: 'beta' }] };
+    const assigned = card('c3', 'l1', 3);
+    const counted = card('c4', 'l1', 4);
+    const draft = snapshot([list('l1', 1)], [untouched, tagged, assigned, counted]);
+    fold(draft, [
+      { kind: 'card-tag-attach', cardId: 'c2', tag: { id: 't1', name: 'alpha' } },
+      { kind: 'card-assignee-set', cardId: 'c3', userId: 'u1', assigned: true },
+      { kind: 'card-counter', cardId: 'c4', commentCount: 5, lastCommentAt: '2026-12-03' },
+    ]);
+    // The untouched card keeps its identity.
+    expect(draft.cards[0]).toBe(untouched);
+    // Every touched card is a NEW object — the wire re-walks it.
+    expect(draft.cards[1]).not.toBe(tagged);
+    expect(draft.cards[2]).not.toBe(assigned);
+    expect(draft.cards[3]).not.toBe(counted);
+    // The change itself landed on each.
+    expect(draft.cards[1]!.tags.map((tag) => tag.id)).toEqual(['t1', 't2']);
+    expect(draft.cards[2]!.assignees).toEqual(['u1']);
+    expect(draft.cards[3]!.comment_count).toBe(5);
+    expect(draft.cards[3]!.last_comment_at).toBe('2026-12-03');
+    // A detach is a join-row write too: the removal lands on a fresh
+    // identity as well (the untag journey's exact path).
+    const detachTarget = draft.cards[1]!;
+    fold(draft, [{ kind: 'card-tag-detach', cardId: 'c2', tagId: 't1' }]);
+    expect(draft.cards[1]).not.toBe(detachTarget);
+    expect(draft.cards[1]!.tags.map((tag) => tag.id)).toEqual(['t2']);
   });
 
   it('a counter row folds the unseen badge in O(1) — and a fetched view in the same burst still wins', () => {
