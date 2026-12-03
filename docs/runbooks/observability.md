@@ -177,7 +177,10 @@ user being online:
 - **Sign-in without an inbox**: the journey mints its magic link through
   GoTrue's admin API (`SUPABASE_SERVICE_ROLE_KEY` + `E2E_PERF_EMAIL`,
   preview-environment secrets — scheduled/dispatched runs only, ADR-15)
-  and passes the Access gate with the `CF_ACCESS_*` service token.
+  and passes the Access gate by exchanging the `CF_ACCESS_*` service
+  token once for an origin-scoped session cookie — the token never rides
+  browser requests, and the journey fails the run if any request ever
+  carries it.
 - The journey asserts its instrumentation (marks recorded, warm/cold
   split correct, Server-Timing present on every server-function call) —
   never a wall-clock bound; noise must not gate a deploy.
