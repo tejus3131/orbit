@@ -4,7 +4,7 @@
 **Status:** Active  
 **Owner:** Tejus Gupta <hello@tejugupta.dev>  
 **Created:** 2026-11-23  
-**Last reviewed:** 2026-11-29  
+**Last reviewed:** 2026-12-02  
 **Last verified:** unverified  
 **Describes:** current  
 **Review trigger:** a new data stream or UI pattern is added  
@@ -55,7 +55,10 @@ a drawer, a page backed by rows. Five rules, in order of how you'll hit them:
 5. **Add a perf mark with a budget.** Every open path gets a `perfStart`/
    `perfEnd` mark and a line in the budgets table. If the debug panel
    (`?perf=1`) can't show your path, your path isn't measured, and unmeasured
-   paths rot.
+   paths rot. The server half is automatic: every server-function call
+   carries a `Server-Timing` header (`src/server/server-timing.ts` — auth/db/
+   total plus the Supabase round-trip count), so a new server function is
+   measured the moment it exists; never add SQL, ids or paths to it.
 
 ## UI work and revamps
 

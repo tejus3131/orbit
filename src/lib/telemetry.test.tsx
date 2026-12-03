@@ -17,6 +17,7 @@ import {
   messageLengthBucket,
   setAuthStateForTelemetry,
   setTelemetryRuntimeForTests,
+  shouldSampleMarks,
   startTelemetry,
   telemetryCacheAccess,
   type TelemetryRuntime,
@@ -149,6 +150,24 @@ describe('mutation_echo and sync_resync', () => {
 // ── the minute buckets ─────────────────────────────────────────────────
 
 describe('mark buckets (page_open / panel_open)', () => {
+  it('maps the dashboard open to page_open:dashboard (card #125: every open path)', () => {
+    const { runtime, captured } = fakeRuntime();
+    setTelemetryRuntimeForTests(runtime);
+    const at = (Math.floor(Date.now() / 60_000) - 1) * 60_000;
+    __onPerfSampleForTests('dashboard-open', 40, at, true);
+    __flushTelemetryForTests();
+    expect(captured).toHaveLength(1);
+    expect(captured[0]!.event).toBe('page_open');
+    expect(captured[0]!.properties).toEqual({
+      route: 'dashboard',
+      authed: false,
+      warm: true,
+      p50_ms: 40,
+      p95_ms: 40,
+      count: 1,
+    });
+  });
+
   it('flushes ONE event per mapped label with p50/p95 and the auth state', () => {
     const { runtime, captured } = fakeRuntime();
     setTelemetryRuntimeForTests(runtime);
@@ -162,9 +181,37 @@ describe('mark buckets (page_open / panel_open)', () => {
     expect(event.properties).toEqual({
       route: 'board',
       authed: true,
+      warm: false,
       p50_ms: 50,
       p95_ms: 100,
       count: 10,
+    });
+  });
+
+  it('splits warm and cold opens — one event per side, never mixed', () => {
+    const { runtime, captured } = fakeRuntime();
+    setTelemetryRuntimeForTests(runtime);
+    const at = (Math.floor(Date.now() / 60_000) - 1) * 60_000;
+    for (let i = 1; i <= 8; i++) __onPerfSampleForTests('board-open', i * 10, at, i <= 4);
+    __flushTelemetryForTests();
+    expect(captured).toHaveLength(2);
+    const warm = captured.find((c) => c.properties.warm === true)!;
+    const cold = captured.find((c) => c.properties.warm === false)!;
+    expect(warm.properties).toEqual({
+      route: 'board',
+      authed: false,
+      warm: true,
+      p50_ms: 20,
+      p95_ms: 40,
+      count: 4,
+    });
+    expect(cold.properties).toEqual({
+      route: 'board',
+      authed: false,
+      warm: false,
+      p50_ms: 60,
+      p95_ms: 80,
+      count: 4,
     });
   });
 
@@ -180,6 +227,25 @@ describe('mark buckets (page_open / panel_open)', () => {
     expect(new Set(captured.map((c) => c.properties.panel))).toEqual(
       new Set(['board-chat', 'card-comments']),
     );
+  });
+
+  it('keeps a bucket with only warm samples to one event', () => {
+    const { runtime, captured } = fakeRuntime();
+    setTelemetryRuntimeForTests(runtime);
+    const at = (Math.floor(Date.now() / 60_000) - 1) * 60_000;
+    __onPerfSampleForTests('board-open', 12, at, true);
+    __onPerfSampleForTests('board-open', 14, at, true);
+    __flushTelemetryForTests();
+    expect(captured).toHaveLength(1);
+    expect(captured[0]!.properties).toMatchObject({ warm: true, count: 2 });
+  });
+});
+
+describe('shouldSampleMarks (the free-tier dial)', () => {
+  it('samples below the rate, skips at or above it', () => {
+    expect(shouldSampleMarks(() => 0.999)).toBe(true);
+    expect(shouldSampleMarks(() => 1)).toBe(false); // 1 < 1 is false
+    expect(shouldSampleMarks(() => 0)).toBe(true);
   });
 });
 

@@ -76,6 +76,11 @@ export function telemetryRuntime(): TelemetryRuntime | null {
     });
     posthog.register({
       app_environment: env.VITE_APP_ENV ?? 'local',
+      // The deploy's release tag (preview-rN / release-rN — the same
+      // label GitHub releases use, docs/runbooks/ci-cd.md): the dashboard
+      // slices p50/p95 by it to attribute a shift to a deploy. Absent
+      // (local dev, PR builds) → null; local dev sends nothing anyway.
+      release: env.VITE_RELEASE ?? null,
     });
     instance = posthog as unknown as TelemetryRuntime;
   }
@@ -200,6 +205,7 @@ export function setAuthStateForTelemetry(state: () => boolean): void {
 /** The open-path marks that flow to PostHog (the revalidate marks stay
  *  local — the perf panel is their surface). */
 const MARK_EVENTS: Record<string, { event: 'page_open' | 'panel_open'; name: string }> = {
+  'dashboard-open': { event: 'page_open', name: 'dashboard' },
   'board-open': { event: 'page_open', name: 'board' },
   'ws-detail-open': { event: 'page_open', name: 'ws-detail' },
   'board-chat-open': { event: 'panel_open', name: 'board-chat' },
@@ -207,7 +213,27 @@ const MARK_EVENTS: Record<string, { event: 'page_open' | 'panel_open'; name: str
   'card-comments-open': { event: 'panel_open', name: 'card-comments' },
 };
 
-type MarkBucket = { minute: number; samples: number[] };
+/** The share of app loads whose mark buckets flow to PostHog. Minute
+ *  aggregation is the primary volume control (one event per
+ *  label·minute·warm at most — docs/runbooks/observability.md rule 1);
+ *  this sampler is the dial for user-count scale: at N active users the
+ *  worst case is N × 6 labels × active minutes × 2 (warm/cold), and the
+ *  1M/mo free-tier allowance is the ceiling. 1.0 today (solo-scale —
+ *  the estimate is in observability.md); lower it before the estimate
+ *  approaches the allowance, not after. */
+const MARK_SAMPLE_RATE = 1;
+
+/** A deterministic seam over the sampling decision (the unit test's
+ *  handle on the rate): true = this app load's marks are batched and
+ *  flushed; false = they stay local (the ?perf=1 panel still works). */
+export function shouldSampleMarks(random: () => number = Math.random): boolean {
+  return random() < MARK_SAMPLE_RATE;
+}
+
+/** Mark samples split by the open's source: warm = painted from the
+ *  cache, cold = fetched. The budgets differ by an order of magnitude
+ *  (≤100 ms vs ≤1.5 s p95), so the split rides every bucket. */
+type MarkBucket = { minute: number; warm: number[]; cold: number[] };
 const markBuckets = new Map<string, MarkBucket>();
 const cacheBuckets = new Map<string, { minute: number; hits: number; misses: number }>();
 
@@ -215,15 +241,19 @@ function minuteOf(at: number): number {
   return Math.floor(at / 60_000);
 }
 
-function onPerfSample(label: string, duration: number, at: number): void {
+function onPerfSample(label: string, duration: number, at: number, warm?: boolean): void {
   const mapped = MARK_EVENTS[label];
   if (!mapped) return; // revalidate marks and friends stay local
   const minute = minuteOf(at);
   const bucket = markBuckets.get(label);
   if (bucket && bucket.minute === minute) {
-    bucket.samples.push(duration);
+    (warm ? bucket.warm : bucket.cold).push(duration);
   } else {
-    markBuckets.set(label, { minute, samples: [duration] });
+    markBuckets.set(label, {
+      minute,
+      warm: warm ? [duration] : [],
+      cold: warm ? [] : [duration],
+    });
   }
 }
 
@@ -250,7 +280,8 @@ function quantile(sorted: number[], q: number): number {
   return Math.round(sorted[index] ?? 0);
 }
 
-/** Flush every completed minute bucket as one event each. */
+/** Flush every completed minute bucket as one event each — one per
+ *  (label, minute, warm/cold side) with samples, never per sample. */
 function flushBuckets(): void {
   const runtime = telemetryRuntime();
   if (!runtime) return;
@@ -259,14 +290,19 @@ function flushBuckets(): void {
   for (const [label, bucket] of markBuckets) {
     if (bucket.minute >= now) continue; // still filling
     const mapped = MARK_EVENTS[label]!;
-    const sorted = [...bucket.samples].sort((a, b) => a - b);
-    runtime.capture(mapped.event, {
-      [mapped.event === 'page_open' ? 'route' : 'panel']: mapped.name,
-      authed,
-      p50_ms: quantile(sorted, 0.5),
-      p95_ms: quantile(sorted, 0.95),
-      count: sorted.length,
-    });
+    for (const warm of [true, false] as const) {
+      const samples = warm ? bucket.warm : bucket.cold;
+      if (samples.length === 0) continue;
+      const sorted = [...samples].sort((a, b) => a - b);
+      runtime.capture(mapped.event, {
+        [mapped.event === 'page_open' ? 'route' : 'panel']: mapped.name,
+        authed,
+        warm,
+        p50_ms: quantile(sorted, 0.5),
+        p95_ms: quantile(sorted, 0.95),
+        count: sorted.length,
+      });
+    }
     markBuckets.delete(label);
   }
   for (const [type, bucket] of cacheBuckets) {
@@ -284,13 +320,18 @@ function flushBuckets(): void {
 /**
  * Wire the client sinks — called once per app load (FlagSync's settle):
  * perf samples flow into minute buckets, and the flusher runs on a
- * quiet interval. Returns the teardown for its caller (FlagSync) to own.
+ * quiet interval. The mark sink itself is sampled per load
+ * (shouldSampleMarks — the free-tier dial); an unsampled load keeps its
+ * marks local (the panel still works) while cache counters keep
+ * flowing. Returns the teardown for its caller (FlagSync) to own.
  * No-op without a telemetry runtime (dev, SSR).
  */
 export function startTelemetry(): (() => void) | null {
   if (isServer) return null;
   if (!telemetryRuntime()) return null;
-  setPerfSink((label, duration, at) => onPerfSample(label, duration, at));
+  if (shouldSampleMarks()) {
+    setPerfSink((label, duration, at, warm) => onPerfSample(label, duration, at, warm));
+  }
   const timer = setInterval(() => flushBuckets(), 60_000);
   // A pageleave never guarantees the interval fires; flush completed
   // buckets opportunistically (pagehide keeps it cheap).
@@ -315,6 +356,11 @@ export function __flushTelemetryForTests(): void {
 }
 
 /** Test-only: observe perf samples as the real sink would. */
-export function __onPerfSampleForTests(label: string, duration: number, at: number): void {
-  onPerfSample(label, duration, at);
+export function __onPerfSampleForTests(
+  label: string,
+  duration: number,
+  at: number,
+  warm?: boolean,
+): void {
+  onPerfSample(label, duration, at, warm);
 }

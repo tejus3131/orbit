@@ -99,9 +99,9 @@ export function PerfPanel() {
         <p class="mt-2 text-neutral-400">in flight: {inFlight().join(', ')}</p>
       </Show>
       <p class="mt-2 text-[11px] leading-4 text-neutral-500">
-        Marks: board-open, board-refresh, board-chat-open, card-comments-open, card-timeline-open
-        (paint) / card-timeline-fetch (revalidate), ws-detail-open (roster paint) /
-        ws-detail-revalidate, and the cached streams' *-revalidate legs. Budgets live in
+        Marks: dashboard-open, board-open, board-refresh, board-chat-open, card-comments-open,
+        card-timeline-open (paint) / card-timeline-fetch (revalidate), ws-detail-open (roster paint)
+        / ws-detail-revalidate, and the cached streams' *-revalidate legs. Budgets live in
         docs/architecture/performance.md.
       </p>
     </div>
