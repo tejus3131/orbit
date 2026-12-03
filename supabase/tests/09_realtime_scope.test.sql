@@ -1,4 +1,4 @@
--- 0094's denormalized scope columns (card #126): every realtime binding
+-- 0095's denormalized scope columns (card #126): every realtime binding
 -- filters on them, so the value must always match the parent — on
 -- INSERT (the trigger's path; app and MCP inserts never set the
 -- column), on UPDATE (recompute — a writer cannot point a row at
@@ -16,7 +16,7 @@
 -- applies migrations BEFORE seed.sql, so the seeded rows go through
 -- the INSERT triggers and never see the backfill — the assertions
 -- below claim exactly that, nothing more. The backfill's own proof
--- (0094 applying to a populated pre-0094 database: zero NULLs, zero
+-- (0095 applying to a populated pre-0095 database: zero NULLs, zero
 -- mismatches after the deploy rehearsal) is recorded in the PR's
 -- migration notes.
 begin;
