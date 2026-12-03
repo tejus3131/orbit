@@ -22,7 +22,8 @@ board but is never lost, and I can bring it back."
 - **Numbers** (`0023_teams_org_numbers_workspace.sql`): a `BEFORE INSERT`
   trigger (`assign_card_number`) takes the next value from
   `workspace_counters`, so `#N` is unique **across the workspace**, not
-  per board. Search accepts `#N` (`searchCards`).
+  per board. Search accepts `#N` or a bare `N` (`searchCards`, MCP
+  `search`, `0096`).
 - **Priority** (`0017`): `low` | `medium` | `high` | `urgent`, or none.
 - **Position:** fractional. New cards append at an allocated position
   (`allocate_card_position`, `0034`). Moves set the position the client

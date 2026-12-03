@@ -138,7 +138,7 @@ const TOOLS: { name: string; args: string; returns: string; note?: string }[] = 
     args: 'query?/type?/author_id?/team_id?/board_id?/tag_id?/priority?/from?/to?, cursor?, limit?',
     returns:
       '{ items, next_cursor } — boards, cards, comments, board messages (type-discriminated, with board name + card number/title)',
-    note: 'e.g. type=comment + team_id + from/to → "all comments by Team 2 last week mentioning deploy"',
+    note: 'a bare integer or #N query looks up that card number — exact matches first, then text matches; e.g. type=comment + team_id + from/to → "all comments by Team 2 last week mentioning deploy"',
   },
   {
     name: 'check_mention_access',
