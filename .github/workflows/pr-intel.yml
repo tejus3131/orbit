@@ -95,7 +95,7 @@ jobs:
           fetch-depth: 0 # the tool diff needs history
 
       - name: Apply labels
-        uses: actions/github-script@d746ffe35508b1917358783b479e04febd2b8f71 # v9.0.0
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
             const { owner, repo } = context.repo;
@@ -135,7 +135,7 @@ jobs:
             await github.rest.issues.setLabels({ owner, repo, issue_number: pr.number, labels: next });
 
       - name: MCP tool report (one comment, updated per push)
-        uses: actions/github-script@d746ffe35508b1917358783b479e04febd2b8f71 # v9.0.0
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
             const { owner, repo } = context.repo;
