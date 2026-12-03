@@ -283,21 +283,22 @@ export function BoardSettings(props: {
         <h3 class="text-xs font-semibold uppercase tracking-wider text-neutral-400">
           Mention access
         </h3>
-        <div class="mt-2 flex items-start gap-3 rounded-xl border border-neutral-200 p-3 dark:border-neutral-800">
-          {/* The switch is owners/admins only (enforced server-side too);
-              members read the current state instead (#115). */}
-          <Show
-            when={props.isWsAdmin}
-            fallback={
-              <p class="min-w-0 text-xs leading-relaxed text-neutral-400">
-                Members can grant access:{' '}
-                <span class="font-medium text-neutral-600 dark:text-neutral-300">
-                  {props.accessDelegation ? 'on' : 'off'}
-                </span>{' '}
-                — set by workspace owners and admins.
-              </p>
-            }
-          >
+        {/* The switch is owners/admins only (enforced server-side too).
+            Members get one status line and none of the switch's labelling,
+            which reads as a statement of fact without the switch (#115). */}
+        <Show
+          when={props.isWsAdmin}
+          fallback={
+            <p class="mt-2 rounded-xl border border-neutral-200 p-3 text-xs leading-relaxed text-neutral-400 dark:border-neutral-800">
+              Members can grant access:{' '}
+              <span class="font-medium text-neutral-600 dark:text-neutral-300">
+                {props.accessDelegation ? 'on' : 'off'}
+              </span>{' '}
+              — set by workspace owners and admins.
+            </p>
+          }
+        >
+          <div class="mt-2 flex items-start gap-3 rounded-xl border border-neutral-200 p-3 dark:border-neutral-800">
             <button
               type="button"
               role="switch"
@@ -314,20 +315,20 @@ export function BoardSettings(props: {
                 }`}
               />
             </button>
-          </Show>
-          <div class="min-w-0">
-            <p class="text-sm font-medium">Anyone with access can grant board access</p>
-            <p class="mt-0.5 text-xs leading-relaxed text-neutral-400">
-              When someone is mentioned but can’t see this board:{' '}
-              <span class={props.accessDelegation ? 'text-indigo-600 dark:text-indigo-400' : ''}>
-                {props.accessDelegation
-                  ? 'the author can let them in directly and notify them.'
-                  : 'the author can only ask the workspace owners/admins to grant access.'}
-              </span>{' '}
-              Owners and admins can always grant, either way.
-            </p>
+            <div class="min-w-0">
+              <p class="text-sm font-medium">Anyone with access can grant board access</p>
+              <p class="mt-0.5 text-xs leading-relaxed text-neutral-400">
+                When someone is mentioned but can’t see this board:{' '}
+                <span class={props.accessDelegation ? 'text-indigo-600 dark:text-indigo-400' : ''}>
+                  {props.accessDelegation
+                    ? 'the author can let them in directly and notify them.'
+                    : 'the author can only ask the workspace owners/admins to grant access.'}
+                </span>{' '}
+                Owners and admins can always grant, either way.
+              </p>
+            </div>
           </div>
-        </div>
+        </Show>
       </section>
 
       {/* ── teams: grant the whole team access to this board ──────── */}

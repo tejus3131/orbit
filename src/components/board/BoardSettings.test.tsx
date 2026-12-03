@@ -82,6 +82,8 @@ describe('BoardSettings mention access — plain member', () => {
     expect(utils.container.textContent).toContain(
       'Members can grant access: on — set by workspace owners and admins.',
     );
+    // The switch's label would contradict the status line when off.
+    expect(utils.container.textContent).not.toContain('Anyone with access can grant board access');
     // Nothing in the drawer offers the mutation.
     expect(onToggleDelegation).not.toHaveBeenCalled();
   });
@@ -94,6 +96,7 @@ describe('BoardSettings mention access — plain member', () => {
     expect(utils.container.textContent).toContain(
       'Members can grant access: off — set by workspace owners and admins.',
     );
+    expect(utils.container.textContent).not.toContain('Anyone with access can grant board access');
   });
 });
 
