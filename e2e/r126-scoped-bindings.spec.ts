@@ -42,7 +42,9 @@
 // stream push. The push alone cannot prove the REMOVALS — the events
 // row wakes the topic even if the join-row DELETE is dropped — so the
 // removal steps pin the board engine's 20s drift-poll phase first and
-// then count that poll's endpoint in their fetch logs: inside the
+// then count that poll's own requests in their fetch logs (the poll
+// is revision-gated, 0032: a tiny getBoardRevision cursor first, the
+// full getBoardSnapshot only when the revision moved): inside the
 // pinned window the chips can only move through the fold. In the
 // broken case (a DELETE whose old record cannot evaluate the board_id
 // filter — REPLICA IDENTITY DEFAULT) the chips would stick until the
@@ -72,15 +74,18 @@ test.use({ storageState: authFile('admin') });
  *  engines' durable drift poll (POLL_MS = 20s, src/lib/sync.ts —
  *  realtime's silent-death fallback, the drift bound the architecture
  *  keeps on purpose) is excluded by endpoint — getBoardsSnapshot (the
- *  dashboard engine), getBoardSnapshot (the board engine) and
- *  getWorkspaceSnapshot (the ws-detail engine) — its phase is
- *  independent of the writes these journeys measure, and the viewer
- *  writes nothing, so no echo-grace refresh can fire either. The one
- *  exception: with `watchBoardPoll` the board engine's endpoint is
- *  COUNTED — journey 3's removal windows pin that poll's phase first,
- *  so inside them the poll's own fetch is the discriminator (a chip
- *  that moved via the poll shows its fetch; the ws-detail poll stays
- *  excluded — workspace detail never moves a card's chips). */
+ *  dashboard engine), getBoardSnapshot + getBoardRevision (the board
+ *  engine: its refresh is revision-gated, 0032 — the 20s poll's first
+ *  read is the tiny revision cursor, and getBoardSnapshot runs only
+ *  when the revision moved) and getWorkspaceSnapshot (the ws-detail
+ *  engine) — its phase is independent of the writes these journeys
+ *  measure, and the viewer writes nothing, so no echo-grace refresh
+ *  can fire either. The one exception: with `watchBoardPoll` the board
+ *  engine's two requests are COUNTED — journey 3's removal windows
+ *  pin that poll's phase first, so inside them the poll's own fetches
+ *  are the discriminator (a chip that moved via the poll shows its
+ *  fetch; the ws-detail poll stays excluded — workspace detail never
+ *  moves a card's chips). */
 function collectRefetches(page: Page, watchBoardPoll = false): () => string[] {
   const seen: string[] = [];
   const onRequest = (request: { url: () => string; resourceType: () => string }) => {
@@ -89,6 +94,7 @@ function collectRefetches(page: Page, watchBoardPoll = false): () => string[] {
     if (!url.includes('/_server/') && !url.includes(':54321')) return;
     if (url.includes('getBoardsSnapshot')) return;
     if (!watchBoardPoll && url.includes('getBoardSnapshot')) return;
+    if (!watchBoardPoll && url.includes('getBoardRevision')) return;
     if (url.includes('getWorkspaceSnapshot')) return;
     seen.push(url.replace(/^https?:\/\/[^/]+/, '').split('?')[0]);
   };
@@ -496,14 +502,18 @@ test('a teammate’s untag and unassign land live on the open board', async ({ p
       basePushes = await boardPushes(page);
     });
 
-    // Pin the board engine's drift-poll phase before the removals: this
-    // wait ends ON a poll, so the next getBoardSnapshot is ~20s out and
-    // neither removal window below can contain one. From here the
-    // collectors watch the poll's endpoint too (collectRefetches(…,
-    // true)): inside the pinned window a chip can only move through the
-    // fold — a dropped DELETE would have to wait for the poll, whose
-    // fetch would then appear in the log before any move.
-    await page.waitForRequest((request) => request.url().includes('getBoardSnapshot'), {
+    // Pin the board engine's drift-poll phase before the removals. The
+    // poll is revision-gated (0032): what fires every 20s is the tiny
+    // getBoardRevision cursor read — getBoardSnapshot only follows when
+    // the revision moved — so THIS is the request to pin on. The wait
+    // ends on one, the next is ~20s out, and neither removal window
+    // below can contain a poll. From here the collectors count the
+    // poll's own requests (collectRefetches(…, true)): inside the
+    // pinned window a chip can only move through the fold — a dropped
+    // DELETE would have to wait for the poll, whose cursor read (and,
+    // once the write's revision bump is seen, the full snapshot) would
+    // appear in the log before any move.
+    await page.waitForRequest((request) => request.url().includes('getBoardRevision'), {
       timeout: 30_000,
     });
 
