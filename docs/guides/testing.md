@@ -95,9 +95,9 @@ The journeys, one file each:
 | `j5-invite-access.spec.ts`        | J5 — invite accept joins live; blocked mention → access grant                                                                                              |
 | `j6-tag-rename.spec.ts`           | J6 — one tag rename must reach the board chips and the tags hub with **zero** refetches; both journeys are known expected failures today                   |
 | `j7-first-workspace.spec.ts`      | J7 — the first-run create: a brand-new user lands on the empty dashboard (#235); a failure keeps the form usable; no double submit                         |
-| `j7-perf-baseline.spec.ts`        | J7 — the perf journey: dashboard → board → card → chat → back + a warm reopen; emits `perf-journey.json` (marks, Server-Timing, budgets)                   |
 | `j8-landmarks.spec.ts`            | J8 — one `<main>` on a full load of every route (#229); the board fits the viewport at 1440x900 and 390x844, on a full load and a client navigation (#236) |
 | `j9-live-socket-lifetime.spec.ts` | J9 — only the current route's live requests stay open across dashboard and board navigation (#241)                                                         |
+| `j10-perf-baseline.spec.ts`       | J10 — the perf journey: dashboard → board → card → chat → back + a warm reopen; emits `perf-journey.json` (marks, Server-Timing, budgets)                  |
 
 J6 is the canonical test from [`ui-data.md`](../architecture/ui-data.md):
 it asserts **zero** observer refetches, not just the end state — and per
@@ -124,7 +124,7 @@ observers — any `team_members` write anywhere resyncs every open
 board, and J4 writes chat on the very board J6 observes — and those
 fetches would read as propagation refetches that are not.
 
-J7 measures timings, so it gets the same treatment in reverse: it runs
+J10 measures timings, so it gets the same treatment in reverse: it runs
 in its own project (`chromium-perf`, with its `perf-setup` sign-in) that
 exists only under `E2E_PERF=1` or `BASE_URL` — `pnpm test:e2e:perf` —
 and is never part of `pnpm test:e2e`. Its numbers land in

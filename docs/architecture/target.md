@@ -25,10 +25,10 @@ claim, and the maintainer fills it.
 
 ## How the numbers are taken
 
-| Surface                                 | What it measures                                                         | How it is taken                                                                                                                                                                                                  |
-| --------------------------------------- | ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Perf marks (`page_open` / `panel_open`) | open → first paint, warm (cache) vs cold (wire)                          | the app's own marks (`src/lib/perf.ts`), read by the perf journey (`e2e/j7-perf-baseline.spec.ts`) and by real traffic through the telemetry sink (`src/lib/telemetry.ts`, one event per label·minute·warm side) |
-| `Server-Timing`                         | per server-function call: auth ms, db ms, total ms, Supabase round trips | the `Server-Timing` response header (`src/server/server-timing.ts`), harvested by the journey and readable in browser devtools                                                                                   |
+| Surface                                 | What it measures                                                         | How it is taken                                                                                                                                                                                                   |
+| --------------------------------------- | ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Perf marks (`page_open` / `panel_open`) | open → first paint, warm (cache) vs cold (wire)                          | the app's own marks (`src/lib/perf.ts`), read by the perf journey (`e2e/j10-perf-baseline.spec.ts`) and by real traffic through the telemetry sink (`src/lib/telemetry.ts`, one event per label·minute·warm side) |
+| `Server-Timing`                         | per server-function call: auth ms, db ms, total ms, Supabase round trips | the `Server-Timing` response header (`src/server/server-timing.ts`), harvested by the journey and readable in browser devtools                                                                                    |
 
 Local re-measure: a clean seeded stack (`supabase db reset`) with the
 stack mutex held (no concurrent runs — measurements on a shared stack

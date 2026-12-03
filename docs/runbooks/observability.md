@@ -158,7 +158,7 @@ sync health — the cadence and the questions each tile answers are in
 ## The nightly perf journey (#125)
 
 The dashboards above read real usage; the perf journey
-(`e2e/j7-perf-baseline.spec.ts`) walks the same paths a person does —
+(`e2e/j10-perf-baseline.spec.ts`) walks the same paths a person does —
 dashboard → board → card → chat → back, plus a warm board reopen — once
 a night against the deployed preview (`perf-nightly`, the W6 workflow in
 [`ci-cd.md`](./ci-cd.md)). It is the baseline that does not depend on a
@@ -175,7 +175,7 @@ user being online:
   (`pnpm test:e2e:perf`, local build + stack) fills the "local stack"
   column; it is explicitly NOT a preview baseline.
 - **Sign-in without an inbox**: the journey mints its magic link through
-  GoTrue's admin API (`SUPABASE_SERVICE_ROLE_KEY` + `E2E_PERF_EMAIL`,
+  GoTrue's admin API (`SUPABASE_SECRET_KEY` + `E2E_PERF_EMAIL`,
   preview-environment secrets — scheduled/dispatched runs only, ADR-15)
   and passes the Access gate by exchanging the `CF_ACCESS_*` service
   token once for an origin-scoped session cookie — the token never rides

@@ -235,7 +235,7 @@ Local equivalent: `pnpm docs:stale`.
 
 ### W6 — `perf-nightly` (cron, nightly; workflow_dispatch)
 
-04:17 UTC. Runs the perf journey (J7, `e2e/j7-perf-baseline.spec.ts`,
+04:17 UTC. Runs the perf journey (J10, `e2e/j10-perf-baseline.spec.ts`,
 card #125) against the deployed preview once a night: dashboard → board
 → card → chat → back plus a warm board reopen, reading the app's own
 perf marks (the `?perf=1` hook, `src/lib/perf.ts`) and harvesting every
@@ -243,7 +243,7 @@ server function's `Server-Timing` header (`src/server/server-timing.ts`).
 `BASE_URL` (the preview `VITE_APP_URL` var) points
 `playwright.config.ts` at the deployed origin — no local server, no
 local stack; the journey's sign-in mints its magic link through
-GoTrue's admin API (`SUPABASE_SERVICE_ROLE_KEY`, `E2E_PERF_EMAIL`/
+GoTrue's admin API (`SUPABASE_SECRET_KEY`, `E2E_PERF_EMAIL`/
 `E2E_PERF_NAME`) and passes the Access gate with an origin-scoped
 `CF_Authorization` cookie — the service-token pair (`CF_ACCESS_*`) is
 exchanged once per run, never attached as browser request headers, so
@@ -289,7 +289,7 @@ workflow code.
 | `SUPABASE_DB_PASSWORD`          | Secret   | preview DB password                                 | prod DB password               |
 | `CF_ACCESS_CLIENT_ID`           | Secret   | Access service token ID (also the perf journey, W6) | —                              |
 | `CF_ACCESS_CLIENT_SECRET`       | Secret   | Access service token secret (also W6)               | —                              |
-| `SUPABASE_SERVICE_ROLE_KEY`     | Secret   | perf-nightly sign-in (W6, #125)                     | —                              |
+| `SUPABASE_SECRET_KEY`           | Secret   | perf-nightly sign-in (W6, #125)                     | —                              |
 | `E2E_PERF_EMAIL`                | Secret   | perf account email (W6)                             | —                              |
 | `E2E_PERF_NAME`                 | Secret   | perf account display name (W6)                      | —                              |
 | `CLOUDFLARE_ACCOUNT_ID`         | Variable | same                                                | same                           |
@@ -374,8 +374,12 @@ it died on a missing `--yes` the migrations leg had already learned.
 ## Preview access setup (one-time)
 
 1. DNS: `preview.<domain>` CNAME → the preview worker (Cloudflare zone).
-2. Zero Trust → Access → self-hosted app for that hostname; policy: emails
-   in the allowlist. Free up to 50 users.
+2. Zero Trust → Access → self-hosted app for that hostname; policy:
+   emails in the allowlist. Free up to 50 users. Add a **Service Auth**
+   policy too: the perf nightly (W6) passes the gate with the
+   `CF_ACCESS_*` service token, and a service token only authenticates
+   under a Service Auth policy — the email allowlist alone would turn
+   the nightly's every request away.
 3. **Access bypass apps** (protocol plumbing — never app surfaces):
    - `/.well-known/*` — OAuth discovery, public by design. It must cover
      every path, not just one document: `oauth-authorization-server`

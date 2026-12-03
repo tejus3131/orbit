@@ -20,13 +20,13 @@ const baseURL = REMOTE ?? `http://localhost:${PORT}`;
 const stack = REMOTE ? null : localStack();
 
 // The canonical journeys (J6) measure observer fetches, and the perf
-// journey (J7) measures timings — both need a quiet fabric, so each runs
-// in its own project, strictly after every other journey — see the
+// journey (J10) measures timings — both need a quiet fabric, so each
+// runs in its own project, strictly after every other journey — see the
 // project definitions below.
 const CANONICAL = /j6-tag-rename\.spec\.ts/;
-const PERF_JOURNEY = /j7-perf-baseline\.spec\.ts/;
+const PERF_JOURNEY = /j10-perf-baseline\.spec\.ts/;
 
-// The perf projects (J7) exist only under E2E_PERF/BASE_URL — and they
+// The perf projects (J10) exist only under E2E_PERF/BASE_URL — and they
 // record nothing but their numbers: a trace, video or failure
 // screenshot from these runs would carry the Access session cookie and
 // the sign-in token's URL, and a red nightly's artifacts upload to a
@@ -85,7 +85,7 @@ export default defineConfig({
       name: 'chromium',
       use: { ...devices['Desktop Chrome'] },
       dependencies: ['setup'],
-      // J6 and J7 run in their own projects below.
+      // J6 and J10 run in their own projects below.
       testIgnore: [CANONICAL, PERF_JOURNEY],
     },
     // The canonical journeys (J6) assert ZERO observer refetches during
@@ -103,7 +103,7 @@ export default defineConfig({
       dependencies: [...(process.env.E2E_WEBKIT ? ['webkit'] : []), 'chromium'],
       testMatch: CANONICAL,
     },
-    // The perf journey (J7, card #125) and its own sign-in: the journey
+    // The perf journey (J10, card #125) and its own sign-in: the journey
     // measures open timings and harvests Server-Timing, so it never
     // runs inside the functional gate (`pnpm test:e2e` — the projects
     // exist only under E2E_PERF/REMOTE, the E2E_WEBKIT pattern). Its

@@ -16,7 +16,7 @@
 # Secrets, and the card's maintainer steps):
 #   vars:   VITE_APP_URL (already there — the journey's BASE_URL)
 #           VITE_SUPABASE_URL (already there)
-#   secrets: SUPABASE_SERVICE_ROLE_KEY (GoTrue admin generate_link —
+#   secrets: SUPABASE_SECRET_KEY (GoTrue admin generate_link —
 #            the journey's sign-in has no inbox to read on preview)
 #            E2E_PERF_EMAIL / E2E_PERF_NAME (the perf account: a real
 #            user on preview whose workspace has at least one board WITH
@@ -78,7 +78,7 @@ jobs:
         env:
           BASE_URL: ${{ vars.VITE_APP_URL }}
           SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
           E2E_PERF_EMAIL: ${{ secrets.E2E_PERF_EMAIL }}
           E2E_PERF_NAME: ${{ secrets.E2E_PERF_NAME }}
           CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}

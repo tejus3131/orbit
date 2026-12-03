@@ -229,7 +229,7 @@ function ensureFlag(): (on: boolean) => void {
 declare global {
   interface Window {
     /** The perf journey's read of the marks
-     *  (e2e/j7-perf-baseline.spec.ts, card #125). Present ONLY while the
+     *  (e2e/j10-perf-baseline.spec.ts, card #125). Present ONLY while the
      *  ?perf=1 debug panel is on — a production load without the flag
      *  carries no hook at all. Returns the same marks the panel tables
      *  (labels and durations; nothing user-shaped). */

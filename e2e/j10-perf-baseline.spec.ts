@@ -1,4 +1,4 @@
-// J7 — the perf journey (card #125): dashboard → board → card → chat →
+// J10 — the perf journey (card #125): dashboard → board → card → chat →
 // back, plus a warm board revisit. Unlike J1–J6 this is a MEASUREMENT:
 // it writes no data, reads the app's own perf marks through the
 // ?perf=1 hook (window.__orbPerf, lib/perf.ts), harvests every

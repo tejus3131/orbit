@@ -14,25 +14,24 @@
 // Where the credentials come from:
 //   * local stack: `supabase status -o env` (fixed local defaults —
 //     public knowledge, useless against a hosted project).
-//   * nightly preview run: SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY +
+//   * nightly preview run: SUPABASE_URL + SUPABASE_SECRET_KEY +
 //     E2E_PERF_EMAIL/NAME from the workflow env (ADR-15: credentials
 //     only in scheduled/dispatched runs, never PR runs).
 import { expect, request, type Page } from '@playwright/test';
 
 import { localStack } from './stack';
 
-type AdminTarget = { apiUrl: string; serviceKey: string; email: string; name: string };
+type AdminTarget = { apiUrl: string; secretKey: string; email: string; name: string };
 
 /** The nightly workflow overrides these via env; locally they fall back
  *  to the running stack and the seeded owner (e2e/support/seed.ts). The
  *  stack is read only when the env did not carry a target — the nightly
  *  runner has no local stack at all. */
 export function perfTarget(): AdminTarget {
-  const stack =
-    process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY ? null : localStack();
+  const stack = process.env.SUPABASE_URL && process.env.SUPABASE_SECRET_KEY ? null : localStack();
   return {
     apiUrl: process.env.SUPABASE_URL ?? stack!.apiUrl,
-    serviceKey: process.env.SUPABASE_SERVICE_ROLE_KEY ?? stack!.secretKey,
+    secretKey: process.env.SUPABASE_SECRET_KEY ?? stack!.secretKey,
     email: process.env.E2E_PERF_EMAIL ?? 'owner@example.test',
     name: process.env.E2E_PERF_NAME ?? 'Olivia Owner',
   };
@@ -83,14 +82,17 @@ export async function passCloudflareAccess(page: Page, baseURL: string): Promise
 /** Mint a one-time magic-link token for the perf account and redeem it
  *  through the app's own /auth/confirm route in `page`'s context. */
 export async function signInWithAdminLink(page: Page): Promise<void> {
-  const { apiUrl, serviceKey, email, name } = perfTarget();
+  const { apiUrl, secretKey, email, name } = perfTarget();
   const origin = new URL(page.url()).origin;
 
+  // The secret key (sb_secret_…) is NOT a JWT — it rides the apikey
+  // header only, never Authorization: Bearer (Supabase's own guidance;
+  // a Bearer slot expects a signed token, and GoTrue would not grant
+  // the admin role from this key there).
   const res = await fetch(`${apiUrl}/auth/v1/admin/generate_link`, {
     method: 'POST',
     headers: {
-      Authorization: `Bearer ${serviceKey}`,
-      apikey: serviceKey,
+      apikey: secretKey,
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({ type: 'magiclink', email }),
