@@ -1203,7 +1203,7 @@ export default function Board(props: RouteProps<'/b/:boardId'>) {
       <Show
         when={!view().denied}
         fallback={
-          <main class="flex h-[calc(100vh-3rem)] flex-col items-center justify-center gap-3 px-4 text-center">
+          <main class="flex h-[calc(100dvh-3rem)] flex-col items-center justify-center gap-3 px-4 text-center">
             <h1 class="text-lg font-semibold">No access to this board</h1>
             <p class="max-w-sm text-sm text-neutral-500 dark:text-neutral-400">
               A workspace admin hasn't granted you view or write access here yet. This page updates
@@ -1215,7 +1215,12 @@ export default function Board(props: RouteProps<'/b/:boardId'>) {
           </main>
         }
       >
-        <main class="flex h-[calc(100vh-3rem)] flex-col overflow-hidden">
+        {/* dvh, not vh (#236): the mobile browser's collapsing URL bar
+            shrinks the visual viewport below 100vh, and the board's bottom
+            edge must stay inside it — with vh the last sliver of the shell
+            sat below the fold and the page grew a second scroll. The shell
+            owns the page's one scroll; columns scroll inside it. */}
+        <main class="flex h-[calc(100dvh-3rem)] flex-col overflow-hidden">
           <header class="flex items-center gap-3 border-b border-neutral-200 px-4 py-2.5 dark:border-neutral-800">
             <a
               href="/"
