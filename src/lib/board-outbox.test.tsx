@@ -474,6 +474,44 @@ describe('the persisted outbox (#144)', () => {
     }
   });
 
+  it('changes made offline send what the server had, not the optimistic values (#257)', async () => {
+    let online = false;
+    const seenBy: unknown[] = [];
+    const h = makeHarness({
+      initial: snapshot([card('c1', 'l1', 1)]),
+      sends: {
+        updateCard: async (_id, _patch, _clientOp, expected) => {
+          if (!online) throw new TypeError('Failed to fetch');
+          seenBy.push(expected);
+        },
+      },
+    });
+    try {
+      await settle();
+      // Renamed twice while offline; the page stays open throughout.
+      for (const [opId, title, before] of [
+        ['op-a', 'First', 'c1'],
+        ['op-b', 'Second', 'First'],
+      ]) {
+        const spec = h.outbox.spec(
+          { kind: 'update-card', cardId: 'c1', title },
+          () => h.sends.updateCard('c1', { title }, null),
+          opId,
+          { title: before },
+        );
+        h.engine.mutate(spec, opId);
+        await settle();
+      }
+      online = true;
+      h.outbox.kick();
+      await settle();
+      await settle();
+      expect(seenBy).toEqual([{ title: 'c1' }]);
+    } finally {
+      h.dispose();
+    }
+  });
+
   it('an offline create and its edit both send after a reload', async () => {
     await seed(
       {

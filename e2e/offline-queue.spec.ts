@@ -40,6 +40,22 @@ const queuedCount = (page: import('@playwright/test').Page) =>
       }),
   );
 
+/** The state of each change still on the device. */
+const queuedStates = (page: import('@playwright/test').Page) =>
+  page.evaluate(
+    () =>
+      new Promise<string[]>((resolve, reject) => {
+        const open = indexedDB.open('orbit-outbox');
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const all = open.result.transaction('ops').objectStore('ops').getAll();
+          all.onsuccess = () =>
+            resolve(all.result.map((row: { state?: string }) => row.state ?? 'waiting'));
+          all.onerror = () => reject(all.error);
+        };
+      }),
+  );
+
 test('offline changes queue, and a dashboard page drains them exactly once', async ({
   browser,
 }) => {
@@ -172,4 +188,55 @@ test('offline changes queue, and a dashboard page drains them exactly once', asy
   });
 
   await context.close();
+});
+
+// #257 — the maintainer's rule: when a teammate changed it meanwhile,
+// theirs stays and the queued change waits to be asked about, even when
+// the page stayed open the whole time.
+test('a card a teammate renamed meanwhile keeps their name', async ({ browser }) => {
+  const run = Date.now().toString(36);
+  const title = `E2E conflict ${run}`;
+  const mine = `${title} (mine)`;
+  const theirs = `${title} (theirs)`;
+  const boardUrl = `/b/${BOARDS.roadmap}`;
+  const open = async (role: 'owner' | 'admin') => {
+    const context = await browser.newContext({
+      storageState: authFile(role),
+      serviceWorkers: 'block',
+    });
+    const page = await context.newPage();
+    await gotoHydrated(page, boardUrl);
+    return { context, page };
+  };
+  const rename = async (page: import('@playwright/test').Page, from: string, to: string) => {
+    const drawer = page.getByRole('complementary');
+    await card(page, from).click();
+    await drawer.getByRole('button', { name: '⚙ Settings' }).click();
+    const input = drawer.getByText('Title', { exact: true }).locator('..').getByRole('textbox');
+    await input.fill(to);
+    await input.press('Enter');
+    await drawer.getByRole('button', { name: '×' }).click();
+  };
+
+  const me = await open('owner');
+  const todo = column(me.page, 'To do');
+  await todo.getByRole('button', { name: '+ Add card' }).click();
+  await todo.getByPlaceholder('Card title…').fill(title);
+  await todo.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(card(me.page, title).getByText('Syncing')).toHaveCount(0);
+
+  await me.context.setOffline(true);
+  await expect(banner(me.page)).toBeVisible();
+  await rename(me.page, title, mine);
+
+  const mate = await open('admin');
+  await rename(mate.page, title, theirs);
+  await expect(card(mate.page, theirs).getByText('Syncing')).toHaveCount(0);
+
+  await me.context.setOffline(false);
+  await expect.poll(() => queuedStates(me.page), { timeout: 40_000 }).toEqual(['conflict']);
+  await mate.page.reload();
+  await expect(card(mate.page, theirs)).toBeVisible();
+  await me.context.close();
+  await mate.context.close();
 });

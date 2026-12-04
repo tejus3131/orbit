@@ -86,6 +86,7 @@ import {
   releaseOpenBoard,
   resolveTempIntoFollowers,
   unmarkSending,
+  isSending,
 } from './outbox-authors';
 export { isTransportError } from './outbox-authors';
 import {
@@ -517,6 +518,8 @@ export function createBoardOutbox(options: {
   const records = new Map<string, OutboxRecord>();
   // Op ids this controller replayed or saw park — the drain's candidates.
   const heldHere = new Set<string>();
+  // Op ids whose send has failed for transport at least once.
+  const waited = new Set<string>();
   // Settle signals per op: the drain awaits them to keep queue order.
   const settles = new Map<string, 'ack' | 'park' | 'fail'>();
   const waiters = new Map<string, Set<() => void>>();
@@ -558,6 +561,7 @@ export function createBoardOutbox(options: {
   const parkIfQueued = (opId: string) => (error: unknown) => {
     if (!records.has(opId) || !isTransportError(error)) return false;
     heldHere.add(opId);
+    waited.add(opId);
     // A later cancel from the public queue must revert this parked op on
     // ITS surface — nothing else ever dispatched it.
     registerHeldKill(opId, () => {
@@ -685,10 +689,30 @@ export function createBoardOutbox(options: {
       }
     };
 
+  /** What the server still holds, as far as the user knows. A change on
+   *  top of one that has not left yet (offline: move, then move again)
+   *  was seen against the optimistic value, which the server never had;
+   *  the earlier record holds the real one. */
+  function seenByServer(payload: BoardOpPayload, expected: unknown): unknown {
+    if (!expected || typeof expected !== 'object' || !('cardId' in payload)) return expected;
+    const merged = { ...(expected as Record<string, unknown>) };
+    for (const prior of records.values()) {
+      const before = prior.expected as Record<string, unknown> | undefined;
+      const target = (prior.payload as { cardId?: string }).cardId;
+      if (!before || prior.kind !== payload.kind || target !== payload.cardId) continue;
+      if (isSending(prior.id)) continue;
+      for (const field of Object.keys(merged)) {
+        if (field in before) merged[field] = before[field];
+      }
+    }
+    return merged;
+  }
+
   // ── enqueue (fresh ops) ──────────────────────────────────────────────
-  function persistFresh(opId: string, payload: BoardOpPayload, expected?: unknown): void {
+  function persistFresh(opId: string, payload: BoardOpPayload, seenNow?: unknown): void {
     const userId = currentUser;
     if (!userId) return;
+    const expected = seenByServer(payload, seenNow);
     const record: OutboxRecord = {
       id: opId,
       userId,
@@ -1029,7 +1053,25 @@ export function createBoardOutbox(options: {
       // Every kind's send carries the settle tracking (the drain only
       // awaits records, so non-card settles are write-only) and the
       // fail relay; only durably-queued kinds park.
-      spec.send = trackSend(opId, payload, send, engineHolds(payload));
+      // A send that waited out a dropped connection goes again from its
+      // record, which carries what the user saw: the server then refuses
+      // to overwrite a teammate's change made meanwhile (#257).
+      const live = send as (...args: unknown[]) => Promise<unknown>;
+      const fromRecord = async (...args: unknown[]) => {
+        const queued = currentUser ? await outboxList(currentUser, options.boardId()) : [];
+        const record = queued.find((entry) => entry.id === opId);
+        const guarded =
+          record?.expected !== undefined
+            ? sendFor(record, sends, view, options.boardId)
+            : undefined;
+        return guarded ? guarded() : live(...args);
+      };
+      spec.send = trackSend(
+        opId,
+        payload,
+        (...args: unknown[]) => (waited.has(opId) ? fromRecord(...args) : live(...args)),
+        engineHolds(payload),
+      );
       if (PERSISTED_KINDS.has(payload.kind)) {
         persistFresh(opId, payload, expected);
         // Park only what is durably queued; the same call tells the
