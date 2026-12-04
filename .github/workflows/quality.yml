@@ -129,7 +129,7 @@ jobs:
             # the surfaces that render their state are what it watches.
             # The matrix's own files, so a change to it re-runs it.
             sync:
-              - 'src/lib/sync.ts'
+              - 'src/lib/sync/**'
               - 'src/lib/sync-chip.ts'
               - 'src/lib/board-outbox.ts'
               - 'src/lib/board-ops.ts'

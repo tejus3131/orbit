@@ -206,7 +206,7 @@ snapshot the board stream yields:
   `card_tags` and `card_counters`)
 - the fold (`src/lib/board-fold.ts`), if row events for it should apply
   in memory instead of forcing a card re-fetch or a re-snapshot
-- `mergeBoardSnapshot` / `clone` in `src/lib/sync.ts` if it's a new
+- `mergeBoardSnapshot` / `clone` in `src/lib/sync/board.ts` if it's a new
   top-level array
 
 ## 7. The client store
@@ -227,7 +227,7 @@ If your entity is a shared vocabulary whose name shows on many surfaces
    on every poll.
 3. **Ingest sites**: extend `ingestBoardSnapshot` and/or
    `ingestWorkspaceDetail`. Engines call these from their `ingest`
-   option on every durable emission (`createEngine` in `src/lib/sync.ts`,
+   option on every durable emission (`createEngine` in `src/lib/sync/engine.ts`,
    and the `ingest` closures in `src/components/board/route/create-board-sync.ts`
    and `create-workspace-sync.ts`). Nothing
    else writes the store (L2 rule 2).

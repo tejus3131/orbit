@@ -105,4 +105,4 @@ Out of the gate's reach, on purpose:
 - The axe gate and its allow-list: `e2e/j11-a11y-axe.spec.ts`,
   `e2e/support/a11y.ts`
 - The hydration-detachment bug family: #229, #234
-  (`src/lib/sync.ts`, the outbox effect comment)
+  (`src/lib/sync/engine.ts`, the outbox effect comment)

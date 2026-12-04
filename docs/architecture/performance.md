@@ -20,7 +20,7 @@ optimised."**
 ## The diagnosis (as of 2026-11-23)
 
 Orbit already has the hard half of a fast architecture. The **write path**
-(`src/lib/sync.ts`) is the same outbox design Linear uses: a user action
+(`src/lib/sync/engine.ts`) is the same outbox design Linear uses: a user action
 applies to the local view instantly, the server call's resolution is the ACK,
 live-stream echoes retire the op, failures surface with the exact error. No
 spinner on any mutation, edits feel instant, other viewers see provisional

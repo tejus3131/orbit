@@ -156,7 +156,7 @@ a row here. A PR that fixes one removes its row.
 
 | Violation | Path | Fixing card |
 | --- | --- | --- |
-| Payloads are still snapshot-shaped: the engine merges `BoardSnapshot` / `WorkspaceDetail` views, not entity-store entries (ADR-6 allows only the payload to move; it hasn't yet). | `src/lib/sync.ts`, `src/components/board/route/create-board-sync.ts` (`createBoardEngine`) | #134 |
+| Payloads are still snapshot-shaped: the engine merges `BoardSnapshot` / `WorkspaceDetail` views, not entity-store entries (ADR-6 allows only the payload to move; it hasn't yet). | `src/lib/sync/engine.ts`, `src/components/board/route/create-board-sync.ts` (`createBoardEngine`) | #134 |
 | Guards are per-entity but not typed keys (rule 6): `guardsFor` returns bare ids (`payload.cardId`, `payload.listId`), not `card:${id}` / `list:${id}`. | `src/lib/board-ops.ts:123` | #134 |
 
 ## Worked example — a card move (target: after Phase 1)

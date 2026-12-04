@@ -44,7 +44,7 @@ _Describes: current. Verified against the code on 2026-12-01._
 | Web reads and writes  | `'use server'` functions in `src/lib/boards/` (split by domain, card #137) and `src/lib/workspaces/` (split by domain, card #137), plus `teams.ts`, `tags.ts`, `notifications.ts`, `profile.ts`. Mutations write tables directly under the caller's JWT.                                                                                       |
 | Realtime              | Five server `live()` producers (below), each with its own Supabase `postgres_changes` channel, plus browser-side channels for presence, relays, theme and the tag feed.                                                                                                                                                                        |
 | Client store          | `src/lib/entity-store.ts` holds **tags and `card_tags` links only**. Everything else reaches views as snapshot slices (`BoardSnapshot`, `WorkspaceDetail`) through the sync engine.                                                                                                                                                            |
-| Write path            | The outbox engine, `src/lib/sync.ts`, with op registries `src/lib/board-ops.ts` and `src/lib/workspace-ops.ts`. The outbox is in memory only.                                                                                                                                                                                                  |
+| Write path            | The outbox engine, `src/lib/sync/` (split by domain, card #137), with op registries `src/lib/board-ops.ts` and `src/lib/workspace-ops.ts`. The outbox is in memory only.                                                                                                                                                                       |
 | Cache                 | `src/lib/cache.ts`: IndexedDB, 300 entries, 7-day TTL. View-shaped keys (`board:`, `board-chat:`, `ws-detail:`), except tags (`tag:${id}`).                                                                                                                                                                                                    |
 | MCP                   | `supabase/functions/mcp/index.ts` (Deno edge function; split by area in #137 — HTTP entry `http.ts`, tool registry `tools.ts` + `tools/` slices, OAuth `oauth.ts`, rate limiting `ratelimit.ts`, telemetry `telemetry.ts`, shared helpers `helpers.ts`) → `public.mcp_exec`, last defined in `supabase/migrations/0085_rebrand_orbit.sql:181`. |
 | Views                 | Routes in `src/routes/`, panels in `src/components/board/`. The board route is a 195-line wiring file (card #137: helpers + panels in `src/components/board/route/`); the card drawer is split into `src/components/board/card-drawer/` panels (#137).                                                                                         |
@@ -77,12 +77,12 @@ _Describes: current. Verified against the code on 2026-12-01._
 5. In the background, the route opens `workspaceStream` (the roster and
    access for the settings drawer, `src/components/board/route/create-workspace-sync.ts`), the
    board presence channel and the workspace relay. A 20s revision-gated
-   poll (`POLL_MS`, `src/lib/sync.ts:112`) backs up realtime.
+   poll (`POLL_MS`, `src/lib/sync/engine.ts`) backs up realtime.
 
 ### Sequence: a mutation (the outbox)
 
 1. A user action builds an op from the registry (`src/lib/board-ops.ts`)
-   and hands it to the engine (`src/lib/sync.ts`).
+   and hands it to the engine (`src/lib/sync/engine.ts`).
 2. The engine applies the op to the local view at once and records its
    guards (the entities it touched). Incoming snapshots don't overwrite
    guarded entities while the op is in flight.

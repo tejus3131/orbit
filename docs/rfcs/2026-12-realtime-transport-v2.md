@@ -129,8 +129,8 @@ Describes current. All citations opened 2026-12-04.
   trigger-maintained scope columns in `supabase/migrations/0095_realtime_workspace_scope.sql`.
 - **Reconnect contract**: every connection yields the current snapshot first
   (`src/lib/boards/stream.ts`); the client adds a 20 s revision-gated poll
-  (`POLL_MS`, `src/lib/sync.ts:147`) and best-effort refreshes
-  (`src/lib/sync.ts:373-381`).
+  (`POLL_MS`, `src/lib/sync/engine.ts`) and best-effort refreshes
+  (`src/lib/sync/engine.ts`).
 - **Revision cursor**: `board_revisions` bumps transactionally on every
   board-scoped change (`supabase/migrations/0032_board_revisions.sql`), read
   cheaply by `getBoardRevision` (`src/lib/boards/read.ts`). The events log
@@ -275,10 +275,10 @@ This is untested. Spike row 5 must show it before acceptance.
   already unit-tested; this is the single biggest code reuse in the RFC.
   Views keep reading snapshot slices produced by the fold, so
   `docs/architecture/ui-data.md` wiring is unchanged.
-- The sync engine (`src/lib/sync.ts`) keeps its contract: its source becomes
+- The sync engine (`src/lib/sync/engine.ts`) keeps its contract: its source becomes
   a local event-driven generator that yields the folded snapshot after each
   batch (same shape the engine consumes today via the replayable wrapper,
-  `src/lib/sync.ts:398`). Guards, echo retirement, ACK paths, and the
+  `src/lib/sync/engine.ts`). Guards, echo retirement, ACK paths, and the
   outbox are untouched.
 - Per-surface: the board page drops `boardStream`; the workspace/dashboard
   surfaces fold from the workspace topic; the inbox consumes a personal
@@ -292,7 +292,7 @@ This is untested. Spike row 5 must show it before acceptance.
 | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Online, fast    | Cache paints immediately; snapshot request fills; events fold O(1). No server debounce on the path (the 80 ms burst debounce at `src/lib/boards/stream.ts` moves client-side, so latency is not added back).                                                           |
 | Online, slow    | Same as today: cache-first, navigations time out to the cached shell.                                                                                                                                                                                                  |
-| Offline         | Cache reads; outbox queues; events stop. No change (`src/lib/sync.ts`).                                                                                                                                                                                                |
+| Offline         | Cache reads; outbox queues; events stop. No change (`src/lib/sync/engine.ts`).                                                                                                                                                                                         |
 | Reconnecting    | Socket reconnects → channel re-joins (policy re-checked at join) → replay recent messages (Broadcast Replay: `since` + `limit ≤ 25`, 72 h retention; [limits](https://supabase.com/docs/guides/realtime/limits)) → revision check → `changesSinceBoard` fills any gap. |
 | Session expired | Same as today: queued writes kept, sign-in prompt, drain.                                                                                                                                                                                                              |
 
@@ -300,7 +300,7 @@ Failure modes: a swallowed `realtime.send()` error costs one drift beat
 (healed by the rev poll); a rejected join surfaces as the existing denied /
 read-only states (never a silent nothing — the loud-`system`-error lesson,
 `src/lib/boards/stream.ts`, carries into the decode module); a dropped
-channel falls back to the durable poll (`src/lib/sync.ts:147`).
+channel falls back to the durable poll (`src/lib/sync/engine.ts`).
 
 ## Alternatives considered
 
