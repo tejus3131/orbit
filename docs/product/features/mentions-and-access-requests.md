@@ -77,6 +77,11 @@ Notification and backlink writes are best effort. They're logged and
 never fail the message (`insertNotifications`, `notify.ts`). The message
 itself is optimistic (see [board-chat](./board-chat.md)).
 
+> **Offline target ([ADR-0022](../../decisions/0022-offline-model.md)):**
+> Mentions are part of the queued post or comment. Granting, requesting,
+> and resolving access are access changes: they'll be disabled with the
+> reason shown, never queued.
+
 ## Telemetry
 
 `notification_clicked` is in the playbook but not in code.

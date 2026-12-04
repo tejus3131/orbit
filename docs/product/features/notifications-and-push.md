@@ -81,6 +81,10 @@ able to fail the action that caused them (`insertNotifications`). A push
 failure is per-recipient (`Promise.allSettled`). Offline, the bell shows
 the cached inbox, and new rows arrive on reconnect.
 
+> **Offline target ([ADR-0022](../../decisions/0022-offline-model.md)):**
+> No action of this feature is classified by the capability matrix or the
+> ADR yet; it will gain offline classes when they are extended.
+
 ## Telemetry
 
 `notification_clicked` is in the playbook taxonomy but not in code.
