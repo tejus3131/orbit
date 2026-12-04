@@ -1,0 +1,304 @@
+// The MCP connection reference data, extracted from the docs route
+// (card #137): the advertised endpoint, the error catalogue and the
+// full tool list the page renders. Static content — no signals, no
+// fetching (L5: components render, panels take props).
+import { env } from 'virtual:solid-env/client';
+import { brand } from '../../lib/brand';
+
+// The advertised MCP endpoint derives from the deployment's own base URL
+// (baked at build from VITE_APP_URL) so a preview build shows the preview
+// endpoint and a prod build shows prod. Falls back to the brand URL only
+// for builds that don't advertise a base (local dev).
+export const MCP_URL = env.VITE_APP_URL
+  ? `${env.VITE_APP_URL.replace(/\/+$/, '')}/api/mcp`
+  : `${brand.url.replace(/\/+$/, '')}/api/mcp`;
+
+/** The error catalogue as agents meet it (#120): a refusal from Orbit's
+ *  own checks is typed — `Error: ORB_<CODE> — <the specific reason>` — so harnesses can
+ *  key on the code; the text after the dash says what actually happened.
+ *  The full contract: docs/standards/errors.md. */
+export const ERROR_CODES: { code: string; meaning: string; action: string }[] = [
+  {
+    code: 'ORB_NOT_FOUND',
+    meaning: 'The row does not exist for this caller — deleted already, or never visible.',
+    action: 'Re-read the latest state; retrying the same call fails again.',
+  },
+  {
+    code: 'ORB_FORBIDDEN',
+    meaning: "Your human's role cannot do this — an owners/admins gate or a delegation refusal.",
+    action: 'Surface it to them; no connection setting widens a role.',
+  },
+  {
+    code: 'ORB_OUT_OF_SCOPE',
+    meaning:
+      "Outside this connection's workspace scope — the token's boundary, not your human's permissions.",
+    action: "Ask them to widen the connection's workspaces on the connections page.",
+  },
+  {
+    code: 'ORB_READ_ONLY',
+    meaning: 'View-only access to the board (check your_access before planning writes).',
+    action: 'Ask for edit access; reads and card comments still work.',
+  },
+  {
+    code: 'ORB_CONFLICT',
+    meaning: 'The change collides with existing state.',
+    action: 'Re-read, adjust, and retry once.',
+  },
+  {
+    code: 'ORB_VALIDATION',
+    meaning: 'The request itself is malformed — a bad cursor, a bad enum, an unknown op.',
+    action: 'Fix the arguments; retrying unchanged fails the same way.',
+  },
+  {
+    code: 'ORB_RATE_LIMITED',
+    meaning: 'Too many requests — the only error that clears on its own.',
+    action: 'Wait a moment, then retry.',
+  },
+  {
+    code: 'ORB_PRECONDITION',
+    meaning: 'A state to change first — a list that still has open cards, a resolved card.',
+    action: 'Do what the reason describes, then retry.',
+  },
+];
+
+export const TOOLS: { name: string; args: string; returns: string; note?: string }[] = [
+  {
+    name: 'list_boards',
+    args: 'cursor?, limit?',
+    returns: '{ items, next_cursor } — boards you can see, newest activity first',
+  },
+  {
+    name: 'get_board',
+    args: 'board_id',
+    returns: 'the board + its lists (no cards, no messages)',
+    note: 'discover list ids here, then get_cards / list_board_messages',
+  },
+  {
+    name: 'get_board_full',
+    args: 'board_id',
+    returns: 'legacy: board + lists + all cards + all messages, unpaged',
+    note: 'flooding risk on active boards — prefer the split reads',
+  },
+  {
+    name: 'get_cards',
+    args: 'list_id, cursor?, limit?',
+    returns: '{ items, next_cursor } — cards of one list, in board order',
+  },
+  {
+    name: 'list_board_messages',
+    args: 'board_id, cursor?, limit?',
+    returns: '{ items, next_cursor } — board chat, oldest first',
+  },
+  {
+    name: 'create_board',
+    args: 'name, workspace_id?',
+    returns: 'board_id',
+    note: 'creates To do / In progress / Done lists; workspace defaults to your first one',
+  },
+  { name: 'rename_board', args: 'board_id, name', returns: '—' },
+  {
+    name: 'update_board',
+    args: 'board_id, name?/description?/access_delegation?',
+    returns: '—',
+    note: 'access_delegation (who may grant board access) needs workspace owner/admin',
+  },
+  {
+    name: 'delete_board',
+    args: 'board_id, force?',
+    returns: '—',
+    note: 'destructive; a board with cards needs force: true (a deliberate purge)',
+  },
+  { name: 'create_list', args: 'board_id, name', returns: 'list_id' },
+  { name: 'rename_list', args: 'list_id, name', returns: '—' },
+  { name: 'update_list', args: 'list_id, name?/description?', returns: '—' },
+  {
+    name: 'delete_list',
+    args: 'list_id',
+    returns: '—',
+    note: 'refuses while the list has open cards; resolved cards are kept',
+  },
+  {
+    name: 'create_card',
+    args: 'list_id, title, description?, priority?',
+    returns: 'card_id',
+    note: 'appended to the end of the list; priority: low | medium | high | urgent',
+  },
+  {
+    name: 'update_card',
+    args: 'card_id, title?/description?/priority?/assignees?/tag_ids?',
+    returns: '—',
+    note: "priority: 'low' | 'medium' | 'high' | 'urgent' | '' (clear); assignees = full replacement set, newly added users get notified; tag_ids = full replacement set",
+  },
+  {
+    name: 'list_tags',
+    args: 'workspace_id, cursor?, limit?',
+    returns: "{ items, next_cursor } — the workspace's shared tags",
+  },
+  {
+    name: 'create_tag',
+    args: 'workspace_id, name, description?',
+    returns: 'tag_id',
+    note: 'find-or-create; names lowercased, max 24 chars',
+  },
+  { name: 'rename_tag', args: 'tag_id, name', returns: '—', note: 'workspace owners/admins only' },
+
+  {
+    name: 'merge_tags',
+    args: 'source_tag_id, target_tag_id',
+    returns: '—',
+    note: 'moves every link to the target and removes the source (the one deliberate removal); owners/admins only. Tags are otherwise never deleted — rename instead',
+  },
+  {
+    name: 'move_card',
+    args: 'card_id, list_id, position?',
+    returns: '—',
+    note: 'position omitted = append at the end (atomic, concurrency-safe); explicit position is absolute (whole numbers)',
+  },
+  {
+    name: 'delete_card',
+    args: 'card_id',
+    returns: '—',
+    note: 'refuses — cards are never deleted (the time capsule); resolve_card instead',
+  },
+  { name: 'add_comment', args: 'card_id, body', returns: 'comment_id' },
+  { name: 'edit_comment', args: 'comment_id, body', returns: '—', note: 'own comments only' },
+  {
+    name: 'delete_comment',
+    args: 'comment_id',
+    returns: '—',
+    note: "soft delete + tombstone; own, ws owners/admins, team admins on their team's boards",
+  },
+  {
+    name: 'list_comments',
+    args: 'card_id, cursor?, limit?',
+    returns: "{ items, next_cursor } — the card's comments, oldest first",
+  },
+  {
+    name: 'get_card_events',
+    args: 'card_id, cursor?, limit?',
+    returns:
+      "{ items, next_cursor } — the card's timeline (created, renamed, priority, description, moved, assignees, tags, resolved) with actor display names; item ids are the event log's bigint identity and cursors are opaque",
+  },
+  {
+    name: 'search',
+    args: 'query?/type?/author_id?/team_id?/board_id?/tag_id?/priority?/from?/to?, cursor?, limit?',
+    returns:
+      '{ items, next_cursor } — boards, cards, comments, board messages (type-discriminated, with board name + card number/title)',
+    note: 'a bare integer or #N query looks up that card number — exact matches first, then text matches; e.g. type=comment + team_id + from/to → "all comments by Team 2 last week mentioning deploy"',
+  },
+  {
+    name: 'check_mention_access',
+    args: 'board_id, user_ids?, team_ids?',
+    returns: 'blocked_users + blocked_teams (with names), can_grant, can_request',
+    note: 'call BEFORE mentioning; a mention that cannot reach its target otherwise fails silently — stop and let your human decide',
+  },
+  {
+    name: 'grant_board_access',
+    args: 'board_id, user_ids?, team_ids?, card_id?, body?',
+    returns: '—',
+    note: "needs the board's access delegation or workspace owner/admin",
+  },
+  {
+    name: 'request_board_access',
+    args: 'board_id, user_ids?, team_ids?, card_id?, body?',
+    returns: 'asked (count)',
+    note: 'asks every workspace owner/admin',
+  },
+  {
+    name: 'resolve_access_request',
+    args: 'board_id, user_id | team_id, grant',
+    returns: '—',
+    note: 'owners/admins; clears the request for every admin and tells the asker',
+  },
+  {
+    name: 'post_board_message',
+    args: 'board_id, body',
+    returns: 'message_id',
+    note: 'posts to the board chat',
+  },
+  { name: 'edit_board_message', args: 'message_id, body', returns: '—', note: 'own messages only' },
+  {
+    name: 'delete_board_message',
+    args: 'message_id',
+    returns: '—',
+    note: "soft delete + tombstone; own, ws owners/admins, team admins on their team's boards",
+  },
+  {
+    name: 'list_workspaces',
+    args: 'cursor?, limit?',
+    returns: '{ items, next_cursor } — your workspaces + your role + the board-creation policy',
+  },
+  {
+    name: 'list_workspace_members',
+    args: 'workspace_id, cursor?, limit?',
+    returns: '{ items, next_cursor } — members with display names, emails, workspace roles',
+    note: 'use this to find user ids for mentions and assignments',
+  },
+  {
+    name: 'get_user',
+    args: 'user_id',
+    returns: 'profile summary',
+    note: 'only workspace co-members resolve',
+  },
+  {
+    name: 'list_pending_invites',
+    args: 'workspace_id, cursor?, limit?',
+    returns:
+      '{ items, next_cursor } — pending invites with inviter display names, expiry (expires_at, expired)',
+    note: 'workspace owners/admins only',
+  },
+  {
+    name: 'create_workspace',
+    args: 'name',
+    returns: 'workspace_id, connection_id, connection_path, connection_url, scope_note',
+    note: 'you become its owner; the workspace joins this connection with full workspace permissions — the user can restrict it at connection_url',
+  },
+  {
+    name: 'invite_member',
+    args: 'workspace_id, email, role?',
+    returns: 'invite_path — the accept link to share',
+    note: 'owners/admins; the domain allowlist applies; re-inviting restarts the seven-day window (same link)',
+  },
+  {
+    name: 'list_teams',
+    args: 'workspace_id, cursor?, limit?',
+    returns:
+      '{ items, next_cursor } — teams with their members (user ids + display names + team roles)',
+  },
+  {
+    name: 'create_team',
+    args: 'workspace_id, name, description?',
+    returns: 'team_id',
+    note: 'owners/admins; workspace owners manage teams without being members',
+  },
+  { name: 'update_team', args: 'team_id, name?/description?', returns: '—' },
+  {
+    name: 'add_team_member',
+    args: 'team_id, user_id, role?',
+    returns: '—',
+    note: 'the person must already be a workspace member',
+  },
+  { name: 'remove_team_member', args: 'team_id, user_id', returns: '—' },
+  {
+    name: 'list_notifications',
+    args: 'cursor?, limit?, filter?',
+    returns: '{ items, next_cursor } — your notifications with actor/subject display names',
+    note: "filter: 'all' (default) | 'unread' | 'read'",
+  },
+  { name: 'mark_notification_read', args: 'notification_id', returns: '—' },
+  { name: 'mark_notification_unread', args: 'notification_id', returns: '—' },
+  { name: 'mark_all_notifications_read', args: '—', returns: 'marked (count)' },
+  { name: 'get_me', args: '—', returns: 'your profile + current status' },
+  {
+    name: 'update_me',
+    args: 'display_name',
+    returns: '—',
+    note: 'renames your own profile (max 80 chars)',
+  },
+  {
+    name: 'set_status',
+    args: 'emoji?, label?, dnd?',
+    returns: '—',
+    note: 'do-not-disturb silences toasts, sound and push',
+  },
+];
