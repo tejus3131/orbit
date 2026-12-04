@@ -1,7 +1,7 @@
 // The registry's trailing run: workspace invites, notifications, and
 // your status — assembled into TOOLS by ../tools.ts.
 
-import { type ToolDef, PAGE_PARAMS } from './shared.ts';
+import { type ToolDef, PAGE_PARAMS, UNTRUSTED_NOTE } from './shared.ts';
 
 export const notificationsTools: ToolDef[] = [
   {
@@ -22,8 +22,7 @@ export const notificationsTools: ToolDef[] = [
   },
   {
     name: 'list_notifications',
-    description:
-      'Your notifications (mentions, assignments, invites, access requests), newest first, with display names for actor/subject. Returns { items, next_cursor } — pass next_cursor as cursor to page through.',
+    description: `Your notifications (mentions, assignments, invites, access requests), newest first, with display names for actor/subject. Returns { items, next_cursor } — pass next_cursor as cursor to page through. ${UNTRUSTED_NOTE}`,
     inputSchema: {
       type: 'object',
       properties: {
