@@ -52,12 +52,13 @@ workspace) tracked on the card as follow-up work.
    loop: the re-sent create carries the same `client_op`, and the
    server's idempotent create answers with the existing row.
 6. **Idempotent card creates, server-side.** A partial unique index on
-   `cards.client_op` (duplicates deduped first, keeping the earliest —
-   the capsule's delete guard is bypassed for that one repair) and an
-   early return in `mcp_create_card` when the same user re-sends a
-   `client_op` for the same list: the existing card id comes back, no
+   `cards.client_op` and an early return in `mcp_create_card` when the
+   same user re-sends a `client_op`: the existing card id comes back, no
    second row, no second `created` event. A concurrent double-send
    collapses through the index (`ON CONFLICT DO NOTHING` + re-read).
+   Existing duplicate stamps are cleared, not deleted: the earliest card
+   keeps the stamp and later ones stay as ordinary cards, because they may
+   have been edited or commented on since.
 7. **A provisional edit parks behind its create.** An update on a
    provisional row carries `awaitsCard` (the create's temp id): it
    parks behind the create instead of superseding it, so an offline
@@ -71,9 +72,16 @@ workspace) tracked on the card as follow-up work.
    badge), and hands them to the drain. A create's re-apply is skipped
    when its temp row is already present; every other kind's apply is an
    idempotent set.
+9. **A queued write is only replaced by a write that covers it.** Each
+   card op declares what it writes (`writes`: the create, the place, the
+   resolved flag, or the named fields). A newer local op supersedes it
+   only when it writes all of the same things; a relayed op never
+   supersedes one that is held. Otherwise a rename followed by a drag
+   would drop the rename and its record.
 
-ADR-0006's engine semantics are unchanged for the online path; this
-amends them only where ADR-0022 demanded durability.
+ADR-0006's engine semantics change only where ADR-0022 demanded
+durability: holding a parked op, and point 9's narrower supersede rule
+for card ops.
 
 ## Consequences (good, bad, and what this rules out)
 

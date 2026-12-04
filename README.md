@@ -1,6 +1,7 @@
 # Orbit
 
 [![Licence: PolyForm Noncommercial 1.0.0](https://img.shields.io/badge/licence-PolyForm%20Noncommercial%201.0.0-blue)](LICENSE)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/tejus3131/orbit/badge)](https://scorecard.dev/viewer/?uri=github.com/tejus3131/orbit)
 
 Orbit is a team workspace: kanban boards, cards, realtime chat, and an
 MCP server that lets AI agents work _as team members_ — every agent action

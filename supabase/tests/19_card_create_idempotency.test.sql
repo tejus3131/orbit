@@ -11,7 +11,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(7);
+select plan(9);
 
 -- The session's base role, restored after every impersonated call.
 create temp table base on commit drop as select current_user as role_name;
@@ -121,6 +121,28 @@ select is(pg_temp.as_user('5eed0000-0000-4000-8000-000000000001'::uuid, $sql$
                   '5eed0000-0000-4000-8000-000000000001')
         $sql$),
           'ok', 'an unstamped create is unaffected');
+
+-- Another user re-using the stamp through the op is refused: the card id
+-- it belongs to is never handed back to them.
+select throws_ok($sql$
+          select pg_temp.web('5eed0000-0000-4000-8000-000000000003'::uuid, 'mcp_create_card',
+                 jsonb_build_object('list_id', '5eed0000-0000-4000-8004-000000000011'::uuid,
+                                    'title', 'Not mine',
+                                    'client_op', '5eed1440-0000-4000-8000-0000000000a1'::uuid))
+        $sql$,
+        'P0001', null,
+        'a foreign client_op is refused by the op, not answered with the card');
+
+-- A replay that arrives after a teammate moved the card still answers it.
+update public.cards set list_id = '5eed0000-0000-4000-8004-000000000012'
+where client_op = '5eed1440-0000-4000-8000-0000000000a1';
+select is((pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_create_card',
+             jsonb_build_object('list_id', '5eed0000-0000-4000-8004-000000000011'::uuid,
+                                'title', 'Queued offline',
+                                'client_op', '5eed1440-0000-4000-8000-0000000000a1'::uuid))
+           -> 'data' ->> 'card_id')::uuid,
+          (select first_id from replay),
+          'a replay after the card moved still answers with it');
 
 select finish();
 rollback;

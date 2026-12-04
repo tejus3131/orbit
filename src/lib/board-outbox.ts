@@ -166,6 +166,25 @@ function sendFor(payload: BoardOpPayload, sends: CardSends, view: () => BoardSna
   }
 }
 
+/** What a card op writes (the engine's supersede rule): an update names
+ *  its fields, so a priority change never drops a queued rename. */
+function writesFor(payload: BoardOpPayload): string[] | undefined {
+  switch (payload.kind) {
+    case 'create-card':
+      return ['create'];
+    case 'move-card':
+      return ['place'];
+    case 'resolve-card':
+      return ['resolved'];
+    case 'update-card':
+      return (['title', 'description', 'priority', 'tags', 'assignees'] as const).filter(
+        (field) => payload[field] !== undefined,
+      );
+    default:
+      return undefined;
+  }
+}
+
 /** Build the full engine spec for a card payload — the same registry
  *  closures the live route assembles in runOp. The create carries the
  *  ACK/echo resolvers (#230's awaits machinery) so a provisional edit
@@ -197,6 +216,7 @@ export function cardOpSpec(
     kind: payload.kind,
     guards: guardsFor(payload),
     tempIds: tempIdsFor(payload),
+    writes: writesFor(payload),
     ...(awaits ? { awaits } : {}),
     ...(resolveAck ? { resolveAck } : {}),
     ...(resolveIds ? { resolveIds } : {}),
@@ -296,9 +316,10 @@ export function createBoardOutbox(options: {
     try {
       const ack = await send();
       const userId = options.userId();
-      if (userId) {
-        records.delete(opId);
-        await outboxRemoveAsync(userId, opId);
+      if (userId && records.delete(opId)) {
+        // The write landed: a failing cleanup must not fail the op. A
+        // leftover record is dropped or deduplicated on the next boot.
+        await outboxRemoveAsync(userId, opId).catch(() => {});
       }
       notifySettled(opId, 'ack');
       return ack;
@@ -334,14 +355,18 @@ export function createBoardOutbox(options: {
       userId,
       boardId: options.boardId(),
       kind: payload.kind,
-      payload,
+      // A plain copy: a payload carrying store proxies cannot be cloned
+      // into IndexedDB.
+      payload: JSON.parse(JSON.stringify(payload)) as BoardOpPayload,
       enqueuedAt: Date.now(),
       attempts: 0,
     };
     // Synchronous: the send fires right after this, and a transport
     // failure must already see the record to park instead of failing.
     records.set(opId, record);
-    void outboxEnqueue(record).then(async (ok) => {
+    // A write that cannot be stored is treated like a full queue.
+    const stored = outboxEnqueue(record).catch(() => false);
+    void stored.then(async (ok) => {
       if (!ok) {
         // The cap (ADR-0022): no record → the op keeps today's
         // fail-and-revert semantics instead of parking unpersisted.
@@ -447,6 +472,8 @@ export function createBoardOutbox(options: {
         heldHere.add(record.id);
       }
       outboxBumpAttempts(userId, record.id);
+      // An earlier park's verdict must not answer for this attempt.
+      settles.delete(record.id);
       if (engine.resume(record.id)) {
         heldHere.delete(record.id);
         await awaitSettled(record.id);

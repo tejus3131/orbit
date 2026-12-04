@@ -15,20 +15,11 @@ import { live } from '@solidjs/web/server-functions';
 import { applyFold, planFold, type FoldEvent, type TagRow } from './board-fold';
 import { dashboardBindings, scopeAfterWake } from './realtime-scopes';
 import { createSupabaseRequestClient } from '../server/supabase';
-import { friendlyError } from '../server/friendly';
 import { captureSyncResync } from './telemetry';
-import {
-  filterInaccessible,
-  mentionedTeams,
-  mentionedUsers,
-  mentionsAll,
-  notifyChatActivity,
-  pushNotifications,
-  type NewNotification,
-} from '../server/notify';
+import { pushNotifications, type NewNotification, type WithheldMentions } from '../server/notify';
 import type { Database } from '../types/database.generated';
 import { AuthRequiredError } from './auth-required';
-import { orbitFromPostgrest } from './errors/catalogue';
+import { OrbitError, orbitFromPostgrest } from './errors/catalogue';
 import { NotFoundError } from './not-found';
 import { requireFreshUser, requireUser as requireLocalUser } from './require-user';
 import { exactFirst, parseCardQuery } from './search-query';
@@ -1053,8 +1044,6 @@ const EMPTY_BOARD: BoardSummary = {
 
 // ── board mutations ───────────────────────────────────────────────────────
 
-const DEFAULT_LISTS = ['To do', 'In progress', 'Done'];
-
 /** Create a board with default lists. Returns the new board id.
  *  The workspace's board_creation policy gates who may call this
  *  (owners/admins always; team admins and members per the setting), and
@@ -1096,72 +1085,60 @@ export async function createBoard(
     }
   }
 
-  // Who may create boards here? (The GitHub org setting.)
-  const [{ data: me }, { data: myAdminTeams }] = await Promise.all([
-    supabase
-      .from('workspace_members')
-      .select('role')
-      .eq('workspace_id', workspaceTarget)
-      .eq('user_id', user.id)
-      .maybeSingle(),
-    supabase
-      .from('team_members')
-      .select('team_id, teams!inner(id, workspace_id)')
-      .eq('user_id', user.id)
-      .eq('role', 'admin')
-      .eq('teams.workspace_id', workspaceTarget),
-  ]);
-  const isWsAdmin = me?.role === 'owner' || me?.role === 'admin';
-  const adminTeamIds = (myAdminTeams ?? []).map((row) => row.team_id as string);
-  if (!isWsAdmin) {
-    const { data: workspace } = await supabase
-      .from('workspaces')
-      .select('board_creation')
-      .eq('id', workspaceTarget)
-      .maybeSingle();
-    const policy = (workspace?.board_creation as string | undefined) ?? 'team_admins';
-    const allowed = policy === 'everyone' || (policy === 'team_admins' && adminTeamIds.length > 0);
-    if (!allowed) {
-      throw new Error('You need the owner or an admin to create boards in this workspace');
+  // A team-targeted creation: must be one of MY teams (or I'm a ws
+  // admin) — validation only; the grant itself is setBoardTeamAccess's.
+  const targetTeam = teamId && UUID.test(teamId) ? teamId : null;
+  if (targetTeam) {
+    const [{ data: me }, { data: myAdminTeams }] = await Promise.all([
+      supabase
+        .from('workspace_members')
+        .select('role')
+        .eq('workspace_id', workspaceTarget)
+        .eq('user_id', user.id)
+        .maybeSingle(),
+      supabase
+        .from('team_members')
+        .select('team_id, teams!inner(id, workspace_id)')
+        .eq('user_id', user.id)
+        .eq('role', 'admin')
+        .eq('teams.workspace_id', workspaceTarget),
+    ]);
+    const isWsAdmin = me?.role === 'owner' || me?.role === 'admin';
+    const adminTeamIds = (myAdminTeams ?? []).map((row) => row.team_id as string);
+    if (!isWsAdmin && !adminTeamIds.includes(targetTeam)) {
+      throw new Error('You can only create boards for teams you administer');
     }
   }
-  // A team-targeted creation: must be one of MY teams (or I'm a ws admin).
-  const targetTeam = teamId && UUID.test(teamId) ? teamId : null;
-  if (targetTeam && !isWsAdmin && !adminTeamIds.includes(targetTeam)) {
-    throw new Error('You can only create boards for teams you administer');
-  }
 
-  const { data: board, error } = await supabase
-    .from('boards')
-    .insert({
-      name: boardName,
+  // One write path (ADR-5): the same per-op function the MCP create_board
+  // tool runs, under the caller's own JWT — the board_creation policy,
+  // the insert, the default lists and the 'created' event land in ONE
+  // transaction.
+  const { data, error } = await supabase.rpc('mcp_create_board', {
+    p_user_id: user.id,
+    p_arg: {
       workspace_id: workspaceTarget,
-      owner_id: user.id,
+      name: boardName,
       description: String(description ?? '').slice(0, 4000),
+      // The provisional-create identity stamp (0012): the sync engine's
+      // echo retires the op by it.
       ...(clientOp ? { client_op: clientOp } : {}),
-    })
-    .select('id')
-    .single();
-  if (error) throw new Error(error.message);
-  await supabase.from('lists').insert(
-    DEFAULT_LISTS.map((listName, index) => ({
-      board_id: board!.id,
-      name: listName,
-      position: index + 1,
-    })),
-  );
-  await logBoardEvent(supabase, user.id, board!.id, 'board.created', { name: boardName });
+    } as never,
+  });
+  if (error) throw orbitFromPostgrest(error) ?? new Error('Could not create that board');
+  const boardId = (data as { data?: { board_id?: string } } | null)?.data?.board_id;
+  if (!boardId) throw new Error('Could not create that board');
   // Team-scoped creation: the team gets access immediately (and each
   // member hears about it — the setBoardTeamAccess grant path notifies).
   if (targetTeam) {
     try {
       const { setBoardTeamAccess } = await import('./teams');
-      await setBoardTeamAccess({ boardId: board!.id, teamId: targetTeam, access: 'edit' });
+      await setBoardTeamAccess({ boardId, teamId: targetTeam, access: 'edit' });
     } catch (grantError) {
       console.error('team board grant failed:', grantError);
     }
   }
-  return board!.id;
+  return boardId;
 }
 
 /** Board settings: rename and/or set the description (editors only).
@@ -1175,7 +1152,7 @@ export async function updateBoard(
   const supabase = createSupabaseRequestClient();
   const id = assertId(boardId, 'board id');
   const user = await requireUser(supabase);
-  const update: Partial<Pick<BoardSummary, 'name' | 'description' | 'access_delegation'>> = {};
+  const update: Record<string, unknown> = { board_id: id };
   if (patch.name !== undefined) update.name = cleanText(patch.name, 'Board name', 80);
   if (patch.description !== undefined)
     update.description = String(patch.description).slice(0, 4000);
@@ -1185,28 +1162,18 @@ export async function updateBoard(
     // and refuses a revoked session at once (card #127). The rename /
     // description path above stays on the local gate.
     if (!(await requireFreshUser(supabase))) throw new AuthRequiredError();
-    const { data: boardRow } = await supabase
-      .from('boards')
-      .select('workspace_id')
-      .eq('id', id)
-      .maybeSingle();
-    const { data: me } = await supabase
-      .from('workspace_members')
-      .select('role')
-      .eq('workspace_id', boardRow?.workspace_id ?? '')
-      .eq('user_id', user.id)
-      .maybeSingle();
-    if (me?.role !== 'owner' && me?.role !== 'admin') {
-      throw new Error('Only owners and admins can change who may grant board access');
-    }
     update.access_delegation = patch.accessDelegation;
   }
-  if (Object.keys(update).length === 0) return;
-  const { error } = await supabase.from('boards').update(update).eq('id', id);
-  if (error) throw new Error(error.message);
-  if (update.name) {
-    await logBoardEvent(supabase, user.id, id, 'board.renamed', { name: update.name });
-  }
+  // One write path (ADR-5): the same per-op function the MCP update_board
+  // tool runs, under the caller's own JWT — the field updates, the rename
+  // event and the delegation gate (workspace owners/admins only) all ride
+  // the op's single transaction.
+  if (Object.keys(update).length === 1) return;
+  const { error } = await supabase.rpc('mcp_update_board', {
+    p_user_id: user.id,
+    p_arg: update as never,
+  });
+  if (error) throw orbitFromPostgrest(error) ?? new Error('Could not update that board');
 }
 
 /**
@@ -1223,29 +1190,28 @@ export async function deleteBoard(boardId: string, purge?: boolean): Promise<voi
   const id = assertId(boardId, 'board id');
   // A purge destroys the board's cards for good: fresh. Deleting an
   // empty board stays everyday.
-  if (purge) {
-    if (!(await requireFreshUser(supabase))) throw new AuthRequiredError();
-    const { error } = await supabase.rpc('purge_board', { p_board_id: id });
-    // The catalogue (0097) carries the refusal's human text ("this board
-    // still holds cards — delete it with force: true…"); non-catalogue
-    // failures stay generic instead of leaking provider text.
-    if (error) throw orbitFromPostgrest(error) ?? new Error('Could not delete that board');
-    return;
-  }
-  // The friendly pre-check — the DB trigger (0060) is the guarantee.
-  await requireUser(supabase);
-  const { count, error: countError } = await supabase
-    .from('cards')
-    .select('id', { count: 'exact', head: true })
-    .eq('board_id', id);
-  if (countError) throw new Error(countError.message);
-  if ((count ?? 0) > 0) {
-    throw friendlyError(
-      `This board still holds ${count} card${count === 1 ? '' : 's'} — deleting it would remove them permanently. Confirm the delete to proceed.`,
+  if (purge && !(await requireFreshUser(supabase))) throw new AuthRequiredError();
+  const user = await requireUser(supabase);
+  // One write path (ADR-5): the same per-op function the MCP delete_board
+  // tool runs — the safe-deletion precondition (a board with cards
+  // refuses without force) and the sanctioned purge (0061's purge_board)
+  // both live in the op, identical for web and MCP. Non-catalogue
+  // failures stay generic instead of leaking provider text.
+  const { error } = await supabase.rpc('mcp_delete_board', {
+    p_user_id: user.id,
+    p_arg: { board_id: id, ...(purge ? { force: true } : {}) } as never,
+  });
+  if (!error) return;
+  const refusal = orbitFromPostgrest(error);
+  // The op words its precondition for agents ("force: true"); a person
+  // needs to hear where the confirmation lives instead.
+  if (refusal?.code === 'PRECONDITION') {
+    throw new OrbitError(
+      'PRECONDITION',
+      'This board still holds cards — deleting it would remove them permanently. Confirm the delete in board settings.',
     );
   }
-  const { error } = await supabase.from('boards').delete().eq('id', id);
-  if (error) throw new Error(error.message);
+  throw refusal ?? new Error('Could not delete that board');
 }
 
 // ── list mutations ────────────────────────────────────────────────────────
@@ -1255,28 +1221,20 @@ export async function createList(boardId: string, name: string, clientOp?: strin
   const supabase = createSupabaseRequestClient();
   const id = assertId(boardId, 'board id');
   const user = await requireUser(supabase);
-  const listName = cleanText(name, 'List name', 80);
-  // Atomic append (same allocator pattern as cards): the per-board
-  // counter row serializes concurrent list creations.
-  const { data: position, error: allocError } = await supabase.rpc('allocate_list_position', {
-    p_board_id: id,
-  });
-  if (allocError || position == null)
-    throw new Error(allocError?.message ?? 'position allocation failed');
-  const { data: list, error } = await supabase
-    .from('lists')
-    .insert({
+  // One write path (ADR-5): the same per-op function the MCP create_list
+  // tool runs — the atomic position allocation (the per-board counter
+  // row serializes concurrent creations), the insert and the 'created'
+  // event land in ONE transaction.
+  const { error } = await supabase.rpc('mcp_create_list', {
+    p_user_id: user.id,
+    p_arg: {
       board_id: id,
-      name: listName,
-      position,
+      name: cleanText(name, 'List name', 80),
+      // The provisional-create identity stamp (0012).
       ...(clientOp ? { client_op: clientOp } : {}),
-    })
-    .select('id')
-    .single();
-  if (error) throw new Error(error.message);
-  await logEntityEvent(supabase, user.id, 'list.created', 'list', list!.id, id, {
-    name: listName,
+    } as never,
   });
+  if (error) throw orbitFromPostgrest(error) ?? new Error('Could not create that list');
 }
 
 /** List settings: rename and/or set the description (editors only). */
@@ -1284,35 +1242,34 @@ export async function updateList(listId: string, patch: { name?: string; descrip
   'use server';
   const supabase = createSupabaseRequestClient();
   const id = assertId(listId, 'list id');
-  await requireUser(supabase);
-  const update: Partial<Pick<ListRow, 'name' | 'description'>> = {};
-  if (patch.name !== undefined) update.name = cleanText(patch.name, 'List name', 80);
-  if (patch.description !== undefined)
-    update.description = String(patch.description).slice(0, 2000);
-  if (Object.keys(update).length === 0) return;
-  const { error } = await supabase.from('lists').update(update).eq('id', id);
-  if (error) throw new Error(error.message);
+  const user = await requireUser(supabase);
+  // Shape validation stays at the edge; the op owns the rest (ADR-5's
+  // single write path — the same function the MCP update_list tool
+  // runs), so a rename can never drift from the agent path.
+  const arg: Record<string, unknown> = { list_id: id };
+  if (patch.name !== undefined) arg.name = cleanText(patch.name, 'List name', 80);
+  if (patch.description !== undefined) arg.description = String(patch.description).slice(0, 2000);
+  if (Object.keys(arg).length === 1) return;
+  const { error } = await supabase.rpc('mcp_update_list', {
+    p_user_id: user.id,
+    p_arg: arg as never,
+  });
+  if (error) throw orbitFromPostgrest(error) ?? new Error('Could not update that list');
 }
 
 export async function deleteList(listId: string) {
   'use server';
   const supabase = createSupabaseRequestClient();
   const id = assertId(listId, 'list id');
-  await requireUser(supabase);
-  // The time capsule (0059): a list never takes its cards with it —
-  // refuse while it holds ANY card (resolved or not).
-  const { count, error: countError } = await supabase
-    .from('cards')
-    .select('id', { count: 'exact', head: true })
-    .eq('list_id', id);
-  if (countError) throw new Error(countError.message);
-  if ((count ?? 0) > 0) {
-    throw friendlyError(
-      `This list still holds ${count} card${count === 1 ? '' : 's'} — move or resolve them first`,
-    );
-  }
-  const { error } = await supabase.from('lists').delete().eq('id', id);
-  if (error) throw new Error(error.message);
+  const user = await requireUser(supabase);
+  // One write path (ADR-5): the same per-op function the MCP delete_list
+  // tool runs — the time capsule's refusal (a list never takes its cards
+  // with it, 0059) lives only in SQL now, identical for web and MCP.
+  const { error } = await supabase.rpc('mcp_delete_list', {
+    p_user_id: user.id,
+    p_arg: { list_id: id } as never,
+  });
+  if (error) throw orbitFromPostgrest(error) ?? new Error('Could not delete that list');
 }
 
 // ── card mutations ────────────────────────────────────────────────────────
@@ -1669,7 +1626,52 @@ export async function getCardComments(
     }));
 }
 
-/** Post a comment. Returns the minted row (for instant relays). */
+// ── the chat/comment per-op result (0104) ─────────────────────────────────
+
+/** The per-op chat/comment result: the minted row, the delivered and
+ *  withheld mention reports, and the loud notification rows (web push
+ *  fan-out; the edge function only serialises "data"). */
+type ChatOpResult = {
+  data?: {
+    message?: {
+      id?: string;
+      created_at?: string;
+      author_id?: string;
+      author_name?: string;
+      avatar_url?: string | null;
+    };
+    delivered_mentions?: string[];
+    withheld_mentions?: WithheldMentions;
+  };
+  notifications?: {
+    user_id: string;
+    kind: string;
+    card_id: string | null;
+    board_id: string | null;
+    actor_id: string | null;
+    body: string | null;
+  }[];
+};
+
+/** The op's loud rows (0104) → the push fan-out's input shape. */
+function notificationRows(data: unknown): NewNotification[] {
+  const rows = ((data as ChatOpResult | null)?.notifications ??
+    []) as ChatOpResult['notifications'];
+  return (rows ?? []).map((row) => ({
+    userId: row.user_id,
+    kind: row.kind as NewNotification['kind'],
+    cardId: row.card_id,
+    boardId: row.board_id,
+    actorId: row.actor_id,
+    body: row.body,
+  }));
+}
+
+/** Post a comment through the single write path (ADR-5): the same
+ *  per-op function the MCP add_comment tool runs, under the caller's
+ *  own JWT — seq allocation, the trail event, access-checked mention
+ *  notifications (with the withheld report) and backlinks all land in
+ *  ONE transaction. Returns the minted row (for instant relays). */
 export async function addComment(
   cardId: string,
   body: string,
@@ -1681,184 +1683,68 @@ export async function addComment(
   author: string;
   authorId: string;
   avatarUrl: string | null;
+  /** Mention targets that could not be notified (no board access) —
+   *  the shared op shape, surfaced for the access panel. */
+  withheld: WithheldMentions;
 }> {
   'use server';
   const supabase = createSupabaseRequestClient();
   const id = assertId(cardId, 'card id');
   const text = cleanText(body, 'Comment', 4000);
-  // The card may still be known by its provisional (temp) id — the durable
-  // row carries the same client_op. RLS gates the fallback.
-  const resolved = await resolveCardId(supabase, id, cardClientOp);
-  const { data: card } = await supabase
-    .from('cards')
-    .select('board_id, created_by')
-    .eq('id', resolved)
-    .maybeSingle();
-  if (!card) throw new Error('Card not found');
   const user = await requireUser(supabase);
-  // Server-assigned send order: parallel posters serialize on the
-  // per-card chat_seq counter, so a burst of comments keeps its order.
-  const { data: seq, error: seqError } = await supabase.rpc('allocate_chat_seq', {
-    p_kind: 'card_comment',
-    p_scope: resolved,
-  });
-  if (seqError || seq == null) throw new Error(seqError?.message ?? 'sequence allocation failed');
-  const { data: comment, error } = await supabase
-    .from('card_comments')
-    .insert({
-      card_id: resolved,
-      user_id: user.id,
+  const { data, error } = await supabase.rpc('mcp_add_comment', {
+    p_user_id: user.id,
+    p_arg: {
+      card_id: id,
       body: text,
-      seq,
+      // The provisional identity stamps (0012): the sync engine's echo
+      // retires the op by client_op; a card opened mid-provisional
+      // still carries its temp id — the op resolves it by the card's
+      // stamp inside the call.
       ...(clientOp ? { client_op: clientOp } : {}),
-    })
-    .select(
-      'id, created_at, user_id, profiles!card_comments_user_id_fkey(display_name, avatar_url)',
-    )
-    .single();
-  if (error || !comment) throw new Error(error?.message ?? 'Could not post the comment');
-  await logEntityEvent(supabase, user.id, 'comment.created', 'comment', comment.id, card.board_id, {
-    card_id: resolved,
+      ...(cardClientOp ? { card_client_op: cardClientOp } : {}),
+    } as never,
   });
-  // Notifications by each person's CARD level (the same Slack-style
-  // settings as board chat): mentions stay loud; the card's followers
-  // (creator + assignees) default to 'all' — quiet chat rows.
-  try {
-    const { data: assigneeRows } = await supabase
-      .from('card_assignees')
-      .select('user_id')
-      .eq('card_id', resolved);
-    const followers = [
-      card.created_by ?? '',
-      ...(assigneeRows ?? []).map((row) => row.user_id as string),
-    ].filter(Boolean);
-    const mentioned = mentionedUsers(text);
-    const teamIds = mentionedTeams(text);
-    // The audience: everyone who can see the board (blocked people are
-    // surfaced to the AUTHOR instead — the drawer's access panel).
-    const board = await supabase
-      .from('boards')
-      .select('workspace_id')
-      .eq('id', card.board_id)
-      .maybeSingle();
-    const { data: memberRows } = await supabase
-      .from('workspace_members')
-      .select('user_id')
-      .eq('workspace_id', board.data?.workspace_id ?? '');
-    const candidates = (memberRows ?? []).map((row) => row.user_id as string);
-    const blocked = new Set(await filterInaccessible(supabase, card.board_id, candidates));
-    const audience = candidates.filter((userId) => !blocked.has(userId));
-    let teamMentions: string[] = [];
-    if (teamIds.length > 0) {
-      const { data: teamRows } = await supabase
-        .from('team_members')
-        .select('user_id')
-        .in('team_id', teamIds);
-      teamMentions = [...new Set((teamRows ?? []).map((row) => row.user_id as string))].filter(
-        (userId) => audience.includes(userId),
-      );
-    }
-    await notifyChatActivity(supabase, {
-      scopeType: 'card',
-      boardId: card.board_id,
-      cardId: resolved,
-      actorId: user.id,
-      body: text,
-      audience,
-      directMentions: mentioned.filter((userId) => audience.includes(userId)),
-      teamMentions,
-      mentionsAll: mentionsAll(text),
-      followers,
-    });
-  } catch (notifyError) {
-    console.error('comment notifications failed:', notifyError);
-  }
-  // Mention backlinks: cards cited in the comment get a 'mentioned' row
-  // in their own trail (best-effort — never blocks the comment). rpc()
-  // reports failures in the result — it never throws.
-  const { error: cardBacklinkError } = await supabase.rpc('log_card_mentions', {
-    p_body: text,
-    p_where: 'comment',
-    p_board_id: card.board_id,
-    p_card_id: resolved,
-    p_source_id: comment.id,
-  });
-  if (cardBacklinkError) {
-    console.error('comment mention backlinks failed:', cardBacklinkError.message);
-  }
-  // Board backlinks: boards cited in the comment get a message in their
-  // own chat (best-effort — never blocks the comment).
-  const { error: boardBacklinkError } = await supabase.rpc('log_board_mentions', {
-    p_body: text,
-    p_where: 'comment',
-    p_board_id: card.board_id,
-    p_card_id: resolved,
-    p_source_id: comment.id,
-  });
-  if (boardBacklinkError) {
-    console.error('comment board backlinks failed:', boardBacklinkError.message);
-  }
+  if (error) throw orbitFromPostgrest(error) ?? new Error('Could not post the comment');
+  const result = (data as ChatOpResult | null)?.data;
+  const message = result?.message;
+  if (!message?.id) throw new Error('Could not post the comment');
+  // The op returns the loud notification rows it just inserted; the
+  // push fan-out delivers the OS-level push the app always sent. The
+  // edge function serialises only "data", so agents never see them.
+  await pushNotifications(notificationRows(data));
   return {
-    id: comment.id,
-    createdAt: comment.created_at,
-    authorId: comment.user_id ?? user.id,
-    avatarUrl: (comment.profiles as { avatar_url: string | null } | null)?.avatar_url ?? null,
-    author: (comment.profiles as { display_name: string | null } | null)?.display_name ?? 'Someone',
+    id: message.id,
+    createdAt: message.created_at ?? new Date().toISOString(),
+    authorId: message.author_id ?? user.id,
+    avatarUrl: message.avatar_url ?? null,
+    author: message.author_name ?? 'Someone',
+    withheld: result?.withheld_mentions ?? { users: [], teams: [] },
   };
 }
 
 /**
- * Edit a comment. RLS decides who may: the author always; anyone's for
- * workspace owners/admins (the same policies the MCP ops run under).
- * Edits stamp edited_at — the "(edited)" marker.
+ * Edit a comment through the single write path (ADR-5). RLS decides who
+ * may: the author always; anyone's for workspace owners/admins (the
+ * same policies the MCP ops run under). An unchanged body is a no-op
+ * inside the op — no edit marker, no backlinks.
  */
 export async function editComment(commentId: string, body: string): Promise<void> {
   'use server';
   const supabase = createSupabaseRequestClient();
   const id = assertId(commentId, 'comment id');
   const text = cleanText(body, 'Comment', 4000);
-  await requireUser(supabase);
-  // An unchanged body is a no-op — no edit marker for a save that didn't
-  // change anything.
-  const { data: current } = await supabase
-    .from('card_comments')
-    .select('body, card_id, cards(board_id)')
-    .eq('id', id)
-    .is('deleted_at', null)
-    .maybeSingle();
-  if (!current) throw new NotFoundError();
-  if (current.body === text) return;
-  const { data, error } = await supabase
-    .from('card_comments')
-    .update({ body: text, edited_at: new Date().toISOString() })
-    .eq('id', id)
-    .is('deleted_at', null)
-    .select('id');
-  if (error) throw new Error(error.message);
-  if (!data || data.length === 0) throw new NotFoundError();
-  // The EDIT writes backlinks too — idempotent on the comment anchor.
-  const hostBoardId = (current.cards as { board_id: string } | null)?.board_id;
-  if (hostBoardId) {
-    const { error: cardBacklinkError } = await supabase.rpc('log_card_mentions', {
-      p_body: text,
-      p_where: 'comment',
-      p_board_id: hostBoardId,
-      p_card_id: current.card_id,
-      p_source_id: id,
-    });
-    if (cardBacklinkError) {
-      console.error('edit comment backlinks failed:', cardBacklinkError.message);
-    }
-    const { error: boardBacklinkError } = await supabase.rpc('log_board_mentions', {
-      p_body: text,
-      p_where: 'comment',
-      p_board_id: hostBoardId,
-      p_card_id: current.card_id,
-      p_source_id: id,
-    });
-    if (boardBacklinkError) {
-      console.error('edit comment board backlinks failed:', boardBacklinkError.message);
-    }
+  const user = await requireUser(supabase);
+  const { error } = await supabase.rpc('mcp_edit_comment', {
+    p_user_id: user.id,
+    p_arg: { comment_id: id, body: text } as never,
+  });
+  if (error) {
+    // The not-found race stays typed (#230); catalogue raises carry
+    // their own human text (0097).
+    const orbit = orbitFromPostgrest(error);
+    if (orbit?.code === 'NOT_FOUND') throw new NotFoundError();
+    throw orbit ?? new Error('Could not save the comment');
   }
 }
 
@@ -1964,7 +1850,9 @@ export async function getBoardChatSnapshot(boardId: string): Promise<BoardMessag
   return boardChatSnapshot(supabase, assertId(boardId, 'board id'));
 }
 
-/** Post to the board chat. Returns the minted row (for optimistic adds). */
+/** Post to the board chat through the single write path (ADR-5): the
+ *  same per-op function the MCP post_board_message tool runs. Returns
+ *  the minted row (for optimistic adds). */
 export async function postBoardMessage(
   boardId: string,
   body: string,
@@ -1975,152 +1863,64 @@ export async function postBoardMessage(
   authorId: string;
   avatarUrl: string | null;
   author: string;
+  /** Mention targets that could not be notified (no board access) —
+   *  the shared op shape, surfaced for the access panel. */
+  withheld: WithheldMentions;
 }> {
   'use server';
   const supabase = createSupabaseRequestClient();
   const id = assertId(boardId, 'board id');
   const text = cleanText(body, 'Message', 4000);
   const user = await requireUser(supabase);
-  // Server-assigned send order: parallel posters serialize on the
-  // per-board chat_seq counter, so a burst of messages keeps its order.
-  const { data: seq, error: seqError } = await supabase.rpc('allocate_chat_seq', {
-    p_kind: 'board_message',
-    p_scope: id,
-  });
-  if (seqError || seq == null) throw new Error(seqError?.message ?? 'sequence allocation failed');
-  const { data: message, error } = await supabase
-    .from('board_messages')
-    .insert({
+  const { data, error } = await supabase.rpc('mcp_post_board_message', {
+    p_user_id: user.id,
+    p_arg: {
       board_id: id,
-      user_id: user.id,
       body: text,
-      seq,
+      // The provisional-create identity stamp (0012): the sync
+      // engine's echo retires the op by it.
       ...(clientOp ? { client_op: clientOp } : {}),
-    })
-    .select(
-      'id, created_at, user_id, profiles!board_messages_user_id_fkey(display_name, avatar_url)',
-    )
-    .single();
-  if (error || !message) throw new Error(error?.message ?? 'Could not post the message');
-  await logEntityEvent(supabase, user.id, 'chat.message', 'message', message.id, id, {});
-  // Notifications by each person's board-chat level (Slack-style):
-  // mentions stay loud, 'all' subscribers get quiet chat rows.
-  try {
-    const board = await supabase.from('boards').select('workspace_id').eq('id', id).maybeSingle();
-    const { data: memberRows } = await supabase
-      .from('workspace_members')
-      .select('user_id')
-      .eq('workspace_id', board.data?.workspace_id ?? '');
-    const candidates = (memberRows ?? []).map((row) => row.user_id as string);
-    const blocked = new Set(await filterInaccessible(supabase, id, candidates));
-    const audience = candidates.filter((userId) => !blocked.has(userId));
-    const directMentions = mentionedUsers(text).filter((userId) => audience.includes(userId));
-    const teamIds = mentionedTeams(text);
-    let teamMentions: string[] = [];
-    if (teamIds.length > 0) {
-      const { data: teamRows } = await supabase
-        .from('team_members')
-        .select('user_id')
-        .in('team_id', teamIds);
-      teamMentions = [...new Set((teamRows ?? []).map((row) => row.user_id as string))].filter(
-        (userId) => audience.includes(userId),
-      );
-    }
-    await notifyChatActivity(supabase, {
-      scopeType: 'board',
-      boardId: id,
-      cardId: null,
-      actorId: user.id,
-      body: text,
-      audience,
-      directMentions,
-      teamMentions,
-      mentionsAll: mentionsAll(text),
-    });
-  } catch (notifyError) {
-    console.error('board chat notifications failed:', notifyError);
-  }
-  // Mention backlinks: cards cited in the message get a 'mentioned' row
-  // in their own trail (best-effort — never blocks the message). rpc()
-  // reports failures in the result — it never throws.
-  const { error: cardBacklinkError } = await supabase.rpc('log_card_mentions', {
-    p_body: text,
-    p_where: 'chat',
-    p_board_id: id,
-    p_source_id: message.id,
+    } as never,
   });
-  if (cardBacklinkError) {
-    console.error('chat mention backlinks failed:', cardBacklinkError.message);
-  }
-  // Board backlinks: boards cited in the message get a message in their
-  // own chat (best-effort — never blocks the message).
-  const { error: boardBacklinkError } = await supabase.rpc('log_board_mentions', {
-    p_body: text,
-    p_where: 'chat',
-    p_board_id: id,
-    p_source_id: message.id,
-  });
-  if (boardBacklinkError) {
-    console.error('chat board backlinks failed:', boardBacklinkError.message);
-  }
+  if (error) throw orbitFromPostgrest(error) ?? new Error('Could not post the message');
+  const result = (data as ChatOpResult | null)?.data;
+  const message = result?.message;
+  if (!message?.id) throw new Error('Could not post the message');
+  // The op returns the loud notification rows it just inserted; the
+  // push fan-out delivers the OS-level push the app always sent.
+  await pushNotifications(notificationRows(data));
   return {
     id: message.id,
-    createdAt: message.created_at,
-    authorId: message.user_id ?? user.id,
-    avatarUrl: (message.profiles as { avatar_url: string | null } | null)?.avatar_url ?? null,
-    author: (message.profiles as { display_name: string | null } | null)?.display_name ?? 'Someone',
+    createdAt: message.created_at ?? new Date().toISOString(),
+    authorId: message.author_id ?? user.id,
+    avatarUrl: message.avatar_url ?? null,
+    author: message.author_name ?? 'Someone',
+    withheld: result?.withheld_mentions ?? { users: [], teams: [] },
   };
 }
 
 /**
- * Edit a board message. RLS decides who may: the author always; anyone's
- * for workspace owners/admins (the same policies the MCP ops run under,
- * migration 0038). Edits stamp edited_at — the "(edited)" marker.
+ * Edit a board message through the single write path (ADR-5). RLS
+ * decides who may: the author always; anyone's for workspace
+ * owners/admins (the same policies the MCP ops run under, migration
+ * 0038). An unchanged body is a no-op inside the op — no edit marker.
  */
 export async function editBoardMessage(messageId: string, body: string): Promise<void> {
   'use server';
   const supabase = createSupabaseRequestClient();
   const id = assertId(messageId, 'message id');
   const text = cleanText(body, 'Message', 4000);
-  await requireUser(supabase);
-  // An unchanged body is a no-op — no edit marker for a save that didn't
-  // change anything.
-  const { data: current } = await supabase
-    .from('board_messages')
-    .select('body, board_id')
-    .eq('id', id)
-    .is('deleted_at', null)
-    .maybeSingle();
-  if (!current) throw new NotFoundError();
-  if (current.body === text) return;
-  const { data, error } = await supabase
-    .from('board_messages')
-    .update({ body: text, edited_at: new Date().toISOString() })
-    .eq('id', id)
-    .is('deleted_at', null)
-    .select('id');
-  if (error) throw new Error(error.message);
-  if (!data || data.length === 0) throw new NotFoundError();
-  // The EDIT writes backlinks too: a citation added by editing is a
-  // live chip — its trail row and board message must exist behind it.
-  // Both are idempotent on the message anchor.
-  const { error: cardBacklinkError } = await supabase.rpc('log_card_mentions', {
-    p_body: text,
-    p_where: 'chat',
-    p_board_id: current.board_id,
-    p_source_id: id,
+  const user = await requireUser(supabase);
+  const { error } = await supabase.rpc('mcp_edit_board_message', {
+    p_user_id: user.id,
+    p_arg: { message_id: id, body: text } as never,
   });
-  if (cardBacklinkError) {
-    console.error('edit mention backlinks failed:', cardBacklinkError.message);
-  }
-  const { error: boardBacklinkError } = await supabase.rpc('log_board_mentions', {
-    p_body: text,
-    p_where: 'chat',
-    p_board_id: current.board_id,
-    p_source_id: id,
-  });
-  if (boardBacklinkError) {
-    console.error('edit board backlinks failed:', boardBacklinkError.message);
+  if (error) {
+    // Same shape as deleteBoardMessage below: the not-found race stays
+    // typed (#230), other catalogue raises carry their own text (0097).
+    const orbit = orbitFromPostgrest(error);
+    if (orbit?.code === 'NOT_FOUND') throw new NotFoundError();
+    throw orbit ?? new Error('Could not save the message');
   }
 }
 
@@ -2181,17 +1981,6 @@ async function currentWorkspaceId(
     .eq('user_id', user.id)
     .maybeSingle();
   return data?.workspace_id ?? null;
-}
-
-/** Board-level events (ADR-4): the log's entity for a board IS the board. */
-async function logBoardEvent(
-  supabase: ReturnType<typeof createSupabaseRequestClient>,
-  userId: string,
-  boardId: string,
-  kind: string,
-  detail: Record<string, unknown>,
-): Promise<void> {
-  await logEntityEvent(supabase, userId, kind, 'board', boardId, boardId, detail);
 }
 
 /** Best-effort like logCardEvent: an audit row never blocks the mutation.

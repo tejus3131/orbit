@@ -109,8 +109,10 @@ ADR-6; only payload shapes move to entity keys (ADR-1).
    SAYING no — that fails the op exactly as before, surfaced through
    the failures tray; the queue never retries a server rejection. The
    drain owns all re-dispatch of held ops, in enqueue order, one
-   drainer per browser (Web Lock). A superseded op never parks — the
-   newest intent owns the write.
+   drainer per browser (Web Lock). A queued write is superseded only by
+   a newer local write that covers everything it writes (`writes`), and
+   a relayed op never supersedes a held one. A superseded op never parks —
+   the newest intent owns the write.
 
 ## Known violations
 

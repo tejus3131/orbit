@@ -334,6 +334,122 @@ describe('the persisted outbox (#144)', () => {
     }
   });
 
+  it('a second offline change to the same card never drops the first', async () => {
+    let online = false;
+    const offline = async () => {
+      if (!online) throw new TypeError('Failed to fetch');
+    };
+    const h = makeHarness({
+      initial: snapshot([card('c1', 'l1', 1)]),
+      sends: { updateCard: offline, moveCard: offline },
+    });
+    try {
+      await settle();
+      const run = async (opId: string, payload: Parameters<typeof h.outbox.spec>[0]) => {
+        const send =
+          payload.kind === 'move-card'
+            ? () => h.sends.moveCard('c1', 'l2', 2)
+            : () => h.sends.updateCard('c1', {}, null);
+        h.engine.mutate(h.outbox.spec(payload, send, opId), opId);
+        await settle();
+      };
+      await run('op-title', { kind: 'update-card', cardId: 'c1', title: 'Renamed' });
+      await run('op-move', { kind: 'move-card', cardId: 'c1', listId: 'l2', position: 2 });
+      await run('op-priority', { kind: 'update-card', cardId: 'c1', priority: 'high' });
+      // A teammate's relayed change to the same card drops none of them.
+      h.engine.applyRemote(
+        { kind: 'update-card', guards: ['c1'], apply: () => {}, echo: () => false },
+        'op-peer',
+      );
+      await settle();
+      expect((await listRecords()).map((r) => r.id)).toEqual([
+        'op-title',
+        'op-move',
+        'op-priority',
+      ]);
+
+      // Back online: ONE kick drains all three, even though each parked
+      // once already in this session.
+      online = true;
+      h.outbox.kick();
+      await settle();
+      await settle();
+      expect(await listRecords()).toEqual([]);
+      expect(h.sends.counts.updateCard).toBe(4);
+      expect(h.sends.counts.moveCard).toBe(2);
+    } finally {
+      h.dispose();
+    }
+  });
+
+  it('a newer change to the same field replaces the queued one', async () => {
+    const h = makeHarness({
+      initial: snapshot([card('c1', 'l1', 1)]),
+      sends: {
+        updateCard: async () => {
+          throw new TypeError('Failed to fetch');
+        },
+      },
+    });
+    try {
+      await settle();
+      for (const [opId, title] of [
+        ['op-a', 'First'],
+        ['op-b', 'Second'],
+      ]) {
+        const spec = h.outbox.spec(
+          { kind: 'update-card', cardId: 'c1', title },
+          () => h.sends.updateCard('c1', { title }, null),
+          opId,
+        );
+        h.engine.mutate(spec, opId);
+        await settle();
+      }
+      expect((await listRecords()).map((r) => r.id)).toEqual(['op-b']);
+    } finally {
+      h.dispose();
+    }
+  });
+
+  it('an offline create and its edit both send after a reload', async () => {
+    await seed(
+      {
+        id: 'op-create',
+        kind: 'create-card',
+        payload: {
+          kind: 'create-card',
+          tempId: 'temp-1',
+          listId: 'l1',
+          title: 'New card',
+          position: 2,
+          clientOp: 'stamp-1',
+        },
+      },
+      {
+        id: 'op-edit',
+        kind: 'update-card',
+        payload: {
+          kind: 'update-card',
+          cardId: 'temp-1',
+          awaitsCard: 'temp-1',
+          clientOp: 'stamp-1',
+          title: 'Edited offline',
+        },
+      },
+    );
+    const h = makeHarness({ initial: snapshot([card('c1', 'l1', 1)]) });
+    try {
+      await settle();
+      await settle();
+      await settle();
+      expect(h.sends.counts.createCard).toBe(1);
+      expect(h.sends.counts.updateCard).toBe(1);
+      expect(await listRecords()).toEqual([]);
+    } finally {
+      h.dispose();
+    }
+  });
+
   it('the drain is ordered: replayed ops send in queue order, one at a time', async () => {
     // A previous session queued two creates (the reload path's start).
     await seed(

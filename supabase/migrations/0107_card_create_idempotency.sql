@@ -1,4 +1,4 @@
--- 0105: idempotent card creation (card #144, ADR-0022 point 5).
+-- 0107: idempotent card creation (card #144, ADR-0022 point 5).
 --
 -- The persisted outbox replays queued creates after a reload, a tab
 -- crash mid-request, or an offline stretch — always under the same
@@ -7,39 +7,24 @@
 -- answers with the row that already exists instead of writing a second
 -- one, so "applied exactly once" holds across any number of replays.
 --
--- The partial unique index (ADR-0022: "partial unique indexes on
--- client_op") is the enforcement; the function's fast path is the
--- friendly read. Existing duplicates are removed first — keep the
--- EARLIEST row per client_op (the original intent; later ones are
--- accidental re-applies of a retried create), which is the removal the
--- ADR sanctions. Nothing else about the write path changes: mcp_create_card
--- is recreated from its latest definition (0101_card_write_path.sql),
--- plus the two idempotency additions.
+-- The partial unique index is the enforcement; the function's fast path
+-- is the friendly read. mcp_create_card is recreated from its latest
+-- definition (0101_card_write_path.sql) plus the idempotency additions.
 
--- ── 1. dedupe: one row per client_op, keeping the earliest ───────────────
--- A duplicate client_op can only come from a retried create that landed
--- twice (the ACK was lost, the user hit retry) — the earlier row is the
--- original; the later is the accident. created_at then id breaks ties
--- deterministically.
---
--- The capsule guard (0060: cards are never deleted — resolved instead)
--- is bypassed for THIS repair only, inside one guarded block: these
--- rows are write-path accidents the ADR sanctions removing, not user
--- content the capsule protects. The block always restores the trigger,
--- even on failure.
-do $$
-begin
-  alter table public.cards disable trigger cards_capsule_guard;
-  delete from public.cards c
-  using public.cards d
-  where c.client_op is not null
-    and d.client_op = c.client_op
-    and (c.created_at, c.id) > (d.created_at, d.id);
-exception when others then
-  alter table public.cards enable trigger cards_capsule_guard;
-  raise;
-end $$;
-alter table public.cards enable trigger cards_capsule_guard;
+-- ── 1. one row per client_op, without deleting anything ──────────────────
+-- A retried create that landed twice left two cards with one stamp. Both
+-- may have been edited or commented on since, so neither is removed: the
+-- EARLIEST keeps the stamp and the later ones lose only the stamp, which
+-- nothing needs once a write is long durable.
+update public.cards c
+set client_op = null
+where c.client_op is not null
+  and exists (
+    select 1
+    from public.cards d
+    where d.client_op = c.client_op
+      and (d.created_at, d.id) < (c.created_at, c.id)
+  );
 
 -- ── 2. the partial unique index (ADR-0022 point 5) ───────────────────────
 -- client_op is a client-minted UUID: globally unique BY CONSTRUCTION, so
@@ -89,17 +74,15 @@ begin
   end if;
 
   -- Idempotent create (#144): this client_op already minted a card for
-  -- this user on this list — the create is a RETRY (offline queue
-  -- replay, a lost ACK). Answer with the existing row; no second write,
-  -- no second 'created' event. RLS already scopes the read to this
-  -- caller's visible cards, and the created_by/list_id arms pin it to
-  -- the same intent (a foreign client_op is not theirs to claim).
+  -- this user — the create is a RETRY (offline queue replay, a lost
+  -- ACK). Answer with the existing row, wherever it has moved since; no
+  -- second write, no second 'created' event. RLS scopes the read to the
+  -- caller's visible cards and created_by pins it to their own.
   if p_arg ? 'client_op' and nullif(p_arg->>'client_op', '') is not null then
     select c.id into v_new_id
     from public.cards c
     where c.client_op = (p_arg->>'client_op')::uuid
       and c.created_by = p_user_id
-      and c.list_id = v_list_id
     limit 1;
     if v_new_id is not null then
       return jsonb_build_object('ok', true, 'data', jsonb_build_object('card_id', v_new_id));
@@ -120,8 +103,7 @@ begin
           left(coalesce(p_arg->>'description', ''), 8000), v_pos,
           nullif(p_arg->>'priority', ''), p_user_id,
           -- The web's provisional-create identity stamp (0012): the
-          -- sync engine's echo retires the op by it. Agents never send
-          -- one (the tool schema is additionalProperties: false).
+          -- sync engine's echo retires the op by it.
           case when p_arg ? 'client_op' then (p_arg->>'client_op')::uuid end)
   -- The race the fast path cannot see: two sends of the same client_op
   -- in flight at once (a crashed drainer's replacement tab). The
@@ -140,9 +122,10 @@ begin
     select c.id into v_new_id
     from public.cards c
     where c.client_op = (p_arg->>'client_op')::uuid
+      and c.created_by = p_user_id
     limit 1;
     if v_new_id is null then
-      perform public.orb_raise('CONFLICT', 'that card was just created — try again');
+      perform public.orb_raise('CONFLICT', 'that client_op is already in use');
     end if;
   end if;
   return jsonb_build_object('ok', true, 'data', jsonb_build_object('card_id', v_new_id));

@@ -22,6 +22,7 @@ import { cacheClear } from '../lib/cache';
 import { outboxPurgeUser } from '../lib/outbox-store';
 import { signInHref } from '../lib/next-path';
 import { StatusPage } from '../components/StatusPage';
+import { PanelBoundary } from '../components/PanelBoundary';
 
 // A signed-out visitor gets the 401 status page (card #119): the SSR
 // status is set here in preload (getMe dedupes with the render's read),
@@ -248,8 +249,10 @@ export default function ProfilePage() {
   const deleteAccountNow = async () => {
     setDeleting(true);
     setDeleteError(null);
+    const userId = me()?.id;
     try {
       await deleteAccount();
+      if (userId) outboxPurgeUser(userId);
       // The server cleared the (now invalid) session cookies; make sure no
       // cached view of the account lingers, then land signed-out.
       revalidate('me');
@@ -276,354 +279,358 @@ export default function ProfilePage() {
           <Title>Profile - {brand.name}</Title>
           <h1 class="text-2xl font-semibold tracking-tight">Your profile</h1>
 
-          <div class="mt-6 space-y-5">
-            <PasskeyPrompt profile={profile} />
+          {/* The page's one panel boundary (card #118): a failure in the
+              sections below keeps the header and the sign-out escape. */}
+          <PanelBoundary name="profile" route="profile">
+            <div class="mt-6 space-y-5">
+              <PasskeyPrompt profile={profile} />
 
-            <Section title="Picture &amp; name">
-              <div class="flex flex-col gap-5 sm:flex-row sm:items-center">
-                <div class="relative shrink-0">
-                  <Avatar
-                    src={profile().avatar_url}
-                    name={profile().display_name}
-                    email={profile().email}
-                    size="lg"
-                  />
-                  <Show when={avatarBusy()}>
-                    <span class="absolute inset-0 flex items-center justify-center rounded-full bg-neutral-950/40 text-xs font-medium text-white">
-                      …
-                    </span>
-                  </Show>
-                </div>
-                <div class="space-y-2">
-                  <div class="flex gap-2">
-                    <button
-                      type="button"
-                      disabled={avatarBusy()}
-                      class="rounded-lg border border-neutral-300 px-3 py-1.5 text-sm font-medium hover:bg-neutral-50 disabled:opacity-60 dark:border-neutral-700 dark:hover:bg-neutral-800"
-                      onClick={() => fileInput?.click()}
-                    >
-                      {profile().avatar_url ? 'Change picture' : 'Upload a picture'}
-                    </button>
-                    <Show when={profile().avatar_url}>
+              <Section title="Picture &amp; name">
+                <div class="flex flex-col gap-5 sm:flex-row sm:items-center">
+                  <div class="relative shrink-0">
+                    <Avatar
+                      src={profile().avatar_url}
+                      name={profile().display_name}
+                      email={profile().email}
+                      size="lg"
+                    />
+                    <Show when={avatarBusy()}>
+                      <span class="absolute inset-0 flex items-center justify-center rounded-full bg-neutral-950/40 text-xs font-medium text-white">
+                        …
+                      </span>
+                    </Show>
+                  </div>
+                  <div class="space-y-2">
+                    <div class="flex gap-2">
                       <button
                         type="button"
                         disabled={avatarBusy()}
-                        class="rounded-lg px-3 py-1.5 text-sm font-medium text-neutral-500 hover:text-red-500 disabled:opacity-60"
-                        onClick={() => void removeAvatar()}
+                        class="rounded-lg border border-neutral-300 px-3 py-1.5 text-sm font-medium hover:bg-neutral-50 disabled:opacity-60 dark:border-neutral-700 dark:hover:bg-neutral-800"
+                        onClick={() => fileInput?.click()}
                       >
-                        Remove
+                        {profile().avatar_url ? 'Change picture' : 'Upload a picture'}
                       </button>
-                    </Show>
-                  </div>
-                  <input
-                    ref={fileInput}
-                    type="file"
-                    accept="image/*"
-                    class="hidden"
-                    onChange={(event) => void onFile(event)}
-                  />
-                  <p class="text-xs text-neutral-400">
-                    PNG, JPG or WebP — cropped to a square automatically.
-                  </p>
-                  <Show when={avatarError()}>
-                    <p role="alert" class="text-sm text-red-600 dark:text-red-400">
-                      {avatarError()}
-                    </p>
-                  </Show>
-                </div>
-              </div>
-
-              <form class="mt-6 flex flex-col gap-4" onSubmit={save}>
-                <label class="flex flex-col gap-1.5 text-sm font-medium">
-                  Display name
-                  <input
-                    name="display_name"
-                    defaultValue={profile().display_name ?? ''}
-                    placeholder="Ada Lovelace"
-                    maxlength="80"
-                  />
-                  <span class="text-xs font-normal text-neutral-400">
-                    This is what teammates see — and how @mentions label you.
-                  </span>
-                </label>
-                <div class="flex items-center gap-3">
-                  <button
-                    type="submit"
-                    disabled={saving()}
-                    class="w-fit rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-500 disabled:opacity-60"
-                  >
-                    {saving() ? 'Saving…' : 'Save changes'}
-                  </button>
-                  <Show when={saved() && !saveError()}>
-                    <span class="text-sm font-medium text-emerald-600 dark:text-emerald-400">
-                      Saved ✓
-                    </span>
-                  </Show>
-                  <Show when={saveError()}>
-                    <p role="alert" class="text-sm text-red-600 dark:text-red-400">
-                      {saveError()}
-                    </p>
-                  </Show>
-                </div>
-              </form>
-            </Section>
-
-            <Section title="Theme">
-              <p class="-mt-1 mb-3 text-sm text-neutral-500 dark:text-neutral-400">
-                Defaults to your system, follows you across devices, and switches everywhere
-                instantly.
-              </p>
-              <ThemePicker theme={() => parseTheme(profile().theme) ?? 'system'} />
-            </Section>
-
-            <Section title="MCP connections">
-              <p class="-mt-1 mb-3 text-sm text-neutral-500 dark:text-neutral-400">
-                AI agents connected through the sign-in flow. Connections act as your account — only
-                with the permissions you granted. Tap one to change its name or access, or to revoke
-                it.
-              </p>
-              <Show
-                when={tokens().length > 0}
-                fallback={
-                  <p class="text-sm text-neutral-400">
-                    No connections yet. Add {brand.name}
-                    's MCP server to your agent and sign in — the connection appears here.
-                  </p>
-                }
-              >
-                <ul class="divide-y divide-neutral-200 dark:divide-neutral-800">
-                  <For each={tokens()}>
-                    {(token) => (
-                      <li>
-                        <a
-                          href={`/connection/${token.id}`}
-                          class="flex items-center gap-3 py-2.5 text-sm hover:bg-neutral-50 dark:hover:bg-neutral-900"
-                        >
-                          <span class="min-w-0 flex-1">
-                            <span class="block truncate font-medium">{token.name}</span>
-                            <span class="block text-xs text-neutral-400">
-                              created {new Date(token.created_at).toLocaleDateString()}
-                              {token.last_used_at
-                                ? ` · last used ${new Date(token.last_used_at).toLocaleDateString()}`
-                                : ' · never used'}
-                            </span>
-                          </span>
-                          <span class="text-xs text-neutral-400">Manage ›</span>
-                        </a>
-                      </li>
-                    )}
-                  </For>
-                </ul>
-              </Show>
-            </Section>
-
-            <Section title="Passkey">
-              <Show
-                when={profile().has_passkey}
-                fallback={
-                  <div class="flex flex-col gap-2">
-                    <p class="text-sm text-neutral-500 dark:text-neutral-400">
-                      Add a passkey (Face&nbsp;ID, Touch&nbsp;ID, Windows&nbsp;Hello, or a security
-                      key) to sign in without email links.
-                    </p>
-                    <button
-                      type="button"
-                      disabled={passkeyBusy()}
-                      class="w-fit rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-500 disabled:opacity-60"
-                      onClick={() => void addPass()}
-                    >
-                      {passkeyBusy() ? 'Waiting for your device…' : 'Add a passkey'}
-                    </button>
-                    <Show when={passkeyError()}>
-                      <p role="alert" class="text-sm text-red-600 dark:text-red-400">
-                        {passkeyError()}
-                      </p>
-                    </Show>
-                  </div>
-                }
-              >
-                <p class="text-sm text-emerald-600 dark:text-emerald-400">
-                  ✓ A passkey is set up — you can sign in with it on this device and any you add it
-                  to.
-                </p>
-              </Show>
-            </Section>
-
-            {/* ── security: sessions ─────────────────────────────────── */}
-            <Section title="Security">
-              <p class="text-sm font-medium">Sign out of all devices</p>
-              <p class="mt-0.5 text-sm text-neutral-500 dark:text-neutral-400">
-                The menu's Sign out ends only the device you're on. This ends every session for your
-                account, on every browser and device — for when a shared or lost device stays signed
-                in.
-              </p>
-              <Show
-                when={confirmSignOutEverywhere() === 'idle'}
-                fallback={
-                  <div class="mt-3 flex flex-col gap-3">
-                    <div>
-                      <p class="text-sm text-neutral-600 dark:text-neutral-300">
-                        Sign out on every device — this browser included. You can sign back in
-                        anytime with a passkey or an email link.
-                      </p>
-                      <p class="mt-1 text-xs text-neutral-500 dark:text-neutral-400">
-                        AI agent (MCP) connections are NOT revoked — they stay connected until you
-                        remove them from MCP connections above.
-                      </p>
-                    </div>
-                    <form
-                      class="flex items-center gap-2"
-                      action={signOutAllDevices}
-                      method="post"
-                      // Same rule as the menu's sign-out: no cached data
-                      // outlives the session on a shared device.
-                      onSubmit={() => {
-                        cacheClear();
-                        // Same rule as the menu's sign-out: the queued
-                        // edits are user content, but they must never
-                        // replay under another account (ADR-0022).
-                        outboxPurgeUser(me()?.id ?? '');
-                        setSigningOutEverywhere(true);
-                      }}
-                    >
-                      <button
-                        type="submit"
-                        disabled={signingOutEverywhere()}
-                        class="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-500 disabled:opacity-60"
-                      >
-                        {signingOutEverywhere() ? 'Signing out…' : 'Sign out everywhere'}
-                      </button>
-                      <button
-                        type="button"
-                        class="rounded-lg px-3 py-2 text-sm font-medium text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800"
-                        onClick={() => setConfirmSignOutEverywhere('idle')}
-                      >
-                        Cancel
-                      </button>
-                    </form>
-                  </div>
-                }
-              >
-                <button
-                  type="button"
-                  class="mt-3 w-fit rounded-lg border border-neutral-300 px-4 py-2 text-sm font-semibold hover:bg-neutral-50 dark:border-neutral-700 dark:hover:bg-neutral-800"
-                  onClick={() => setConfirmSignOutEverywhere('confirm')}
-                >
-                  Sign out of all devices…
-                </button>
-              </Show>
-            </Section>
-
-            {/* ── work hours + agents ────────────────────────────── */}
-            <WorkHoursSection />
-
-            <Section title="Your data">
-              <p class="-mt-1 mb-3 text-sm text-neutral-500 dark:text-neutral-400">
-                Download a machine-readable copy of your account and content — profile, workspaces,
-                boards, lists, and cards (JSON). Deleting your account is in the danger zone below.
-              </p>
-              <a
-                href="/api/account/export"
-                download
-                class="w-fit rounded-lg border border-neutral-300 px-4 py-2 text-sm font-semibold hover:bg-neutral-50 dark:border-neutral-700 dark:hover:bg-neutral-800"
-              >
-                Export my data
-              </a>
-            </Section>
-
-            <Section title="Agents &amp; docs">
-              <p class="text-sm text-neutral-500 dark:text-neutral-400">
-                Connect AI agents (Claude, Cursor, your own) to your {brand.name} — they see and
-                manage exactly what your account can, under the same permissions. Create a token
-                above, then follow the guides.
-              </p>
-              <div class="mt-3 flex flex-wrap gap-2">
-                <a
-                  href="/docs/mcp"
-                  class="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500"
-                >
-                  MCP connection docs
-                </a>
-              </div>
-            </Section>
-
-            <p class="text-xs text-neutral-400">
-              Signed in as {profile().email} · member since{' '}
-              {new Date(profile().created_at).toLocaleDateString(undefined, {
-                month: 'long',
-                year: 'numeric',
-              })}
-            </p>
-
-            {/* ── danger zone ─────────────────────────────────────── */}
-            <section class="rounded-2xl border border-red-200 bg-white p-5 dark:border-red-900 dark:bg-neutral-900">
-              <h2 class="text-sm font-semibold uppercase tracking-wider text-red-500 dark:text-red-400">
-                Danger zone
-              </h2>
-              <div class="mt-4 flex flex-col gap-3">
-                <div>
-                  <p class="text-sm font-medium">Delete your account</p>
-                  <p class="mt-0.5 text-sm text-neutral-500 dark:text-neutral-400">
-                    Removes the account, your profile, boards you own and any workspace you're the
-                    only member of. Workspaces you own with other people must be transferred first.
-                    This cannot be undone.
-                  </p>
-                </div>
-                <Show
-                  when={confirmDelete() === 'idle'}
-                  fallback={
-                    <div class="flex flex-col gap-2">
-                      <p class="text-sm text-red-600 dark:text-red-400">
-                        Type <span class="font-mono font-semibold">delete</span> to confirm —
-                        everything you own is removed permanently.
-                      </p>
-                      <form
-                        class="flex max-w-sm items-center gap-2"
-                        onSubmit={(event) => {
-                          event.preventDefault();
-                          void deleteAccountNow();
-                        }}
-                      >
-                        <input
-                          class="w-36 font-mono text-sm"
-                          placeholder="delete"
-                          aria-label="Type delete to confirm"
-                          onInput={(e) => setDeleteWord(e.currentTarget.value)}
-                        />
-                        <button
-                          type="submit"
-                          disabled={deleting() || deleteWord() !== 'delete'}
-                          class="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-500 disabled:opacity-60"
-                        >
-                          {deleting() ? 'Deleting…' : 'Delete my account'}
-                        </button>
+                      <Show when={profile().avatar_url}>
                         <button
                           type="button"
-                          class="rounded-lg px-3 py-2 text-sm font-medium text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800"
-                          onClick={() => setConfirmDelete('idle')}
+                          disabled={avatarBusy()}
+                          class="rounded-lg px-3 py-1.5 text-sm font-medium text-neutral-500 hover:text-red-500 disabled:opacity-60"
+                          onClick={() => void removeAvatar()}
                         >
-                          Cancel
+                          Remove
                         </button>
-                      </form>
-                      <Show when={deleteError()}>
+                      </Show>
+                    </div>
+                    <input
+                      ref={fileInput}
+                      type="file"
+                      accept="image/*"
+                      class="hidden"
+                      onChange={(event) => void onFile(event)}
+                    />
+                    <p class="text-xs text-neutral-400">
+                      PNG, JPG or WebP — cropped to a square automatically.
+                    </p>
+                    <Show when={avatarError()}>
+                      <p role="alert" class="text-sm text-red-600 dark:text-red-400">
+                        {avatarError()}
+                      </p>
+                    </Show>
+                  </div>
+                </div>
+
+                <form class="mt-6 flex flex-col gap-4" onSubmit={save}>
+                  <label class="flex flex-col gap-1.5 text-sm font-medium">
+                    Display name
+                    <input
+                      name="display_name"
+                      defaultValue={profile().display_name ?? ''}
+                      placeholder="Ada Lovelace"
+                      maxlength="80"
+                    />
+                    <span class="text-xs font-normal text-neutral-400">
+                      This is what teammates see — and how @mentions label you.
+                    </span>
+                  </label>
+                  <div class="flex items-center gap-3">
+                    <button
+                      type="submit"
+                      disabled={saving()}
+                      class="w-fit rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-500 disabled:opacity-60"
+                    >
+                      {saving() ? 'Saving…' : 'Save changes'}
+                    </button>
+                    <Show when={saved() && !saveError()}>
+                      <span class="text-sm font-medium text-emerald-600 dark:text-emerald-400">
+                        Saved ✓
+                      </span>
+                    </Show>
+                    <Show when={saveError()}>
+                      <p role="alert" class="text-sm text-red-600 dark:text-red-400">
+                        {saveError()}
+                      </p>
+                    </Show>
+                  </div>
+                </form>
+              </Section>
+
+              <Section title="Theme">
+                <p class="-mt-1 mb-3 text-sm text-neutral-500 dark:text-neutral-400">
+                  Defaults to your system, follows you across devices, and switches everywhere
+                  instantly.
+                </p>
+                <ThemePicker theme={() => parseTheme(profile().theme) ?? 'system'} />
+              </Section>
+
+              <Section title="MCP connections">
+                <p class="-mt-1 mb-3 text-sm text-neutral-500 dark:text-neutral-400">
+                  AI agents connected through the sign-in flow. Connections act as your account —
+                  only with the permissions you granted. Tap one to change its name or access, or to
+                  revoke it.
+                </p>
+                <Show
+                  when={tokens().length > 0}
+                  fallback={
+                    <p class="text-sm text-neutral-400">
+                      No connections yet. Add {brand.name}
+                      's MCP server to your agent and sign in — the connection appears here.
+                    </p>
+                  }
+                >
+                  <ul class="divide-y divide-neutral-200 dark:divide-neutral-800">
+                    <For each={tokens()}>
+                      {(token) => (
+                        <li>
+                          <a
+                            href={`/connection/${token.id}`}
+                            class="flex items-center gap-3 py-2.5 text-sm hover:bg-neutral-50 dark:hover:bg-neutral-900"
+                          >
+                            <span class="min-w-0 flex-1">
+                              <span class="block truncate font-medium">{token.name}</span>
+                              <span class="block text-xs text-neutral-400">
+                                created {new Date(token.created_at).toLocaleDateString()}
+                                {token.last_used_at
+                                  ? ` · last used ${new Date(token.last_used_at).toLocaleDateString()}`
+                                  : ' · never used'}
+                              </span>
+                            </span>
+                            <span class="text-xs text-neutral-400">Manage ›</span>
+                          </a>
+                        </li>
+                      )}
+                    </For>
+                  </ul>
+                </Show>
+              </Section>
+
+              <Section title="Passkey">
+                <Show
+                  when={profile().has_passkey}
+                  fallback={
+                    <div class="flex flex-col gap-2">
+                      <p class="text-sm text-neutral-500 dark:text-neutral-400">
+                        Add a passkey (Face&nbsp;ID, Touch&nbsp;ID, Windows&nbsp;Hello, or a
+                        security key) to sign in without email links.
+                      </p>
+                      <button
+                        type="button"
+                        disabled={passkeyBusy()}
+                        class="w-fit rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-500 disabled:opacity-60"
+                        onClick={() => void addPass()}
+                      >
+                        {passkeyBusy() ? 'Waiting for your device…' : 'Add a passkey'}
+                      </button>
+                      <Show when={passkeyError()}>
                         <p role="alert" class="text-sm text-red-600 dark:text-red-400">
-                          {deleteError()}
+                          {passkeyError()}
                         </p>
                       </Show>
                     </div>
                   }
                 >
+                  <p class="text-sm text-emerald-600 dark:text-emerald-400">
+                    ✓ A passkey is set up — you can sign in with it on this device and any you add
+                    it to.
+                  </p>
+                </Show>
+              </Section>
+
+              {/* ── security: sessions ─────────────────────────────────── */}
+              <Section title="Security">
+                <p class="text-sm font-medium">Sign out of all devices</p>
+                <p class="mt-0.5 text-sm text-neutral-500 dark:text-neutral-400">
+                  The menu's Sign out ends only the device you're on. This ends every session for
+                  your account, on every browser and device — for when a shared or lost device stays
+                  signed in.
+                </p>
+                <Show
+                  when={confirmSignOutEverywhere() === 'idle'}
+                  fallback={
+                    <div class="mt-3 flex flex-col gap-3">
+                      <div>
+                        <p class="text-sm text-neutral-600 dark:text-neutral-300">
+                          Sign out on every device — this browser included. You can sign back in
+                          anytime with a passkey or an email link.
+                        </p>
+                        <p class="mt-1 text-xs text-neutral-500 dark:text-neutral-400">
+                          AI agent (MCP) connections are NOT revoked — they stay connected until you
+                          remove them from MCP connections above.
+                        </p>
+                      </div>
+                      <form
+                        class="flex items-center gap-2"
+                        action={signOutAllDevices}
+                        method="post"
+                        // Same rule as the menu's sign-out: no cached data
+                        // outlives the session on a shared device.
+                        onSubmit={() => {
+                          cacheClear();
+                          // Queued edits must never replay under another
+                          // account (ADR-0022): purged like the menu's sign-out.
+                          outboxPurgeUser(me()?.id ?? '');
+                          setSigningOutEverywhere(true);
+                        }}
+                      >
+                        <button
+                          type="submit"
+                          disabled={signingOutEverywhere()}
+                          class="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-500 disabled:opacity-60"
+                        >
+                          {signingOutEverywhere() ? 'Signing out…' : 'Sign out everywhere'}
+                        </button>
+                        <button
+                          type="button"
+                          class="rounded-lg px-3 py-2 text-sm font-medium text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                          onClick={() => setConfirmSignOutEverywhere('idle')}
+                        >
+                          Cancel
+                        </button>
+                      </form>
+                    </div>
+                  }
+                >
                   <button
                     type="button"
-                    class="w-fit rounded-lg border border-red-300 px-4 py-2 text-sm font-semibold text-red-600 hover:bg-red-50 dark:border-red-900 dark:text-red-400 dark:hover:bg-red-950"
-                    onClick={() => setConfirmDelete('confirm')}
+                    class="mt-3 w-fit rounded-lg border border-neutral-300 px-4 py-2 text-sm font-semibold hover:bg-neutral-50 dark:border-neutral-700 dark:hover:bg-neutral-800"
+                    onClick={() => setConfirmSignOutEverywhere('confirm')}
                   >
-                    Delete account…
+                    Sign out of all devices…
                   </button>
                 </Show>
-              </div>
-            </section>
-          </div>
+              </Section>
+
+              {/* ── work hours + agents ────────────────────────────── */}
+              <WorkHoursSection />
+
+              <Section title="Your data">
+                <p class="-mt-1 mb-3 text-sm text-neutral-500 dark:text-neutral-400">
+                  Download a machine-readable copy of your account and content — profile,
+                  workspaces, boards, lists, and cards (JSON). Deleting your account is in the
+                  danger zone below.
+                </p>
+                <a
+                  href="/api/account/export"
+                  download
+                  class="w-fit rounded-lg border border-neutral-300 px-4 py-2 text-sm font-semibold hover:bg-neutral-50 dark:border-neutral-700 dark:hover:bg-neutral-800"
+                >
+                  Export my data
+                </a>
+              </Section>
+
+              <Section title="Agents &amp; docs">
+                <p class="text-sm text-neutral-500 dark:text-neutral-400">
+                  Connect AI agents (Claude, Cursor, your own) to your {brand.name} — they see and
+                  manage exactly what your account can, under the same permissions. Create a token
+                  above, then follow the guides.
+                </p>
+                <div class="mt-3 flex flex-wrap gap-2">
+                  <a
+                    href="/docs/mcp"
+                    class="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500"
+                  >
+                    MCP connection docs
+                  </a>
+                </div>
+              </Section>
+
+              <p class="text-xs text-neutral-400">
+                Signed in as {profile().email} · member since{' '}
+                {new Date(profile().created_at).toLocaleDateString(undefined, {
+                  month: 'long',
+                  year: 'numeric',
+                })}
+              </p>
+
+              {/* ── danger zone ─────────────────────────────────────── */}
+              <section class="rounded-2xl border border-red-200 bg-white p-5 dark:border-red-900 dark:bg-neutral-900">
+                <h2 class="text-sm font-semibold uppercase tracking-wider text-red-500 dark:text-red-400">
+                  Danger zone
+                </h2>
+                <div class="mt-4 flex flex-col gap-3">
+                  <div>
+                    <p class="text-sm font-medium">Delete your account</p>
+                    <p class="mt-0.5 text-sm text-neutral-500 dark:text-neutral-400">
+                      Removes the account, your profile, boards you own and any workspace you're the
+                      only member of. Workspaces you own with other people must be transferred
+                      first. This cannot be undone.
+                    </p>
+                  </div>
+                  <Show
+                    when={confirmDelete() === 'idle'}
+                    fallback={
+                      <div class="flex flex-col gap-2">
+                        <p class="text-sm text-red-600 dark:text-red-400">
+                          Type <span class="font-mono font-semibold">delete</span> to confirm —
+                          everything you own is removed permanently.
+                        </p>
+                        <form
+                          class="flex max-w-sm items-center gap-2"
+                          onSubmit={(event) => {
+                            event.preventDefault();
+                            void deleteAccountNow();
+                          }}
+                        >
+                          <input
+                            class="w-36 font-mono text-sm"
+                            placeholder="delete"
+                            aria-label="Type delete to confirm"
+                            onInput={(e) => setDeleteWord(e.currentTarget.value)}
+                          />
+                          <button
+                            type="submit"
+                            disabled={deleting() || deleteWord() !== 'delete'}
+                            class="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-500 disabled:opacity-60"
+                          >
+                            {deleting() ? 'Deleting…' : 'Delete my account'}
+                          </button>
+                          <button
+                            type="button"
+                            class="rounded-lg px-3 py-2 text-sm font-medium text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                            onClick={() => setConfirmDelete('idle')}
+                          >
+                            Cancel
+                          </button>
+                        </form>
+                        <Show when={deleteError()}>
+                          <p role="alert" class="text-sm text-red-600 dark:text-red-400">
+                            {deleteError()}
+                          </p>
+                        </Show>
+                      </div>
+                    }
+                  >
+                    <button
+                      type="button"
+                      class="w-fit rounded-lg border border-red-300 px-4 py-2 text-sm font-semibold text-red-600 hover:bg-red-50 dark:border-red-900 dark:text-red-400 dark:hover:bg-red-950"
+                      onClick={() => setConfirmDelete('confirm')}
+                    >
+                      Delete account…
+                    </button>
+                  </Show>
+                </div>
+              </section>
+            </div>
+          </PanelBoundary>
         </main>
       )}
     </Show>

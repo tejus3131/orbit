@@ -11,6 +11,15 @@
 // "honest exception" no longer exists. A table that genuinely cannot
 // be scoped needs a migration first (see 0095), not an exemption.
 //
+// It also enforces private channels for the browser (L1): every channel
+// a `browserClient` file creates must join with
+// `config: { private: true }`, so channel membership stays authorized
+// by the database (RLS on realtime.messages, migration 0102). Server
+// producers (the `live()` streams in boards.ts / workspaces.ts /
+// notifications.ts) are postgres_changes-only and stay public — their
+// row events are already authorized per-event by the underlying tables'
+// RLS.
+//
 // Usage: node scripts/check-realtime.mjs   (part of `pnpm lint`, so CI runs it)
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -59,6 +68,36 @@ function bindingObjects(source) {
   return objects;
 }
 
+/** The arguments of every `.channel(…)` call in the file: the text from
+ * `channel(` to the matching close paren, with the call's start offset.
+ * Parens inside string literals would break this — channel topics in
+ * this codebase are template literals without parens, which the
+ * private-channel rule below would surface loudly if that ever changes. */
+function channelCalls(source) {
+  const calls = [];
+  const needle = '.channel(';
+  let at = source.indexOf(needle);
+  while (at !== -1) {
+    const open = at + needle.length - 1;
+    let depth = 0;
+    let close = -1;
+    for (let i = open; i < source.length; i++) {
+      if (source[i] === '(') depth++;
+      else if (source[i] === ')') {
+        depth--;
+        if (depth === 0) {
+          close = i;
+          break;
+        }
+      }
+    }
+    if (close === -1) break;
+    calls.push({ text: source.slice(open, close + 1), start: at });
+    at = source.indexOf(needle, close);
+  }
+  return calls;
+}
+
 /** 1-based line of a character offset, for actionable messages. */
 const lineOf = (source, offset) => source.slice(0, offset).split('\n').length;
 
@@ -78,16 +117,42 @@ for (const file of SRC.flatMap(walk)) {
       }`,
     );
   }
+  // A file that uses the browser client runs its channels in the
+  // visitor's browser: every channel it creates must join private so
+  // realtime.messages RLS authorizes the join (migration 0102).
+  if (/\bbrowserClient\b/.test(source)) {
+    for (const call of channelCalls(source)) {
+      if (/private\s*:\s*true/.test(call.text)) continue;
+      const topic = /'([^']*)'/.exec(call.text)?.[1] ?? '…';
+      violations.push(
+        `${file}:${lineOf(source, call.start)}  browser channel '${topic}' joins without config: { private: true }`,
+      );
+    }
+  }
 }
 
 if (violations.length > 0) {
-  console.error('check-realtime: unfiltered postgres_changes bindings (L1 rule 3)');
+  console.error('check-realtime: rule violations (L1 — docs/architecture/layers/l1-transport.md)');
   for (const violation of violations) console.error(`  ${violation}`);
   console.error('');
-  console.error('Add a filter (workspace_id / user_id / board_id / tag_id …). If the table');
-  console.error('genuinely has no column to scope by, add one in a migration first (see 0095) —');
-  console.error('an unfiltered binding RLS-checks every change against every viewer.');
+  console.error(
+    'Every postgres_changes binding needs a filter (workspace_id / user_id / board_id /',
+  );
+  console.error(
+    'tag_id …). If the table genuinely has no column to scope by, add one in a migration',
+  );
+  console.error(
+    'first (see 0095) — an unfiltered binding RLS-checks every change against every viewer.',
+  );
+  console.error(
+    'Every browser channel needs { config: { private: true } } so its join is authorized by',
+  );
+  console.error(
+    'realtime.messages RLS (see 0102) — add the config, or move the channel server-side.',
+  );
   process.exit(1);
 }
 
-console.log('check-realtime: every postgres_changes binding is filtered (zero exceptions)');
+console.log(
+  'check-realtime: every postgres_changes binding is filtered; every browser channel is private',
+);

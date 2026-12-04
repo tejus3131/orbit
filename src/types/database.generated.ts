@@ -1340,11 +1340,63 @@ export type Database = {
         Args: { p_user_id: string; p_arg?: Json; p_scope?: string[]; p_ws_ops?: Json }
         Returns: Json
       }
+      mcp_add_comment: {
+        Args: { p_user_id: string; p_arg?: Json; p_scope?: string[]; p_ws_ops?: Json }
+        Returns: Json
+      }
+      mcp_edit_comment: {
+        Args: { p_user_id: string; p_arg?: Json; p_scope?: string[]; p_ws_ops?: Json }
+        Returns: Json
+      }
+      mcp_post_board_message: {
+        Args: { p_user_id: string; p_arg?: Json; p_scope?: string[]; p_ws_ops?: Json }
+        Returns: Json
+      }
+      mcp_edit_board_message: {
+        Args: { p_user_id: string; p_arg?: Json; p_scope?: string[]; p_ws_ops?: Json }
+        Returns: Json
+      }
       mcp_resolve_card: {
         Args: { p_user_id: string; p_arg?: Json; p_scope?: string[]; p_ws_ops?: Json }
         Returns: Json
       }
       mcp_unresolve_card: {
+        Args: { p_user_id: string; p_arg?: Json; p_scope?: string[]; p_ws_ops?: Json }
+        Returns: Json
+      }
+      mcp_create_board: {
+        Args: { p_user_id: string; p_arg?: Json; p_scope?: string[]; p_ws_ops?: Json }
+        Returns: Json
+      }
+      mcp_update_board: {
+        Args: { p_user_id: string; p_arg?: Json; p_scope?: string[]; p_ws_ops?: Json }
+        Returns: Json
+      }
+      mcp_delete_board: {
+        Args: { p_user_id: string; p_arg?: Json; p_scope?: string[]; p_ws_ops?: Json }
+        Returns: Json
+      }
+      mcp_create_list: {
+        Args: { p_user_id: string; p_arg?: Json; p_scope?: string[]; p_ws_ops?: Json }
+        Returns: Json
+      }
+      mcp_update_list: {
+        Args: { p_user_id: string; p_arg?: Json; p_scope?: string[]; p_ws_ops?: Json }
+        Returns: Json
+      }
+      mcp_delete_list: {
+        Args: { p_user_id: string; p_arg?: Json; p_scope?: string[]; p_ws_ops?: Json }
+        Returns: Json
+      }
+      mcp_grant_board_access: {
+        Args: { p_user_id: string; p_arg?: Json; p_scope?: string[]; p_ws_ops?: Json }
+        Returns: Json
+      }
+      mcp_request_board_access: {
+        Args: { p_user_id: string; p_arg?: Json; p_scope?: string[]; p_ws_ops?: Json }
+        Returns: Json
+      }
+      mcp_resolve_access_request: {
         Args: { p_user_id: string; p_arg?: Json; p_scope?: string[]; p_ws_ops?: Json }
         Returns: Json
       }

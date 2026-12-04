@@ -125,6 +125,11 @@ export interface OpSpec<S = unknown> {
    *  decides what counts as transport: typically "no catalogue code AND
    *  the connectivity verdict is not online". */
   parkOnTransport?: (error: unknown) => boolean;
+  /** #144 — what a durably queued op writes. Superseding such an op
+   *  drops its record, so only a newer LOCAL op that writes all of these
+   *  may do it; a held one also survives a relayed op. Absent → the op is
+   *  superseded by any op sharing its guards, as before. */
+  writes?: string[];
 }
 
 /** Guard id for the board's own row (name etc.). */
@@ -816,12 +821,21 @@ function createEngineBody<S extends object>(
       const shared = new Set([...(spec.guards ?? []), ...(spec.tempIds ?? [])]);
       const awaited = new Set(spec.awaits ?? []);
       const superseded: string[] = [];
+      // #144 — a queued write this op does not replace stays queued: a
+      // rename followed by a drag must send both.
+      const keepsQueued = (entryId: string) => {
+        const older = specs.get(entryId)?.writes;
+        if (!older) return false;
+        if (remote) return held.has(entryId);
+        return !older.every((field) => spec.writes?.includes(field));
+      };
       const survivors = draft.list.filter(
         (entry) =>
           !(
             entry.status === 'inFlight' &&
             [...entry.guards, ...entry.tempIds].some((id) => shared.has(id)) &&
-            !entry.tempIds.some((id) => awaited.has(id))
+            !entry.tempIds.some((id) => awaited.has(id)) &&
+            !keepsQueued(entry.id)
           ),
       );
       for (const entry of draft.list) if (!survivors.includes(entry)) superseded.push(entry.id);

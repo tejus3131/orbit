@@ -78,6 +78,13 @@ projection of it.
     workspace owner or admin; a maintenance role with no acting user
     keeps its write, because the rule is about who is acting and the
     pgTAP fixtures rely on that.
+11. **Columns that place a row do not change** (0105). `lists.board_id`,
+    `board_messages.board_id`, `card_comments.card_id` and
+    `tags.workspace_id` are fixed for every writer by triggers. The
+    workspace owner tier (`workspace_members`) and `workspaces.owner_id`
+    are managed by a workspace owner: the creator takes the first owner
+    seat, anyone may leave, and a role with no acting user keeps its
+    write.
 
 ## Known violations
 
@@ -90,6 +97,18 @@ a row here. A PR that fixes one removes its row.
 | --- | --- | --- |
 | Mutation logic lives in TypeScript, not in per-op functions: web server fns validate and write tables directly ("May not: contain business logic duplicated elsewhere"). | `src/lib/boards.ts:1306` (`updateCard`), `src/lib/workspaces.ts` | #129–#132 |
 | Web mutations log their events in a separate request (`log_event` RPC after the write), not in the same transaction as the change (rule 4). | `src/lib/boards.ts` (`logCardEvent`, called from `updateCard`) | #129–#132 |
+
+## Schema awaiting a decision
+
+_Describes: current._ `card_attachments` (migration 0001, RLS re-cut in
+0004) and its private `card-attachments` storage bucket exist in the
+schema but no code uses them (audit A-53). Decision (card #164): **kept
+until the P8 files RFC decides between reuse and removal.** Dropping the
+table first would force that RFC to re-create the table, its policies
+and the bucket if it chooses reuse, so removal waits for the decision.
+In the meantime nothing builds on it, and it is not a Known violation —
+dead schema breaks no rule above; the RFC closes the question either
+way.
 
 ## Worked example — adding a mutation (target: after Phase 5)
 

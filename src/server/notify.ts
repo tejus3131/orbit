@@ -1,34 +1,24 @@
 // Server-only: fan notifications out to recipients. Called from inside
-// addComment/updateCard and the mention-access flow — failures never
-// break the write that caused them. Every insert also fires a web push
-// to the recipient's browsers (best effort, prunes dead endpoints).
+// the access/teams/workspaces flows — failures never break the write
+// that caused them. Every insert also fires a web push to the
+// recipient's browsers (best effort, prunes dead endpoints).
+//
+// Chat/comment mention parsing, access checks and the notification
+// fan-out live in the per-op SQL functions now (card #131, migration
+// 0104): the server fns get {message, delivered_mentions,
+// withheld_mentions} back and only push the loud rows here.
 import 'server-only';
 
-import { createSupabaseRequestClient, createSupabaseServiceClient } from './supabase';
+import { createSupabaseRequestClient } from './supabase';
 import { pushToUsers, type PushPayload } from './push';
 
-/** Parse mention targets from a markdown body ([Name](user:id) links). */
-export function mentionedUsers(body: string): string[] {
-  const ids: string[] = [];
-  for (const match of body.matchAll(/\]\(user:([0-9a-f-]{36})\)/g)) {
-    ids.push(match[1]);
-  }
-  return ids;
-}
-
-/** Parse TEAM mention targets ([Team](team:id) links). */
-export function mentionedTeams(body: string): string[] {
-  const ids: string[] = [];
-  for (const match of body.matchAll(/\]\(team:([0-9a-f-]{36})\)/g)) {
-    ids.push(match[1]);
-  }
-  return ids;
-}
-
-/** True when the text contains an @all broadcast ([All](all:everyone)). */
-export function mentionsAll(body: string): boolean {
-  return /\]\(all:everyone\)/i.test(body);
-}
+/** Mention targets an op could not notify (they cannot see the board) —
+ *  the shared {message, delivered, withheld} shape both write paths
+ *  return (web wrapper and MCP tool result alike, 0104). */
+export type WithheldMentions = {
+  users: { id: string; name: string }[];
+  teams: { id: string; name: string }[];
+};
 
 type Client = ReturnType<typeof createSupabaseRequestClient>;
 
@@ -404,152 +394,14 @@ export async function notifyTeamMentions(
   );
 }
 
-// ── the access flow's cross-user bookkeeping (service client) ─────────────
-
-/**
- * Dismiss every pending access_request for (board, subject) from every
- * admin's list. The rows belong to several users, so this goes through
- * the service client — the one place the access flow touches other
- * people's rows, and only ever to remove a satisfied request.
- */
-export async function dismissAccessRequests(
-  boardId: string,
-  subject: { userId?: string | null; teamId?: string | null },
-): Promise<
-  | {
-      user_id: string;
-      actor_id: string | null;
-      card_id: string | null;
-      subject_id: string | null;
-      subject_team_id: string | null;
-    }[]
-  | null
-> {
-  const supabase = createSupabaseServiceClient();
-  let select = supabase
-    .from('notifications')
-    .select('user_id, actor_id, card_id, subject_id, subject_team_id')
-    .eq('kind', 'access_request')
-    .eq('board_id', boardId)
-    .is('seen_at', null);
-  if (subject.teamId) select = select.eq('subject_team_id', subject.teamId);
-  else select = select.eq('subject_id', subject.userId ?? '');
-  const { data: rows, error } = await select;
-  if (error) {
-    console.error('dismissAccessRequests failed:', error.message);
-    return null;
-  }
-  type Pending = {
-    user_id: string;
-    actor_id: string | null;
-    card_id: string | null;
-    subject_id: string | null;
-    subject_team_id: string | null;
-  };
-  const pending = (rows ?? []) as Pending[];
-  if (pending.length === 0) return null;
-  let remove = supabase
-    .from('notifications')
-    .delete()
-    .eq('kind', 'access_request')
-    .eq('board_id', boardId)
-    .in(
-      'user_id',
-      pending.map((row) => row.user_id),
-    );
-  if (subject.teamId) remove = remove.eq('subject_team_id', subject.teamId);
-  else remove = remove.eq('subject_id', subject.userId ?? '');
-  const { error: delError } = await remove;
-  if (delError) console.error('dismissAccessRequests delete failed:', delError.message);
-  return pending;
-}
-
 // ── Slack-style chat notification levels ───────────────────────────────────
 // Per user, per scope (a board's chat or a card's comments):
 //   all            — every message (as a quiet 'chat' row) + mentions
 //   mentions_team  — direct + team mentions (loud)
 //   direct         — direct mentions only
 //   none           — nothing at all
-// Mentions are loud at every level except none; 'chat' rows are the quiet
-// inbox section (no sound, no toast, no push).
-
-export type ChatLevel = 'all' | 'mentions_team' | 'direct' | 'none';
-
-/** The user's effective level for a scope (their saved pref, or the
- *  default — 'all' for card followers, 'mentions_team' otherwise). */
-export async function chatLevelFor(
-  supabase: Client,
-  userId: string,
-  scopeType: 'board' | 'card',
-  scopeId: string,
-  defaultLevel: ChatLevel = 'mentions_team',
-): Promise<ChatLevel> {
-  const { data } = await supabase
-    .from('chat_prefs')
-    .select('level')
-    .eq('user_id', userId)
-    .eq('scope_type', scopeType)
-    .eq('scope_id', scopeId)
-    .maybeSingle();
-  return (data?.level as ChatLevel | undefined) ?? defaultLevel;
-}
-
-/**
- * Fan a chat/comment out to its audience by each person's level.
- * `audience` must already be ACCESSIBLE (can see the board) and exclude
- * the author. Mentions (direct and team) always win over quiet rows;
- * direct mentions respect levels 'direct' and up, team mentions
- * 'mentions_team' and up.
- */
-export async function notifyChatActivity(
-  supabase: Client,
-  input: {
-    scopeType: 'board' | 'card';
-    boardId: string;
-    cardId?: string | null;
-    actorId: string;
-    body: string;
-    audience: string[];
-    directMentions: string[];
-    teamMentions: string[];
-    /** An @all broadcast: every audience member is a direct mention
-     *  (people at 'none' still hear nothing — Slack's @channel rule). */
-    mentionsAll?: boolean;
-    /** Card followers (creator + assignees) default to 'all'. */
-    followers?: string[];
-  },
-): Promise<void> {
-  const followers = new Set(input.followers ?? []);
-  const direct = new Set(input.directMentions);
-  const teamMentioned = new Set(input.teamMentions);
-  const rows: NewNotification[] = [];
-  for (const userId of [...new Set(input.audience)]) {
-    if (!userId || userId === input.actorId) continue;
-    const level = await chatLevelFor(
-      supabase,
-      userId,
-      input.scopeType,
-      input.scopeType === 'board' ? input.boardId : (input.cardId ?? ''),
-      followers.has(userId) ? 'all' : 'mentions_team',
-    );
-    if (level === 'none') continue;
-    const base = {
-      cardId: input.cardId ?? null,
-      boardId: input.boardId,
-      actorId: input.actorId,
-      body: input.body.slice(0, 200),
-    };
-    if (direct.has(userId) || input.mentionsAll) {
-      rows.push({ userId, kind: 'mention', ...base });
-      continue;
-    }
-    if (teamMentioned.has(userId) && (level === 'mentions_team' || level === 'all')) {
-      rows.push({ userId, kind: 'mention', ...base });
-      continue;
-    }
-    if (level === 'all') {
-      rows.push({ userId, kind: 'chat', ...base });
-    }
-  }
-  await insertNotifications(rows);
-}
+// The level resolution itself moved into the per-op SQL functions
+// (card #131, migration 0104): notify_chat_mentions reads each person's
+// chat_prefs row under the caller's RLS — exactly what the TS writer
+// did — and inserts the loud 'mention' and quiet 'chat' rows in the
+// write's own transaction.

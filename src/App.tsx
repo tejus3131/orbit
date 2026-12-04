@@ -6,6 +6,7 @@ import { paths, Router } from './router';
 import { getMe } from './lib/auth';
 import { swNavigated } from './lib/sw-update';
 import { StatusPage } from './components/StatusPage';
+import { RouteBoundary } from './components/RouteBoundary';
 import { VARIANT_HTTP_STATUS, statusVariantForCause } from './lib/errors/status-variant';
 import { ThemeSync } from './components/ThemeSync';
 import { FlagSync } from './components/FlagSync';
@@ -129,12 +130,15 @@ export default function App() {
                   navigation, a hydration-detached copy) — two landmarks,
                   #229. A plain div with role="status" announces the wait
                   without claiming one (docs/standards/accessibility.md). */}
-                {/* The app-level failure face (card #119): ONE boundary over
-                  the route outlet that picks the page from the thrown
-                  cause via the error catalogue. This is not the per-panel
-                  <Errored> resilience — that is card #118's. The status
-                  write is best-effort SSR (a no-op in the browser; late
-                  after the head has flushed). */}
+                {/* The app-level failure face (card #119): ONE boundary
+                  over the route outlet that picks the page from the thrown
+                  cause via the error catalogue — the LAST resort (card
+                  #118's tier 3). Panel boundaries catch panel failures
+                  first and RouteBoundary (just inside) catches route
+                  ones, so this only sees app chrome (flags, feeds,
+                  banners) and renders the matching status page with
+                  Reload. The status write is best-effort SSR (a no-op in
+                  the browser; late after the head has flushed). */}
                 <Errored
                   fallback={(err, reset) => {
                     const variant = statusVariantForCause(err()) ?? '500';
@@ -156,7 +160,11 @@ export default function App() {
                       </div>
                     }
                   >
-                    {props.children}
+                    {/* The route boundary (card #118's tier 2): a route
+                      error renders the branded page with Retry / Go
+                      back / Copy error ID, the nav header above stays
+                      interactive. */}
+                    <RouteBoundary>{props.children}</RouteBoundary>
                   </Loading>
                 </Errored>
                 <Show when={me()}>
