@@ -8,6 +8,8 @@ import { createBoardEngine, type OpSpec } from './sync';
 import type { CardView } from './boards';
 import { applyBoardOp, echoBoardOp, guardsFor, tempIdsFor, type BoardOpPayload } from './board-ops';
 import type { BoardSnapshot, CardRow, ListRow } from './boards';
+import { OrbitError } from './errors/catalogue';
+import { RETRY_CAP_MS } from './retry-policy';
 // ── fixtures ──────────────────────────────────────────────────────────────
 
 const lists = (over: ListRow[] = []): ListRow[] => [
@@ -1616,6 +1618,334 @@ describe('#144: persisted-outbox engine hooks', () => {
       expect(engine.ops()).toHaveLength(0);
     } finally {
       dispose();
+    }
+  });
+});
+
+// ── #145: per-op failure classification + exponential backoff ──────────────
+// A failed send is not one kind of thing: a network blip re-sends on a
+// backoff schedule while the op stays pending; a terminal refusal (a
+// 403, a validation error) fails at once; a 429 waits at least as long
+// as the server asked. Only writes a replay can never duplicate
+// auto-retry (retry-policy.test.ts pins the per-kind registry).
+
+describe('#145: failure classification + backoff', () => {
+  /** settle() under fake timers: advance 0ms (fires due 0ms timers and
+   *  drains the microtask queue between them), then flush effects. */
+  const tick = async () => {
+    await vi.advanceTimersByTimeAsync(0);
+    flush();
+  };
+
+  /** The rename op the classification tests send: idempotent, exactly
+   *  like the registry builds it for update-card. */
+  const renameSpec = (send: () => Promise<unknown>) => ({
+    kind: 'update-card',
+    guards: guardsFor({ kind: 'update-card', cardId: 'c1', title: 'Renamed' }),
+    apply: (draft: BoardSnapshot) =>
+      applyBoardOp(draft, { kind: 'update-card', cardId: 'c1', title: 'Renamed' }, ''),
+    send,
+    echo: (durable: BoardSnapshot) =>
+      echoBoardOp(durable, { kind: 'update-card', cardId: 'c1', title: 'Renamed' }),
+    idempotent: true,
+  });
+
+  it('a flaky network ends with the op applied and nothing shown failed', async () => {
+    vi.useFakeTimers();
+    let h: ReturnType<typeof makeHarness> | undefined;
+    try {
+      h = makeHarness(snapshot([card('c1', 'l1', 1)]));
+      await tick();
+      let calls = 0;
+      const send = vi.fn(async () => {
+        calls += 1;
+        // A deterministic share of failed attempts: 2 of every 3
+        // sends drop at the transport level, the rest land.
+        if (calls % 3 !== 0) throw new TypeError('Failed to fetch');
+      });
+      h.engine.mutate(renameSpec(send));
+      await tick();
+      // Not failed — PENDING through the blips (the card keeps its
+      // local edit; no toast, no revert).
+      expect(h.engine.failed()).toHaveLength(0);
+      expect(h.engine.saving()).toBe(true);
+      expect(h.engine.view().cards.find((c) => c.id === 'c1')?.title).toBe('Renamed');
+      // Drive the backoff until the third attempt sticks. Small steps:
+      // the echo follows the ACK promptly, as it does live.
+      for (let i = 0; send.mock.calls.length < 3 && i < 40; i += 1) {
+        await vi.advanceTimersByTimeAsync(500);
+      }
+      expect(send).toHaveBeenCalledTimes(3);
+      expect(h.engine.failed()).toHaveLength(0);
+      // The echo retires the op — the write is applied exactly once.
+      h.push(snapshot([card('c1', 'l1', 1, 'Renamed')]));
+      await tick();
+      expect(h.engine.ops()).toHaveLength(0);
+      expect(h.engine.view().cards.find((c) => c.id === 'c1')?.title).toBe('Renamed');
+    } finally {
+      h?.dispose();
+      vi.useRealTimers();
+    }
+  });
+
+  it('the wait doubles on each failed attempt (1s, 2s, 4s)', async () => {
+    vi.useFakeTimers();
+    const random = vi.spyOn(Math, 'random').mockReturnValue(0.999);
+    let h: ReturnType<typeof makeHarness> | undefined;
+    try {
+      h = makeHarness(snapshot([card('c1', 'l1', 1)]));
+      await tick();
+      const send = vi.fn(async () => {
+        throw new TypeError('Failed to fetch');
+      });
+      h.engine.mutate(renameSpec(send));
+      await tick();
+      expect(send).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(send).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(send).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(send).toHaveBeenCalledTimes(3);
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(send).toHaveBeenCalledTimes(3);
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(send).toHaveBeenCalledTimes(4);
+    } finally {
+      h?.dispose();
+      random.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it('an attempt that lands after a long backoff is not judged stale', async () => {
+    vi.useFakeTimers();
+    const random = vi.spyOn(Math, 'random').mockReturnValue(0.999);
+    let h: ReturnType<typeof makeHarness> | undefined;
+    try {
+      h = makeHarness(snapshot([card('c1', 'l1', 1)]));
+      await tick();
+      let calls = 0;
+      const send = vi.fn(async () => {
+        calls += 1;
+        if (calls <= 7) throw new TypeError('Failed to fetch');
+      });
+      h.engine.mutate(renameSpec(send));
+      for (let i = 0; send.mock.calls.length < 8 && i < 400; i += 1) {
+        await vi.advanceTimersByTimeAsync(500);
+      }
+      expect(send).toHaveBeenCalledTimes(8);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(h.engine.failed()).toHaveLength(0);
+      expect(h.engine.saving()).toBe(true);
+    } finally {
+      h?.dispose();
+      random.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it('a teammate’s relayed change does not drop a write waiting to retry', async () => {
+    vi.useFakeTimers();
+    let h: ReturnType<typeof makeHarness> | undefined;
+    try {
+      h = makeHarness(snapshot([card('c1', 'l1', 1)]));
+      await tick();
+      let calls = 0;
+      const send = vi.fn(async () => {
+        calls += 1;
+        if (calls === 1) throw new TypeError('Failed to fetch');
+      });
+      h.engine.mutate({ ...renameSpec(send), writes: ['title'] });
+      await tick();
+      h.engine.applyRemote({ ...renameSpec(send), send: undefined }, 'teammate-op');
+      await vi.advanceTimersByTimeAsync(RETRY_CAP_MS);
+      expect(send).toHaveBeenCalledTimes(2);
+    } finally {
+      h?.dispose();
+      vi.useRealTimers();
+    }
+  });
+
+  it('a newer change to another field keeps the write waiting to retry', async () => {
+    vi.useFakeTimers();
+    let h: ReturnType<typeof makeHarness> | undefined;
+    try {
+      h = makeHarness(snapshot([card('c1', 'l1', 1)]));
+      await tick();
+      let calls = 0;
+      const first = vi.fn(async () => {
+        calls += 1;
+        if (calls === 1) throw new TypeError('Failed to fetch');
+      });
+      h.engine.mutate({ ...renameSpec(first), writes: ['title'] });
+      await tick();
+      h.engine.mutate({ ...renameSpec(vi.fn(async () => {})), writes: ['priority'] });
+      await vi.advanceTimersByTimeAsync(RETRY_CAP_MS);
+      expect(first).toHaveBeenCalledTimes(2);
+    } finally {
+      h?.dispose();
+      vi.useRealTimers();
+    }
+  });
+
+  it('a retry that ends in a refusal can still be retried by hand', async () => {
+    vi.useFakeTimers();
+    let h: ReturnType<typeof makeHarness> | undefined;
+    try {
+      h = makeHarness(snapshot([card('c1', 'l1', 1)]));
+      await tick();
+      let calls = 0;
+      const send = vi.fn(async () => {
+        calls += 1;
+        if (calls === 1) throw new TypeError('Failed to fetch');
+        throw new OrbitError('FORBIDDEN', 'you don’t have access to do that');
+      });
+      const id = h.engine.mutate(renameSpec(send));
+      await tick();
+      await vi.advanceTimersByTimeAsync(RETRY_CAP_MS);
+      expect(h.engine.failed()).toHaveLength(1);
+      h.engine.retry(id);
+      await tick();
+      expect(send).toHaveBeenCalledTimes(3);
+    } finally {
+      h?.dispose();
+      vi.useRealTimers();
+    }
+  });
+
+  it('a 403 goes to failed at once — no retry, ever', async () => {
+    vi.useFakeTimers();
+    let h: ReturnType<typeof makeHarness> | undefined;
+    try {
+      h = makeHarness(snapshot([card('c1', 'l1', 1)]));
+      await tick();
+      const send = vi.fn(async () => {
+        throw new OrbitError('FORBIDDEN', 'you don’t have access to do that');
+      });
+      h.engine.mutate(renameSpec(send));
+      await tick();
+      expect(send).toHaveBeenCalledTimes(1);
+      const failed = h.engine.failed();
+      expect(failed).toHaveLength(1);
+      expect(failed[0]!.code).toBe('FORBIDDEN');
+      // The revert ran: the durable state won again.
+      expect(h.engine.view().cards.find((c) => c.id === 'c1')?.title).toBe('c1');
+      // A terminal refusal never re-sends — not later, not ever.
+      await vi.advanceTimersByTimeAsync(5 * RETRY_CAP_MS);
+      expect(send).toHaveBeenCalledTimes(1);
+      expect(h.engine.failed()).toHaveLength(1);
+    } finally {
+      h?.dispose();
+      vi.useRealTimers();
+    }
+  });
+
+  it('a 429 with Retry-After waits at least that long before re-sending', async () => {
+    vi.useFakeTimers();
+    let h: ReturnType<typeof makeHarness> | undefined;
+    try {
+      h = makeHarness(snapshot([card('c1', 'l1', 1)]));
+      await tick();
+      let calls = 0;
+      const send = vi.fn(async () => {
+        calls += 1;
+        if (calls === 1) {
+          throw new OrbitError('RATE_LIMITED', 'too many requests', {
+            code: 'RATE_LIMITED',
+            message: 'too many requests',
+            // The server's own window — the raise site's Retry-After.
+            retry_after_ms: 5_000,
+          });
+        }
+      });
+      h.engine.mutate(renameSpec(send));
+      await tick();
+      expect(send).toHaveBeenCalledTimes(1);
+      // Pending, not failed, while the server's window runs.
+      expect(h.engine.failed()).toHaveLength(0);
+      expect(h.engine.saving()).toBe(true);
+      // 1ms short of the window: still waiting.
+      await vi.advanceTimersByTimeAsync(4_999);
+      expect(send).toHaveBeenCalledTimes(1);
+      // The window elapses: the re-send fires, and the echo retires it.
+      await vi.advanceTimersByTimeAsync(1);
+      expect(send).toHaveBeenCalledTimes(2);
+      expect(h.engine.failed()).toHaveLength(0);
+      h.push(snapshot([card('c1', 'l1', 1, 'Renamed')]));
+      await tick();
+      expect(h.engine.ops()).toHaveLength(0);
+    } finally {
+      h?.dispose();
+      vi.useRealTimers();
+    }
+  });
+
+  it('a replay-unsafe write never auto-retries after an ambiguous failure', async () => {
+    vi.useFakeTimers();
+    let h: ReturnType<typeof makeHarness> | undefined;
+    try {
+      h = makeHarness(snapshot([card('c1', 'l1', 1)]));
+      await tick();
+      const send = vi.fn(async () => {
+        throw new TypeError('Failed to fetch');
+      });
+      // comment-created has NO idempotent flag — its client_op has no
+      // server-side dedup, so a replay could double-write the row.
+      const payload = {
+        kind: 'comment-created',
+        tempId: 't2',
+        cardId: 'c1',
+        body: 'looks fixed',
+        author: 'Tejus',
+        authorId: 'u1',
+        avatarUrl: null,
+        createdAt: '2026-12-04T00:00:00Z',
+        clientOp: 'co-2',
+        countBefore: 0,
+      } as const;
+      h.engine.mutate({
+        kind: payload.kind,
+        guards: guardsFor(payload),
+        tempIds: tempIdsFor(payload),
+        apply: (draft) => applyBoardOp(draft, payload, payload.createdAt),
+        send,
+        echo: (durable) => echoBoardOp(durable, payload),
+      });
+      await tick();
+      expect(h.engine.failed()).toHaveLength(1);
+      // The blip is retryable, but the write is not safe to repeat: one
+      // attempt, no auto-retry.
+      await vi.advanceTimersByTimeAsync(2 * RETRY_CAP_MS);
+      expect(send).toHaveBeenCalledTimes(1);
+      expect(h.engine.failed()).toHaveLength(1);
+    } finally {
+      h?.dispose();
+      vi.useRealTimers();
+    }
+  });
+
+  it('the sweep never stales an op that is waiting out its backoff', async () => {
+    vi.useFakeTimers();
+    let h: ReturnType<typeof makeHarness> | undefined;
+    try {
+      h = makeHarness(snapshot([card('c1', 'l1', 1)]));
+      await tick();
+      const send = vi.fn(async () => {
+        throw new TypeError('Failed to fetch');
+      });
+      h.engine.mutate(renameSpec(send));
+      await tick();
+      // Far past the 40s staleness bound: the op is SCHEDULED, not
+      // wedged — it stays pending, never failed, and keeps re-sending.
+      await vi.advanceTimersByTimeAsync(90_000);
+      expect(send.mock.calls.length).toBeGreaterThan(3);
+      expect(h.engine.failed()).toHaveLength(0);
+      expect(h.engine.ops().every((op) => op.status === 'inFlight')).toBe(true);
+      expect(h.engine.saving()).toBe(true);
+    } finally {
+      h?.dispose();
+      vi.useRealTimers();
     }
   });
 });
