@@ -96,7 +96,9 @@ export default defineConfig({
         test: {
           name: 'client',
           environment: 'jsdom',
-          include: ['src/**/*.test.tsx', 'scripts/commit-conventions.test.mjs'],
+          // Script tests (commit grammar, migration lint) are pure logic —
+          // they run with the client project, no DOM needed.
+          include: ['src/**/*.test.tsx', 'scripts/*.test.mjs'],
           alias: [
             // The plugin's env modules validate the WHOLE schema at module
             // load — including the required server vars, which a PR CI run

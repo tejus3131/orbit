@@ -6,7 +6,11 @@
 #   2. migration guard: fail the PR if an EXISTING migration file is
 #      modified or deleted (L0 rule 1: migrations are append-only; a
 #      merged migration is history, editing it desyncs every database
-#      that already applied it).
+#      that already applied it). The ADDED migrations also run the
+#      destructive-change lint (L0 rule 12): dropping or renaming a
+#      table or column, changing a column's type, or truncating needs
+#      an expand-contract marker comment in the file
+#      (scripts/check-migrations.mjs owns the list).
 #   3. mcp tool report: when supabase/functions/mcp changes, diff the
 #      TOOLS array against the base and post ONE comment (updated in
 #      place on later pushes) listing added/removed/changed tools.
@@ -41,7 +45,7 @@ jobs:
           persist-credentials: false
           fetch-depth: 0 # the guard diffs history
 
-      - name: Migration guard (append-only)
+      - name: Migration guard (append-only + destructive-change lint)
         run: |
           # Merge base, not base.sha: if the base branch moved (another
           # migration PR merged), diffing the branch tip would report
@@ -64,11 +68,12 @@ jobs:
           fi
           mapfile -t changed < /tmp/mig.diff
           bad=0
+          added=()
           for line in "${changed[@]}"; do
             status="${line:0:1}"
             file="${line:2}"
             case "$status" in
-              A) echo "migration added: $file" ;;
+              A) echo "migration added: $file"; added+=("$file") ;;
               D) echo "::error file=$file::Deleting a merged migration desyncs every database that already applied it. Restore the file; write a NEW migration instead."
                  bad=1 ;;
               M) echo "::error file=$file::Editing a merged migration desyncs every database that already applied it. Revert the edit; write a NEW migration instead."
@@ -78,6 +83,15 @@ jobs:
             esac
           done
           if [ "$bad" = "1" ]; then exit 1; fi
+          # Second half (#158): destructive changes in the ADDED
+          # migrations need an expand-contract marker. The list and the
+          # marker grammar live in scripts/check-migrations.mjs (unit
+          # tested; the runner image's stock node runs it — dependency
+          # free, no setup step, no new action). Only ADDED files are
+          # checked: the merged history above is never re-linted.
+          if [ "${#added[@]}" -gt 0 ]; then
+            node scripts/check-migrations.mjs "${added[@]}"
+          fi
           echo "migration guard: clean"
 
   # Labels + the MCP tool report need WRITE access — fork PRs run with

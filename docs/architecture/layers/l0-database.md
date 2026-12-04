@@ -4,7 +4,7 @@
 **Status:** Active  
 **Owner:** Tejus Gupta <hello@tejusgupta.dev>  
 **Created:** 2026-11-26  
-**Last verified:** 2026-12-03  
+**Last verified:** 2026-12-04  
 **Describes:** target (Owns, May not, Rules, worked example) + current (Known violations)  
 **Review trigger:** the L0 boundary or schema contract changes  
 **Purpose:** The L0 contract: Postgres as truth and security layer.
@@ -85,6 +85,18 @@ projection of it.
     are managed by a workspace owner: the creator takes the first owner
     seat, anyone may leave, and a role with no acting user keeps its
     write.
+12. **Destructive changes are expand/contract and say so** (#158). A
+    migration that drops or renames a table or column, changes a
+    column's type, or truncates data is the **contract** half of an
+    expand/contract pair: expand first (new shape, dual writes,
+    backfill), deploy and drain, then the contract migration removes
+    the old shape. The migration must carry a marker comment explaining
+    the step — `-- expand-contract: <reason>` — which is what the
+    pr-intel migration guard looks for in every migration a PR adds
+    (`scripts/check-migrations.mjs`; merged history is never
+    re-checked). Dropping or renaming a function, policy, trigger,
+    index, view or constraint is not destructive here: those are
+    re-creatable and carry no data.
 
 ## Known violations
 
