@@ -380,10 +380,10 @@ const TOOLS: ToolDef[] = [
   },
   {
     name: 'add_comment',
-    description: `Comment on a card (max 2000 chars). ${MENTION_SYNTAX}`,
+    description: `Comment on a card (max 4000 chars). ${MENTION_SYNTAX}`,
     inputSchema: {
       type: 'object',
-      properties: { card_id: { type: 'string', format: 'uuid' }, body: { type: 'string', maxLength: 2000 } },
+      properties: { card_id: { type: 'string', format: 'uuid' }, body: { type: 'string', maxLength: 4000 } },
       required: ['card_id', 'body'],
       additionalProperties: false,
     },
@@ -395,7 +395,7 @@ const TOOLS: ToolDef[] = [
       'Edit a card comment. Authors edit their own only. The comment keeps an edited marker.',
     inputSchema: {
       type: 'object',
-      properties: { comment_id: { type: 'string', format: 'uuid' }, body: { type: 'string', maxLength: 2000 } },
+      properties: { comment_id: { type: 'string', format: 'uuid' }, body: { type: 'string', maxLength: 4000 } },
       required: ['comment_id', 'body'],
       additionalProperties: false,
     },
@@ -976,6 +976,29 @@ function orbErrorText(error: { message?: string; details?: string | null } | nul
   return typeof detail?.message === 'string' && detail.message ? `${raw} \u2014 ${detail.message}` : raw;
 }
 
+/** The schema is the contract (#225): the first string arg over its
+ *  declared maxLength, or null. The SQL ops cut over-length text
+ *  silently (left(..., N)) and the web refuses at its own boundary —
+ *  this check is what makes "refuse, never cut" true for agents too,
+ *  at the cap tools/list already advertises. */
+function schemaMaxLengthOver(
+  schema: Record<string, unknown>,
+  args: Record<string, unknown>,
+): string | null {
+  const properties = schema.properties as
+    | Record<string, { maxLength?: unknown }>
+    | undefined;
+  if (!properties) return null;
+  for (const [key, prop] of Object.entries(properties)) {
+    const max = typeof prop?.maxLength === 'number' ? prop.maxLength : null;
+    const value = args[key];
+    if (max !== null && typeof value === 'string' && value.length > max) {
+      return `${key} is over the ${max}-character limit`;
+    }
+  }
+  return null;
+}
+
 function oauthError(status: number, code: string, description: string): Response {
   return json({ error: code, error_description: description }, status, {
     'Cache-Control': 'no-store',
@@ -1358,6 +1381,17 @@ Deno.serve(async (request) => {
         );
       }
       const args = message.params?.arguments ?? {};
+      // Validation before scope — the per-op functions' own order: a
+      // malformed request is the caller's to fix even on a connection
+      // that would be refused anyway.
+      const overLimit = schemaMaxLengthOver(tool.inputSchema, args);
+      if (overLimit) {
+        // The catalogue's VALIDATION shape, raised at the boundary.
+        return reply({
+          content: [{ type: 'text', text: `Error: ORB_VALIDATION \u2014 ${overLimit}` }],
+          isError: true,
+        });
+      }
       if (!opAllowed(tokenRow.workspace_ops, tokenRow.allowed_ops, tool.op)) {
         return reply({
           content: [

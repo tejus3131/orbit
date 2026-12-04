@@ -102,6 +102,19 @@ function cleanText(value: unknown, what: string, max: number): string {
   return text.slice(0, max);
 }
 
+/** Comment and chat bodies are refused over the database's 1–4,000
+ *  check, never silently cut (#225): the MCP schema carries the same
+ *  cap, the edge function enforces it, and the SQL ops would left()
+ *  anything longer — so this is the web's half of keeping the surfaces
+ *  identical. */
+const BODY_MAX = 4000;
+function cleanBody(value: unknown, what: string): string {
+  const text = String(value ?? '').trim();
+  if (!text) throw new Error(`${what} cannot be empty`);
+  if (text.length > BODY_MAX) throw new Error(`${what} must be at most 4,000 characters`);
+  return text;
+}
+
 // ── reads ────────────────────────────────────────────────────────────────
 
 /** Boards the caller is a member of (RLS decides — no query filters). */
@@ -1690,7 +1703,7 @@ export async function addComment(
   'use server';
   const supabase = createSupabaseRequestClient();
   const id = assertId(cardId, 'card id');
-  const text = cleanText(body, 'Comment', 4000);
+  const text = cleanBody(body, 'Comment');
   const user = await requireUser(supabase);
   const { data, error } = await supabase.rpc('mcp_add_comment', {
     p_user_id: user.id,
@@ -1733,7 +1746,7 @@ export async function editComment(commentId: string, body: string): Promise<void
   'use server';
   const supabase = createSupabaseRequestClient();
   const id = assertId(commentId, 'comment id');
-  const text = cleanText(body, 'Comment', 4000);
+  const text = cleanBody(body, 'Comment');
   const user = await requireUser(supabase);
   const { error } = await supabase.rpc('mcp_edit_comment', {
     p_user_id: user.id,
@@ -1870,7 +1883,7 @@ export async function postBoardMessage(
   'use server';
   const supabase = createSupabaseRequestClient();
   const id = assertId(boardId, 'board id');
-  const text = cleanText(body, 'Message', 4000);
+  const text = cleanBody(body, 'Message');
   const user = await requireUser(supabase);
   const { data, error } = await supabase.rpc('mcp_post_board_message', {
     p_user_id: user.id,
@@ -1909,7 +1922,7 @@ export async function editBoardMessage(messageId: string, body: string): Promise
   'use server';
   const supabase = createSupabaseRequestClient();
   const id = assertId(messageId, 'message id');
-  const text = cleanText(body, 'Message', 4000);
+  const text = cleanBody(body, 'Message');
   const user = await requireUser(supabase);
   const { error } = await supabase.rpc('mcp_edit_board_message', {
     p_user_id: user.id,
