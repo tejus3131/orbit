@@ -45,7 +45,6 @@ const ALLOW = {
     why: 'the #137 fix landed it at 300; a later preview change grew it past the limit (another branch is editing this page)',
   },
   'src/routes/search.tsx': { lines: 436, why: '#137 remaining' },
-  'src/routes/mcp/authorize.tsx': { lines: 366, why: '#137 remaining' },
   'src/routes/playground/component-registry.tsx': {
     lines: 362,
     why: '#137 remaining',
