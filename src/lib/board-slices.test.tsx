@@ -73,7 +73,7 @@ const DONE = { done: true, value: undefined } as const;
  * subscribers and keeps the wire while any remains). `push` is the wire
  * delivering one composite to every live subscriber — the shape the
  * lifetime tests assert against, because it is what the router actually
- * does (src/lib/boards.ts's live producers; the router tier in
+ * does (the live producers in src/lib/boards/; the router tier in
  * @solidjs/router releases the wire when the refcount hits zero).
  */
 function sharedTopic() {

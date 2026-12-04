@@ -43,7 +43,7 @@ labelled, so I always know what an agent did and on whose behalf."
 ## Web surface
 
 The timeline in the card drawer (`CardDrawer.tsx`). It loads the newest
-100 events (`getCardEvents`, `src/lib/boards.ts`) and then takes live
+100 events (`getCardEvents`, `src/lib/boards/events.ts`) and then takes live
 rows from the board topic's `newEvents`. Description changes render as
 a collapsible GitHub-style diff (`DescriptionDiffEvent.tsx`, `diff.ts`).
 Backlink rows link to the exact message or comment. Agent rows carry an

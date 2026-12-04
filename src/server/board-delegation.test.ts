@@ -60,8 +60,8 @@ vi.mock('./supabase', () => ({
   },
 }));
 
-// boards.ts also pulls these in for its other functions; this test never
-// reaches them, but the module must load — stub the side-effectful halves.
+// The boards module also pulls these in for its other functions; this test
+// never reaches them, but the module must load — stub the side-effectful halves.
 vi.mock('../lib/telemetry', () => ({ captureSyncResync: vi.fn() }));
 vi.mock('../server/notify', () => ({
   pushNotifications: vi.fn(),

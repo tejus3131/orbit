@@ -17,7 +17,7 @@ visible trace."
   write a viewer can make.
 - **Body:** 1–4,000 characters — the `0001` column check, one cap on
   both surfaces (#225): the web refuses over-limit bodies
-  (`addComment`/`editComment`, `src/lib/boards.ts`), and MCP's
+  (`addComment`/`editComment`, `src/lib/boards/comments.ts`), and MCP's
   `add_comment`/`edit_comment` schema carries the same 4,000, enforced
   at the edge-function boundary (`ORB_VALIDATION` — never a silent cut).
 - **Order:** a per-card monotonic `seq` (`0035_chat_sequence.sql`).
@@ -49,7 +49,7 @@ visible trace."
 
 The comments section of the card drawer (`CardDrawer.tsx`, its own
 `commentsEngine`). It shows the latest 30 per card from the board
-topic's `commentPages` digest (`boardStream`, `src/lib/boards.ts`).
+topic's `commentPages` digest (`boardStream`, `src/lib/boards/stream.ts`).
 Agent-made comments carry an agent badge.
 
 ## MCP surface

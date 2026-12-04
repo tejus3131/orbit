@@ -45,14 +45,14 @@ counters say so" (lines 24–25). Card #133 asks for this RFC.
 The specific pains, all verified in code on 2026-12-04:
 
 1. **Four connections per board viewer.** A board viewer holds three server
-   producers — `boardStream` (`src/lib/boards.ts:395`),
+   producers — `boardStream` (`src/lib/boards/stream.ts`),
    `workspaceStream` (`src/lib/workspaces/streams.ts:20`),
    `notificationsStream` (`src/lib/notifications.ts:110`) — plus one
    browser socket (`browserClient()` is a single shared client,
    `src/lib/supabase-client.ts`) multiplexing three channels — presence (`src/lib/presence.ts:49`), workspace relay
    (`src/lib/workspace-relay.ts:30`), theme (`src/components/ThemeSync.tsx:53`).
    Each producer builds its own request-scoped Supabase client and channel
-   (`createSupabaseRequestClient()` at `src/lib/boards.ts:399`,
+   (`createSupabaseRequestClient()` at `src/lib/boards/stream.ts`,
    `src/lib/workspaces/streams.ts:22`, `src/lib/notifications.ts:112`), so each holds
    its own server-side Realtime socket.
 2. **RLS is re-checked per change per subscriber.** Postgres Changes
@@ -65,10 +65,10 @@ The specific pains, all verified in code on 2026-12-04:
    bindings (`src/lib/workspaces/streams.ts:41-125`) — a tag rename included
    (`src/lib/workspaces/streams.ts:83-86`), violating the canonical test.
    `boardsStream` (dashboard) re-snapshots on any bound change
-   (`src/lib/boards.ts:166`).
+   (`src/lib/boards/stream.ts`).
 4. **ADR-3's typed events were never built end-to-end.** `boardStream` does
    fold row events in memory (`src/lib/board-fold.ts:31`,
-   `src/lib/boards.ts:426-436`) — but server-side, then re-yields the whole
+   `src/lib/boards/stream.ts`) — but server-side, then re-yields the whole
    snapshot over the live wire; the browser never sees events.
 
 ## Goals / non-goals
@@ -102,12 +102,12 @@ Describes current. All citations opened 2026-12-04.
 
 - **Server producers** (each a `live()` generator under the viewer's request
   event, each with its own Supabase socket carrying the caller's JWT):
-  - `boardStream` (`src/lib/boards.ts:395`) — 13 `postgres_changes` bindings
-    scoped to the board or viewer (`src/lib/boards.ts:443-669`); folds into an
-    in-memory snapshot with an 80 ms debounce (`src/lib/boards.ts:787`), a
-    periodic resync every 20 batches (`src/lib/boards.ts:440`), then re-yields
+  - `boardStream` (`src/lib/boards/stream.ts`) — 13 `postgres_changes` bindings
+    scoped to the board or viewer (`src/lib/boards/stream.ts`); folds into an
+    in-memory snapshot with an 80 ms debounce (`src/lib/boards/stream.ts`), a
+    periodic resync every 20 batches (`src/lib/boards/stream.ts`), then re-yields
     the whole snapshot.
-  - `boardsStream` (`src/lib/boards.ts:166`, channel `boards:all` at :196) —
+  - `boardsStream` (`src/lib/boards/stream.ts`, channel `boards:all` at :196) —
     dashboard; bindings built by `dashboardBindings`
     (`src/lib/realtime-scopes.ts`); full re-snapshot on any change.
   - `workspaceStream` (`src/lib/workspaces/streams.ts:20`, channel
@@ -128,12 +128,12 @@ Describes current. All citations opened 2026-12-04.
   `scripts/check-realtime.mjs`, `package.json:23`), and the join tables got
   trigger-maintained scope columns in `supabase/migrations/0095_realtime_workspace_scope.sql`.
 - **Reconnect contract**: every connection yields the current snapshot first
-  (`src/lib/boards.ts:768-777`); the client adds a 20 s revision-gated poll
+  (`src/lib/boards/stream.ts`); the client adds a 20 s revision-gated poll
   (`POLL_MS`, `src/lib/sync.ts:147`) and best-effort refreshes
   (`src/lib/sync.ts:373-381`).
 - **Revision cursor**: `board_revisions` bumps transactionally on every
   board-scoped change (`supabase/migrations/0032_board_revisions.sql`), read
-  cheaply by `getBoardRevision` (`src/lib/boards.ts:372`). The events log
+  cheaply by `getBoardRevision` (`src/lib/boards/read.ts`). The events log
   (ADR-4, `supabase/migrations/0075_events_table.sql`) records every mutation.
 - **The fold is pure and portable**: `src/lib/board-fold.ts` translates row
   events into `FoldEvent`s and applies them without I/O
@@ -223,7 +223,7 @@ fetched 2026-12-04):
 messages): a `tags` rename ships on `workspace:<id>` only; the board page
 folds it because the board's fold consumes the workspace topic for
 vocabulary rows. Today the same rename wakes both `boardStream`'s and
-`workspaceStream`'s `tags` bindings (`src/lib/boards.ts:561-569`,
+`workspaceStream`'s `tags` bindings (`src/lib/boards/stream.ts`,
 `src/lib/workspaces/streams.ts:83-86`).
 
 ### Topic versions (revocation)
@@ -256,7 +256,7 @@ This is untested. Spike row 5 must show it before acceptance.
   caller's JWT, powering "changes since N" catch-up. A workspace equivalent
   is deferred with the workspace-revision question.
 - **Server functions unchanged** for initial load: the snapshot reads stay
-  (`src/lib/boards.ts:348-363`), so SSR, cache paint, and the offline shell
+  (`src/lib/boards/read.ts`), so SSR, cache paint, and the offline shell
   are untouched.
 - **MCP surface unchanged.** No tool descriptions change.
 
@@ -290,7 +290,7 @@ This is untested. Spike row 5 must show it before acceptance.
 
 | State           | Behaviour (no worse than today)                                                                                                                                                                                                                                        |
 | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Online, fast    | Cache paints immediately; snapshot request fills; events fold O(1). No server debounce on the path (the 80 ms burst debounce at `src/lib/boards.ts:787` moves client-side, so latency is not added back).                                                              |
+| Online, fast    | Cache paints immediately; snapshot request fills; events fold O(1). No server debounce on the path (the 80 ms burst debounce at `src/lib/boards/stream.ts` moves client-side, so latency is not added back).                                                           |
 | Online, slow    | Same as today: cache-first, navigations time out to the cached shell.                                                                                                                                                                                                  |
 | Offline         | Cache reads; outbox queues; events stop. No change (`src/lib/sync.ts`).                                                                                                                                                                                                |
 | Reconnecting    | Socket reconnects → channel re-joins (policy re-checked at join) → replay recent messages (Broadcast Replay: `since` + `limit ≤ 25`, 72 h retention; [limits](https://supabase.com/docs/guides/realtime/limits)) → revision check → `changesSinceBoard` fills any gap. |
@@ -299,7 +299,7 @@ This is untested. Spike row 5 must show it before acceptance.
 Failure modes: a swallowed `realtime.send()` error costs one drift beat
 (healed by the rev poll); a rejected join surfaces as the existing denied /
 read-only states (never a silent nothing — the loud-`system`-error lesson,
-`src/lib/boards.ts:670-678`, carries into the decode module); a dropped
+`src/lib/boards/stream.ts`, carries into the decode module); a dropped
 channel falls back to the durable poll (`src/lib/sync.ts:147`).
 
 ## Alternatives considered
