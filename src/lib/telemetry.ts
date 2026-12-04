@@ -57,9 +57,13 @@ export function telemetryRuntime(): TelemetryRuntime | null {
       // A SPA: pageviews ride the history API.
       capture_pageview: 'history_change',
       capture_pageleave: true,
-      // $exception events — the taxonomy's error row (replays of
-      // exception sessions are an event trigger in the project config).
-      capture_exceptions: true,
+      // $exception autocapture is OFF (card #122): the SDK would send
+      // the raw exception MESSAGE, which can carry card titles and
+      // emails. The sanitized path is ours — ui_error from the
+      // boundaries, client_error for unhandled errors/rejections
+      // (lib/errors/report.ts) — and replays stay masked by the config
+      // below.
+      capture_exceptions: false,
       // Dead clicks are a friction signal; rage clicks ride the same
       // autocapture. Element text and attributes are masked everywhere:
       // the signals are read as RATES per element, never as content.
@@ -201,24 +205,63 @@ export function captureSyncIngestMalformed(input: {
   telemetryRuntime()?.capture('sync_ingest_malformed', { shape: input.shape });
 }
 
-/** ui_error — an error boundary caught something (card #118): one event
- * per caught error, from the panel/route boundary that rendered the
- * fallback. The `error_id` is the SAME id the fallback shows the user
- * (the support handle), so a user report and the telemetry line up. The
- * catalogue code is all the taxonomy ever learns about the failure —
- * never the message, a title, or an email. */
+/** The release tag error events carry: the deploy tag CI bakes at build
+ * (VITE_RELEASE — the same label GitHub releases use), or 'dev' for a
+ * build without one (card #122's fallback). The global super property
+ * stays null in that case; errors need the label even off the tagged
+ * builds, so a report never reads as "unknown release". */
+export function errorRelease(): string {
+  return env.VITE_RELEASE ?? 'dev';
+}
+
+/** ui_error — an error boundary caught something (card #118, reported
+ * through lib/errors/report.ts since #122): one event per caught
+ * error, from the panel/route/app boundary that rendered the fallback.
+ * The `error_id` is the SAME id the fallback shows the user (the
+ * support handle), so a user report and the telemetry line up. The
+ * allowlist is the whole contract — name, catalogue code, route
+ * pattern, release, error id, and a stack only when its frame lines
+ * carry no user content (sanitize.ts): never the message, a title, or
+ * an email. */
 export function captureUiError(input: {
   panel: string;
   route: string;
   code: string;
   errorId: string;
+  name: string;
+  stack: string | null;
 }): void {
   telemetryRuntime()?.capture('ui_error', {
     panel: input.panel,
     route: input.route,
     code: input.code,
     error_id: input.errorId,
-    release: env.VITE_RELEASE ?? null,
+    name: input.name,
+    stack: input.stack,
+    release: errorRelease(),
+  });
+}
+
+/** client_error — an error NO boundary caught (card #122): an unhandled
+ * window error or rejection, reported by the sinks
+ * startUnhandledErrorReporting installs. The same allowlist as
+ * ui_error, plus the source; the message never travels. */
+export function captureClientError(input: {
+  source: 'window' | 'rejection';
+  route: string;
+  code: ErrorCode | null;
+  name: string;
+  errorId: string;
+  stack: string | null;
+}): void {
+  telemetryRuntime()?.capture('client_error', {
+    source: input.source,
+    route: input.route,
+    code: input.code,
+    name: input.name,
+    error_id: input.errorId,
+    stack: input.stack,
+    release: errorRelease(),
   });
 }
 

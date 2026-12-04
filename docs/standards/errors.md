@@ -4,7 +4,7 @@
 **Status:** Active  
 **Owner:** Tejus Gupta <hello@tejusgupta.dev>  
 **Created:** 2026-12-03  
-**Last verified:** 2026-12-03  
+**Last verified:** 2026-12-04  
 **Describes:** current  
 **Review trigger:** any change to the code set, `orb_raise`, or how errors cross to the UI or MCP  
 **Purpose:** The fixed error-code set every domain failure raises with, and how it crosses DB → server fn → UI → MCP.
@@ -192,9 +192,14 @@ Rules:
   banner, and the engine's status chip — a cached surface never swaps
   to a boundary face for losing the network.
 - **Telemetry:** one `ui_error` per caught error
-  (`panel`, `route`, `code`, `error_id` — the SAME id the user sees, so a
-  report and the event line up; never message text). The taxonomy row
-  is in [`observability.md`](../runbooks/observability.md).
+  (`panel`, `route`, `code`, `name`, `error_id`, `release`, `stack` —
+  the SAME id the user sees, so a report and the event line up; never
+  message text). All three tiers report through the same sanitiser
+  (`src/lib/errors/report.ts`, card #122), which dedupes repeats within
+  5 s and caps reports per load so a render loop cannot burn the
+  quota; unhandled window errors/rejections report as `client_error`
+  through it too. The taxonomy row is in
+  [`observability.md`](../runbooks/observability.md).
 - **The test seam:** `?fault=<panel>` makes that panel throw on its next
   settle, so tests prove the other panels stay interactive. It exists in
   dev builds and in the Playwright build (`E2E_FAULTS=1`, set only by
