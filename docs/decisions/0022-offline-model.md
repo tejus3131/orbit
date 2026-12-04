@@ -41,8 +41,9 @@ ADR-0006's engine semantics.
   a stated offline behaviour.
 - **Bad:** a same-field edit made offline can overwrite a teammate's
   newer one without a merge prompt.
-- **Bad:** the unique indexes need a migration that first removes any
-  existing duplicate `client_op` rows.
+- **Bad:** the unique indexes need a migration that first makes existing
+  duplicate `client_op` values unique (amended by ADR-0023: the stamp is
+  cleared on later rows; no row is deleted).
 - **Ruled out:** CRDTs, a bought sync engine, a conflict-merge dialog,
   offline MCP, and queuing access decisions.
 

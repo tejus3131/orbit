@@ -1464,3 +1464,158 @@ describe('#241: the engine owns its stream lifetime', () => {
     }
   });
 });
+
+// ── #144: the persisted-outbox engine hooks ───────────────────────────────
+// parkOnTransport, replay and resume are the engine's side of the
+// durable queue (ADR-0023): a transport failure parks instead of
+// failing, and a replayed op enters without dispatching so the outbox
+// drain owns when it sends.
+
+describe('#144: persisted-outbox engine hooks', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('a transport failure parks: the edit stays applied, pending, and resume re-sends it', async () => {
+    const { engine, push, dispose } = makeHarness(snapshot([card('c1', 'l1', 1)]));
+    try {
+      await settle();
+      let failures = 0;
+      let online = false; // the connectivity verdict flips mid-test
+      const send = vi.fn(async () => {
+        if (!online) throw new TypeError('Failed to fetch');
+      });
+      const opId = engine.mutate({
+        kind: 'update-card',
+        guards: guardsFor({ kind: 'update-card', cardId: 'c1', title: 'Renamed' }),
+        apply: (draft) =>
+          applyBoardOp(draft, { kind: 'update-card', cardId: 'c1', title: 'Renamed' }, ''),
+        send,
+        echo: (durable) =>
+          echoBoardOp(durable, { kind: 'update-card', cardId: 'c1', title: 'Renamed' }),
+        parkOnTransport: (error) => error instanceof TypeError,
+      });
+      await settle();
+      // Parked, not failed: the local edit is still in the view and the
+      // op is still in flight (the pending badge keeps showing).
+      expect(engine.view().cards.find((c) => c.id === 'c1')?.title).toBe('Renamed');
+      expect(engine.failed()).toHaveLength(0);
+      expect(engine.ops().some((op) => op.id === opId && op.status === 'inFlight')).toBe(true);
+      expect(send).toHaveBeenCalledTimes(1);
+      // A durable snapshot lands while parked: the guard HOLDS the edit
+      // (local-wins-until-echo, the parked op is still in flight).
+      push(snapshot([card('c1', 'l1', 1)]));
+      await settle();
+      expect(engine.view().cards.find((c) => c.id === 'c1')?.title).toBe('Renamed');
+      failures = engine.failed().length;
+      expect(failures).toBe(0);
+      // Connectivity returns: the drain resumes, the send sticks, the
+      // echo retires the op — one write, applied once.
+      online = true;
+      expect(engine.resume(opId)).toBe(true);
+      await settle();
+      push(snapshot([card('c1', 'l1', 1, 'Renamed')]));
+      await settle();
+      expect(send).toHaveBeenCalledTimes(2);
+      expect(engine.ops()).toHaveLength(0);
+      expect(engine.view().cards.find((c) => c.id === 'c1')?.title).toBe('Renamed');
+    } finally {
+      dispose();
+    }
+  });
+
+  it('a non-transport failure fails the op as before (no park)', async () => {
+    const { engine, dispose } = makeHarness(snapshot([card('c1', 'l1', 1)]));
+    try {
+      await settle();
+      engine.mutate({
+        kind: 'update-card',
+        guards: guardsFor({ kind: 'update-card', cardId: 'c1', title: 'Renamed' }),
+        apply: (draft) =>
+          applyBoardOp(draft, { kind: 'update-card', cardId: 'c1', title: 'Renamed' }, ''),
+        send: async () => {
+          throw new Error('ORB_NOT_FOUND');
+        },
+        echo: (durable) =>
+          echoBoardOp(durable, { kind: 'update-card', cardId: 'c1', title: 'Renamed' }),
+        // The real closure shape: transport parks, a catalogue raise
+        // (the server SAID no) fails with an actionable message.
+        parkOnTransport: (error) => !(error instanceof Error && error.message.startsWith('ORB_')),
+      });
+      await settle();
+      expect(engine.failed()).toHaveLength(1);
+      expect(engine.view().cards.find((c) => c.id === 'c1')?.title).toBe('c1');
+    } finally {
+      dispose();
+    }
+  });
+
+  it('replay enters under the stored id WITHOUT dispatching; resume dispatches once', async () => {
+    const { engine, push, dispose } = makeHarness(snapshot([]));
+    const send = vi.fn(async () => undefined);
+    try {
+      await settle();
+      // The rehydrate: the record's op re-enters, visibly pending, and
+      // nothing has sent yet (the drain owns the dispatch).
+      engine.replay(
+        {
+          kind: 'create-card',
+          guards: guardsFor({
+            kind: 'create-card',
+            tempId: 't1',
+            listId: 'l1',
+            title: 'Queued',
+            position: 1,
+            clientOp: 'k1',
+          }),
+          tempIds: tempIdsFor({
+            kind: 'create-card',
+            tempId: 't1',
+            listId: 'l1',
+            title: 'Queued',
+            position: 1,
+            clientOp: 'k1',
+          }),
+          apply: (draft) =>
+            applyBoardOp(
+              draft,
+              {
+                kind: 'create-card',
+                tempId: 't1',
+                listId: 'l1',
+                title: 'Queued',
+                position: 1,
+                clientOp: 'k1',
+              },
+              '',
+            ),
+          send,
+          echo: (durable) =>
+            echoBoardOp(durable, {
+              kind: 'create-card',
+              tempId: 't1',
+              listId: 'l1',
+              title: 'Queued',
+              position: 1,
+              clientOp: 'k1',
+            }),
+        },
+        'stored-op-id',
+      );
+      await settle();
+      expect(engine.ops().map((op) => op.id)).toEqual(['stored-op-id']);
+      expect(engine.view().cards.find((c) => c.id === 't1')?.title).toBe('Queued');
+      expect(send).not.toHaveBeenCalled();
+      // The drain: resume sends; the echo retires under the stored id.
+      expect(engine.resume('stored-op-id')).toBe(true);
+      expect(send).toHaveBeenCalledTimes(1);
+      // Resume is a held-op door: nothing held, nothing re-fired.
+      expect(engine.resume('stored-op-id')).toBe(false);
+      push(snapshot([{ ...card('real1', 'l1', 1, 'Queued'), client_op: 'k1' }]));
+      await settle();
+      expect(engine.ops()).toHaveLength(0);
+    } finally {
+      dispose();
+    }
+  });
+});

@@ -843,6 +843,9 @@ function secretKey(): string {
 }
 
 const APP_ORIGIN = Deno.env.get('APP_ORIGIN') ?? 'https://orbit.tejusgupta.dev';
+// Unused today, but deleting it is a functional change to the MCP surface,
+// not lint housekeeping — left alone by #160's no-refactor scope.
+// deno-lint-ignore no-unused-vars
 const RESOURCE_URL = `${new URL(Deno.env.get('SUPABASE_URL') ?? 'https://supabase.co').origin}/functions/v1/mcp`;
 const MCP_PUBLIC_URL = Deno.env.get('MCP_PUBLIC_URL') ?? `${APP_ORIGIN}/api/mcp`;
 

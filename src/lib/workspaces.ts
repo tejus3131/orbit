@@ -9,7 +9,7 @@ import { stringifySetCookie } from 'cookie';
 import { createSupabaseRequestClient, createSupabaseServiceClient } from '../server/supabase';
 import { requireUser, requireFreshUser } from './require-user';
 import { friendlyError } from '../server/friendly';
-import { filterInaccessible, insertNotifications } from '../server/notify';
+import { insertNotifications, pushNotifications, type NewNotification } from '../server/notify';
 import { recapTokensForUsers } from './tokens';
 import { orbitFromPostgrest, OrbitError } from './errors/catalogue';
 import { env } from 'virtual:solid-env/server';
@@ -798,18 +798,23 @@ export async function renameWorkspace(workspaceId: string, name: string): Promis
   'use server';
   const supabase = createSupabaseRequestClient();
   if (!UUID.test(workspaceId)) throw new Error('Invalid workspace');
-  const role = await myRoleIn(supabase, workspaceId);
-  if (role !== 'owner') throw new Error('Only owners can rename the workspace');
-  const clean = String(name ?? '')
-    .trim()
-    .slice(0, 80);
-  if (!clean) throw new Error('Workspace name cannot be empty');
-  const { error } = await supabase.from('workspaces').update({ name: clean }).eq('id', workspaceId);
-  if (error) throw new Error(error.message);
+  const user = await requireUser(supabase);
+  if (!user) throw new Error('You need to sign in first');
+  // One write path (ADR-5): the per-op function runs the owner gate and
+  // the trim/80-cap under the caller's JWT (no MCP tool maps to it yet;
+  // the web fn is its only caller, so both checks live in one place).
+  const { error } = await supabase.rpc('mcp_update_workspace', {
+    p_user_id: user.id,
+    p_arg: { workspace_id: workspaceId, name: String(name ?? '') } as never,
+  });
+  if (error) {
+    const orbit = orbitFromPostgrest(error);
+    if (orbit?.code === 'FORBIDDEN') throw new Error('Only owners can rename the workspace');
+    if (orbit?.code === 'VALIDATION') throw new Error('Workspace name cannot be empty');
+    throw orbit ?? new Error(error.message);
+  }
   return true;
 }
-
-const DOMAIN = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/;
 
 /** Set who may create boards in this workspace (owners only): owners and
  *  admins always can; "team_admins" adds team maintainers; "everyone"
@@ -823,15 +828,22 @@ export async function updateBoardCreation(
   // Sensitive (a governance setting that moves the create-board gate for
   // every member): verified against Supabase Auth so a revoked session is
   // refused at once (card #127).
-  if (!(await requireFreshUser(supabase))) throw new Error('You need to sign in first');
+  const user = await requireFreshUser(supabase);
+  if (!user) throw new Error('You need to sign in first');
   if (!UUID.test(workspaceId)) throw new Error('Invalid workspace');
-  const role = await myRoleIn(supabase, workspaceId);
-  if (role !== 'owner') throw new Error('Only owners can change who can create boards');
-  const { error } = await supabase
-    .from('workspaces')
-    .update({ board_creation: policy })
-    .eq('id', workspaceId);
-  if (error) throw new Error(error.message);
+  // One write path (ADR-5): the op re-checks the owner gate under the
+  // caller's JWT.
+  const { error } = await supabase.rpc('mcp_update_workspace', {
+    p_user_id: user.id,
+    p_arg: { workspace_id: workspaceId, board_creation: policy } as never,
+  });
+  if (error) {
+    const orbit = orbitFromPostgrest(error);
+    if (orbit?.code === 'FORBIDDEN') {
+      throw new Error('Only owners can change who can create boards');
+    }
+    throw orbit ?? new Error(error.message);
+  }
   // The create-board gate moved for every member; saved tokens follow.
   const { data: members } = await supabase
     .from('workspace_members')
@@ -851,20 +863,24 @@ export async function updateInviteDomains(
   const supabase = createSupabaseRequestClient();
   // Sensitive (join/domain settings): verified against Supabase Auth so a
   // revoked session is refused at once (card #127).
-  if (!(await requireFreshUser(supabase))) throw new Error('You need to sign in first');
+  const user = await requireFreshUser(supabase);
+  if (!user) throw new Error('You need to sign in first');
   if (!UUID.test(workspaceId)) throw new Error('Invalid workspace');
-  const role = await myRoleIn(supabase, workspaceId);
-  if (role !== 'owner') throw new Error('Only owners can manage the invite allowlist');
-  const clean = [
-    ...new Set((domains ?? []).map((d) => String(d).trim().toLowerCase().replace(/^@/, ''))),
-  ]
-    .filter((d) => d.length > 0 && d.length <= 100 && DOMAIN.test(d))
-    .slice(0, 50);
-  const { error } = await supabase
-    .from('workspaces')
-    .update({ invite_domains: clean })
-    .eq('id', workspaceId);
-  if (error) throw new Error(error.message);
+  // One write path (ADR-5): the op cleans the list under the same rule
+  // this writer had — trim, lowercase, strip one leading '@', drop
+  // empties/overlong/malformed entries, first occurrences, cap 50 — so
+  // both surfaces can never drift apart.
+  const { error } = await supabase.rpc('mcp_update_workspace', {
+    p_user_id: user.id,
+    p_arg: { workspace_id: workspaceId, invite_domains: domains ?? [] } as never,
+  });
+  if (error) {
+    const orbit = orbitFromPostgrest(error);
+    if (orbit?.code === 'FORBIDDEN') {
+      throw new Error('Only owners can manage the invite allowlist');
+    }
+    throw orbit ?? new Error(error.message);
+  }
   return true;
 }
 
@@ -877,52 +893,29 @@ export async function deleteWorkspace(workspaceId: string): Promise<boolean> {
   // Supabase Auth so a revoked session is refused at once (card #127).
   const user = await requireFreshUser(supabase);
   if (!user) throw new Error('You need to sign in first');
-  const { data: workspace } = await supabase
-    .from('workspaces')
-    .select('owner_id')
-    .eq('id', workspaceId)
-    .maybeSingle();
-  if (!workspace) throw new Error('Workspace not found');
-  if (workspace.owner_id !== user.id) {
-    throw friendlyError('Only the workspace owner can delete it');
+  // One write path (ADR-5): the op runs the whole rule in one
+  // transaction — the founding-owner gate, the 0069 deletion-safety
+  // preconditions with the counts in the error (the DB trigger stays
+  // the guarantee), the delete, and the member capture the cascade
+  // would otherwise eat. The members ride the result (outside 'data')
+  // because the recap below still needs them.
+  const { data, error } = await supabase.rpc('mcp_delete_workspace', {
+    p_user_id: user.id,
+    p_arg: { workspace_id: workspaceId } as never,
+  });
+  if (error) {
+    const orbit = orbitFromPostgrest(error);
+    if (orbit?.code === 'NOT_FOUND') throw new Error('Workspace not found');
+    if (orbit?.code === 'FORBIDDEN') {
+      throw friendlyError('Only the workspace owner can delete it');
+    }
+    // PRECONDITION: the friendly counts ride the catalogue detail, and
+    // the OrbitError survives production sanitization.
+    throw orbit ?? new Error(error.message);
   }
-  // Deletion safety (0069): other members refuse first — the cascade
-  // would delete their boards and content with the workspace. The
-  // friendly count up front; the DB trigger is the guarantee.
-  const { count: otherMembers } = await supabase
-    .from('workspace_members')
-    .select('user_id', { count: 'exact', head: true })
-    .eq('workspace_id', workspaceId)
-    .neq('user_id', user.id);
-  if ((otherMembers ?? 0) > 0) {
-    throw friendlyError(
-      `This workspace still has ${otherMembers} other member${otherMembers === 1 ? '' : 's'} — remove them (or transfer ownership) before deleting; their boards and content would go with it`,
-    );
-  }
-  // Capture the members before the cascade deletes their rows — their
-  // saved MCP tokens must stop advertising the dying workspace.
-  const { data: members } = await supabase
-    .from('workspace_members')
-    .select('user_id')
-    .eq('workspace_id', workspaceId);
-  // The capsule (0060/0061): a workspace cascades its boards, and boards
-  // refuse to delete while they hold cards. Say it BEFORE the cascade
-  // throws — the owner needs the actionable message, not the raw trigger
-  // error: boards delete one at a time, each with its own explicit
-  // confirmation when cards are involved.
-  const { count: cardsInWorkspace, error: cardCountError } = await supabase
-    .from('cards')
-    .select('id, boards!inner(id)', { count: 'exact', head: true })
-    .eq('boards.workspace_id', workspaceId);
-  if (cardCountError) throw new Error(cardCountError.message);
-  if ((cardsInWorkspace ?? 0) > 0) {
-    throw friendlyError(
-      `Boards here still hold ${cardsInWorkspace} card${cardsInWorkspace === 1 ? '' : 's'} — delete or purge those boards first (a board with cards deletes only after you confirm it explicitly)`,
-    );
-  }
-  const { error } = await supabase.from('workspaces').delete().eq('id', workspaceId);
-  if (error) throw new Error(error.message);
-  await recapTokensForUsers((members ?? []).map((row) => row.user_id as string));
+  const members = ((data ?? {}) as { recap_users?: string[] }).recap_users ?? [];
+  // Their saved MCP tokens must stop advertising the dying workspace.
+  await recapTokensForUsers(members);
   if (readWorkspaceCookie() === workspaceId) {
     const event = getRequestEvent();
     event?.response.headers.append(
@@ -1146,40 +1139,49 @@ export async function revokeInvite(inviteId: string): Promise<boolean> {
   // Sensitive (revoking an invite): verified against Supabase Auth so a
   // revoked session is refused at once — RLS alone would still honor the
   // token for up to 1 hour (card #127).
-  if (!(await requireFreshUser(supabase))) throw new Error('You need to sign in first');
-  const { error } = await supabase.from('workspace_invites').delete().eq('id', inviteId);
-  if (error) throw new Error(error.message);
+  const user = await requireFreshUser(supabase);
+  if (!user) throw new Error('You need to sign in first');
+  // One write path (ADR-5): RLS stays the whole rule (ws owners/admins);
+  // the op only turns the old silent zero-row delete into an honest
+  // NOT_FOUND — revoking a vanished invite now says so instead of
+  // pretending it worked.
+  const { error } = await supabase.rpc('mcp_revoke_invite', {
+    p_user_id: user.id,
+    p_arg: { invite_id: inviteId } as never,
+  });
+  if (error) throw orbitFromPostgrest(error) ?? new Error(error.message);
   return true;
 }
 
-/** Remove a person's board overrides and team memberships in a workspace
- *  (used when they leave or are removed — a returning member starts
- *  fresh; their PROFILE stays, so old @mentions still name them). */
-async function stripWorkspaceAccess(
-  supabase: Awaited<ReturnType<typeof createSupabaseRequestClient>>,
-  workspaceId: string,
-  userId: string,
-): Promise<void> {
-  try {
-    const { data: boards } = await supabase
-      .from('boards')
-      .select('id')
-      .eq('workspace_id', workspaceId);
-    const boardIds = (boards ?? []).map((board) => board.id);
-    if (boardIds.length > 0) {
-      await supabase.from('board_access').delete().eq('user_id', userId).in('board_id', boardIds);
-    }
-    const { data: teams } = await supabase
-      .from('teams')
-      .select('id')
-      .eq('workspace_id', workspaceId);
-    const teamIds = (teams ?? []).map((team) => team.id);
-    if (teamIds.length > 0) {
-      await supabase.from('team_members').delete().eq('user_id', userId).in('team_id', teamIds);
-    }
-  } catch (error) {
-    console.error('stripWorkspaceAccess failed:', error);
-  }
+/** The op result's just-inserted notification rows, web-pushed (best
+ *  effort, like the old insertNotifications always was — a push
+ *  failure never broke the write). */
+type OpNotification = {
+  user_id: string;
+  kind: string;
+  card_id: string | null;
+  board_id: string | null;
+  actor_id: string | null;
+  subject_id: string | null;
+  subject_team_id: string | null;
+  body: string | null;
+};
+
+async function pushOpNotifications(result: unknown): Promise<void> {
+  const rows = ((result as { notifications?: unknown } | null)?.notifications ??
+    []) as OpNotification[];
+  await pushNotifications(
+    rows.map((row) => ({
+      userId: row.user_id,
+      kind: row.kind as NewNotification['kind'],
+      cardId: row.card_id,
+      boardId: row.board_id,
+      actorId: row.actor_id,
+      subjectId: row.subject_id,
+      subjectTeamId: row.subject_team_id,
+      body: row.body,
+    })),
+  );
 }
 
 /**
@@ -1200,99 +1202,30 @@ export async function updateMemberRole(input: {
   // so a revoked session is refused at once (card #127).
   const user = await requireFreshUser(supabase);
   if (!user) throw new Error('You need to sign in first');
-  if (input.userId === user.id) throw new Error('You cannot change your own role');
-
-  const myRole = await myRoleIn(supabase, input.workspaceId);
-  if (myRole !== 'owner' && myRole !== 'admin') {
-    throw new Error('Only owners and admins can change roles');
-  }
-  const { data: target } = await supabase
-    .from('workspace_members')
-    .select('role')
-    .eq('workspace_id', input.workspaceId)
-    .eq('user_id', input.userId)
-    .maybeSingle();
-  if (!target) throw new Error('That person is not a member');
-
-  // The owner tier is owner-managed: only an owner grants, changes or
-  // takes away 'owner' — but any owner can, including for other owners.
-  if ((input.role === 'owner' || target.role === 'owner') && myRole !== 'owner') {
-    throw new Error('Only an owner can change owner access');
-  }
-
-  // Demoting an owner may not leave the workspace ownerless, and if the
-  // demoted owner holds workspaces.owner_id, that pointer must move to a
-  // remaining owner — the transfer part of the transfer.
-  if (target.role === 'owner' && input.role !== 'owner') {
-    const { data: otherOwners } = await supabase
-      .from('workspace_members')
-      .select('user_id')
-      .eq('workspace_id', input.workspaceId)
-      .eq('role', 'owner')
-      .neq('user_id', input.userId)
-      .limit(1);
-    if (!otherOwners || otherOwners.length === 0) {
-      throw new Error('The workspace needs at least one owner — promote someone else first');
-    }
-    const { data: workspace } = await supabase
-      .from('workspaces')
-      .select('owner_id')
-      .eq('id', input.workspaceId)
-      .maybeSingle();
-    if (workspace?.owner_id === input.userId) {
-      const { error: moveError } = await supabase
-        .from('workspaces')
-        .update({ owner_id: otherOwners[0].user_id })
-        .eq('id', input.workspaceId);
-      if (moveError) throw new Error(moveError.message);
-    }
-  }
-
-  const { error } = await supabase
-    .from('workspace_members')
-    .update({ role: input.role })
-    .eq('workspace_id', input.workspaceId)
-    .eq('user_id', input.userId);
-  if (error) throw new Error(error.message);
-  // Promoted to owner/admin? Strip their personal board overrides in this
-  // workspace: a leftover 'view' from their member days outranks the role
-  // in user_board_access() and would freeze them out of boards they now
-  // administer. With the overrides gone, the role speaks for itself.
-  if (input.role === 'owner' || input.role === 'admin') {
-    try {
-      const { data: boards } = await supabase
-        .from('boards')
-        .select('id')
-        .eq('workspace_id', input.workspaceId);
-      const ids = (boards ?? []).map((row) => row.id as string);
-      if (ids.length > 0) {
-        await supabase
-          .from('board_access')
-          .delete()
-          .eq('user_id', input.userId)
-          .in('board_id', ids);
-      }
-    } catch (stripError) {
-      console.error('override strip on promotion failed:', stripError);
-    }
+  // One write path (ADR-5): the op runs the whole rule under the caller's
+  // JWT, one transaction — the owner-tier gate, the ownerless-workspace
+  // guard, the workspaces.owner_id handover (0105's column guard passes:
+  // an owner is acting), the override strip on promotion, and the
+  // role_changed notification riding the result.
+  const { data, error } = await supabase.rpc('mcp_update_member_role', {
+    p_user_id: user.id,
+    p_arg: {
+      workspace_id: input.workspaceId,
+      user_id: input.userId,
+      role: input.role,
+    } as never,
+  });
+  if (error) {
+    const orbit = orbitFromPostgrest(error);
+    if (orbit?.code === 'VALIDATION') throw new Error('You cannot change your own role');
+    if (orbit?.code === 'NOT_FOUND') throw new Error('That person is not a member');
+    throw orbit ?? new Error(error.message);
   }
   // Their saved MCP tokens shrink to what the new role still backs —
   // tools/list stops advertising powers the demotion took away.
   await recapTokensForUsers([input.userId]);
   // The person learns their new role wherever they are.
-  try {
-    await insertNotifications([
-      {
-        userId: input.userId,
-        kind: 'role_changed',
-        actorId: user.id,
-        body:
-          input.role === 'owner' ? 'an owner' : input.role === 'admin' ? 'an admin' : 'a member',
-      },
-    ]);
-  } catch (notifyError) {
-    console.error('role_changed notification failed:', notifyError);
-  }
+  await pushOpNotifications(data);
   return true;
 }
 
@@ -1310,44 +1243,21 @@ export async function leaveWorkspace(workspaceId: string): Promise<boolean> {
   const user = await requireFreshUser(supabase);
   if (!user) throw new Error('You need to sign in first');
 
-  const myRole = await myRoleIn(supabase, workspaceId);
-  if (!myRole) throw new Error('You are not a member of that workspace');
-
-  if (myRole === 'owner') {
-    const { data: otherOwners } = await supabase
-      .from('workspace_members')
-      .select('user_id')
-      .eq('workspace_id', workspaceId)
-      .eq('role', 'owner')
-      .neq('user_id', user.id)
-      .limit(1);
-    if (!otherOwners || otherOwners.length === 0) {
-      throw new Error(
-        "You're the only owner — promote someone else first, or delete your account to remove the workspace entirely",
-      );
+  // One write path (ADR-5): the op runs the only-owner guard, the
+  // workspaces.owner_id handover (the leaving owner still holds the seat
+  // when it runs, so 0105's column guard passes). The person's overrides
+  // and team seats go in the same transaction (database trigger).
+  const { error } = await supabase.rpc('mcp_leave_workspace', {
+    p_user_id: user.id,
+    p_arg: { workspace_id: workspaceId } as never,
+  });
+  if (error) {
+    const orbit = orbitFromPostgrest(error);
+    if (orbit?.code === 'NOT_FOUND') {
+      throw new Error('You are not a member of that workspace');
     }
-    // The leaving owner may hold workspaces.owner_id — hand it over.
-    const { data: workspace } = await supabase
-      .from('workspaces')
-      .select('owner_id')
-      .eq('id', workspaceId)
-      .maybeSingle();
-    if (workspace?.owner_id === user.id) {
-      const { error: moveError } = await supabase
-        .from('workspaces')
-        .update({ owner_id: otherOwners[0].user_id })
-        .eq('id', workspaceId);
-      if (moveError) throw new Error(moveError.message);
-    }
+    throw orbit ?? new Error(error.message);
   }
-
-  const { error } = await supabase
-    .from('workspace_members')
-    .delete()
-    .eq('workspace_id', workspaceId)
-    .eq('user_id', user.id);
-  if (error) throw new Error(error.message);
-  await stripWorkspaceAccess(supabase, workspaceId, user.id);
   // Their saved MCP tokens drop this workspace's bucket entirely.
   await recapTokensForUsers([user.id]);
 
@@ -1383,32 +1293,24 @@ export async function removeMember(input: {
   // revoked session is refused at once (card #127).
   const user = await requireFreshUser(supabase);
   if (!user) throw new Error('You need to sign in first');
-  if (input.userId === user.id) throw new Error('Use Leave workspace to remove yourself');
-
-  const myRole = await myRoleIn(supabase, input.workspaceId);
-  if (myRole !== 'owner' && myRole !== 'admin') {
-    throw new Error('Only owners and admins can remove members');
+  // One write path (ADR-5): the op runs the admin gate, the
+  // demote-owners-first guard and the removal; the person's overrides
+  // and team seats go in the same transaction (database trigger).
+  const { error } = await supabase.rpc('mcp_remove_member', {
+    p_user_id: user.id,
+    p_arg: { workspace_id: input.workspaceId, user_id: input.userId } as never,
+  });
+  if (error) {
+    const orbit = orbitFromPostgrest(error);
+    if (orbit?.code === 'VALIDATION') {
+      throw new Error('Use Leave workspace to remove yourself');
+    }
+    if (orbit?.code === 'NOT_FOUND') throw new Error('That person is not a member');
+    if (orbit?.code === 'PRECONDITION') {
+      throw new Error('An owner must be demoted first');
+    }
+    throw orbit ?? new Error(error.message);
   }
-  // An owner must be demoted first — prevents ownerless workspaces and
-  // non-owner admins booting an owner out from under the workspace.
-  const { data: target } = await supabase
-    .from('workspace_members')
-    .select('role')
-    .eq('workspace_id', input.workspaceId)
-    .eq('user_id', input.userId)
-    .maybeSingle();
-  if (!target) throw new Error('That person is not a member');
-  if (target.role === 'owner') {
-    throw new Error('An owner must be demoted first');
-  }
-
-  const { error } = await supabase
-    .from('workspace_members')
-    .delete()
-    .eq('workspace_id', input.workspaceId)
-    .eq('user_id', input.userId);
-  if (error) throw new Error(error.message);
-  await stripWorkspaceAccess(supabase, input.workspaceId, input.userId);
   // Their saved MCP tokens drop this workspace's bucket entirely.
   await recapTokensForUsers([input.userId]);
   return true;
@@ -1430,85 +1332,21 @@ export async function setBoardAccess(input: {
   // of the two auth round trips this function used to make (card #127).
   const user = await requireFreshUser(supabase);
   if (!user) throw new Error('You need to sign in first');
-  if (input.access === null) {
-    const { error } = await supabase
-      .from('board_access')
-      .delete()
-      .eq('board_id', input.boardId)
-      .eq('user_id', input.userId);
-    if (error) throw new Error(error.message);
-    // Tell the person when the revoke actually locked them out (people
-    // whose role or team still grants access hear nothing).
-    try {
-      const blocked = await filterInaccessible(supabase, input.boardId, [input.userId]);
-      if (blocked.includes(input.userId)) {
-        await insertNotifications([
-          {
-            userId: input.userId,
-            kind: 'access_revoked',
-            boardId: input.boardId,
-            actorId: user.id,
-          },
-        ]);
-      }
-    } catch (notifyError) {
-      console.error('access_revoked notification failed:', notifyError);
-    }
-    return true;
-  }
-  // Was this their first access to the board? People whose role already
-  // implies write (owners/admins/board owner) never need the note. The
-  // previous state is read BEFORE the write.
-  let firstGrant = false;
-  try {
-    const { data: board } = await supabase
-      .from('boards')
-      .select('owner_id, workspace_id')
-      .eq('id', input.boardId)
-      .maybeSingle();
-    const [{ data: member }, { data: previous }] = await Promise.all([
-      supabase
-        .from('workspace_members')
-        .select('role')
-        .eq('workspace_id', board?.workspace_id ?? input.boardId)
-        .eq('user_id', input.userId)
-        .maybeSingle(),
-      supabase
-        .from('board_access')
-        .select('access')
-        .eq('board_id', input.boardId)
-        .eq('user_id', input.userId)
-        .maybeSingle(),
-    ]);
-    const implicit =
-      board?.owner_id === input.userId || member?.role === 'owner' || member?.role === 'admin';
-    firstGrant = !previous && !implicit;
-  } catch {
-    firstGrant = false; // the note is a nicety; never block the grant
-  }
-  const { error } = await supabase.from('board_access').upsert(
-    {
+  // One write path (ADR-5): the op keeps the old writer's exact rules —
+  // no role gate of its own (the board_access policies, delegation
+  // included, are the rule), the first-grant note computed before the
+  // write, the locked-out note after it. The rows ride the result and
+  // the push fan-out happens here.
+  const { data, error } = await supabase.rpc('mcp_set_board_access', {
+    p_user_id: user.id,
+    p_arg: {
       board_id: input.boardId,
       user_id: input.userId,
       access: input.access,
-    },
-    { onConflict: 'board_id,user_id' },
-  );
-  if (error) throw new Error(error.message);
-  if (firstGrant) {
-    try {
-      await insertNotifications([
-        {
-          userId: input.userId,
-          kind: 'access_granted',
-          boardId: input.boardId,
-          actorId: user.id,
-        },
-      ]);
-    } catch (notifyError) {
-      console.error('access_granted notification failed:', notifyError);
-    }
-  }
+    } as never,
+  });
+  if (error) throw orbitFromPostgrest(error) ?? new Error(error.message);
+  await pushOpNotifications(data);
   return true;
 }
 

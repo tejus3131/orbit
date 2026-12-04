@@ -763,10 +763,6 @@ export const CASES: Record<string, ToolCases> = {
     invalid: {
       args: () => ({ team_id: missingId(), user_id: world.member }),
       code: 'NOT_FOUND',
-      // Same insert-before-validate gap: an unknown team_id surfaces as
-      // a raw FK violation.
-      expectedFailure:
-        'add_team_member with an unknown team_id raises a raw FK error instead of a typed ORB_ code',
     },
     scope: {
       args: () => ({ team_id: world.team2b, user_id: world.member }),

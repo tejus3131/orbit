@@ -1400,6 +1400,90 @@ export type Database = {
         Args: { p_user_id: string; p_arg?: Json; p_scope?: string[]; p_ws_ops?: Json }
         Returns: Json
       }
+      mcp_set_status: {
+        Args: { p_user_id: string; p_arg?: Json; p_scope?: string[]; p_ws_ops?: Json }
+        Returns: Json
+      }
+      mcp_save_status_preset: {
+        Args: { p_user_id: string; p_arg?: Json; p_scope?: string[]; p_ws_ops?: Json }
+        Returns: Json
+      }
+      mcp_delete_status_preset: {
+        Args: { p_user_id: string; p_arg?: Json; p_scope?: string[]; p_ws_ops?: Json }
+        Returns: Json
+      }
+      mcp_set_work_hours: {
+        Args: { p_user_id: string; p_arg?: Json; p_scope?: string[]; p_ws_ops?: Json }
+        Returns: Json
+      }
+      mcp_update_me: {
+        Args: { p_user_id: string; p_arg?: Json; p_scope?: string[]; p_ws_ops?: Json }
+        Returns: Json
+      }
+      mcp_rename_tag: {
+        Args: { p_user_id: string; p_arg?: Json; p_scope?: string[]; p_ws_ops?: Json }
+        Returns: Json
+      }
+      mcp_create_team: {
+        Args: { p_user_id: string; p_arg?: Json; p_scope?: string[]; p_ws_ops?: Json }
+        Returns: Json
+      }
+      mcp_update_team: {
+        Args: { p_user_id: string; p_arg?: Json; p_scope?: string[]; p_ws_ops?: Json }
+        Returns: Json
+      }
+      mcp_add_team_member: {
+        Args: { p_user_id: string; p_arg?: Json; p_scope?: string[]; p_ws_ops?: Json }
+        Returns: Json
+      }
+      mcp_remove_team_member: {
+        Args: { p_user_id: string; p_arg?: Json; p_scope?: string[]; p_ws_ops?: Json }
+        Returns: Json
+      }
+      mcp_set_team_member_role: {
+        Args: { p_user_id: string; p_arg?: Json; p_scope?: string[]; p_ws_ops?: Json }
+        Returns: Json
+      }
+      mcp_delete_team: {
+        Args: { p_user_id: string; p_arg?: Json; p_scope?: string[]; p_ws_ops?: Json }
+        Returns: Json
+      }
+      mcp_reinstate_team: {
+        Args: { p_user_id: string; p_arg?: Json; p_scope?: string[]; p_ws_ops?: Json }
+        Returns: Json
+      }
+      mcp_set_board_team_access: {
+        Args: { p_user_id: string; p_arg?: Json; p_scope?: string[]; p_ws_ops?: Json }
+        Returns: Json
+      }
+      mcp_update_workspace: {
+        Args: { p_user_id: string; p_arg?: Json; p_scope?: string[]; p_ws_ops?: Json }
+        Returns: Json
+      }
+      mcp_delete_workspace: {
+        Args: { p_user_id: string; p_arg?: Json; p_scope?: string[]; p_ws_ops?: Json }
+        Returns: Json
+      }
+      mcp_revoke_invite: {
+        Args: { p_user_id: string; p_arg?: Json; p_scope?: string[]; p_ws_ops?: Json }
+        Returns: Json
+      }
+      mcp_update_member_role: {
+        Args: { p_user_id: string; p_arg?: Json; p_scope?: string[]; p_ws_ops?: Json }
+        Returns: Json
+      }
+      mcp_leave_workspace: {
+        Args: { p_user_id: string; p_arg?: Json; p_scope?: string[]; p_ws_ops?: Json }
+        Returns: Json
+      }
+      mcp_remove_member: {
+        Args: { p_user_id: string; p_arg?: Json; p_scope?: string[]; p_ws_ops?: Json }
+        Returns: Json
+      }
+      mcp_set_board_access: {
+        Args: { p_user_id: string; p_arg?: Json; p_scope?: string[]; p_ws_ops?: Json }
+        Returns: Json
+      }
       self_request_board_access: {
         Args: { p_user_id: string; p_arg?: Json; p_scope?: string[]; p_ws_ops?: Json }
         Returns: Json
