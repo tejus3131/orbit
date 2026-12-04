@@ -64,11 +64,13 @@ async function warmServiceWorker(page: Page): Promise<void> {
     undefined,
     { timeout: 25_000 },
   );
-  await page.reload();
-  await openHome(page);
-  await page.waitForFunction(() => navigator.serviceWorker.controller !== null, undefined, {
-    timeout: 10_000,
-  });
+  // Under a loaded suite the first reload can start before the browser
+  // hands the page to the new worker: reload until it does.
+  await expect(async () => {
+    await page.reload();
+    await openHome(page);
+    expect(await page.evaluate(() => navigator.serviceWorker.controller !== null)).toBe(true);
+  }).toPass({ timeout: 30_000 });
 }
 
 /** Nothing a network failure could ever legitimately print. */

@@ -13,12 +13,14 @@ import type { StartMiddleware } from '@solidjs/vite-plugin';
 
 const SHELL_PATH = '/_shell';
 
-/** The build-time shell document, as emitted next to the client assets
- *  (dist/client/_shell.html). Resolved from this module so the built
- *  Node server finds it regardless of the working directory; in a
- *  workerd/Cloudflare bundle the read fails and the request falls
- *  through (the asset layer has already answered there anyway). */
-const SHELL_FILE = new URL('../client/_shell.html', import.meta.url);
+/** The build-time shell document, relative to the built server module
+ *  (dist/client/_shell.html), so the Node server finds it whatever the
+ *  working directory is. It is only ever resolved INSIDE the handler:
+ *  workerd leaves `import.meta.url` undefined, and a top-level
+ *  `new URL()` throws there, which stops the whole Worker from starting.
+ *  In a Cloudflare bundle the request falls through (the asset layer has
+ *  already answered this path). */
+const SHELL_FILE = '../client/_shell.html';
 
 export const shellRoute: StartMiddleware = async (event, next) => {
   const url = new URL(event.request.url);
@@ -29,7 +31,7 @@ export const shellRoute: StartMiddleware = async (event, next) => {
   }
   try {
     const { readFile } = await import('node:fs/promises');
-    const html = await readFile(SHELL_FILE, 'utf8');
+    const html = await readFile(new URL(SHELL_FILE, import.meta.url), 'utf8');
     // The baseline + document security headers (CSP et al.) merge in via
     // event.response — securityHeaders runs earlier in the chain and the
     // framework folds its head into any response returned here.

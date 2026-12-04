@@ -113,6 +113,9 @@ that reports a failure asks it — never its own message matching:
   supabase-js's `AuthRetryableFetchError`), a failed dynamic import (a
   route chunk the network never delivered), and request timeouts
   (`AbortError` / `TimeoutError`).
+- **Browser only:** while the server renders, the verdict is always
+  false — a fetch that fails there is the server's outage, and it keeps
+  its error page and 5xx status.
 - **What never counts:** a server ANSWER. A catalogue raise, the
   no-session signal, or any status the server chose (4xx/5xx) is the
   server talking — calling it offline hides a real refusal behind a

@@ -79,12 +79,14 @@ function isServerAnswer(cause: unknown): boolean {
  *  network? Every surface that reports offline asks this — never its
  *  own message matching. */
 export function isNetworkFailure(cause: unknown): boolean {
+  // "You're offline" is a statement about the visitor's device. A fetch
+  // that fails while the server renders is the server's own outage: it
+  // keeps its error page and its 5xx status.
+  if (isServer) return false;
   if (isServerAnswer(cause)) return false;
   // The device's own verdict is decisive: with the browser reporting no
   // network, no request reached a server, whatever the failure's shape.
-  // (Server-side there is no device to ask — the shape arm below still
-  // catches a fetch that failed against the database.)
-  if (!isServer && (!isOnline() || connectivity() === 'offline')) return true;
+  if (!isOnline() || connectivity() === 'offline') return true;
   return isTransportShape(cause);
 }
 
