@@ -7,14 +7,22 @@ export default defineConfig({
   settings: solidV2.settings,
   rules: {
     ...solidV2.rules,
-    // Warn, not error: existing lib/server code logs to console (#160); the
-    // ratchet to error happens when those call sites are cleaned up.
-    'no-console': 'warn',
+    // Card #140: console.* is the loggers' job — every other surface
+    // goes through logDebug/logWarn/logError (src/lib/logger.ts) or
+    // serverLog (src/server/logger.ts). The override below is the
+    // whole exemption list; a new console call fails lint.
+    'no-console': 'error',
   },
   overrides: [
     {
       // Node CLI scripts print by design; `no-console` is an app-code rule.
       files: ['scripts/**'],
+      rules: { 'no-console': 'off' },
+    },
+    {
+      // The two loggers own the console — the emit primitives everything
+      // else must call instead (see the rule above).
+      files: ['src/lib/logger.ts', 'src/server/logger.ts'],
       rules: { 'no-console': 'off' },
     },
     {

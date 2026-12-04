@@ -7,6 +7,7 @@ import { createEffect, onCleanup } from 'solid-js';
 import type { RealtimeChannel } from '@supabase/supabase-js';
 
 import { browserClient, realtimeAuthToken } from './supabase-client';
+import { logWarn } from './logger';
 import type { MeProfile } from './auth';
 import type { WorkspaceOp } from './workspace-ops';
 export function createWorkspaceRelay(
@@ -50,9 +51,9 @@ export function createWorkspaceRelay(
         // A switch or unmount while the token loaded replaced or removed
         // this channel — subscribing it (or its successor) again would throw.
         if (!token || disposed || channel !== joining) return;
-        void joining.subscribe((status, err) => {
+        void joining.subscribe((status) => {
           if (status === 'CHANNEL_ERROR') {
-            console.warn(`[ws relay] channel for ${id} refused:`, err?.message);
+            logWarn('ws relay', 'channel_refused', { workspace: id });
           }
         });
       });

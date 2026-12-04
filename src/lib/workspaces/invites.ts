@@ -9,6 +9,7 @@ import { requireFreshUser } from '../require-user';
 import { friendlyError } from '../../server/friendly';
 import { pushNotifications } from '../../server/notify';
 import { orbitFromPostgrest, OrbitError } from '../errors/catalogue';
+import { logError } from '../logger';
 import { env } from 'virtual:solid-env/server';
 import { brand } from '../brand';
 import { signInHref } from '../next-path';
@@ -169,7 +170,7 @@ export async function inviteMember(input: {
         },
       ]);
     } catch (notifyError) {
-      console.error('invite notification failed:', notifyError);
+      logError('invites', 'invite_notification_failed', notifyError);
     }
   }
 

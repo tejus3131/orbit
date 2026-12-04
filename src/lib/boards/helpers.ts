@@ -6,6 +6,7 @@ import { getRequestEvent } from '@solidjs/web';
 import { AuthRequiredError } from '../auth-required';
 import { OrbitError } from '../errors/catalogue';
 import { requireUser as requireLocalUser } from '../require-user';
+import { logWarn } from '../logger';
 import type { createSupabaseRequestClient } from '../../server/supabase';
 
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -17,7 +18,7 @@ const SLOW_READ_MS = 500;
 
 export function warnSlow(startedAt: number, what: string): void {
   const ms = Date.now() - startedAt;
-  if (ms > SLOW_READ_MS) console.warn(`[perf] ${what} took ${ms}ms`);
+  if (ms > SLOW_READ_MS) logWarn('perf', 'slow_read', { read: what, ms });
 }
 export function assertId(id: string, what: string): string {
   if (!UUID.test(id)) throw new Error(`Invalid ${what}`);

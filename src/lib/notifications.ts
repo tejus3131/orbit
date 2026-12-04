@@ -8,6 +8,7 @@ import { producerControls } from './boards';
 import { createSupabaseRequestClient, createSupabaseServiceClient } from '../server/supabase';
 import { requireUser } from './require-user';
 import { AuthRequiredError } from './auth-required';
+import { logError } from './logger';
 
 type Client = ReturnType<typeof createSupabaseRequestClient>;
 
@@ -132,12 +133,12 @@ export const notificationsStream = live(async function* (): AsyncGenerator<Notif
     )
     .on('system', {}, (payload: { status?: string; message?: string }) => {
       if (payload?.status === 'error') {
-        console.error('[notificationsStream] realtime system error:', payload.message);
+        logError('notificationsStream', 'realtime_system_error');
       }
     })
     .subscribe((status, err) => {
-      if (err) console.error('notificationsStream channel error:', err);
-      if (status === 'TIMED_OUT') console.error('notificationsStream channel timed out');
+      if (err) logError('notificationsStream', 'channel_error', err);
+      if (status === 'TIMED_OUT') logError('notificationsStream', 'channel_timed_out');
     });
 
   async function snapshot(): Promise<NotificationRow[]> {

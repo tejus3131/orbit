@@ -23,15 +23,19 @@ async function post(contentType: string, body: string): Promise<Response> {
   return (await POST(event as never)) as Response;
 }
 
+// The spy handle, taken once per test: the assertions read it from
+// here, not off `console.warn` — only the loggers touch the console
+// (no-console has no test exemption), and a mocked sink is still the
+// thing being inspected, not a console call.
+let warn: ReturnType<typeof vi.fn>;
+
 /** The violation lines serverLog printed, parsed. */
 function warnLines(): Record<string, unknown>[] {
-  return (console.warn as ReturnType<typeof vi.fn>).mock.calls.map((call) =>
-    JSON.parse(call[0] as string),
-  );
+  return warn.mock.calls.map((call) => JSON.parse(call[0] as string));
 }
 
 beforeEach(() => {
-  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
   vi.spyOn(console, 'log').mockImplementation(() => {});
   vi.spyOn(console, 'error').mockImplementation(() => {});
   vi.resetModules();

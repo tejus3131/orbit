@@ -11,6 +11,7 @@ import type { Json } from '../types/database.generated';
 import { createSupabaseRequestClient, createSupabaseServiceClient } from '../server/supabase';
 import { requireFreshUser } from './require-user';
 import { AuthRequiredError } from './auth-required';
+import { logError } from './logger';
 import { offlineQuery } from './offline-query';
 
 import {
@@ -293,7 +294,7 @@ export async function recapTokensForUsers(userIds: string[]): Promise<void> {
     // Failure logs and skips — the never-throw contract stands; every
     // in-app caller has already passed its own fresh gate.
     if (!(await requireFreshUser(supabase))) {
-      console.error('[recapTokensForUsers] no valid session — skipping the recap');
+      logError('recapTokensForUsers', 'no_valid_session_skipping');
       return;
     }
     const caps = await capsForUsers(supabase, ids);
@@ -338,10 +339,10 @@ export async function recapTokensForUsers(userIds: string[]): Promise<void> {
           .from('api_tokens')
           .update({ workspace_ops: next })
           .eq('id', token.id);
-        if (error) console.error('[recapTokensForUsers] token rewrite failed:', error.message);
+        if (error) logError('recapTokensForUsers', 'token_rewrite_failed', error);
       }
     }
   } catch (err) {
-    console.error('[recapTokensForUsers] failed:', err);
+    logError('recapTokensForUsers', 'recap_failed', err);
   }
 }

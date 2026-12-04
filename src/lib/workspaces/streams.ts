@@ -7,6 +7,7 @@ import { live } from '@solidjs/web/server-functions';
 import { createSupabaseRequestClient } from '../../server/supabase';
 import { requireUser } from '../require-user';
 import { producerControls } from '../boards';
+import { logError } from '../logger';
 import { inFilterChunks, scopeAfterWake } from '../realtime-scopes';
 import { loadWorkspaceDetail } from './queries';
 import type { WorkspaceDetail } from './types';
@@ -119,13 +120,13 @@ export const workspaceStream = live(async function* (
     // reply — log it loudly (see boardStream's hard-won lesson).
     .on('system', {}, (payload: { status?: string; message?: string }) => {
       if (payload?.status === 'error') {
-        console.error('[workspaceStream] realtime system error:', payload.message);
+        logError('workspaceStream', 'realtime_system_error');
       }
     })
     .subscribe((status, err) => {
-      if (err) console.error('workspaceStream channel error:', err);
-      if (status === 'CHANNEL_ERROR') console.error('workspaceStream channel error status');
-      if (status === 'TIMED_OUT') console.error('workspaceStream channel timed out');
+      if (err) logError('workspaceStream', 'channel_error', err);
+      if (status === 'CHANNEL_ERROR') logError('workspaceStream', 'channel_error');
+      if (status === 'TIMED_OUT') logError('workspaceStream', 'channel_timed_out');
     });
 
   try {
@@ -246,7 +247,7 @@ export const myMembershipWatch = live(async function* (): AsyncGenerator<'remove
     return channel
       .on('system', {}, (payload: { status?: string; message?: string }) => {
         if (payload?.status === 'error') {
-          console.error('[myMembershipWatch] realtime system error:', payload.message);
+          logError('myMembershipWatch', 'realtime_system_error');
         }
       })
       .subscribe();
