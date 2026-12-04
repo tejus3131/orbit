@@ -18,6 +18,9 @@
 // hears the refreshed list. The session user owns the queue — a
 // different signed-in user never sees or drains another's records (the
 // store keys by user; an explicit sign-out purges it).
+import { createEffect } from 'solid-js';
+import { isServer } from '@solidjs/web';
+
 import {
   killHeld,
   pokeQueues,
@@ -65,7 +68,24 @@ let userFn: () => string | null = () => null;
  *  connection banner). */
 export function mountOfflineQueue(userId: () => string | null | undefined): void {
   userFn = () => userId() ?? null;
-  createOutboxDrainer(userFn);
+  const drainer = createOutboxDrainer(userFn);
+  // Session arrival: the drainer's mount-time kick runs BEFORE the
+  // session query resolves (the raw memo read outside a tracking scope
+  // throws and is swallowed), so records queued before this page
+  // loaded would sit until the next connectivity flip. This effect
+  // suspends on the async memo and kicks once the session lands — the
+  // boot-effect pattern board-outbox uses. The effect itself is NOT
+  // gated by isServer (createEffect consumes a hydration child id);
+  // only its read is.
+  createEffect(
+    () => {
+      if (isServer) return null;
+      return userId() ?? null;
+    },
+    (who) => {
+      if (who) drainer.kick();
+    },
+  );
 }
 
 /** The session user, when there is one. */
@@ -101,9 +121,11 @@ async function refresh(): Promise<void> {
 onOutboxChanged(() => {
   if (refreshing) return;
   refreshing = true;
-  void refresh().finally(() => {
-    refreshing = false;
-  });
+  void refresh()
+    .catch(() => {})
+    .finally(() => {
+      refreshing = false;
+    });
 });
 
 /** The user's whole queued queue (every board), in enqueue order. */

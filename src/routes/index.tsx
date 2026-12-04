@@ -1,4 +1,5 @@
 import { liveQuery, revalidate } from '@solidjs/router';
+import { isServer } from '@solidjs/web';
 import { For, Show, createEffect, createMemo, onSettled, onCleanup, createSignal } from 'solid-js';
 
 import { PasskeyPrompt } from '../components/PasskeyPrompt';
@@ -252,7 +253,20 @@ function BoardsDashboard(props: { profile: () => import('../lib/auth').MeProfile
     }
     return null;
   };
-  void queue.rehydrate(boardsSpecFromRecord);
+  // The queue replays once the session resolves: `me()` is an async
+  // memo that throws outside a tracking scope until it lands, so the
+  // rehydrate fires from this effect (the board-outbox boot-effect
+  // pattern), never from the component body. The effect is created on
+  // the server too (hydration child ids); only its read is guarded.
+  createEffect(
+    () => {
+      if (isServer) return null;
+      return me()?.id ?? null;
+    },
+    (who) => {
+      if (who) void queue.rehydrate(boardsSpecFromRecord);
+    },
+  );
   onCleanup(() => {
     queue.dispose();
     releaseBoardsSurface();

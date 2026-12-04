@@ -35,7 +35,6 @@
 //     (chat, drawer comments, the dashboard) share: enqueue + claim at
 //     author time, replay + pending paint on mount, a held drain under
 //     the shared lock.
-import { createEffect, onCleanup } from 'solid-js';
 import { isServer } from '@solidjs/web';
 
 import type { Engine, OpSpec } from './sync';
@@ -512,6 +511,20 @@ export function createQueueSurface<S>(options: {
   /** The queued records this surface paints and sends (kind + key). */
   owns: (record: OutboxRecord) => boolean;
 }): QueueSurface<S> {
+  // The queue is a browser concept: SSR never touches IndexedDB, and a
+  // fire-and-forget rehydrate reading an async user id on the server
+  // would reject unhandled and kill the request process. The callers
+  // stay unconditional — this stub keeps their shape.
+  if (isServer) {
+    return {
+      author: () => {
+        throw new Error('The offline queue is browser-only');
+      },
+      rehydrate: async () => {},
+      kick: () => {},
+      dispose: () => {},
+    };
+  }
   const { engine, userId, owns } = options;
   // This surface's claims: every record it authored or adopted and has
   // not yet settled — released wholesale at dispose.
@@ -697,25 +710,31 @@ export function createQueueSurface<S>(options: {
       };
     },
     rehydrate: async (buildSpec) => {
-      const who = userId();
-      if (!who) return;
-      const queued = await outboxListAll(who);
-      for (const record of queued) {
-        if (disposed) return;
-        if (!owns(record) || record.state) continue;
-        if (hasLiveAuthor(record.id)) continue;
-        if (engine.ops().some((op) => op.id === record.id)) continue;
-        const spec = buildSpec(record);
-        if (!spec) continue;
-        spec.parkOnTransport = parked(record);
-        spec.send = tracked(record, spec.send as () => Promise<unknown>);
-        engine.replay(spec, record.id);
-        held.add(record.id);
-        claimed.add(record.id);
-        claimAuthor(record.id);
-        registerHeldKill(record.id, () => killHeldHere(record.id));
+      try {
+        const who = userId();
+        if (!who) return;
+        const queued = await outboxListAll(who);
+        for (const record of queued) {
+          if (disposed) return;
+          if (!owns(record) || record.state) continue;
+          if (hasLiveAuthor(record.id)) continue;
+          if (engine.ops().some((op) => op.id === record.id)) continue;
+          const spec = buildSpec(record);
+          if (!spec) continue;
+          spec.parkOnTransport = parked(record);
+          spec.send = tracked(record, spec.send as () => Promise<unknown>);
+          engine.replay(spec, record.id);
+          held.add(record.id);
+          claimed.add(record.id);
+          claimAuthor(record.id);
+          registerHeldKill(record.id, () => killHeldHere(record.id));
+        }
+        kick();
+      } catch {
+        // The queue is durable — a failed rehydrate is retried by the
+        // next kick (connectivity, focus, a queue poke). Never let the
+        // fire-and-forget caller see a rejection.
       }
-      kick();
     },
     kick,
     dispose: () => {
