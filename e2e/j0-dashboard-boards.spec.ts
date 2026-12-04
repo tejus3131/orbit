@@ -70,11 +70,10 @@ async function choseWorkspace(page: Page, workspaceId: string): Promise<void> {
  *  so the cleanup goes through the stack's own Postgres container
  *  (Docker is a prerequisite wherever the stack runs; a local `psql`
  *  is not) and re-derives `profiles.has_passkey` exactly the way the
- *  0010 trigger does. A leftover passkey breaks the setup project's
- *  magic-link sign-in (`checkEmail` would branch member's flow to the
- *  passkey ceremony, which has no authenticator there), so the verify
- *  is strict: a dirty seed fails loudly instead of poisoning the next
- *  run. */
+ *  0010 trigger does. The journey starts from the seeded no-passkey
+ *  state — the add-a-passkey prompt only appears for an account without
+ *  one — so the verify is strict: a dirty seed fails loudly instead of
+ *  poisoning the next run. */
 async function restoreSeedPasskeys(): Promise<void> {
   const { apiUrl, secretKey } = localStack();
   const projectId =

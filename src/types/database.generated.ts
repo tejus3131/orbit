@@ -869,9 +869,6 @@ isOneToOne: false
 "auth_avatar_url":
 { Args: { "meta": Json }; Returns: string
                            },
-"auth_check_email":
-{ Args: { "p_email": string }; Returns: Json
-                           },
 "chat_audience_level":
 { Args: { "p_board_id": string,"p_card_id": string,"p_user_id": string }; Returns: string
                            },
