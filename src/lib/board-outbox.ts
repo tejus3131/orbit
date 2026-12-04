@@ -1,7 +1,9 @@
-// The persisted-outbox controller for BOARD CARD ops (#144, ADR-0023):
-// create, update, move and resolve queue durably; every other board op
-// keeps the pre-#144 in-memory semantics (remaining work, tracked on
-// the card).
+// The persisted-outbox controller for BOARD ops (#144, ADR-0023;
+// generalized to every queueable kind by #256): card create/update/
+// move/resolve, comments, list create/rename/delete and the board's
+// own rename/settings all queue durably. Access, role, invite, member,
+// team and connection changes NEVER queue (ADR-0022's non-negotiables)
+// — their surfaces stay outside this controller.
 //
 // What it does, in order (the acceptance flow):
 //   enqueue  — runOp persists the serialisable payload BEFORE dispatch
@@ -11,11 +13,14 @@
 //              queued record re-enters the engine under its stored id:
 //              re-applied optimistically (visible as pending), guarded,
 //              but NOT dispatched.
-//   drain    — a Web Lock elects ONE drainer per (user, board) across
-//              tabs; the holder walks the queue in enqueue order,
-//              dispatching one op at a time. Non-holders never send —
-//              their copies retire on the durable echo, and a holder
-//              that dies releases the lock to a queued requester.
+//   drain    — a Web Lock elects ONE drainer per user across tabs
+//              (#256: the lock is the whole queue's, shared with the
+//              app-wide drainer, so an open board's records and a
+//              closed one's never double-send); the holder walks the
+//              queue in enqueue order, dispatching one op at a time.
+//              Non-holders never send — their copies retire on the
+//              durable echo, and a holder that dies releases the lock
+//              to a queued requester.
 //   resolve  — a record is deleted the moment its op's ACK lands (the
 //              write is durable then, an echo earlier than the echo),
 //              and the reconcile sweep below catches the remaining ways
@@ -23,6 +28,16 @@
 //              kill-mid-request case is the point: the re-sent create
 //              carries the same client_op, and the server's idempotent
 //              create (#144's migration) answers with the existing row.
+//              A create's ACK also RESOLVES its minted id into the
+//              follower records still queued behind it (#256 — a
+//              rename of a list created offline sends the durable id
+//              the create minted, never the temp one).
+//
+// Records whose write is owned elsewhere are left alone: a live author
+// in this process (the card drawer's comment engine, the board chat —
+// the registry in outbox-authors.ts) sends and ACKs its own record; the
+// app-wide drainer sends what no live surface owns (closed boards, the
+// dashboard's board create/delete).
 //
 // The ops are serialisable by construction — the payloads already
 // travel the realtime relay — and the closures are REBUILT through the
@@ -49,9 +64,30 @@ import {
 } from './board-ops';
 import type { Engine, OpSpec } from './sync';
 import { errorCodeOf } from './errors/catalogue';
-import { isTransportFailure } from './errors/network';
 import { classifyFailure } from './retry-policy';
 import { connectivity, onConnectivityChange } from './offline-state';
+import {
+  BOARD_QUEUE_KINDS,
+  NO_DEDUPE_KINDS,
+  SENDING_TTL_MS,
+  claimAuthor,
+  hasLiveAuthor,
+  isAuthRefusal,
+  isTransportError,
+  markedSending,
+  markSending,
+  outboxLockKey,
+  refusalReason,
+  registerHeldKill,
+  registerOpenBoard,
+  registerQueuePoke,
+  releaseAuthor,
+  releaseHeldKill,
+  releaseOpenBoard,
+  resolveTempIntoFollowers,
+  unmarkSending,
+} from './outbox-authors';
+export { isTransportError } from './outbox-authors';
 import {
   outboxBumpAttempts,
   outboxDepth,
@@ -59,17 +95,16 @@ import {
   outboxList,
   outboxRemove,
   outboxRemoveAsync,
+  outboxUpdate,
   type OutboxRecord,
 } from './outbox-store';
 
-/** The card kinds this slice persists (the card's scope: card ops
- *  first). Everything else runs the pre-#144 path. */
-const PERSISTED_KINDS: ReadonlySet<string> = new Set([
-  'create-card',
-  'update-card',
-  'move-card',
-  'resolve-card',
-]);
+/** The board kinds this controller persists (#256: every authorable
+ *  board write). 'delete-card' is a kept relay kind with no write path
+ *  (0059) — nothing mints one. Records owned by another surface (the
+ *  card drawer's live comments) are skipped via the live-author
+ *  registry, not by kind. */
+const PERSISTED_KINDS: ReadonlySet<string> = BOARD_QUEUE_KINDS;
 
 /** The queue-depth warning threshold surfacing (ADR-0022 point 3). */
 const OUTBOX_WARN_AT = 400;
@@ -79,33 +114,45 @@ const OUTBOX_WARN_AT = 400;
  *  the send), so the queue retries on its own until a pass sticks. */
 const PARK_RETRY_MS = 10_000;
 
-/** A transport-level failure — the request never reached a real server
- *  answer. A catalogue raise (errorCodeOf) is the server SAYING no:
- *  those fail the op with an actionable message and never park
- *  (ADR-0022's conflict policy). A verdict below "online" parks
- *  anything else; the tracker (offline-state.ts, #147) already fused
- *  the browser's claim, the socket and the heartbeat, so lie-fi is
- *  caught here too. The shape half is the shared classifier
- *  (lib/errors/network.ts, isTransportFailure) — one needle list across
- *  the retry policy, this drain and every user-facing surface. */
-export function isTransportError(error: unknown): boolean {
-  if (errorCodeOf(error)) return false;
-  if (connectivity() !== 'online') return true;
-  return isTransportFailure(error);
-}
-
 /** The server calls, injected so tests drive the drain without a
- *  database (the route passes the real ones from boards.ts). */
+ *  database (the route passes the real ones from boards.ts). #256 adds
+ *  the list/board/comment sends and the `expected` channel: what the
+ *  user saw when they acted (a move's previous list, an update's
+ *  previous values), threaded from the record through every send —
+ *  #257's server-side conflict check consumes it. */
 export type CardSends = {
   createCard: (listId: string, title: string, clientOp: string) => Promise<unknown>;
-  moveCard: (cardId: string, listId: string, position: number) => Promise<unknown>;
+  /** `expected` carries the previous list ({ list_id }) — #257 hands it
+   *  to the server's conflict check; today the server call ignores it. */
+  moveCard: (
+    cardId: string,
+    listId: string,
+    position: number,
+    expected?: { list_id?: string },
+  ) => Promise<unknown>;
+  /** `expected` carries the previous values of the changed fields —
+   *  #257 hands it to the server's conflict check. */
   updateCard: (
     cardId: string,
     patch: Record<string, unknown>,
     clientOp: string | null,
+    expected?: Record<string, unknown>,
   ) => Promise<unknown>;
   resolveCard: (cardId: string) => Promise<unknown>;
   unresolveCard: (cardId: string) => Promise<unknown>;
+  createList: (boardId: string, name: string, clientOp: string) => Promise<unknown>;
+  updateList: (listId: string, patch: { name?: string; description?: string }) => Promise<unknown>;
+  deleteList: (listId: string) => Promise<unknown>;
+  updateBoard: (
+    boardId: string,
+    patch: { name?: string; description?: string; accessDelegation?: boolean },
+  ) => Promise<unknown>;
+  addComment: (
+    cardId: string,
+    body: string,
+    clientOp: string,
+    cardClientOp: string | null,
+  ) => Promise<unknown>;
 };
 
 /** The Web Locks API surface the drain uses (navigator.locks in
@@ -119,38 +166,62 @@ export interface LockManagerLike {
 }
 
 export type BoardOutbox = {
-  /** Wrap a fresh op: persists the record (card kinds) and returns the
-   *  engine spec with settle tracking + park-on-transport attached. */
+  /** Wrap a fresh op: persists the record (queueable kinds) with its
+   *  enqueue-time summary + expected state, and returns the engine
+   *  spec with settle tracking + park-on-transport attached. */
   spec: (
     payload: BoardOpPayload,
     send: () => Promise<unknown>,
     opId: string,
+    /** #256 — what the user saw when they acted (a move's previous
+     *  list, an update's previous field values); #257's server-side
+     *  conflict check consumes it. */
+    expected?: unknown,
   ) => OpSpec<BoardSnapshot>;
   /** Run a drain pass now (connectivity flips and the retry timer do
    *  this in production; tests drive reconnection through it). */
   kick: () => void;
 };
 
-/** Rebuild a card op's send from its stored payload — the closures are
+/** Rebuild a board op's send from its stored record — the closures are
  *  never persisted, always rebuilt (the registry contract). The temp-id
  *  fallbacks mirror the live route exactly: an update on a provisional
  *  row sends the temp id plus its create's client_op, and
- *  mcp_update_card resolves the durable row by it. */
-function sendFor(payload: BoardOpPayload, sends: CardSends, view: () => BoardSnapshot) {
+ *  mcp_update_card resolves the durable row by it. The view is optional
+ *  (#256): the app drainer rebuilds sends without a mounted engine, and
+ *  a replayed record carries the create's stamp itself. */
+export function sendFor(
+  record: OutboxRecord,
+  sends: CardSends,
+  view?: () => BoardSnapshot,
+  boardId?: () => string,
+): (() => Promise<unknown>) | undefined {
+  const payload = record.payload as BoardOpPayload;
+  if (typeof payload?.kind !== 'string') return undefined;
   switch (payload.kind) {
     case 'create-card':
       return () => sends.createCard(payload.listId, payload.title, payload.clientOp);
-    case 'move-card':
+    case 'move-card': {
+      const expected = record.expected as { list_id?: string } | undefined;
       // A move's fractional position is neighbour-RELATIVE by
       // construction (the planner's midpoints), so the stored position
       // IS the rebase against the current neighbours: unmoved cards
       // still sort around it, moved ones took new positions elsewhere,
       // and a rare tie heals on the next drag (ADR-0022's rebase rule).
-      return () => sends.moveCard(payload.cardId, payload.listId, payload.position);
+      return () =>
+        // #257 TODO(server): pass `expected` (the list the user saw the
+        // card in) into moveCard's server call for its conflict check —
+        // the record captured it at enqueue; the send interface carries
+        // it end to end already.
+        sends.moveCard(payload.cardId, payload.listId, payload.position, expected);
+    }
     case 'update-card':
       return () => {
         const clientOp =
-          payload.clientOp ?? view().cards.find((c) => c.id === payload.cardId)?.client_op ?? null;
+          payload.clientOp ??
+          view?.().cards.find((c) => c.id === payload.cardId)?.client_op ??
+          null;
+        const expected = record.expected as Record<string, unknown> | undefined;
         return sends.updateCard(
           payload.cardId,
           {
@@ -161,11 +232,48 @@ function sendFor(payload: BoardOpPayload, sends: CardSends, view: () => BoardSna
             ...(payload.assignees !== undefined ? { assignees: payload.assignees } : {}),
           },
           clientOp,
+          // #257 TODO(server): pass `expected` (the previous values of
+          // the changed fields) into updateCard's server call for its
+          // conflict check.
+          expected,
         );
       };
     case 'resolve-card':
       return () =>
         payload.resolved ? sends.resolveCard(payload.cardId) : sends.unresolveCard(payload.cardId);
+    case 'create-list':
+      return () =>
+        sends.createList(boardId ? boardId() : record.boardId, payload.name, payload.clientOp);
+    case 'update-list':
+      return () =>
+        sends.updateList(payload.listId, {
+          ...(payload.name !== undefined ? { name: payload.name } : {}),
+          ...(payload.description !== undefined ? { description: payload.description } : {}),
+        });
+    case 'delete-list':
+      return () => sends.deleteList(payload.listId);
+    case 'update-board':
+      return () =>
+        sends.updateBoard(boardId ? boardId() : record.boardId, {
+          ...(payload.name !== undefined ? { name: payload.name } : {}),
+          ...(payload.description !== undefined ? { description: payload.description } : {}),
+          ...(payload.accessDelegation !== undefined
+            ? { accessDelegation: payload.accessDelegation }
+            : {}),
+        });
+    case 'comment-created':
+      // The drawer's live send carried the card's create stamp when the
+      // card was provisional; the record keeps it (a superset of the
+      // registry payload — the panels store their send-only extras on
+      // it), so a takeover (the drain, the app drainer) resolves the
+      // card server-side exactly the same way.
+      return () =>
+        sends.addComment(
+          payload.cardId,
+          payload.body,
+          payload.clientOp,
+          (payload as { cardClientOp?: string | null }).cardClientOp ?? null,
+        );
     default:
       return undefined;
   }
@@ -173,10 +281,15 @@ function sendFor(payload: BoardOpPayload, sends: CardSends, view: () => BoardSna
 
 /** What an op writes (the engine's supersede rule): an update names its
  *  fields, so a priority change never drops a queued rename, and a list
- *  or board description change never drops a rename waiting to retry. */
+ *  or board description change never drops a rename waiting to retry.
+ * #256: a create names 'create' (a follow-up on the provisional row
+ * parks behind it instead of superseding it), and each comment names
+ * its OWN key — two comments on one card are two writes, neither may
+ * drop the other. */
 function writesFor(payload: BoardOpPayload): string[] | undefined {
   switch (payload.kind) {
     case 'create-card':
+    case 'create-list':
       return ['create'];
     case 'move-card':
       return ['place'];
@@ -186,6 +299,8 @@ function writesFor(payload: BoardOpPayload): string[] | undefined {
       return (['title', 'description', 'priority', 'tags', 'assignees'] as const).filter(
         (field) => payload[field] !== undefined,
       );
+    case 'comment-created':
+      return [`comment:${payload.clientOp}`];
     case 'update-list':
       return (['name', 'description'] as const).filter((field) => payload[field] !== undefined);
     case 'update-board':
@@ -194,6 +309,69 @@ function writesFor(payload: BoardOpPayload): string[] | undefined {
       );
     default:
       return undefined;
+  }
+}
+
+// ── the queue's plain sentences (#256) ──────────────────────────────────────
+// The public queue lists records from screens that never saw the op's
+// view, so the summary is PERSISTED at enqueue (the view still holds
+// the old values — a rename names both halves). These are standalone
+// sentences ("Move #12 “Fix login” to “Done”"), a different register
+// from the #121 failure copy ("Couldn't …"), which reads after its
+// prefix. Computed once, stored on the record, never recomputed.
+
+function queueCardName(board: BoardSnapshot, cardId: string): string {
+  const found = board.cards.find((c) => c.id === cardId);
+  if (!found) return 'that card';
+  return `${typeof found.number === 'number' ? `#${found.number} ` : ''}“${found.title}”`;
+}
+
+function queueListName(board: BoardSnapshot, listId: string): string {
+  const found = board.lists.find((l) => l.id === listId);
+  return found ? `“${found.name}”` : 'that list';
+}
+
+/** The enqueue-time plain sentence for a board op (the record's
+ *  summary). */
+export function boardQueueSentence(payload: BoardOpPayload, board: BoardSnapshot): string {
+  switch (payload.kind) {
+    case 'create-card':
+      return `Add card “${payload.title}” to ${queueListName(board, payload.listId)}`;
+    case 'move-card':
+      return `Move card ${queueCardName(board, payload.cardId)} to ${queueListName(board, payload.listId)}`;
+    case 'update-card': {
+      const name = queueCardName(board, payload.cardId);
+      if (payload.title !== undefined) {
+        const old = board.cards.find((c) => c.id === payload.cardId)?.title;
+        return old && old !== payload.title
+          ? `Rename card ${name} to “${payload.title}”`
+          : `Rename card to “${payload.title}”`;
+      }
+      return `Update card ${name}`;
+    }
+    case 'delete-card':
+      return `Delete card ${queueCardName(board, payload.cardId)}`;
+    case 'resolve-card':
+      return `${payload.resolved ? 'Resolve' : 'Reopen'} card ${queueCardName(board, payload.cardId)}`;
+    case 'comment-created':
+      return `Comment on card ${queueCardName(board, payload.cardId)}`;
+    case 'create-list':
+      return `Add list “${payload.name}”`;
+    case 'update-list':
+      return payload.name === undefined
+        ? `Update list ${queueListName(board, payload.listId)}`
+        : `Rename list ${queueListName(board, payload.listId)} to “${payload.name}”`;
+    case 'delete-list':
+      return `Delete list ${queueListName(board, payload.listId)}`;
+    case 'update-board':
+      if (payload.name !== undefined) {
+        return board.board.name && board.board.name !== payload.name
+          ? `Rename board “${board.board.name}” to “${payload.name}”`
+          : `Rename board to “${payload.name}”`;
+      }
+      return payload.accessDelegation !== undefined
+        ? 'Update board access settings'
+        : 'Update board settings';
   }
 }
 
@@ -223,7 +401,15 @@ export function cardOpSpec(
           const found = durable.cards.find((c) => c.client_op === payload.clientOp)?.id;
           return found ? { [payload.tempId]: found } : {};
         }
-      : undefined;
+      : payload.kind === 'create-list'
+        ? // The list create's ACK carries no id (mcp_create_list answers
+          // ok-only), so the echo is the only place the durable id mints
+          // for the engine's parked follow-ups.
+          (durable: BoardSnapshot) => {
+            const found = durable.lists.find((l) => l.client_op === payload.clientOp)?.id;
+            return found ? { [payload.tempId]: found } : {};
+          }
+        : undefined;
   return {
     kind: payload.kind,
     guards: guardsFor(payload),
@@ -245,21 +431,35 @@ export function cardOpSpec(
  *  apply already ran (the pre-reload apply survived in the loaded
  *  session, or the durable snapshot already carries the create). A
  *  create's re-apply would push a SECOND temp row — skip when the row
- *  is already there; every other kind's apply is an idempotent set. */
+ *  is already there; a comment's re-apply would double-bump the card's
+ *  count — skip when the count already carries it; every other kind's
+ *  apply is an idempotent set. */
 function replaySpec(
   payload: BoardOpPayload,
   view: () => BoardSnapshot,
   send: () => Promise<unknown>,
 ): OpSpec<BoardSnapshot> {
   const spec = cardOpSpec(payload, view, send);
-  if (payload.kind !== 'create-card') return spec;
-  return {
-    ...spec,
-    apply: (draft) => {
-      if (draft.cards.some((c) => c.id === payload.tempId)) return;
-      applyBoardOp(draft, payload, new Date().toISOString());
-    },
-  };
+  if (payload.kind === 'create-card' || payload.kind === 'create-list') {
+    const rows = payload.kind === 'create-card' ? 'cards' : 'lists';
+    return {
+      ...spec,
+      apply: (draft) => {
+        if (draft[rows].some((row: { id: string }) => row.id === payload.tempId)) return;
+        applyBoardOp(draft, payload, new Date().toISOString());
+      },
+    };
+  }
+  if (payload.kind === 'comment-created') {
+    return {
+      ...spec,
+      apply: (draft) => {
+        if (echoBoardOp(draft, payload)) return;
+        applyBoardOp(draft, payload, new Date().toISOString());
+      },
+    };
+  }
+  return spec;
 }
 
 export function createBoardOutbox(options: {
@@ -270,6 +470,10 @@ export function createBoardOutbox(options: {
   sends: CardSends;
   /** Test seam: the Web Lock manager (production: navigator.locks). */
   locks?: LockManagerLike;
+  /** #256 — resolve a just-created list's durable id from the server
+   *  (a fresh snapshot) when the ACK beat the echo; injected so this
+   *  module carries no server-client import. */
+  resolveListId?: (boardId: string, clientOp: string) => Promise<string>;
   /** Test seam: the queue crossed ADR-0022's warning threshold. */
   onQueueWarning?: (depth: number) => void;
   /** The author's fail relay: drops the prediction on PEERS when this
@@ -314,6 +518,19 @@ export function createBoardOutbox(options: {
   // reads an async memo, which throws outside a tracking scope until it
   // resolves (a client navigation to the board), so nothing else reads it.
   let currentUser: string | null = null;
+  // Every record this controller authored or adopted and has not yet
+  // settled (#256): the live-author claims, released wholesale at
+  // dispose so the app drainer can take over when the route dies.
+  const claims = new Set<string>();
+  const claim = (opId: string) => {
+    claims.add(opId);
+    claimAuthor(opId);
+  };
+  const unclaim = (opId: string) => {
+    claims.delete(opId);
+    releaseAuthor(opId);
+    releaseHeldKill(opId);
+  };
 
   /** The park rule, shared by the fresh and replayed paths: only a
    *  durably-queued op parks, and parking hands the op back to the
@@ -321,6 +538,11 @@ export function createBoardOutbox(options: {
   const parkIfQueued = (opId: string) => (error: unknown) => {
     if (!records.has(opId) || !isTransportError(error)) return false;
     heldHere.add(opId);
+    // A later cancel from the public queue must revert this parked op on
+    // ITS surface — nothing else ever dispatched it.
+    registerHeldKill(opId, () => {
+      engine.failHeld(opId, 'Removed from the offline queue');
+    });
     return true;
   };
 
@@ -339,22 +561,62 @@ export function createBoardOutbox(options: {
    *  (surfaced by the engine, not retried). The author's fail relay
    *  fires only on a true failure — a parked op's prediction on peers
    *  must survive until the write finally lands, and a backed-off one
-   *  (#145) is not a failure at all. */
+   *  (#145) is not a failure at all.
+   * #256: a create's ACK resolves its minted id into the follower
+   *  records still queued behind it, and a server refusal marks the
+   *  RECORD failed/conflict with the plain reason (the queue panel's
+   *  view; the failures tray keeps owning the engine-side retry). */
   const trackSend =
-    (opId: string, send: () => Promise<unknown>, willRetry?: (error: unknown) => boolean) =>
-    async () => {
+    (
+      opId: string,
+      payload: BoardOpPayload,
+      send: () => Promise<unknown>,
+      willRetry?: (error: unknown) => boolean,
+    ) =>
+    async (...args: unknown[]) => {
+      markSending(opId);
       try {
-        const ack = await send();
+        const ack = await (send as (...a: unknown[]) => Promise<unknown>)(...args);
         const userId = currentUser;
         if (userId && records.delete(opId)) {
           // The write landed: a failing cleanup must not fail the op. A
           // leftover record is dropped or deduplicated on the next boot.
           await outboxRemoveAsync(userId, opId).catch(() => {});
+          // The temp-id resolution into later records (#256): the ACK
+          // minted the durable id — write it into every queued follower
+          // that still references the temp one. A create-list's ACK is
+          // ok-only, so its id comes off the (echo'd) view, or a fresh
+          // snapshot when the echo has not landed yet.
+          if (payload.kind === 'create-card' && typeof ack === 'string') {
+            await resolveTempIntoFollowers(userId, options.boardId(), payload.tempId, ack).catch(
+              () => {},
+            );
+          } else if (payload.kind === 'create-list') {
+            const boardId = options.boardId();
+            // The list create's ACK is ok-only, so the durable id comes
+            // off the (echo'd) view first, then a fresh snapshot when
+            // the echo has not landed yet — through the injected
+            // resolver, so this module stays importable without the
+            // server client (the unit harness runs with none).
+            const found =
+              view().lists.find((l) => l.client_op === payload.clientOp)?.id ??
+              (options.resolveListId
+                ? await options.resolveListId(boardId, payload.clientOp).catch(() => null)
+                : undefined);
+            if (found) {
+              await resolveTempIntoFollowers(userId, boardId, payload.tempId, found).catch(
+                () => {},
+              );
+            }
+          }
         }
         notifySettled(opId, 'ack');
+        unclaim(opId);
+        unmarkSending(opId);
         return ack;
       } catch (error) {
-        // The park candidate: a durably-queued card op hit a TRANSPORT
+        unmarkSending(opId);
+        // The park candidate: a durably-queued op hit a TRANSPORT
         // failure — the engine parks it (parkOnTransport runs the same
         // predicate), so the queue holds it and peers keep the
         // prediction. Everything else is a true failure (a server
@@ -363,21 +625,48 @@ export function createBoardOutbox(options: {
         const park = records.has(opId) && isTransportError(error);
         notifySettled(opId, park ? 'park' : 'fail');
         if (park) {
+          // The mark goes with the park: the record is adoptable (every
+          // drain lists fresh under the shared lock; only an in-flight
+          // dispatch needs the protection). Only a marked record is
+          // written — an unconditional write would notify on every park
+          // and re-kick the drain into a hot park loop.
+          const who = currentUser;
+          if (who && records.get(opId)?.sendingAt !== undefined) {
+            void outboxUpdate(who, opId, { sendingAt: undefined }).catch(() => {});
+          }
           // The connectivity flip is the main wake-up, but a flaky hop
           // can park a send while the tracker still says online — re-arm
           // the drain so the queue cannot wedge between verdicts.
           setTimeout(() => {
             if (!disposed) kick();
           }, PARK_RETRY_MS);
-        } else if (!willRetry?.(error)) {
-          options.failRelay?.(opId);
+        } else {
+          // The server said no (#256): the record stays with the plain
+          // reason — never silently dropped, never retried forever. A
+          // SESSION refusal (auth) is the exception (#251): the server
+          // refused the user, not the change — the record stays
+          // waiting, and the sign-in round trip re-sends it.
+          const userId = currentUser;
+          if (userId && records.has(opId) && !isAuthRefusal(error)) {
+            const state = errorCodeOf(error) === 'CONFLICT' ? 'conflict' : 'failed';
+            await outboxUpdate(userId, opId, { state, reason: refusalReason(error) }).catch(
+              () => {},
+            );
+          }
+          // A refused op never re-sends from the queue until retried:
+          // release the claim (its held dependents are held by state,
+          // not by ownership).
+          if (records.has(opId)) unclaim(opId);
+          if (!willRetry?.(error)) {
+            options.failRelay?.(opId);
+          }
         }
         throw error;
       }
     };
 
   // ── enqueue (fresh ops) ──────────────────────────────────────────────
-  function persistFresh(opId: string, payload: BoardOpPayload): void {
+  function persistFresh(opId: string, payload: BoardOpPayload, expected?: unknown): void {
     const userId = currentUser;
     if (!userId) return;
     const record: OutboxRecord = {
@@ -390,10 +679,24 @@ export function createBoardOutbox(options: {
       payload: JSON.parse(JSON.stringify(payload)) as BoardOpPayload,
       enqueuedAt: Date.now(),
       attempts: 0,
+      // The plain sentence, computed at enqueue while the view still
+      // holds the old values (#256): a rename names both halves.
+      summary: boardQueueSentence(payload, view()),
+      // What the user saw when they acted (#256): a move's previous
+      // list, an update's previous field values. #257's server-side
+      // conflict check consumes it; retryQueued(…, { applyAnyway })
+      // drops it.
+      ...(expected !== undefined ? { expected } : {}),
+      // The no-dedupe kinds carry the transient sending mark: their
+      // dispatch is about to leave WITHOUT a lock, and a concurrent
+      // adoption elsewhere (another tab) would double-write them. The
+      // ACK deletes the record; a park clears the mark.
+      ...(NO_DEDUPE_KINDS.has(payload.kind) ? { sendingAt: Date.now() } : {}),
     };
     // Synchronous: the send fires right after this, and a transport
     // failure must already see the record to park instead of failing.
     records.set(opId, record);
+    claim(opId);
     // A write that cannot be stored is treated like a full queue.
     const stored = outboxEnqueue(record).catch(() => false);
     void stored.then(async (ok) => {
@@ -402,6 +705,7 @@ export function createBoardOutbox(options: {
         // fail-and-revert semantics instead of parking unpersisted.
         records.delete(opId);
         heldHere.delete(opId);
+        unclaim(opId);
         // The send may have PARKED before this refusal landed (the
         // transport failure raced the enqueue): hand the held op back
         // — with no record, the re-send's park rule declines, so it
@@ -423,9 +727,20 @@ export function createBoardOutbox(options: {
     if (!userId) return;
     const queued = await outboxList(userId, options.boardId());
     for (const record of queued) {
+      // Queue-kind routing (#256): only board-registry kinds belong to
+      // this engine — a chat panel's record on this board ('board-
+      // chat-message') is the chat surface's or the app drainer's,
+      // never this engine's (it would rebuild the wrong send).
+      if (!PERSISTED_KINDS.has(record.kind)) continue;
       records.set(record.id, record);
       const payload = record.payload as BoardOpPayload;
-      if (typeof payload?.kind !== 'string' || !PERSISTED_KINDS.has(payload.kind)) continue;
+      if (typeof payload?.kind !== 'string' || payload.kind !== record.kind) continue;
+      // A refused record never replays into the engine — the queue's
+      // retry/cancel owns it now (#256).
+      if (record.state) continue;
+      // A live author in this process owns the write (the drawer's
+      // comment engine, the chat's): its own send will park or land.
+      if (hasLiveAuthor(record.id)) continue;
       // The write may have LANDED before the last unload (the ACK or
       // echo beat the record's deletion): the loaded durable snapshot
       // already satisfies the echo predicate — the record is a relic,
@@ -438,12 +753,21 @@ export function createBoardOutbox(options: {
       // An op id already in the list is a live op (this boot's fresh op,
       // or a relay racing the rehydrate) — never entered twice.
       if (engine.ops().some((op) => op.id === record.id)) continue;
-      const send = sendFor(payload, sends, view);
+      // A no-dedupe record whose author's dispatch is on the wire in
+      // another tab (a fresh sending mark): let its ACK land first —
+      // the drain's re-arm adopts once the mark clears or ages out.
+      if (markedSending(record)) continue;
+      const send = sendFor(record, sends, view, options.boardId);
       if (!send) continue;
-      const spec = replaySpec(payload, view, trackSend(record.id, send, engineHolds(payload)));
+      const spec = replaySpec(
+        payload,
+        view,
+        trackSend(record.id, payload, send, engineHolds(payload)),
+      );
       spec.parkOnTransport = parkIfQueued(record.id);
       engine.replay(spec, record.id);
       heldHere.add(record.id);
+      claim(record.id);
     }
     kick();
   }
@@ -463,14 +787,18 @@ export function createBoardOutbox(options: {
       const { userId, boardId } = ready;
       if (!userId || !boardId || boardId !== options.boardId() || rehydrated.has(boardId)) return;
       rehydrated.add(boardId);
+      // #256 — the open-surface registry: this board's engine owns the
+      // pending paint and the sends for its queued kinds; the app
+      // drainer leaves them here while the route lives.
+      registerOpenBoard(boardId);
       void rehydrate();
     },
   );
 
-  // ── the drain: one drainer per (user, board), in queue order ─────────
+  // ── the drain: one drainer per user, in queue order ─────────────────
   let draining = false;
   let drainAgain = false;
-  const LOCK_KEY = () => `orbit-outbox:${currentUser ?? ''}:${options.boardId()}`;
+  const LOCK_KEY = () => outboxLockKey(currentUser ?? '');
 
   async function drainPass() {
     const userId = currentUser;
@@ -479,14 +807,25 @@ export function createBoardOutbox(options: {
     // fetch attempt from here would only burn the attempts budget.
     if (connectivity() === 'offline') return;
     const queued = await outboxList(userId, options.boardId());
+    let rearm = false;
     for (const record of queued) {
       if (disposed) return;
+      // Queue-kind routing (#256): the board engine sends only its own
+      // kinds — a chat record on this board is another surface's.
+      if (!PERSISTED_KINDS.has(record.kind)) continue;
       records.set(record.id, record);
+      const payload = record.payload as BoardOpPayload;
+      if (typeof payload?.kind !== 'string' || payload.kind !== record.kind) continue;
+      // A refused record waits for the queue's retry/cancel (#256) —
+      // its op, if any, is surfaced by the failures tray already.
+      if (record.state) continue;
       const op = engine.ops().find((entry) => entry.id === record.id && !entry.remote);
       if (op?.status === 'failed') continue; // the failures tray owns retries
       if (op && !heldHere.has(record.id)) continue; // sending now, or awaiting its echo
       if (!op) {
-        const payload = record.payload as BoardOpPayload;
+        // A live author in this process owns the write — never take a
+        // record over from the surface that is sending it.
+        if (hasLiveAuthor(record.id)) continue;
         // The write may have LANDED while the op sat parked (lie-fi
         // delivered the request, dropped the ACK): its echo retired the
         // op and the reconcile is deleting the record — never re-enter
@@ -504,12 +843,23 @@ export function createBoardOutbox(options: {
               [...entry.guards, ...entry.tempIds].some((id) => guards.has(id)),
           );
         if (busy) continue;
-        const send = sendFor(payload, sends, view);
+        // A no-dedupe record whose author's dispatch is on the wire in
+        // another tab: let its ACK land first, then this pass re-arms.
+        if (markedSending(record)) {
+          rearm = true;
+          continue;
+        }
+        const send = sendFor(record, sends, view, options.boardId);
         if (!send) continue;
-        const spec = replaySpec(payload, view, trackSend(record.id, send, engineHolds(payload)));
+        const spec = replaySpec(
+          payload,
+          view,
+          trackSend(record.id, payload, send, engineHolds(payload)),
+        );
         spec.parkOnTransport = parkIfQueued(record.id);
         engine.replay(spec, record.id);
         heldHere.add(record.id);
+        claim(record.id);
       }
       outboxBumpAttempts(userId, record.id);
       // An earlier park's verdict must not answer for this attempt.
@@ -521,6 +871,11 @@ export function createBoardOutbox(options: {
       // Offline parks stop the pass (queue order resumes on the next
       // kick); a server rejection is already surfaced — keep draining.
       if (settles.get(record.id) === 'park') return;
+    }
+    if (rearm && !disposed) {
+      setTimeout(() => {
+        if (!disposed) kick();
+      }, SENDING_TTL_MS);
     }
   }
 
@@ -608,6 +963,9 @@ export function createBoardOutbox(options: {
       for (const id of [...records.keys()]) {
         if (seen.has(id) && !present.has(id)) {
           records.delete(id);
+          // The op retired everywhere it lived (ACK, echo, dismissal,
+          // supersede): the record and this controller's claim go too.
+          unclaim(id);
           outboxRemove(userId, id);
         }
       }
@@ -623,21 +981,37 @@ export function createBoardOutbox(options: {
     },
   );
 
+  // #256 — the queue-wide wake-ups: a retry/cancel from the public API
+  // re-arms this board's pass. Enqueues deliberately do NOT kick: a
+  // pass re-sends the first parked record (park stops the pass), so an
+  // enqueue-fired kick would re-send on every author — the author's
+  // own dispatch already parks, and its settle owns the record.
+  const stopPoke = registerQueuePoke(kick);
+
   onCleanup(() => {
     disposed = true;
     stopListening();
     stopFocusWake();
+    stopPoke();
+    // The route died: this board is no longer open, and every record
+    // this controller still holds is the app drainer's to send now.
+    releaseOpenBoard(options.boardId());
+    for (const id of [...claims]) {
+      claims.delete(id);
+      releaseAuthor(id);
+      releaseHeldKill(id);
+    }
   });
 
   return {
-    spec: (payload, send, opId) => {
+    spec: (payload, send, opId, expected) => {
       const spec = cardOpSpec(payload, view);
       // Every kind's send carries the settle tracking (the drain only
       // awaits records, so non-card settles are write-only) and the
-      // fail relay; only durably-queued card kinds park.
-      spec.send = trackSend(opId, send, engineHolds(payload));
+      // fail relay; only durably-queued kinds park.
+      spec.send = trackSend(opId, payload, send, engineHolds(payload));
       if (PERSISTED_KINDS.has(payload.kind)) {
-        persistFresh(opId, payload);
+        persistFresh(opId, payload, expected);
         // Park only what is durably queued; the same call tells the
         // drain this op is its candidate again once connectivity returns.
         spec.parkOnTransport = parkIfQueued(opId);

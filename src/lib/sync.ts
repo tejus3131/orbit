@@ -239,6 +239,14 @@ export type Engine<S> = {
    *  was nothing held to dispatch (already sending, failed, absent),
    *  so a drainer never awaits a settle that cannot come. */
   resume: (opId: string) => boolean;
+  /** #256 — fail a HELD op from the outside: its durable record was
+   *  refused by the server while its authoring surface had it parked
+   *  (another tab's drain took the send over and got the answer). The
+   *  op was never dispatched here, so no failure callback of its own
+   *  will ever run — without this it would sit held forever, pending
+   *  and quiet. Same tail as a send failure: marked failed with the
+   *  plain reason, reverted, surfaced in the failures tray. */
+  failHeld: (opId: string, message: string) => void;
   /**
    * Apply another viewer's op as a PROVISIONAL prediction: same instant
    * apply and guards as a local op, retirement when the durable echo
@@ -986,6 +994,38 @@ function createEngineBody<S extends object>(
     return true;
   }
 
+  /** #256 — fail a HELD op from the outside (its record was refused
+   *  elsewhere): never dispatched here, so park/fail callbacks of its
+   *  own never run. Mark failed + revert + surface, exactly like a
+   *  send failure's tail. */
+  function failHeld(opId: string, message: string): void {
+    const spec = specs.get(opId);
+    const op = ops.list.find((entry) => entry.id === opId);
+    if (!spec || !op || op.status !== 'inFlight' || !held.has(opId)) return;
+    held.delete(opId);
+    cancelRetry(opId);
+    const failed = ops.list.find((entry) => entry.id === opId);
+    if (failed) {
+      captureMutationEcho({
+        kind: failed.kind,
+        ms: Date.now() - failed.at,
+        ok: false,
+        remote: false,
+      });
+      captureOpFailed({ kind: failed.kind, code: null });
+      markReverted([...failed.guards, ...failed.tempIds]);
+    }
+    setOps((draft) => {
+      const entry = draft.list.find((item) => item.id === opId);
+      if (entry && entry.status === 'inFlight') {
+        entry.status = 'failed';
+        entry.error = message;
+      }
+    });
+    failAwaiting([...(spec.tempIds ?? [])], message);
+    requestReplay();
+  }
+
   /** The durable ids of a spec's awaited temp ids, keyed by those temp
    *  ids. Complete whenever this runs — dispatch parks the op until
    *  every awaited id either resolved or was never provisional. */
@@ -1359,6 +1399,7 @@ function createEngineBody<S extends object>(
     mutate,
     replay,
     resume,
+    failHeld,
     applyRemote,
     failRemote,
     retry,

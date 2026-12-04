@@ -20,14 +20,19 @@ import { createBoardOutbox } from '../../../lib/board-outbox';
 import { useOpFailures } from '../../../lib/op-failures';
 import { getMe } from '../../../lib/auth';
 import {
+  addComment,
   boardStream,
   createCard,
+  createList,
+  deleteList,
   getBoardRevision,
   getBoardSnapshot,
   moveCard as moveCardServer,
   resolveCard as resolveCardServer,
   unresolveCard as unresolveCardServer,
+  updateBoard as updateBoardServer,
   updateCard as updateCardServer,
+  updateList as updateListServer,
   type BoardSnapshot,
 } from '../../../lib/boards';
 import {
@@ -139,9 +144,11 @@ export function createBoardSync(props: RouteProps<'/b/:boardId'>) {
       if (expired) navigate(signInHref(location.pathname + location.search));
     },
   );
-  // The persisted outbox (#144): card ops queue durably, rehydrate on
-  // boot, and drain one-drainer-per-browser under a Web Lock. Other op
-  // kinds keep the in-memory semantics (remaining work on the card).
+  // The persisted outbox (#144, #256): every queueable board op —
+  // cards, lists, the board's own settings, comments — queues durably,
+  // rehydrates on boot, and drains one-drainer-per-browser under a Web
+  // Lock. Access, role, invite, member, team and connection ops never
+  // enter it (ADR-0022): their surfaces live outside this controller.
   const outbox = createBoardOutbox({
     engine,
     view,
@@ -149,10 +156,30 @@ export function createBoardSync(props: RouteProps<'/b/:boardId'>) {
     userId: () => me()?.id,
     sends: {
       createCard: (listId, title, clientOp) => createCard(listId, title, clientOp),
-      moveCard: (cardId, listId, position) => moveCardServer(cardId, listId, position),
-      updateCard: (cardId, patch, clientOp) => updateCardServer(cardId, patch, clientOp),
+      moveCard: (cardId, listId, position, expected) => {
+        // #257 TODO(server): this is the hand-off spot — pass `expected`
+        // (the list the user saw the card in when they dragged it) to
+        // moveCard's server call for its conflict check. The queue
+        // captured it at enqueue and the send interface carries it here;
+        // the server API has no parameter for it yet (that is #257).
+        void expected;
+        return moveCardServer(cardId, listId, position);
+      },
+      updateCard: (cardId, patch, clientOp, expected) => {
+        // #257 TODO(server): same hand-off — `expected` holds the
+        // previous values of exactly the fields this update changes;
+        // updateCard's server call takes it for its conflict check.
+        void expected;
+        return updateCardServer(cardId, patch, clientOp);
+      },
       resolveCard: (cardId) => resolveCardServer(cardId),
       unresolveCard: (cardId) => unresolveCardServer(cardId),
+      createList: (boardId, name, clientOp) => createList(boardId, name, clientOp),
+      updateList: (listId, patch) => updateListServer(listId, patch),
+      deleteList: (listId) => deleteList(listId),
+      updateBoard: (boardId, patch) => updateBoardServer(boardId, patch),
+      addComment: (cardId, body, clientOp, cardClientOp) =>
+        addComment(cardId, body, clientOp, cardClientOp),
     },
     // A true write failure drops the prediction on peers (a transport
     // park keeps it — the edit is still queued, #144).
@@ -226,12 +253,21 @@ export function createBoardSync(props: RouteProps<'/b/:boardId'>) {
    *  fires it when the echo retires (the write is durable). The describe
    *  closure runs at ENQUEUE, before the local apply — the view still
    *  holds the old values, so a failed rename names both halves (#121).
-   *  Card ops ride the persisted outbox (#144): the op id is fixed
+   *  Queueable ops ride the persisted outbox (#144): the op id is fixed
    *  BEFORE dispatch so the record and the engine op share it, and it
-   *  is the relay id too — one identity for the write everywhere. */
-  const runOp = (payload: BoardOpPayload, send: () => Promise<unknown>, telemetry?: () => void) => {
+   *  is the relay id too — one identity for the write everywhere.
+   *  #256 — `expected` captures what the user saw when they acted (a
+   *  move's previous list, an update's previous field values) at
+   *  enqueue; the queue carries it to every send, for #257's
+   *  server-side conflict check. */
+  const runOp = (
+    payload: BoardOpPayload,
+    send: () => Promise<unknown>,
+    telemetry?: () => void,
+    expected?: unknown,
+  ) => {
     const opId = crypto.randomUUID();
-    const spec = outbox.spec(payload, send, opId);
+    const spec = outbox.spec(payload, send, opId, expected);
     if (telemetry) spec.telemetry = telemetry;
     engine.mutate(spec, opId);
     presence.broadcastOp({ opId, payload });
