@@ -24,7 +24,7 @@ language plpgsql as $$
 declare r jsonb;
 begin
   set local role service_role;
-  select public.mcp_exec((select v from ids where k = p_who), p_op, p_arg, null, null) into r;
+  select public.mcp_exec((select v from ids where k = p_who), p_op, p_arg, null, null, null) into r;
   reset role;
   return r;
 end $$;
