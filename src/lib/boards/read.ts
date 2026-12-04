@@ -50,6 +50,13 @@ export const EMPTY_BOARDS: BoardsSnapshot = { boards: [], access: {} };
 export async function getBoardsSnapshot(): Promise<BoardsSnapshot> {
   'use server';
   const supabase = createSupabaseRequestClient();
+  // #251 — a gone session is a POSITIVE refusal, not an empty list:
+  // RLS answers [] for the anonymous caller, and the dashboard's
+  // refresh poll would merge that into a fake "no boards" view. The
+  // poll's re-read is best-effort (its catch keeps the last good
+  // list); a live source dies on this the same way it dies on the
+  // board route, which is what ends the signed-in lie.
+  if (!(await requireUser(supabase))) throw new AuthRequiredError();
   return boardsSnapshot(supabase);
 }
 

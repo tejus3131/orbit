@@ -6,6 +6,7 @@
 import { GET } from '@solidjs/web/server-functions';
 import { createSupabaseRequestClient } from '../../server/supabase';
 import { requireUser } from '../require-user';
+import { AuthRequiredError } from '../auth-required';
 import { offlineQuery, shellRenderHold } from '../offline-query';
 import type {
   Invite,
@@ -26,8 +27,15 @@ const readMyWorkspaces = GET(async (): Promise<MyWorkspace[]> => {
   const hold = shellRenderHold();
   if (hold) return hold;
   const supabase = createSupabaseRequestClient();
+  // #251 — a gone session is a POSITIVE refusal, not an empty list:
+  // answering [] here is exactly the "create workspace" emptiness a
+  // dead session painted on the dashboard (RLS hides every workspace
+  // from the anonymous caller, so [] meant "signed in with nothing").
+  // The offline wrap (offline-query.ts) rethrows this — only a network
+  // failure serves the saved list — so the boundary redirects instead
+  // of the chrome rendering the zero-workspace state.
   const user = await requireUser(supabase);
-  if (!user) return [];
+  if (!user) throw new AuthRequiredError();
 
   const { data } = await supabase
     .from('workspace_members')
@@ -86,7 +94,14 @@ export async function loadWorkspaceDetail(
   workspaceId: string,
 ): Promise<WorkspaceDetail | null> {
   const user = await requireUser(supabase);
-  if (!user) return null;
+  // #251 — null is the honest "you're not in this workspace" answer for
+  // a member-shaped caller; a gone SESSION is a positive refusal
+  // instead, so the members page and the settings drawer never render
+  // their empty/denied states over a dead session. The live producer
+  // dies on it (its engines' sessionExpired watchers redirect), the
+  // refresh paths catch it best-effort, and the routes' boundaries
+  // carry the user to sign-in.
+  if (!user) throw new AuthRequiredError();
 
   const myRole = await myRoleIn(supabase, workspaceId);
   if (!myRole) return null;

@@ -363,11 +363,12 @@ test('session expired mid-use: a write fails honestly, never silently', async ({
 // The devtools story (#251): every `sb-` cookie is DELETED mid-use — not
 // expired, simply gone. The refused rename must not spin on a retry
 // schedule and must not lose the change: it lands in the tray, honestly
-// failed, telling the user to sign in, and its record waits. The user's
-// own next move — refresh — meets the auth-guard, which answers the
-// cookieless document load with sign-in carrying THIS board; once the
-// ceremony returns, the kept record re-sends and the new name is the
-// saved one, under the same account.
+// failed, telling the user to sign in, and its record waits. The tray's
+// own Sign in action is the way out — a document load with THIS board
+// as the return path, so the stale getMe cache cannot bounce it and
+// the kept record is untouched in the durable queue; once the ceremony
+// returns, the kept record re-sends and the new name is the saved one,
+// under the same account.
 test('session removed mid-use: the rename survives the sign-in round trip (#251)', async ({
   browser,
 }) => {
@@ -401,10 +402,11 @@ test('session removed mid-use: the rename survives the sign-in round trip (#251)
       page.getByRole('heading', { name: "You don't have access to this board" }),
     ).toHaveCount(0);
 
-    // The user's own next move: refresh. A cookieless document load of
-    // the board is the auth-guard's to answer — sign-in, this board as
-    // the return path.
-    await page.reload();
+    // The tray's Sign in action (#251): the way out of a session
+    // refusal, straight from the panel that just explained it. The
+    // document load answers to the auth-guard's sign-in carrying THIS
+    // board — and the kept record waits untouched in the durable queue.
+    await trayPanel(page).getByRole('button', { name: 'Sign in' }).click();
     await page.waitForURL(/\/sign-in\?next=/, { timeout: 15_000 });
 
     // The same account signs back in and lands on the SAME board, where
@@ -423,6 +425,60 @@ test('session removed mid-use: the rename survives the sign-in round trip (#251)
     await other.goto(`/b/${BOARDS.roadmap}`);
     await expect(other.getByText(renamed, { exact: true })).toBeVisible({ timeout: 25_000 });
     await fresh.close();
+  } finally {
+    await context.close();
+  }
+});
+
+// The maintainer's dashboard symptom (#251): a dead session must never
+// render the zero-workspace state — "create workspace" over a session
+// that simply died. The workspace read used to answer [] for the
+// anonymous caller; it refuses positively now, and the client's auth
+// redirects are document loads. This journey drives the IN-APP
+// navigation, where no server guard ever runs: the stale getMe cache
+// keeps the signed-in shell alive, and the read's refusal is the only
+// honest voice left.
+test('session removed: an in-app trip to the dashboard ends at sign-in, never the empty state (#251)', async ({
+  browser,
+}) => {
+  const context = await memberContext(browser);
+  const page = await context.newPage();
+
+  try {
+    await openBoard(page);
+
+    // The cookie jar is emptied while the tab stays open.
+    await removeSession(context);
+
+    // The nav logo is an in-app navigation (no document load, no
+    // auth-guard 302): the dashboard's reads must refuse the dead
+    // session and leave for sign-in — the zero-workspace card can
+    // never paint. (The href carries no `next`: the return path IS
+    // the root, which signInHref leaves bare by design.)
+    await page.locator('nav a[href="/"]').click();
+    await page.waitForURL(/\/sign-in/, { timeout: 15_000 });
+
+    // The ceremony returns to the dashboard (the root is the magic
+    // link's default landing), and the honest state is back. A fresh
+    // sign-in has no current workspace, so the dashboard shows the
+    // PICKER — the real workspaces listed under "Your workspaces",
+    // with its trailing create card as the healthy affordance. The
+    // FAKE was the zero-workspace CTA ALONE (the empty read replaced
+    // the whole dashboard), so the section heading and the real
+    // workspace buttons are the honest signals.
+    await signInWithMagicLink(page, ROLES.member.email);
+    await expect(page).toHaveURL(/\/$/, { timeout: 30_000 });
+    await expect(page.getByRole('heading', { name: 'Your workspaces' })).toBeVisible({
+      timeout: 25_000,
+    });
+    // Pick the workspace and the boards are back too. (Scoped to the
+    // picker's section: the nav switcher also carries the workspace
+    // name on its trigger.)
+    const picker = page
+      .locator('section')
+      .filter({ has: page.getByRole('heading', { name: 'Your workspaces' }) });
+    await picker.getByRole('button', { name: /Seed Alpha/ }).click();
+    await expect(page.getByRole('link', { name: 'Roadmap' })).toBeVisible({ timeout: 25_000 });
   } finally {
     await context.close();
   }

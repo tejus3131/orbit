@@ -13,6 +13,8 @@ import {
 import type { StatusVariant } from './lib/errors/status-variant';
 import { paths, Router } from './router';
 import { endServerSession, getMe } from './lib/auth';
+import { isAuthRequired } from './lib/auth-required';
+import { signInHref } from './lib/next-path';
 import { isShellDocument } from './lib/offline-query';
 import { connectivity, onConnectivityChange } from './lib/offline-state';
 import { flushPendingSignOut, pendingSignOut } from './lib/offline-identity';
@@ -72,6 +74,14 @@ function AppBoundaryError(props: {
       route: routeNameOf(location.pathname),
       errorId,
     });
+    // #251 — a session refusal never renders the 401 face on the
+    // client: this boundary sees the CHROME's session reads (the
+    // switcher's workspaces query), and a dead session must leave for
+    // sign-in with the return path — the same document load as the
+    // route boundary, for the same stale getMe-cache reason.
+    if (isAuthRequired(props.error()) && !import.meta.env.SSR) {
+      window.location.assign(signInHref(location.pathname + location.search));
+    }
   });
   return (
     <Show
@@ -239,9 +249,26 @@ export default function App() {
                     read, so it sits in its own hold like the auth area
                     beside it (#254: the offline shell's build render
                     streams a neutral placeholder here, and a normal
-                    request resolves it before the boundary shows). */}
+                    request resolves it before the boundary shows).
+                    #251: the read refuses a dead session positively
+                    now — but this is PUBLIC CHROME, rendered for the
+                    signed-out visitor on /sign-in too, so the refusal
+                    is caught quietly here (the empty switcher is the
+                    honest anonymous face, matching the [] it used to
+                    answer). The dashboard's own read of the same
+                    refusal reaches ITS route boundary and leaves for
+                    sign-in. Any other error — a transient network
+                    failure — escapes upward to the app boundary as
+                    before. */}
                   <Loading fallback={<span />}>
-                    <WorkspaceSwitcher />
+                    <Errored
+                      fallback={(err) => {
+                        if (!isAuthRequired(err())) throw err();
+                        return <span />;
+                      }}
+                    >
+                      <WorkspaceSwitcher />
+                    </Errored>
                   </Loading>
                   {/* The auth area reads getMe() — a pending read — so it sits
                   inside its own hold rather than the page-level one. */}
