@@ -227,14 +227,14 @@ isOneToOne: false
                   ]
                 },"boards": {
                   Row: {
-                    "access_delegation": boolean,"client_op": string | null,"created_at": string,"description": string,"id": string,"name": string,"owner_id": string,"updated_at": string,"workspace_id": string | null
+                    "access_delegation": boolean,"client_op": string | null,"created_at": string,"description": string,"id": string,"name": string,"owner_id": string | null,"updated_at": string,"workspace_id": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "access_delegation"?: boolean,"client_op"?: string | null,"created_at"?: string,"description"?: string,"id"?: string,"name": string,"owner_id": string,"updated_at"?: string,"workspace_id"?: string | null
+                    "access_delegation"?: boolean,"client_op"?: string | null,"created_at"?: string,"description"?: string,"id"?: string,"name": string,"owner_id"?: string | null,"updated_at"?: string,"workspace_id"?: string | null
                   }
                   Update: {
-                    "access_delegation"?: boolean,"client_op"?: string | null,"created_at"?: string,"description"?: string,"id"?: string,"name"?: string,"owner_id"?: string,"updated_at"?: string,"workspace_id"?: string | null
+                    "access_delegation"?: boolean,"client_op"?: string | null,"created_at"?: string,"description"?: string,"id"?: string,"name"?: string,"owner_id"?: string | null,"updated_at"?: string,"workspace_id"?: string | null
                   }
                   Relationships: [
                     {
