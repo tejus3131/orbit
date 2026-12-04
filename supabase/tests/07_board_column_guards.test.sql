@@ -6,7 +6,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(20);
+select plan(21);
 
 -- Rows a write touched: an RLS-filtered UPDATE fails silently.
 create function pg_temp.affected(p_sql text) returns int language plpgsql as $$
@@ -96,7 +96,9 @@ select throws_ok(
   '42501', 'boards.owner_id cannot change',
   'the owner rule binds the workspace owner too');
 
--- ── an editor who is not in the workspace at all (no role, not a low one)
+-- ── an editor who is not in the workspace at all: under 0112 there is
+-- no such editor anymore — a non-member's override is inert, so the
+-- row is not theirs to write at all (the guard never sees them).
 reset role;
 insert into public.board_access (board_id, user_id, access)
 values ('5eed0000-0000-4000-8003-000000000001', '5eed0000-0000-4000-8000-000000000006', 'edit')
@@ -107,14 +109,17 @@ set local role authenticated;
 
 select is(public.user_workspace_role('5eed0000-0000-4000-8001-000000000001'), null,
   'the outside editor really has no workspace role');
-select throws_ok(
+select is(public.user_board_access('5eed0000-0000-4000-8003-000000000001'), null,
+  'a non-member with an override has no access at all (ADR-0024: membership is the precondition)');
+select is(pg_temp.affected(
   $q$update public.boards set access_delegation = true
-      where id = '5eed0000-0000-4000-8003-000000000001'$q$,
-  '42501', 'boards.access_delegation can only be changed by a workspace owner or admin',
-  'a board editor outside the workspace cannot change who may grant board access');
+      where id = '5eed0000-0000-4000-8003-000000000001'$q$),
+  0, 'a non-member''s override is inert — the board is not theirs to edit, so the delegation guard never sees them');
 
 -- ── the MCP path, called the way the edge function calls it ────────────
 reset role;
+-- Bea's counter-fixture override (0112 made it inert) stays behind in
+-- the fixture set; the seed's own rows are untouched.
 
 select throws_like($$select pg_temp.mcp('member', 'update_board', '{"board_id":"5eed0000-0000-4000-8003-000000000001","access_delegation":true}')$$,
   'ORB_FORBIDDEN%',

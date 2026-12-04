@@ -69,11 +69,17 @@ projection of it.
    refuse the update for every writer, because access under both is derived
    from `workspace_id`. Moving one needs its own migration with its own
    authorization.
-10. **A board's owner never changes, and `boards.access_delegation` is a
-    workspace owner/admin setting** (0093). The `owner_id` trigger binds
-    every writer, like the workspace rule: no surface reassigns a board,
-    and a departing owner's boards go with the account through the
-    `ON DELETE CASCADE`. The `access_delegation` trigger requires the
+10. **A board's creator pointer moves only through the departed-member
+    handover, and `boards.access_delegation` is a workspace owner/admin
+    setting** (0093, latest in 0112). The `owner_id` trigger binds
+    every writer, like the workspace rule: no surface reassigns a
+    board. The one allowance is the handover (ADR-0024): when a
+    membership ends, `clear_departed_member_access` moves the boards
+    the person created to the workspace's owner — inside its flag
+    window, as the role that owns the handover function, so a
+    client-set flag opens nothing. The pointer is provenance
+    (`ON DELETE SET NULL` off profiles, 0112): account deletion keeps
+    the boards. The `access_delegation` trigger requires the
     acting user (the JWT subject — web and MCP both carry one) to be a
     workspace owner or admin; a maintenance role with no acting user
     keeps its write, because the rule is about who is acting and the

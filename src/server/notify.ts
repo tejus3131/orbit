@@ -25,10 +25,12 @@ export type WithheldMentions = {
 type Client = ReturnType<typeof createSupabaseRequestClient>;
 
 /**
- * Which of these users CANNOT see the board — no per-board override and
- * neither workspace owner/admin nor the board owner (mirrors the
- * user_board_access() rules). A mention that lands on them must not
- * notify; the author gets the blocked list back instead.
+ * Which of these users CANNOT see the board — not a member of its
+ * workspace, or a member without a per-board override, the creator
+ * pointer, an owner/admin role or a team grant (mirrors the
+ * user_board_access() rules, ADR-0024: membership is the precondition).
+ * A mention that lands on them must not notify; the author gets the
+ * blocked list back instead.
  */
 export async function filterInaccessible(
   supabase: Client,
@@ -71,6 +73,9 @@ export async function filterInaccessible(
     }
   }
   return ids.filter((id) => {
+    // Membership first (ADR-0024): a non-member of the board's
+    // workspace is blocked whatever the override or pointer rows say.
+    if (!roles.has(id)) return true;
     if (granted.has(id)) return false;
     if (board.owner_id === id) return false;
     const role = roles.get(id);

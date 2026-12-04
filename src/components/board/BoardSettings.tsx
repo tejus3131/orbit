@@ -24,7 +24,7 @@ import { errorMessage } from '../../lib/error-message';
  */
 export function BoardSettings(props: {
   boardId: string;
-  board: { name: string; description: string; owner_id: string };
+  board: { name: string; description: string; owner_id: string | null };
   canEdit: boolean;
   isWsAdmin: boolean;
   canDelete: boolean;

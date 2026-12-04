@@ -50,6 +50,7 @@ decision as ADR-000N below.
 | [0021](./0021-created-workspace-joins-connection-scope.md) | A workspace created through a scoped MCP connection joins that connection's scope            | Accepted                                       | done (verified 2026-12-04)           |
 | [0022](./0022-offline-model.md)                            | The offline model: what queues, how conflicts resolve, how queued data is kept               | Accepted                                       | in progress (#144 card-op slice)     |
 | [0023](./0023-persisted-card-outbox.md)                    | The persisted card outbox: durable queue, one drainer, idempotent creates (amends 0006/0022) | Accepted                                       | in progress (card #144)              |
+| [0024](./0024-workspace-owns-entities.md)                  | The workspace owns its entities: board access requires membership                            | Accepted                                       | done (verified 2026-12-04)           |
 
 ## Adding a decision
 

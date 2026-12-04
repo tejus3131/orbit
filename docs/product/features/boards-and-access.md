@@ -1,6 +1,6 @@
 # Feature: Boards and access
 
-**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-03 · **Describes:** current · **Cards:** #75→#111, #115, #118, #221
+**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-04 · **Describes:** current · **Cards:** #75→#111, #115, #118, #221, #250
 **Purpose:** Boards, who can see and edit each one, view-only access, and access delegation.
 
 ## What it does (user's words)
@@ -13,15 +13,26 @@ board. I can let editors invite others themselves."
 ## Rules & limits
 
 - **Effective access** (`user_board_access`, latest in
-  `0023_teams_org_numbers_workspace.sql`). The first match wins:
+  `0112_workspace_owns_boards.sql`). Membership of the board's
+  workspace is the precondition (ADR-0024): a non-member gets **no
+  access** whatever the creator pointer, an override or a team seat
+  say. For a member, the first match wins:
   1. a personal override (`board_access.access`: `edit` | `view`). This
      wins even over an admin's role.
-  2. the board owner → `edit`
+  2. the creator pointer (`boards.owner_id`) → `edit`
   3. workspace owner/admin → `edit`
   4. a team grant (`board_team_access`). `edit` if any of the user's
      teams has edit, otherwise `view`
   5. otherwise **no access**. A plain workspace member doesn't see
      boards they weren't granted.
+- **The workspace owns its boards** (ADR-0024, `0112`). When a
+  membership ends — leave, removal, account deletion — the boards the
+  person created pass to the workspace's owner, and their overrides
+  and team seats go with the membership (0108); re-joining starts
+  fresh, nothing comes back. Deleting a profile keeps the boards
+  (`boards.owner_id` is `ON DELETE SET NULL` off profiles, not
+  CASCADE), and the membership cascade hands them over in the same
+  statement.
 - **View access:** reads everything, and can comment on cards
   (`comments_insert_member` needs any access, `0004`). Can't post in
   board chat (`board_messages_insert` needs `edit`, `0023`) or change
@@ -38,8 +49,9 @@ board. I can let editors invite others themselves."
   three lists: To do, In progress, Done (`DEFAULT_LISTS`).
 - **Name** 1–80 characters (`0001`). **Description** ≤ 4,000 (web and MCP
   truncate).
-- **Delete:** board owner or workspace owner/admin
-  (`boards_delete_admin`, `0004`). A board holding cards refuses
+- **Delete:** a member creator or workspace owner/admin
+  (`boards_delete_admin`, latest in `0112`; the creator clause needs
+  the membership too). A board holding cards refuses
   (`guard_board_delete`, `0060`, latest in `0085`) unless purged with an
   explicit confirmation (`purge_board`, `0061`). Cards are never deleted
   on their own.
@@ -59,6 +71,8 @@ board. I can let editors invite others themselves."
 `boards` (`name`, `description`, `owner_id`, `workspace_id`,
 `access_delegation`), `board_access`, `board_team_access`,
 `board_revisions`. Notifications `access_granted`, `access_revoked`.
+`boards.owner_id` is the creator pointer — provenance the workspace
+owns (nullable; only the departed-member handover moves it, `0112`).
 
 ## Web surface
 
