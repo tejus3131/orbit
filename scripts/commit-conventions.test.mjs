@@ -3,7 +3,7 @@
 // rule must keep accepting the history it inherits, including the
 // trailing squash number ("(#222) (#172)") GitHub appends on merge.
 import { describe, expect, it } from 'vitest';
-import { validateHeader } from './commit-conventions.mjs';
+import { parseHeader, validateHeader } from './commit-conventions.mjs';
 
 const ACCEPTED = [
   // Real history — card ref, then the squash merge's PR number.
@@ -58,5 +58,40 @@ describe('validateHeader', () => {
       expect(result.ok, header).toBe(false);
       expect(result.errors.join(' '), header).toMatch(error);
     }
+  });
+});
+
+describe('parseHeader', () => {
+  it('splits type, scope and the summary without reference tails', () => {
+    // Card ref + the squash merge's PR number — both stripped from the
+    // summary the changelog draft shows people.
+    expect(
+      parseHeader('fix(invites): bind invites to the invited email and expire them (#222) (#172)'),
+    ).toEqual({
+      type: 'fix',
+      scope: 'invites',
+      summary: 'bind invites to the invited email and expire them',
+    });
+    // No scope; several cards in one group.
+    expect(
+      parseHeader('feat: offline UX — banner, watermark, pending badges, install affordance (#94)'),
+    ).toEqual({
+      type: 'feat',
+      scope: null,
+      summary: 'offline UX — banner, watermark, pending badges, install affordance',
+    });
+    // No references at all (meta types may stand alone).
+    expect(parseHeader('chore(deps): bump actions/checkout from 6.1.0 to 7.0.1')).toEqual({
+      type: 'chore',
+      scope: 'deps',
+      summary: 'bump actions/checkout from 6.1.0 to 7.0.1',
+    });
+  });
+
+  it('returns null outside the grammar — never a mangled summary', () => {
+    expect(parseHeader('release: ship preview to production (2026-12-04)')).toBeNull();
+    expect(parseHeader('PostHog cookieless: cookieless_mode always (#97)')).toBeNull();
+    expect(parseHeader('fix(): sign out ends only this session (#238)')).toBeNull();
+    expect(parseHeader('')).toBeNull();
   });
 });

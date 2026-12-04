@@ -290,7 +290,11 @@ against prod refs, gated on the `production` environment approval.
 The post-deploy smoke (#161) runs here too, after the legs and before
 the release step, on the same `worker || functions` condition — plain
 probes, no Access token: production has no gate, and the `CF_ACCESS_*`
-secrets don't exist on the `production` environment.
+secrets don't exist on the `production` environment. After the
+release-rN record, the **version-release step** (card #218) tags
+`vX.Y.Z` and publishes a GitHub Release with CHANGELOG.md's section
+for the shipped version (see [Releases](#releases-both-deploy-workflows)
+below).
 
 ### Releases (both deploy workflows)
 
@@ -305,6 +309,28 @@ Every deploy is a visible release — no deploy happens without a record:
   rides every telemetry event as the `release` super property
   ([`observability.md`](./observability.md)) — the perf dashboard's
   per-deploy slice, so a p95 shift is attributed to a deploy.
+- **Versioned releases (`vX.Y.Z`, card #218)**: on top of its `release-rN`
+  record, a production deploy that ships a new `package.json` version
+  also tags `vX.Y.Z` and publishes a GitHub Release with **user-facing
+  notes** — the CHANGELOG.md section for that version
+  (`node scripts/release.mjs notes` prints it; a missing section falls
+  back to GitHub's generated notes, so the step never fails a deploy
+  whose legs already shipped). The tag's existence is the guard: a
+  re-run, or a push that did not bump the version, finds the release
+  already there and skips. Versioning is semver from **0.1.0**: a
+  release holding a `feat` bumps the minor, anything else the patch
+  (pre-1.0 has no major bumps — a breaking change is the maintainer's
+  call). The bump lands on `preview` through a small chore PR (the
+  branch is PR-only) before the release PR: run `pnpm release` to draft
+  the next version's changelog section from the conventional commits
+  since the last `vX.Y.Z` tag, edit it for people into CHANGELOG.md,
+  then `pnpm release --apply` to write `package.json` and the MCP
+  function's version together. The version shows in the app (profile
+  page footer — version plus commit sha, baked by vite.config.ts's
+  `define` from `GITHUB_SHA`) and in the MCP `initialize` reply's
+  `serverInfo.version` (`supabase/functions/mcp/version.ts` — the bundle
+  cannot import the repo root, so it is a copy written in lockstep and
+  pinned equal by `src/lib/version.test.tsx`).
 - **Deployment record**: one success `Deployment` on the `preview` /
   `production` environment per deploy — the Environments tab is the
   browsable deploy history. The record is the one the environment gate

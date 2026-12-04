@@ -10,9 +10,12 @@ import { clientIp, rateAllow } from './ratelimit.ts';
 import { captureToolCall } from './telemetry.ts';
 import { TOOLS } from './tools.ts';
 import { markUntrustedContent } from './untrusted.ts';
+import { APP_VERSION } from './version.ts';
 
 const PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
-const SERVER_INFO = { name: 'orbit', version: '1.0.0' };
+// serverInfo.version is the product's semver (card #218), kept in
+// lockstep with package.json by scripts/release.mjs --apply.
+const SERVER_INFO = { name: 'orbit', version: APP_VERSION };
 
 /** Per-connection tool permissions. Two token shapes:
  * - workspace_ops jsonb (new consent flow): { "<ws>": [ops], "*": [ops] };

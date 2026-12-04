@@ -1,6 +1,6 @@
 {
   "name": "orbit",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Team workspace: boards, cards, chats, and an MCP server for AI agents",
   "type": "module",
   "packageManager": "pnpm@11.14.0",
@@ -39,6 +39,7 @@
     "docs:check": "node scripts/check-docs.mjs",
     "docs:stale": "node scripts/check-docs.mjs --stale",
     "check:pr-title": "node scripts/check-pr-title.mjs",
+    "release": "node scripts/release.mjs",
     "preflight": "pnpm format:check && pnpm docs:check && pnpm lint && pnpm typecheck && pnpm knip && pnpm test:unit && pnpm build && pnpm check:worker-boot",
     "preflight:full": "pnpm preflight && pnpm test:server && pnpm test:db && pnpm check:functions && pnpm test:mcp && pnpm test:e2e",
     "prepare": "simple-git-hooks"
