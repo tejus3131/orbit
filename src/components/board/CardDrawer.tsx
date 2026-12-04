@@ -263,7 +263,7 @@ export function CardDrawer(props: CardDrawerProps) {
       // on the board.
       const anchor = boardChip.getAttribute('data-message-id');
       navigate(
-        `/b/${boardChip.getAttribute('data-board-id') ?? ''}${anchor ? `chat=${anchor}` : ''}`,
+        `/b/${boardChip.getAttribute('data-board-id') ?? ''}${anchor ? `?chat=${anchor}` : ''}`,
       );
       return;
     }

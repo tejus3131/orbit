@@ -128,11 +128,11 @@ export function SmartTextarea(props: {
       chip.className =
         kind === 'user' || kind === 'team' || kind === 'all'
           ? kind === 'all'
-            ? 'orb-chip ?chip-all'
-            : 'orb-chip ?chip-user'
+            ? 'orb-chip orb-chip-all'
+            : 'orb-chip orb-chip-user'
           : kind === 'tag'
-            ? 'orb-chip ?chip-tag'
-            : 'orb-chip ?chip-card';
+            ? 'orb-chip orb-chip-tag'
+            : 'orb-chip orb-chip-card';
       if (kind === 'user' || kind === 'team' || kind === 'all')
         chip.setAttribute('data-mention', `${kind}:${id}`);
       else if (kind === 'tag') chip.setAttribute('data-tag', id);
@@ -202,7 +202,7 @@ export function SmartTextarea(props: {
             label,
             hint: member.email ?? undefined,
             chip: makeChip(
-              'orb-chip ?chip-user',
+              'orb-chip orb-chip-user',
               ['data-mention', `user:${member.user_id}`],
               null,
               `@${label}`,
@@ -219,7 +219,7 @@ export function SmartTextarea(props: {
                 label: 'All',
                 hint: `notifies everyone with access (${props.members.length})`,
                 chip: makeChip(
-                  'orb-chip ?chip-all',
+                  'orb-chip orb-chip-all',
                   ['data-mention', 'all:everyone'],
                   null,
                   '@All',
@@ -237,7 +237,7 @@ export function SmartTextarea(props: {
             label: `${label} · team`,
             hint: `notifies ${team.members.length} member${team.members.length === 1 ? '' : 's'}`,
             chip: makeChip(
-              'orb-chip ?chip-user',
+              'orb-chip orb-chip-user',
               ['data-mention', `team:${team.id}`],
               null,
               `@${label}`,
@@ -260,7 +260,7 @@ export function SmartTextarea(props: {
         // The chip reads like the rendered citation ("Board › Card") —
         // not a bare #N that transforms on send.
         chip: makeChip(
-          'orb-chip ?chip-card',
+          'orb-chip orb-chip-card',
           null,
           String(card.number),
           card.title ? `${props.boardName ?? 'Board'} › ${card.title}` : `#${card.number}`,
@@ -273,7 +273,7 @@ export function SmartTextarea(props: {
         key: `t:${tag.id}`,
         label: `#${tag.name}`,
         hint: 'tag — links to search',
-        chip: makeChip('orb-chip ?chip-tag', ['data-tag', tag.id], null, `#${tag.name}`),
+        chip: makeChip('orb-chip orb-chip-tag', ['data-tag', tag.id], null, `#${tag.name}`),
       }));
     // The board itself — a board-only reference: the chip names the
     // board, the click routes to it. Offered when the query matches its
@@ -288,7 +288,7 @@ export function SmartTextarea(props: {
               label: `${props.board.name} · board`,
               hint: 'reference this board',
               chip: makeChip(
-                'orb-chip ?chip-card',
+                'orb-chip orb-chip-card',
                 ['data-board', props.board.id],
                 null,
                 props.board.name,
@@ -311,7 +311,7 @@ export function SmartTextarea(props: {
         label: `${card.board_name} #${card.number}`,
         hint: card.title,
         chip: makeChip(
-          'orb-chip ?chip-card',
+          'orb-chip orb-chip-card',
           ['data-cross', card.id],
           null,
           card.title ? `${card.board_name} › ${card.title}` : `${card.board_name} #${card.number}`,
@@ -328,7 +328,12 @@ export function SmartTextarea(props: {
         key: `bb:${boardItem.id}`,
         label: `${boardItem.name} · board`,
         hint: 'cite this board',
-        chip: makeChip('orb-chip ?chip-card', ['data-board', boardItem.id], null, boardItem.name),
+        chip: makeChip(
+          'orb-chip orb-chip-card',
+          ['data-board', boardItem.id],
+          null,
+          boardItem.name,
+        ),
       }));
     return [...current, ...tags, ...board, ...cross, ...otherBoards];
   };

@@ -100,7 +100,7 @@ const renderer = {
     // board itself; the click routes to it. Backlink bodies append
     // ?m=<message-id> so the click can land ON the citing message.
     if (href.startsWith('board:')) {
-      const [boardId, query] = href.replace('board:', '').split('orb-');
+      const [boardId, query] = href.replace('board:', '').split('?');
       const label = (tokens ?? []).map((t) => t.raw ?? t.text ?? '').join('') || 'board';
       if (!UUID.test(boardId)) return label;
       const anchor = new URLSearchParams(query ?? '').get('m');
@@ -111,7 +111,7 @@ const renderer = {
     // ?c=<comment-id> or ?e=description so the click lands on the citing
     // comment / description event.
     if (href.startsWith('card:')) {
-      const [cardId, query] = href.replace('card:', '').split('orb-');
+      const [cardId, query] = href.replace('card:', '').split('?');
       const label = (tokens ?? []).map((t) => t.raw ?? t.text ?? '').join('') || 'card';
       if (!UUID.test(cardId)) return label;
       const params = new URLSearchParams(query ?? '');
@@ -349,7 +349,7 @@ function styleReferences(
   for (const anchor of [...doc.querySelectorAll('a[data-team-id]')]) {
     const team = teamsById.get(anchor.getAttribute('data-team-id') ?? '');
     const chip = doc.createElement('span');
-    chip.className = 'orb-mention ?team-ref';
+    chip.className = 'orb-mention orb-team-ref';
     chip.setAttribute('data-team-id', anchor.getAttribute('data-team-id') ?? '');
     chip.textContent = `@${team?.name ?? anchor.textContent?.replace(/^@/, '') ?? 'team'}`;
     anchor.replaceWith(chip);
