@@ -54,6 +54,7 @@ import {
   NO_DEDUPE_KINDS,
   recordOwnedHere,
   registerQueuePoke,
+  SENDING_TTL_MS,
   refusalReason,
   resolveTempIntoFollowers,
   tempIdsAwaitedBy,
@@ -201,7 +202,15 @@ export function createOutboxDrainer(userId: () => string | null | undefined): {
           !markedSending(record) &&
           tempIdsAwaitedBy(record).every((id) => !minted.has(id)),
       );
-      if (!next) return;
+      if (!next) {
+        // A record marked 'sending' by a page that closed mid-send is
+        // free once the mark ages out — come back for it.
+        if (queued.some((record) => !record.state && markedSending(record))) {
+          clearTimeout(retryTimer);
+          retryTimer = setTimeout(kick, SENDING_TTL_MS);
+        }
+        return;
+      }
       tried.add(next.id);
       try {
         const ack = await sendDirect(next);

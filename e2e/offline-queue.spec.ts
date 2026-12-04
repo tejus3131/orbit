@@ -25,6 +25,21 @@ import { BOARDS, authFile } from './support/seed';
 const banner = (page: import('@playwright/test').Page) =>
   page.locator('div[role="status"]').filter({ hasText: 'will sync when you reconnect' });
 
+/** How many changes are still waiting in the device's queue. */
+const queuedCount = (page: import('@playwright/test').Page) =>
+  page.evaluate(
+    () =>
+      new Promise<number>((resolve, reject) => {
+        const open = indexedDB.open('orbit-outbox');
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const count = open.result.transaction('ops').objectStore('ops').count();
+          count.onsuccess = () => resolve(count.result);
+          count.onerror = () => reject(count.error);
+        };
+      }),
+  );
+
 test('offline changes queue, and a dashboard page drains them exactly once', async ({
   browser,
 }) => {
@@ -112,6 +127,7 @@ test('offline changes queue, and a dashboard page drains them exactly once', asy
     // The boards list renders — the app is up, the board is NOT open,
     // and the app-wide drainer owns the queue from here.
     await expect(dash.getByRole('link', { name: /roadmap/i })).toBeVisible({ timeout: 15_000 });
+    await expect.poll(() => queuedCount(dash), { timeout: 40_000 }).toBe(0);
     await dash.close();
   });
 
