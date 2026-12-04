@@ -249,7 +249,12 @@ const TOOLS: { name: string; args: string; returns: string; note?: string }[] = 
       '{ items, next_cursor } — pending invites with inviter display names, expiry (expires_at, expired)',
     note: 'workspace owners/admins only',
   },
-  { name: 'create_workspace', args: 'name', returns: 'workspace_id', note: 'you become its owner' },
+  {
+    name: 'create_workspace',
+    args: 'name',
+    returns: 'workspace_id, connection_id, connection_path, connection_url, scope_note',
+    note: 'you become its owner; the workspace joins this connection with full workspace permissions — the user can restrict it at connection_url',
+  },
   {
     name: 'invite_member',
     args: 'workspace_id, email, role?',

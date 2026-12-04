@@ -149,13 +149,13 @@ select is(array(select p.proname::text from pg_proc p
 -- 0088 after 0085's rebrand had redefined it from an older inline body).
 select ok(p.prosrc ~ 'public\.mcp_list_boards\(' and p.prosrc ~ 'public\.mcp_list_notifications\(',
           'mcp_exec dispatches to the per-op functions')
-  from pg_proc p where p.oid = 'public.mcp_exec(uuid, text, jsonb, uuid[], jsonb)'::regprocedure;
+  from pg_proc p where p.oid = 'public.mcp_exec(uuid, text, jsonb, uuid[], jsonb, uuid)'::regprocedure;
 select ok(p.prosrc !~* 'from\s+public\.(boards|cards|notifications)\b' and p.prosrc !~* '(insert\s+into|update|delete\s+from)\s+public\.',
           'mcp_exec carries no inline reads or writes')
-  from pg_proc p where p.oid = 'public.mcp_exec(uuid, text, jsonb, uuid[], jsonb)'::regprocedure;
+  from pg_proc p where p.oid = 'public.mcp_exec(uuid, text, jsonb, uuid[], jsonb, uuid)'::regprocedure;
 select is(
   array(select m[1] from pg_proc p, regexp_matches(p.prosrc, 'when ''([a-z_]+)'' then\s+return public\.mcp_([a-z_]+)\(', 'g') m
-        where p.oid = 'public.mcp_exec(uuid, text, jsonb, uuid[], jsonb)'::regprocedure and m[1] <> m[2]),
+        where p.oid = 'public.mcp_exec(uuid, text, jsonb, uuid[], jsonb, uuid)'::regprocedure and m[1] <> m[2]),
   '{}'::text[], 'every dispatch line calls mcp_<the same op>');
 select is(
   array(select p.proname::text from pg_proc p
