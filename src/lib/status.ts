@@ -76,11 +76,6 @@ export function insideWorkHours(): boolean {
 
 // ── server functions ───────────────────────────────────────────────────────
 
-/** Parse the op's result into the shape the client cache holds. */
-function statusError(message: string): Error {
-  return new Error(message);
-}
-
 export async function getMyStatus(): Promise<MyStatus> {
   'use server';
   const supabase = createSupabaseRequestClient();
@@ -119,7 +114,7 @@ export async function setStatus(input: {
   // One write path (ADR-5): the same per-op function the MCP set_status
   // tool runs, under the caller's own JWT. The 'minutes' key is the
   // web's self-clearing window — the op sets clear_at from it (the tool
-  // schema can never send it, so agent statuses keep their expiry).
+  // schema does not declare it, so agent statuses keep their expiry).
   const { error } = await supabase.rpc('mcp_set_status', {
     p_user_id: user.id,
     p_arg: {
@@ -130,7 +125,7 @@ export async function setStatus(input: {
     } as never,
   });
   if (error) {
-    throw orbitFromPostgrest(error) ?? statusError(error.message);
+    throw orbitFromPostgrest(error) ?? new Error(error.message);
   }
   const next = await getMyStatus();
   setMyStatus(next);
@@ -155,7 +150,7 @@ export async function saveStatusPreset(preset: StatusPreset): Promise<MyStatus> 
     } as never,
   });
   if (error) {
-    throw orbitFromPostgrest(error) ?? statusError(error.message);
+    throw orbitFromPostgrest(error) ?? new Error(error.message);
   }
   const next = await getMyStatus();
   setMyStatus(next);
@@ -174,7 +169,7 @@ export async function deleteStatusPreset(index: number): Promise<MyStatus> {
     p_arg: { index } as never,
   });
   if (error) {
-    throw orbitFromPostgrest(error) ?? statusError(error.message);
+    throw orbitFromPostgrest(error) ?? new Error(error.message);
   }
   const next = await getMyStatus();
   setMyStatus(next);
@@ -203,7 +198,7 @@ export async function setWorkHours(input: {
     } as never,
   });
   if (error) {
-    throw orbitFromPostgrest(error) ?? statusError(error.message);
+    throw orbitFromPostgrest(error) ?? new Error(error.message);
   }
   const next = await getMyStatus();
   setMyStatus(next);

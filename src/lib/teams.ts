@@ -11,7 +11,7 @@
 // notifications land in ONE transaction, so the two paths cannot
 // drift. The ops with no MCP tool yet (set_team_member_role,
 // delete_team, reinstate_team, set_board_team_access) live in
-// 0107_workspace_write_path.sql and are web-path only for now.
+// 0106_workspace_write_path.sql and are web-path only for now.
 import { createSupabaseRequestClient } from '../server/supabase';
 import { friendlyError } from '../server/friendly';
 import { pushNotifications, type NewNotification } from '../server/notify';

@@ -23,7 +23,7 @@ export async function updateProfile(input: ProfileInput): Promise<{ ok: boolean 
 
   // One write path (ADR-5): the same per-op function the MCP update_me
   // tool runs, under the caller's own JWT. The 'allow_empty' key is the
-  // web's alone (the tool schema can never send it): the profile form
+  // web's alone (the tool schema does not declare it): the profile form
   // may clear the display name — the app falls back to the email —
   // while agents keep the op's non-empty refusal.
   const { error } = await supabase.rpc('mcp_update_me', {

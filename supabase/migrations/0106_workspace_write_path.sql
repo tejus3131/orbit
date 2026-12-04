@@ -1,4 +1,4 @@
--- 0107: single write path for statuses, profiles, tags, teams and the
+-- 0106: single write path for statuses, profiles, tags, teams and the
 -- workspace surface (card #132, ADR-5 part 4).
 --
 -- The web server fns in src/lib/status.ts, profile.ts, tags.ts,
@@ -21,15 +21,10 @@
 --     mcp_update_member_role / mcp_leave_workspace / mcp_remove_member /
 --     mcp_set_board_access — the workspace settings and member surface.
 --
--- Web-only keys ride p_arg exactly like client_op did in 0103: the MCP
--- tool schemas are additionalProperties: false, so agents can never
--- send them and their behaviour is unchanged. They are:
---   * set_status 'minutes' — the web's self-clearing window.
---   * update_me 'allow_empty' — the web's profile form may clear the
---     display name (the app falls back to the email); agents keep the
---     non-empty refusal.
---   * rename_tag 'description' — the web's tag editor also sets the
---     description.
+-- Web-only keys ride p_arg, as in 0103: the MCP tool schemas do not
+-- declare them. The edge function does not enforce the schemas, so each
+-- key must be safe for any caller: it only changes what that caller may
+-- already change.
 --
 -- Every recreated function is rebuilt from its LATEST definition
 -- (mcp_set_status: 0097; mcp_update_me: 0097; mcp_rename_tag: 0097;
@@ -226,7 +221,7 @@ $$;
 -- ── mcp_update_me: latest definition 0097_error_catalogue.sql ─────────────
 -- + the web's 'allow_empty' key: the app's profile form may clear the
 --   display name (the UI falls back to the email); agents keep the
---   non-empty refusal (their schema can never send the key).
+--   non-empty refusal (their schema does not declare the key).
 create or replace function public.mcp_update_me(
   p_user_id uuid,
   p_arg jsonb default '{}'::jsonb,
@@ -601,7 +596,7 @@ begin
   -- The web gate: workspace owners/admins only (the RLS update policy
   -- would also let a team admin decommission their own team — the app
   -- never offered that).
-  if public.user_workspace_role((select t.workspace_id from public.teams t where t.id = v_team)) not in ('owner', 'admin') then
+  if coalesce(public.user_workspace_role((select t.workspace_id from public.teams t where t.id = v_team)), '') not in ('owner', 'admin') then
     perform public.orb_raise('FORBIDDEN', 'workspace owners/admins only', jsonb_build_object('entity', 'workspace'));
   end if;
   select count(*) into v_members from public.team_members where team_id = v_team;
@@ -652,7 +647,7 @@ begin
        or not public.mcp_op_ok(p_ws_ops, 'reinstate_team', (select t.workspace_id from public.teams t where t.id = v_team)) then
     perform public.orb_raise('OUT_OF_SCOPE', 'this connection does not have that permission in this workspace', jsonb_build_object('entity', 'connection'));
   end if;
-  if public.user_workspace_role((select t.workspace_id from public.teams t where t.id = v_team)) not in ('owner', 'admin') then
+  if coalesce(public.user_workspace_role((select t.workspace_id from public.teams t where t.id = v_team)), '') not in ('owner', 'admin') then
     perform public.orb_raise('FORBIDDEN', 'workspace owners/admins only', jsonb_build_object('entity', 'workspace'));
   end if;
   update public.teams set deactivated_at = null

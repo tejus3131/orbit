@@ -139,7 +139,7 @@ export async function updateTag(
   // tool runs, under the caller's own JWT — the name and description
   // rules (trim, lower-case, caps) are the op's, identical for both
   // surfaces. The 'description' key is the web's alone (the tool schema
-  // can never send it).
+  // does not declare it).
   const { data, error } = await supabase.rpc('mcp_rename_tag', {
     p_user_id: user.id,
     p_arg: { tag_id: assertId(tagId, 'tag id'), ...update } as never,
