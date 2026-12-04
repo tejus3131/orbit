@@ -83,8 +83,11 @@ the capture API by the edge function
 from `APP_ENV` and its own properties but no `release` and no SDK
 automatic properties. The behavior layer's stable
 core (`card_created`, `card_completed`, `chat_message_sent`,
-`teammate_invited`) landed with the sink; the rest of its taxonomy
-follows the redesigned surfaces, one PR behind them.
+`teammate_invited`) landed with the sink; the #225 drift close added
+`board_created`, `card_moved`, `tag_applied`, `notification_clicked`
+and `invite_accepted`; the rest of its taxonomy
+([data-playbook.md](../product/data-playbook.md)'s table) follows the
+redesigned surfaces, one PR behind them.
 
 The sink is `src/lib/telemetry.ts`: local dev sends nothing
 (`import.meta.env.DEV`), high-frequency paths (marks, cache reads)

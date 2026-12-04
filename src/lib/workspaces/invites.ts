@@ -206,8 +206,14 @@ export async function revokeInvite(inviteId: string): Promise<boolean> {
   return true;
 }
 
-/** Accept an invitation with its token; lands the user on the workspace. */
-export async function acceptInvite(token: string): Promise<{ workspaceId: string }> {
+/** Accept an invitation with its token; lands the user on the workspace.
+ * daysSinceInvite (the invite_accepted behavior event's property) is the
+ * invite's age in whole days, read server-side because the accepter
+ * cannot see invite rows; null when the timestamp could not be read. */
+export async function acceptInvite(token: string): Promise<{
+  workspaceId: string;
+  daysSinceInvite: number | null;
+}> {
   'use server';
   const supabase = createSupabaseRequestClient();
   // Sensitive (accepting an invite): verified against Supabase Auth so a
@@ -243,6 +249,27 @@ export async function acceptInvite(token: string): Promise<{ workspaceId: string
     }
     throw orbit ?? new Error('That invite is invalid, revoked, or already used.');
   }
+  // The invite's age at acceptance: invite rows are owner/admin reads
+  // (RLS), so the timestamp is looked up server-side — only created_at
+  // crosses the wire. Best effort on top of an accepted join: a failure
+  // here must never fail the acceptance.
+  let daysSinceInvite: number | null = null;
+  try {
+    const { data: invited } = await createSupabaseServiceClient()
+      .from('workspace_invites')
+      .select('created_at')
+      .eq('token', token)
+      .maybeSingle();
+    const createdAt = (invited as { created_at?: string } | null)?.created_at;
+    if (createdAt) {
+      daysSinceInvite = Math.max(
+        0,
+        Math.round((Date.now() - new Date(createdAt).getTime()) / 86_400_000),
+      );
+    }
+  } catch {
+    // analytics-only — acceptance already succeeded
+  }
   // Switch this device to the newly joined workspace.
   const event = getRequestEvent();
   event?.response.headers.append(
@@ -255,5 +282,5 @@ export async function acceptInvite(token: string): Promise<{ workspaceId: string
       maxAge: 60 * 60 * 24 * 365,
     }),
   );
-  return { workspaceId: String(data) };
+  return { workspaceId: String(data), daysSinceInvite };
 }
