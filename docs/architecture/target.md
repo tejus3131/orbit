@@ -13,7 +13,9 @@ The budgets (what "fast" means) are locked in
 [`performance.md`](./performance.md); the phase status lives in
 [`overview.md` → Part 3](./overview.md#part-3--phase-status). This doc
 holds the measured numbers (card #125): what was recorded, on which
-environment, and how to re-measure.
+environment, and how to re-measure. The free-tier ceilings those
+measurements must keep working within — per vendor, with the escape
+hatches — are [`../runbooks/capacity.md`](../runbooks/capacity.md).
 
 **Read the column headers literally.** The "local stack" numbers below
 were measured on one laptop against the local Supabase stack — they are
