@@ -173,19 +173,35 @@ jobs:
             const { execSync } = require('node:child_process');
             const base = '${{ github.event.pull_request.base.sha }}';
             // Tool names only: `name: 'tool_name',` on its own line at
-            // tool-def indentation (4 spaces). SERVER_INFO's inline
-            // `name: 'Orbit'` doesn't match the line shape.
-            const extract = (rev) => execSync(
-              `git show ${rev}:supabase/functions/mcp/index.ts`,
-              { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 },
-            ).match(/^ {4}name:\s*'([a-z_]+)',\s*$/gm)?.map(m => m.match(/'([^']+)'/)[1]) ?? [];
+            // tool-def indentation (4 spaces) — SERVER_INFO's inline
+            // `name: 'Orbit'` doesn't match the line shape. Since the
+            // #137 split the registry across the tools/ domain slices,
+            // the names live in every module under the function
+            // directory — scan each .ts file the revision carries
+            // there (pre-split revisions hold them all in index.ts,
+            // so the same regex works before and after the split).
+            const extract = (rev) => {
+              const files = execSync(
+                `git ls-tree -r --name-only ${rev} -- supabase/functions/mcp/`,
+                { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 },
+              ).split('\n').filter(p => p.endsWith('.ts'));
+              const names = [];
+              for (const p of files) {
+                const src = execSync(
+                  `git show ${rev}:${p}`,
+                  { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 },
+                );
+                names.push(...(src.match(/^ {4}name:\s*'([a-z_]+)',\s*$/gm)?.map(m => m.match(/'([^']+)'/)[1]) ?? []));
+              }
+              return names;
+            };
             let baseTools = [], headTools = [];
             try { baseTools = extract(base); } catch { /* new file or base lacks it */ }
             try { headTools = extract('HEAD'); } catch { /* deleted? report that */ }
             const added = headTools.filter(t => !baseTools.includes(t));
             const removed = baseTools.filter(t => !headTools.includes(t));
             const changed = files
-              .filter(f => f.filename === 'supabase/functions/mcp/index.ts')
+              .filter(f => f.filename.startsWith('supabase/functions/mcp/'))
               .map(f => (f.patch || '').split('\n').filter(l => /^[+-]/.test(l) && !/^[+-]{3}/.test(l)).length)
               .reduce((a, b) => a + b, 0);
             const lines = ['## MCP tool changes', ''];

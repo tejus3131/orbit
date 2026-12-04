@@ -94,7 +94,7 @@ checks should an MCP tool ever route to it.
 `add_comment` and `post_board_message` deliver `user:` and `team:`
 mentions (`0044`), with per-person chat levels, `@all`, and the
 `withheld_mentions` report (`0104`). The syntax is in every chat-tool
-description (`MENTION_SYNTAX`, `supabase/functions/mcp/index.ts`).
+description (`MENTION_SYNTAX`, `supabase/functions/mcp/tools/shared.ts`).
 Permission group `access` (grant and resolve need admin).
 
 ## Network & failure behaviour
@@ -111,7 +111,8 @@ itself is optimistic (see [board-chat](./board-chat.md)).
 
 ## Telemetry
 
-`notification_clicked` is in the playbook but not in code.
+`notification_clicked` is captured on the toast and bell surfaces (see
+[notifications-and-push](./notifications-and-push.md)).
 
 ## Known gaps
 

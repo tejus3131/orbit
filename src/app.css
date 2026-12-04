@@ -227,119 +227,119 @@ textarea {
   @apply inline-flex items-center rounded-full bg-indigo-50 px-1.5 py-0.5 font-mono text-[0.8em] font-semibold text-indigo-700 no-underline hover:bg-indigo-100 dark:bg-indigo-500/15 dark:text-indigo-300 dark:hover:bg-indigo-500/25;
 }
 /* @mentions — team tags read as tags. */
-.prose-card orb-mention {
+.prose-card .orb-mention {
   @apply inline-flex items-center rounded-full bg-amber-50 px-1.5 py-0.5 text-[0.85em] font-semibold text-amber-700 dark:bg-amber-500/15 dark:text-amber-300;
 }
 /* @all — the broadcast chip reads louder than a normal mention. */
-.prose-card orb-all-ref {
+.prose-card .orb-all-ref {
   @apply inline-flex items-center rounded-full bg-violet-50 px-1.5 py-0.5 text-[0.85em] font-semibold text-violet-700 dark:bg-violet-500/15 dark:text-violet-300;
 }
 /* The composer's @all chip. */
-orb-chip-all {
+.orb-chip-all {
   @apply rounded-md bg-violet-100 px-1 py-0.5 text-violet-800 dark:bg-violet-500/20 dark:text-violet-200;
 }
 /* A board-only reference (# menu → the board itself). */
-.prose-card orb-board-ref {
+.prose-card .orb-board-ref {
   @apply inline-flex items-center rounded-md bg-indigo-100 px-1.5 py-0.5 text-[0.85em] font-semibold text-indigo-700 no-underline hover:bg-indigo-200 dark:bg-indigo-500/20 dark:text-indigo-300;
 }
 /* ── The card timeline's chips (people, tags, priority) ─────────────
    Same visual language as the markdown chips, tuned for the trail's
    small text: hover raises the detail card, click routes. */
-orb-timeline orb-mention {
+.orb-timeline .orb-mention {
   @apply inline cursor-pointer rounded-md bg-amber-100 px-1 py-0.5 font-semibold text-amber-800 hover:bg-amber-200 dark:bg-amber-500/20 dark:text-amber-200 dark:hover:bg-amber-500/30;
 }
-orb-timeline orb-tag-ref {
+.orb-timeline .orb-tag-ref {
   @apply inline cursor-pointer rounded-md bg-sky-100 px-1 py-0.5 font-semibold text-sky-700 hover:bg-sky-200 dark:bg-sky-500/20 dark:text-sky-300 dark:hover:bg-sky-500/30;
 }
-orb-timeline orb-prio-ref {
+.orb-timeline .orb-prio-ref {
   @apply inline cursor-pointer rounded-md bg-neutral-100 px-1 py-0.5 font-semibold uppercase tracking-wide text-neutral-500 hover:bg-neutral-200 dark:bg-neutral-800 dark:text-neutral-400 dark:hover:bg-neutral-700;
 }
 /* A mention backlink ("mentioned this in the #Board chat") — the trail's
    click-through to the citing message or comment. The message's text
    rides along as the hover tooltip. */
-orb-timeline orb-backlink {
+.orb-timeline .orb-backlink {
   @apply inline cursor-pointer rounded-md bg-indigo-100 px-1 py-0.5 font-semibold text-indigo-700 no-underline hover:bg-indigo-200 dark:bg-indigo-500/20 dark:text-indigo-300 dark:hover:bg-indigo-500/30;
 }
 /* The deep-linked chat message (?chat=<message-id>) flashes briefly so
    the click-through lands on something visible. */
-orb-chat-anchor {
+.orb-chat-anchor {
   @apply rounded-lg bg-indigo-50 ring-1 ring-indigo-300 transition-colors duration-500 dark:bg-indigo-500/10 dark:ring-indigo-500/40;
 }
 /* ── The trail's collapsed description diff (GitHub-style from/to) ────── */
-orb-diff-toggle {
+.orb-diff-toggle {
   @apply cursor-pointer rounded-md bg-neutral-100 px-1 py-0.5 font-semibold text-neutral-600 hover:bg-neutral-200 dark:bg-neutral-800 dark:text-neutral-300 dark:hover:bg-neutral-700;
 }
-orb-diff-row {
+.orb-diff-row {
   @apply flex gap-2 whitespace-pre-wrap break-words px-2 py-0.5 font-mono;
 }
-orb-diff-same {
+.orb-diff-same {
   @apply text-neutral-500 dark:text-neutral-400;
 }
-orb-diff-del {
+.orb-diff-del {
   @apply bg-rose-50 text-rose-800 dark:bg-rose-500/10 dark:text-rose-200;
 }
-orb-diff-del orb-diff-sign {
+.orb-diff-del .orb-diff-sign {
   @apply text-rose-500;
 }
-orb-diff-add {
+.orb-diff-add {
   @apply bg-emerald-50 text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-200;
 }
-orb-diff-add orb-diff-sign {
+.orb-diff-add .orb-diff-sign {
   @apply text-emerald-500;
 }
-orb-diff-empty {
+.orb-diff-empty {
   @apply italic opacity-60;
 }
-orb-diff-fold {
+.orb-diff-fold {
   @apply px-2 py-0.5 text-[10px] font-medium text-neutral-400 dark:text-neutral-500 bg-neutral-50 dark:bg-neutral-800/50;
 }
-orb-diff-sign {
+.orb-diff-sign {
   @apply select-none;
 }
-orb-diff-text {
+.orb-diff-text {
   @apply min-w-0 flex-1;
 } /* Rendered mention chips invite a hover (the detail card). */
-.prose-card orb-mention {
+.prose-card .orb-mention {
   @apply cursor-help;
 }
 .prose-card a[data-card-ref] {
   @apply cursor-help;
 }
 /* Cross-board card + tag chips (rendered markdown). */
-.prose-card orb-card-ref {
+.prose-card .orb-card-ref {
   @apply inline-flex items-center rounded-md bg-indigo-100 px-1.5 py-0.5 text-[0.85em] font-semibold text-indigo-700 no-underline hover:bg-indigo-200 dark:bg-indigo-500/20 dark:text-indigo-300;
 }
-.prose-card orb-tag-ref {
+.prose-card .orb-tag-ref {
   @apply inline-flex items-center rounded-md bg-sky-100 px-1.5 py-0.5 text-[0.85em] font-semibold text-sky-700 no-underline hover:bg-sky-200 dark:bg-sky-500/20 dark:text-sky-300;
 }
 /* A reference the viewer can't reach — board name and number stay hidden. */
-.prose-card orb-locked-ref {
+.prose-card .orb-locked-ref {
   @apply inline-flex items-center rounded-md bg-neutral-100 px-1.5 py-0.5 text-[0.85em] font-medium text-neutral-400 dark:bg-neutral-800 dark:text-neutral-500;
 }
 
 /* ── The mention composer (contenteditable chips) ─────────────────────
    Mentions/citations are real non-editable nodes: one Backspace removes
    a whole chip, and the raw markdown is never visible while typing. */
-orb-composer {
+.orb-composer {
   @apply cursor-text;
 }
-orb-composer:empty::before,
-orb-composer.no-text::before {
+.orb-composer:empty::before,
+.orb-composer.no-text::before {
   content: attr(data-placeholder);
   @apply text-neutral-400;
   pointer-events: none;
 }
-orb-chip {
+.orb-chip {
   @apply inline-flex items-center rounded-md px-1.5 py-0.5 text-[0.9em] font-semibold;
   user-select: all; /* a click selects the whole chip */
 }
-orb-chip-user {
+.orb-chip-user {
   @apply bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-200;
 }
-orb-chip-card {
+.orb-chip-card {
   @apply bg-indigo-100 text-indigo-800 dark:bg-indigo-500/20 dark:text-indigo-200;
 }
-orb-chip-tag {
+.orb-chip-tag {
   @apply bg-sky-100 text-sky-800 dark:bg-sky-500/20 dark:text-sky-200;
 }
 

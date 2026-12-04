@@ -245,6 +245,26 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
 
+      # Post-deploy smoke (#161): prove the origin the deploy just shipped
+      # to actually serves, BEFORE the release step — a red smoke blocks
+      # the tag, so the next deploy diffs from the last successful tag and
+      # re-ships the stranded change (the same self-healing property a
+      # failed leg has). Runs only when an app surface was deployed: a
+      # migrations-only deploy changed no code the probes could see.
+      # Preview is behind Cloudflare Access: the CF_ACCESS_* service token
+      # (the same pair perf-nightly, W6, rides) passes the gate for the
+      # human-surface probes only — the MCP probes never carry it (those
+      # paths are Access-bypassed, and the proxy would forward the pair
+      # to Supabase). No new secrets: the pair already exists on the
+      # preview environment.
+      - name: Post-deploy smoke
+        if: needs.changes.outputs.worker == 'true' || needs.changes.outputs.functions == 'true'
+        env:
+          SMOKE_BASE_URL: ${{ vars.VITE_APP_URL }}
+          CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+        run: pnpm check:smoke
+
       # Every deploy is a release: a tag (preview-rN), auto-generated
       # notes (the PRs merged since the previous PREVIEW release, with
       # contributor credits), and a Deployment record so the preview

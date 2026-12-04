@@ -23,6 +23,7 @@ import { env } from 'virtual:solid-env/client';
 
 import type { FlagClient } from './flags/client';
 import type { ErrorCode } from './errors/catalogue';
+import type { NotificationRow } from './notifications';
 import { setPerfSink } from './perf';
 
 /** The posthog-js surface this app uses (flags lifecycle + capture). */
@@ -136,6 +137,70 @@ export function captureTeammateInvited(input: { channel: 'email' | 'link' }): vo
   telemetryRuntime()?.capture('teammate_invited', {
     board_id: null,
     channel: input.channel,
+  });
+}
+
+/** board_created — activation's first moment: a board exists. Fires at
+ *  the create op's echo retirement. `is_from_template` is false today
+ *  (no templates exist) and ships so the schema stays stable. */
+export function captureBoardCreated(input: { boardId: string; isFromTemplate: boolean }): void {
+  telemetryRuntime()?.capture('board_created', {
+    board_id: input.boardId,
+    is_from_template: input.isFromTemplate,
+  });
+}
+
+/** card_moved — the core loop's pulse: a card changed lists. Fires at
+ *  the user's move op's echo retirement; the heals a degenerate drop
+ *  re-spreads are the same drag's mechanics and never count. */
+export function captureCardMoved(input: {
+  boardId: string;
+  listFrom: string | null;
+  listTo: string | null;
+}): void {
+  telemetryRuntime()?.capture('card_moved', {
+    board_id: input.boardId,
+    list_from: input.listFrom,
+    list_to: input.listTo,
+  });
+}
+
+/** tag_applied — a card edit applied at least one tag the card didn't
+ *  have. `kind` is the surface it happened on ('card' — the drawer's
+ *  tag input — today), bounded for future surfaces. */
+export function captureTagApplied(input: { kind: string; boardId: string }): void {
+  telemetryRuntime()?.capture('tag_applied', {
+    kind: input.kind,
+    board_id: input.boardId,
+  });
+}
+
+/** notification_clicked — an inbox row or a toast was clicked through.
+ *  `kind` is the notification row's kind; `ms_since_created` is click
+ *  time minus the row's server timestamp, floored at 0 (a fast client
+ *  clock must never read as a negative wait). OS-level push clicks are
+ *  not counted: the service worker hands the page a URL only. */
+export function captureNotificationClicked(input: {
+  kind: NotificationRow['kind'];
+  createdAt: string;
+}): void {
+  telemetryRuntime()?.capture('notification_clicked', {
+    kind: input.kind,
+    ms_since_created: Math.max(0, Math.round(Date.now() - new Date(input.createdAt).getTime())),
+  });
+}
+
+/** invite_accepted — the multiplayer loop closed: the invite was used.
+ *  `board_id` is null (invites are workspace-scoped, like
+ *  teammate_invited); `channel` is null here — the send channel is the
+ *  inviter's fact, unknowable at acceptance, so the schema slot ships
+ *  empty rather than guessed. `days_since_invite` comes from the invite
+ *  row server-side (null when unreadable). */
+export function captureInviteAccepted(input: { daysSinceInvite: number | null }): void {
+  telemetryRuntime()?.capture('invite_accepted', {
+    board_id: null,
+    channel: null,
+    days_since_invite: input.daysSinceInvite,
   });
 }
 

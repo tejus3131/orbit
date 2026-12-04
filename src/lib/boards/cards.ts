@@ -206,8 +206,9 @@ export async function resolveCard(cardId: string): Promise<{ alreadyResolved: bo
 /**
  * Unresolve a card — back to its frozen list. The RPC heals the position
  * when the old slot collided with neighbors that moved, falls back to
- * the board's first list when the frozen list is gone (legacy), and logs
- * every part of it.
+ * the board's first LIVE list when the frozen list was deleted (#268 —
+ * the trail records 'previous list deleted'), refuses with "add a list
+ * first" when no live list remains, and logs every part of it.
  */
 export async function unresolveCard(cardId: string): Promise<void> {
   'use server';
@@ -222,7 +223,8 @@ export async function unresolveCard(cardId: string): Promise<void> {
     p_arg: { card_id: id } as never,
   });
   // Catalogue raises (0097) arrive with their human text ("the board has
-  // no lists to restore this card to"); anything else stays generic.
+  // no lists to restore this card to — add a list first"); anything else
+  // stays generic.
   if (error) throw orbitFromPostgrest(error) ?? new Error('Could not restore that card');
 }
 

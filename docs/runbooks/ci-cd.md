@@ -37,12 +37,17 @@ flowchart LR
     F["feature branch"] -->|"PR → preview"| Q["quality gate"]
     Q -->|merge| P["preview branch"]
     P --> D["path-based deploy → preview env"]
-    D -.-> H["smoke vs preview URL (planned, #161)"]
+    D --> S["post-deploy smoke (#161)"]
     P -->|"PR → main + approval"| R["path-based deploy → prod"]
+    R --> T["post-deploy smoke (#161)"]
 ```
 
-The dotted step is planned, not built: no workflow runs a smoke check
-against the preview URL today. CI's browser coverage is the Playwright
+After every deploy's legs, the post-deploy smoke (`pnpm check:smoke`,
+card #161) probes the deployed origin — pages, the 404, the service
+worker and manifest, the MCP discovery documents, and an unauthenticated
+MCP call's refusal — before the release step: a red smoke blocks the
+tag, so the next deploy diffs from the last successful tag and re-ships
+the change that failed. CI's browser coverage remains the Playwright
 suite (`e2e` job, card #154; how to write one:
 [`guides/testing.md`](../guides/testing.md)), which runs against the
 local stack.
@@ -162,6 +167,11 @@ Deterministic review aids; read-only except labels + one report comment:
 - **MCP tool report**: when `supabase/functions/mcp` changes, diffs the
   TOOLS array against the base and posts ONE comment (upserted per
   push) listing added/removed tools or noting behavior-only changes.
+  Since the #137 split, the registry is spread across the `tools/`
+  domain slices, so the report scans every `.ts` file under the
+  function directory at each revision (pre-split revisions hold the
+  names in `index.ts` — same regex either way) and counts changed
+  lines across the whole function directory.
 
 Path-classification knowledge lives in quality.yml's filter and
 pr-intel.yml's label regexes — keep them in sync when paths move.
@@ -217,7 +227,26 @@ mid-deploy). A queued run may compute its base before the in-flight run
 tags; it then deploys a superset of the strand — idempotent by design,
 not a bug.
 
-**Runbook:** a failed deploy ships nothing and tags nothing; fix, then
+After the legs, the deploy job runs a **post-deploy smoke** step
+(`pnpm check:smoke`, card #161) against `vars.VITE_APP_URL`, before the
+release step and only when the worker or MCP function deployed — a
+migrations-only deploy changed no code the probes could see. The
+smoke is signature-free (maintainer decision on #161): the shell,
+sign-in and landing pages and the catch-all 404, `/sw.js` and
+`/manifest.webmanifest` (this deploy's asset layer), the OAuth
+discovery documents, and an unauthenticated MCP POST's `401 -32001`
+refusal — retrying propagation-shaped failures (network, 5xx, a
+not-yet-live function's 404) against one bounded budget. Preview sits
+behind Cloudflare Access: the human-surface probes carry the
+`CF_ACCESS_*` service token (the same pair W6 rides); the
+`/.well-known/*` and `/api/mcp*` probes carry nothing — those paths are
+Access-bypassed, and the MCP proxy forwards request headers verbatim
+to Supabase, so the pair must never reach it. A red smoke fails the job
+before the release step and writes the failed checks plus the
+[`rollback.md`](rollback.md) link to the run's job summary.
+
+**Runbook:** a failed leg ships nothing and tags nothing; a red smoke
+ships its legs but tags nothing — either way, fix, then
 the **next merge** (or a manual `workflow_dispatch` — `force: true`
 deploys every leg) heals it: the next run diffs from the last
 successful tag and picks up everything stranded. **Dispatch with the
@@ -233,6 +262,10 @@ run must never tag, or it would poison the next run's base.
 Same tag-based diffing against **`release-r*`** (never `preview-r*`),
 against prod refs, gated on the `production` environment approval.
 `pnpm exec wrangler deploy` (no `--env` — top level IS production).
+The post-deploy smoke (#161) runs here too, after the legs and before
+the release step, on the same `worker || functions` condition — plain
+probes, no Access token: production has no gate, and the `CF_ACCESS_*`
+secrets don't exist on the `production` environment.
 
 ### Releases (both deploy workflows)
 
@@ -253,8 +286,9 @@ Every deploy is a visible release — no deploy happens without a record:
   creates when the deploy job starts (its `ref` is the branch name, so
   the release step matches it by SHA, not by `ref`) and is marked
   success only in the release step, after every leg passed. A failed
-  leg never produces a success release: the release step runs after
-  the deploy legs, not instead of them.
+  leg — or a red post-deploy smoke — never produces a success release:
+  the release step runs after the deploy legs and the smoke, not
+  instead of them.
 - **Release PR merge method**: a merge commit — see
   [Merge methods](#merge-methods).
 
@@ -380,6 +414,24 @@ Custom domains are attached in the dashboard (they survive deploys;
 **Disable each worker's `*.workers.dev` route** — the preview custom
 domain is Access-protected, the workers.dev route would bypass it.
 
+**Placement (ADR-0027):** both environments run Smart Placement —
+`"placement": { "mode": "smart" }` at `wrangler.jsonc`'s top level,
+inherited by `env.preview` at the flattening, so each worker places
+near its own Supabase project's region (free plan included). Static
+assets are unaffected: with asset-first routing (no `run_worker_first`)
+they still serve from the data center nearest the request, and
+`run_worker_first` must not be adopted while placement is on (Cloudflare
+places the whole Worker as one unit; every asset request would travel
+to the placed location first). Placement takes effect up to ~15 minutes
+after a deploy and needs multi-location traffic; until then the API
+reports `INSUFFICIENT_INVOCATIONS`. To see where a request ran: the
+`cf-placement` response header (`remote-XXX` = routed by placement,
+`local-XXX` = ran near the request) or
+`GET /accounts/{account_id}/workers/services/{worker_name}` (status
+`SUCCESS` = placed). A deploy never waits for the analysis. The
+keep/revert gate is [`target.md`](../architecture/target.md) → Smart
+Placement before/after; reverting is deleting the block.
+
 Secrets per env: `wrangler secret put SUPABASE_SECRET_KEY --env preview`
 vs no flag for prod. Same for `RESEND_*`, `VAPID_*`.
 
@@ -389,23 +441,23 @@ Same name, different value per environment — the workflow declares
 `environment:` and GitHub injects the right set; no env-branching in
 workflow code.
 
-| Name                            | Type     | `preview` env                                       | `production` env               |
-| ------------------------------- | -------- | --------------------------------------------------- | ------------------------------ |
-| `CLOUDFLARE_API_TOKEN`          | Secret   | preview CF token                                    | prod CF token                  |
-| `SUPABASE_ACCESS_TOKEN`         | Secret   | same (both-project token)                           | same                           |
-| `SUPABASE_DB_PASSWORD`          | Secret   | preview DB password                                 | prod DB password               |
-| `CF_ACCESS_CLIENT_ID`           | Secret   | Access service token ID (also the perf journey, W6) | —                              |
-| `CF_ACCESS_CLIENT_SECRET`       | Secret   | Access service token secret (also W6)               | —                              |
-| `SUPABASE_SECRET_KEY`           | Secret   | perf-nightly sign-in (W6, #125)                     | —                              |
-| `E2E_PERF_EMAIL`                | Secret   | perf account email (W6)                             | —                              |
-| `E2E_PERF_NAME`                 | Secret   | perf account display name (W6)                      | —                              |
-| `CLOUDFLARE_ACCOUNT_ID`         | Variable | same                                                | same                           |
-| `SUPABASE_PROJECT_REF`          | Variable | preview ref                                         | prod ref                       |
-| `SUPABASE_POOLER_HOST`          | Variable | preview pooler host                                 | prod pooler host               |
-| `VITE_SUPABASE_URL`             | Variable | preview project URL                                 | prod project URL               |
-| `VITE_SUPABASE_PUBLISHABLE_KEY` | Variable | preview publishable key                             | prod publishable key           |
-| `VITE_APP_URL`                  | Variable | preview app URL (also W6's `BASE_URL`)              | prod app URL                   |
-| `VITE_CONTACT_EMAIL`            | Variable | `support@preview.orbit.tejusgupta.dev`              | `support@orbit.tejusgupta.dev` |
+| Name                            | Type     | `preview` env                                                                          | `production` env               |
+| ------------------------------- | -------- | -------------------------------------------------------------------------------------- | ------------------------------ |
+| `CLOUDFLARE_API_TOKEN`          | Secret   | preview CF token                                                                       | prod CF token                  |
+| `SUPABASE_ACCESS_TOKEN`         | Secret   | same (both-project token)                                                              | same                           |
+| `SUPABASE_DB_PASSWORD`          | Secret   | preview DB password                                                                    | prod DB password               |
+| `CF_ACCESS_CLIENT_ID`           | Secret   | Access service token ID (also the perf journey, W6, and the post-deploy smoke, W2)     | —                              |
+| `CF_ACCESS_CLIENT_SECRET`       | Secret   | Access service token secret (also the perf journey, W6, and the post-deploy smoke, W2) | —                              |
+| `SUPABASE_SECRET_KEY`           | Secret   | perf-nightly sign-in (W6, #125)                                                        | —                              |
+| `E2E_PERF_EMAIL`                | Secret   | perf account email (W6)                                                                | —                              |
+| `E2E_PERF_NAME`                 | Secret   | perf account display name (W6)                                                         | —                              |
+| `CLOUDFLARE_ACCOUNT_ID`         | Variable | same                                                                                   | same                           |
+| `SUPABASE_PROJECT_REF`          | Variable | preview ref                                                                            | prod ref                       |
+| `SUPABASE_POOLER_HOST`          | Variable | preview pooler host                                                                    | prod pooler host               |
+| `VITE_SUPABASE_URL`             | Variable | preview project URL                                                                    | prod project URL               |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | Variable | preview publishable key                                                                | prod publishable key           |
+| `VITE_APP_URL`                  | Variable | preview app URL (also W6's `BASE_URL`)                                                 | prod app URL                   |
+| `VITE_CONTACT_EMAIL`            | Variable | `support@preview.orbit.tejusgupta.dev`                                                 | `support@orbit.tejusgupta.dev` |
 
 `SUPABASE_ACCESS_TOKEN` is passed to **both** Supabase steps of each
 deploy workflow: "Push migrations" and "Deploy MCP edge function"
@@ -415,9 +467,9 @@ the `--remote` URL, but it also receives the access token. ADR-15 item 2
 says the access token is used only for `functions deploy`; that is not
 true today — see [ADR-0015 → Verification](../decisions/0015-ci-credentials-policy.md#verification).
 
-The CF Access pair is for the preview browser runs behind the human
-gate — the nightly perf journey (W6, #125) rides it today, and the
-planned preview smoke run (#161) will too. The MCP surface itself is
+The CF Access pair is for the preview runs behind the human
+gate — the nightly perf journey (W6, #125) and the post-deploy
+preview smoke (W2, #161) ride it today. The MCP surface itself is
 Access-bypassed (see the preview access map below); MCP clients connect
 with Orbit's own OAuth, identical to prod.
 
@@ -502,10 +554,10 @@ it died on a missing `--yes` the migrations leg had already learned.
 1. DNS: `preview.<domain>` CNAME → the preview worker (Cloudflare zone).
 2. Zero Trust → Access → self-hosted app for that hostname; policy:
    emails in the allowlist. Free up to 50 users. Add a **Service Auth**
-   policy too: the perf nightly (W6) passes the gate with the
-   `CF_ACCESS_*` service token, and a service token only authenticates
-   under a Service Auth policy — the email allowlist alone would turn
-   the nightly's every request away.
+   policy too: the perf nightly (W6) and the post-deploy smoke (W2)
+   pass the gate with the `CF_ACCESS_*` service token, and a service
+   token only authenticates under a Service Auth policy — the email
+   allowlist alone would turn their every request away.
 3. **Access bypass apps** (protocol plumbing — never app surfaces):
    - `/.well-known/*` — OAuth discovery, public by design. It must cover
      every path, not just one document: `oauth-authorization-server`
@@ -524,9 +576,10 @@ it died on a missing `--yes` the migrations leg had already learned.
      browser consent page — a UI surface, not a protocol endpoint).
 4. Preview Supabase: auth site URL + redirect URLs = preview domain;
    signups invite-only.
-5. No preview PAT is stored. The planned MCP-surface smoke (#161) has
-   no workflow yet, and a repo secret nothing reads is inventory drift —
-   mint and store what it needs when it is built. The Playwright J2
+5. No preview PAT is stored: the post-deploy smoke (#161) checks the
+   unauthenticated refusal only, so it needs none. If a later card adds
+   token-based checks, mint and store the PAT then — a repo secret
+   nothing reads is inventory drift. The Playwright J2
    journey mints its own through the real consent flow.
 
 ## Local development

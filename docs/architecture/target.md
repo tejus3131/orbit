@@ -13,7 +13,9 @@ The budgets (what "fast" means) are locked in
 [`performance.md`](./performance.md); the phase status lives in
 [`overview.md` → Part 3](./overview.md#part-3--phase-status). This doc
 holds the measured numbers (card #125): what was recorded, on which
-environment, and how to re-measure.
+environment, and how to re-measure. The free-tier ceilings those
+measurements must keep working within — per vendor, with the escape
+hatches — are [`../runbooks/capacity.md`](../runbooks/capacity.md).
 
 **Read the column headers literally.** The "local stack" numbers below
 were measured on one laptop against the local Supabase stack — they are
@@ -117,3 +119,67 @@ an open time. The marks above are the honest per-path numbers.
 
 Wall times include Playwright's own polling overhead; the marks (above)
 are the honest per-path numbers.
+
+## Smart Placement before/after
+
+ADR-0027 turns on Worker Smart Placement (card #128; `wrangler.jsonc` →
+`placement.mode: "smart"`): the Worker runs near the Supabase project
+instead of near each request. This section is the gate that decides
+whether it stays — none of the tables above are placement numbers; they
+predate the change.
+
+**When measuring may start.** Placement takes effect up to ~15 minutes
+after a deploy and needs traffic from multiple locations before it
+moves anything. Until it is actually routing, every night is baseline,
+not treatment: check the Workers API
+(`GET /accounts/{account_id}/workers/services/orbit-preview` reports the
+placement status; `SUCCESS` = placed, `INSUFFICIENT_INVOCATIONS` = not
+enough multi-location traffic yet — a maintainer step, it needs a
+Cloudflare API token) or, cheaper, the `cf-placement` response header on
+any worker-served preview response (`cf-placement: remote-*` = routed by
+placement, `local-*` = ran near the request). Only nights after
+placement is active count as the after window.
+
+**Windows.**
+
+- **Before:** the ≥ 7 W6 nights immediately before the deploy that
+  carried the block (the artifacts already exist — W6 has uploaded
+  `perf-journey.json` since #125). If fewer than 7 nights exist, take
+  what there is and say so in the outcome.
+- **After:** the ≥ 7 W6 nights after placement first shows active (per
+  the check above). Same journey (J10), same perf account, same
+  artifact — the comparison is artifact-to-artifact, never local runs.
+
+**What to compare** (before window vs after window, like for like):
+
+1. **p95 server-function time — the thing placement exists to improve.**
+   Pool every per-call `server_timing` row from the window's
+   `perf-journey.json` artifacts; per server function (or per role
+   group, where a function's rows are thin — ~2–4 calls per night), the
+   p95 of `total` ms, and the `db` ms share for the multi-round-trip
+   readers. `getWorkspaceSnapshot` (12 round trips per call) is the
+   intended winner: placement should collapse distance × 12 to
+   distance × 0. A cold `page_open` improvement on the board path is
+   the user-visible confirmation.
+2. **Public pages' TTFB — the thing placement can regress.** The first
+   byte of a worker-served response now may travel to the placed data
+   center first. Probe the public worker-served pages (`/`, `/sign-in`)
+   with curl's `time_starttransfer`, ~10 samples per page per window
+   (the shape, not milliseconds), from more than one vantage point if
+   possible. On preview every request needs the Access service-token
+   pair on the headers (the same `CF_ACCESS_CLIENT_ID`/
+   `CF_ACCESS_CLIENT_SECRET` pair W6 sends — see
+   [`ci-cd.md`](../runbooks/ci-cd.md) → W6). The same probe applies to
+   prod after its release deploy, minus the Access pair.
+
+**The rule (ADR-0027): keep only if both hold** — p95 server-function
+time improved in the after window, **and** public pages' TTFB did not
+regress (after-window p95 within the before-window's p95 + run-to-run
+noise). Either one failing reverts.
+
+**How to revert:** delete the `placement` block from `wrangler.jsonc`
+(a one-line `chore(infra)` PR); the next deploy returns both workers to
+request-local placement immediately — the ~15-minute analysis runs only
+on the way in, not on the way out — and `cf-placement` disappears with
+the config. Record the outcome here (numbers, window dates) and on card
+#128 either way.

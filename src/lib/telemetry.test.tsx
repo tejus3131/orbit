@@ -8,11 +8,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   __flushTelemetryForTests,
   __onPerfSampleForTests,
+  captureBoardCreated,
   captureCardCompleted,
   captureCardCreated,
+  captureCardMoved,
   captureChatMessageSent,
+  captureInviteAccepted,
   captureMutationEcho,
+  captureNotificationClicked,
   captureSyncResync,
+  captureTagApplied,
   captureTeammateInvited,
   messageLengthBucket,
   setAuthStateForTelemetry,
@@ -102,6 +107,79 @@ describe('behavior events', () => {
       event: 'teammate_invited',
       properties: { board_id: null, channel: 'link' },
     });
+  });
+
+  it('board_created carries the activation shape', () => {
+    const { runtime, captured } = fakeRuntime();
+    setTelemetryRuntimeForTests(runtime);
+    captureBoardCreated({ boardId: 'b1', isFromTemplate: false });
+    expect(captured).toEqual([
+      {
+        event: 'board_created',
+        properties: { board_id: 'b1', is_from_template: false },
+      },
+    ]);
+  });
+
+  it('card_moved carries the lists, never the card or its title', () => {
+    const { runtime, captured } = fakeRuntime();
+    setTelemetryRuntimeForTests(runtime);
+    captureCardMoved({ boardId: 'b1', listFrom: 'l1', listTo: 'l2' });
+    expect(captured).toEqual([
+      {
+        event: 'card_moved',
+        properties: { board_id: 'b1', list_from: 'l1', list_to: 'l2' },
+      },
+    ]);
+  });
+
+  it('tag_applied carries the surface kind and the board only', () => {
+    const { runtime, captured } = fakeRuntime();
+    setTelemetryRuntimeForTests(runtime);
+    captureTagApplied({ kind: 'card', boardId: 'b1' });
+    expect(captured).toEqual([
+      {
+        event: 'tag_applied',
+        properties: { kind: 'card', board_id: 'b1' },
+      },
+    ]);
+  });
+
+  it('notification_clicked measures the wait from the row’s server timestamp', () => {
+    const { runtime, captured } = fakeRuntime();
+    setTelemetryRuntimeForTests(runtime);
+    captureNotificationClicked({
+      kind: 'mention',
+      createdAt: new Date(Date.now() - 5_000).toISOString(),
+    });
+    expect(captured[0].event).toBe('notification_clicked');
+    expect(captured[0].properties.kind).toBe('mention');
+    expect(captured[0].properties.ms_since_created).toBeGreaterThanOrEqual(4_900);
+    expect(captured[0].properties.ms_since_created).toBeLessThanOrEqual(6_000);
+  });
+
+  it('notification_clicked never reads a slow server clock as a negative wait', () => {
+    const { runtime, captured } = fakeRuntime();
+    setTelemetryRuntimeForTests(runtime);
+    captureNotificationClicked({
+      kind: 'chat',
+      createdAt: new Date(Date.now() + 60_000).toISOString(),
+    });
+    expect(captured[0].properties.ms_since_created).toBe(0);
+  });
+
+  it('invite_accepted closes the loop with the slots acceptance can know', () => {
+    const { runtime, captured } = fakeRuntime();
+    setTelemetryRuntimeForTests(runtime);
+    captureInviteAccepted({ daysSinceInvite: 3 });
+    expect(captured).toEqual([
+      {
+        event: 'invite_accepted',
+        properties: { board_id: null, channel: null, days_since_invite: 3 },
+      },
+    ]);
+    captureInviteAccepted({ daysSinceInvite: null });
+    expect(captured[1].properties.days_since_invite).toBeNull();
   });
 
   it('captures nothing without a runtime (local dev / SSR)', () => {

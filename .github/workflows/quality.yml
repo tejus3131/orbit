@@ -312,7 +312,9 @@ jobs:
   # input, and tools/list snapshots per permission set. Nothing else in
   # the test projects touches edge functions, so this job also keeps the
   # deno type-check (`check:functions`): without it, a syntax/type break
-  # in mcp/index.ts sails through quality green and the deploy workflow
+  # in the mcp function's modules (split by area, #137 — entry
+  # supabase/functions/mcp/index.ts) sails through quality green and the
+  # deploy workflow
   # pushes a broken function to prod. Review coverage comes from
   # pr-intel's tool report.
   functions:

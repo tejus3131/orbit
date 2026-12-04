@@ -156,7 +156,7 @@ Rules:
 - Changing an RPC signature means adding a new function (or overload) and
   retiring the old one in a later contract release. The MCP edge function
   calls `mcp_exec(p_user_id, p_op, p_arg, p_workspace_ids, p_ws_ops)` by
-  name (`supabase/functions/mcp/index.ts`). If you change that signature,
+  name (`supabase/functions/mcp/http.ts`). If you change that signature,
   an older function deploy breaks.
 - RLS policy changes are schema changes. Tightening a policy is the
   contract step for whatever relied on it.

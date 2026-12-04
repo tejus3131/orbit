@@ -36,8 +36,17 @@ export type FoldEvent =
   | { kind: 'board-row'; row: BoardSummary }
   /** lists INSERT/UPDATE — flat rows are complete, apply directly. */
   | { kind: 'list-upsert'; row: ListRow }
-  /** lists DELETE — by old id. */
+  /** lists DELETE — by old id. The row is gone and the cards went with
+   *  it (the cascade): the fold drops both. */
   | { kind: 'list-delete'; id: string }
+  /** A list DELETED while its row stays (card #268): the column leaves
+   *  the board but its resolved cards remain — they are openable from
+   *  wherever resolved cards are shown. The realtime UPDATE itself is
+   *  RLS-invisible (the new row no longer passes the lists SELECT
+   *  policy), so the signal rides the 'list.deleted' events row the op
+   *  logs — and the stream's lists handler defensively maps a deleted
+   *  row to this same kind. */
+  | { kind: 'list-hide'; id: string }
   /** cards INSERT/UPDATE, or a card-side row change (tags, assignees,
    *  comment stats): the card needs a fresh CardView fetch. */
   | { kind: 'card-touch'; id: string }
@@ -79,6 +88,8 @@ export type FoldPlan = {
   boardRow: BoardSummary | null;
   listUpserts: ListRow[];
   listDeletes: Set<string>;
+  /** Deleted-but-kept lists (#268): hidden from the board, cards stay. */
+  listHides: Set<string>;
   /** Cards needing a fresh CardView (fetch, then fold). */
   cardTouches: Set<string>;
   cardDeletes: Set<string>;
@@ -106,6 +117,7 @@ export function planFold(events: FoldEvent[]): FoldPlan {
     boardRow: null,
     listUpserts: [],
     listDeletes: new Set(),
+    listHides: new Set(),
     cardTouches: new Set(),
     cardDeletes: new Set(),
     tagUpserts: new Map(),
@@ -125,6 +137,9 @@ export function planFold(events: FoldEvent[]): FoldPlan {
         break;
       case 'list-delete':
         plan.listDeletes.add(event.id);
+        break;
+      case 'list-hide':
+        plan.listHides.add(event.id);
         break;
       case 'card-touch':
         plan.cardTouches.add(event.id);
@@ -207,16 +222,23 @@ export function applyFold(draft: BoardSnapshot, plan: FoldPlan, views: CardView[
     }
   }
 
-  if (plan.listDeletes.size > 0 || plan.listUpserts.length > 0) {
+  if (plan.listDeletes.size > 0 || plan.listHides.size > 0 || plan.listUpserts.length > 0) {
     const byId = new Map(
-      draft.lists.filter((list) => !plan.listDeletes.has(list.id)).map((list) => [list.id, list]),
+      draft.lists
+        .filter((list) => !plan.listDeletes.has(list.id) && !plan.listHides.has(list.id))
+        .map((list) => [list.id, list]),
     );
+    // Upserts first, hides after: a list created and deleted inside one
+    // burst ends hidden, not resurrected by its own upsert.
     for (const row of plan.listUpserts) byId.set(row.id, row);
+    for (const id of plan.listHides) byId.delete(id);
     draft.lists = [...byId.values()].sort((a, b) => a.position - b.position);
   }
 
   // A deleted list takes its cards with it (the cascade's card-delete
   // events may or may not ride the same burst — either way they're gone).
+  // A HIDDEN list (#268) is the opposite: its resolved cards stay — they
+  // were the reason the delete was allowed at all.
   if (plan.listDeletes.size > 0) {
     draft.cards = draft.cards.filter((card) => !plan.listDeletes.has(card.list_id));
   }

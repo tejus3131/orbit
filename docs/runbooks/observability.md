@@ -24,13 +24,13 @@ quarterly decision cadence. Read both before adding any event.
 
 ## The stack
 
-| Tool                         | What it gives us                                                                                      | Free tier                                                                                                        | Cost control                                                                                                                                      |
-| ---------------------------- | ----------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| PostHog Cloud                | product analytics, feature flags, experiments, session replay, exceptions                             | Free monthly allowances; feature flags include 1M requests. Group Analytics is paid and excluded by the $0 rule. | Stay within free limits; lean taxonomy, sampled replays                                                                                           |
-| Workers Logs                 | server-side logs: `[perf]` slow reads, `[boardStream]` fold/resync lines, channel errors              | 3-day retention                                                                                                  | the escape hatch is Axiom Personal (500GB/mo) if retention ever matters                                                                           |
-| `perf.ts` marks              | client-side p50/p95 per open path (the `?perf=1` panel)                                               | free (ours)                                                                                                      | a batched sink → PostHog counters, not one event per mark                                                                                         |
-| `Server-Timing`              | per server function: auth/db/total ms + the Supabase round-trip count (`src/server/server-timing.ts`) | free (a response header — devtools and the perf journey read it; nothing is sent per request)                    | timings + a count only, by URL-prefix classification — no SQL, ids or paths                                                                       |
-| `serverLog` + `X-Request-Id` | server 5xx lines: level, request id, route pattern, error code (`src/server/logger.ts`, card #122)    | Workers Logs free tier (3-day retention)                                                                         | structured JSON, the error ID echoed on the response — the raw error message never reaches the line (card text can ride in it); frame-only stacks |
+| Tool                         | What it gives us                                                                                      | Free tier                                                                                                                | Cost control                                                                                                                                      |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| PostHog Cloud                | product analytics, feature flags, experiments, session replay, exceptions                             | Free monthly allowances; feature flags include 1M requests. Group Analytics is paid and excluded by the $0 rule.         | Stay within free limits; lean taxonomy, sampled replays                                                                                           |
+| Workers Logs                 | server-side logs: `[perf]` slow reads, `[boardStream]` fold/resync lines, channel errors              | 0.5 GB/day ingestion, 7-day retention (the 2026-12-01 observability pricing; verified in [`capacity.md`](./capacity.md)) | the escape hatch is Axiom Personal (500GB/mo) if retention ever matters                                                                           |
+| `perf.ts` marks              | client-side p50/p95 per open path (the `?perf=1` panel)                                               | free (ours)                                                                                                              | a batched sink → PostHog counters, not one event per mark                                                                                         |
+| `Server-Timing`              | per server function: auth/db/total ms + the Supabase round-trip count (`src/server/server-timing.ts`) | free (a response header — devtools and the perf journey read it; nothing is sent per request)                            | timings + a count only, by URL-prefix classification — no SQL, ids or paths                                                                       |
+| `serverLog` + `X-Request-Id` | server 5xx lines: level, request id, route pattern, error code (`src/server/logger.ts`, card #122)    | Workers Logs free tier (0.5 GB/day ingestion, 7-day retention)                                                           | structured JSON, the error ID echoed on the response — the raw error message never reaches the line (card text can ride in it); frame-only stacks |
 
 Local dev sends nothing (`import.meta.env.DEV` guard on the sink); the
 PostHog key is `VITE_`-prefixed — public by design. The project's
@@ -44,6 +44,9 @@ from the providers' plans and project settings, not from this repo: the
 workflows, and scripts, and could not re-check vendor limits or live
 project settings — treat those as last-verified where their canonical
 doc says so ([`posthog.md`](./posthog.md), verified live 2026-12-03).
+The vendor limit pages themselves were re-verified 2026-12-05 in
+[`capacity.md`](./capacity.md) (card #141), which is now the canonical
+record for every free-tier ceiling, including Workers Logs'.
 
 ## The event taxonomy
 
@@ -80,8 +83,11 @@ the capture API by the edge function
 from `APP_ENV` and its own properties but no `release` and no SDK
 automatic properties. The behavior layer's stable
 core (`card_created`, `card_completed`, `chat_message_sent`,
-`teammate_invited`) landed with the sink; the rest of its taxonomy
-follows the redesigned surfaces, one PR behind them.
+`teammate_invited`) landed with the sink; the #225 drift close added
+`board_created`, `card_moved`, `tag_applied`, `notification_clicked`
+and `invite_accepted`; the rest of its taxonomy
+([data-playbook.md](../product/data-playbook.md)'s table) follows the
+redesigned surfaces, one PR behind them.
 
 The sink is `src/lib/telemetry.ts`: local dev sends nothing
 (`import.meta.env.DEV`), high-frequency paths (marks, cache reads)

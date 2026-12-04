@@ -102,7 +102,10 @@ the cached inbox, and new rows arrive on reconnect.
 
 ## Telemetry
 
-`notification_clicked` is in the playbook taxonomy but not in code.
+`notification_clicked` fires on a toast click and a bell row click
+(`kind` is the row's kind, `ms_since_created` the wait since it was
+minted). An OS-level push click isn't counted: the service worker
+hands the page a URL only.
 
 ## Known gaps
 

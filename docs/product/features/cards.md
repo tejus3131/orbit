@@ -84,15 +84,18 @@ drops stays queued on the device and is sent on reconnect (#144).
 
 ## Telemetry
 
-`card_created` (on the echo of `create-card`) and `card_completed`
-(fired on **resolve**, `src/components/board/route/create-board-ops.ts`). `card_moved` is in
-the playbook but not in code.
+`card_created` (on the echo of `create-card`), `card_completed` (fired
+on **resolve**) and `card_moved` (on the echo of the drag's own move
+op — the heals a degenerate drop re-spreads never count), all from
+`src/components/board/route/create-board-ops.ts`. `tag_applied` fires
+from the same file when a card edit applies a tag the card didn't have
+(`kind: card`).
 
 ## Known gaps
 
 - **Agents can't resolve cards.** `resolve_card` / `unresolve_card`
   exist in `mcp_exec` and in the permission taxonomy, but there's **no
-  tool** in `TOOLS` (`supabase/functions/mcp/index.ts`). Meanwhile
+  tool** in `TOOLS` (`supabase/functions/mcp/tools.ts`). Meanwhile
   `delete_card`'s description says "use resolve_card instead".
 - **Web writes aren't atomic.** `updateCard` replaces tags and assignees
   as a delete followed by an insert, in about 13 sequential calls (audit

@@ -260,7 +260,17 @@ export const boardStream = live(async function* (
       (payload: { eventType: string; new: unknown; old: { id?: string } }) => {
         if (payload.eventType === 'DELETE')
           push({ kind: 'list-delete', id: String(payload.old?.id) });
-        else push({ kind: 'list-upsert', row: payload.new as ListRow });
+        else {
+          // #268: the delete is an UPDATE that marks the row, and the
+          // marked row no longer passes the lists SELECT policy — the
+          // channel is normally not shown it at all (the 'list.deleted'
+          // events row below is the signal that arrives). If a payload
+          // does land here, it must HIDE the list, never upsert the
+          // deleted row back into the view.
+          const row = payload.new as ListRow | null;
+          if (row?.deleted_at) push({ kind: 'list-hide', id: String(row.id) });
+          else push({ kind: 'list-upsert', row: row as ListRow });
+        }
       },
     )
     .on(
@@ -415,6 +425,7 @@ export const boardStream = live(async function* (
           detail: Record<string, unknown> | null;
           actor_id: string | null;
           card_id: string | null;
+          entity_id?: string | null;
           created_at: string;
           agent: boolean | null;
         } | null;
@@ -428,7 +439,17 @@ export const boardStream = live(async function* (
             created_at: row.created_at,
             agent: row.agent ?? false,
           });
-          control.onChanged();
+          // #268: deleting a list is an UPDATE that hides the row, so
+          // the lists channel never carries it (Realtime checks the
+          // NEW record against RLS). The op's 'list.deleted' trail row
+          // IS delivered — it rides this channel — and folds the hide
+          // in memory: an already-open board drops the list without a
+          // refresh, while its resolved cards stay in the view.
+          if (row.kind === 'list.deleted' && row.entity_id) {
+            push({ kind: 'list-hide', id: String(row.entity_id) });
+          } else {
+            control.onChanged();
+          }
         }
       },
     )

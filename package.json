@@ -32,6 +32,7 @@
     "audit": "pnpm audit --prod --audit-level=high",
     "check:functions": "deno check supabase/functions/mcp/index.ts && deno lint --rules-exclude=no-import-prefix supabase/functions",
     "check:worker-boot": "node scripts/boot-worker.mjs",
+    "check:smoke": "node scripts/smoke-deployed.mjs",
     "check:migrations": "node scripts/check-migrations.mjs",
     "check:realtime": "node scripts/check-realtime.mjs",
     "docs:check": "node scripts/check-docs.mjs",

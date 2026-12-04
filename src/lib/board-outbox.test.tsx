@@ -23,6 +23,8 @@ const lists = (): ListRow[] => [
     created_at: '',
     client_op: null,
     description: '',
+    deleted_at: null,
+    deleted_by: null,
   },
   {
     id: 'l2',
@@ -32,6 +34,8 @@ const lists = (): ListRow[] => [
     created_at: '',
     client_op: null,
     description: '',
+    deleted_at: null,
+    deleted_by: null,
   },
 ];
 

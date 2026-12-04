@@ -229,6 +229,19 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
 
+      # Post-deploy smoke (#161): prove the origin the deploy just shipped
+      # to actually serves, BEFORE the release step — a red smoke blocks
+      # the tag, so the next deploy diffs from the last successful tag and
+      # re-ships the stranded change (the same self-healing property a
+      # failed leg has). Runs only when an app surface was deployed: a
+      # migrations-only deploy changed no code the probes could see.
+      # Production has no Access gate: plain probes, no service token.
+      - name: Post-deploy smoke
+        if: needs.changes.outputs.worker == 'true' || needs.changes.outputs.functions == 'true'
+        env:
+          SMOKE_BASE_URL: ${{ vars.VITE_APP_URL }}
+        run: pnpm check:smoke
+
       # Every deploy is a release (release-rN): auto-generated notes list
       # the PRs merged since the previous PRODUCTION release — the
       # changelog IS the release history. The Deployment record lands on

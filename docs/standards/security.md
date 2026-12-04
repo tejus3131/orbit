@@ -4,7 +4,7 @@
 **Status:** Active
 **Owner:** Tejus Gupta
 **Created:** 2026-12-01
-**Last verified:** 2026-12-01
+**Last verified:** 2026-12-05
 **Describes:** current
 **Purpose:** Which security headers Orbit sends, their exact values, why, and how the full CSP moves from report-only to enforced.
 
@@ -42,6 +42,7 @@ nothing a browser could frame. `public/_headers` also sets
 | `Content-Security-Policy`             | `frame-ancestors 'none'; base-uri 'self'; object-src 'none'`   | The enforced minimum. Browsers ignore `frame-ancestors` in a report-only policy, so it has to be enforced. `base-uri` and `object-src` cannot break anything the app does.                                                                            |
 | `Permissions-Policy`                  | `camera=(), microphone=(), geolocation=(), payment=(), usb=()` | Turns off features Orbit never uses, for the page and every frame it embeds. Passkeys (`publickey-credentials-*`), `clipboard-write` and `fullscreen` (video embeds) keep their defaults. Notifications and push are not Permissions-Policy features. |
 | `Content-Security-Policy-Report-Only` | the full policy below                                          | The real XSS backstop for markdown rendered through `innerHTML` (DOMPurify in `src/lib/markdown.ts`). It stays report-only until preview runs clean.                                                                                                  |
+| `Reporting-Endpoints`                 | `csp="/api/csp-report"`                                        | Declares the endpoint the policy's `report-to` names (card #219). Browsers ignore `report-to` when this header is absent, so it rides with the report-only policy — document pages only.                                                              |
 
 ### The full policy (report-only)
 
@@ -62,20 +63,54 @@ Built per request by `reportOnlyCsp()` in `src/server/security-headers.ts`:
 | `frame-ancestors` | `'none'`                                                               | Also enforced (above).                                                                                                                                                                                                                                                                                       |
 | `base-uri`        | `'self'`                                                               | Also enforced.                                                                                                                                                                                                                                                                                               |
 | `object-src`      | `'none'`                                                               | Also enforced.                                                                                                                                                                                                                                                                                               |
+| `report-uri`      | `/api/csp-report`                                                      | Violation reports (card #219): the public Worker route that logs them. The legacy channel — Firefox and Safari POST here.                                                                                                                                                                                    |
+| `report-to`       | `csp`                                                                  | The Reporting-API channel Chrome prefers; `csp` is the endpoint name the `Reporting-Endpoints` header declares. Chrome may deliver on both channels, so one violation can log twice.                                                                                                                         |
 
 ## CSP rollout plan
 
-1. **Report-only on preview** (now). The policy has no `report-uri` yet,
-   so violations show only in the browser console. Walk the app on
-   preview with DevTools open: sign-in (Google and GitHub), a board with
-   markdown images and video embeds, avatar upload, realtime presence,
-   push opt-in, `/mcp/authorize`.
+1. **Report-only on preview** (now). Violations POST to
+   `/api/csp-report` (both channels, see below) and land in Workers Logs
+   as one `csp_violation` line each: level, the violated directive, the
+   blocked origin or keyword, and the document's route pattern —
+   nothing else. Walk the app on preview with DevTools open too (some
+   violations only surface there): sign-in (Google and GitHub), a board
+   with markdown images and video embeds, avatar upload, realtime
+   presence, push opt-in, `/mcp/authorize`.
 2. **Fix the violations**, either in the policy or in the code that
    caused them. Each fix changes `reportOnlyCsp()` and its test together.
 3. **Enforce** in a follow-up. Move the full policy into
    `Content-Security-Policy`, delete the minimal one, then watch preview
-   before promoting it. If preview turns up rare paths, add a reporting
-   endpoint first.
+   before promoting it. The reporting endpoint already exists (below),
+   so rare paths stay visible after the switch.
+
+### Violation reports (card #219)
+
+`src/routes/api/csp-report.ts` is the sink both channels name. It is
+public and unauthenticated — the browser, not the app, is the client —
+so it treats every request as hostile:
+
+- **204 for everything, throw for nothing.** A report it cannot use is
+  dropped silently; an error status would only add a log line per
+  malformed POST.
+- **Only the two report content types are parsed** —
+  `application/csp-report` (the legacy object Firefox/Safari send) and
+  `application/reports+json` (Chrome's Reporting-API array). Anything
+  else is not read.
+- **Caps:** at most 16 KB of a body is even read (a real report is
+  ~1 KB), 3 entries log per request, and 30 lines per minute per
+  isolate (isolate memory is private, so that is a flood cap and a
+  sampler for systemic violations — Cloudflare's DDoS layer is the
+  global backstop).
+- **The log line is a fixed allow-list:** the violated directive, the
+  blocked origin (or CSP keyword like `inline`, `eval`, `data:`), and
+  the document's route pattern through `routeNameOf()`
+  (`src/lib/route-name.ts`). Query strings, fragments, full URLs,
+  script samples, the user agent and headers are dropped unread —
+  report URLs carry tokens and IDs, and the route pattern never does.
+
+Tests: `src/routes/api/csp-report.test.ts` (the caps, the allow-list,
+the never-throw contract) and `src/server/security-headers.test.ts`
+(the headers that point here).
 
 Changing any header means updating the middleware, its test, and this
 document in the same PR.

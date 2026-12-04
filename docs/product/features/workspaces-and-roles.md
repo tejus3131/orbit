@@ -128,7 +128,10 @@ generic server error, because unmarked server-fn errors are sanitised.
 ## Telemetry
 
 `teammate_invited` (`channel: email | link`) from the members page.
-`invite_accepted` is in the playbook taxonomy but not in code.
+`invite_accepted` fires on the invite page once the join lands
+(`src/routes/invite/[token].tsx`): `board_id` and `channel` are null
+(invites are workspace-scoped; the send channel is the inviter's
+fact), and `days_since_invite` comes from the invite row server-side.
 
 ## Known gaps
 

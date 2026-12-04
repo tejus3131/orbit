@@ -63,6 +63,7 @@ was last verified against the code. The rules are in
 
 ## `runbooks/` — operating Orbit
 
+- [Capacity ceilings](./runbooks/capacity.md) — every free-tier ceiling, what breaks when it is hit, and the escape hatch
 - [CI/CD](./runbooks/ci-cd.md) — branch model, environments, workflows, deploy matrix
 - [Development setup](./runbooks/dev-setup.md) — local stack, commands, MCP connections
 - [Observability](./runbooks/observability.md) — event taxonomy and the free-tier budget
