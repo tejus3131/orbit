@@ -1,5 +1,7 @@
 import { Title } from '@solidjs/meta';
-import { revalidate, useNavigate } from '@solidjs/router';
+import { revalidate, useNavigate, useLocation } from '@solidjs/router';
+import { httpStatus } from '@solidjs/web';
+import type { RouteDefinition } from '@solidjs/router';
 import type { JSX } from '@solidjs/web';
 import { For, Show, createMemo, createSignal, onSettled } from 'solid-js';
 
@@ -17,6 +19,18 @@ import { getMyStatus, setWorkHours } from '../lib/status';
 import { errorMessage } from '../lib/error-message';
 import { brand } from '../lib/brand';
 import { cacheClear } from '../lib/cache';
+import { signInHref } from '../lib/next-path';
+import { StatusPage } from '../components/StatusPage';
+
+// A signed-out visitor gets the 401 status page (card #119): the SSR
+// status is set here in preload (getMe dedupes with the render's read),
+// and the sign-in action carries `next` so the ceremony returns here.
+export const route = {
+  preload: async () => {
+    const me = await getMe();
+    if (!me) httpStatus(401);
+  },
+} satisfies RouteDefinition;
 
 function Section(props: { title: string; children: JSX.Element }) {
   return (
@@ -244,24 +258,23 @@ export default function ProfilePage() {
       setDeleting(false);
     }
   };
+  const location = useLocation();
   return (
-    <main class="mx-auto max-w-2xl px-4 py-10">
-      <MembershipWatch />
-      <Title>Profile - {brand.name}</Title>
-      <h1 class="text-2xl font-semibold tracking-tight">Your profile</h1>
+    <Show
+      when={me()}
+      fallback={
+        <StatusPage
+          variant="401"
+          primary={{ label: 'Sign in', href: signInHref(`${location.pathname}${location.search}`) }}
+        />
+      }
+    >
+      {(profile) => (
+        <main class="mx-auto max-w-2xl px-4 py-10">
+          <MembershipWatch />
+          <Title>Profile - {brand.name}</Title>
+          <h1 class="text-2xl font-semibold tracking-tight">Your profile</h1>
 
-      <Show
-        when={me()}
-        fallback={
-          <p class="mt-8 text-sm text-neutral-500 dark:text-neutral-400">
-            <a href="/sign-in" class="font-medium text-indigo-600 underline dark:text-indigo-400">
-              Sign in
-            </a>{' '}
-            to edit your profile.
-          </p>
-        }
-      >
-        {(profile) => (
           <div class="mt-6 space-y-5">
             <PasskeyPrompt profile={profile} />
 
@@ -606,8 +619,8 @@ export default function ProfilePage() {
               </div>
             </section>
           </div>
-        )}
-      </Show>
-    </main>
+        </main>
+      )}
+    </Show>
   );
 }

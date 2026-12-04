@@ -1,0 +1,273 @@
+// The drawer's re-arm discipline (#244): the board fold lands a FRESH
+// IDENTITY for the same card row on every write (#243 — a teammate's tag
+// rename included), but that churn must not re-arm the drawer's per-card
+// machinery. The comments/timeline slices' engine keys and the mark-seen
+// POST may react only to a REAL id change (a card switch, the
+// provisional→durable swap) — the id rides a memo whose === holds it
+// stable. A plain accessor off the card-OBJECT memo re-armed all three
+// on every card write: Solid 2's split effects never compare values, and
+// the engine's stream memo re-runs on any tracked read, so each re-arm
+// was a cold page fetch (getCardComments/getCardEvents) or a re-POST
+// (markCardNotificationsSeen) — the J6 journey's red.
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { flush } from 'solid-js';
+import { render } from '@solidjs/testing-library';
+
+// The shared board channel, hoisted so the mocked boards module can point
+// boardStream at it. Every boardStream(id) call is a new SUBSCRIBER on
+// one wire (the board-slices test's shape); push delivers one composite
+// to every live subscriber — the realtime digest's shape.
+const topic = vi.hoisted(() => {
+  const parked: Array<(result: IteratorResult<unknown>) => void> = [];
+  return {
+    stream: (): AsyncIterable<unknown> => ({
+      [Symbol.asyncIterator]: () => ({
+        next: () =>
+          new Promise((resolve) => {
+            parked.push(resolve);
+          }),
+        return: () => Promise.resolve({ done: true, value: undefined }),
+      }),
+    }),
+    push: (value: unknown) => {
+      for (const waiter of parked.splice(0)) waiter({ done: false, value });
+    },
+  };
+});
+
+vi.mock('@solidjs/router', () => ({
+  useNavigate: () => () => {},
+  useSearchParams: () => [{}, vi.fn()],
+  // The drawer subscribes through liveQuery(boardStream, 'board'); the
+  // mock keeps the call shape (accessor + .status) on the mocked source.
+  liveQuery: (source: (id: string) => AsyncIterable<unknown>) => {
+    const access = (id: string) => source(id);
+    access.status = () => 'connected';
+    return access;
+  },
+}));
+
+vi.mock('../../lib/boards', () => ({
+  boardStream: vi.fn(() => topic.stream()),
+  getCardComments: vi.fn(async () => []),
+  getCardEvents: vi.fn(async () => []),
+  addComment: vi.fn(),
+  editComment: vi.fn(),
+  deleteComment: vi.fn(),
+  findOrCreateTag: vi.fn(),
+  chatSeq: (row: { seq?: number | null }) => row.seq ?? Number.MAX_SAFE_INTEGER,
+}));
+
+vi.mock('../../lib/notifications', () => ({
+  markCardNotificationsSeen: vi.fn(async () => {}),
+}));
+
+import { createSignal } from 'solid-js';
+import { createStore } from 'solid-js';
+
+import { CardDrawer } from './CardDrawer';
+import { EntityContext, createEntityStore } from '../../lib/entity-store';
+import { getCardComments, getCardEvents } from '../../lib/boards';
+import { markCardNotificationsSeen } from '../../lib/notifications';
+import type { BoardTopicSnapshot, CardEventRow, CardView, CommentRow } from '../../lib/boards';
+
+// ── fixtures ──────────────────────────────────────────────────────────────
+
+const card = (id: string, over: Partial<CardView> = {}): CardView => ({
+  id,
+  board_id: 'b1',
+  list_id: 'l1',
+  title: `Card ${id}`,
+  description: '',
+  position: 1,
+  created_by: 'u1',
+  created_at: '2026-01-01T00:00:00Z',
+  updated_at: '2026-01-01T00:00:00Z',
+  client_op: null,
+  number: null,
+  resolved_at: null,
+  resolved_by: null,
+  comment_count: 0,
+  last_comment_at: null,
+  priority: null,
+  tags: [],
+  assignees: [],
+  ...over,
+});
+
+const comment = (id: string, body: string): CommentRow =>
+  ({
+    id,
+    body,
+    created_at: '2026-01-02T00:00:00Z',
+    edited_at: null,
+    deleted_at: null,
+    deleted_by: null,
+    deleted_as: null,
+    deleted_as_team_id: null,
+    seq: 1,
+    client_op: null,
+    agent: false,
+    author_id: 'u2',
+    avatar_url: null,
+    author: 'Someone',
+  }) as CommentRow;
+
+const composite = (over: {
+  newEvents?: (CardEventRow & { card_id: string })[];
+  commentPages?: Record<string, CommentRow[]>;
+}): BoardTopicSnapshot =>
+  ({
+    board: { id: 'b1' },
+    lists: [],
+    cards: [],
+    revision: 0,
+    myAccess: 'edit',
+    denied: false,
+    chat: [],
+    commentPages: over.commentPages ?? {},
+    newEvents: over.newEvents ?? [],
+  }) as unknown as BoardTopicSnapshot;
+
+/** Flush Solid's write queue and let the engines' async pulls land. */
+const settle = async (ms = 25) => {
+  flush();
+  await new Promise((resolve) => setTimeout(resolve, ms));
+  flush();
+};
+
+const mounted: Array<() => void> = [];
+afterEach(() => {
+  while (mounted.length) mounted.pop()?.();
+  vi.clearAllMocks();
+});
+
+describe('CardDrawer re-arm discipline (#244)', () => {
+  it('a same-id identity churn re-arms nothing; real changes still land', async () => {
+    vi.mocked(getCardComments).mockImplementation(async () => [comment('c1-old', 'first comment')]);
+
+    // The store the route's board engine writes (fresh identities per fold).
+    const [cards, setCards] = createStore<{ list: CardView[] }>({
+      list: [card('c1'), card('c2')],
+    });
+    const [openId, setOpenId] = createSignal('c1');
+
+    const utils = render(() => (
+      <EntityContext value={createEntityStore()}>
+        <CardDrawer
+          cardId={openId()}
+          boardId="b1"
+          clientOp={null}
+          cards={cards.list}
+          members={[]}
+          workspaceId="ws1"
+          workspaceTags={[]}
+          crossCards={[]}
+          canEdit={false}
+          boardName="Board"
+          accessDelegation={false}
+          isWsAdmin={false}
+          myWsRole={null}
+          myTeamAdmin={null}
+          onAccessGranted={() => {}}
+          onTeamAccessGranted={() => {}}
+          myId="u1"
+          myAvatar={null}
+          teams={[]}
+          myName="Me"
+          onClose={() => {}}
+          onResolve={() => {}}
+          onUpdate={() => {}}
+          onPostComment={() => {}}
+          onCommentFail={() => {}}
+          onCommentArrived={() => () => {}}
+          onOpenCardRef={() => {}}
+          onHover={() => {}}
+          panelWidth={{ width: () => null, dragging: () => false, startDrag: () => {} }}
+          onOpenCrossCard={() => {}}
+          onOpenTag={() => {}}
+        />
+      </EntityContext>
+    ));
+    mounted.push(() => utils.unmount());
+
+    // Cold open: one comments page, one mark-seen POST. The chat tab is
+    // the default, so the timeline engine idles until Settings opens.
+    await settle();
+    expect(getCardComments).toHaveBeenCalledTimes(1);
+    expect(getCardComments).toHaveBeenCalledWith('c1', null);
+    expect(markCardNotificationsSeen).toHaveBeenCalledTimes(1);
+    expect(markCardNotificationsSeen).toHaveBeenCalledWith('c1');
+    expect(getCardEvents).not.toHaveBeenCalled();
+    expect(utils.getByText('first comment')).toBeInTheDocument();
+
+    // The timeline rides the settings tab: opening it is a REAL key
+    // change ('' → id), so it fetches its cold page once.
+    utils.getByRole('button', { name: '⚙ Settings' }).click();
+    await settle();
+    expect(getCardEvents).toHaveBeenCalledTimes(1);
+    expect(getCardEvents).toHaveBeenCalledWith('c1');
+
+    // ── the regression: a cards-store write that lands a FRESH IDENTITY
+    // for the SAME card (the fold's shape on a teammate's tag rename)
+    // re-arms NOTHING — no comment page, no timeline page, no POST.
+    setCards((draft) => {
+      draft.list[0] = card('c1', { tags: [{ id: 't1', name: 'renamed' }] });
+    });
+    await settle();
+
+    expect(getCardComments, 'comments slice re-subscribed on identity churn').toHaveBeenCalledTimes(
+      1,
+    );
+    expect(getCardEvents, 'timeline slice re-subscribed on identity churn').toHaveBeenCalledTimes(
+      1,
+    );
+    expect(
+      markCardNotificationsSeen,
+      'mark-seen re-POSTed on identity churn',
+    ).toHaveBeenCalledTimes(1);
+
+    // ── genuine change: the still-open subscriptions deliver the digest.
+    // A new comment lands live (the digest page replaces — no re-fetch),
+    // and the card's new event appends to the open timeline.
+    topic.push(
+      composite({
+        commentPages: { c1: [comment('c1-old', 'first comment'), comment('c1-new', 'live one')] },
+        newEvents: [
+          {
+            id: 99,
+            kind: 'created',
+            detail: {},
+            actor_id: null,
+            card_id: 'c1',
+            created_at: '2026-01-02T00:00:00Z',
+            agent: false,
+          },
+        ],
+      }),
+    );
+    await settle();
+    // The timeline row shows on the open settings tab…
+    expect(utils.getByText('created this card')).toBeInTheDocument();
+    // …and the new comment on the chat tab (still no re-fetch anywhere).
+    utils.getByRole('button', { name: /Chat/ }).click();
+    await settle();
+    expect(utils.getByText('live one')).toBeInTheDocument();
+    expect(utils.getByText('first comment')).toBeInTheDocument();
+    expect(getCardComments).toHaveBeenCalledTimes(1);
+    expect(getCardEvents).toHaveBeenCalledTimes(1);
+
+    // ── switching cards IS a real id change: everything re-arms for c2.
+    setOpenId('c2');
+    await settle();
+    expect(getCardComments).toHaveBeenCalledTimes(2);
+    expect(markCardNotificationsSeen).toHaveBeenCalledTimes(2);
+    expect(getCardComments).toHaveBeenLastCalledWith('c2', null);
+    expect(markCardNotificationsSeen).toHaveBeenLastCalledWith('c2');
+    // The timeline re-arms too — when its tab rides along again.
+    utils.getByRole('button', { name: '⚙ Settings' }).click();
+    await settle();
+    expect(getCardEvents).toHaveBeenCalledTimes(2);
+    expect(getCardEvents).toHaveBeenLastCalledWith('c2');
+  });
+});

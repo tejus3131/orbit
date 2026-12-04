@@ -19,10 +19,13 @@
 //   that re-fetch — the pushed value is its only browser-side shadow —
 //   so the journey counts pushes too and asserts zero. Today it
 //   receives 1 (probe, 2026-12-02): the page is not zero-refetch even
-//   though the chips themselves fetch nothing. Since #243 there is a
-//   second red ahead of it: the open drawer reacts to the cards-store
-//   write the fold now produces (its comments/timeline slices
-//   re-subscribe, mark-seen re-POSTs — 3 fetches, probe 2026-12-03).
+//   though the chips themselves fetch nothing. Since #243 there was a
+//   second red ahead of it — the open drawer reacting to the
+//   cards-store write the fold produced (its comments/timeline slices
+//   re-subscribing, mark-seen re-POSTing — 3 fetches, probe
+//   2026-12-03) — until #244 keyed the drawer's re-arm points on the
+//   resolved id as a memo (probe 2026-12-04: the fetch assertion is
+//   green, zero fetches). The push half below is the remaining red.
 // - the TAGS HUB row moves only through that same workspaceStream
 //   re-fetch, plus the counts liveQuery re-firing (getTagCardCounts)
 //   off the re-ingested detail — both browser-visible.
@@ -132,15 +135,16 @@ async function restorePerfTag(browser: Browser): Promise<void> {
 // workspaceStream alongside boardStream, and the rename wakes it — the
 // server re-runs its full loadWorkspaceDetail read and pushes the value
 // over the open stream (1 push measured). Since #243 the rename also
-// lands live through boardStream's fold, and the first red moved
-// EARLIER, to this fetch assertion: the open drawer reacts to the
-// cards-store write by re-subscribing its comments and timeline slices
-// (2 cold pages) and re-POSTing markCardNotificationsSeen (probe,
-// 2026-12-03: 3 fetches) — a drawer-side follow-up of its own, with
-// the workspace-refetch push behind it. The journey asserts the full
-// zero criterion anyway; test.fail() keeps CI green until both halves
-// are fixed. The day the journey starts PASSING, delete the test.fail()
-// line and this note.
+// lands live through boardStream's fold, and until #244 the first red
+// sat at the fetch assertion below (the open drawer re-subscribing its
+// comments and timeline slices and re-POSTing markCardNotificationsSeen
+// — 3 fetches, probe 2026-12-03). #244 keyed the drawer's re-arm
+// points on the resolved id as a memo, so the fold's identity churn
+// re-arms nothing and the fetch assertion is green (probe 2026-12-04:
+// zero fetches) — the journey's remaining red is the push assertion at
+// the bottom. It asserts the full zero criterion anyway; test.fail()
+// keeps CI green until the workspace refetch is removed. The day the
+// journey starts PASSING, delete the test.fail() line and this note.
 test('a tag rename reaches the board chips with zero refetches', async ({ page, browser }) => {
   test.fail();
   // Two live browser contexts, realtime propagation waits, and a
@@ -213,10 +217,9 @@ test('a tag rename reaches the board chips with zero refetches', async ({ page, 
     // The half that works for the chips themselves: boardStream folds
     // the row and (#243) the rename lands live under new identities, so
     // the chips repaint with zero fetches of their own. The open drawer
-    // is today's red: it reacts to the cards-store write — its comments
-    // and timeline slices re-subscribe (cold pages), and mark-seen
-    // re-POSTs — which is what this assertion catches (3 fetches,
-    // probe 2026-12-03).
+    // re-arms nothing on that write since #244 (the resolved id rides a
+    // memo), so this assertion is green — the journey's red is the push
+    // assertion below.
     const observerFetches = fetched();
     expect(
       observerFetches,

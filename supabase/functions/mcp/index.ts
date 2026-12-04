@@ -598,7 +598,8 @@ const TOOLS: ToolDef[] = [
   },
   {
     name: 'create_workspace',
-    description: 'Create a workspace (you become its owner).',
+    description:
+      'Create a workspace (you become its owner). The new workspace joins THIS connection\'s scope with full workspace permissions — narrow them from the connection page link in the result if that is more than the user wants.',
     inputSchema: {
       type: 'object',
       properties: { name: { type: 'string', maxLength: 80 } },
@@ -1374,6 +1375,9 @@ Deno.serve(async (request) => {
         // only), [] = no workspace (account-only per-workspace token).
         p_workspace_ids: scopeOf(tokenRow.workspace_ops, tokenRow.workspace_scope),
         p_ws_ops: tokenRow.workspace_ops ?? null,
+        // The calling connection (0100): the one op that grows a scope —
+        // create_workspace — needs to know which token to grow.
+        p_token_id: tokenRow.id,
       });
       // The taxonomy's mcp_tool_call — agent actions are part of the
       // North Star. Absent env values simply skip the capture; the
@@ -1407,6 +1411,12 @@ Deno.serve(async (request) => {
           ],
           isError: true,
         });
+      }
+      // create_workspace names the connection page (0100); the database has
+      // no origin, so the full link the agent hands its human is built here.
+      const payload = result.data as { connection_path?: string; connection_url?: string } | null;
+      if (payload?.connection_path) {
+        payload.connection_url = `${APP_ORIGIN}${payload.connection_path}`;
       }
       return reply({
         content: [{ type: 'text', text: JSON.stringify(result.data ?? null, null, 2) }],
