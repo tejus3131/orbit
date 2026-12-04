@@ -51,7 +51,6 @@ const ALLOW = {
   'src/routes/w/[workspaceId]/t/[teamId].tsx': { lines: 583, why: '#137 remaining' },
   'src/routes/docs/mcp.tsx': { lines: 532, why: '#137 remaining' },
   'src/routes/search.tsx': { lines: 436, why: '#137 remaining' },
-  'src/routes/connection/[tokenId].tsx': { lines: 405, why: '#137 remaining' },
   'src/routes/mcp/authorize.tsx': { lines: 366, why: '#137 remaining' },
   'src/routes/playground/component-registry.tsx': {
     lines: 362,
