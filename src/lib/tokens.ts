@@ -7,6 +7,7 @@
 // name and permissions, and revokes with a warning.
 import { query } from '@solidjs/router';
 
+import type { Json } from '../types/database.generated';
 import { createSupabaseRequestClient, createSupabaseServiceClient } from '../server/supabase';
 import { requireFreshUser } from './require-user';
 import { AuthRequiredError } from './auth-required';
@@ -27,6 +28,25 @@ export type ApiTokenSummary = {
   created_at: string;
   last_used_at: string | null;
 };
+
+/**
+ * api_tokens.workspace_ops is jsonb, so the generated type is Json —
+ * narrow it at runtime instead of trusting the old hand-maintained
+ * alias. Every write goes through `selectionToWorkspaceOps`, so a
+ * malformed row means a hand-edited database; it reads as null (the
+ * legacy-token path) rather than feeding the picker garbage.
+ */
+function parseWorkspaceOps(value: Json | null): Record<string, string[]> | null {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
+  const out: Record<string, string[]> = {};
+  for (const [wsId, ops] of Object.entries(value)) {
+    if (!Array.isArray(ops) || !ops.every((op): op is string => typeof op === 'string')) {
+      return null;
+    }
+    out[wsId] = ops;
+  }
+  return out;
+}
 
 export const getMyTokens = query(async (): Promise<ApiTokenSummary[]> => {
   'use server';
@@ -56,14 +76,15 @@ export const getConnection = query(async (tokenId: string): Promise<ConnectionDe
     .eq('id', tokenId)
     .maybeSingle();
   if (!data) return null;
+  const workspaceOps = parseWorkspaceOps(data.workspace_ops);
   return {
     id: data.id,
     name: data.name,
     created_at: data.created_at,
     last_used_at: data.last_used_at,
-    workspace_ops: data.workspace_ops ?? null,
-    legacy_allowed_ops: data.workspace_ops ? null : (data.allowed_ops ?? null),
-    legacy_workspace_scope: data.workspace_ops ? null : (data.workspace_scope ?? null),
+    workspace_ops: workspaceOps,
+    legacy_allowed_ops: workspaceOps ? null : (data.allowed_ops ?? null),
+    legacy_workspace_scope: workspaceOps ? null : (data.workspace_scope ?? null),
   };
 }, 'connection');
 

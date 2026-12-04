@@ -54,6 +54,8 @@ here instead of repeating it. Every script is in `package.json`.
 | `pnpm dev`                     | Dev server, SSR in workerd (:3000). Can't reach local Realtime; see above.                                                                                                                            |
 | `pnpm dev:stack`               | `supabase start`                                                                                                                                                                                      |
 | `pnpm dev:reset`               | `supabase db reset` (migrations + seed)                                                                                                                                                               |
+| `pnpm db:types`                | `supabase gen types typescript --local` → `src/types/database.generated.ts` (needs the stack; regenerate after every schema change and commit the file)                                               |
+| `pnpm db:types:check`          | `pnpm db:types` + fail on drift (`scripts/check-db-types.mjs`) — the gate CI's `server` job runs after `db reset` (#155)                                                                              |
 | `pnpm build`                   | Production build: the Worker + assets, `dist/server/wrangler.json`, then the service worker (`scripts/emit-sw.mjs`)                                                                                   |
 | `pnpm test`                    | Vitest, watch mode, both projects                                                                                                                                                                     |
 | `pnpm test:unit`               | Vitest `client` project (jsdom)                                                                                                                                                                       |
@@ -77,6 +79,22 @@ here instead of repeating it. Every script is in `package.json`.
 Run `pnpm preflight` before every commit, and `pnpm preflight:full`
 when you touched server/DB code or `supabase/functions/`. Which CI job
 each one mirrors is in [`ci-cd.md` → W1](./ci-cd.md#w1--quality-pull_request--preview-main).
+
+## Generated DB types
+
+`src/types/database.generated.ts` is **generated, never hand-edited**
+(card #155). After any migration — new table, column, or RPC — run:
+
+```bash
+pnpm dev:stack && pnpm dev:reset && pnpm db:types
+```
+
+and commit the regenerated file with the schema change. Use the pinned
+CLI version (3.4.0, the same one CI installs): a different CLI can emit
+a different file and the drift check fails spuriously. CI's `server`
+job regenerates after `db reset` and fails the PR on any diff
+(`pnpm db:types:check`), so a schema change without regenerated types
+cannot merge.
 
 ## Seeded accounts
 

@@ -181,12 +181,15 @@ folds (audit A-36).
 
 ## 5. Types
 
-`src/types/database.generated.ts` is **hand-maintained and stale**. No
-`gen types` script exists (audit A-49). Add the table's `Row` / `Insert`
-/ `Update` shapes by hand, following the existing entries, so the
+`src/types/database.generated.ts` is **generated** (`pnpm db:types`,
+card #155) — never hand-edit it. With the local stack running,
+`pnpm dev:reset && pnpm db:types` regenerates it from this branch's
+migrations; commit the regenerated file with the entity's change. The
 request-scoped client (`createSupabaseRequestClient`,
-`src/server/supabase.ts`) type-checks your queries. `pnpm typecheck` must
-stay clean.
+`src/server/supabase.ts`) then type-checks your queries — jsonb columns
+come back as `Json`, so narrow them with a runtime guard, not a cast.
+CI's `server` job regenerates after `db reset` and fails the PR on any
+drift (`pnpm db:types:check`). `pnpm typecheck` must stay clean.
 
 ## 6. Server reads and the snapshot
 
@@ -271,7 +274,7 @@ should touch it, continue with
 - [ ] Mutations log through `log_event` with `{id, name}` snapshots in `detail`
 - [ ] `agent` column + `orbit_mark_agent_origin` trigger if agents can create it
 - [ ] Added to `supabase_realtime` and bound in the owning `live()` producer
-- [ ] `src/types/database.generated.ts` updated by hand; `pnpm typecheck` clean
+- [ ] `src/types/database.generated.ts` regenerated (`pnpm db:types`); `pnpm typecheck` clean
 - [ ] Snapshot / fold / merge updated, or entity-store entry + ingest + selectors + `clear()`
 - [ ] Cache: rides a snapshot key, or `type:id` write-through; `VERSION` bumped if a shape broke
 - [ ] Canonical test run by hand and described in the PR

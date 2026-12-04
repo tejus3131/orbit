@@ -9,6 +9,8 @@
     "dev:node": "DEV_EDGE=0 vite",
     "dev:stack": "supabase start",
     "dev:reset": "supabase db reset",
+    "db:types": "supabase gen types typescript --local > src/types/database.generated.ts",
+    "db:types:check": "pnpm db:types && node scripts/check-db-types.mjs",
     "build": "vite build && node scripts/emit-sw.mjs",
     "start": "node --env-file-if-exists=.env dist/server/node.js",
     "serve": "vite preview",
