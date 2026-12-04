@@ -133,7 +133,10 @@ export const WORKSPACE_ENTITIES: PermissionEntity[] = [
       write('edit', 'Rename & edit lists', ['rename_list', 'update_list'], {
         requires: 'boards.read',
       }),
-      write('delete', 'Delete lists', ['delete_list'], { requires: 'boards.read', role: 'admin' }),
+      // The app opens list DELETION to any editor (lists_delete_edit) —
+      // RLS, not the workspace role, is the gate (#225); the taxonomy
+      // matches it.
+      write('delete', 'Delete lists', ['delete_list'], { requires: 'boards.read' }),
     ],
   },
   {

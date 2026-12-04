@@ -195,7 +195,7 @@ export default function SearchPage() {
       setBusy(true);
       // Only set keys cross the wire — undefined values make the server
       // function codec reject the call before it ever leaves the page.
-      void searchCards({
+      void searchCards(filters.ws, {
         ...(filters.q.trim() ? { query: filters.q.trim() } : {}),
         resolved: filters.resolved,
         ...(filters.boards.length > 0 ? { boardIds: filters.boards } : {}),

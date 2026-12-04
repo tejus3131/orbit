@@ -13,8 +13,10 @@ date."
 
 ## Rules & limits
 
-- **Visibility:** RLS decides. Results only include rows on boards the
-  caller can see, on both web and MCP (`0042_global_search.sql`).
+- **Visibility:** RLS decides, and the web search is scoped to the
+  current workspace. Results only include cards on the current
+  workspace's boards that the caller can see; MCP results only include
+  rows the caller can see across their workspaces (`0042_global_search.sql`).
 - **Web (`searchCards`, `src/lib/boards/search.ts`), cards only:**
   - a bare integer or `#N` is a card-number lookup: cards carrying
     that number first, then the usual text matches. Card numbers are
@@ -29,7 +31,8 @@ date."
   - resolved: `unresolved` (default) | `resolved` | `both`
   - at most **200** rows, newest `updated_at` first. A number query
     fetches its exact matches separately and lists them first, so the
-    cap never drops the named card
+    cap never drops the named card. The tag filter applies in SQL,
+    before the cap, so matches beyond the newest 200 cards still surface
 - **MCP (`search`, `0042`, number lookup `0096`):** `type` = `card` |
   `comment` | `message` | `board` | `all`, plus `query` (substring),
   `author_id`, `team_id` (author's team), `board_id`, `tag_id`,
@@ -72,11 +75,5 @@ from the `ws-detail:<id>` cache.
 
 ## Known gaps
 
-- **Web search isn't limited to the current workspace** unless boards
-  are selected. With no board facet the query spans every workspace the
-  user can see (`searchCards` has no workspace filter).
-- **Tag and "untagged" filters apply after the 200-row cap**, in
-  application code. A tag filter can miss matches beyond the newest 200
-  cards.
 - No full-text ranking. Substring scans will slow down as data grows.
 - Comments and chat aren't searchable on the web (MCP only).

@@ -322,9 +322,9 @@ describe('capWorkspaceOps', () => {
     'resolve_card',
     'unresolve_card',
     'rename_list',
-    'update_list', // member writes
-    'delete_board',
-    'delete_list', // admin writes
+    'update_list',
+    'delete_list', // member writes (lists_delete_edit — RLS, not role)
+    'delete_board', // admin writes
     'create_tag',
     'rename_tag',
     'merge_tags', // tag powers (create is member-level; tags never delete)
@@ -341,7 +341,6 @@ describe('capWorkspaceOps', () => {
     }
     for (const op of [
       'delete_board',
-      'delete_list',
       'rename_tag',
       'merge_tags',
       'invite_member',
@@ -350,6 +349,9 @@ describe('capWorkspaceOps', () => {
     ]) {
       expect(capped).not.toContain(op);
     }
+    // List DELETION is member-level in the app (lists_delete_edit) —
+    // the taxonomy matches it.
+    expect(capped).toContain('delete_list');
     // Tag CREATION is member-level in the app (tags_insert_member) —
     // the taxonomy matches it.
     expect(capped).toContain('create_tag');
