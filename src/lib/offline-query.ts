@@ -2,10 +2,13 @@
 // saved copy on a transport failure, and the server's answer — including
 // a positive "no session" — always wins and updates (or clears) the
 // saved copy. Only an unanswered request falls back; an answered
-// refusal is the truth. This is the ONE place that decides, so later
-// work wraps more reads by routing them through here (the documented
-// API is offlineQuery — the query-declaring wrapper — plus offlineRead
-// for reads the router does not own, and the shell hold).
+// refusal is the truth. A request still unanswered after the lie-fi
+// budget (#148, 3 s) counts as unanswered too — a hanging network
+// paints the saved copy instead of the loading shell. This is the ONE
+// place that decides, so later work wraps more reads by routing them
+// through here (the documented API is offlineQuery — the
+// query-declaring wrapper — plus offlineRead for reads the router
+// does not own, and the shell hold).
 //
 // The offline contract this implements (docs/product/features/offline-
 // and-pwa.md): offline, the whole app stays usable on saved data; an
@@ -14,7 +17,7 @@
 // wrapped read touches the network at all — each answers with its
 // `signedOut` stand-in, the same shape the server answers with, so the
 // signed-out UI renders without a single session-dependent request.
-import { query } from '@solidjs/router';
+import { query, revalidate } from '@solidjs/router';
 import { getRequestEvent, isServer } from '@solidjs/web';
 
 import { isNetworkFailure } from './errors/network';
@@ -82,13 +85,25 @@ export function shellRenderHold(): Promise<never> | null {
  * browser concern, and the SSR answer reaches the client through the
  * router's own serialization.
  */
-export function offlineRead<T>(key: string, fetcher: () => Promise<T>, signedOut: T): Promise<T> {
+export function offlineRead<T>(
+  key: string,
+  fetcher: () => Promise<T>,
+  signedOut: T,
+  onLateChange?: () => void,
+): Promise<T> {
   if (isServer) return fetcher();
   return (async () => {
     if (pendingSignOut()) return signedOut;
+    // The answer that arrived after the budget, handed to the re-read it
+    // asked for: no second request, so a slow network cannot loop.
+    const arrived = late.get(key);
+    if (arrived) {
+      late.delete(key);
+      if (Date.now() - arrived.at < LATE_ANSWER_MS) return arrived.value as T;
+    }
     let value: T;
     try {
-      value = await fetcher();
+      value = await readWithBudget(key, fetcher, onLateChange);
     } catch (error) {
       // Only an unanswered request falls back — a server answer (a
       // catalogue raise, a status, "no session") is never "offline".
@@ -100,6 +115,59 @@ export function offlineRead<T>(key: string, fetcher: () => Promise<T>, signedOut
     await save(key, value);
     return value;
   })();
+}
+
+/** #148 — the lie-fi read budget: a request still unanswered after
+ *  this long gives way to the saved copy, the same 3 s the service
+ *  worker's navigation budget (src/sw.ts) and the heartbeat's probe
+ *  (lib/offline-state.ts) allow the network. Without it a hanging
+ *  fetch never rejects, so the offline contract's fallback never arms
+ *  and a lie-fi reload paints the loading shell forever — the exact
+ *  gap the navigation budget closes one layer up. */
+const READ_BUDGET_MS = 3_000;
+
+/** Late answers waiting for the re-read that shows them. */
+const late = new Map<string, { value: unknown; at: number }>();
+const LATE_ANSWER_MS = 5_000;
+
+/**
+ * The read with its lie-fi budget (#148). The network keeps its
+ * first-word rights — any answer inside the budget wins, is returned,
+ * and is saved, exactly as before. A request still unanswered after
+ * READ_BUDGET_MS resolves with the saved copy instead. The request is
+ * not abandoned: whatever the server says later is saved, and when it
+ * differs from what the screen was given, `onLateChange` asks for a
+ * re-read — the server still has the last word, "no session" included.
+ * Only when a copy exists: with nothing saved the read keeps waiting on
+ * the network, so a cold device on a slow network never trades its
+ * server answer for the offline page.
+ */
+function readWithBudget<T>(
+  key: string,
+  fetcher: () => Promise<T>,
+  onLateChange?: () => void,
+): Promise<T> {
+  const request = fetcher();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const savedCopy = new Promise<T>((resolve) => {
+    timer = setTimeout(() => {
+      void savedGet<T>(key).then((saved) => {
+        if (saved === null) return;
+        resolve(saved);
+        request.then(
+          async (value) => {
+            if (pendingSignOut() || JSON.stringify(value) === JSON.stringify(saved)) return;
+            await save(key, value);
+            late.set(key, { value, at: Date.now() });
+            onLateChange?.();
+          },
+          // A late failure changes nothing: the saved copy stands.
+          () => undefined,
+        );
+      });
+    }, READ_BUDGET_MS);
+  });
+  return Promise.race([request, savedCopy]).finally(() => clearTimeout(timer));
 }
 
 /** The identity read maintains the identity record itself (it IS the
@@ -138,8 +206,14 @@ export function offlineQuery<A extends unknown[], T>(
 ): OfflineQuery<A, T> {
   // The router's own type is conditional on the argument list and does
   // not resolve for a generic one.
-  const base = query(
-    (...args: A) => offlineRead(savedKey(...args), () => read(...args), signedOut),
+  const base: OfflineQuery<A, T> = query(
+    (...args: A) =>
+      offlineRead(
+        savedKey(...args),
+        () => read(...args),
+        signedOut,
+        () => void revalidate(base.keyFor(...args)),
+      ),
     name,
   ) as unknown as OfflineQuery<A, T>;
   if (isServer) return base;
