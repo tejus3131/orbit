@@ -328,6 +328,11 @@ and `retryQueued(id, { applyAnyway })` — `applyAnyway` drops the captured
 holds. A refused record stays in the queue as `failed`/`conflict` with
 its plain reason until retried or canceled.
 
+Cancelling is the user's choice, not a failed save: every surface drops
+the change quietly (engine `cancel`), with no toast. What depends on a
+cancelled create goes with it, including comments and moves on a card
+that was never sent, and the panel lists them before asking.
+
 The queue panel (#258, `QueuePanel.tsx`) is that API's one face,
 mounted once at the app root and reading only it — never the session
 memo (the queue is user-scoped inside the API; a signed-out device

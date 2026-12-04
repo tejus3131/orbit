@@ -51,11 +51,15 @@ function stateChipClass(state: QueuedAction['state']): string {
   }
 }
 
+/** A cancel waiting for its confirmation: the record that asked, and the
+ *  other queued changes cancelQueued would remove with it. */
+type Confirming = { id: string; count: number; summaries: string[] };
+
 /** One queued change: its sentence, its state, and its actions. */
 function QueueRow(props: {
   action: QueuedAction;
   /** The pending cancel confirmation, when this row is the one asking. */
-  confirming: { id: string; withCount: number } | null;
+  confirming: Confirming | null;
   onAskCancel: (id: string) => void;
   onConfirmCancel: (id: string) => void;
   onKeep: () => void;
@@ -124,9 +128,12 @@ function QueueRow(props: {
         {(asking) => (
           <div class="mt-2 rounded-lg bg-red-50 p-2 dark:bg-red-950/40">
             <p class="text-xs text-neutral-600 dark:text-neutral-300">
-              This takes {asking().withCount} other queued{' '}
-              {asking().withCount === 1 ? 'change' : 'changes'} with it. Cancel them all?
+              This takes {asking().count} other queued {asking().count === 1 ? 'change' : 'changes'}{' '}
+              with it. Cancel them all?
             </p>
+            <ul class="mt-1 list-disc pl-4 text-xs text-neutral-600 dark:text-neutral-300">
+              <For each={asking().summaries}>{(summary) => <li>{summary}</li>}</For>
+            </ul>
             <div class="mt-1.5 flex items-center gap-2">
               <button
                 type="button"
@@ -159,9 +166,7 @@ export function QueuePanel() {
   // The combined verdict: while offline the banner is the entry, and
   // this chip would sit under it.
   const [status, setStatus] = createSignal(connectivity());
-  // The cancel confirmation: which record asked, and how many OTHER
-  // queued changes cancelQueued would remove with it (its dependents).
-  const [confirming, setConfirming] = createSignal<{ id: string; withCount: number } | null>(null);
+  const [confirming, setConfirming] = createSignal<Confirming | null>(null);
 
   const attention = () =>
     queue().filter((action) => action.state === 'failed' || action.state === 'conflict');
@@ -183,9 +188,15 @@ export function QueuePanel() {
   // depend on (a create whose followers are still queued) takes them
   // with it, so the user confirms the group, not just the one row.
   const askCancel = (id: string) => {
-    const withCount = dependentsOf(id).length;
-    if (withCount === 0) void cancelQueued(id);
-    else setConfirming({ id, withCount });
+    const dependents = dependentsOf(id);
+    if (dependents.length === 0) {
+      void cancelQueued(id);
+      return;
+    }
+    const summaries = queue()
+      .filter((action) => dependents.includes(action.id))
+      .map((action) => action.summary);
+    setConfirming({ id, count: dependents.length, summaries });
   };
   const confirmCancel = (id: string) => {
     setConfirming(null);

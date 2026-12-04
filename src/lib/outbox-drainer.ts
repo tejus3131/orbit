@@ -49,7 +49,6 @@ import {
 import {
   CHAT_QUEUE_KIND,
   isAuthRefusal,
-  killHeld,
   markedSending,
   REPEAT_UNSAFE_KINDS,
   recordOwnedHere,
@@ -59,6 +58,7 @@ import {
   resolveTempIntoFollowers,
   tempIdsAwaitedBy,
   tempIdsMintedBy,
+  wasCancelled,
   withOutboxLock,
 } from './outbox-authors';
 import { outboxListAll, outboxRemoveAsync, outboxUpdate } from './outbox-store';
@@ -206,6 +206,7 @@ export function createOutboxDrainer(userId: () => string | null | undefined): {
       const next = queued.find(
         (record) =>
           !tried.has(record.id) &&
+          !wasCancelled(record.id) &&
           !recordOwnedHere(record) &&
           !record.state &&
           !markedSending(record) &&
@@ -247,7 +248,6 @@ export function createOutboxDrainer(userId: () => string | null | undefined): {
         const state = code === 'CONFLICT' ? 'conflict' : 'failed';
         await outboxUpdate(user, next.id, { state, reason: refusalReason(error) }).catch(() => {});
       }
-      killHeld(next.id);
     }
   }
 

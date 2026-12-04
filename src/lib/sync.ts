@@ -29,6 +29,7 @@ import {
   createMemo,
   createSignal,
   createStore,
+  flush,
   onCleanup,
   onSettled,
   type Accessor,
@@ -239,14 +240,10 @@ export type Engine<S> = {
    *  was nothing held to dispatch (already sending, failed, absent),
    *  so a drainer never awaits a settle that cannot come. */
   resume: (opId: string) => boolean;
-  /** #256 — fail a HELD op from the outside: its durable record was
-   *  refused by the server while its authoring surface had it parked
-   *  (another tab's drain took the send over and got the answer). The
-   *  op was never dispatched here, so no failure callback of its own
-   *  will ever run — without this it would sit held forever, pending
-   *  and quiet. Same tail as a send failure: marked failed with the
-   *  plain reason, reverted, surfaced in the failures tray. */
-  failHeld: (opId: string, message: string) => void;
+  /** The user removed this change from the offline queue: it leaves
+   *  the list and the view, with no failure and no toast. A no-op for an
+   *  id this engine does not hold. */
+  cancel: (opId: string) => void;
   /**
    * Apply another viewer's op as a PROVISIONAL prediction: same instant
    * apply and guards as a local op, retirement when the durable echo
@@ -1021,36 +1018,36 @@ function createEngineBody<S extends object>(
     return true;
   }
 
-  /** #256 — fail a HELD op from the outside (its record was refused
-   *  elsewhere): never dispatched here, so park/fail callbacks of its
-   *  own never run. Mark failed + revert + surface, exactly like a
-   *  send failure's tail. */
-  function failHeld(opId: string, message: string): void {
-    const spec = specs.get(opId);
+  /** The user removed this change from the offline queue. That is not a
+   *  failure: the op leaves the list, the view re-merges and nothing is
+   *  surfaced. Follow-ups parked behind a row it would have created go
+   *  with it, just as quietly. */
+  function cancel(opId: string): void {
     const op = ops.list.find((entry) => entry.id === opId);
-    if (!spec || !op || op.status !== 'inFlight' || !held.has(opId)) return;
-    held.delete(opId);
-    cancelRetry(opId);
-    const failed = ops.list.find((entry) => entry.id === opId);
-    if (failed) {
-      captureMutationEcho({
-        kind: failed.kind,
-        ms: Date.now() - failed.at,
-        ok: false,
-        remote: false,
-      });
-      captureOpFailed({ kind: failed.kind, code: null });
-      markReverted([...failed.guards, ...failed.tempIds]);
+    if (!op) return;
+    const gone = new Set([opId]);
+    const unminted = new Set(op.tempIds);
+    for (const entry of ops.list) {
+      if (!specs.get(entry.id)?.awaits?.some((id) => unminted.has(id))) continue;
+      gone.add(entry.id);
+      for (const id of entry.tempIds) unminted.add(id);
     }
     setOps((draft) => {
-      const entry = draft.list.find((item) => item.id === opId);
-      if (entry && entry.status === 'inFlight') {
-        entry.status = 'failed';
-        entry.error = message;
-      }
+      draft.list = draft.list.filter((entry) => !gone.has(entry.id));
     });
-    failAwaiting([...(spec.tempIds ?? [])], message);
+    for (const id of gone) {
+      specs.delete(id);
+      held.delete(id);
+      parked.delete(id);
+      resumed.delete(id);
+      cancelRetry(id);
+    }
     requestReplay();
+    // A board reopened offline has no stream left to carry that replay,
+    // and the cancelled row would stay on screen: merge here as well.
+    // The flush first, so the merge no longer sees the dropped guards.
+    flush();
+    if (lastDurable !== empty) applyWithRetire(lastDurable, new Set());
   }
 
   /** The durable ids of a spec's awaited temp ids, keyed by those temp
@@ -1427,7 +1424,7 @@ function createEngineBody<S extends object>(
     mutate,
     replay,
     resume,
-    failHeld,
+    cancel,
     applyRemote,
     failRemote,
     retry,
