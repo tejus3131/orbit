@@ -68,7 +68,7 @@ import { classifyFailure } from './retry-policy';
 import { connectivity, onConnectivityChange } from './offline-state';
 import {
   BOARD_QUEUE_KINDS,
-  NO_DEDUPE_KINDS,
+  SINGLE_SENDER_KINDS,
   SENDING_TTL_MS,
   claimAuthor,
   hasLiveAuthor,
@@ -731,11 +731,11 @@ export function createBoardOutbox(options: {
       // conflict check consumes it; retryQueued(…, { applyAnyway })
       // drops it.
       ...(expected !== undefined ? { expected } : {}),
-      // The no-dedupe kinds carry the transient sending mark: their
+      // The single-sender kinds carry the transient sending mark: their
       // dispatch is about to leave WITHOUT a lock, and a concurrent
-      // adoption elsewhere (another tab) would double-write them. The
+      // adoption elsewhere (another tab) would send them again. The
       // ACK deletes the record; a park clears the mark.
-      ...(NO_DEDUPE_KINDS.has(payload.kind) ? { sendingAt: Date.now() } : {}),
+      ...(SINGLE_SENDER_KINDS.has(payload.kind) ? { sendingAt: Date.now() } : {}),
     };
     // Synchronous: the send fires right after this, and a transport
     // failure must already see the record to park instead of failing.
@@ -797,7 +797,7 @@ export function createBoardOutbox(options: {
       // An op id already in the list is a live op (this boot's fresh op,
       // or a relay racing the rehydrate) — never entered twice.
       if (engine.ops().some((op) => op.id === record.id)) continue;
-      // A no-dedupe record whose author's dispatch is on the wire in
+      // A record whose author's dispatch is on the wire in
       // another tab (a fresh sending mark): let its ACK land first —
       // the drain's re-arm adopts once the mark clears or ages out.
       if (markedSending(record)) continue;
@@ -887,8 +887,8 @@ export function createBoardOutbox(options: {
               [...entry.guards, ...entry.tempIds].some((id) => guards.has(id)),
           );
         if (busy) continue;
-        // A no-dedupe record whose author's dispatch is on the wire in
-        // another tab: let its ACK land first, then this pass re-arms.
+        // A record whose author's dispatch is on the wire in another
+        // tab: let its ACK land first, then this pass re-arms.
         if (markedSending(record)) {
           rearm = true;
           continue;

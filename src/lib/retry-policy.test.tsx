@@ -137,20 +137,18 @@ describe('which writes may auto-retry (#145)', () => {
   it('only ops a replay can never duplicate are idempotent', () => {
     const idempotent: BoardOpPayload['kind'][] = [
       'create-card',
+      // The server answers a replayed create with the row it already made
+      // and a replayed list delete with "already gone" (0114).
+      'create-list',
+      'comment-created',
+      'delete-list',
       'move-card',
       'update-card',
       'resolve-card',
       'update-list',
       'update-board',
     ];
-    const not: BoardOpPayload['kind'][] = [
-      // No server-side client_op dedup (plain indexes only, 0012/0014):
-      // a replay CAN double-write these.
-      'create-list',
-      'comment-created',
-      'delete-list',
-      'delete-card',
-    ];
+    const not: BoardOpPayload['kind'][] = ['delete-card'];
     for (const kind of idempotent) {
       expect(isIdempotentBoardOp({ kind } as BoardOpPayload), kind).toBe(true);
     }

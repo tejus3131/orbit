@@ -51,7 +51,7 @@ import {
   isAuthRefusal,
   killHeld,
   markedSending,
-  NO_DEDUPE_KINDS,
+  REPEAT_UNSAFE_KINDS,
   recordOwnedHere,
   registerQueuePoke,
   SENDING_TTL_MS,
@@ -155,6 +155,13 @@ async function resolveFollowers(
   }
 }
 
+/** Whether a record that failed retryably may be sent again: a coded
+ *  refusal (the rate limit) wrote nothing, so any kind may wait; an
+ *  uncoded 5xx may have landed, so only kinds safe to repeat re-send. */
+export function safeToResend(code: unknown, kind: string): boolean {
+  return Boolean(code) || !REPEAT_UNSAFE_KINDS.has(kind);
+}
+
 /** Mount the app-wide drainer (through mountOfflineQueue, App.tsx,
  *  once): wakes on app start when online, on every reconnect from any
  *  screen, on focus/visibility, and on queue retries/cancels. The user
@@ -230,9 +237,7 @@ export function createOutboxDrainer(userId: () => string | null | undefined): {
         const code = errorCodeOf(error);
         if (!code && isTransportFailure(error)) return; // offline — resume on the next wake
         const verdict = classifyFailure(error);
-        // Retryable: the rate limit wrote nothing, so any kind may wait.
-        // A 5xx may have landed, so only kinds the server dedupes re-send.
-        if (verdict.retryable && (code || !NO_DEDUPE_KINDS.has(next.kind))) {
+        if (verdict.retryable && safeToResend(code, next.kind)) {
           retryLater(next.id, verdict.retryAfterMs);
           return; // the record stays waiting, and queue order holds
         }

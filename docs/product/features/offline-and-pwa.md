@@ -126,8 +126,10 @@ update without losing what I'm doing."
   re-sends parked ops in queue order when connectivity returns, and a
   reloaded board replays its queue after the first snapshot. Server
   creates are idempotent on `client_op` (a retried create answers with
-  the existing card). Other op kinds queue in memory only — the
-  follow-up cards extend persistence to them.
+  the row it already made — cards, comments, chat messages, lists and
+  boards, ADR-0025), so a lost reply or a 5xx re-sends them without
+  duplicates. Other op kinds queue in memory only — the follow-up cards
+  extend persistence to them.
 - **Connectivity UI:** `ConnectionBanner.tsx` reads the combined
   connectivity signal (`lib/offline-state.ts`, card #147): browser
   events + the realtime socket's state + a `HEAD /api/health` heartbeat

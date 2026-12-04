@@ -170,12 +170,10 @@ export const WORKSPACE_QUEUE_KINDS: ReadonlySet<string> = new Set([
   'board-deleted',
 ]);
 
-/** The kinds whose send can DOUBLE-WRITE on a stolen in-flight dispatch
- *  — no server-side dedupe exists for them yet (only cards have the
- *  client_op unique index, migration 0107; #257 closes the rest). Their
- *  records carry the transient sendingAt mark while the author's
- *  dispatch is on the wire; adoption skips a fresh mark. */
-export const NO_DEDUPE_KINDS: ReadonlySet<string> = new Set([
+/** The kinds kept to ONE sender at a time: their records carry the
+ *  transient sendingAt mark while the author's dispatch is on the wire,
+ *  and adoption skips a fresh mark. */
+export const SINGLE_SENDER_KINDS: ReadonlySet<string> = new Set([
   'comment-created',
   'create-list',
   'delete-list',
@@ -183,6 +181,12 @@ export const NO_DEDUPE_KINDS: ReadonlySet<string> = new Set([
   'board-created',
   'board-deleted',
 ]);
+
+/** The kinds a second send can still get wrong after the first one
+ *  landed: a board delete answers NOT_FOUND the second time. Every other
+ *  create answers a replay with the row it already made (the client_op
+ *  unique indexes, 0071/0107/0114), and a list delete says already gone. */
+export const REPEAT_UNSAFE_KINDS: ReadonlySet<string> = new Set(['board-deleted']);
 
 /** How long a sendingAt mark protects its record from adoption: a live
  *  in-flight send ACKs (record deleted) or parks (mark cleared) well
@@ -253,8 +257,8 @@ export function isBoardsSurfaceOpen(): boolean {
 
 /** Does a record's send belong to a live surface in this process? The
  *  app drainer asks before every direct send: taking a record over
- *  under a live owner double-sends it (comment, chat and list creates
- *  have no server-side dedupe). */
+ *  under a live owner sends it twice, and the owner's screen never
+ *  hears the answer. */
 export function recordOwnedHere(record: OutboxRecord): boolean {
   if (hasLiveAuthor(record.id)) return true;
   if (isBoardsSurfaceOpen() && WORKSPACE_QUEUE_KINDS.has(record.kind)) return true;
@@ -581,10 +585,10 @@ export function createQueueSurface<S>(options: {
       userId: () => userId() ?? null,
       opId: record.id,
       send,
-      // The surface's kinds are all no-dedupe (chat, comments, board
-      // create/delete): their records carry the sending mark while the
+      // The surface's kinds (chat, comments, board create/delete) are
+      // single-sender: their records carry the sending mark while the
       // dispatch is on the wire, so the park branch must clear it.
-      hadSendingMark: () => NO_DEDUPE_KINDS.has(record.kind),
+      hadSendingMark: () => SINGLE_SENDER_KINDS.has(record.kind),
     });
     return async () => {
       markSending(record.id);
@@ -626,10 +630,9 @@ export function createQueueSurface<S>(options: {
             const mine = claimed.has(record.id);
             // Another live surface owns the send — leave it alone.
             if (!mine && hasLiveAuthor(record.id)) continue;
-            // A no-dedupe record whose author's dispatch is on the
-            // wire elsewhere (a fresh sending mark): stealing it
-            // double-writes. The pass re-arms once the mark clears or
-            // ages out.
+            // A record whose author's dispatch is on the wire
+            // elsewhere (a fresh sending mark): don't send it a second
+            // time. The pass re-arms once the mark clears or ages out.
             if (!mine && markedSending(record)) {
               rearm = true;
               continue;
@@ -695,10 +698,9 @@ export function createQueueSurface<S>(options: {
   return {
     author: (record, send) => {
       // Persist FIRST (the crash-after-this window keeps the write),
-      // with the no-dedupe sending mark — the panel surfaces' kinds
-      // have no server-side dedupe, so a concurrent adoption must not
-      // steal the in-flight dispatch.
-      const marked: OutboxRecord = NO_DEDUPE_KINDS.has(record.kind)
+      // with the sending mark — a concurrent adoption must not send
+      // the same record while this dispatch is on the wire.
+      const marked: OutboxRecord = SINGLE_SENDER_KINDS.has(record.kind)
         ? { ...record, sendingAt: Date.now() }
         : record;
       void outboxEnqueue(marked).catch(() => {});
