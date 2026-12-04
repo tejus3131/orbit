@@ -27,7 +27,7 @@ update without losing what I'm doing."
     network drops, or its offline reloads can never be served.
     `PushSetup.tsx` (session-gated) remains the push-facing registrar.
   - **Navigations** to app routes (`/`, `/b/`, `/w/`, `/u/`, `/profile`,
-    `/search`) are network-first and fall back to the precached app
+    `/connection`, `/search`) are network-first and fall back to the precached app
     shell (`/_shell`) when offline. **A hanging network gets the shell
     too (#148):** an app-route navigation whose network response has
     not started within 3 s is answered with the shell, exactly as an
@@ -35,7 +35,7 @@ update without losing what I'm doing."
     is — server answers (404, 500, redirects) keep their own behaviour.
     The budget rides ONLY app routes: every network-only path
     (`/sign-in`, `/auth` — magic-link confirm and OAuth callbacks —
-    `/invite`, `/api/`, `/mcp`, `/connection`, `/docs`, `/playground`,
+    `/invite`, `/api/`, `/mcp`, `/docs`, `/playground`,
     `/legal`, `/contact`, `/.well-known`) and any other non-app route
     never gets the timeout, because there a late server answer is still
     the truth and the shell would mask the real result of a ceremony in
@@ -111,8 +111,10 @@ update without losing what I'm doing."
 - **Predownload (#259):** while online and signed in, the app quietly
   saves ahead of time what offline use needs — every workspace's
   screens bundle (`ws-detail:<id>`, the members/teams/tags/settings
-  seed), the boards list, the inbox and the 20 most recently updated
-  boards (`src/lib/offline-predownload.ts`, mounted session-gated as
+  seed), the boards list, the inbox, the 20 most recently updated
+  boards, and the profile page's own reads — the connections list and
+  the status — through their offline wrappers (#261)
+  (`src/lib/offline-predownload.ts`, mounted session-gated as
   `OfflinePredownload`). It writes the exact keys and shapes the open
   paths read, so a pre-downloaded screen opens through the existing
   code — no second path. The budget: it starts at idle after load,
@@ -260,23 +262,26 @@ network failure never surfaces as the sign-in face, a crash, a generic
 What each action does offline once #144–#151 ship. It is not how the app
 behaves today; see the table above and Known gaps.
 
-| Action                                                        | Offline                                                                                                                               |
-| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| Open a previously opened board                                | Local-only (cached)                                                                                                                   |
-| Edit a card's title, description, priority, tags or assignees | Queued (**shipped**, #144/#256, with expected-state conflict guard #257)                                                              |
-| Create or rename a card, list or board                        | Queued (**shipped**, #144/#256)                                                                                                       |
-| Move, resolve or unresolve a card                             | Queued (**shipped**, #144/#256)                                                                                                       |
-| Comment on a card, post in board chat                         | Queued (**shipped**, #256)                                                                                                            |
-| Delete a list; create or delete a board (dashboard)           | Queued (**shipped**, #256)                                                                                                            |
-| Delete a card                                                 | Not queueable — cards are undeletable (0059); resolve instead                                                                         |
-| Search                                                        | Local-only (warmed data); today: disabled with the reason (**shipped**, #255)                                                         |
-| Card timeline                                                 | Disabled, with the reason                                                                                                             |
-| Invites, roles, members, teams, access policy                 | Disabled, with the reason (**shipped**, #255)                                                                                         |
-| Create or revoke an MCP connection                            | Disabled, with the reason (**shipped**, #255)                                                                                         |
-| Profile, passkeys, account export/delete, push settings       | Disabled, with the reason (**shipped**, #255)                                                                                         |
-| Sign in, accept an invite                                     | Online only                                                                                                                           |
-| Reload the app (`/`, `/b/`, `/profile`)                       | Saved data paints (**shipped**, #254); offline page only when nothing is saved                                                        |
-| Sign out                                                      | Works (**shipped**, #254): device-local at once, with a warning when queued edits would be lost; the server session ends on reconnect |
+| Action                                                         | Offline                                                                                                                               |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Open a previously opened board                                 | Local-only (cached)                                                                                                                   |
+| Edit a card's title, description, priority, tags or assignees  | Queued (**shipped**, #144/#256, with expected-state conflict guard #257)                                                              |
+| Create or rename a card, list or board                         | Queued (**shipped**, #144/#256)                                                                                                       |
+| Move, resolve or unresolve a card                              | Queued (**shipped**, #144/#256)                                                                                                       |
+| Comment on a card, post in board chat                          | Queued (**shipped**, #256)                                                                                                            |
+| Delete a list; create or delete a board (dashboard)            | Queued (**shipped**, #256)                                                                                                            |
+| Delete a card                                                  | Not queueable — cards are undeletable (0059); resolve instead                                                                         |
+| Search                                                         | Local-only (warmed data); today: disabled with the reason (**shipped**, #255)                                                         |
+| Card timeline                                                  | Disabled, with the reason                                                                                                             |
+| Invites, roles, members, teams, access policy                  | Disabled, with the reason (**shipped**, #255)                                                                                         |
+| Create or revoke an MCP connection                             | Disabled, with the reason (**shipped**, #255)                                                                                         |
+| Profile, passkeys, account export/delete, push settings        | Disabled, with the reason (**shipped**, #255)                                                                                         |
+| Open your profile (`/profile`)                                 | Saved data paints — predownloaded, so also on a device that never visited it; changes disabled with the reason (**shipped**, #261)    |
+| Open a teammate's profile (`/u/<id>`)                          | Saved data paints, or says it needs a connection — never "you don't share a workspace" (**shipped**, #261)                            |
+| New workspace                                                  | Disabled with the reason (**shipped**, #261)                                                                                          |
+| Sign in, accept an invite                                      | Online only                                                                                                                           |
+| Reload the app (`/`, `/b/`, `/profile`, `/u/`, `/connection/`) | Saved data paints (**shipped**, #254/#261); offline page only when nothing is saved                                                   |
+| Sign out                                                       | Works (**shipped**, #254): device-local at once, with a warning when queued edits would be lost; the server session ends on reconnect |
 
 A new feature adds its actions here with one of these classes.
 

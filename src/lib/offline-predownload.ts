@@ -1,7 +1,8 @@
 // The offline predownload (#259): while online and signed in, quietly
 // save ahead of time what offline use needs — every workspace's screens
-// bundle (members, teams, tags, settings), the boards list, the inbox
-// and the 20 most recently updated boards the user can open. Every
+// bundle (members, teams, tags, settings), the boards list, the inbox,
+// the 20 most recently updated boards the user can open, and the
+// profile page's own reads (connections, status — #261). Every
 // write goes through the exact keys and shapes the open paths read —
 // cache.ts's `ws-detail:<id>`, `boards`, `board:<id>`, the bell's
 // `inbox` — so a pre-downloaded screen opens through the existing code;
@@ -25,6 +26,8 @@ import type { BoardsSnapshot, BoardSnapshot, BoardSummary } from './boards';
 import { cacheGet, cachePut } from './cache';
 import { connectivity, type Connectivity } from './offline-state';
 import type { NotificationRow } from './notifications';
+import type { MyStatus } from './status';
+import type { ApiTokenSummary } from './tokens';
 import type { MyWorkspace, WorkspaceDetail } from './workspaces';
 
 /** How often one user's predownload re-runs: a quiet background job
@@ -60,6 +63,11 @@ export interface PredownloadEnv {
   boardsSnapshot(): Promise<BoardsSnapshot>;
   boardSnapshot(boardId: string): Promise<BoardSnapshot>;
   inbox(): Promise<NotificationRow[]>;
+  /** The profile page's own reads (#261): the connections list and the
+   *  status (work hours) — both offline-wrapped, so like `me` they save
+   *  their own answers under the keys /profile reads. */
+  myTokens(): Promise<ApiTokenSummary[]>;
+  myStatus(): Promise<MyStatus>;
   /** The cache write the open paths read (cache.ts's cachePut). */
   save(key: string, value: unknown): void;
   /** The throttle marker, from the same user-scoped store. */
@@ -138,6 +146,14 @@ export function runPredownload(
 
     // The profile: the wrapped identity read saves its own answer.
     await step(() => env.me());
+
+    // The profile page's other reads (#261) — the same wrapped queries
+    // /profile paints from, so the page opens from saved data on a
+    // device that never visited it. The connections list carries no
+    // token material (tokens.ts projects the summary fields only), so
+    // nothing sensitive lands on the device.
+    await step(() => env.myTokens());
+    await step(() => env.myStatus());
 
     // Every workspace's screens bundle — the same `ws-detail:<id>` seed
     // the members, team, tag and settings pages paint from.
@@ -233,6 +249,8 @@ function browserEnv(): PredownloadEnv {
     boardsSnapshot: async () => (await import('./boards')).getBoardsSnapshot(),
     boardSnapshot: async (boardId) => (await import('./boards')).getBoardSnapshot(boardId),
     inbox: async () => (await import('./notifications')).getMyInbox(),
+    myTokens: async () => (await import('./tokens')).getMyTokens(),
+    myStatus: async () => (await import('./status')).getMyStatus(),
     save: cachePut,
     lastRanAt: async () => {
       const saved = await cacheGet<{ at: number }>(MARKER_KEY);

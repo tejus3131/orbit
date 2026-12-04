@@ -6,6 +6,7 @@ import { createSupabaseRequestClient } from '../server/supabase';
 import { requireUser } from './require-user';
 import { AuthRequiredError } from './auth-required';
 import { orbitFromPostgrest } from './errors/catalogue';
+import { offlineRead } from './offline-query';
 
 export type StatusPreset = { emoji: string | null; label: string | null; dnd: boolean };
 
@@ -76,7 +77,7 @@ export function insideWorkHours(): boolean {
 
 // ── server functions ───────────────────────────────────────────────────────
 
-export async function getMyStatus(): Promise<MyStatus> {
+export async function readMyStatus(): Promise<MyStatus> {
   'use server';
   const supabase = createSupabaseRequestClient();
   const user = await requireUser(supabase);
@@ -97,6 +98,16 @@ export async function getMyStatus(): Promise<MyStatus> {
     workEnd: data.work_end ?? null,
     workdays: (data.workdays ?? []) as number[],
   };
+}
+
+/** My status, wrapped with the offline contract (#261): network first,
+ *  the saved copy on a transport failure — the profile page's work
+ *  hours paint from it offline. A server "no session" answers EMPTY
+ *  and wins; only an unanswered request falls back. Not a router
+ *  query — callers read it directly, so the plain `offlineRead` is the
+ *  documented wrapper for reads the router does not own. */
+export function getMyStatus(): Promise<MyStatus> {
+  return offlineRead('my-status', () => readMyStatus(), EMPTY);
 }
 
 /** Set (or clear) the status. `minutes` null = until removed. */

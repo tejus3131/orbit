@@ -128,9 +128,9 @@ test('offline profile disables account controls with the reason, and re-enables'
   await ctx.close();
 });
 
-// ── an uncached connection open: nothing of it is ever cached ────────────
+// ── a visited connection opens offline from its saved copy ────────────
 
-test('offline open of a connection shows the why + toast, and loads on reconnect', async ({
+test('offline open of a visited connection renders the saved copy; reconnect refreshes', async ({
   browser,
 }) => {
   const ctx = await context(browser, 'member');
@@ -138,29 +138,29 @@ test('offline open of a connection shows the why + toast, and loads on reconnect
   // Mia's seeded legacy token (supabase/seed.sql: "seed: legacy unscoped").
   const token = '5eed0000-0000-4000-8007-000000000001';
   // Load the connection online first: the route chunk warms (an offline
-  // first hop is the chunk-import failure, case 2's arm — not this gate).
+  // first hop is the chunk-import failure, case 2's arm — not this gate)
+  // and the offline wrappers save the detail and the workspace choices.
   await gotoHydrated(page, '/profile');
   await page.locator(`a[href="/connection/${token}"]`).click();
   await expect(page.getByRole('heading', { name: 'seed: legacy unscoped' })).toBeVisible();
   await page.goBack();
   await expect(page.getByRole('heading', { name: 'Your profile' })).toBeVisible();
 
-  // Offline, nothing of a connection is on this device: the gate says so
-  // on arrival — never the blank page the swallowed fetch used to leave.
+  // Offline, the SAVED copy opens (#261): the page renders with its
+  // changes disabled and the reason shown — never a blank page, and no
+  // gate for a page this device has seen.
   await ctx.setOffline(true);
   await page.locator(`a[href="/connection/${token}"]`).click();
 
-  await expect(page.getByText("You're offline — can't open this connection")).toBeVisible();
-  await expect(page.getByText("You're offline", { exact: true })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Back to your profile' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'seed: legacy unscoped' })).toBeVisible();
+  await expect(page.getByLabel('Connection name')).toBeDisabled();
+  await expect(page.getByText(NOTE).first()).toBeVisible();
+  await expect(page.getByText("You're offline — can't open this connection")).toBeHidden();
   await expectNoLeakage(page);
 
-  // Reconnect: the gate lifts and the load re-runs on its own — no retry
-  // needed, the page fills itself in.
+  // Reconnect: the controls re-enable in place — no retry needed.
   await ctx.setOffline(false);
-  await expect(page.getByRole('heading', { name: 'seed: legacy unscoped' })).toBeVisible({
-    timeout: 20_000,
-  });
+  await expect(page.getByLabel('Connection name')).toBeEnabled({ timeout: 20_000 });
   await ctx.close();
 });
 

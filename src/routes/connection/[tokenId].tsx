@@ -60,15 +60,15 @@ export default function ConnectionPage(props: RouteProps<'/connection/:tokenId'>
   // keeps rendering.
   const offline = useOffline();
 
-  // #255 — the detail is a direct server read (tokens are never
-  // cached): the load skips while offline and re-runs when the
-  // connection returns (the compute reads the verdict). A failure
-  // stays quiet — the gate below owns the offline story, this retry
-  // owns the reconnect.
+  // #261 — the detail read is offline-wrapped (tokens.ts), so offline
+  // the load serves the SAVED copy from the online visit; only a device
+  // with nothing saved lands on the gate below. The verdict rides the
+  // compute: the load re-runs by itself the moment the connection
+  // returns. A failure stays quiet — the gate below owns the
+  // nothing-saved story, this retry owns the reconnect.
   createEffect(
     () => [props.params.tokenId, offline()] as const,
-    ([tokenId, isOffline]) => {
-      if (isOffline) return;
+    ([tokenId]) => {
       void (async () => {
         try {
           const [detail, choices] = await Promise.all([
@@ -265,9 +265,10 @@ export default function ConnectionPage(props: RouteProps<'/connection/:tokenId'>
     }
   };
 
-  // #255 — a connection page can't render offline (nothing of it is
-  // cached): the gate says so on arrival — the calm page plus the
-  // toast — instead of a blank page behind a swallowed fetch. The
+  // #261 — offline, a connection the device has never seen cannot
+  // render (nothing of it was saved): the gate says so on arrival — the
+  // calm page plus the toast — instead of a blank page behind a
+  // swallowed fetch. A SAVED connection keeps rendering above. The
   // moment the connection returns, the load above re-runs and the
   // page fills in on its own.
   const blocked = () => offline() && connection() === null;

@@ -19,6 +19,8 @@ import {
 } from './offline-predownload';
 import type { Connectivity } from './offline-state';
 import type { NotificationRow } from './notifications';
+import type { MyStatus } from './status';
+import type { ApiTokenSummary } from './tokens';
 import type { MyWorkspace, WorkspaceDetail } from './workspaces';
 
 /** A fetch the test resolves (or rejects) when it chooses. */
@@ -77,6 +79,8 @@ function harness(options: { lastRanAt?: number; online?: Connectivity } = {}) {
     boardsSnapshot: () => step<BoardsSnapshot>('boards'),
     boardSnapshot: (id) => step<BoardSnapshot>(`board:${id}`),
     inbox: () => step<NotificationRow[]>('inbox'),
+    myTokens: () => step<ApiTokenSummary[]>('my-tokens'),
+    myStatus: () => step<MyStatus>('my-status'),
     save: (key, value) => saved.push([key, value]),
     lastRanAt: async () => options.lastRanAt ?? 0,
     markRan: (at) => markers.push(at),
@@ -103,6 +107,7 @@ const detail = (id: string) => ({ workspace: { id } }) as unknown as WorkspaceDe
 const board = (id: string, at: number) =>
   ({ id, updated_at: new Date(at).toISOString() }) as unknown as BoardSummary;
 const snapshot = (denied = false) => ({ denied }) as unknown as BoardSnapshot;
+const status = () => ({ workdays: [1, 2, 3, 4, 5] }) as unknown as MyStatus;
 
 /** Drive one happy-path fetch: park on the next call, answer it. */
 async function answer(h: ReturnType<typeof harness>, value: unknown): Promise<void> {
@@ -141,11 +146,13 @@ describe('recentBoards (the cap)', () => {
 });
 
 describe('runPredownload', () => {
-  it('saves every workspace bundle, the boards list, the newest boards and the inbox', async () => {
+  it('saves every workspace bundle, the boards list, the newest boards, the inbox and the profile reads', async () => {
     const h = harness();
     const run = runPredownload(h.env, 'user-1');
 
     await answer(h, null); // me — the wrapped read saves its own answer
+    await answer(h, []); // my-tokens — same (the profile page's read)
+    await answer(h, status()); // my-status — same
     await answer(h, [space('w1'), space('w2')]);
     await answer(h, detail('w1'));
     await answer(h, detail('w2'));
@@ -158,6 +165,8 @@ describe('runPredownload', () => {
     expect(h.markers).toEqual([NOW]);
     expect(h.calls).toEqual([
       'me',
+      'my-tokens',
+      'my-status',
       'workspaces',
       'ws:w1',
       'ws:w2',
@@ -187,8 +196,10 @@ describe('runPredownload', () => {
     expect(h.saved).toEqual([]);
 
     h.resolve('me', null);
-    await vi.waitFor(() => expect(h.calls).toEqual(['me', 'workspaces']));
-    h.resolve('workspaces', []);
+    await vi.waitFor(() => expect(h.calls).toEqual(['me', 'my-tokens']));
+    h.resolve('my-tokens', []);
+    await answer(h, status()); // my-status
+    await answer(h, []); // workspaces
     await answer(h, { boards: [], access: {} });
     await answer(h, []); // inbox
     await run.done;
@@ -200,6 +211,8 @@ describe('runPredownload', () => {
     const boards = Array.from({ length: 25 }, (_, i) => board(`b${i}`, 1000 - i));
 
     await answer(h, null); // me
+    await answer(h, []); // my-tokens
+    await answer(h, status()); // my-status
     await answer(h, []); // workspaces
     await answer(h, { boards, access: {} }); // boards
     for (let i = 0; i < MAX_BOARDS; i++) await answer(h, snapshot());
@@ -217,6 +230,8 @@ describe('runPredownload', () => {
     const run = runPredownload(h.env, 'user-1');
 
     await answer(h, null); // me
+    await answer(h, []); // my-tokens
+    await answer(h, status()); // my-status
     await answer(h, []); // workspaces
     await answer(h, { boards: [board('ok', 20), board('no', 10)], access: {} }); // boards
     await answer(h, snapshot(false)); // board:ok — saves
@@ -232,6 +247,8 @@ describe('runPredownload', () => {
     const run = runPredownload(h.env, 'user-1');
 
     await answer(h, null); // me
+    await answer(h, []); // my-tokens
+    await answer(h, status()); // my-status
     await answer(h, [space('w1')]);
     await vi.waitFor(() => expect(h.calls).toContain('ws:w1'));
     h.reject('ws:w1', new Error('net down')); // one failed step
@@ -270,15 +287,19 @@ describe('runPredownload', () => {
     const run = runPredownload(h.env, 'user-1');
 
     await answer(h, null); // me
+    await answer(h, []); // my-tokens
+    await answer(h, status()); // my-status
     await answer(h, [space('w1')]);
-    await vi.waitFor(() => expect(h.calls).toEqual(['me', 'workspaces', 'ws:w1']));
+    await vi.waitFor(() =>
+      expect(h.calls).toEqual(['me', 'my-tokens', 'my-status', 'workspaces', 'ws:w1']),
+    );
 
     h.state.online = 'offline'; // the verdict flips while ws:w1 parks
     h.resolve('ws:w1', detail('w1'));
     await run.done;
 
     expect(h.saved).toEqual([]);
-    expect(h.calls).toEqual(['me', 'workspaces', 'ws:w1']);
+    expect(h.calls).toEqual(['me', 'my-tokens', 'my-status', 'workspaces', 'ws:w1']);
     // Cut short: not recorded, so the next load tries again.
     expect(h.markers).toEqual([]);
   });
@@ -288,15 +309,19 @@ describe('runPredownload', () => {
     const run = runPredownload(h.env, 'user-1');
 
     await answer(h, null); // me
+    await answer(h, []); // my-tokens
+    await answer(h, status()); // my-status
     await answer(h, [space('w1')]);
-    await vi.waitFor(() => expect(h.calls).toEqual(['me', 'workspaces', 'ws:w1']));
+    await vi.waitFor(() =>
+      expect(h.calls).toEqual(['me', 'my-tokens', 'my-status', 'workspaces', 'ws:w1']),
+    );
 
     run.stop(); // the user switched accounts while ws:w1 parked
     h.resolve('ws:w1', detail('w1'));
     await run.done;
 
     expect(h.saved).toEqual([]);
-    expect(h.calls).toEqual(['me', 'workspaces', 'ws:w1']);
+    expect(h.calls).toEqual(['me', 'my-tokens', 'my-status', 'workspaces', 'ws:w1']);
     // Cut short: not recorded, so the next load tries again.
     expect(h.markers).toEqual([]);
   });
@@ -312,6 +337,8 @@ describe('runPredownload', () => {
     h.show();
     await vi.waitFor(() => expect(h.calls).toEqual(['me']));
     h.resolve('me', null);
+    await answer(h, []); // my-tokens
+    await answer(h, status()); // my-status
     await answer(h, []); // workspaces
     await answer(h, { boards: [], access: {} }); // boards
     await answer(h, []); // inbox
