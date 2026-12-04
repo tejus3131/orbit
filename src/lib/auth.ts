@@ -75,16 +75,18 @@ async function readMe(): Promise<MeProfile | null> {
 export const getMe = query(() => offlineRead('me', readMe, null), 'me');
 
 /**
- * End this device's server session without the form action's redirect —
- * the offline sign-out's pending flush (#254) calls it the moment the
- * network returns, before any wrapped read uses the session again. Same
- * scope as `signOut` (local, #238); the cookie-clearing response is the
- * half of the local sign-out a client can never do itself.
+ * End the server session without the form action's redirect — the
+ * offline sign-out's pending flush (#254) calls it the moment the
+ * network returns, before any wrapped read uses the session again.
+ * `scope` mirrors `signOut`/`signOutAllDevices` (#238): 'local' ends
+ * this device's session, 'global' every session for the account; the
+ * cookie-clearing response is the half of a local sign-out a client
+ * can never do itself.
  */
-export async function endServerSession(): Promise<boolean> {
+export async function endServerSession(scope: 'local' | 'global'): Promise<boolean> {
   'use server';
   const supabase = createSupabaseRequestClient();
-  await supabase.auth.signOut({ scope: 'local' });
+  await supabase.auth.signOut({ scope });
   return true;
 }
 

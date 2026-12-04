@@ -6,7 +6,7 @@ import type { StatusVariant } from './lib/errors/status-variant';
 import { paths, Router } from './router';
 import { endServerSession, getMe } from './lib/auth';
 import { connectivity, onConnectivityChange } from './lib/offline-state';
-import { clearPendingSignOut, pendingSignOut } from './lib/offline-identity';
+import { clearPendingSignOut, pendingSignOut, pendingSignOutScope } from './lib/offline-identity';
 import { swNavigated } from './lib/sw-update';
 import { StatusPage } from './components/StatusPage';
 import { RouteBoundary } from './components/RouteBoundary';
@@ -111,9 +111,10 @@ export default function App() {
         onSettled(() => {
           let online = connectivity() !== 'offline';
           const settle = async () => {
-            if (pendingSignOut()) {
+            const scope = pendingSignOutScope();
+            if (scope) {
               try {
-                await endServerSession();
+                await endServerSession(scope);
                 clearPendingSignOut();
               } catch {
                 return; // still unreachable — the flag keeps reads local
@@ -195,7 +196,14 @@ export default function App() {
                     </span>
                     <span class="text-sm font-semibold tracking-tight">{appName}</span>
                   </a>
-                  <WorkspaceSwitcher />
+                  {/* The switcher reads the workspaces query — a pending
+                    read, so it sits in its own hold like the auth area
+                    beside it (#254: the offline shell's build render
+                    streams a neutral placeholder here, and a normal
+                    request resolves it before the boundary shows). */}
+                  <Loading fallback={<span />}>
+                    <WorkspaceSwitcher />
+                  </Loading>
                   {/* The auth area reads getMe() — a pending read — so it sits
                   inside its own hold rather than the page-level one. */}
                   <Loading fallback={<span />}>
@@ -240,10 +248,16 @@ export default function App() {
                     error ID, the nav header above stays interactive. */}
                   <RouteBoundary>{props.children}</RouteBoundary>
                 </Loading>
-                <Show when={me()}>
-                  <NotificationFeed />
-                  <PushSetup />
-                </Show>
+                {/* Session-gated mounts: me() is a pending read and this
+                  sits outside the route hold — its own boundary keeps a
+                  normal request identical and lets the offline shell's
+                  build render stream past it (#254). */}
+                <Loading fallback={null}>
+                  <Show when={me()}>
+                    <NotificationFeed />
+                    <PushSetup />
+                  </Show>
+                </Loading>
                 {/* The SW update chip — app-wide, not auth-gated (the update
                   applies whenever it's safe, signed in or not). */}
                 <SwUpdateChip />

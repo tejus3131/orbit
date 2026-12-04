@@ -71,8 +71,8 @@ describe('offline read-through (#254)', () => {
   });
 
   it('while a sign-out is pending, answers locally without the network', async () => {
-    markPendingSignOut();
-    const fetcher = vi.fn(() => Promise.resolve('the server session'));
+    markPendingSignOut('local');
+    const fetcher = vi.fn((): Promise<unknown> => Promise.resolve('the server session'));
     expect(await offlineRead('me', fetcher, null)).toBeNull();
     expect(await offlineRead('workspaces', fetcher, [])).toEqual([]);
     expect(fetcher).not.toHaveBeenCalled();
@@ -116,7 +116,7 @@ describe('the offline identity store (#254)', () => {
     await rememberIdentity({ id: 'u1', email: 'a@b.c' });
     await savedPut('workspaces', [{ id: 'w1' }]);
     const endSession = vi.fn(() => Promise.resolve(true));
-    await signOutLocally('u1', endSession);
+    await signOutLocally('u1', 'local', endSession);
     expect(pendingSignOut()).toBe(true);
     expect(await savedGet('workspaces')).toBeNull();
     // The server half ran too (the network was up): the flag does not
@@ -128,7 +128,7 @@ describe('the offline identity store (#254)', () => {
   it('signOutLocally keeps the pending flag when the server half fails', async () => {
     await rememberIdentity({ id: 'u1', email: 'a@b.c' });
     const endSession = vi.fn(() => Promise.reject(offlineError()));
-    await signOutLocally('u1', endSession);
+    await signOutLocally('u1', 'local', endSession);
     expect(pendingSignOut()).toBe(true);
   });
 });

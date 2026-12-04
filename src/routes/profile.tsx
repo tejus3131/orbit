@@ -9,7 +9,7 @@ import { Avatar } from '../components/Avatar';
 import { PasskeyPrompt } from '../components/PasskeyPrompt';
 import { MembershipWatch } from '../components/MembershipWatch';
 import { ThemePicker } from '../components/ThemePicker';
-import { deleteAccount, getMe, signOutAllDevices } from '../lib/auth';
+import { deleteAccount, endServerSession, getMe, signOutAllDevices } from '../lib/auth';
 import { uploadAvatar } from '../lib/avatar';
 import { addPasskey } from '../lib/passkey';
 import { setAvatarUrl, updateProfile } from '../lib/profile';
@@ -19,7 +19,9 @@ import { getMyStatus, setWorkHours } from '../lib/status';
 import { errorMessage } from '../lib/error-message';
 import { brand } from '../lib/brand';
 import { cacheClear } from '../lib/cache';
-import { outboxPurgeUser } from '../lib/outbox-store';
+import { outboxDepth, outboxPurgeUser } from '../lib/outbox-store';
+import { connectivity } from '../lib/offline-state';
+import { signOutLocally } from '../lib/offline-identity';
 import { signInHref } from '../lib/next-path';
 import { StatusPage } from '../components/StatusPage';
 import { PanelBoundary } from '../components/PanelBoundary';
@@ -242,6 +244,27 @@ export default function ProfilePage() {
     'idle',
   );
   const [signingOutEverywhere, setSigningOutEverywhere] = createSignal(false);
+  // #254 — the offline half: the POST can never reach the server, so the
+  // device signs out locally now and the persisted pending flag ends
+  // EVERY session for the account (global scope) the moment the network
+  // returns — before any wrapped read uses this one again.
+  const signOutEverywhereOffline = async () => {
+    const userId = me()?.id;
+    const queued = userId ? await outboxDepth(userId) : 0;
+    if (
+      queued > 0 &&
+      !confirm(`${queued} change${queued === 1 ? '' : 's'} will be lost: sign out anyway?`)
+    ) {
+      return;
+    }
+    await signOutLocally(userId, 'global', endServerSession);
+    setSigningOutEverywhere(false);
+    setConfirmSignOutEverywhere('idle');
+    // Mirrors the online action's redirect: home, signed-out (the pending
+    // flag keeps every wrapped read local — no request goes out).
+    navigate('/');
+    revalidate();
+  };
 
   // ── delete account ────────────────────────────────────────────────────
   const [confirmDelete, setConfirmDelete] = createSignal<'idle' | 'confirm'>('idle');
@@ -491,9 +514,19 @@ export default function ProfilePage() {
                         class="flex items-center gap-2"
                         action={signOutAllDevices}
                         method="post"
-                        // Same rule as the menu's sign-out: no cached data
-                        // outlives the session on a shared device.
-                        onSubmit={() => {
+                        onSubmit={(event) => {
+                          // Offline (#254): the form action cannot complete —
+                          // sign out locally with the global scope instead;
+                          // the pending flag ends every session once the
+                          // network returns.
+                          if (connectivity() === 'offline') {
+                            event.preventDefault();
+                            event.stopPropagation();
+                            void signOutEverywhereOffline();
+                            return;
+                          }
+                          // Same rule as the menu's sign-out: no cached data
+                          // outlives the session on a shared device.
                           cacheClear();
                           // Queued edits must never replay under another
                           // account (ADR-0022): purged like the menu's sign-out.

@@ -17,7 +17,7 @@
 // happen BEFORE anything else uses it.
 import { isServer } from '@solidjs/web';
 
-import { cacheClear } from './cache';
+import { cacheClear, cacheSetUser } from './cache';
 import { outboxPurgeUser } from './outbox-store';
 import { browserClient } from './supabase-client';
 
@@ -31,9 +31,12 @@ const VERSION = 1;
 export const IDENTITY_KEY = 'me';
 
 /** localStorage flag: a sign-out happened while offline and the server
- *  session must end as soon as the network returns. Sync on purpose —
- *  the boot-time read must not await anything. */
+ *  session must end as soon as the network returns. The value is the
+ *  sign-out's SCOPE ('local' — this device — or 'global' — every
+ *  session). Sync on purpose — the boot-time read must not await
+ *  anything. */
 const PENDING_SIGNOUT_KEY = 'orbit-pending-signout';
+type PendingScope = 'local' | 'global';
 
 type Entry = { at: number; value: unknown };
 
@@ -150,14 +153,30 @@ function backend(): Promise<Backend> {
  *  in memory beside the store so key scoping needs no async read. */
 let identityId = '';
 
+/** Resolves once the boot-time identity read has landed. Every
+ *  saved-copy read awaits it: on a cold offline reload the FIRST
+ *  fallback (a transport-failed read) can reach the store before the
+ *  identity's own read resolves — without this gate it would compute
+ *  an unscoped key and miss. After boot it is a settled promise; the
+ *  await is one microtask, never a roundtrip. */
+let identitySeeded: Promise<void> = Promise.resolve();
+
 if (!isServer) {
-  // A previously-saved identity scopes keys from the very first read —
-  // the memory copy is seeded from the store at boot (save() keeps it
-  // current); until it lands, keys stay unscoped and simply miss.
-  void backend().then(async (store) => {
+  // The saved identity scopes keys (and the data cache's user scope)
+  // from the very first read — the memory copy is seeded from the
+  // store at module load, before hydration's first query can fall
+  // back; rememberIdentity keeps it current from real answers.
+  identitySeeded = backend().then(async (store) => {
     const entry = await store.get(IDENTITY_KEY);
     const value = entry?.value as { id?: unknown } | undefined;
-    if (typeof value?.id === 'string') identityId = value.id;
+    if (typeof value?.id === 'string') {
+      identityId = value.id;
+      // The data cache's user scope too (#254): the offline reload's
+      // board seeds read user-scoped keys (board:<id>, boards) as soon
+      // as their route mounts — before any session read resolves —
+      // and until one does, the saved identity IS this device's truth.
+      cacheSetUser(value.id);
+    }
   });
 }
 
@@ -199,8 +218,10 @@ function scope(key: string): string {
   return key === IDENTITY_KEY ? key : identityId ? `${identityId}:${key}` : key;
 }
 
-/** Read a saved copy. A miss is null. */
+/** Read a saved copy. A miss is null. Awaits the boot seed first so
+ *  the scoping is settled before the key is computed. */
 export async function savedGet<T>(key: string): Promise<T | null> {
+  await identitySeeded;
   const store = await backend();
   return ((await store.get(scope(key)))?.value as T | undefined) ?? null;
 }
@@ -208,6 +229,7 @@ export async function savedGet<T>(key: string): Promise<T | null> {
 /** Write a saved copy — or clear it when the answer is null/undefined
  *  (a server "no session" always wins, including over yesterday's copy). */
 export async function savedPut(key: string, value: unknown): Promise<void> {
+  await identitySeeded;
   const store = await backend();
   if (value === null || value === undefined) {
     await store.delete(scope(key));
@@ -229,20 +251,26 @@ export async function savedClear(): Promise<void> {
  *  server session has actually ended. While set, wrapped reads answer
  *  locally and never touch the network. */
 export function pendingSignOut(): boolean {
-  if (isServer) return false;
+  return pendingSignOutScope() !== null;
+}
+
+/** The pending sign-out's scope — null when none is pending. */
+export function pendingSignOutScope(): PendingScope | null {
+  if (isServer) return null;
   try {
-    return localStorage.getItem(PENDING_SIGNOUT_KEY) === '1';
+    const value = localStorage.getItem(PENDING_SIGNOUT_KEY);
+    return value === 'global' ? 'global' : value === 'local' ? 'local' : null;
   } catch {
     // Storage blocked — treat as no pending sign-out (the session ends
     // on the next online sign-out instead).
-    return false;
+    return null;
   }
 }
 
-export function markPendingSignOut(): void {
+export function markPendingSignOut(scope: PendingScope): void {
   if (isServer) return;
   try {
-    localStorage.setItem(PENDING_SIGNOUT_KEY, '1');
+    localStorage.setItem(PENDING_SIGNOUT_KEY, scope);
   } catch {
     // Best-effort by design.
   }
@@ -268,15 +296,17 @@ const AUTH_COOKIE = /(?:^|;\s*)(sb-[^=]*-auth-token(?:\.\d+)?)=/g;
 /** Sign this device out locally, right now, without the network:
  *  identity, saved copies, the data cache and the queued edits all go,
  *  the signed-out UI can render immediately, and the pending flag
- *  makes the next online moment end the server session before any
- *  wrapped read uses it again. The server-side half (`endServerSession`
- *  in lib/auth.ts) is passed in by the caller so this module never
- *  imports the auth layer (it sits underneath it). */
+ *  makes the next online moment end the server session (in the given
+ *  scope — this device, or every device) before any wrapped read uses
+ *  it again. The server-side half (`endServerSession` in lib/auth.ts)
+ *  is passed in by the caller so this module never imports the auth
+ *  layer (it sits underneath it). */
 export async function signOutLocally(
   userId: string | undefined,
-  endSession: () => Promise<unknown>,
+  scope: 'local' | 'global',
+  endSession: (scope: 'local' | 'global') => Promise<unknown>,
 ): Promise<void> {
-  markPendingSignOut();
+  markPendingSignOut(scope);
   await savedClear();
   cacheClear();
   if (userId) outboxPurgeUser(userId);
@@ -284,7 +314,7 @@ export async function signOutLocally(
   // End the server session now when the network is up (the common
   // case: the POST form action failed but connectivity returned); the
   // pending flag covers the still-offline case.
-  await endSession().catch(() => {});
+  await endSession(scope).catch(() => {});
 }
 
 /** Best-effort local session teardown: supabase-js's own stored session
