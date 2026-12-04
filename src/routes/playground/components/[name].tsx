@@ -4,7 +4,7 @@ import { Show } from 'solid-js';
 
 import { playgroundPreload } from '../guard';
 import { PlaygroundHeading, PlaygroundShell, LifecycleTag } from '../shell';
-import { NotFound } from '../../../components/NotFound';
+import { StatusPage } from '../../../components/StatusPage';
 import { PAGES } from '../component-registry';
 
 export const route = {
@@ -19,7 +19,7 @@ export default function PlaygroundComponentPage(props: { params: { name: string 
   const page = () => PAGES[props.params.name];
   return (
     <PlaygroundShell>
-      <Show when={page()} fallback={<NotFound />}>
+      <Show when={page()} fallback={<StatusPage variant="404" />}>
         {(resolved) => (
           <>
             <PlaygroundHeading

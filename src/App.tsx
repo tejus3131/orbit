@@ -1,9 +1,12 @@
 import { Title } from '@solidjs/meta';
 import { useLocation } from '@solidjs/router';
-import { Loading, Show, createEffect, createMemo, onSettled } from 'solid-js';
+import { httpStatus } from '@solidjs/web';
+import { Errored, Loading, Show, createEffect, createMemo, onSettled } from 'solid-js';
 import { paths, Router } from './router';
 import { getMe } from './lib/auth';
 import { swNavigated } from './lib/sw-update';
+import { StatusPage } from './components/StatusPage';
+import { VARIANT_HTTP_STATUS, statusVariantForCause } from './lib/errors/status-variant';
 import { ThemeSync } from './components/ThemeSync';
 import { FlagSync } from './components/FlagSync';
 import { UserMenu } from './components/UserMenu';
@@ -115,15 +118,36 @@ export default function App() {
                   navigation, a hydration-detached copy) — two landmarks,
                   #229. A plain div with role="status" announces the wait
                   without claiming one (docs/standards/accessibility.md). */}
-              <Loading
-                fallback={
-                  <div role="status" class="p-6 text-sm text-neutral-400">
-                    Loading…
-                  </div>
-                }
+              {/* The app-level failure face (card #119): ONE boundary over
+                  the route outlet that picks the page from the thrown
+                  cause via the error catalogue. This is not the per-panel
+                  <Errored> resilience — that is card #118's. The status
+                  write is best-effort SSR (a no-op in the browser; late
+                  after the head has flushed). */}
+              <Errored
+                fallback={(err, reset) => {
+                  const variant = statusVariantForCause(err()) ?? '500';
+                  httpStatus(VARIANT_HTTP_STATUS[variant] ?? 500);
+                  return variant === '500' ? (
+                    <StatusPage
+                      variant="500"
+                      primary={{ label: 'Retry', onClick: () => reset() }}
+                    />
+                  ) : (
+                    <StatusPage variant={variant} />
+                  );
+                }}
               >
-                {props.children}
-              </Loading>
+                <Loading
+                  fallback={
+                    <div role="status" class="p-6 text-sm text-neutral-400">
+                      Loading…
+                    </div>
+                  }
+                >
+                  {props.children}
+                </Loading>
+              </Errored>
               <Show when={me()}>
                 <NotificationFeed />
                 <PushSetup />

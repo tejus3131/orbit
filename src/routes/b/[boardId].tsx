@@ -11,6 +11,7 @@ import { BoardSettings } from '../../components/board/BoardSettings';
 import { BoardChat } from '../../components/board/BoardChat';
 import { CardDrawer } from '../../components/board/CardDrawer';
 import { BoardColumn } from '../../components/board/BoardColumn';
+import { StatusPage } from '../../components/StatusPage';
 import { ACCESS_ENTITY, createBoardEngine, createEngine } from '../../lib/sync';
 import { perfTrack } from '../../lib/perf';
 import {
@@ -1226,21 +1227,14 @@ export default function Board(props: RouteProps<'/b/:boardId'>) {
       <Title>
         {view().board.name || 'Board'} - {brand.name}
       </Title>
-      <Show
-        when={!view().denied}
-        fallback={
-          <main class="flex h-[calc(100dvh-3rem)] flex-col items-center justify-center gap-3 px-4 text-center">
-            <h1 class="text-lg font-semibold">No access to this board</h1>
-            <p class="max-w-sm text-sm text-neutral-500 dark:text-neutral-400">
-              A workspace admin hasn't granted you view or write access here yet. This page updates
-              on its own the moment you're added.
-            </p>
-            <a href="/" class="text-sm font-medium text-indigo-600 underline dark:text-indigo-400">
-              Back to your boards
-            </a>
-          </main>
-        }
-      >
+      {/* The 403 face (card #119). "Request access" stays unwired: the
+          existing access-request flow reads the board row under board RLS
+          (boards_select_member needs user_board_access), which hides the
+          board from exactly the person this page is for — a self-request
+          needs a small security-definer RPC first. The page still updates
+          on its own once an admin grants access (the snapshot flips
+          denied). */}
+      <Show when={!view().denied} fallback={<StatusPage variant="403" />}>
         {/* dvh, not vh (#236): the mobile browser's collapsing URL bar
             shrinks the visual viewport below 100vh, and the board's bottom
             edge must stay inside it — with vh the last sliver of the shell
