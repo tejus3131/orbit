@@ -105,7 +105,8 @@ update without losing what I'm doing."
   goes offline, waits while the tab is hidden, skips entirely when
   `navigator.connection.saveData` is set, and runs at most every 6
   hours per user (a throttle marker in the user-scoped cache, cleared
-  by sign-out with the data it throttles). The bell reads
+  by sign-out with the data it throttles). Only a run that finished is
+  recorded, so one cut short starts again on the next load. The bell reads
   the saved inbox through the same `cachedStream` wrap every surface
   uses, so offline it opens on the saved list; a user change mid-run
   stops it before its next write, and sign-out clears it with the

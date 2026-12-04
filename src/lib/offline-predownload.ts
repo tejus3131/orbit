@@ -118,10 +118,6 @@ export function runPredownload(
     const lastRanAt = await env.lastRanAt();
     if (!gate()) return;
     if (!withinWindow(lastRanAt, startedAt)) return;
-    // Recorded at the start, not the end: a run the network interrupts
-    // does not retry on every load afterwards — the next window is
-    // hours away, and a partial save is still a save.
-    env.markRan(startedAt);
 
     /** One step: wait for a visible tab, fetch once, swallow failures —
      *  one failed read never stops the rest of the run. */
@@ -165,6 +161,10 @@ export function runPredownload(
     // The inbox — the bell's saved list.
     const inbox = await step(() => env.inbox());
     if (inbox && gate()) env.save('inbox', inbox);
+
+    // Recorded only when the run got to the end: one the connection (or a
+    // closed tab) cut short starts again on the next load.
+    if (gate()) env.markRan(startedAt);
   })();
 
   return { stop, done };

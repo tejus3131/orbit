@@ -38,7 +38,8 @@ function deferred<T>(): Deferred<T> {
   return { promise, resolve, reject };
 }
 
-const NOW = 1_000_000;
+// Past the run window, so a never-run user (last run 0) is due.
+const NOW = 1_000_000_000;
 
 /** The fake env: every fetch parks on a Deferred, the flips (offline,
  *  hidden, saveData) are mutable, and every write is recorded. */
@@ -232,6 +233,7 @@ describe('runPredownload', () => {
 
     await answer(h, null); // me
     await answer(h, [space('w1')]);
+    await vi.waitFor(() => expect(h.calls).toContain('ws:w1'));
     h.reject('ws:w1', new Error('net down')); // one failed step
     await answer(h, { boards: [board('b1', 10)], access: {} });
     await answer(h, snapshot());
@@ -277,6 +279,8 @@ describe('runPredownload', () => {
 
     expect(h.saved).toEqual([]);
     expect(h.calls).toEqual(['me', 'workspaces', 'ws:w1']);
+    // Cut short: not recorded, so the next load tries again.
+    expect(h.markers).toEqual([]);
   });
 
   it('stop() mid-run writes nothing — the account-switch brake', async () => {
@@ -293,6 +297,8 @@ describe('runPredownload', () => {
 
     expect(h.saved).toEqual([]);
     expect(h.calls).toEqual(['me', 'workspaces', 'ws:w1']);
+    // Cut short: not recorded, so the next load tries again.
+    expect(h.markers).toEqual([]);
   });
 
   it('a hidden tab waits for visibility before its first fetch', async () => {
@@ -300,7 +306,6 @@ describe('runPredownload', () => {
     h.state.hidden = true;
     const run = runPredownload(h.env, 'user-1');
 
-    await vi.waitFor(() => expect(h.markers).toEqual([NOW]));
     for (let i = 0; i < 25; i++) await Promise.resolve();
     expect(h.calls).toEqual([]);
 
@@ -318,7 +323,7 @@ describe('runPredownload', () => {
     h.state.hidden = true;
     const run = runPredownload(h.env, 'user-1');
 
-    await vi.waitFor(() => expect(h.markers).toEqual([NOW]));
+    for (let i = 0; i < 25; i++) await Promise.resolve();
     expect(h.calls).toEqual([]);
     run.stop();
     h.show(); // visibility returns after the stop
