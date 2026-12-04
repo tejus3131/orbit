@@ -1,6 +1,6 @@
 // What counts as a safe OAuth redirect URI for an MCP client — shared by
 // the consent flow (mcp-auth.ts). The edge function's registration
-// endpoint (supabase/functions/mcp/index.ts, safeRedirectUri) mirrors
+// endpoint (supabase/functions/mcp/oauth.ts, safeRedirectUri) mirrors
 // this rule; keep the two in step.
 //
 // Allowed, per RFC 8252 (OAuth for native apps) and what real harnesses

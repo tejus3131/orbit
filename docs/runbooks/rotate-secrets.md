@@ -76,7 +76,8 @@ They're not secrets.
 
 ### D. Supabase Edge Function secrets (per project, function `mcp`)
 
-Read with `Deno.env.get` in `supabase/functions/mcp/index.ts`. Set in the
+Read with `Deno.env.get` in the `supabase/functions/mcp/` modules
+(`http.ts`, `oauth.ts`, `telemetry.ts`). Set in the
 dashboard (Edge Functions → Secrets) or with
 `supabase secrets set --project-ref <ref> NAME=…`. CI never sets them
 (ci-cd.md: "configuration that lives in the provider stays in the

@@ -92,7 +92,7 @@ the playbook but not in code.
 
 - **Agents can't resolve cards.** `resolve_card` / `unresolve_card`
   exist in `mcp_exec` and in the permission taxonomy, but there's **no
-  tool** in `TOOLS` (`supabase/functions/mcp/index.ts`). Meanwhile
+  tool** in `TOOLS` (`supabase/functions/mcp/tools.ts`). Meanwhile
   `delete_card`'s description says "use resolve_card instead".
 - **Web writes aren't atomic.** `updateCard` replaces tags and assignees
   as a delete followed by an insert, in about 13 sequential calls (audit
