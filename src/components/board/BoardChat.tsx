@@ -1,5 +1,6 @@
 // Extracted from the board route (phase 6): a panel is its own module
 // so the route stays a wiring file (L5 rule 6).
+import { OfflineNote } from '../OfflineNote';
 import { liveQuery, useNavigate } from '@solidjs/router';
 import { For, Show, createEffect, createSignal, onCleanup } from 'solid-js';
 
@@ -963,6 +964,7 @@ export function BoardChat(props: {
               post();
             }}
           >
+            <OfflineNote label="Offline — your message will send when you reconnect" />
             <SmartTextarea
               value={draft()}
               onInput={setDraft}

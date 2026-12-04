@@ -59,39 +59,29 @@ let refreshing = false;
 let poked = false;
 const listeners = new Set<(queue: QueuedAction[]) => void>();
 
-// The session user accessor, registered once by App.tsx's mount (the
-// reactive memo lives in the Router context; the queue's callers —
-// panels, drainers, the future queue panel — read it through this).
-let userFn: () => string | null = () => null;
+// The signed-in user, as a PLAIN value the mount's effect keeps
+// current. Nothing here may read the session accessor directly: it is an
+// async memo, and a read from App's body subscribes the whole app tree
+// to it — the tree is then rebuilt, which mounts the queue again, and
+// the page spins until it crashes.
+let sessionUser: string | null = null;
 
 /** Wire the queue's user source and mount the app-wide drainer — the
  *  ONE call App.tsx makes (inside the Router context, next to the
- *  connection banner). */
+ *  connection banner). `userId` is read ONLY in the effect's compute
+ *  (see sessionUser). The effect itself is NOT gated by isServer
+ *  (createEffect consumes a hydration child id); only its read is. */
 export function mountOfflineQueue(userId: () => string | null | undefined): void {
-  userFn = () => userId() ?? null;
-  const drainer = createOutboxDrainer(userFn);
-  // Session arrival: the drainer's mount-time kick runs BEFORE the
-  // session query resolves (the raw memo read outside a tracking scope
-  // throws and is swallowed), so records queued before this page
-  // loaded would sit until the next connectivity flip. This effect
-  // suspends on the async memo and kicks once the session lands — the
-  // boot-effect pattern board-outbox uses. The effect itself is NOT
-  // gated by isServer (createEffect consumes a hydration child id);
-  // only its read is.
+  const drainer = createOutboxDrainer(() => sessionUser);
   createEffect(
-    () => {
-      if (isServer) return null;
-      return userId() ?? null;
-    },
+    () => (isServer ? null : (userId() ?? null)),
     (who) => {
+      sessionUser = who;
+      // A sign-out empties the panel's list; a sign-in fills it.
+      scheduleRefresh();
       if (who) drainer.kick();
     },
   );
-}
-
-/** The session user, when there is one. */
-function currentUser(): string | null {
-  return userFn();
 }
 
 function toAction(record: OutboxRecord): QueuedAction {
@@ -110,9 +100,7 @@ function toAction(record: OutboxRecord): QueuedAction {
 
 /** Re-read the queue and notify (idempotent while a refresh runs). */
 async function refresh(): Promise<void> {
-  const who = currentUser();
-  if (!who) return;
-  records = await outboxListAll(who);
+  records = sessionUser ? await outboxListAll(sessionUser) : [];
   snapshot = records.map(toAction);
   for (const listener of listeners) listener(snapshot);
 }
@@ -187,7 +175,7 @@ export function dependentsOf(id: string): string[] {
  *  any op still parked on a live surface is reverted there (engine
  *  failHeld through the held-kill registry). Returns every id removed. */
 export async function cancelQueued(id: string): Promise<{ removed: string[] }> {
-  const who = currentUser();
+  const who = sessionUser;
   if (!who) return { removed: [] };
   const removed = [id, ...dependentsOf(id)];
   // Kill first (the held op's revert), then delete: a parked op whose
@@ -206,7 +194,7 @@ export async function cancelQueued(id: string): Promise<{ removed: string[] }> {
  *  the captured expected state so the change applies whatever the
  *  server now holds — #257's conflict guard) and wake every drain. */
 export async function retryQueued(id: string, options?: { applyAnyway?: boolean }): Promise<void> {
-  const who = currentUser();
+  const who = sessionUser;
   if (!who) return;
   const patch: Partial<OutboxRecord> = { state: undefined, reason: undefined };
   if (options?.applyAnyway) patch.expected = undefined;

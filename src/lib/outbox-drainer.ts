@@ -27,6 +27,7 @@ import { isServer } from '@solidjs/web';
 import { connectivity, onConnectivityChange } from './offline-state';
 import { isTransportFailure } from './errors/network';
 import { errorCodeOf } from './errors/catalogue';
+import { backoffDelayMs, classifyFailure } from './retry-policy';
 import { expectedGuard, sendFor, type CardSends } from './board-outbox';
 import type { BoardOpPayload } from './board-ops';
 import {
@@ -50,6 +51,7 @@ import {
   isAuthRefusal,
   killHeld,
   markedSending,
+  NO_DEDUPE_KINDS,
   recordOwnedHere,
   registerQueuePoke,
   refusalReason,
@@ -164,13 +166,27 @@ export function createOutboxDrainer(userId: () => string | null | undefined): {
 
   let running = false;
   let rerun = false;
+  // A server that answered "not now" is asked again on the app's one
+  // backoff schedule; attempts count per record for this page's life.
+  const attempts = new Map<string, number>();
+  let retryTimer: ReturnType<typeof setTimeout> | undefined;
+
+  function retryLater(id: string, retryAfterMs = 0): void {
+    const attempt = (attempts.get(id) ?? 0) + 1;
+    attempts.set(id, attempt);
+    clearTimeout(retryTimer);
+    retryTimer = setTimeout(kick, Math.max(backoffDelayMs(attempt), retryAfterMs));
+  }
 
   /** One pass: send every unowned, unrefused, unheld record in order. */
   async function pass(user: string): Promise<void> {
     if (connectivity() === 'offline') return;
     // Re-list between sends: a create's ACK rewrites its followers'
     // temp ids, and the next record must read the REWRITTEN payload.
-    // The queue is capped (500) — the re-lists stay cheap.
+    // The queue is capped (500) — the re-lists stay cheap. One send per
+    // record per pass: a delete or a state write that failed must not
+    // turn the re-list into a resend loop.
+    const tried = new Set<string>();
     for (;;) {
       const queued = await outboxListAll(user);
       if (queued.length === 0) return;
@@ -179,12 +195,14 @@ export function createOutboxDrainer(userId: () => string | null | undefined): {
       const minted = new Set(queued.flatMap((record) => tempIdsMintedBy(record)));
       const next = queued.find(
         (record) =>
+          !tried.has(record.id) &&
           !recordOwnedHere(record) &&
           !record.state &&
           !markedSending(record) &&
           tempIdsAwaitedBy(record).every((id) => !minted.has(id)),
       );
       if (!next) return;
+      tried.add(next.id);
       try {
         const ack = await sendDirect(next);
         // The write is durable: resolve its temp id into the follower
@@ -198,18 +216,20 @@ export function createOutboxDrainer(userId: () => string | null | undefined): {
           // for the sign-in round trip; stop the pass.
           return;
         }
-        if (errorCodeOf(error) || !isTransportFailure(error)) {
-          // A server refusal (#256): mark the record failed/conflict
-          // with the plain reason — never silently dropped, never
-          // retried forever — and keep draining the rest.
-          const state = errorCodeOf(error) === 'CONFLICT' ? 'conflict' : 'failed';
-          await outboxUpdate(user, next.id, { state, reason: refusalReason(error) }).catch(
-            () => {},
-          );
-          killHeld(next.id);
-          continue;
+        const code = errorCodeOf(error);
+        if (!code && isTransportFailure(error)) return; // offline — resume on the next wake
+        const verdict = classifyFailure(error);
+        // Retryable: the rate limit wrote nothing, so any kind may wait.
+        // A 5xx may have landed, so only kinds the server dedupes re-send.
+        if (verdict.retryable && (code || !NO_DEDUPE_KINDS.has(next.kind))) {
+          retryLater(next.id, verdict.retryAfterMs);
+          return; // the record stays waiting, and queue order holds
         }
-        return; // transport: offline — resume on the next wake
+        // A refusal (#256): mark the record failed/conflict with the
+        // plain reason — never silently dropped, never retried forever —
+        // and keep draining the rest.
+        const state = code === 'CONFLICT' ? 'conflict' : 'failed';
+        await outboxUpdate(user, next.id, { state, reason: refusalReason(error) }).catch(() => {});
       }
       killHeld(next.id);
     }
@@ -252,6 +272,7 @@ export function createOutboxDrainer(userId: () => string | null | undefined): {
   document.addEventListener('visibilitychange', onVisible);
   kick();
   onCleanup(() => {
+    clearTimeout(retryTimer);
     removeEventListener('focus', wake);
     document.removeEventListener('visibilitychange', onVisible);
     stopListening();

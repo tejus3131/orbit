@@ -73,8 +73,10 @@ test('offline changes queue, and a dashboard page drains them exactly once', asy
       .getByRole('textbox');
     await titleInput.fill(renamed);
     await titleInput.press('Enter');
+    await drawer.getByRole('button', { name: /Chat ·/ }).click();
+    await expect(drawer.getByText('Offline — your comment will send')).toBeVisible();
     const composer = drawer.locator(
-      '[data-placeholder="Write a comment… markdown, @ to mention, # to cite a card or tag"]',
+      '[data-placeholder="Write a comment… markdown, @ to mention, # to cite a card"]',
     );
     await composer.click();
     await composer.fill(commentBody);
