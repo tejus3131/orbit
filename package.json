@@ -33,6 +33,7 @@
     "check:functions": "deno check supabase/functions/mcp/index.ts && deno lint --rules-exclude=no-import-prefix supabase/functions",
     "check:worker-boot": "node scripts/boot-worker.mjs",
     "check:migrations": "node scripts/check-migrations.mjs",
+    "db:schema-diff": "node scripts/schema-diff.mjs",
     "check:realtime": "node scripts/check-realtime.mjs",
     "docs:check": "node scripts/check-docs.mjs",
     "docs:stale": "node scripts/check-docs.mjs --stale",

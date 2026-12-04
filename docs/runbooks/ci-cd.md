@@ -4,7 +4,7 @@
 **Status:** Active  
 **Owner:** Tejus Gupta <hello@tejusgupta.dev>  
 **Created:** 2026-11-26  
-**Last reviewed:** 2026-12-04  
+**Last reviewed:** 2026-12-05  
 **Last verified:** 2026-12-05  
 **Describes:** current  
 **Review trigger:** any workflow or deploy-matrix change (same-commit rule)  
@@ -132,12 +132,15 @@ PR runs the always-on jobs — `classify`, `lint` (lint + typecheck),
 (The header comment in `quality.yml` still says "lint+typecheck only";
 that comment is stale, the jobs above are what runs.)
 
-Promised follow-up (not in Phase 0): `supabase db push --dry-run` →
-PR comment with the migration diff.
+The promised PR-comment schema diff shipped as pr-intel's schema diff
+report (W1b): the effective schema change against the base, built on
+the runner's local stack — `db push --dry-run` against a remote would
+need credentials a PR run must never have (ADR-15).
 
 ### W1b — `pr-intel` (pull_request → preview, main)
 
-Deterministic review aids; read-only except labels + one report comment:
+Deterministic review aids; read-only except labels + two report
+comments (MCP tools, schema diff):
 
 - **Labels** (bot-owned; human labels never touched): `migration`,
   `mcp`, `server`, `client`, `docs`, `infra`, `sync-engine`, `cache`,
@@ -167,6 +170,28 @@ Deterministic review aids; read-only except labels + one report comment:
   function directory at each revision (pre-split revisions hold the
   names in `index.ts` — same regex either way) and counts changed
   lines across the whole function directory.
+- **Schema diff report** (card #158; same-repo, non-draft PRs only):
+  when the diff ADDS a migration, both schema states — the merge
+  base's and the PR head's, the same diff point the guard uses — are
+  applied to the job's own local stack (ADR-15: no credentials; the
+  same pinned-CLI throwaway stack the quality `server` job builds),
+  dumped (`public`, `storage`, `realtime`: tables, columns, policies,
+  grants, triggers, function signatures/bodies) and the unified diff
+  is posted as ONE comment, upserted per push and truncated at hunk
+  boundaries under GitHub's 65,536-character body limit
+  (`scripts/schema-diff.mjs`, `pnpm db:schema-diff` locally — unit
+  tests pin the truncation). The base state is materialized in a temp
+  workdir from `git archive` (HEAD's config.toml + the base's
+  migrations) so the checkout is never touched; pg_dump's per-run
+  `\restrict` token is stripped so no fake change ever appears. A
+  migration with no effective schema change still gets a comment
+  saying exactly that. **Not a required check, and it must stay that
+  way** — a Docker hiccup can never block a merge. Cost: ~3–4 min on
+  the runner (stack start + two `db reset`s + two dumps; measured
+  locally at 17s start + 59s report with warm images), zero for PRs
+  that add no migration. Drafts skip it (`ready_for_review` fires the
+  job when a draft graduates) and so do fork PRs (the token is
+  read-only; the comment cannot be posted).
 
 Path-classification knowledge lives in quality.yml's filter and
 pr-intel.yml's label regexes — keep them in sync when paths move.
@@ -472,8 +497,8 @@ tests (`quality.yml`); no GitHub secret or variable holds any of them.
   `classify` job (W1b): `pull-requests: write` + `issues: write` for
   labels and the report comment. Scorecard's analysis job: the one
   `id-token: write` — the minimum the OSSF publish API accepts (W7).
-  No PR-triggered job writes except `classify`, which runs for
-  same-repo PRs only.
+  No PR-triggered job writes except `classify` and `schema-diff`
+  (W1b), which run for same-repo PRs only.
 - Every `uses:` pinned to a **full commit SHA** (not tags).
 - `persist-credentials: false` on checkout steps.
 - No `pull_request_target` with PR-head checkout — ever.
@@ -494,13 +519,14 @@ it died on a missing `--yes` the migrations leg had already learned.
 | ------------ | ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
 | `pnpm`       | `packageManager: pnpm@11.14.0` + action                     | every job                                                                                                                    | `--frozen-lockfile` on install — never resolve deps live                                                                                  |
 | `node`       | `node-version: 24` (setup-node)                             | every job                                                                                                                    | major pinned; patch floats with the distro — acceptable                                                                                   |
-| `supabase`   | `version: 3.4.0` (setup-cli action)                         | quality (local stack), deploy-preview/prod (remote)                                                                          | **every remote-mutating command carries `--yes`** — `db push` and `functions deploy` both; CI has no terminal to answer prompts           |
+| `supabase`   | `version: 3.4.0` (setup-cli action)                         | quality + pr-intel schema-diff (local stack), deploy-preview/prod (remote)                                                   | **every remote-mutating command carries `--yes`** — `db push` and `functions deploy` both; CI has no terminal to answer prompts           |
 | `deno`       | `deno-version: v2.9.8` (setup-deno action)                  | quality `functions` job (`pnpm check:functions`, `pnpm test:mcp`)                                                            | typecheck is read-only; the contract suite talks only to the CLI-served local function — no remote, no credentials                        |
 | `playwright` | devDependency `@playwright/test`, lockfile-pinned (^1.65.1) | quality `e2e` job (`pnpm test:e2e:browsers`, `pnpm test:e2e`), perf-nightly (`pnpm test:e2e:browsers`, `pnpm test:e2e:perf`) | invoked via package scripts (`pnpm exec`), never `npx`; browsers come from the pinned version's own download, cached on the lockfile hash |
 | `wrangler`   | devDependency, lockfile-pinned (^4.169.1)                   | deploy-preview/prod (`pnpm exec wrangler deploy`)                                                                            | invoked via `pnpm exec`, **never `npx`** — npx silently downloads latest on resolution failure, floating the deploy version               |
 | `gh`         | preinstalled on ubuntu-latest (floats)                      | deploy-preview/prod release steps, scorecard `summary` job                                                                   | `GH_TOKEN` set explicitly; every command fully-argued (no interactive paths) — floats are acceptable, gh's release/API surface is stable  |
 | `jq`         | preinstalled on ubuntu-latest (floats)                      | scorecard `summary` job (results JSON → summary table)                                                                       | read-only formatting of the run's own artifact — no pin needed                                                                            |
 | `curl`/`git` | runner image                                                | keep-alive (curl), pr-intel + deploy-preview/prod `changes` (git), quality `docs`, docs-staleness                            | read-only usage — no pin needed                                                                                                           |
+| `diff`/`tar` | runner image                                                | pr-intel schema-diff (`scripts/schema-diff.mjs`) — the unified diff of the two dumps; extracting the base's migrations       | local read-only usage (tar writes only to the job's temp dir) — no pin needed                                                             |
 
 ## Preview access setup (one-time)
 

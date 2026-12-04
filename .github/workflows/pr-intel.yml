@@ -14,6 +14,13 @@
 #   3. mcp tool report: when supabase/functions/mcp changes, diff the
 #      TOOLS array against the base and post ONE comment (updated in
 #      place on later pushes) listing added/removed/changed tools.
+#   4. schema diff report: when supabase/migrations changes, apply the
+#      PR's migrations and the base's to the runner's LOCAL stack
+#      (ADR-15: zero provider credentials), dump both schema states and
+#      post ONE comment with the unified diff — tables, columns,
+#      policies, grants, triggers, function signatures/bodies
+#      (scripts/schema-diff.mjs, card #158). A review aid, never a
+#      required check.
 #
 # Everything here is read-only analysis; it never blocks on style, only
 # on the migration guard (a correctness rule).
@@ -215,6 +222,99 @@ jobs:
             // user.type check: an author could post a comment containing
             // the marker — the bot must only ever edit its own comment.
             const marker = '<sub>pr-intel: deterministic report';
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              owner, repo, issue_number: pr.number, per_page: 100,
+            });
+            const prior = comments.find(c => c.user?.type === 'Bot' && c.body.includes(marker));
+            if (prior) {
+              await github.rest.issues.updateComment({ owner, repo, comment_id: prior.id, body });
+            } else {
+              await github.rest.issues.createComment({ owner, repo, issue_number: pr.number, body });
+            }
+
+  # Effective schema diff for migration PRs (card #158): the PR's
+  # migrations AND the base's are applied to the runner's LOCAL stack
+  # (ADR-15: zero provider credentials — the same throwaway stack the
+  # quality server/functions jobs build), both states are dumped
+  # (public, storage, realtime: tables, columns, policies, grants,
+  # triggers, function signatures/bodies) and the unified diff is
+  # posted as ONE comment, upserted per push. A review aid, NOT a
+  # check: it must never join the required checks — a Docker hiccup
+  # cannot block a merge. Same-repo PRs only (forks cannot receive the
+  # comment); non-drafts only (the stack is the expensive part, and
+  # ready_for_review fires this job the moment a draft graduates).
+  schema-diff:
+    needs: migration-guard
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.draft != true
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    # A job-level block REPLACES the whole default, so the reads are
+    # listed too: contents for the checkout + the git-based base
+    # resolution; pull-requests + issues to upsert the report comment
+    # (the comment API refuses without issues, same as classify).
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # the base's migrations are extracted from history
+
+      # Cheap gate before any Docker: added migrations only (the guard
+      # above has already failed modified/deleted ones), so a PR that
+      # touches no migration pays seconds, not a stack.
+      - name: Migrations added?
+        id: migrations
+        run: |
+          base="$(git merge-base "${{ github.event.pull_request.base.sha }}" HEAD)"
+          if git diff --name-only --diff-filter=A "$base" HEAD -- supabase/migrations/ | grep -q .; then
+            echo "added=true" >> "$GITHUB_OUTPUT"
+            echo "migrations added — building the schema diff"
+          else
+            echo "added=false" >> "$GITHUB_OUTPUT"
+            echo "no added migrations — nothing to diff"
+          fi
+
+      # Same pinned CLI as every stack job (docs/runbooks/ci-cd.md:
+      # a floating CLI means floating container digests).
+      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
+        if: steps.migrations.outputs.added == 'true'
+        with:
+          version: 3.4.0
+      # The next two steps run the exact commands behind the pass-through
+      # package scripts `pnpm dev:stack` and `pnpm db:schema-diff` (no
+      # flags, so no drift is possible) — this job needs neither pnpm
+      # nor node_modules: pr-intel runs on the runner's stock node, like
+      # the migration guard does.
+      - name: Start local Supabase stack
+        if: steps.migrations.outputs.added == 'true'
+        run: supabase start
+      - name: Effective schema diff (base vs head, local stack)
+        if: steps.migrations.outputs.added == 'true'
+        run: node scripts/schema-diff.mjs --base "${{ github.event.pull_request.base.sha }}" --out "$SCHEMA_DIFF"
+        env:
+          SCHEMA_DIFF: ${{ runner.temp }}/schema-diff.md
+
+      - name: Post schema diff comment (one, updated per push)
+        if: steps.migrations.outputs.added == 'true'
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          SCHEMA_DIFF: ${{ runner.temp }}/schema-diff.md
+        with:
+          script: |
+            const fs = require('node:fs');
+            const { owner, repo } = context.repo;
+            const pr = context.issue;
+            const body = fs.readFileSync(process.env.SCHEMA_DIFF, 'utf8');
+            // Upsert, and only ever edit THIS BOT's comment (an author
+            // could write the marker by hand): exactly one schema diff
+            // report tracks the latest push. The marker is distinct
+            // from the MCP tool report's, so the two never collide.
+            const marker = '<sub>pr-intel: schema diff';
             const comments = await github.paginate(github.rest.issues.listComments, {
               owner, repo, issue_number: pr.number, per_page: 100,
             });
