@@ -7,6 +7,8 @@ import { For, Show, createSignal } from 'solid-js';
 import { inviteMember, revokeInvite, type Invite, type InviteRole } from '../../lib/workspaces';
 import { errorMessage } from '../../lib/error-message';
 import { captureTeammateInvited } from '../../lib/telemetry';
+import { useOffline } from '../../lib/use-offline';
+import { OfflineNote } from '../OfflineNote';
 import type { WorkspaceOpPayload } from '../../lib/workspace-ops';
 
 export function InviteSection(props: {
@@ -25,6 +27,9 @@ export function InviteSection(props: {
   ) => void;
 }) {
   // ── invite form ───────────────────────────────────────────────────────
+  // Invites are server-minted (the id + token only exist post-response),
+  // so offline there is nothing to queue: the form says why, disabled.
+  const offline = useOffline();
   const [inviteEmail, setInviteEmail] = createSignal('');
   const [inviteRole, setInviteRole] = createSignal<InviteRole>('member');
   const [inviteBusy, setInviteBusy] = createSignal(false);
@@ -105,12 +110,13 @@ export function InviteSection(props: {
     <Show when={props.isAdmin()}>
       <section class="mt-8 rounded-2xl border border-neutral-200 bg-white p-5 dark:border-neutral-800 dark:bg-neutral-900">
         <h2 class="text-sm font-semibold uppercase tracking-wider text-neutral-400">
-          Invite someone
+          Invite someone <OfflineNote />
         </h2>
         <form class="mt-4 flex flex-col gap-2 sm:flex-row" onSubmit={invite}>
           <input
             type="email"
             required
+            disabled={offline()}
             placeholder="teammate@company.com"
             value={inviteEmail()}
             onInput={(e) => setInviteEmail(e.currentTarget.value)}
@@ -118,6 +124,7 @@ export function InviteSection(props: {
           />
           <select
             value={inviteRole()}
+            disabled={offline()}
             onChange={(e) => setInviteRole(e.currentTarget.value as InviteRole)}
             class="sm:w-36"
             aria-label="Invite role"
@@ -127,7 +134,7 @@ export function InviteSection(props: {
           </select>
           <button
             type="submit"
-            disabled={inviteBusy()}
+            disabled={inviteBusy() || offline()}
             class="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-500 disabled:opacity-60"
           >
             {inviteBusy() ? 'Inviting…' : 'Invite'}
@@ -159,7 +166,7 @@ export function InviteSection(props: {
       <Show when={props.invites.length > 0}>
         <section class="mt-6">
           <h2 class="mb-3 text-sm font-semibold uppercase tracking-wider text-neutral-400">
-            Pending invitations
+            Pending invitations <OfflineNote />
           </h2>
           <ul class="divide-y divide-neutral-200 rounded-2xl border border-neutral-200 bg-white dark:divide-neutral-800 dark:border-neutral-800 dark:bg-neutral-900">
             <For each={props.invites}>
@@ -184,7 +191,7 @@ export function InviteSection(props: {
                   </button>
                   <button
                     type="button"
-                    disabled={inviteBusy()}
+                    disabled={offline() || inviteBusy()}
                     class="rounded-lg px-2 py-1 text-xs font-medium text-indigo-600 hover:bg-indigo-50 disabled:opacity-50 dark:text-indigo-400 dark:hover:bg-indigo-950"
                     onClick={() => void reinvite(invite.email, invite.role)}
                   >
@@ -192,7 +199,8 @@ export function InviteSection(props: {
                   </button>
                   <button
                     type="button"
-                    class="rounded-lg px-2 py-1 text-xs font-medium text-red-500 hover:bg-red-50 dark:hover:bg-red-950"
+                    disabled={offline()}
+                    class="rounded-lg px-2 py-1 text-xs font-medium text-red-500 hover:bg-red-50 disabled:opacity-50 dark:hover:bg-red-950"
                     onClick={() => void revoke(invite.id)}
                   >
                     Revoke

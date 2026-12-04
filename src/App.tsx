@@ -31,6 +31,7 @@ import { NotificationBell } from './components/NotificationBell';
 import { PushSetup } from './components/PushSetup';
 import { SwUpdateChip } from './components/SwUpdateChip';
 import { ConnectionBanner } from './components/ConnectionBanner';
+import { OfflineToast } from './components/OfflineToast';
 import { InstallCard } from './components/InstallCard';
 import { PerfPanel } from './components/PerfPanel';
 import { perfActive } from './lib/perf';
@@ -282,6 +283,8 @@ export default function App() {
                 <SwUpdateChip />
                 {/* The offline banner — passive, never blocks editing. */}
                 <ConnectionBanner />
+                {/* The offline toast (card #255) — quiet "can't open" notes. */}
+                <OfflineToast />
                 {/* The install affordance — engagement-gated, dismissible. */}
                 <InstallCard />
                 {/* The perf debug panel (?perf=1) — a devtool, mounted app-wide. */}

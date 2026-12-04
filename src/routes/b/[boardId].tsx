@@ -6,10 +6,14 @@
 // face, the hover card and the failure toasts).
 import { Title } from '@solidjs/meta';
 import type { RouteProps } from '@solidjs/router';
-import { Show } from 'solid-js';
+import { Show, createEffect } from 'solid-js';
 
 import { requestSelfBoardAccess } from '../../lib/access';
 import { brand } from '../../lib/brand';
+import { cacheGet } from '../../lib/cache';
+import type { BoardSnapshot } from '../../lib/boards';
+import { useOffline } from '../../lib/use-offline';
+import { showOfflineToast } from '../../components/OfflineToast';
 import { DetailHoverCard } from '../../components/board/DetailHoverCard';
 import { FailureToasts } from '../../components/board/FailureToasts';
 import { StatusPage } from '../../components/StatusPage';
@@ -24,6 +28,38 @@ import { createBoardUi } from '../../components/board/route/create-board-ui';
 import { createWorkspaceSync } from '../../components/board/route/create-workspace-sync';
 
 export default function Board(props: RouteProps<'/b/:boardId'>) {
+  // The offline open gate (card #255): a board with no cached snapshot
+  // cannot load offline — the engine would throw into the route
+  // boundary. Say it BEFORE the engine even starts: a calm page with
+  // the why and a way back, plus the quiet toast. Reactive — the moment
+  // connectivity returns, the real page mounts and loads normally.
+  const offline = useOffline();
+  const blocked = () =>
+    offline() && cacheGet<BoardSnapshot>(`board:${props.params.boardId}`) === null;
+  createEffect(
+    () => blocked(),
+    (isBlocked, wasBlocked) => {
+      if (isBlocked && !wasBlocked) showOfflineToast("You're offline — can't open this board");
+    },
+  );
+  return (
+    <Show
+      when={!blocked()}
+      fallback={
+        <StatusPage
+          variant="offline"
+          title="Can't open this board"
+          message="You're offline, and this board isn't saved on this device yet. Boards you've already opened keep working."
+          secondary={{ label: 'Back to your boards', href: '/' }}
+        />
+      }
+    >
+      <BoardPage {...props} />
+    </Show>
+  );
+}
+
+function BoardPage(props: RouteProps<'/b/:boardId'>) {
   // Called synchronously, in the order the route's body always created
   // them — every signal/effect/memo keeps its owner and creation order.
   const sync = createBoardSync(props);
