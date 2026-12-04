@@ -167,11 +167,11 @@ Rules:
   (`panel`, `route`, `code`, `error_id` — the SAME id the user sees, so a
   report and the event line up; never message text). The taxonomy row
   is in [`observability.md`](../runbooks/observability.md).
-- **The test seam:** `?fault=<panel>` (dev builds only) makes that panel
-  throw on its next settle, so tests prove the other panels stay
-  interactive. `src/lib/errors/dev-fault.ts` is statically dead in
-  production — `import.meta.env.DEV` is baked to `false`, and
-  `dev-fault.test.ts` pins it.
+- **The test seam:** `?fault=<panel>` makes that panel throw on its next
+  settle, so tests prove the other panels stay interactive. It exists in
+  dev builds and in the Playwright build (`E2E_FAULTS=1`, set only by
+  `playwright.config.ts`). Both gates are build-time constants, `false` in
+  deployed builds; `dev-fault.test.tsx` pins it.
 
 ## The MCP surface
 

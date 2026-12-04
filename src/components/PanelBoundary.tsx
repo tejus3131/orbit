@@ -11,11 +11,11 @@
 // `ui_error` telemetry event per caught error, with the SAME error ID
 // the Details row shows.
 //
-// Dev-only fault seam: `?fault=<panel>` (with `name` matching the param)
-// makes the panel throw right after settle — e2e/unit tests inject
-// failures through it. `injectedFault` is statically dead in production
-// builds (see src/lib/errors/dev-fault.ts), and the probe itself is
-// gated on the same constant, so the seam cannot ship.
+// Fault seam: `?fault=<panel>` (with `name` matching the param) makes the
+// panel throw right after settle — e2e/unit tests inject failures through
+// it. It is statically off in deployed builds (see
+// src/lib/errors/dev-fault.ts) and the probe is gated on the same
+// constants, so the seam cannot ship.
 import { Errored, Show, createSignal, onSettled } from 'solid-js';
 import type { ParentProps } from 'solid-js';
 
@@ -49,11 +49,10 @@ export type PanelBoundaryProps = ParentProps & {
 };
 
 /** The fault probe: throws on settle when the URL names this panel.
- * Rendered inside the boundary in dev builds only — the env gate makes
- * it return null before any browser API is touched, and the whole
- * component is dropped from production bundles by constant folding. */
+ * Active in dev and Playwright builds only — elsewhere the gate makes it
+ * return null before any browser API is touched. */
 function FaultProbe(props: { panel: string }) {
-  if (!import.meta.env.DEV) return null;
+  if (!(import.meta.env.DEV || __E2E_FAULTS__)) return null;
   onSettled(() => {
     if (injectedFault(props.panel)) {
       throw new Error(`ui fault injection: ${props.panel}`);

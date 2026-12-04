@@ -1,12 +1,10 @@
-// 118: the error-boundary isolation journey. The dev-only ?fault=<panel>
-// seam (card #118) throws inside ONE panel; the panel collapses to its
-// inline face while every other panel on the page stays interactive.
-// The seam is statically dead in production builds (dev-fault.test.tsx
-// pins the env gate; the built bundles contain no fault code), so this
-// journey runs against the dev server — the production gate for it is
-// the unit suite.
+// 118: the error-boundary isolation journey. The ?fault=<panel> seam
+// (card #118) throws inside ONE panel; the panel collapses to its inline
+// face while every other panel on the page stays interactive. The seam is
+// compiled into the Playwright build only (E2E_FAULTS, playwright.config.ts)
+// — deployed builds have it off.
 //
-// Expected dev-console noise, not a failure: panels that mount during
+// Expected console noise, not a failure: panels that mount during
 // hydration (board, notifications, search, profile, members) throw
 // mid-hydrate, where the server — which cannot inject the fault —
 // rendered the children. Solid logs "Hydration key miss" for the
@@ -40,10 +38,7 @@ async function expectChatAlive(page: Page) {
   ).toBeVisible();
 }
 
-// The fault seam only exists in dev builds, so this journey runs against
-// the dev server — where the first visit to a route pays Vite's on-demand
-// compile (the board route is the app's biggest). The other journeys'
-// 60s budget assumes a prebuilt server; this one buys compile headroom.
+// Five panels, each with its own navigation: more than one journey's budget.
 test.setTimeout(180_000);
 
 test('a fault in each board panel leaves the rest interactive', async ({ page }) => {

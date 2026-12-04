@@ -78,9 +78,9 @@ properties and the `?fault=` keys, so they are never a raw path with
 ids in it. Catalogue causes keep their honest faces (`NOT_FOUND` hides
 Retry; a 401/403/404/429 picks its status page), and `AuthRequired`
 never renders — the boundary redirects to sign-in (`next` brings the
-person back). In dev, `?fault=<panel>` makes that one panel throw on
-its next settle, so a test can prove the others stay interactive; the
-seam is statically dead in production builds.
+person back). In dev and in the Playwright build, `?fault=<panel>` makes
+that one panel throw on its next settle, so a test can prove the others
+stay interactive; the seam is statically off in deployed builds.
 
 To wire a new page: wrap its main region (and each panel) in
 `<PanelBoundary name="…" route="…">`. Don't add a second
