@@ -1,0 +1,276 @@
+// Extracted from the board route (card #137): the board engine and its
+// live plumbing — the shared live channel, the entity store, the
+// persisted outbox, the failures tray, the comment bus, the author op
+// path (runOp) and the presence channel. A helper module (not a
+// component) so the route stays a wiring file (L5 rule 6); it is called
+// synchronously from the route's setup, so every signal/effect/memo
+// keeps the owner and creation order it always had.
+import { liveQuery, useNavigate, type RouteProps } from '@solidjs/router';
+import { createEffect, createMemo } from 'solid-js';
+
+import { noteEngagementEdit } from '../../InstallCard';
+import { useEntities } from '../../../lib/entity-store';
+import { perfTrack } from '../../../lib/perf';
+import { cachedStream, cacheGet, cachePut } from '../../../lib/cache';
+import { trackRecentBoard, warmBoardActive } from '../../../lib/prefetch';
+import { markBoardSynced } from '../../../lib/offline-state';
+import { createBoardPresence } from '../../../lib/presence';
+import { createBoardOutbox } from '../../../lib/board-outbox';
+import { useOpFailures } from '../../../lib/op-failures';
+import { getMe } from '../../../lib/auth';
+import {
+  boardStream,
+  createCard,
+  getBoardRevision,
+  getBoardSnapshot,
+  moveCard as moveCardServer,
+  resolveCard as resolveCardServer,
+  unresolveCard as unresolveCardServer,
+  updateCard as updateCardServer,
+  type BoardSnapshot,
+} from '../../../lib/boards';
+import {
+  applyBoardOp,
+  echoBoardOp,
+  guardsFor,
+  OPS_KNOWN,
+  tempIdsFor,
+  type BoardOpPayload,
+} from '../../../lib/board-ops';
+import { createBoardEngine } from '../../../lib/sync';
+
+const EMPTY: BoardSnapshot = {
+  board: {
+    id: '',
+    name: '',
+    owner_id: '',
+    workspace_id: null,
+    created_at: '',
+    updated_at: '',
+    client_op: null,
+    description: '',
+    access_delegation: false,
+  },
+  lists: [],
+  cards: [],
+  revision: 0,
+  myAccess: null,
+  denied: false,
+};
+
+/** A comment op payload (the drawer's engine consumes these too). */
+export type CommentOp = Extract<BoardOpPayload, { kind: 'comment-created' }>;
+
+/** What the open drawer hears from the board relay: a comment op, or the
+ *  failure of one (both engines' predictions drop under the same id). */
+export type CommentBusEvent =
+  { type: 'op'; payload: CommentOp; opId: string } | { type: 'fail'; opId: string };
+
+/** The live feed from the board relay into the open drawer's comment
+ *  engine (see createBoardSync). */
+export type CommentBus = {
+  emit: (payload: CommentOp, opId: string) => void;
+  emitFail: (opId: string) => void;
+  on: (listener: (event: CommentBusEvent) => void) => () => boolean;
+};
+
+export function createBoardSync(props: RouteProps<'/b/:boardId'>) {
+  // liveQuery: one shared channel per board, request-scoped on the server
+  // (SSR renders the first value and closes), reconnecting on the client.
+  const boardLive = liveQuery(boardStream, 'board');
+  // The L2 entity store (phase 1): both engines normalize their durable
+  // snapshots into it — every chip on this page resolves tag names from
+  // it, so a rename re-renders them all in the frame it lands (the
+  // canonical test). Declared BEFORE the engines: their ingest closures
+  // reference it, and while those only fire on async durable emissions
+  // today, the reference must not depend on that.
+  const entities = useEntities();
+  const engine = createBoardEngine(
+    // Perf mark: board open → first snapshot (docs/architecture/performance.md budget).
+    // The cached stream owns the mark: the cached seed paints instantly on
+    // a warm open (stamped warm), the first live value ends a cold one;
+    // every live yield refreshes the cache.
+    (boardId) =>
+      cachedStream(`board:${boardId}`, () => boardLive(boardId), 'board-revalidate', 'board-open'),
+    () => props.params.boardId,
+    EMPTY,
+    () => boardLive.status(props.params.boardId),
+    // The durable poll refresh gets its own mark: realtime outages show
+    // up here, not in board-open. It also keeps the cache warm when
+    // realtime is dead.
+    //
+    // Revision-gated (migration 0032's whole point): the poll's first
+    // read is the cursor ALONE — one tiny query. An unchanged board
+    // re-feeds the cached snapshot instead of six reads plus the full
+    // board over the wire, so idle tabs cost ~nothing server-side. The
+    // cache rides the same stream the engine feeds from (cachedStream
+    // writes every yield), so its revision is the engine's own; a
+    // missing/evicted cache or any landed write — mine or another
+    // viewer's, realtime dead or alive — bumps the cursor and takes the
+    // full path. Server logs showed the ungated poll re-snapshotting
+    // every 20s per tab at 600ms–1.5s a pull.
+    () =>
+      perfTrack('board-refresh', async () => {
+        const id = props.params.boardId;
+        const [revision, cached] = await Promise.all([
+          getBoardRevision(id),
+          cacheGet<BoardSnapshot>(`board:${id}`),
+        ]);
+        if (cached && cached.revision === revision) return cached;
+        const snapshot = await getBoardSnapshot(id);
+        cachePut(`board:${id}`, snapshot);
+        return snapshot;
+      }),
+    // Phase 1 (ADR-1): every durable board snapshot lands its tag
+    // rows and card_tags join rows in the entity store — the chips
+    // below resolve names from it, not from their embedded copies.
+    (snap) => entities.ingestBoardSnapshot(snap),
+  );
+  const view = engine.view;
+  const me = createMemo(() => getMe());
+  const navigate = useNavigate();
+  // The persisted outbox (#144): card ops queue durably, rehydrate on
+  // boot, and drain one-drainer-per-browser under a Web Lock. Other op
+  // kinds keep the in-memory semantics (remaining work on the card).
+  const outbox = createBoardOutbox({
+    engine,
+    view,
+    boardId: () => props.params.boardId,
+    userId: () => me()?.id,
+    sends: {
+      createCard: (listId, title, clientOp) => createCard(listId, title, clientOp),
+      moveCard: (cardId, listId, position) => moveCardServer(cardId, listId, position),
+      updateCard: (cardId, patch, clientOp) => updateCardServer(cardId, patch, clientOp),
+      resolveCard: (cardId) => resolveCardServer(cardId),
+      unresolveCard: (cardId) => unresolveCardServer(cardId),
+    },
+    // A true write failure drops the prediction on peers (a transport
+    // park keeps it — the edit is still queued, #144).
+    failRelay: (opId) => presence.broadcastOpFail(opId),
+  });
+  // The failures tray (#121): this page's unresolved failed writes stay
+  // listed app-wide until retried or dismissed. Tracking dies with the
+  // route (unresolved entries go stale — the change was reverted).
+  const failures = useOpFailures();
+  failures.track(engine, 'this board');
+
+  // The per-board last-synced watermark (offline UX): every durable
+  // snapshot the engine merges stamps the board's freshness. Reads the
+  // view's revision — the merged cursor, not the raw wire's.
+  createEffect(
+    () => ({ boardId: props.params.boardId, revision: view().revision }),
+    ({ boardId, revision }) => markBoardSynced(boardId, revision),
+  );
+
+  // The install affordance's engagement signal: edits are the moment a
+  // user benefits from installing. Counted per session, never blocking.
+  createEffect(
+    () => engine.ops().filter((op) => !op.remote).length,
+    (count, prev) => {
+      if (count > (prev ?? 0)) noteEngagementEdit();
+    },
+  );
+
+  // Prefetch bookkeeping (docs/architecture/performance.md, layer 3): this board is
+  // the user's most-recently-opened (the dashboard warms from that
+  // list), and while it is open its live channel owns the cache — a
+  // late warm finishing over it must not write stale.
+  //
+  // Param-keyed, NOT onSettled: the route is param-reactive — navigating
+  // to another board reuses this component — so the bookkeeping must
+  // follow the param. The cleanup releases the previous board on each
+  // change and at unmount.
+  createEffect(
+    () => props.params.boardId,
+    (boardId) => {
+      trackRecentBoard(boardId);
+      warmBoardActive(boardId, true);
+      return () => warmBoardActive(boardId, false);
+    },
+  );
+
+  /** Live feed from the board relay into the open drawer's comment engine:
+   *  received comment-created ops also append the row there. */
+  const commentListeners = new Set<(event: CommentBusEvent) => void>();
+  const commentBus: CommentBus = {
+    emit: (payload, opId) => {
+      for (const listener of commentListeners) listener({ type: 'op', payload, opId });
+    },
+    emitFail: (opId) => {
+      for (const listener of commentListeners) listener({ type: 'fail', opId });
+    },
+    on: (listener) => {
+      commentListeners.add(listener);
+      return () => commentListeners.delete(listener);
+    },
+  };
+
+  // ── provisional ops: the Figma relay ────────────────────────────────
+  // The author applies + sends + RELAYS the op; receivers apply it as a
+  // prediction the same instant. The durable echo retires it everywhere,
+  // guards hold intermediate snapshots off, and the author's failure
+  // relay (or the TTL) drops a prediction that never landed.
+
+  /** Author path: outbox op + relay to the other viewers. The optional
+   *  telemetry closure is the behavior event for the op — the engine
+   *  fires it when the echo retires (the write is durable). The describe
+   *  closure runs at ENQUEUE, before the local apply — the view still
+   *  holds the old values, so a failed rename names both halves (#121).
+   *  Card ops ride the persisted outbox (#144): the op id is fixed
+   *  BEFORE dispatch so the record and the engine op share it, and it
+   *  is the relay id too — one identity for the write everywhere. */
+  const runOp = (payload: BoardOpPayload, send: () => Promise<unknown>, telemetry?: () => void) => {
+    const opId = crypto.randomUUID();
+    const spec = outbox.spec(payload, send, opId);
+    if (telemetry) spec.telemetry = telemetry;
+    engine.mutate(spec, opId);
+    presence.broadcastOp({ opId, payload });
+  };
+
+  const presence = createBoardPresence(
+    props.params.boardId,
+    () => me(),
+    (op) => {
+      // Receiver path: apply the relay as a provisional prediction. Unknown
+      // payload shapes (older/newer clients) are ignored — the echo covers.
+      if ('payload' in op && op.payload && typeof op.payload === 'object') {
+        const payload = op.payload as BoardOpPayload;
+        if (typeof payload.kind === 'string' && OPS_KNOWN.has(payload.kind)) {
+          engine.applyRemote(
+            {
+              kind: payload.kind,
+              guards: guardsFor(payload),
+              tempIds: tempIdsFor(payload),
+              apply: (draft) => applyBoardOp(draft, payload, new Date().toISOString()),
+              echo: (durable) => echoBoardOp(durable, payload),
+            },
+            op.opId,
+          );
+          // A comment lands in the open drawer's own engine as well.
+          if (payload.kind === 'comment-created') {
+            commentBus.emit(payload, op.opId);
+          }
+        }
+      } else if ('opId' in op) {
+        engine.failRemote(op.opId);
+        // The open drawer's copy of that op drops too (same op id).
+        commentBus.emitFail(op.opId);
+      }
+    },
+  );
+
+  return {
+    boardLive,
+    entities,
+    engine,
+    view,
+    me,
+    navigate,
+    failures,
+    commentBus,
+    runOp,
+    presence,
+  };
+}
+
+export type BoardSync = ReturnType<typeof createBoardSync>;

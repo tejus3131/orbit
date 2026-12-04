@@ -130,7 +130,7 @@ web write paths stamp it on creates — for example `createCard`
   durable id by `client_op` (`src/lib/boards/cards.ts`); chat rows key the
   temp→durable swap by it (`src/lib/chat-rows.ts:41`); the workspace's
   board-create echo matches on it (`src/lib/workspace-ops.ts:458`); the
-  card drawer re-opens by it (`src/routes/b/[boardId].tsx:686`).
+  card drawer re-opens by it (`src/components/board/route/create-board-ui.ts`).
 - _Duplicate blocking_: `board_messages` only — a partial unique index
   (`supabase/migrations/0071_review_backstops.sql:30`). A replayed insert
   there fails on the index rather than double-posting.

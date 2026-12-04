@@ -87,7 +87,7 @@ loses them (#144).
 ## Telemetry
 
 `card_created` (on the echo of `create-card`) and `card_completed`
-(fired on **resolve**, `src/routes/b/[boardId].tsx`). `card_moved` is in
+(fired on **resolve**, `src/components/board/route/create-board-ops.ts`). `card_moved` is in
 the playbook but not in code.
 
 ## Known gaps
