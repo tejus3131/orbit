@@ -1136,6 +1136,9 @@ isOneToOne: false
 "notify_chat_mentions":
 { Args: { "p_actor_id": string,"p_board_id": string,"p_body": string,"p_card_id": string,"p_followers"?: (string)[] }; Returns: Json
                            },
+"notify_workspace_invite":
+{ Args: { "p_email": string,"p_workspace_id": string }; Returns: undefined
+                           },
 "orb_raise":
 { Args: { "p_code": string,"p_detail"?: Json,"p_message": string }; Returns: undefined
                            },
@@ -1179,6 +1182,9 @@ isOneToOne: false
                            },
 "user_board_access":
 { Args: { "p_board_id": string }; Returns: string
+                           },
+"user_board_access_for":
+{ Args: { "p_board_id": string,"p_user_id": string }; Returns: string
                            },
 "user_board_role":
 { Args: { "p_board_id": string }; Returns: string
