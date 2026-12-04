@@ -5,8 +5,9 @@
 -- pins the contract with TWIN boards/lists — one written the way the
 -- web app writes (PostgREST: role authenticated under the caller's
 -- JWT), one the way the edge function writes (mcp_exec under
--- service_role) — and proves the deletion preconditions (a list with
--- cards refuses, a board with cards refuses unless forced) are ONE
+-- service_role) — and proves the end-of-life preconditions (a list
+-- with open cards refuses, a board with open cards refuses to retire —
+-- #268: nothing is deleted anymore, the op marks) are ONE
 -- rule for both paths, that the access flow (grant / request /
 -- resolve) delivers the withheld mentions on both, and that the op
 -- result's "notifications" sibling key carries exactly the rows the
@@ -268,38 +269,48 @@ select throws_ok($q$select pg_temp.mcp('5eed0000-0000-4000-8000-000000000001'::u
 select is(pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_delete_list',
               jsonb_build_object('list_id', (select mcp_list from twin_lists)::text)) ->> 'ok',
           'true', 'web: an empty list deletes through the op');
+-- #268: a board's end-of-life is a retire. Roadmap holds OPEN cards,
+-- so both paths refuse with the retire precondition.
 select throws_ok($q$select pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_delete_board',
                     jsonb_build_object('board_id', '5eed0000-0000-4000-8003-000000000001'::uuid))$q$,
                   'P0001', 'ORB_PRECONDITION',
-                  'web: a board with cards refuses to delete without force');
+                  'web: a board with open cards refuses to retire');
 select throws_ok($q$select pg_temp.mcp('5eed0000-0000-4000-8000-000000000001'::uuid, 'delete_board',
                     jsonb_build_object('board_id', '5eed0000-0000-4000-8003-000000000001'::uuid))$q$,
                   'P0001', 'ORB_PRECONDITION',
                   'mcp: the same board refusal through mcp_exec');
--- The twin board gets a card, then the deliberate purge path.
+-- The web twin gains an OPEN card, so it refuses too — and nothing
+-- changes on the row.
 select is(pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_create_card',
               jsonb_build_object('list_id',
                                  (select (id)::text from public.lists
                                    where board_id = (select web_id from twins)
                                    order by position limit 1),
-                                 'title', 'Purge stakes')) ->> 'ok',
-          'true', 'web: the twin board gains a card (the purge stakes)');
+                                 'title', 'Retire stakes')) ->> 'ok',
+          'true', 'web: the twin board gains a card (the retire stakes)');
 select throws_ok($q$select pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_delete_board',
                     jsonb_build_object('board_id', (select web_id from twins)::text))$q$,
                   'P0001', 'ORB_PRECONDITION',
-                  'web: the twin board now refuses without force');
-select is(pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_delete_board',
-              jsonb_build_object('board_id', (select web_id from twins)::text,
-                                 'force', 'true')) ->> 'ok',
-          'true', 'web: force takes the sanctioned purge (purge_board)');
-select is((select count(*)::int from public.boards where id = (select web_id from twins)),
-          0, 'the purged twin board is gone');
-select is((select count(*)::int from public.cards
-            where board_id = (select web_id from twins)),
-          0, 'the purge took the board''s cards with it');
+                  'web: the twin board with an open card refuses to retire');
+select is((select retired_at is null from public.boards
+            where id = (select web_id from twins)),
+          true, 'the refused retire changed nothing');
+-- The empty twin retires through the op: ok, marked, and STILL THERE —
+-- the lists it was born with (and the ones this suite added) are
+-- exactly what a revive gives back.
+create temp table twin_lists_before on commit drop as
+select count(*)::int as lists
+from public.lists where board_id = (select mcp_id from twins);
 select is(pg_temp.mcp('5eed0000-0000-4000-8000-000000000001'::uuid, 'delete_board',
-              jsonb_build_object('board_id', (select mcp_id from twins)::text)) ->> 'ok',
-          'true', 'mcp: the empty twin board deletes through mcp_exec');
+              jsonb_build_object('board_id', (select mcp_id from twins)::text)) -> 'data' ->> 'retired',
+          'true', 'mcp: the empty twin board retires through mcp_exec');
+select is((select retired_at is not null from public.boards
+            where id = (select mcp_id from twins)),
+          true, 'the retired twin is marked, not removed');
+select is((select count(*)::int from public.lists
+            where board_id = (select mcp_id from twins)),
+          (select lists from twin_lists_before),
+          'the retired twin keeps its lists (nothing was deleted)');
 
 -- ── the access flow: grant ────────────────────────────────────────────────
 -- A fresh board (no seed notification fixtures on it): the grant tests
