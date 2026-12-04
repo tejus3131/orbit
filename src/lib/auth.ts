@@ -12,6 +12,12 @@ import { safeNext } from './next-path';
 import { friendlyError } from '../server/friendly';
 import { providerError, startProviderSignIn } from '../server/auth-provider';
 import {
+  clientIpKey,
+  retryAfterSeconds,
+  SIGN_IN_EMAIL_LIMIT,
+  takeKeyedLimit,
+} from '../server/rate-limit';
+import {
   createSupabaseDetachedClient,
   createSupabaseRequestClient,
   createSupabaseServiceClient,
@@ -136,6 +142,22 @@ export const signIn = formAction(async (formData: FormData) => {
   }
 
   const supabase = createSupabaseRequestClient();
+
+  // The sign-in email ceiling (5 per minute per caller, 0120): counted
+  // here, before the email is sent, keyed by the hashed platform-set
+  // address. No platform header (local development) leaves the request
+  // uncounted, like the seed's relaxed ceilings. The refusal is the
+  // form's own rate-limit copy (the same text providerError uses when
+  // Auth itself throttles), with the standard Retry-After beside it.
+  const ipKey = await clientIpKey(request);
+  if (ipKey) {
+    const waitMs = await takeKeyedLimit(createSupabaseServiceClient(), SIGN_IN_EMAIL_LIMIT, ipKey);
+    if (waitMs > 0) {
+      getRequestEvent()?.response.headers.append('Retry-After', String(retryAfterSeconds(waitMs)));
+      throw friendlyError('Too many attempts — wait a minute and try again.');
+    }
+  }
+
   const { error } = await supabase.auth.signInWithOtp({
     email,
     options: { emailRedirectTo: `${origin}/auth/confirm` },

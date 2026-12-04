@@ -99,9 +99,15 @@ export async function oauthRegister(request: Request): Promise<Response> {
   );
 }
 
-export function oauthError(status: number, code: string, description: string): Response {
+export function oauthError(
+  status: number,
+  code: string,
+  description: string,
+  extra: Record<string, string> = {},
+): Response {
   return json({ error: code, error_description: description }, status, {
     'Cache-Control': 'no-store',
+    ...extra,
   });
 }
 

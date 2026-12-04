@@ -6,13 +6,51 @@
 import type { APIEvent } from 'filesystem-routing/api';
 import { env } from 'virtual:solid-env/server';
 
+// The keyed limits (0120) count the CALLER, but the edge function sees
+// this proxy's fetches as coming from a Cloudflare egress address — so
+// the proxy forwards the caller's platform-set address (Cloudflare's
+// cf-connecting-ip) together with an HMAC of it under the project's
+// secret key, the one value only the Worker and the edge function hold.
+// The edge re-verifies before keying on it; whatever the client sent in
+// these headers is replaced here first, and a deployment where the two
+// halves hold different values simply falls back to the edge's own
+// platform-appended address hop.
+const CLIENT_IP_HEADER = 'x-orbit-client-ip';
+const CLIENT_IP_MAC_HEADER = 'x-orbit-client-ip-mac';
+
+async function hmacSha256Hex(secret: string, value: string): Promise<string> {
+  const key = await crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(secret),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign'],
+  );
+  const mac = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(value));
+  return [...new Uint8Array(mac)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
 /** Forwards the request to `<SUPABASE_URL>/functions/v1/mcp/<suffix>`. */
-export function forwardMcp(event: APIEvent, suffix: string): Promise<Response> {
+export async function forwardMcp(event: APIEvent, suffix: string): Promise<Response> {
   const incoming = new URL(event.request.url);
   const upstream = `${env.SUPABASE_URL.replace(/\/+$/, '')}/functions/v1/mcp${suffix}${incoming.search}`;
   // `new Request(dest, event.request)` carries method, headers and the
-  // body stream over and points Host at the upstream origin.
-  return fetch(new Request(upstream, event.request)).then(stripStaleEncodingHeaders);
+  // body stream over and points Host at the upstream origin; a
+  // constructed Request's headers stay writable, so the client-address
+  // pair is set (or cleared) on it — never passed through from the
+  // client.
+  const request = new Request(upstream, event.request);
+  const callerIp = event.request.headers.get('cf-connecting-ip');
+  request.headers.delete(CLIENT_IP_HEADER);
+  request.headers.delete(CLIENT_IP_MAC_HEADER);
+  if (callerIp) {
+    request.headers.set(CLIENT_IP_HEADER, callerIp);
+    request.headers.set(
+      CLIENT_IP_MAC_HEADER,
+      await hmacSha256Hex(env.SUPABASE_SECRET_KEY, callerIp),
+    );
+  }
+  return fetch(request).then(stripStaleEncodingHeaders);
 }
 
 // fetch() transparently decodes these codings before the body is served
