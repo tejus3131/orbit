@@ -126,6 +126,7 @@ export default defineConfig({
             'src/lib/mcp-redirect.test.ts',
             'src/lib/search-query.test.ts',
             'src/lib/require-user.test.ts',
+            'src/lib/errors/status-variant.test.ts',
             'src/routes/**/*.test.ts',
           ],
           alias: [
