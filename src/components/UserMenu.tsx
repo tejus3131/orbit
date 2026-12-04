@@ -6,10 +6,11 @@ import { Show, createSignal, onSettled, For } from 'solid-js';
 import { Avatar } from './Avatar';
 import type { MeProfile } from '../lib/auth';
 import { endServerSession, signOut } from '../lib/auth';
-import { cacheClear } from '../lib/cache';
+import { cachePurge } from '../lib/cache';
 import { outboxDepth, outboxPurgeUser } from '../lib/outbox-store';
 import { connectivity } from '../lib/offline-state';
 import { signOutLocally } from '../lib/offline-identity';
+import { armSignOut } from '../lib/session-events';
 import { addPasskey } from '../lib/passkey';
 import { applyTheme, parseTheme, saveTheme, writeThemeCookie, type Theme } from '../lib/theme';
 import {
@@ -415,9 +416,13 @@ export function UserMenu(props: { profile: () => MeProfile }) {
               // Cached data must not outlive the session on a shared
               // device — clear it as the sign-out posts. The queued edits
               // go too (ADR-0022: purged on explicit sign-out, kept on a
-              // mere session expiry).
-              cacheClear();
+              // mere session expiry). #114: arm the sign-out's broadcast
+              // now — it fires when the session read confirms the end,
+              // so sibling tabs purge and flip at once without racing
+              // the still-live cookies.
+              cachePurge();
               outboxPurgeUser(props.profile().id);
+              armSignOut(props.profile().id);
             }}
           >
             <button

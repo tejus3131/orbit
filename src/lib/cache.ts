@@ -178,6 +178,19 @@ function backend(): Promise<Backend> {
  *  cannot leak the previous user's content into a warm seed). */
 let userId = '';
 
+/** #114 — the clear/purge race brakes, two halves:
+ *  `generation` retires writes whose flight spans any clear (a
+ *  background writer — the offline predownload, a live stream's last
+ *  value — that started before the clear must not land after it), and
+ *  `purged` latches writes OFF from a PURGE (the sign-out path) until
+ *  the next scope arrives: those same background writers keep stepping
+ *  in the moments between the purge and the session read's flip, and
+ *  without the latch their next step re-lands the ended session's data
+ *  on the disk the purge just cleaned. `cacheSetUser` re-opens writes;
+ *  a captured-scope check retires anything that outlives its own user. */
+let generation = 0;
+let purged = false;
+
 /** Settles once the boot-time user scope is known. */
 let scopeKnown: Promise<unknown> = Promise.resolve();
 
@@ -188,9 +201,11 @@ export function cacheHoldForScope(until: Promise<unknown>): void {
   scopeKnown = until;
 }
 
-/** Scope the store to a user (App watches the session and calls this). */
+/** Scope the store to a user (App watches the session and calls this).
+ *  A new scope re-opens writes — see `purged` (#114). */
 export function cacheSetUser(id: string): void {
   userId = id;
+  purged = false;
 }
 
 function scoped(key: string): string {
@@ -223,13 +238,20 @@ export async function cacheGet<T>(key: string): Promise<T | null> {
   return entry.value as T;
 }
 
-/** Fire-and-forget write: never blocks, never throws. Every Nth write a
- *  sweep retires entries past the TTL and trims the store back to
+/** Fire-and-forget write: never blocks, never throws. A write whose
+ *  flight spans a clear is dropped, and from a purge (the sign-out
+ *  path, #114) writes stay off until the next scope arrives — the
+ *  session that produced them has ended. Every Nth write a sweep
+ *  retires entries past the TTL and trims the store back to
  *  MAX_ENTRIES (LRU by last write). */
 export function cachePut(key: string, value: unknown): void {
   void (async () => {
+    if (purged) return;
     await scopeKnown;
+    const at = generation;
+    const scope = userId;
     const store = await backend();
+    if (purged || at !== generation || scope !== userId) return;
     await store.put(scoped(key), { at: Date.now(), value });
     writes++;
     if (writes % SWEEP_EVERY === 0) {
@@ -251,9 +273,23 @@ export function cachePut(key: string, value: unknown): void {
   })();
 }
 
-/** Drop everything — the sign-out path: no cached data outlives the
- *  session on a shared device. */
+/** Drop everything (the test harness's reset). Nothing in flight
+ *  across the clear lands after it — but new writes do (a plain clear
+ *  is not a session end; the sign-out path uses cachePurge). */
 export function cacheClear(): void {
+  generation++;
+  void (async () => {
+    const store = await backend();
+    await store.clear();
+  })();
+}
+
+/** The sign-out purge: drop everything AND hold writes off until the
+ *  next scope arrives (#114) — nothing of the ended session may
+ *  re-land on the disk this just cleaned, on a shared device. */
+export function cachePurge(): void {
+  generation++;
+  purged = true;
   void (async () => {
     const store = await backend();
     await store.clear();

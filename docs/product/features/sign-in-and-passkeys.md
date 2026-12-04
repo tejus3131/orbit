@@ -1,6 +1,6 @@
 # Feature: Sign-in and passkeys
 
-**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-05 · **Describes:** current · **Cards:** #104, #105, #223, #234, #238
+**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-05 · **Describes:** current · **Cards:** #104, #105, #114, #223, #234, #238
 **Purpose:** How people get in (passwordless: passkeys, one-time email links, Google or GitHub), how they come back to where they were, how they leave (per-device or everywhere), and how an account is deleted or exported.
 
 ## What it does (user's words)
@@ -77,6 +77,43 @@ labelled control in settings for signing out everywhere."
   connection). Per-user local caches are still cleared on both paths:
   `cacheClear()` on submit, and the entity store drops with the user-id
   change (`App.tsx`).
+- **Session lifecycle (#114):** a session's end is felt everywhere it
+  left state, at once.
+  - **Sibling tabs:** the signing-out tab arms the broadcast at submit
+    and sends it over a BroadcastChannel
+    (`src/lib/session-events.ts`) as its own session read confirms the
+    end — never before, so a sibling's re-read cannot race the
+    still-live cookies. Every sibling still signed in as that user
+    drops its in-memory state and re-reads the session (the shared
+    cookies are already gone). An EXPLICIT sign-out (both menu paths,
+    online and offline) also purges the siblings' local copy of the
+    ended session's data and lands them on the signed-out home within
+    the same second — no click, no reload (held by the J12
+    session-lifecycle journey). A session that ends another way
+    (expiry, a revoke noticed on a read) only flips the siblings'
+    chrome: local data is kept ([ADR-0022](../../decisions/0022-offline-model.md)
+    — offline reloads paint from it), and each page's own stream
+    carries it the rest of the way (#251). The broadcast is the answer
+    to the parked tab: a quiet board's live stream may not refuse for
+    up to an access token's hour.
+  - **The device:** the data cache and queued writes were already
+    sign-out-scoped (`cacheClear()`, `outboxPurgeUser` — queued writes
+    are purged on an explicit sign-out and kept on a mere session
+    expiry, [ADR-0022](../../decisions/0022-offline-model.md), #251);
+    #114 makes the purge race-proof — a background write (the offline
+    predownload, a stream's last value) that is in flight across the
+    clear, or steps while the purge settles, is dropped, in every tab —
+    and adds the service worker's image cache (avatars), dropped on
+    sign-out so no cached bytes outlive the session on a shared device.
+    Saved offline copies stay unreachable by key (user-scoped,
+    `src/lib/offline-identity.ts`).
+  - **Live streams and token refresh:** the browser's realtime socket
+    holds its access token in callback mode (supabase-js wires its
+    `accessToken` into realtime); the 25 s heartbeat re-pulls it,
+    refreshing near expiry and pushing the new token onto the open
+    channel in place — no resubscribe, no re-snapshot storm. The
+    server-side `live()` generators keep the same property through the
+    same callback wiring, so a stream outlives an access token's hour.
 - **Signup** creates a profile and no workspace (`handle_new_user`,
   `0023`). Preview is invite-only (ci-cd.md → Preview access setup).
 - **Account deletion** (`deleteAccount`): refused while you're an owner
