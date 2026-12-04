@@ -78,6 +78,13 @@ projection of it.
     workspace owner or admin; a maintenance role with no acting user
     keeps its write, because the rule is about who is acting and the
     pgTAP fixtures rely on that.
+11. **Columns that place a row do not change** (0105). `lists.board_id`,
+    `board_messages.board_id`, `card_comments.card_id` and
+    `tags.workspace_id` are fixed for every writer by triggers. The
+    workspace owner tier (`workspace_members`) and `workspaces.owner_id`
+    are managed by a workspace owner: the creator takes the first owner
+    seat, anyone may leave, and a role with no acting user keeps its
+    write.
 
 ## Known violations
 
