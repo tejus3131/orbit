@@ -1,9 +1,9 @@
--- 25: notification write scope (card #247).
+-- 25: notification write scope (cards #247, #223).
 --
--- The insert contract from 0111, from both ends:
---   * refusals — a row naming another actor, a board-less row to
---     someone else, a board row whose recipient cannot see the board,
---     and a caller with no access to the board at all;
+-- The write contract, from both ends:
+--   * refusals — a direct INSERT is refused by the privilege system
+--     itself, whatever row it names (authenticated and anon hold no
+--     INSERT, and the resolver is not callable outside the writers);
 --   * every legitimate writer still lands its rows: mentions, chat,
 --     assignments, team membership, roles, board access grants and
 --     revokes, access requests and resolves, and the invite note.
@@ -12,7 +12,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(53);
+select plan(59);
 
 -- The session's base role, restored after every impersonated call.
 create temp table base on commit drop as select current_user as role_name;
@@ -59,28 +59,6 @@ begin
   perform set_config('role', v_role, true);
 end $$;
 
--- The chat-mention helper's own shape: (actor, board, card, body, followers).
-create function pg_temp.web_chat(p_user uuid, p_board uuid, p_card uuid, p_body text)
-returns jsonb
-language plpgsql as $$
-declare
-  v_role text := (select role_name from base);
-  r jsonb;
-begin
-  perform set_config('request.jwt.claims',
-                     jsonb_build_object('sub', p_user, 'role', 'authenticated')::text, true);
-  perform set_config('role', 'authenticated', true);
-  begin
-    execute format('select public.notify_chat_mentions(%L, %L, %L, %L, %L)',
-                   p_user, p_board, p_card, p_body, '{}') into r;
-  exception when others then
-    perform set_config('role', v_role, true);
-    raise;
-  end;
-  perform set_config('role', v_role, true);
-  return r;
-end $$;
-
 -- The invite note's own shape: (workspace, email), still role
 -- authenticated under the caller's JWT.
 create function pg_temp.web_invite(p_user uuid, p_ws uuid, p_email text) returns void
@@ -108,13 +86,13 @@ end $$;
 -- viewer:   5eed0000-0000-4000-8000-000000000004 (Vic: ws A member; Roadmap +
 --           Announcements view)
 -- outsider: 5eed0000-0000-4000-8000-000000000005 (no workspace at all)
--- ws A:     5eed0000-0000-4000-8001-0000000000a (Seed Alpha)
+-- ws A:     5eed0000-0000-4000-8001-00000000000a (Seed Alpha)
 -- team:     5eed0000-0000-4000-8002-000000000001 (Platform, ws A)
 -- boards A: 8003-…-01 Roadmap · -02 Platform (team-granted) · -03 Private ·
 --           -04 Announcements
 -- card:     5eed0000-0000-4000-8005-000000001001 (Roadmap #001, unassigned)
 
--- ── the insert policy: refusals ──────────────────────────────────────────
+-- ── direct inserts: refused by the privilege system itself ────────────────
 select throws_ok(
   $q$select pg_temp.as_user('5eed0000-0000-4000-8000-000000000003'::uuid,
     $i$insert into public.notifications (user_id, kind, board_id, actor_id, body)
@@ -122,14 +100,14 @@ select throws_ok(
                '5eed0000-0000-4000-8003-000000000001', '5eed0000-0000-4000-8000-000000000002',
                'not my words')$i$)$q$,
   '42501', null,
-  'policy: a row naming another actor is refused');
+  'direct insert: refused, whatever actor the row names');
 select throws_ok(
   $q$select pg_temp.as_user('5eed0000-0000-4000-8000-000000000003'::uuid,
     $i$insert into public.notifications (user_id, kind, actor_id, body)
        values ('5eed0000-0000-4000-8000-000000000004', 'invite',
                '5eed0000-0000-4000-8000-000000000003', 'board-less, someone else')$i$)$q$,
   '42501', null,
-  'policy: a board-less row addressed to someone else is refused');
+  'direct insert: refused, whatever recipient the row names');
 select throws_ok(
   $q$select pg_temp.as_user('5eed0000-0000-4000-8000-000000000003'::uuid,
     $i$insert into public.notifications (user_id, kind, board_id, actor_id, body)
@@ -137,7 +115,7 @@ select throws_ok(
                '5eed0000-0000-4000-8003-000000000001', '5eed0000-0000-4000-8000-000000000003',
                'recipient cannot see the board')$i$)$q$,
   '42501', null,
-  'policy: a board row whose recipient cannot see the board is refused');
+  'direct insert: refused, even for a recipient inside the board');
 select throws_ok(
   $q$select pg_temp.as_user('5eed0000-0000-4000-8000-000000000005'::uuid,
     $i$insert into public.notifications (user_id, kind, board_id, actor_id, body)
@@ -145,13 +123,14 @@ select throws_ok(
                '5eed0000-0000-4000-8003-000000000001', '5eed0000-0000-4000-8000-000000000005',
                'caller cannot see the board')$i$)$q$,
   '42501', null,
-  'policy: a caller with no access to the board is refused');
-select lives_ok(
+  'direct insert: refused, even for a caller who can see the board');
+select throws_ok(
   $q$select pg_temp.as_user('5eed0000-0000-4000-8000-000000000003'::uuid,
     $i$insert into public.notifications (user_id, kind, actor_id, body)
        values ('5eed0000-0000-4000-8000-000000000003', 'mention',
                '5eed0000-0000-4000-8000-000000000003', 'my own note to myself')$i$)$q$,
-  'policy: a board-less row addressed to the writer themself is allowed');
+  '42501', null,
+  'direct insert: refused, even for the writer themself');
 
 -- ── the ops' own caller checks (SECURITY DEFINER) ────────────────────────
 select throws_like(
@@ -199,13 +178,12 @@ select throws_like(
   'ORB_NOT_FOUND',
   'invite note: an outsider cannot send it');
 
--- ── mentions and chat (the policy-gated writers) ──────────────────────────
-select is((pg_temp.web_chat('5eed0000-0000-4000-8000-000000000001'::uuid,
-               '5eed0000-0000-4000-8003-000000000001'::uuid,
-               '5eed0000-0000-4000-8005-000000001001'::uuid,
-               'ping [mia](user:5eed0000-0000-4000-8000-000000000003) please')
-             -> 'loud' -> 0 ->> 'user_id'), '5eed0000-0000-4000-8000-000000000003',
-           'mention: the board mention reaches its target');
+-- ── mentions and chat (the ops' own definer writers) ──────────────────────
+select is((pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_add_comment',
+               jsonb_build_object('card_id', '5eed0000-0000-4000-8005-000000001001'::uuid,
+                                  'body', 'ping [mia](user:5eed0000-0000-4000-8000-000000000003) please'))
+             -> 'notifications' -> 0 ->> 'user_id'), '5eed0000-0000-4000-8000-000000000003',
+           'mention: the comment mention reaches its target');
 select is((select count(*)::int from public.notifications
             where user_id = '5eed0000-0000-4000-8000-000000000003'::uuid
               and kind = 'mention'
@@ -213,33 +191,36 @@ select is((select count(*)::int from public.notifications
               and card_id = '5eed0000-0000-4000-8005-000000001001'::uuid
               and actor_id = '5eed0000-0000-4000-8000-000000000001'::uuid), 1,
            'mention: the loud row landed');
-select is((pg_temp.web_chat('5eed0000-0000-4000-8000-000000000004'::uuid,
-               '5eed0000-0000-4000-8003-000000000003'::uuid, null,
-               'hello [mia](user:5eed0000-0000-4000-8000-000000000003)')
-             ->> 'loud'), '[]',
-           'mention: a caller without the board resolves nobody');
+select throws_like(
+  $$select pg_temp.web('5eed0000-0000-4000-8000-000000000004'::uuid, 'mcp_post_board_message',
+               jsonb_build_object('board_id', '5eed0000-0000-4000-8003-000000000003'::uuid,
+                                  'body', 'hello [mia](user:5eed0000-0000-4000-8000-000000000003)'))$$,
+  'ORB_NOT_FOUND',
+  'board chat: a caller without the board is refused before anything resolves');
 select is((select count(*)::int from public.notifications
             where kind = 'mention'
               and board_id = '5eed0000-0000-4000-8003-000000000003'::uuid), 0,
-           'mention: nothing landed for the board they cannot see');
+           'board chat: nothing landed for the board they cannot see');
+select is((pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_update_card',
+               jsonb_build_object('card_id', '5eed0000-0000-4000-8005-000000001001'::uuid,
+                                  'description', 'see [mia](user:5eed0000-0000-4000-8000-000000000003)'))
+             -> 'notifications' -> 0 ->> 'kind'), 'mention',
+           'description mention: the description writer delivers its target');
+select is((select count(*)::int from public.notifications
+            where user_id = '5eed0000-0000-4000-8000-000000000003'::uuid
+              and kind = 'mention'
+              and card_id = '5eed0000-0000-4000-8005-000000001001'::uuid
+              and actor_id = '5eed0000-0000-4000-8000-000000000001'::uuid
+              and body = 'see [mia](user:5eed0000-0000-4000-8000-000000000003)'), 1,
+           'description mention: the loud row landed');
 select throws_like(
-  $$select pg_temp.web_chat('5eed0000-0000-4000-8000-000000000001'::uuid,
-               '5eed0000-0000-4000-8003-000000000001'::uuid,
-               '5eed0000-0000-4000-8005-000000004001'::uuid,
-               'ping [mia](user:5eed0000-0000-4000-8000-000000000003)')$$,
-  'ORB_NOT_FOUND',
-  'mention: a card from another board is refused (the click target must belong to the row''s board)');
-select throws_like(
-  $q$select pg_temp.as_user('5eed0000-0000-4000-8000-000000000001'::uuid,
+  $q$select pg_temp.as_user('5eed0000-0000-4000-8000-000000000004'::uuid,
     $i$select public.notify_card_description_mentions(
-             '5eed0000-0000-4000-8000-000000000001'::uuid,
-             '5eed0000-0000-4000-8003-000000000001'::uuid,
-             '5eed0000-0000-4000-8005-000000004001'::uuid,
-             'see [mia](user:5eed0000-0000-4000-8000-000000000003)')$i$)$q$,
+             '5eed0000-0000-4000-8005-000000001001'::uuid)$i$)$q$,
   'ORB_NOT_FOUND',
-  'description mention: a card from another board is refused too');
+  'description mention: a caller who cannot edit the card''s board is refused');
 
--- ── assignments (the policy-gated writer, best-effort branch) ─────────────
+-- ── assignments (the definer writer, best-effort branch) ──────────────────
 select is((pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_update_card',
                jsonb_build_object('card_id', '5eed0000-0000-4000-8005-000000001001'::uuid,
                                   'assignees', '["5eed0000-0000-4000-8000-000000000003"]'::jsonb))
@@ -296,7 +277,7 @@ select is((select count(*)::int from public.notifications
               and board_id = '5eed0000-0000-4000-8003-000000000003'::uuid), 1,
            'resolve: the asker got their provided row');
 
--- ── the grant op (the policy-gated writer) ───────────────────────────────
+-- ── the grant op (the grant's own definer writer) ──────────────────────────
 -- Vic has no way into Platform (…-02): the team grant covers only
 -- Mia and the ws admin, and he is not on the team.
 select is((pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_grant_board_access',
@@ -345,7 +326,7 @@ select is((select count(*)::int from public.notifications
               and subject_team_id = '5eed0000-0000-4000-8002-000000000001'::uuid), 1,
            'team: the removed member got their board-less row');
 
--- ── the team grant clear (SECURITY DEFINER: recipients after losing access)
+-- ── the team grant clear (SECURITY DEFINER: recipients after losing access) ─
 select is((pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_set_board_team_access',
                jsonb_build_object('board_id', '5eed0000-0000-4000-8003-000000000002'::uuid,
                                   'team_id', '5eed0000-0000-4000-8002-000000000001'::uuid,
@@ -362,7 +343,7 @@ select is((select count(*)::int from public.notifications
               and user_id = '5eed0000-0000-4000-8000-000000000003'::uuid), 1,
            'team grant: the blocked member is Mia');
 
--- ── role changes (SECURITY DEFINER: board-less rows to someone else) ─────
+-- ── role changes (SECURITY DEFINER: board-less rows to someone else) ──────
 select is((pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_update_member_role',
                jsonb_build_object('workspace_id', '5eed0000-0000-4000-8001-00000000000a'::uuid,
                                   'user_id', '5eed0000-0000-4000-8000-000000000004'::uuid,
@@ -438,7 +419,7 @@ select throws_like(
                                   'user_id', '5eed0000-0000-4000-8000-000000000004'::uuid))$$,
   'ORB_NOT_FOUND', 'team: a team admin cannot remove another team admin');
 select ok(not has_function_privilege('anon', 'public.user_board_access_for(uuid, uuid)', 'execute'),
-          'anon cannot execute the recipient probe');
+           'anon cannot execute the recipient probe');
 select pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_update_card',
          jsonb_build_object('card_id', '5eed0000-0000-4000-8005-000000001001'::uuid,
                             'assignees', jsonb_build_array(
@@ -448,7 +429,29 @@ select is((select count(*)::int from public.notifications
             where kind = 'assignment'
               and user_id = '5eed0000-0000-4000-8000-000000000002'::uuid
               and card_id = '5eed0000-0000-4000-8005-000000001001'::uuid), 1,
-          'assignment: an assignee who cannot see the board does not cost the others their note');
+           'assignment: an assignee who cannot see the board does not cost the others their note');
+
+-- ── the write contract itself: only database functions write ─────────────
+select ok(not has_table_privilege('authenticated', 'public.notifications', 'insert'),
+           'authenticated holds no INSERT on notifications');
+select ok(not has_table_privilege('anon', 'public.notifications', 'insert'),
+           'anon holds no INSERT on notifications');
+select ok(not has_function_privilege('authenticated',
+           'public.notify_chat_mentions(uuid, uuid, uuid, text, uuid[])', 'execute'),
+           'the resolver is not callable outside the definer writers');
+select ok(not has_function_privilege('anon', 'public.notify_comment_mentions(uuid)', 'execute'),
+           'anon cannot execute the comment writer');
+select is(array(select f from unnest(array[
+            'public.notify_comment_mentions(uuid)',
+            'public.notify_board_message_mentions(uuid)',
+            'public.notify_card_description_mentions(uuid)',
+            'public.notify_new_assignees(uuid, uuid[])',
+            'public.notify_access_requests(uuid, uuid[], uuid[], uuid, text)',
+            'public.notify_access_grants(uuid, uuid[], uuid[], uuid, text)'
+          ]::text[]) f
+          where not has_function_privilege('authenticated', f, 'execute')),
+          '{}'::text[],
+          'the definer writers are executable by the web app');
 
 select * from finish();
 rollback;

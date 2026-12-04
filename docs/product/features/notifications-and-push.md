@@ -42,15 +42,18 @@ quiet, and each chat can be set to as loud or quiet as I like."
   (`push_subscriptions`, `0022`). Endpoints that answer 404/410 are
   deleted. It's only on if `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` are
   set (`env.ts`). Without them, notifications are in-app only.
-- Bodies are excerpts of up to 200 characters (the SQL write path,
-  `0111`).
-- **Write scope (`0111`):** every row is written by the database. The
-  insert policy admits only rows the caller caused themselves
-  (actor = caller), board-less rows only in the writer's own inbox,
-  and board rows only when writer and recipient can both see the
-  board; everything else rides guarded SQL functions that derive
-  recipients and actor from the triggering action (membership, roles,
-  revokes, resolves, invites).
+- Bodies are excerpts of up to 200 characters (the SQL write path).
+- **Write scope (`0113`, card #223):** notifications are written by
+  database functions only. Each writer is SECURITY DEFINER with a
+  fixed `search_path`, pins the actor to `auth.uid()`, and derives
+  the recipients, the click target and the excerpt from the row that
+  caused the note — a comment (`notify_comment_mentions`), a board
+  message (`notify_board_message_mentions`), a card description
+  (`notify_card_description_mentions`), the card's assignees
+  (`notify_new_assignees`), an access ask (`notify_access_requests`),
+  an access grant (`notify_access_grants`), and the member, role,
+  board-access and invite ops. `authenticated` and `anon` hold no
+  INSERT on the table.
 
 ## Data
 
@@ -86,7 +89,8 @@ quiet, and each chat can be set to as loud or quiet as I like."
 
 Notification writes are best effort: logged, never thrown, and never
 able to fail the action that caused them. Rows land with the write
-itself (the database op inserts them in the same transaction, `0111`);
+itself (the op's definer writer inserts them in the same transaction,
+`0113`);
 the web-push fan-out (`pushNotifications`) is the best-effort part.
 A push
 failure is per-recipient (`Promise.allSettled`). Offline, the bell shows

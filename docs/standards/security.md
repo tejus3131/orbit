@@ -79,3 +79,15 @@ Built per request by `reportOnlyCsp()` in `src/server/security-headers.ts`:
 
 Changing any header means updating the middleware, its test, and this
 document in the same PR.
+
+## Database write contract
+
+Notifications are written by database functions only (`0113`, card
+#223): `authenticated` and `anon` hold no `INSERT` on the table.
+Every writer is `SECURITY DEFINER` with a fixed `search_path`, pins the actor to
+`auth.uid()`, and derives the recipients, the click target and the
+excerpt from the row that caused the note — a comment, a board
+message, a card description, the card's assignees, an access ask, an
+access grant. What each writer may deliver, and the tests that pin it,
+are listed in
+[notifications-and-push.md](../product/features/notifications-and-push.md).

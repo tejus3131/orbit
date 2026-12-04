@@ -1130,11 +1130,26 @@ isOneToOne: false
 "mcp_write_error":
 { Args: { "p_board": string,"p_what": string }; Returns: string
                            },
+"notify_access_grants":
+{ Args: { "p_board_id": string,"p_body": string,"p_card_id": string,"p_team_ids": (string)[],"p_user_ids": (string)[] }; Returns: Json
+                           },
+"notify_access_requests":
+{ Args: { "p_board_id": string,"p_body": string,"p_card_id": string,"p_team_ids": (string)[],"p_user_ids": (string)[] }; Returns: Json
+                           },
+"notify_board_message_mentions":
+{ Args: { "p_message_id": string }; Returns: Json
+                           },
 "notify_card_description_mentions":
-{ Args: { "p_actor_id": string,"p_board_id": string,"p_body": string,"p_card_id": string }; Returns: Json
+{ Args: { "p_card_id": string }; Returns: Json
                            },
 "notify_chat_mentions":
 { Args: { "p_actor_id": string,"p_board_id": string,"p_body": string,"p_card_id": string,"p_followers"?: (string)[] }; Returns: Json
+                           },
+"notify_comment_mentions":
+{ Args: { "p_comment_id": string }; Returns: Json
+                           },
+"notify_new_assignees":
+{ Args: { "p_card_id": string,"p_prev": (string)[] }; Returns: Json
                            },
 "notify_workspace_invite":
 { Args: { "p_email": string,"p_workspace_id": string }; Returns: undefined

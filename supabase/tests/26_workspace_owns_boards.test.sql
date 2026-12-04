@@ -181,15 +181,17 @@ select is(pg_temp.val('5eed0000-0000-4000-8000-000000000001'::uuid,
 
 -- ── the mention fan-out: the audience is who the ladder says it is ────────
 
+create temp table mention_card on commit drop as
+  select id from public.cards
+   where board_id = '5eed0000-0000-4000-8003-000000000001'::uuid
+   order by id limit 1;
+update public.cards
+   set description = 'ping [Otto](user:5eed0000-0000-4000-8000-000000000005) and [Vic](user:5eed0000-0000-4000-8000-000000000004)'
+ where id = (select id from mention_card);
 create temp table mention_result on commit drop as
   select pg_temp.val('5eed0000-0000-4000-8000-000000000001'::uuid,
-    $$select public.notify_card_description_mentions(
-             '5eed0000-0000-4000-8000-000000000001'::uuid,
-             '5eed0000-0000-4000-8003-000000000001'::uuid,
-             (select id from public.cards
-               where board_id = '5eed0000-0000-4000-8003-000000000001'::uuid
-               order by id limit 1),
-             'ping [Otto](user:5eed0000-0000-4000-8000-000000000005) and [Vic](user:5eed0000-0000-4000-8000-000000000004)')::text$$) as r;
+    format('select public.notify_card_description_mentions(%L::uuid)::text',
+           (select id from mention_card))) as r;
 select is((select jsonb_array_length(r::jsonb) from mention_result), 1,
          'mention: only the member is in the notified set');
 select is((select count(*)::int from public.notifications n
