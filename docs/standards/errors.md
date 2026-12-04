@@ -101,6 +101,37 @@ message).
   Error". Use it only where the user seeing the generic text is
   acceptable.
 
+### The network's word (offline failures)
+
+One classifier decides "this failure is the network's":
+`isNetworkFailure(cause)` (`src/lib/errors/network.ts`). Every surface
+that reports a failure asks it — never its own message matching:
+
+- **What counts:** the device's combined verdict (`connectivity()` /
+  `isOnline()`, `lib/offline-state.ts`), a rejected fetch (the
+  `TypeError` every engine mints — "Failed to fetch", "Load failed",
+  supabase-js's `AuthRetryableFetchError`), a failed dynamic import (a
+  route chunk the network never delivered), and request timeouts
+  (`AbortError` / `TimeoutError`).
+- **What never counts:** a server ANSWER. A catalogue raise, the
+  no-session signal, or any status the server chose (4xx/5xx) is the
+  server talking — calling it offline hides a real refusal behind a
+  network excuse. `isServerAnswer` guards every arm.
+- **What it shows:** the literal `OFFLINE_MESSAGE` — "You're offline"
+  — the offline page's title, the panel reason line, and the
+  failed-write reason's prefix. Raw transport text (the fetch
+  `TypeError`) never reaches the UI: `errorMessage` returns the
+  literal before its fallback arm, so every `errorMessage` caller
+  (toasts, banners, the engine's `op.error`) inherits the verdict.
+- **Where it lands:** `statusVariantForCause` maps a network failure to
+  the `offline` StatusPage (client-only variant, no SSR status); the
+  app boundary (`App.tsx`) covers the nav's session reads too, so the
+  failure never escapes to the framework's bare "Uncaught Client
+  Exception" face.
+- `isTransportFailure(cause)` is the shape-only half (no device read)
+  for callers that fold in their own connectivity verdict — the retry
+  policy and the board outbox share it as their needle list.
+
 ### The failed-write surface (#121)
 
 Every optimistic write that fails renders through two surfaces: the
@@ -117,8 +148,10 @@ only Dismiss left). Both follow the same copy rules:
   holds the old values. A new op kind without a describer fails
   `op-failures.test.tsx`.
 - **The reason line is the catalogue, or literal copy** — a catalogue
-  failure shows its human text; an unknown failure (no code) shows
-  generic copy, never the raw provider/DB message (`opReason`).
+  failure shows its human text; a network failure shows the offline
+  literal ("You're offline — the change was not saved"); an unknown
+  failure (no code) shows generic copy, never the raw provider/DB
+  message (`opReason`).
 - **Retry is offered only when it can help** — an unknown failure
   (network, timeout) or `RATE_LIMITED`; a refusal the server will
   repeat shows only Dismiss (the reverted state stays).

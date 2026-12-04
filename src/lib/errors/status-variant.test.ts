@@ -49,6 +49,10 @@ describe('statusVariantForCause — any thrown value', () => {
     expect(statusVariantForCause({ name: 'ORB_RATE_LIMITED', message: 'Too many' })).toBe('429');
   });
 
+  it('reads a network failure (the shared classifier) as the offline page', () => {
+    expect(statusVariantForCause(new TypeError('Failed to fetch'))).toBe('offline');
+  });
+
   it('returns null for anything that is not a catalogue failure', () => {
     expect(statusVariantForCause(new Error('boom'))).toBeNull();
     expect(statusVariantForCause(null)).toBeNull();

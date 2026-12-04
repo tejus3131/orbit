@@ -21,6 +21,7 @@ import {
 import type { JSX } from '@solidjs/web';
 
 import { isRetryableCode, type ErrorCode } from './errors/catalogue';
+import { OFFLINE_MESSAGE } from './errors/network';
 import type { PendingOp } from './sync';
 
 /** One unresolved failed write, as the tray lists it. */
@@ -51,11 +52,14 @@ export function opSummary(op: { summary?: string }): string {
 }
 
 /** The reason line for a failed op (#121): the catalogue's human text
- *  when the server raised one, the engine's own timeout literal, or
- *  generic copy — never a raw provider/database message. */
+ *  when the server raised one, the engine's own timeout literal, the
+ *  offline literal when the network failed (the engine's error text
+ *  already carries the classifier's verdict — lib/errors/network.ts),
+ *  or generic copy — never a raw provider/database message. */
 export function opReason(op: { error?: string; code?: ErrorCode }): string {
   if (op.code) return op.error || 'Something went wrong';
   if (op.error === 'Timed out') return 'Timed out — the change was not saved';
+  if (op.error === OFFLINE_MESSAGE) return `${OFFLINE_MESSAGE} — the change was not saved`;
   return 'Something went wrong — the change was not saved';
 }
 

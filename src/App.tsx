@@ -127,7 +127,33 @@ export default function App() {
         return (
           <EntityContext value={entities}>
             <OpFailuresProvider api={failures}>
-              <>
+              {/* The app-level failure face (card #119): ONE boundary over
+                the app's whole chrome + route outlet that picks the page
+                from the thrown cause via the error catalogue — the LAST
+                resort (card #118's tier 3). Panel boundaries catch panel
+                failures first and RouteBoundary (just inside) catches
+                route ones, so this sees the chrome no inner tier can:
+                the nav's and the feed/push mounts' session reads — a
+                failure there used to escape every app boundary and land
+                in the framework's bare "Uncaught Client Exception" face.
+                A network failure reads as the offline page (the shared
+                classifier, lib/errors/network.ts). The status write is
+                best-effort SSR (a no-op in the browser; late after the
+                head has flushed). Since #122 it reports like the other
+                tiers, and the ID it shows is the event's. */}
+              <Errored
+                fallback={(err, reset) => {
+                  // Same pattern as the route boundary: the variant pick
+                  // and the best-effort SSR status write happen in the
+                  // fallback itself. `offline` declares no SSR status
+                  // (client-only variant) — the write is skipped, not
+                  // faked as 500.
+                  const variant = statusVariantForCause(err()) ?? '500';
+                  const status = VARIANT_HTTP_STATUS[variant];
+                  if (status !== null) httpStatus(status);
+                  return <AppBoundaryError variant={variant} error={err} reset={reset} />;
+                }}
+              >
                 <Title>{appName}</Title>
                 <ThemeSync me={me} />
                 {/* The flag runtime's client half: posthog-js identity +
@@ -174,41 +200,18 @@ export default function App() {
                   navigation, a hydration-detached copy) — two landmarks,
                   #229. A plain div with role="status" announces the wait
                   without claiming one (docs/standards/accessibility.md). */}
-                {/* The app-level failure face (card #119): ONE boundary
-                  over the route outlet that picks the page from the thrown
-                  cause via the error catalogue — the LAST resort (card
-                  #118's tier 3). Panel boundaries catch panel failures
-                  first and RouteBoundary (just inside) catches route
-                  ones, so this only sees app chrome (flags, feeds,
-                  banners) and renders the matching status page with
-                  Reload. The status write is best-effort SSR (a no-op in
-                  the browser; late after the head has flushed). Since
-                  #122 it reports like the other tiers, and the ID it
-                  shows is the event's. */}
-                <Errored
-                  fallback={(err, reset) => {
-                    // Same pattern as the route boundary: the variant
-                    // pick and the best-effort SSR status write happen in
-                    // the fallback itself.
-                    const variant = statusVariantForCause(err()) ?? '500';
-                    httpStatus(VARIANT_HTTP_STATUS[variant] ?? 500);
-                    return <AppBoundaryError variant={variant} error={err} reset={reset} />;
-                  }}
+                <Loading
+                  fallback={
+                    <div role="status" class="p-6 text-sm text-neutral-400">
+                      Loading…
+                    </div>
+                  }
                 >
-                  <Loading
-                    fallback={
-                      <div role="status" class="p-6 text-sm text-neutral-400">
-                        Loading…
-                      </div>
-                    }
-                  >
-                    {/* The route boundary (card #118's tier 2): a route
-                      error renders the branded page with Retry / Go
-                      back / Copy error ID, the nav header above stays
-                      interactive. */}
-                    <RouteBoundary>{props.children}</RouteBoundary>
-                  </Loading>
-                </Errored>
+                  {/* The route boundary (card #118's tier 2): a route error
+                    renders the branded page with Retry / Go back / Copy
+                    error ID, the nav header above stays interactive. */}
+                  <RouteBoundary>{props.children}</RouteBoundary>
+                </Loading>
                 <Show when={me()}>
                   <NotificationFeed />
                   <PushSetup />
@@ -224,7 +227,7 @@ export default function App() {
                 <Show when={perfOn()}>
                   <PerfPanel />
                 </Show>
-              </>
+              </Errored>
             </OpFailuresProvider>
           </EntityContext>
         );

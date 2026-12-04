@@ -15,6 +15,7 @@
 // (`retry_after_ms`) — the engine floors the wait at it.
 import { isRetryableCode, readOrbitError } from './errors/catalogue';
 import { isAuthRequired } from './auth-required';
+import { isTransportFailure } from './errors/network';
 
 /** The backoff schedule's first slot (attempt 1): 1s. */
 export const RETRY_BASE_MS = 1_000;
@@ -32,24 +33,14 @@ export type FailureVerdict = {
   retryAfterMs?: number;
 };
 
-/** The transport signatures a rejected fetch leaves in the browser:
- *  no server answered (or the request was torn down mid-flight, the
- *  answer unknowable — an abort), so no catalogue code exists either. */
-const NETWORK_MESSAGE = [
-  'failed to fetch',
-  'fetch failed',
-  'load failed',
-  'network',
-  'internet connection',
-  'offline',
-  'aborted',
-];
-
 /** A rejected send that never got a real server answer (the fetch
- *  itself failed — the network blip this card exists for). */
+ *  itself failed — the network blip this card exists for). The shared
+ *  transport classifier (lib/errors/network.ts) decides: message
+ *  needles (the abort included, #251) and the timeout DOMExceptions,
+ *  never a connectivity read — the caller owns that verdict where it
+ *  matters (the outbox parks on `degraded` too). */
 function isNetworkError(error: unknown): boolean {
-  const message = `${(error as { message?: unknown })?.message ?? ''}`.toLowerCase();
-  return NETWORK_MESSAGE.some((needle) => message.includes(needle));
+  return isTransportFailure(error);
 }
 
 /** An infrastructure failure the server raised without a catalogue

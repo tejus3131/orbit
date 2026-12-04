@@ -23,6 +23,7 @@ import { outboxPurgeUser } from '../lib/outbox-store';
 import { signInHref } from '../lib/next-path';
 import { StatusPage } from '../components/StatusPage';
 import { PanelBoundary } from '../components/PanelBoundary';
+import { OfflineFallback } from '../components/OfflineFallback';
 
 // A signed-out visitor gets the 401 status page (card #119): the SSR
 // status is set here in preload (getMe dedupes with the render's read),
@@ -269,10 +270,17 @@ export default function ProfilePage() {
     <Show
       when={me()}
       fallback={
-        <StatusPage
-          variant="401"
-          primary={{ label: 'Sign in', href: signInHref(`${location.pathname}${location.search}`) }}
-        />
+        // Offline, "no session" may be the network's word, not the
+        // server's — the gate shows the offline page instead.
+        <OfflineFallback>
+          <StatusPage
+            variant="401"
+            primary={{
+              label: 'Sign in',
+              href: signInHref(`${location.pathname}${location.search}`),
+            }}
+          />
+        </OfflineFallback>
       }
     >
       {(profile) => (
