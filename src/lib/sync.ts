@@ -697,6 +697,11 @@ function createEngineBody<S extends object>(
   // sweep (nothing of their own can time out: they never sent) and from
   // resume (only the drain dispatches them, in queue order).
   const held = new Set<string>();
+  // #257 — held ops sent again (the drain, or a manual retry). Their
+  // answer is the user's to see — a teammate's relayed op arriving
+  // while it is on the wire must not drop them, or a refusal ("someone
+  // else changed this") has nobody left to ask.
+  const resumed = new Set<string>();
   // #145 — ops waiting out a retry backoff (or a RATE_LIMITED window):
   // the send failed RETRYABLY and the write is idempotent, so instead
   // of failing (revert + failures tray) the engine re-sends on the
@@ -932,7 +937,7 @@ function createEngineBody<S extends object>(
         if (!older) return false;
         // Nor one that has not been sent at all: held for the drain, or
         // parked behind the create it waits on.
-        if (remote) return held.has(entryId) || parked.has(entryId);
+        if (remote) return held.has(entryId) || parked.has(entryId) || resumed.has(entryId);
         return !older.every((field) => spec.writes?.includes(field));
       };
       const survivors = draft.list.filter(
@@ -992,6 +997,7 @@ function createEngineBody<S extends object>(
       return false;
     }
     held.delete(opId);
+    resumed.add(opId);
     dispatchOp(opId, spec);
     return true;
   }
@@ -1365,6 +1371,7 @@ function createEngineBody<S extends object>(
         op.at = Date.now();
       }
     });
+    resumed.add(opId);
     // The revert undid the local change on failure — re-apply it.
     setView((draft) => {
       spec.apply(draft);

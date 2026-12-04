@@ -1848,6 +1848,38 @@ describe('#145: failure classification + backoff', () => {
     }
   });
 
+  it('a teammate’s relayed change does not drop a queued write being re-sent', async () => {
+    vi.useFakeTimers();
+    let h: ReturnType<typeof makeHarness> | undefined;
+    try {
+      h = makeHarness(snapshot([card('c1', 'l1', 1)]));
+      await tick();
+      let calls = 0;
+      let refuse: ((error: Error) => void) | undefined;
+      // Offline first (parked), then on the wire when the relay arrives.
+      const send = vi.fn(() => {
+        calls += 1;
+        if (calls === 1) return Promise.reject(new TypeError('Failed to fetch'));
+        return new Promise<void>((_, reject) => (refuse = reject));
+      });
+      const opId = h.engine.mutate({
+        ...renameSpec(send),
+        writes: ['title'],
+        parkOnTransport: (error) => error instanceof TypeError,
+      });
+      await tick();
+      expect(h.engine.resume(opId)).toBe(true);
+      h.engine.applyRemote({ ...renameSpec(send), send: undefined }, 'teammate-op');
+      flush();
+      refuse!(new Error('ORB_CONFLICT'));
+      await tick();
+      expect(h.engine.failed().map((op) => op.id)).toEqual([opId]);
+    } finally {
+      h?.dispose();
+      vi.useRealTimers();
+    }
+  });
+
   it('a relayed change keeps an edit still parked behind its create', async () => {
     vi.useFakeTimers();
     const h = makeHarness(snapshot([]));

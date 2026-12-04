@@ -145,7 +145,8 @@ ADR-6; only payload shapes move to entity keys (ADR-1).
     an op waiting out its backoff, and the backoff timer dies with the
     op (retired, dismissed, superseded) and with its owner. An op
     waiting to retry is the only copy of that intent: only a newer
-    local op covering all its writes replaces it, never a relayed one.
+    local op covering all its writes replaces it, never a relayed one. The same holds while a queued write is being re-sent
+    (#257): its answer, a conflict included, must reach the user.
 
 ## Known violations
 
