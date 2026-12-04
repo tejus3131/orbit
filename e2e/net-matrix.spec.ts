@@ -26,6 +26,7 @@ import {
   expireSession,
   expiredStorageState,
   flakyWrites,
+  removeSession,
   slow3G,
 } from './support/network';
 import { authFile, BOARDS, ROLES } from './support/seed';
@@ -354,6 +355,74 @@ test('session expired mid-use: a write fails honestly, never silently', async ({
     await expect(failuresBadge(page)).toBeVisible({ timeout: 15_000 });
     await failuresBadge(page).click();
     await expect(trayPanel(page).getByText(/^Couldn’t/)).toBeVisible();
+  } finally {
+    await context.close();
+  }
+});
+
+// The devtools story (#251): every `sb-` cookie is DELETED mid-use — not
+// expired, simply gone. The refused rename must not spin on a retry
+// schedule and must not lose the change: it lands in the tray, honestly
+// failed, telling the user to sign in, and its record waits. The user's
+// own next move — refresh — meets the auth-guard, which answers the
+// cookieless document load with sign-in carrying THIS board; once the
+// ceremony returns, the kept record re-sends and the new name is the
+// saved one, under the same account.
+test('session removed mid-use: the rename survives the sign-in round trip (#251)', async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const run = Date.now().toString(36);
+  const title = `E2E net ${run}`;
+  const renamed = `${title} (signed back in)`;
+  const context = await memberContext(browser);
+  const page = await context.newPage();
+
+  try {
+    await openBoard(page, { title });
+
+    // The cookie jar is emptied while the tab stays open.
+    await removeSession(context);
+
+    // The rename is refused — the session is gone — and the write is
+    // honestly failed into the tray: told to sign in, never re-sent on
+    // a schedule, the board not pretending it landed.
+    await renameCard(page, title, renamed);
+    await expect(failuresBadge(page)).toBeVisible({ timeout: 15_000 });
+    await failuresBadge(page).click();
+    await expect(trayPanel(page).getByText('Sign in first')).toBeVisible();
+
+    // The refused write triggered the engine's refresh re-read — with
+    // the session gone it must refuse, not answer "no access": the
+    // board keeps its honest last-good view (the card, reverted to its
+    // durable name) instead of flipping to the fake denial state.
+    await expect(card(page, title)).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: "You don't have access to this board" }),
+    ).toHaveCount(0);
+
+    // The user's own next move: refresh. A cookieless document load of
+    // the board is the auth-guard's to answer — sign-in, this board as
+    // the return path.
+    await page.reload();
+    await page.waitForURL(/\/sign-in\?next=/, { timeout: 15_000 });
+
+    // The same account signs back in and lands on the SAME board, where
+    // the kept record re-sent after the ceremony: the new name is the
+    // saved one, the old one is gone, nothing still "saving" or failed.
+    await signInWithMagicLink(page, ROLES.member.email);
+    await expect(page).toHaveURL(new RegExp(`/b/${BOARDS.roadmap}$`), { timeout: 30_000 });
+    await expect(card(page, renamed).getByText('Syncing')).toHaveCount(0, { timeout: 30_000 });
+    await expect(page.getByText(title, { exact: true })).toHaveCount(0);
+    await expect(failuresBadge(page)).toHaveCount(0);
+
+    // The write truly landed on the server — a fresh signed-in eye
+    // sees the new name, once.
+    const fresh = await memberContext(browser);
+    const other = await fresh.newPage();
+    await other.goto(`/b/${BOARDS.roadmap}`);
+    await expect(other.getByText(renamed, { exact: true })).toBeVisible({ timeout: 25_000 });
+    await fresh.close();
   } finally {
     await context.close();
   }

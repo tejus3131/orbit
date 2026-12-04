@@ -191,6 +191,16 @@ export async function expireSession(context: BrowserContext): Promise<void> {
 }
 
 /**
+ * REMOVE every `sb-` cookie a live context is signed in with — the
+ * devtools story (#251): the whole `sb-` jar deleted while the tab
+ * stays open. Distinct from `expireSession`: nothing is left to refuse,
+ * the session is simply absent, the way a cleared cookie jar presents.
+ */
+export async function removeSession(context: BrowserContext): Promise<void> {
+  await context.clearCookies({ name: /^sb-/ });
+}
+
+/**
  * A full storage state for `role` with the session expired — for
  * journeys that START signed out-by-expiry. Reads the state the setup
  * project saved, so the setup project must have run first.
