@@ -7,7 +7,8 @@
 import { validateHeader } from './scripts/commit-conventions.mjs';
 
 export default {
-  extends: ['@commitlint/config-conventional'],
+  // No `extends`: a preset's style rules (subject case, body line length)
+  // would reject messages the PR-title check accepts. One rule, one grammar.
   plugins: [
     {
       rules: {
@@ -19,9 +20,6 @@ export default {
     },
   ],
   rules: {
-    // Dependabot bump titles ("chore(deps): bump actions/github-script
-    // from d746ffe… to 3a2844b… (#145)") legitimately exceed 100 chars.
-    'header-max-length': [0],
     'orbit-card-ref': [2, 'always'],
   },
 };
