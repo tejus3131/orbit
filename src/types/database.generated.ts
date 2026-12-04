@@ -667,6 +667,34 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"rate_limit_counters": {
+                  Row: {
+                    "hits": number,"limit_name": string,"subject_id": string,"window_kind": string,"window_start": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "hits"?: number,"limit_name": string,"subject_id": string,"window_kind": string,"window_start": string
+                  }
+                  Update: {
+                    "hits"?: number,"limit_name"?: string,"subject_id"?: string,"window_kind"?: string,"window_start"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"rate_limits": {
+                  Row: {
+                    "entity": string,"limit_name": string,"max_count": number,"subject_kind": string,"window_kind": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "entity": string,"limit_name": string,"max_count": number,"subject_kind": string,"window_kind": string
+                  }
+                  Update: {
+                    "entity"?: string,"limit_name"?: string,"max_count"?: number,"subject_kind"?: string,"window_kind"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
                 },"tags": {
                   Row: {
                     "created_at": string,"description": string,"id": string,"name": string,"workspace_id": string
@@ -1182,6 +1210,9 @@ isOneToOne: false
                            },
 "purge_workspace_boards":
 { Args: { "p_workspace_id": string }; Returns: Json
+                           },
+"rate_limit_take":
+{ Args: { "p_limit": string,"p_subject": string }; Returns: undefined
                            },
 "realtime_topic_allows":
 { Args: { "p_topic": string }; Returns: boolean

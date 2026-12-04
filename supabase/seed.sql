@@ -242,3 +242,16 @@ insert into public.api_tokens (id, user_id, name, token_hash, workspace_scope, a
    jsonb_build_object('*', jsonb_build_array(
      'get_me', 'list_workspaces', 'list_notifications', 'mark_notification_read',
      'mark_notification_unread', 'mark_all_notifications_read')));
+
+-- ── creation limits: relaxed for this stack (card #116) ─────────────────
+-- Migration 0118 seeds the REAL ceilings (3 workspaces an hour, 5
+-- boards a minute, … — docs/standards/security.md). This seed raises
+-- them out of the way so the local and CI stack can do what it exists
+-- for: the pgTAP suites and the e2e/perf journeys create many rows
+-- quickly as the same signed-in person, which a hosted project must
+-- refuse. This file never reaches a hosted project (see the header:
+-- deploys push migrations without --include-seed), and the limits
+-- table itself is closed to every API role (no privileges, no RLS
+-- policies), so a signed-in person cannot change a ceiling anywhere —
+-- only this seed, a migration, or a maintainer's SQL console can.
+update public.rate_limits set max_count = 1000000;

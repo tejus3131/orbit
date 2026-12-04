@@ -145,7 +145,14 @@ export async function inviteMember(input: {
     )
     .select('id, token, created_at, expires_at')
     .single();
-  if (error || !invite) throw new Error(error?.message ?? 'Could not create the invitation');
+  // The creation limits (0118) refuse through the catalogue: rethrow as
+  // an OrbitError so the person sees the plain-words message (and the
+  // retryable code rides along) instead of the sanitised generic page.
+  if (error || !invite) {
+    throw (
+      orbitFromPostgrest(error) ?? new Error(error?.message ?? 'Could not create the invitation')
+    );
+  }
 
   // The in-app half of the invite: existing users hear about it in the
   // bell too (email still goes out separately when configured). The
