@@ -14,12 +14,13 @@ email domains can be invited."
 
 - **Roles** (`workspace_members.role`, `0004_workspaces.sql`): `owner` |
   `admin` | `member`. Invites carry `admin` or `member`, never `owner`.
-- **A role alone doesn't grant board access to members.** Owners and
-  admins get `edit` on every board in the workspace. A plain member sees
-  a board only if they own it, have a personal grant, or belong to a team
-  with a grant (`user_board_access`, latest in
-  `0023_teams_org_numbers_workspace.sql`). See
-  [boards-and-access](./boards-and-access.md).
+- **A role alone doesn't grant board access to members.** Board access
+  is ownership or an explicit grant, resolved by `user_board_access`
+  (latest in `0112_workspace_owns_boards.sql`): for a workspace member,
+  the first match wins — a personal override (a `view` override beats an
+  admin's role), the creator pointer, the owner/admin role, then a team
+  grant. Everyone else, admins included, sees only what that ladder
+  gives them. See [boards-and-access](./boards-and-access.md).
 - **Signup creates no workspace** (`handle_new_user`, `0023`). New users
   join what they were invited to, or create one.
 - **Name:** 1–80 characters. **Slug:** `^[a-z0-9][a-z0-9-]{1,39}$`,
