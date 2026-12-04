@@ -95,8 +95,8 @@ a row here. A PR that fixes one removes its row.
 
 | Violation | Path | Fixing card |
 | --- | --- | --- |
-| Mutation logic lives in TypeScript, not in per-op functions: web server fns validate and write tables directly ("May not: contain business logic duplicated elsewhere"). | `src/lib/boards.ts:1306` (`updateCard`), `src/lib/workspaces.ts` | #129–#132 |
-| Web mutations log their events in a separate request (`log_event` RPC after the write), not in the same transaction as the change (rule 4). | `src/lib/boards.ts` (`logCardEvent`, called from `updateCard`) | #129–#132 |
+| Mutation logic lives in TypeScript, not in per-op functions: web server fns validate and write tables directly ("May not: contain business logic duplicated elsewhere"). | `src/lib/boards/cards.ts` (`updateCard`), `src/lib/workspaces.ts` | #129–#132 |
+| Web mutations log their events in a separate request (`log_event` RPC after the write), not in the same transaction as the change (rule 4). | `src/lib/boards/cards.ts` (`logCardEvent`, called from `updateCard`) | #129–#132 |
 
 ## Schema awaiting a decision
 

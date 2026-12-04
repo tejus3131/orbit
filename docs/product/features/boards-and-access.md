@@ -33,7 +33,7 @@ board. I can let editors invite others themselves."
   always, and other members only under the workspace's board-creation
   policy (`admins` / `team_admins` / `everyone`, via
   `user_can_create_boards`). The same rule is pre-checked by
-  `createBoard` (`src/lib/boards.ts`) and `mcp_exec` for their
+  `createBoard` (`src/lib/boards/board.ts`) and `mcp_exec` for their
   friendlier errors; the policy is the enforcement. New boards get
   three lists: To do, In progress, Done (`DEFAULT_LISTS`).
 - **Name** 1–80 characters (`0001`). **Description** ≤ 4,000 (web and MCP
@@ -48,7 +48,7 @@ board. I can let editors invite others themselves."
   workspace owners/admins can, plus team admins on boards their team can
   edit (`user_is_team_admin_on_board`, `0024`). Changing the flag itself
   is owners/admins only, enforced at every surface: the web server
-  function (`updateBoard`, `src/lib/boards.ts`), MCP `update_board`, and
+  function (`updateBoard`, `src/lib/boards/board.ts`), MCP `update_board`, and
   the settings UI, which shows members a read-only status line instead
   of the switch (#115).
 - **Revision cursor:** every board-scoped change bumps

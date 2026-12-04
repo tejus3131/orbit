@@ -108,7 +108,7 @@ Things the guard doesn't do:
 - It checks **cookie presence only** (no network). An expired or revoked
   session passes the guard, and your server fn then throws
   `AuthRequiredError` (`src/lib/auth-required.ts`, thrown by
-  `requireUser` in `src/lib/boards.ts`). Client code can recognise it
+  `requireUser` in `src/lib/boards/helpers.ts`). Client code can recognise it
   with `isAuthRequired(err)`.
 - Public pages that need a session for part of the page (the consent
   page) render their own sign-in link with
@@ -210,7 +210,7 @@ panel should:
 5. Live in `src/components/board/<Panel>.tsx` and read the board engine's
    `view()` and the entity store. Don't start its own producer. Board
    chat and comment pages already ride the board topic (`chat`,
-   `commentPages` in `BoardTopicSnapshot`, `src/lib/boards.ts`).
+   `commentPages` in `BoardTopicSnapshot`, `src/lib/boards/stream.ts`).
 6. Sit inside its own `PanelBoundary` (section 2) — a panel that renders
    outside one fails the review checklist.
 

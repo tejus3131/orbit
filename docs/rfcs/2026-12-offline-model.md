@@ -121,13 +121,13 @@ shell for app routes when offline (`src/sw.ts:169`).
 (`supabase/migrations/0014_board_detail.sql:18`), and `board_messages`
 (`supabase/migrations/0023_teams_org_numbers_workspace.sql:318`), and the
 web write paths stamp it on creates — for example `createCard`
-(`src/lib/boards.ts:1351`), `createList` (`src/lib/boards.ts:1271`),
-`createBoard` (`src/lib/boards.ts:1140`), `addComment`
-(`src/lib/boards.ts:1959`), and `postBoardMessage`
-(`src/lib/boards.ts:2244`). What the server actually honours:
+(`src/lib/boards/cards.ts`), `createList` (`src/lib/boards/lists.ts`),
+`createBoard` (`src/lib/boards/board.ts`), `addComment`
+(`src/lib/boards/comments.ts`), and `postBoardMessage`
+(`src/lib/boards/chat.ts`). What the server actually honours:
 
 - _Identity resolution_: a follow-up on a provisional row resolves the
-  durable id by `client_op` (`src/lib/boards.ts:1738`); chat rows key the
+  durable id by `client_op` (`src/lib/boards/cards.ts`); chat rows key the
   temp→durable swap by it (`src/lib/chat-rows.ts:41`); the workspace's
   board-create echo matches on it (`src/lib/workspace-ops.ts:458`); the
   card drawer re-opens by it (`src/routes/b/[boardId].tsx:686`).
@@ -135,7 +135,7 @@ web write paths stamp it on creates — for example `createCard`
   (`supabase/migrations/0071_review_backstops.sql:30`). A replayed insert
   there fails on the index rather than double-posting.
 - _No dedupe anywhere else_: `createCard` inserts without checking for an
-  existing `client_op` (`src/lib/boards.ts:1343`), and the indexes on the
+  existing `client_op` (`src/lib/boards/cards.ts`), and the indexes on the
   other tables are not unique
   (`supabase/migrations/0012_client_op.sql:15`). A create retried after a
   lost ACK can insert twice. Updates and moves carry no `client_op` at
@@ -149,11 +149,11 @@ failures (offline, timeout) are not in the catalogue — the drainer needs
 that class added by #145.
 
 **Positions.** Moves send a fractional midpoint the server re-validates
-and RLS-checks (`src/lib/boards.ts:1795`); the merge sorts by position
+and RLS-checks (`src/lib/boards/cards.ts`); the merge sorts by position
 (`src/lib/sync.ts:304`); `unresolve_card` already heals a position that
-collided with neighbours that moved (`src/lib/boards.ts:1778`). Chat and
-comment order is server-assigned at insert (`src/lib/boards.ts:1947`,
-`src/lib/boards.ts:2232`).
+collided with neighbours that moved (`src/lib/boards/cards.ts`). Chat and
+comment order is server-assigned at insert (`src/lib/boards/comments.ts`,
+`src/lib/boards/chat.ts`).
 
 **Assumed base for this RFC:** ADR-6 (engine semantics locked),
 ADR-5 (single write path, `docs/decisions/0005-single-write-path.md`),
@@ -186,13 +186,13 @@ the reason, `docs/process/README.md` §7).
 | User action                                                      | Offline class        | Note (current code)                                                                                                          |
 | ---------------------------------------------------------------- | -------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
 | Open a previously opened board                                   | local-only           | paints from `board:<id>` cache; watermark chip shows last sync                                                               |
-| Open a card, edit title/description/priority                     | queued               | `updateCard` patches only the given fields (`src/lib/boards.ts:1383`)                                                        |
+| Open a card, edit title/description/priority                     | queued               | `updateCard` patches only the given fields (`src/lib/boards/cards.ts`)                                                       |
 | Assign/edit tags, assignees                                      | queued               | part of `update-card`; tags resolve by stable id in the entity store                                                         |
-| Create a card / list / board                                     | queued               | creates already carry `client_op` (`src/lib/boards.ts:1351`); echo keyed by it                                               |
-| Move a card (drag)                                               | queued               | fractional position, server re-validates (`src/lib/boards.ts:1795`)                                                          |
+| Create a card / list / board                                     | queued               | creates already carry `client_op` (`src/lib/boards/cards.ts`); echo keyed by it                                              |
+| Move a card (drag)                                               | queued               | fractional position, server re-validates (`src/lib/boards/cards.ts`)                                                         |
 | Rename a list / board                                            | queued               | field patches, last-writer-wins                                                                                              |
-| Comment on a card / post in board chat                           | queued               | seq is server-assigned at insert (`src/lib/boards.ts:1947`)                                                                  |
-| Resolve / unresolve a card                                       | queued               | RPCs raise catalogue errors with human text (`src/lib/boards.ts:1761`)                                                       |
+| Comment on a card / post in board chat                           | queued               | seq is server-assigned at insert (`src/lib/boards/comments.ts`)                                                              |
+| Resolve / unresolve a card                                       | queued               | RPCs raise catalogue errors with human text (`src/lib/boards/cards.ts`)                                                      |
 | Delete a card / list                                             | queued (see Q3)      | rejection on a gone target is informative, not a failure                                                                     |
 | Search                                                           | local-only (warmed)  | the page seeds from the `ws-detail:<id>` cache (`src/routes/search.tsx:64`); a fresh query offline fails with Retry          |
 | Card timeline (events)                                           | disabled-with-reason | a direct network fetch, not cached (audit A-37, `docs/process/audit-2026-12-01.md:72`)                                       |
@@ -210,16 +210,16 @@ The server is the single authority (ADR-6; the database echo is the only
 retirement). No interactive merge UI: a solo-maintained product takes
 predictable, documented losers over a conflict dialog.
 
-| Op kind                                                                                  | Policy                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| ---------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Field edits (title, description, priority, board/list name)                              | Last-writer-wins **by field**. A queued op carries only the fields the user changed (`src/lib/boards.ts:1383`), so a peer's edit to a different field merges; the same field goes to whoever drains later.                                                                                                                                                                                                                                                                                               |
-| Tags / assignees                                                                         | Last-writer-wins on the set. The vocabulary itself lives in the entity store by stable id (`src/lib/entity-store.ts:31`), so a peer's new tag never disappears — only the card's membership set can be overwritten.                                                                                                                                                                                                                                                                                      |
-| `move-card`                                                                              | **Position rebase.** The queued op stores (target list, fractional position). On drain: target list gone or card gone → reject with an actionable message; otherwise the server-side op re-midpoints the stored position between the card's _current_ neighbours when the neighbourhood moved, else applies it as-is. Precedent: `unresolve_card` already heals colliding positions (`src/lib/boards.ts:1778`). Two offline peers' moves both land; the merge sorts by position (`src/lib/sync.ts:304`). |
-| Creates (`create-card`, `create-list`, `board-created`, `comment-created`, chat message) | Idempotent by `client_op`: a replay mints nothing new, and the echo retires the queued op by identity (`src/lib/chat-rows.ts:41`). Landing order is drain order, not send order (seq assigned server-side at insert).                                                                                                                                                                                                                                                                                    |
-| Deletes                                                                                  | Reject with an actionable message when the target is already gone ("'Fix login' was deleted while you were offline — nothing to do"); treat as resolved, not retried.                                                                                                                                                                                                                                                                                                                                    |
-| Target resolved meanwhile                                                                | Reject with the actionable pattern the resolve RPC already uses ("this card is resolved — unresolve it first", `src/lib/boards.ts:1767`); the move op needs the same check (a small server change, #144/#129 scope).                                                                                                                                                                                                                                                                                     |
-| Access revoked meanwhile                                                                 | Reject, revert, and toast the specific reason — the process §8 copy ("Couldn't move 'Fix login' to Done — you no longer have edit access"). RLS-filtered reads surface as generic "not found" today (`src/lib/boards.ts:1332`); #145's classification must map them to the access message. The view then follows the durable snapshot's `denied` state (`src/lib/sync.ts:327`).                                                                                                                          |
-| `update-board` / workspace policy ops                                                    | Workspace ops are disabled offline (matrix above), so no policy conflicts exist.                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| Op kind                                                                                  | Policy                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| ---------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Field edits (title, description, priority, board/list name)                              | Last-writer-wins **by field**. A queued op carries only the fields the user changed (`src/lib/boards/cards.ts`), so a peer's edit to a different field merges; the same field goes to whoever drains later.                                                                                                                                                                                                                                                                                               |
+| Tags / assignees                                                                         | Last-writer-wins on the set. The vocabulary itself lives in the entity store by stable id (`src/lib/entity-store.ts:31`), so a peer's new tag never disappears — only the card's membership set can be overwritten.                                                                                                                                                                                                                                                                                       |
+| `move-card`                                                                              | **Position rebase.** The queued op stores (target list, fractional position). On drain: target list gone or card gone → reject with an actionable message; otherwise the server-side op re-midpoints the stored position between the card's _current_ neighbours when the neighbourhood moved, else applies it as-is. Precedent: `unresolve_card` already heals colliding positions (`src/lib/boards/cards.ts`). Two offline peers' moves both land; the merge sorts by position (`src/lib/sync.ts:304`). |
+| Creates (`create-card`, `create-list`, `board-created`, `comment-created`, chat message) | Idempotent by `client_op`: a replay mints nothing new, and the echo retires the queued op by identity (`src/lib/chat-rows.ts:41`). Landing order is drain order, not send order (seq assigned server-side at insert).                                                                                                                                                                                                                                                                                     |
+| Deletes                                                                                  | Reject with an actionable message when the target is already gone ("'Fix login' was deleted while you were offline — nothing to do"); treat as resolved, not retried.                                                                                                                                                                                                                                                                                                                                     |
+| Target resolved meanwhile                                                                | Reject with the actionable pattern the resolve RPC already uses ("this card is resolved — unresolve it first", `src/lib/boards/cards.ts`); the move op needs the same check (a small server change, #144/#129 scope).                                                                                                                                                                                                                                                                                     |
+| Access revoked meanwhile                                                                 | Reject, revert, and toast the specific reason — the process §8 copy ("Couldn't move 'Fix login' to Done — you no longer have edit access"). RLS-filtered reads surface as generic "not found" today (`src/lib/boards/cards.ts`); #145's classification must map them to the access message. The view then follows the durable snapshot's `denied` state (`src/lib/sync.ts:327`).                                                                                                                          |
+| `update-board` / workspace policy ops                                                    | Workspace ops are disabled offline (matrix above), so no policy conflicts exist.                                                                                                                                                                                                                                                                                                                                                                                                                          |
 
 Every rejection: revert the local apply, drop the queue entry (do not
 retry a refusal), fire the existing failed-mutation telemetry with the op
@@ -281,7 +281,7 @@ kind, and show the catalogue-keyed toast (`src/lib/sync.ts:834`).
   namespaced per user id exactly like the cache (`src/lib/cache.ts:176`),
   so user B's session can never see or drain user A's queue. Defense in
   depth: even a wrongly-scoped entry would send under the signed-in user
-  through `requireUser` + RLS (`src/lib/boards.ts:1328`).
+  through `requireUser` + RLS (`src/lib/boards/helpers.ts`).
 - **Purge.** Explicit sign-out purges the queue, mirroring `cacheClear`
   (`src/lib/cache.ts:241` via `src/components/UserMenu.tsx:376`) and the
   entity store's `clear()` (`src/lib/entity-store.ts:168`). Session expiry
@@ -411,7 +411,7 @@ conflict policy row.
   drains the previous user's queue.
 - The unique-index route to idempotency fails closed: a duplicate insert
   raises rather than double-landing; the drain path re-resolves by
-  `client_op`, which RLS already gates (`src/lib/boards.ts:1743`).
+  `client_op`, which RLS already gates (`src/lib/boards/comments.ts`).
 
 ## Performance budget & measurement plan
 
