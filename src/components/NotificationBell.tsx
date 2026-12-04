@@ -21,7 +21,7 @@ import {
 import { isRowSeen, markSeenOptimistic } from '../lib/inbox-seen';
 import { stampBoardChatSeen } from '../lib/board-chat-seen';
 import { markSeen } from '../lib/seen';
-import { cancellable, type CancellableStream } from '../lib/cache';
+import { cachedStream, type CancellableStream } from '../lib/cache';
 import { getMe } from '../lib/auth';
 import { AccessRequestActions, InviteActions, inviteTokenOf } from './AccessRequestActions';
 
@@ -56,9 +56,13 @@ export function NotificationBell() {
   onSettled(() => {
     void (async () => {
       try {
-        // The adopt point (#241): the shell may unmount (sign-out) while
-        // the query resolves — nothing will ever pull that iterable.
-        const stream = cancellable(await inboxLive());
+        // The saved-copy wrap (#259): the seed paints the last saved
+        // inbox at once, every live value refreshes the copy, and a
+        // transport failure leaves the saved rows standing — offline
+        // the bell opens on what the predownload saved. The stream
+        // adopts its source lazily and cancels it cleanly (#241's
+        // lifetime contract is built into the wrapper).
+        const stream = cachedStream('inbox', () => inboxLive());
         if (disposed) {
           stream.cancel();
           return;

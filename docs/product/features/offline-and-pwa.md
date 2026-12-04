@@ -1,6 +1,6 @@
 # Feature: Offline and PWA
 
-**Type:** Feature spec · **Status:** Live (partial; see Known gaps) · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-04 · **Describes:** current · **Cards:** #144, #146, #118, #254, #255
+**Type:** Feature spec · **Status:** Live (partial; see Known gaps) · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-04 · **Describes:** current · **Cards:** #144, #146, #118, #254, #255, #259
 **Purpose:** Installing Orbit as an app, what works without a network today, how changes sync back, and how updates roll out to installed clients.
 
 ## What it does (user's words)
@@ -93,6 +93,23 @@ update without losing what I'm doing."
   board route's offline page.
 - **Prefetch** (`src/lib/prefetch.ts`): at idle time, warms the boards
   you opened recently and the targets of incoming notifications.
+- **Predownload (#259):** while online and signed in, the app quietly
+  saves ahead of time what offline use needs — every workspace's
+  screens bundle (`ws-detail:<id>`, the members/teams/tags/settings
+  seed), the boards list, the inbox and the 20 most recently updated
+  boards (`src/lib/offline-predownload.ts`, mounted session-gated as
+  `OfflinePredownload`). It writes the exact keys and shapes the open
+  paths read, so a pre-downloaded screen opens through the existing
+  code — no second path. The budget: it starts at idle after load,
+  fetches one request at a time, stops when the connectivity verdict
+  goes offline, waits while the tab is hidden, skips entirely when
+  `navigator.connection.saveData` is set, and runs at most every 6
+  hours per user (a throttle marker in the user-scoped cache, cleared
+  by sign-out with the data it throttles). The bell reads
+  the saved inbox through the same `cachedStream` wrap every surface
+  uses, so offline it opens on the saved list; a user change mid-run
+  stops it before its next write, and sign-out clears it with the
+  cache.
 - **Writes:** every edit goes through the sync engine's outbox
   (`src/lib/sync.ts`). It applies locally at once, waits for the server
   ACK (10 s timeout), and is retired by the database echo. A 20 s
@@ -171,7 +188,9 @@ Browser only: IndexedDB `orbit-cache`, `orbit-outbox`, and `orbit-offline`
 (the last-known identity + the saved read copies, #254), Cache Storage
 (`orbit-shell-<version>`, `orbit-images-v1`), and `localStorage`
 conveniences (panel width, chat-seen cache, prompts, and the
-`orbit-pending-signout` flag, #254).
+`orbit-pending-signout` flag, #254). The predownload's throttle marker
+(#259) is not one of those: it rides the user-scoped cache so sign-out
+clears it with the data it throttles.
 
 ## Web surface
 
@@ -291,7 +310,10 @@ its plain reason until retried or canceled.
   opened aren't. "Offline-friendly reads" holds only for warmed views
   (audit A-16) — #254 extended the warmed set to the session reads
   (identity, workspaces, tokens, flags), so a warm reload paints
-  signed-in, but a board never opened still has nothing to paint. What
+  signed-in; #259's predownload extends it to every workspace's
+  screens bundle, the inbox and the 20 most recently updated boards.
+  A board beyond that set, or fresh data changed since the last
+  predownload, still has nothing to paint until it is opened. What
   IS guaranteed: a network failure surfaces as saved data or the
   offline page, never as a crash or a generic 500 — the boundary tiers
   (#118) route it through the shared classifier. An uncached detail
