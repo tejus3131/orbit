@@ -1,7 +1,7 @@
 # RFC: Realtime transport v2 — typed broadcast events on one board topic and one workspace topic per viewer
 
 **Type:** Decision  
-**Status:** Proposed (awaiting decision; not accepted) · **Card:** #133 · **Author:** research agent (ASI1) · **Date:** 2026-12-04  
+**Status:** Proposed — direction agreed 2026-12-04, acceptance waits on the spike · **Card:** #133 · **Author:** research agent (ASI1) · **Date:** 2026-12-04  
 **Owner:** Tejus Gupta <hello@tejusgupta.dev>  
 **Created:** 2026-12-04  
 **Last verified:** 2026-12-04 — code citations and external sources checked on this date; the spike's measurements were not taken (see Performance budget)  
@@ -24,11 +24,11 @@ producers retire; initial load stays server function + cache; offline catch-up
 stays the revision cursor plus a "changes since N" read. This lifts the
 connection ceiling about 4×, halves the per-change message count for cross-cutting
 rows, and delivers events one network hop closer to the browser. The main
-cost is a security trade-off: topic authorization is checked at **join time**
-(cached for the connection), not per message, so a revoked member keeps
-receiving events until their JWT expires. A load-test spike on preview must
-confirm latency, message-rate, and revocation-lag numbers before this is
-accepted; that spike is **specified here but not run** — this RFC is Proposed.
+cost is a security one: topic authorization is checked at **join time**
+(cached for the connection), not per message. Versioned topic names close that
+gap (§ Topic versions). The maintainer agreed this direction on 2026-12-04. A
+load-test spike on preview must confirm latency, message rate and revocation
+before the RFC is accepted; that spike is **specified here but not run**.
 
 ## Motivation (problem + evidence)
 
@@ -226,6 +226,26 @@ vocabulary rows. Today the same rename wakes both `boardStream`'s and
 `workspaceStream`'s `tags` bindings (`src/lib/boards.ts:561-569`,
 `src/lib/workspaces.ts:422-426`).
 
+### Topic versions (revocation)
+
+Authorization on `realtime.messages` is cached per connection, so a policy
+change alone does not stop delivery to a client that already joined, and the
+server cannot make a client send a new token. The topic name therefore carries
+a version: `board:<id>:<version>` and `workspace:<id>:<version>`.
+
+- Any change that removes someone's access (membership removal or role
+  change, board or team access removal, access-policy change) raises the
+  version **in the same transaction**.
+- The broadcast triggers publish to the current version only. The policy
+  admits a join only for the current version, and only with access.
+- A `rotate` notice with no data is sent on the old topic. Remaining members
+  read the new version through RLS and rejoin; the removed user is refused.
+  A client that ignores the notice just stops receiving.
+- Cost: one version column per scope and a burst of rejoins on revocation,
+  bounded by the join-rate limit. Granting access does not raise the version.
+
+This is untested. Spike row 5 must show it before acceptance.
+
 ### API surface (server fns, MCP ops)
 
 - **No new write APIs.** Triggers fire for every writer — server functions,
@@ -295,10 +315,14 @@ events out to connected browsers over Cloudflare WebSockets.
 - **Free tier**: verified against
   [Durable Objects pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/)
   (fetched 2026-12-04): SQLite-backed DOs run on the Workers Free plan;
-  100,000 requests/day; 13,000 GB-s/day; WebSocket Hibernation is required to
-  avoid duration billing for connected sockets, and each incoming WebSocket
-  message bills at a 20:1 ratio. Feasible, but it is a new runtime component
-  (DO migrations, hibernation API, observability, deploy wiring).
+  100,000 requests/day; 13,000 GB-s/day (about 28 object-hours at 128 MB);
+  incoming WebSocket messages bill at a 20:1 ratio. There is no charge for the
+  number of objects. **But** this design has each object hold an outbound
+  socket to Supabase, and
+  [outgoing WebSockets do not hibernate](https://developers.cloudflare.com/durable-objects/best-practices/websockets/)
+  (fetched 2026-12-04), so duration is billed while it is connected: one
+  workspace connected all day would use most of the daily allowance. It is
+  also a new runtime component (DO migrations, observability, deploy wiring).
 - **RLS/security**: per-subscriber Postgres-Changes checks remain (one per
   DO — cheap), but the DO must itself authorize each browser join against
   the viewer's JWT; that logic is new code we own, replacing a database gate.
@@ -333,7 +357,7 @@ both fetched 2026-12-04; every server-side socket counts toward the project's
 | Supabase connections per board viewer | 4 (3 producers + 1 browser)                                                | **1** (browser; all channels multiplex)                     | ~0 browser + ~1 per workspace (DO)                | 6                            |
 | Viewer ceiling (200-conn free quota)  | ~50 by connections                                                         | ~200 by connections; message-rate becomes the binding limit | ~200+ (Supabase side ~flat)                       | ~50                          |
 | RLS cost per change                   | per change **× per subscriber** (single-threaded)                          | **once at join**, cached for the connection                 | per change × per DO                               | per change × per subscriber  |
-| Access revocation                     | next event re-checks RLS                                                   | **lags until JWT expiry** (§ Security)                      | DO-enforced, new code                             | next event re-checks         |
+| Access revocation                     | next event re-checks RLS                                                   | new topic version (§ Topic versions), unproven              | DO-enforced, new code                             | next event re-checks         |
 | Latency path                          | WAL → Realtime → Worker → fold → snapshot over live wire (+80 ms debounce) | WAL → `realtime.messages` → Realtime → **browser**          | WAL → Realtime → DO → browser                     | unchanged                    |
 | Messages/sec (100 free, project-wide) | ~1 per change per viewer, ×2 for cross-cutting rows                        | ~1 per change per viewer, **×1** (one-entity-one-topic)     | similar; DO-side batching possible                | ~1 per change per viewer, ×2 |
 | Offline catch-up                      | rev poll (20 s) + reconnect snapshot                                       | rev poll + replay (72 h, ≤25) + `changesSinceBoard`         | must be built in the DO                           | rev poll                     |
@@ -349,19 +373,13 @@ both fetched 2026-12-04; every server-side socket counts toward the project's
   trust (`supabase/migrations/0007_boards_select_owner.sql:15-19`,
   `supabase/migrations/0004_workspaces.sql:185-193`). No client-held state
   authorizes anything.
-- **The trade-off: authorization is join-time, not per-message.** Realtime
-  evaluates the `realtime.messages` policy once per join and caches it for
-  the connection; a revoked member keeps receiving messages until their JWT
-  expires or a new token is sent — Supabase's own guidance is to keep the
-  JWT window short ([Authorization — updating RLS policies](https://supabase.com/docs/guides/realtime/authorization#updating-rls-policies),
-  fetched 2026-12-04). Today, the next change re-checks RLS per subscriber
-  ([Postgres Changes](https://supabase.com/docs/guides/realtime/postgres-changes#scaling-postgres-changes)).
-  Impact: a removed workspace member can see further change **events** on
-  topics they could see, for up to the access-token TTL, even though every
-  read and write through the server functions still RLS-deny them. Options
-  (maintainer decision, § Open questions): accept a short TTL window;
-  force-refresh the removed user's token server-side on removal/revoke ops;
-  or both. The spike measures the actual lag.
+- **Authorization is join-time, not per-message.** Realtime evaluates the
+  `realtime.messages` policy once per join and caches it for the connection;
+  without more, a removed member would keep receiving events until their
+  token expires
+  ([Authorization — updating RLS policies](https://supabase.com/docs/guides/realtime/authorization#updating-rls-policies),
+  fetched 2026-12-04). Refreshing the token from the server is not an option:
+  only the client sends a new one. § Topic versions closes this instead.
 - **Payload discipline**: broadcast payloads contain real row content and
   persist in `realtime.messages` for up to ~3 days
   ([Broadcast from the Database](https://supabase.com/docs/guides/realtime/broadcast#broadcast-from-the-database)),
@@ -399,15 +417,15 @@ behind `?rt=1`):
 
 **Measure and pass/fail:**
 
-| #   | Metric                                                                         | Pass                                                                                 | Fail                                                                             |
-| --- | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------- |
-| 1   | Realtime peak connections at 25 viewers (project usage page)                   | ≤ 30                                                                                 | > 40 (multiplexing not happening)                                                |
-| 2   | `rt_event_latency` p50 / p95 at 25 viewers                                     | ≤ 100 ms / ≤ 400 ms                                                                  | p95 > 400 ms or worse than the `postgres_changes` baseline measured the same way |
-| 3   | Sustained message rate at 25 viewers, 2 changes/sec, and during the burst      | < 75/sec (25% headroom under the 100/sec free limit), no `tenant_events` disconnects | any `tenant_events` disconnect; sustained > 75/sec                               |
-| 4   | 25 simultaneous joins (policy on `realtime.messages` active)                   | all joined, p95 join ≤ 2 s, no `too_many_joins`                                      | joins refused or p95 > 5 s (policy too heavy — index it)                         |
-| 5   | Revocation lag: remove a member mid-session, time to their last received event | ≤ 5 s with the server-side token refresh step; otherwise ≤ token TTL                 | unbounded beyond token TTL                                                       |
-| 6   | Trigger overhead: mutating server fn p95 with vs without trigger               | ≤ +5 ms                                                                              | > +10 ms                                                                         |
-| 7   | Reconnect catch-up: kill the socket mid-burst, verify board converges          | converges ≤ 10 s via replay + `changesSinceBoard`, revision gap closed               | missed events with no heal                                                       |
+| #   | Metric                                                                                                                        | Pass                                                                                 | Fail                                                                             |
+| --- | ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------- |
+| 1   | Realtime peak connections at 25 viewers (project usage page)                                                                  | ≤ 30                                                                                 | > 40 (multiplexing not happening)                                                |
+| 2   | `rt_event_latency` p50 / p95 at 25 viewers                                                                                    | ≤ 100 ms / ≤ 400 ms                                                                  | p95 > 400 ms or worse than the `postgres_changes` baseline measured the same way |
+| 3   | Sustained message rate at 25 viewers, 2 changes/sec, and during the burst                                                     | < 75/sec (25% headroom under the 100/sec free limit), no `tenant_events` disconnects | any `tenant_events` disconnect; sustained > 75/sec                               |
+| 4   | 25 simultaneous joins (policy on `realtime.messages` active)                                                                  | all joined, p95 join ≤ 2 s, no `too_many_joins`                                      | joins refused or p95 > 5 s (policy too heavy — index it)                         |
+| 5   | Revocation: remove a member mid-session, count events they receive after the commit, also with a client that ignores `rotate` | 0 events; remaining members receiving again ≤ 5 s                                    | any event after the commit                                                       |
+| 6   | Trigger overhead: mutating server fn p95 with vs without trigger                                                              | ≤ +5 ms                                                                              | > +10 ms                                                                         |
+| 7   | Reconnect catch-up: kill the socket mid-burst, verify board converges                                                         | converges ≤ 10 s via replay + `changesSinceBoard`, revision gap closed               | missed events with no heal                                                       |
 
 Budget note: per-change messages halve for cross-cutting rows
 (one-entity-one-topic), so the 100 msg/s project limit binds at roughly the
@@ -451,39 +469,25 @@ cuts each board viewer from four Realtime connections to one (free-tier ceiling
 by connections ~50 → ~200 viewers, with the 100 msg/s rate becoming the binding limit),
 halves cross-cutting message volume, and removes the Worker hop from the
 delivery path — all with policies, triggers, and client code, no new
-infrastructure. Its one real cost, the join-time authorization window, is
-bounded by JWT TTL and must be measured (spike row 5) and mitigated
-server-side on removal ops. Keep Option B as ADR-10's escape hatch and
+infrastructure. Its one real cost, join-time authorization, is handled by
+versioned topics and must be proven by spike row 5. Keep Option B as ADR-10's escape hatch and
 Option C as the fallback if the spike fails any row.
 
 ## Open questions
 
-Short, answerable decisions for the maintainer:
+Answered by the maintainer on 2026-12-04:
 
-1. **Revocation lag**: accept the JWT-TTL window on topic events, add a
-   server-side token refresh on removal/revoke ops, or both? (Recommend:
-   both; spike row 5 measures it.)
-2. **Envelope tool**: custom `realtime.send()` payload (this RFC's
-   recommendation — full control of `{entity,id,op,row|patch,rev}`) or the
-   `realtime.broadcast_changes()` helper (less code, no revision field)?
-3. **Workspace revision**: add a `workspace_revisions` table (mirrors
-   `0032`) so the workspace topic has a real cursor, or defer and re-snapshot
-   the workspace on reconnect? (Recommend: defer until card 7.)
-4. **Trigger coalescing**: batch one broadcast per statement per table at
-   launch (halves burst messages), or only if spike row 3 fails? (Recommend:
-   only if it fails.)
-5. **Scope of phase 4**: do the inbox (personal topic) and theme channels
-   migrate in this RFC (cards 8) or a follow-up? Connection-wise they are
-   already free on the shared socket.
-6. **Spike environment**: preview project (per ADR-12's two-project split,
-   `docs/decisions/0012-two-supabase-projects.md`) with the load script —
-   approved to run there, or a throwaway project first?
-7. **"Allow public access"**: confirm it is disabled in Realtime settings on
-   both projects (a precondition, unverifiable from the repo).
+1. **Revocation:** versioned topic names (§ Topic versions).
+2. **Envelope:** our own `realtime.send()` payload.
+3. **Workspace revision:** deferred until card 7.
+4. **Trigger coalescing:** only if spike row 3 fails.
+5. **Inbox and theme channels:** a follow-up.
+6. **Spike environment:** the preview project.
+7. **"Allow public access":** turned off on both projects only after every
+   browser channel is private. Making them private comes before card 2.
 
 ## Decision (filled when accepted → becomes ADR-NNNN)
 
-_Not filled._ This RFC is Proposed; the spike's numbers and the maintainer's
-answers to the open questions precede any decision. When accepted, the
-decision record cites the spike results and becomes the ADR that ADR-3 and
-ADR-10 point to for delivery.
+Direction agreed 2026-12-04: Option A with versioned topics. Not yet
+accepted: the spike's numbers come first. The accepted decision record cites
+them and becomes the ADR that ADR-3 and ADR-10 point to for delivery.

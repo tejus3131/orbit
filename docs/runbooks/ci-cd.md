@@ -4,7 +4,7 @@
 **Status:** Active  
 **Owner:** Tejus Gupta <hello@tejusgupta.dev>  
 **Created:** 2026-11-26  
-**Last reviewed:** 2026-12-02  
+**Last reviewed:** 2026-12-04  
 **Last verified:** unverified  
 **Describes:** current  
 **Review trigger:** any workflow or deploy-matrix change (same-commit rule)  
@@ -68,7 +68,7 @@ server/DB code moved):
 | `knip`      | always                                                                                                                                                   | `pnpm knip` (drafts included) — unused files/dependencies fail the PR; export-level findings are scoped out for now (cleanup follow-up)                                                                                                                                                                                                                                                           | `preflight`      |
 | `client`    | UI paths, non-draft                                                                                                                                      | `pnpm build` (repo-level public `PREVIEW_*` vars — PR runs have no environment context) + `pnpm test:unit` (jsdom)                                                                                                                                                                                                                                                                                | `preflight`      |
 | `server`    | server/DB paths (incl. `supabase/seed.sql`, `supabase/tests/**`), non-draft                                                                              | `pnpm dev:stack && pnpm dev:reset` (local Supabase: migrations + `seed.sql` fixtures) + `pnpm test:server` (node; db-guards also self-seeds) + `pnpm test:db` (pgTAP)                                                                                                                                                                                                                             | `preflight:full` |
-| `functions` | `supabase/functions/**`, non-draft                                                                                                                       | `pnpm check:functions` (`deno check` on the MCP function) — the only place it's compiled; nothing in the test projects exercises edge functions. Review coverage is pr-intel's tool report                                                                                                                                                                                                        | `preflight:full` |
+| `functions` | `supabase/functions/**`, `supabase/tests/mcp_contract/**`, `scripts/run-mcp-contract.mjs`, non-draft                                                     | `pnpm check:functions` (`deno check` on the MCP function) + local stack (`pnpm dev:stack && pnpm dev:reset`) + `pnpm test:mcp` (the contract suite: serves the function, then calls every registry tool — happy output shape, invalid input → typed `ORB_` error, out-of-scope → `ORB_OUT_OF_SCOPE`, and `tools/list` snapshots per permission set; PATs are minted at run time)                  | `preflight:full` |
 | `e2e`       | UI, server or DB paths (`src/**`, `public/**`, migrations, `config.toml`, `seed.sql`) plus `e2e/**`, `playwright.config.ts`, env/build config; non-draft | `pnpm test:e2e:browsers` (Chromium headless shell + apt deps; binaries cached on the lockfile hash) + `pnpm dev:stack && pnpm dev:reset` + `pnpm test:e2e` (Playwright: builds the app, serves it on :3000, runs the journeys in `e2e/`; one retry in CI; report + traces + videos uploaded as the `playwright-report` artifact on failure). **Not a required check** until it has a track record | `preflight:full` |
 
 Every job runs a `package.json` script, never an inline command, so CI
@@ -76,12 +76,27 @@ and local cannot drift — to change what a job checks, change the script.
 `pnpm preflight` (format:check + docs:check + lint + typecheck + knip +
 test:unit + build) covers every always-on job plus `client` and `docs`
 with no Docker;
-`pnpm preflight:full` adds `test:server`, `test:db`, `check:functions` and
-`test:e2e` and so covers the whole workflow (needs the local stack
-running, deno v2.9.8, and the Playwright browser from
+`pnpm preflight:full` adds `test:server`, `test:db`, `check:functions`,
+`test:mcp` and `test:e2e` and so covers the whole workflow (needs the
+local stack running, deno v2.9.8, and the Playwright browser from
 `pnpm test:e2e:browsers`). The `functions` and `docs` jobs run their scripts with
 `--config.verify-deps-before-run=false` so pnpm 11 doesn't install deps
 they never use.
+
+The MCP contract suite (`pnpm test:mcp`, card #156) lives in
+`supabase/tests/mcp_contract/` and is the only test that exercises the
+edge function itself: `scripts/run-mcp-contract.mjs` serves
+`supabase functions serve mcp`, the Deno suite seeds a scratch world,
+mints connections with different permission shapes (unscoped legacy,
+per-workspace consent, account-only, empty), and calls every tool in
+the TOOLS registry — a coverage check fails the run if a registry tool
+has no case. Tools that don't meet the invalid-input contract yet are
+marked as expected failures with a note naming the gap; they are
+reported, not hidden, and the list is the backlog for tightening them.
+`tools/list` is snapshotted per permission set
+(`supabase/tests/mcp_contract/snapshots.ts`): a registry or permission
+change fails the suite until the snapshot is updated in the same PR —
+that is the review gate for permission-set changes.
 
 The `docs` job also runs on deleted or renamed files anywhere, because
 removing a source file breaks every doc that cites it without touching
@@ -127,6 +142,24 @@ Deterministic review aids; read-only except labels + one report comment:
 
 Path-classification knowledge lives in quality.yml's filter and
 pr-intel.yml's label regexes — keep them in sync when paths move.
+
+### W1c — `pr-title` (pull_request → preview, main)
+
+One job, seconds, zero secrets (event context only): the PR title must
+follow the commit grammar owned by
+[CONTRIBUTING.md → Commit and branch conventions](../../CONTRIBUTING.md#commit-and-branch-conventions)
+— `type(scope): summary (#card)`, cards required for `feat`/`fix`. A
+squash merge makes the title the commit subject, so this is what keeps
+`git log` able to answer "why" and the release notes assemblable per
+card. The grammar lives in `scripts/commit-conventions.mjs` (tested);
+the commit-msg hook (commitlint) enforces the same thing locally, and
+`edited` re-runs the check so a retitle re-checks. Exempt:
+`dependabot[bot]` PRs and the protected-branch plumbing PRs (the release
+PR `preview` → `main`, whose title is
+`release: ship preview to production (YYYY-MM-DD)`, and the
+history-absorption PR `main` → `preview`) — dependency bumps and branch
+plumbing are not card work. **Not a required check**; making it one is a
+branch-settings change the maintainer owns.
 
 ### W2 — `deploy-preview` (push → preview, workflow_dispatch)
 
@@ -371,7 +404,7 @@ it died on a missing `--yes` the migrations leg had already learned.
 | `pnpm`       | `packageManager: pnpm@11.14.0` + action                     | every job                                                                                                                    | `--frozen-lockfile` on install — never resolve deps live                                                                                  |
 | `node`       | `node-version: 24` (setup-node)                             | every job                                                                                                                    | major pinned; patch floats with the distro — acceptable                                                                                   |
 | `supabase`   | `version: 3.4.0` (setup-cli action)                         | quality (local stack), deploy-preview/prod (remote)                                                                          | **every remote-mutating command carries `--yes`** — `db push` and `functions deploy` both; CI has no terminal to answer prompts           |
-| `deno`       | `deno-version: v2.9.8` (setup-deno action)                  | quality `functions` job (`pnpm check:functions`)                                                                             | read-only typecheck — no flags needed                                                                                                     |
+| `deno`       | `deno-version: v2.9.8` (setup-deno action)                  | quality `functions` job (`pnpm check:functions`, `pnpm test:mcp`)                                                            | typecheck is read-only; the contract suite talks only to the CLI-served local function — no remote, no credentials                        |
 | `playwright` | devDependency `@playwright/test`, lockfile-pinned (^1.65.1) | quality `e2e` job (`pnpm test:e2e:browsers`, `pnpm test:e2e`), perf-nightly (`pnpm test:e2e:browsers`, `pnpm test:e2e:perf`) | invoked via package scripts (`pnpm exec`), never `npx`; browsers come from the pinned version's own download, cached on the lockfile hash |
 | `wrangler`   | devDependency, lockfile-pinned (^4.169.1)                   | deploy-preview/prod (`pnpm exec wrangler deploy`)                                                                            | invoked via `pnpm exec`, **never `npx`** — npx silently downloads latest on resolution failure, floating the deploy version               |
 | `gh`         | preinstalled on ubuntu-latest (floats)                      | deploy-preview/prod release steps                                                                                            | `GH_TOKEN` set explicitly; every command fully-argued (no interactive paths) — floats are acceptable, gh's release/API surface is stable  |

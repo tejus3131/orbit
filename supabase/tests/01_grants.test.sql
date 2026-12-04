@@ -39,15 +39,15 @@ select ok(not has_function_privilege('anon', 'public.mcp_dismiss_access_requests
           'anon cannot execute mcp_dismiss_access_requests');
 
 -- mcp_exec trusts p_user_id: service_role only.
-select ok(not has_function_privilege('anon', 'public.mcp_exec(uuid, text, jsonb, uuid[], jsonb)', 'execute'),
+select ok(not has_function_privilege('anon', 'public.mcp_exec(uuid, text, jsonb, uuid[], jsonb, uuid)', 'execute'),
           'anon cannot execute mcp_exec');
-select ok(not has_function_privilege('authenticated', 'public.mcp_exec(uuid, text, jsonb, uuid[], jsonb)', 'execute'),
+select ok(not has_function_privilege('authenticated', 'public.mcp_exec(uuid, text, jsonb, uuid[], jsonb, uuid)', 'execute'),
           'authenticated cannot execute mcp_exec');
 select ok(not exists (select 1 from pg_proc p, aclexplode(p.proacl) a
-                      where p.oid = 'public.mcp_exec(uuid, text, jsonb, uuid[], jsonb)'::regprocedure
+                      where p.oid = 'public.mcp_exec(uuid, text, jsonb, uuid[], jsonb, uuid)'::regprocedure
                         and a.grantee = 0),
           'PUBLIC holds no grant on mcp_exec');
-select ok(has_function_privilege('service_role', 'public.mcp_exec(uuid, text, jsonb, uuid[], jsonb)', 'execute'),
+select ok(has_function_privilege('service_role', 'public.mcp_exec(uuid, text, jsonb, uuid[], jsonb, uuid)', 'execute'),
           'service_role can execute mcp_exec');
 
 select is(array(select proname::text from per_op where not has_function_privilege('authenticated', oid, 'execute') order by 1),

@@ -101,6 +101,36 @@ message).
   Error". Use it only where the user seeing the generic text is
   acceptable.
 
+## The status pages
+
+Full-page failures render `StatusPage` (`src/components/StatusPage.tsx`,
+card #119) — one component, eight variants (401, 403, 404, 410, 429,
+500, 503, offline), each a plain-language title, one sentence, ONE
+primary action, a secondary link and an error ID slot. The bridge from
+this catalogue lives in `src/lib/errors/status-variant.ts`:
+
+- `statusVariantForCode(code)` — the page for a catalogue code. Only
+  three codes have an honest page-level state: `NOT_FOUND` → 404,
+  `FORBIDDEN` → 403, `RATE_LIMITED` → 429 (the retryable one, with a
+  countdown). The op-level codes surface inside a working page; mapping
+  them to a full page would pretend the whole app failed, so they
+  return null and the caller keeps its inline handling.
+- `statusVariantForCause(cause)` — the same, for any thrown value: the
+  no-session failure (#105) reads as 401 first, then the catalogue.
+- `VARIANT_HTTP_STATUS` — the SSR status each variant carries (offline
+  is client-only: the service worker serves it without a server).
+
+Wired: the 404 catch-all route (SSR 404), signed-out `/profile` (SSR
+401, sign-in carries `next` via `src/lib/next-path.ts`), the denied
+board (403), and the app-level `<Errored>` in `App.tsx`, which picks the
+variant from the thrown cause and 500s with a Retry otherwise. Not
+wired yet: 410 (the denied snapshot doesn't distinguish a removed board
+from no access), 429 at page level (rate limits surface in toasts
+today), 503 (no maintenance gate exists). The board 403 has no live
+"Request access" action yet: the existing access-request flow reads the
+board row under board RLS, which hides it from exactly the person a 403
+is for — a self-request needs a small security-definer RPC first.
+
 ## The MCP surface
 
 `supabase/functions/mcp/index.ts` cannot import `src/`, so it carries a

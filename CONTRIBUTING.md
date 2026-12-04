@@ -80,6 +80,57 @@ people who can push branches and open mergeable PRs.
   history-absorption PRs) are defined in
   [`docs/runbooks/ci-cd.md` → Merge methods](docs/runbooks/ci-cd.md#merge-methods).
 
+## Commit and branch conventions
+
+This is the single owner of the commit and branch grammar; other docs
+link here instead of restating it. Enforced in two places that share one
+implementation ([`scripts/commit-conventions.mjs`](scripts/commit-conventions.mjs),
+with tests in [`scripts/commit-conventions.test.mjs`](scripts/commit-conventions.test.mjs)):
+
+- **Commit header** — the `commit-msg` hook (commitlint, installed by
+  `pnpm install` via `simple-git-hooks`; it no-ops when commitlint or
+  its config is missing from the checkout, so a shared hooks directory
+  never breaks another checkout).
+- **PR title** — the `pr-title` CI workflow. A squash merge makes the PR
+  title the commit subject on `preview`, so both must follow the same
+  grammar.
+
+**Branches** are `feat|fix|chore|docs/<card>-<slug>` — the card number
+first, a short slug after (`chore/162-commit-conventions`).
+
+**Commit headers** follow `type(scope): summary (#card)`:
+
+- `type` is the conventional set: `feat`, `fix`, `chore`, `docs`, `ci`,
+  `test`, `build`, `style`, `refactor`, `perf`, `revert`; the scope is
+  optional, lowercase kebab (`fix(auth)`, `docs(runbooks)`).
+- **`feat` and `fix` must cite a card** — end the header with
+  `(#<card>)`; several cards in one PR: `(#229, #236)`. No card yet? The
+  card comes first (see [`docs/process/README.md`](docs/process/README.md)).
+- `chore`, `docs`, `ci`, `test`, `build`, `style`, `refactor`, `perf`
+  and `revert` may omit the card when there is none — dependency bumps
+  and tooling chores usually have one.
+- The trailing `(#<pr-number>)` you see on `preview` (for example
+  `fix(invites): bind invites to the invited email and expire them
+(#222) (#172)`) is the squash merge appending the PR number after the
+  card reference — not something you type.
+
+Real examples:
+
+```text
+feat(auth): verify everyday sessions locally with getClaims (#127)
+fix(db): board creation follows the workspace setting in the database (#221)
+chore(deps): bump actions/checkout from 6.1.0 to 7.0.1
+docs: correct the owner email (#95)
+```
+
+The commit-msg hook rejects a non-conforming commit; bypassing it with
+`--no-verify` still cannot merge — the PR-title check fails the PR. The
+check is not a required status (yet), and it explicitly exempts
+`dependabot[bot]` PRs and the protected-branch plumbing PRs (the release
+PR `preview` → `main`, the history-absorption PR `main` → `preview`),
+whose titles are dependency bumps and branch plumbing rather than card
+work.
+
 ## What "ready to merge" means
 
 Run the full gate before opening a PR:

@@ -111,7 +111,10 @@ describe('PlaygroundShell — the client render agrees with the preload', () => 
         )}
       </Router>
     ));
-    await waitFor(() => expect(getByText('Page Not Found')).toBeInTheDocument());
+    // The 404 face is the StatusPage variant (card #119) — same page the
+    // catch-all route shows, so the deny is indistinguishable from any
+    // other unknown route.
+    await waitFor(() => expect(getByText('Page not found')).toBeInTheDocument());
     expect(queryByText('gallery content')).not.toBeInTheDocument();
   });
 });

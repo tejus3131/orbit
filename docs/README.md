@@ -36,9 +36,10 @@ was last verified against the code. The rules are in
 
 - [ADR index](./decisions/README.md) — every locked decision, its status, and how far the code implements it
 
-## `rfcs/` — proposed L/XL changes
+## `rfcs/` — proposals and their outcomes
 
-- [Realtime transport v2](./rfcs/2026-12-realtime-transport-v2.md) — typed broadcast events on one board topic + one workspace topic per viewer (card #133); Proposed, spike pending
+- [Offline model](./rfcs/2026-12-offline-model.md) — the capability matrix, conflict policy, queue semantics, and queued-data security for offline edits (card #143, accepted as ADR-0022)
+- [Realtime transport v2](./rfcs/2026-12-realtime-transport-v2.md) — typed broadcast events on one board topic + one workspace topic per viewer (card #133); direction agreed, spike pending
 
 ## `standards/` — rules every change follows
 

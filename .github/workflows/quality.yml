@@ -9,6 +9,7 @@
 #     still cannot merge — CI gates, hooks are a courtesy)
 #   build+client tests — UI PRs (src/, public/)
 #   docker+server tests — server PRs (supabase/, src/server/, src/lib/)
+#   deno typecheck + MCP contract tests — edge-function PRs (supabase/functions/)
 #   docs checks — Markdown changes, or any deleted/renamed file
 #   docker+Playwright journeys — UI, server or DB PRs (the e2e job)
 # A docs-only PR runs lint+typecheck only (~15s).
@@ -79,8 +80,12 @@ jobs:
             # MCP edge functions: the server test project never touches
             # them — a functions-only PR shouldn't pay for the Docker
             # stack. The tool report (pr-intel) covers the review side.
+            # The contract suite (supabase/tests/mcp_contract) serves
+            # and exercises the function, so it gates here too.
             functions:
               - 'supabase/functions/**'
+              - 'supabase/tests/mcp_contract/**'
+              - 'scripts/run-mcp-contract.mjs'
             # Docs checks: any Markdown change, the checker itself, or a
             # deleted/renamed file anywhere (it may be a path a doc cites).
             docs:
@@ -217,9 +222,12 @@ jobs:
       - name: DB tests (pgTAP)
         run: pnpm test:db
 
-  # MCP edge functions: nothing in the test projects exercises them —
-  # this job type-checks the function with deno (the honest tool: the
-  # deps are https://esm.sh/ imports). Without it, a syntax/type break
+  # MCP edge functions: the contract suite (card #156) exercises every
+  # tool in the registry through the SERVED function against the local
+  # stack — happy paths, invalid input (typed ORB_ errors), out-of-scope
+  # input, and tools/list snapshots per permission set. Nothing else in
+  # the test projects touches edge functions, so this job also keeps the
+  # deno type-check (`check:functions`): without it, a syntax/type break
   # in mcp/index.ts sails through quality green and the deploy workflow
   # pushes a broken function to prod. Review coverage comes from
   # pr-intel's tool report.
@@ -227,13 +235,14 @@ jobs:
     needs: classify
     if: needs.classify.outputs.functions == 'true' && github.event.pull_request.draft != true
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # pnpm + node only to run the package script — no install: deno
-      # resolves the function's https://esm.sh/ deps itself. pnpm 11
+      # pnpm + node only to run the package scripts — no install: deno
+      # resolves the function's https://esm.sh/ deps itself and the
+      # suite talks to the CLI-managed stack, not node_modules. pnpm 11
       # auto-installs before `run` by default; the flag keeps this job
       # install-free.
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -245,6 +254,19 @@ jobs:
           deno-version: v2.9.8 # pinned: a floating v2.x could redden the job on a bad release
       - name: Type-check MCP function
         run: pnpm --config.verify-deps-before-run=false check:functions
+      # The local stack for the contract suite — same setup as the
+      # server job (ADR-15: the stack is local; the suite mints its own
+      # PATs at run time, so no credentials exist in this job).
+      - name: Start local Supabase stack
+        uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
+        with:
+          version: 3.4.0
+      - name: Start stack + run migrations + seed
+        run: pnpm --config.verify-deps-before-run=false dev:stack && pnpm --config.verify-deps-before-run=false dev:reset
+      # Serves the MCP function, runs the Deno contract suite, stops the
+      # server it started (scripts/run-mcp-contract.mjs).
+      - name: MCP contract tests (Deno, served function)
+        run: pnpm --config.verify-deps-before-run=false test:mcp
 
   # Docs checks (scripts/check-docs.mjs): metadata header on every doc,
   # relative links + anchors, and every backticked repo path a doc cites.
