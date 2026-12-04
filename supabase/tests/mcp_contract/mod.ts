@@ -4,8 +4,9 @@
 // Run it with `pnpm test:mcp` (the orchestrator starts
 // `supabase functions serve mcp` for you), or point an already-running
 // serve at it with `deno run -A supabase/tests/mcp_contract/mod.ts`.
-// Skips cleanly (visible, exit 0) when the stack or the served
-// function is not reachable — `pnpm preflight` stays green without it.
+// Outside CI it skips (visible, exit 0) when the stack or the served
+// function is not reachable. In CI that is a failure: a skipped suite
+// must never read as a green one.
 //
 // What runs:
 //   1. protocol cases — initialize round-trip, auth failures, JSON-RPC
@@ -220,12 +221,15 @@ async function toolCases(): Promise<void> {
 
 // ── main ────────────────────────────────────────────────────────────────────
 
+/** Exit code for "nothing to test against": a failure in CI. */
+const unreachable = (): number => (Deno.env.get('CI') ? 1 : 0);
+
 async function main(): Promise<number> {
   if (!(await stackReachable())) {
     console.error(
-      '[mcp-contract] local stack unreachable at 127.0.0.1:54322 — contract suite SKIP',
+      '[mcp-contract] local stack unreachable at 127.0.0.1:54322 — contract suite did not run',
     );
-    return 0;
+    return unreachable();
   }
   // The served function must answer before seeding: without it every
   // case would fail on connection refused, not on contracts.
@@ -235,7 +239,7 @@ async function main(): Promise<number> {
     console.error(
       '[mcp-contract] MCP function not reachable on 127.0.0.1:54321 — start it with `supabase functions serve mcp` (or run `pnpm test:mcp`, which serves it)',
     );
-    return 0;
+    return unreachable();
   }
 
   await seedWorld(ALL_TOOLS);

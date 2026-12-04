@@ -725,12 +725,10 @@ export const CASES: Record<string, ToolCases> = {
     invalid: {
       args: () => ({ workspace_id: missingId(), name: 'x' }),
       code: 'FORBIDDEN',
-      // The owner/admin gate is NULL-unsafe for a MISSING workspace
-      // (`user_workspace_role(ws) not in ('owner','admin')` is null),
-      // so the op falls through to the insert and RLS rejects it with
-      // a raw policy error instead of the typed FORBIDDEN.
+      // A missing workspace is refused by the database, but with its
+      // raw error instead of the typed FORBIDDEN.
       expectedFailure:
-        'create_team with an unknown workspace_id raises a raw RLS error instead of a typed ORB_ code',
+        'create_team with an unknown workspace_id raises a raw database error instead of a typed ORB_ code',
     },
     scope: {
       args: () => ({ workspace_id: world.ws2, name: 'x' }),
