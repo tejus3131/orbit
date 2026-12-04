@@ -8,7 +8,7 @@
 #   format+knip — always (the local hooks' backstop: a --no-verify commit
 #     still cannot merge — CI gates, hooks are a courtesy)
 #   audit — always (production-dependency vulnerability gate, #164)
-#   build+client tests — UI PRs (src/, public/)
+#   build+client tests — UI PRs (src/, public/, the Worker's config)
 #   docker+server tests — server PRs (supabase/, src/server/, src/lib/)
 #     + the DB-types drift gate (#155): db:types regenerates
 #     src/types/database.generated.ts from this branch's migrations and
@@ -68,6 +68,11 @@ jobs:
               # client job builds.
               - 'env.ts'
               - 'vite.config.ts'
+              # The Worker's config and the boot check's own script gate
+              # the client job too: the boot check (#253) runs whatever
+              # the build emits, and wrangler.jsonc is what it emits from.
+              - 'wrangler.jsonc'
+              - 'scripts/boot-worker.mjs'
               - 'package.json'
               - 'pnpm-lock.yaml'
             server:
@@ -232,13 +237,25 @@ jobs:
       - run: pnpm install --frozen-lockfile
       # Build with repo-level public vars — a PR run has no environment
       # context; the preview project's public values give the gate a
-      # representative build. The artifact is discarded; prod builds
-      # happen in deploy-prod with the production environment's values.
+      # representative build. The artifact feeds the boot check below,
+      # then is discarded; prod builds happen in deploy-prod with the
+      # production environment's values.
       - name: Build
         run: pnpm build
         env:
           VITE_SUPABASE_URL: ${{ vars.PREVIEW_SUPABASE_URL }}
           VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.PREVIEW_SUPABASE_PUBLISHABLE_KEY }}
+      # Boot check (#253): CI built the Worker but nothing ran it — e2e
+      # serves the build with Node — so a Worker-only boot break (a
+      # top-level `new URL(…, import.meta.url)` once stopped every
+      # workerd isolate at startup) shipped with every check green. This
+      # starts the built artifact under `wrangler dev --local` with
+      # placeholder --var values (no secrets, no real Supabase URL —
+      # ADR-15: the Worker's own config vars are overridden, never read),
+      # probes /_shell, /sign-in and an unknown path, and fails the job
+      # on a startup error or any unexpected status.
+      - name: Boot check (built Worker)
+        run: pnpm check:worker-boot
       - name: Client tests (jsdom)
         run: pnpm test:unit
 
