@@ -45,8 +45,8 @@ const ALLOW = {
     why: 'the #137 fix landed it at 300; a later preview change grew it past the limit (another branch is editing this page)',
   },
   'src/routes/profile.tsx': {
-    lines: 693,
-    why: '#137 remaining; #218 added the version footer line',
+    lines: 695,
+    why: '#137 remaining; #218 added the version footer line; #110 added the silent-cancel early return',
   },
   'src/routes/w/[workspaceId]/tags/[tagId].tsx': { lines: 627, why: '#137 remaining' },
   'src/routes/w/[workspaceId]/t/[teamId].tsx': { lines: 583, why: '#137 remaining' },

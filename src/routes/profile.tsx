@@ -254,7 +254,9 @@ export default function ProfilePage() {
     setPasskeyError(null);
     const result = await addPasskey();
     setPasskeyBusy(false);
+    // A dismissal is not an error (sign-in.tsx): stay quiet, try again later.
     if (!result.ok) {
+      if (result.cancelled) return;
       setPasskeyError(result.error ?? 'Passkey registration failed — try again.');
       return;
     }
