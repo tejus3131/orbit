@@ -18,6 +18,7 @@ import { parseTheme } from '../lib/theme';
 import { getMyStatus, setWorkHours } from '../lib/status';
 import { errorMessage } from '../lib/error-message';
 import { brand } from '../lib/brand';
+import { APP_VERSION, COMMIT_SHA } from '../lib/version';
 import { cacheClear } from '../lib/cache';
 import { outboxPurgeUser } from '../lib/outbox-store';
 import { useOffline } from '../lib/use-offline';
@@ -599,6 +600,10 @@ export default function ProfilePage() {
                   </a>
                 </div>
               </Section>
+
+              <p class="text-xs text-neutral-400">
+                {brand.name} v{APP_VERSION} ({COMMIT_SHA})
+              </p>
 
               <p class="text-xs text-neutral-400">
                 Signed in as {profile().email} · member since{' '}

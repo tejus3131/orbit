@@ -1,4 +1,5 @@
 import { fileURLToPath } from 'node:url';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileRoutes } from 'filesystem-routing/vite';
 import { routePathFromFile } from 'filesystem-routing';
@@ -8,6 +9,16 @@ import tailwindcss from '@tailwindcss/vite';
 import { cloudflare } from '@cloudflare/vite-plugin';
 
 import { manifestPlugin } from './vite-manifest-plugin';
+
+// The version identity baked into the app (card #218): the semver from
+// package.json (the single source) and the deployed commit from the
+// runner's GITHUB_SHA — 'dev' everywhere else (local dev, PR builds), the
+// same fallback the VITE_RELEASE telemetry label uses. Read here at
+// config load; `define` replaces the constants in every environment.
+const pkgVersion = JSON.parse(
+  readFileSync(fileURLToPath(new URL('./package.json', import.meta.url)), 'utf8'),
+).version;
+const commitSha = process.env.GITHUB_SHA ?? 'dev';
 
 // The Cloudflare plugin runs the ssr environment in workerd during dev.
 // Outbound websockets to loopback addresses are blocked in local workerd
@@ -30,7 +41,13 @@ const edgeDev = process.env.DEV_EDGE !== '0' && !process.env.VITEST;
 export default defineConfig({
   // The panel fault seam (card #118) in a built app: off in every build
   // except the Playwright one, which sets E2E_FAULTS (playwright.config.ts).
-  define: { __E2E_FAULTS__: JSON.stringify(process.env.E2E_FAULTS === '1') },
+  // The version identity (card #218): package.json's semver + the
+  // deployed sha (constants above), surfaced by src/lib/version.ts.
+  define: {
+    __E2E_FAULTS__: JSON.stringify(process.env.E2E_FAULTS === '1'),
+    __APP_VERSION__: JSON.stringify(pkgVersion),
+    __COMMIT_SHA__: JSON.stringify(commitSha),
+  },
   // Turnkey streaming SSR: no index.html and no entry files — the plugin
   // generates the entries around src/App.tsx, wrapped in src/Document.tsx.
   // `vite build` emits client assets to dist/client and the request handler
