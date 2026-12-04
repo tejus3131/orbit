@@ -95,6 +95,14 @@ export interface OpSpec<S = unknown> {
    *  → a retryable failure fails the op exactly as before, never
    *  auto-retries. */
   idempotent?: boolean;
+  /** #267 — one place per failure: true when this op's send is a
+   *  QUEUED re-send (the change already waited in the durable queue —
+   *  a re-send after a park, or a replayed record). A terminal server
+   *  refusal then retires the op QUIETLY: the revert still runs, but
+   *  the op never reaches `failed()`, so no toast and no tray line —
+   *  the queue panel owns the message. Absent/false → the refusal is
+   *  the author's screen's (the toast), exactly as before. */
+  requeuedSend?: () => boolean;
 }
 
 /** Guard id for the board's own row (name etc.). */

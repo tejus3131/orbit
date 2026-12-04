@@ -4,7 +4,7 @@
 **Status:** Active  
 **Owner:** Tejus Gupta <hello@tejusgupta.dev>  
 **Created:** 2026-11-26  
-**Last verified:** 2026-12-04  
+**Last verified:** 2026-12-05  
 **Describes:** target (Owns, May not, Rules, worked example) + current (Known violations)  
 **Review trigger:** the write path or outbox semantics change  
 **Purpose:** The L3 contract: the outbox engine, the fold, and the durable source's lifetime.
@@ -125,8 +125,9 @@ ADR-6; only payload shapes move to entity keys (ADR-1).
    (no catalogue code — the server never answered) on a durably-queued
    op parks it: the local apply stays, the guard holds, the ACK sweep
    skips it, and nothing reverts. A catalogue raise is the server
-   SAYING no — that fails the op exactly as before, surfaced through
-   the failures tray; the queue never retries a server rejection. The
+   SAYING no — that fails the op exactly as before; which surface
+   owns the message is rule 11's (#267). The queue never retries a
+   server rejection. The
    drain owns all re-dispatch of held ops, in enqueue order, one
    drainer per browser (Web Lock). A queued write is superseded only by
    a newer local write that covers everything it writes (`writes`), and
@@ -146,6 +147,29 @@ ADR-6; only payload shapes move to entity keys (ADR-1).
     waiting to retry is the only copy of that intent: only a newer
     local op covering all its writes replaces it, never a relayed one. The same holds while a queued write is being re-sent
     (#257): its answer, a conflict included, must reach the user.
+11. **One place per failure (#267)**: a refusal never shows on two
+    surfaces — where the user was decides which one owns the message.
+    The author's screen owns the FIRST send of a fresh action: the op
+    fails (revert + one toast with the reason) and the durable record
+    is deleted, so nothing enters the queue — no red chip, no panel
+    entry. The queue panel owns a change that already waited (a
+    re-send after a park, or a replayed/adopted record): the record
+    keeps the refusal's plain reason, and the engine retires the op
+    quietly — the revert still runs, but the op never reaches
+    `failed()`, so no toast and no tray line. While a change is only
+    waiting to send, the queue chip alone says so (#144: no toast).
+    Where the app already knows a refusal is certain (deleting a list
+    that still has open cards), the control is disabled with the
+    reason before the click, and no doomed send is ever dispatched.
+    The shared decision lives in `src/lib/refusal-surface.ts` —
+    `refusalKeptByQueue` for the record, `retiresQuietly` for the
+    engine — and a spec marks its send queued with `requeuedSend`.
+    Two behaviors are deliberately unchanged: a session refusal
+    (#251) keeps its record waiting for the sign-in round trip, and a
+    retryable refusal (#145's rate limit) keeps the engine's backoff
+    and its existing record handling. The ACK timeout is never quiet:
+    an ambiguous loss is not a refusal, and the tray may offer its
+    retry.
 
 ## Known violations
 
