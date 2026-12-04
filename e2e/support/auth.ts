@@ -8,7 +8,11 @@ import { localStack } from './stack';
 
 type MailpitSummary = { ID: string };
 
-async function messageIds(email: string): Promise<Set<string>> {
+// Mailpit helpers, exported for journeys that split the ceremony: the
+// email link opens in a SECOND page of the same context (exactly as a
+// person's mail app does), so the request page and the verifying page
+// can differ (#251).
+export async function messageIds(email: string): Promise<Set<string>> {
   const url = `${localStack().mailpitUrl}/api/v1/search?query=${encodeURIComponent(`to:${email}`)}`;
   const res = await fetch(url);
   if (!res.ok) throw new Error(`Mailpit search failed: ${res.status}`);
@@ -16,7 +20,7 @@ async function messageIds(email: string): Promise<Set<string>> {
   return new Set(body.messages.map((m) => m.ID));
 }
 
-async function magicLinkFrom(id: string): Promise<string> {
+export async function magicLinkFrom(id: string): Promise<string> {
   const res = await fetch(`${localStack().mailpitUrl}/api/v1/message/${id}`);
   const body = (await res.json()) as { Text: string };
   const link = body.Text.match(/https?:\/\/\S+\/auth\/v1\/verify\?\S+/)?.[0];

@@ -17,10 +17,17 @@
 // (offline, throttling) can never leak into another journey. Writes
 // carry a run id, and every fault injection matches that id — only
 // the journey's own writes are ever touched.
-import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import {
+  expect,
+  test,
+  type Browser,
+  type BrowserContext,
+  type Locator,
+  type Page,
+} from '@playwright/test';
 
 import { card, column, gotoHydrated, liveBoard } from './support/board';
-import { signInWithMagicLink } from './support/auth';
+import { magicLinkFrom, messageIds, signInWithMagicLink } from './support/auth';
 import {
   dropMidSend,
   expireSession,
@@ -412,8 +419,14 @@ test('session removed mid-use: the rename survives the sign-in round trip (#251)
     // The same account signs back in and lands on the SAME board, where
     // the kept record re-sent after the ceremony: the new name is the
     // saved one, the old one is gone, nothing still "saving" or failed.
+    // THE SAME-TAB CONTRACT (#251): the returned board must show the
+    // kept rename IN THIS TAB — visible the moment the board is back
+    // (pending before the re-send is confirmed, landed after), never
+    // waiting for a manual refresh. The visibility assertion is the
+    // contract; the fresh-eye check below proves the server's state.
     await signInWithMagicLink(page, ROLES.member.email);
     await expect(page).toHaveURL(new RegExp(`/b/${BOARDS.roadmap}$`), { timeout: 30_000 });
+    await expect(card(page, renamed)).toBeVisible({ timeout: 30_000 });
     await expect(card(page, renamed).getByText('Syncing')).toHaveCount(0, { timeout: 30_000 });
     await expect(page.getByText(title, { exact: true })).toHaveCount(0);
     await expect(failuresBadge(page)).toHaveCount(0);
@@ -429,6 +442,125 @@ test('session removed mid-use: the rename survives the sign-in round trip (#251)
     await context.close();
   }
 });
+
+// The maintainer's report (#251): the kept rename saves across the
+// sign-in ceremony, but the returned board does not show it until a
+// manual refresh. The cause is the missed-echo window: a write landing
+// between a live connection's snapshot read and its realtime handshake
+// is invisible to that connection — the echo fired before the channel
+// was live — and the next durable word is the 20s poll.
+//
+// This journey pins the ceremony's hard part: the email link opens in a
+// SECOND PAGE of the same browser profile (exactly what a person's mail
+// app does), that page's board engine adopts the kept record from the
+// shared queue, and its send is HELD until the original tab's return
+// load is mid-connection — so the write lands after the connection's
+// snapshot read, racing its realtime join. When the echo loses that
+// race, pre-fix the next durable word is the 20s poll; the join refresh
+// (#251) is the floor that converges the board either way, well inside
+// this journey's bounds.
+test('session removed: a kept record ACKed by another page shows on the returned board (#251)', async ({
+  browser,
+}) => {
+  test.setTimeout(150_000);
+  const run = Date.now().toString(36);
+  const title = `E2E held ${run}`;
+  const renamed = `${title} (acked elsewhere)`;
+  const context = await memberContext(browser);
+  const page = await context.newPage();
+
+  try {
+    await openBoard(page, { title });
+    await removeSession(context);
+    await renameCard(page, title, renamed);
+    await expect(failuresBadge(page)).toBeVisible({ timeout: 15_000 });
+    const traySignIn = await trayOpenSignIn(page);
+    await expect(traySignIn).toBeVisible();
+
+    // The ceremony, split across two pages of one profile. The op send
+    // carrying the kept rename is held until the return load is
+    // mid-connection; releasing it then lands the write after the
+    // connection's snapshot read — the missed-echo window where the
+    // write is invisible to that connection's first value and only the
+    // realtime echo (or a refresh) can bring it home.
+    let releaseSend!: () => void;
+    const released = new Promise<void>((resolve) => {
+      releaseSend = resolve;
+    });
+    await context.route('**/_server/data/**', async (route) => {
+      if ((route.request().postData() ?? '').includes(renamed)) {
+        await released;
+        // Sent manually at release time: a route that falls back after a
+        // long await poisons Playwright's handler chain (every later
+        // fallback hangs), while fetch + fulfill is the supported shape
+        // for deferred pass-through.
+        const response = await route.fetch();
+        await route.fulfill({ response });
+        return;
+      }
+      return route.fallback();
+    });
+
+    await traySignIn.click();
+    await page.waitForURL(/\/sign-in\?next=/, { timeout: 15_000 });
+    const before = await messageIds(ROLES.member.email);
+    await page.getByLabel('Email').fill(ROLES.member.email);
+    await page.getByRole('button', { name: 'Email me a sign-in link' }).click();
+    await expect(page.getByText('Check your inbox')).toBeVisible();
+    let fresh: string | undefined;
+    await expect
+      .poll(
+        async () => {
+          fresh = [...(await messageIds(ROLES.member.email))].find((id) => !before.has(id));
+          return fresh;
+        },
+        { message: `magic link email for ${ROLES.member.email}`, timeout: 15_000 },
+      )
+      .toBeTruthy();
+
+    // The mail app's tab: it verifies the link and lands on the board,
+    // where its engine adopts the kept record and dispatches the send —
+    // which the route above holds.
+    const mailTab = await context.newPage();
+    await mailTab.goto(await magicLinkFrom(fresh!));
+    await expect(mailTab).toHaveURL(new RegExp(`/b/${BOARDS.roadmap}$`), { timeout: 30_000 });
+
+    // The original tab returns. Its document load's snapshot is read
+    // while the send is still held (the write has not landed); releasing
+    // it a beat after the load's stream responds lands the write
+    // mid-connection — after the fixture's slow snapshot read, racing
+    // the realtime join. Whichever way that race lands, the contract
+    // below must hold without a reload: the returned board converges
+    // through the echo or the join refresh, never the 20s poll.
+    const seenLive = page.waitForResponse((response) =>
+      response.url().includes('/_server/live/boardStream'),
+    );
+    const release = seenLive
+      .then(() => new Promise<void>((resolve) => setTimeout(resolve, 150)))
+      .then(() => releaseSend());
+    await gotoHydrated(page, `/b/${BOARDS.roadmap}`);
+    await release;
+
+    // THE SAME-TAB CONTRACT: the returned board shows the kept change
+    // in THIS tab, without a reload — not at the 20s poll. The sync
+    // chip stays honest: nothing pending, nothing failed.
+    await expect(card(page, renamed)).toBeVisible({ timeout: 8_000 });
+    await expect(card(page, renamed).getByText('Syncing')).toHaveCount(0);
+    await expect(page.getByText(title, { exact: true })).toHaveCount(0);
+    await expect(failuresBadge(page)).toHaveCount(0);
+  } finally {
+    await context.close();
+  }
+});
+
+/** The tray's honest sign-in affordance: the panel heading explains the
+ *  refusal and offers the way out. Opens the tray first, since the
+ *  journey's assertions read it before clicking. */
+async function trayOpenSignIn(page: Page): Promise<Locator> {
+  await failuresBadge(page).click();
+  await expect(trayPanel(page).getByText('Sign in first')).toBeVisible();
+  return trayPanel(page).getByRole('button', { name: 'Sign in' });
+}
 
 // The maintainer's dashboard symptom (#251): a dead session must never
 // render the zero-workspace state — "create workspace" over a session
