@@ -12,6 +12,7 @@ import { dashboardBindings, scopeAfterWake } from '../realtime-scopes';
 import { createSupabaseRequestClient } from '../../server/supabase';
 import { captureSyncResync } from '../telemetry';
 import { requireUser as requireLocalUser } from '../require-user';
+import { AuthRequiredError } from '../auth-required';
 import { assertId } from './helpers';
 import { boardChatSnapshot } from './chat';
 import { boardsSnapshot, fetchCardViews, snapshot } from './read';
@@ -68,9 +69,16 @@ export const boardsStream = live(async function* (): AsyncGenerator<BoardsSnapsh
 
   // Session must be resident before subscribing (the boardStream lesson):
   // the local gate's getClaims loads it from the cookies — no Auth round
-  // trip on the dashboard's hot path.
+  // trip on the dashboard's hot path. Null here is a POSITIVE refusal
+  // only (#251): the gate throws transient errors itself, so an offline
+  // visitor keeps reconnecting instead of bouncing to sign-in.
   const user = await requireLocalUser(supabase);
-  if (!user) throw new Error('Sign in to see boards');
+  // AuthRequiredError (safe-marked) — a bare Error used to arrive at the
+  // browser as a sanitized 500, so the expired-session deep link rendered
+  // an empty read-only board instead of the 401 face + sign-in bounce
+  // (#251). SSR renders the 401 page; the client boundary redirects to
+  // sign-in with the return path.
+  if (!user) throw new AuthRequiredError();
 
   const userId = user.id;
   const myWorkspaceIds = async (): Promise<string[]> => {
@@ -204,7 +212,13 @@ export const boardStream = live(async function* (
   // The local gate makes it resident (getClaims loads the session) while
   // skipping the Auth round trip on every board open.
   const user = await requireLocalUser(supabase);
-  if (!user) throw new Error('Sign in to view this board');
+  // Null is a POSITIVE refusal only (#251): offline and other unanswered
+  // asks throw transient errors from the gate, so a dead network can
+  // never bounce a live visitor to sign-in. The safe-marked class makes
+  // SSR render the 401 page and the client boundary redirect to sign-in
+  // with this board as the return path — the expired-session deep link
+  // lands where the visitor can actually recover it.
+  if (!user) throw new AuthRequiredError();
 
   // The board's workspace scopes the `tags` subscription (ADR-3 — phase 2):
   // Supabase bindings are fixed at subscribe time, so one tiny row read

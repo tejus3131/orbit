@@ -11,6 +11,7 @@
 // and served by an everyday one.
 // @vitest-environment node
 import { createServerClient } from '@supabase/ssr';
+import { isAuthRetryableFetchError } from '@supabase/supabase-js';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { requireFreshUser, requireUser } from './require-user';
@@ -123,6 +124,9 @@ function stubClient(setup: {
   cookie?: string;
   userEndpoint?: Response;
   refreshEndpoint?: Response;
+  /** Replaces the JWKS discovery: return a Response, or throw to model
+   *  an Auth server that never answered (#251's offline cases). */
+  jwks?: () => Response;
 }): Stub {
   const calls: string[] = [];
   const setCookies: { name: string; value: string }[] = [];
@@ -133,7 +137,7 @@ function stubClient(setup: {
     const path = new URL(String(input), URL_ROOT).pathname;
     calls.push(path);
     if (path.endsWith('/.well-known/jwks.json')) {
-      return Response.json({ keys: [jwksKey] });
+      return setup.jwks ? setup.jwks() : Response.json({ keys: [jwksKey] });
     }
     if (path === '/auth/v1/user') {
       return (
@@ -297,6 +301,74 @@ describe('requireUser — session refresh', () => {
     expect(session.access_token).toBe(refreshedToken);
     expect(session.refresh_token).toBe('rotated-refresh');
     expect(stub.jar.get('sb-refresh-auth-token')).toBe(written?.value);
+  });
+});
+
+describe('requireUser — an unanswered ask never reads as signed-out (#251)', () => {
+  // The session is fine locally (a valid ES256 token); only the Auth
+  // ask fails. Before #251 every one of these collapsed to null — the
+  // "refreshing offline lands in the signed-out state" bug: an
+  // unanswered ask must THROW (transient), so callers reconnect or
+  // retry instead of bouncing the visitor to sign-in. auth-js folds
+  // all four causes into AuthRetryableFetchError, never a refusal.
+  const withJwksFailure = (name: string, jwks: () => Response) =>
+    stubClient({ name, cookie: sessionCookie(validToken, now + HOUR, 'some-refresh'), jwks });
+
+  it('a network failure throws instead of reading as no session', async () => {
+    const stub = withJwksFailure('sb-offline-net-auth-token', () => {
+      throw new TypeError('Failed to fetch');
+    });
+    const error = await requireUser(stub.client).then(
+      () => null,
+      (e) => e,
+    );
+    expect(isAuthRetryableFetchError(error)).toBe(true);
+    expect((error as { status?: number }).status).toBe(0);
+    // Nothing signed the visitor out or purged their session: the
+    // cookie is untouched.
+    expect(stub.jar.get('sb-offline-net-auth-token')).toBeTruthy();
+    expect(stub.setCookies).toHaveLength(0);
+  });
+
+  it('a timeout throws instead of reading as no session', async () => {
+    const stub = withJwksFailure('sb-offline-timeout-auth-token', () => {
+      throw new DOMException('The operation timed out.', 'TimeoutError');
+    });
+    const error = await requireUser(stub.client).then(
+      () => null,
+      (e) => e,
+    );
+    expect(isAuthRetryableFetchError(error)).toBe(true);
+    expect(stub.setCookies).toHaveLength(0);
+  });
+
+  it('an aborted ask throws instead of reading as no session', async () => {
+    const stub = withJwksFailure('sb-offline-abort-auth-token', () => {
+      throw new DOMException('The operation was aborted', 'AbortError');
+    });
+    const error = await requireUser(stub.client).then(
+      () => null,
+      (e) => e,
+    );
+    expect(isAuthRetryableFetchError(error)).toBe(true);
+    expect(stub.setCookies).toHaveLength(0);
+  });
+
+  it('a 5xx answer throws instead of reading as no session', async () => {
+    const stub = withJwksFailure(
+      'sb-offline-5xx-auth-token',
+      () =>
+        new Response(null, {
+          status: 503,
+        }),
+    );
+    const error = await requireUser(stub.client).then(
+      () => null,
+      (e) => e,
+    );
+    expect(isAuthRetryableFetchError(error)).toBe(true);
+    expect((error as { status?: number }).status).toBe(503);
+    expect(stub.setCookies).toHaveLength(0);
   });
 });
 

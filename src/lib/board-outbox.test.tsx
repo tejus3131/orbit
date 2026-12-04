@@ -334,6 +334,59 @@ describe('the persisted outbox (#144)', () => {
     }
   });
 
+  it('an expired session fails the op but keeps its record for after sign-in (#251)', async () => {
+    // The session the server positively refused: the wire shape a
+    // refused send carries (a 500 envelope around the safe-marked
+    // error). The op must FAIL — never park, never re-send forever —
+    // but the queued change is kept for the sign-in round trip.
+    const expired = { name: 'AuthRequiredError', message: 'Sign in first', status: 500 };
+    const first = makeHarness({
+      initial: snapshot([card('c1', 'l1', 1)]),
+      sends: { updateCard: () => Promise.reject(expired) },
+    });
+    try {
+      await settle();
+      const spec = first.outbox.spec(
+        { kind: 'update-card', cardId: 'c1', title: 'Renamed while away' },
+        () => first.sends.updateCard('c1', { title: 'Renamed while away' }, null),
+        'op-expired',
+      );
+      first.engine.mutate(spec, 'op-expired');
+      await settle();
+      // Failed at once (the tray tells the user to sign in) — the edit
+      // reverted to the durable state, and it is NOT retrying on its
+      // own: the auth failure is terminal, not a transport blip.
+      expect(first.engine.failed().length).toBe(1);
+      expect(first.engine.failed()[0].error).toBe('Sign in first');
+      expect(first.engine.view().cards.find((c) => c.id === 'c1')?.title).toBe('c1');
+      // …but nothing purged the queue: an expired session keeps the
+      // write (only an explicit sign-out does), so the sign-in round
+      // trip finds it.
+      expect((await listRecords()).map((r) => r.id)).toEqual(['op-expired']);
+
+      // The sign-in round trip is a fresh boot over the same durable
+      // queue, as the same user: the drain re-sends the kept change,
+      // the ack clears the record, the echo retires the op.
+      first.dispose();
+      const second = makeHarness({ initial: snapshot([card('c1', 'l1', 1)]) });
+      try {
+        await settle();
+        expect(second.sends.counts.updateCard).toBeGreaterThanOrEqual(1);
+        expect(await listRecords()).toHaveLength(0);
+        second.push(snapshot([card('c1', 'l1', 1, 'Renamed while away')]));
+        await settle();
+        expect(second.engine.ops()).toHaveLength(0);
+        expect(second.engine.view().cards.find((c) => c.id === 'c1')?.title).toBe(
+          'Renamed while away',
+        );
+      } finally {
+        second.dispose();
+      }
+    } finally {
+      first.dispose();
+    }
+  });
+
   it('a second offline change to the same card never drops the first', async () => {
     let online = false;
     const offline = async () => {

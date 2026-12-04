@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { OrbitError } from './errors/catalogue';
+import { AuthRequiredError } from './auth-required';
 import {
   backoffDelayMs,
   classifyFailure,
@@ -72,6 +73,40 @@ describe('failure classification (#145)', () => {
     expect(retryAfterMsOf({ retryAfterMs: 2_500 })).toBe(2_500);
     expect(retryAfterMsOf(new OrbitError('RATE_LIMITED', 'slow down'))).toBeUndefined();
     expect(retryAfterMsOf('not an error')).toBeUndefined();
+  });
+});
+
+describe('an expired session is terminal — offline never is (#251)', () => {
+  it('the auth refusal is terminal whatever envelope carried it home', () => {
+    // The fresh instance…
+    expect(classifyFailure(new AuthRequiredError())).toEqual({ retryable: false });
+    // …and the wire shape: the RPC answers every thrown server error
+    // with a 500, so a refused session arrives as a 500-status error
+    // whose message is the signal. Without the auth branch this
+    // classified as a 5xx blip — the forever-"Syncing" bug.
+    expect(
+      classifyFailure({ name: 'AuthRequiredError', message: 'Sign in first', status: 500 }),
+    ).toEqual({ retryable: false });
+    expect(classifyFailure({ code: 'AUTH_REQUIRED', message: 'Sign in first' })).toEqual({
+      retryable: false,
+    });
+  });
+
+  it('the offline classes stay retryable — offline is not signed out', () => {
+    // A network failure (a request timeout surfaces the same way in
+    // every browser's fetch)…
+    expect(classifyFailure(new TypeError('Failed to fetch'))).toEqual({ retryable: true });
+    expect(classifyFailure(new TypeError('Load failed'))).toEqual({ retryable: true });
+    // …a request torn down mid-flight (abort)…
+    expect(classifyFailure(new DOMException('The operation was aborted', 'AbortError'))).toEqual({
+      retryable: true,
+    });
+    // …and a 5xx answer, including the sanitized envelope the wire
+    // gives a server function whose auth ask never got through.
+    expect(classifyFailure({ status: 503 })).toEqual({ retryable: true });
+    expect(classifyFailure({ message: 'Internal Server Error', status: 500 })).toEqual({
+      retryable: true,
+    });
   });
 });
 

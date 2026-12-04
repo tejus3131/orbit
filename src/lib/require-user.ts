@@ -24,14 +24,21 @@
 //    names into the inbox) does not change an action's class. When in
 //    doubt, use this one.
 //
-// Both return null when the caller has no valid session — each call
-// site keeps its own signed-out behavior (a throw, a redirect, an
-// empty result). Never use the result without the null check.
+// Both answer "no session" with null — each call site keeps its own
+// signed-out behavior (a throw, a redirect, an empty result). Never
+// use the result without the null check. For requireUser, null means
+// a POSITIVE refusal only (card #251): a session the Auth server (or
+// a local cryptographic proof) said is gone. When the ask itself never
+// got through — offline, a timeout, an abort, a 5xx — requireUser
+// throws instead, so a caller can never mistake a dead network for a
+// dead session: nothing redirects, signs out or purges on the way to
+// the catch.
 //
 // The difference between requireUser and requireFreshUser is one line
 // of code away from a security hole, so scripts/check-auth-guards.mjs
 // (part of `pnpm lint`) fails on any direct .auth.getUser() /
 // .auth.getClaims() outside this file.
+import { isAuthApiError, isAuthRetryableFetchError } from '@supabase/supabase-js';
 import type { SupabaseClient, User } from '@supabase/supabase-js';
 
 /**
@@ -50,10 +57,9 @@ type LocalUser = { id: string };
  * never a thrown decoding error — a mangled cookie is not a 500.
  */
 export async function requireUser(supabase: SupabaseClient): Promise<LocalUser | null> {
+  let outcome: Awaited<ReturnType<typeof supabase.auth.getClaims>>;
   try {
-    const { data, error } = await supabase.auth.getClaims();
-    if (error || !data?.claims?.sub) return null;
-    return { id: data.claims.sub };
+    outcome = await supabase.auth.getClaims();
   } catch {
     // getClaims rethrows non-Auth decode failures (a cookie token that
     // is valid base64url but not JSON) instead of returning them; a
@@ -61,6 +67,23 @@ export async function requireUser(supabase: SupabaseClient): Promise<LocalUser |
     // server would give.
     return null;
   }
+  const { data, error } = outcome;
+  if (error) {
+    // The ask failed, the session was not refused. auth-js folds every
+    // unreachable/aborted/5xx answer into AuthRetryableFetchError (the
+    // refresh that would have purged the session only runs on a
+    // POSITIVE refusal), so throwing here keeps the failure transient:
+    // a live source reconnects, a send stays on the retry schedule —
+    // being offline never reads as signed out (#251).
+    if (isAuthRetryableFetchError(error)) throw error;
+    // A 5xx that arrived as a plain api error is the same story: the
+    // server said "not me", not "no session".
+    if (isAuthApiError(error) && error.status >= 500) throw error;
+    // Everything else is a positive answer: a refused refresh, a 401
+    // from the /user fallback, a provably bad token.
+    return null;
+  }
+  return data?.claims?.sub ? { id: data.claims.sub } : null;
 }
 
 /**
