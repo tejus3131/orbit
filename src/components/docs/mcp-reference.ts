@@ -297,7 +297,7 @@ export const TOOLS: { name: string; args: string; returns: string; note?: string
   },
   {
     name: 'set_status',
-    args: 'emoji?, label?, dnd?',
+    args: 'emoji?, label?, dnd?, minutes?',
     returns: '—',
     note: 'do-not-disturb silences toasts, sound and push',
   },
