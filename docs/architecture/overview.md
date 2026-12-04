@@ -365,9 +365,9 @@ What each status rests on:
 - **Phase 5 — partial.** Per-op functions exist (`0080`–`0084`), but the
   live `mcp_exec` inlines them again (`0085_rebrand_orbit.sql:181`), and no
   web server function calls them.
-- **Phase 6 — partial.** Panels exist as modules (`src/components/board/`),
-  but these routes are over 300 lines: `b/[boardId].tsx` (1,699),
-  `w/[workspaceId]/members.tsx` (1,363), `index.tsx` (738),
+- **Phase 6 — partial.** Panels exist as modules (`src/components/board/`,
+  `src/components/members/`), but these routes are over 300 lines:
+  `b/[boardId].tsx` (1,699), `index.tsx` (738),
   `profile.tsx` (545), and six more between 300 and 565. `CardDrawer.tsx`
   (2,006) and `src/lib/boards.ts` (2,580) are over L4's 2,000-line limit.
 
