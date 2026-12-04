@@ -404,6 +404,17 @@ export function trackAuthorSend(options: {
       // A server refusal: the op fails on its surface; the record
       // stays with the plain reason (never silently dropped, never
       // retried forever — the queue's retry/cancel owns it now).
+      // A SESSION refusal is the exception (#251) — the same one the
+      // board outbox and the app drainer already make: the server
+      // refused the user, not the change, so the record stays
+      // WAITING (no state mark) and the sign-in round trip re-sends
+      // it. Without this the dashboard's kept create/delete would be
+      // marked failed and lost exactly when the tray promises they
+      // will save.
+      if (isAuthRefusal(error)) {
+        releaseAuthor(opId);
+        throw error;
+      }
       const who = userId();
       if (who) {
         const state = errorCodeOf(error) === 'CONFLICT' ? 'conflict' : 'failed';
