@@ -137,7 +137,20 @@ export function createCardComments(
   const queue = createQueueSurface({
     engine: commentsEngine,
     userId: () => props.myId,
-    owns: (record) => record.kind === 'comment-created' && record.boardId === props.boardId,
+    // THIS card's comments only: restoring every queued comment on the
+    // board showed one card's unsent comment under another. A card made
+    // offline is named by its temp id until it lands, and by its create
+    // stamp on both sides of that swap.
+    owns: (record) => {
+      if (record.kind !== 'comment-created' || record.boardId !== props.boardId) return false;
+      const payload = record.payload as CommentCreatedOp | null;
+      if (!payload) return false;
+      return (
+        payload.cardId === cardIdNow() ||
+        payload.cardId === props.cardId ||
+        Boolean(props.clientOp && payload.cardClientOp === props.clientOp)
+      );
+    },
   });
   /** Rebuild a replayed comment's engine spec from its stored record
    *  (the registry contract: closures are never persisted). */
@@ -241,6 +254,7 @@ export function createCardComments(
       kind: 'comment-created',
       tempId: crypto.randomUUID(),
       cardId: cardIdNow(),
+      cardClientOp: props.clientOp ?? null,
       body,
       author: props.myName,
       authorId: props.myId,
@@ -258,7 +272,7 @@ export function createCardComments(
       userId: props.myId ?? '',
       boardId: props.boardId,
       kind: payload.kind,
-      payload: { ...payload, cardClientOp: props.clientOp ?? null },
+      payload,
       enqueuedAt: Date.now(),
       attempts: 0,
       // The plain sentence for the queue panel, captured while the card

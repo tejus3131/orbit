@@ -343,7 +343,22 @@ function mergeRows<T extends { id: string }>(
   server: T[],
   keep: ReadonlySet<string>,
 ): T[] {
-  const kept = local.filter((row) => keep.has(row.id));
+  // A guarded provisional row whose create has landed is the same row
+  // under its durable id (matched by the create's stamp): keeping it and
+  // adding the server's copy showed one card twice for as long as
+  // anything queued behind the create held its temp id.
+  const stampOf = (row: T) => (row as { client_op?: string | null }).client_op;
+  const landed = new Map(server.filter((row) => stampOf(row)).map((row) => [stampOf(row), row]));
+  const kept = local
+    .filter((row) => keep.has(row.id))
+    .map((row) => {
+      const durable = stampOf(row) ? landed.get(stampOf(row)) : undefined;
+      if (!durable || durable.id === row.id) return row;
+      // The local values stay (an edit may still be queued); the server
+      // supplies the identity and the number the temp row never had.
+      const { number } = durable as { number?: number | null };
+      return { ...row, id: durable.id, ...(number != null ? { number } : {}) };
+    });
   const keptIds = new Set(kept.map((row) => row.id));
   const prev = new Map(local.map((row) => [row.id, row]));
   return [

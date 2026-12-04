@@ -114,6 +114,10 @@ update without losing what I'm doing."
   queues (its reconnect note stays), and the controls that need the
   server ("Load earlier", editing or deleting an existing comment or
   message) are hidden with the shared reason.
+- **Reopened board, offline (#262):** a card's drawer restores only that
+  card's queued comments, and another card is a fresh drawer. After
+  reconnect a landed create is one row (matched by its create stamp),
+  even while a comment or edit is still queued behind it.
 - **Unsaved boards, offline (#255):** clicking a link to a board with
   no saved snapshot stays on the page and says so
   (`src/lib/offline-board-guard.ts`); reaching one by URL shows the
