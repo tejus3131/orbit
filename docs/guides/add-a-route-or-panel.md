@@ -53,11 +53,38 @@ panels and sections in `src/components/<area>/`, not in the route file.
   route
 - **one** `<Loading>` around `props.children`
 
-There are **no `<Errored>` boundaries anywhere** (audit A-45, card
-#118). An error thrown by your route's reads takes down the whole page.
-Until #118 lands, wrap your page's main region (and each independent
-panel) in `<Errored fallback={(err, reset) => …}>` so one failure stays
-local. The target is in `docs/process/README.md` §8.
+There are **no ad-hoc `<Errored>` boundaries** — there is one architecture
+(card #118), three tiers deep, and a page plugs into it rather than
+rolling its own:
+
+1. **Per panel** — `PanelBoundary` (`src/components/PanelBoundary.tsx`)
+   around every independent region (tier 1). A failure collapses that
+   panel to a compact inline face ("Couldn't load chat · Retry ·
+   Details"); everything else stays interactive. Retry re-mounts the
+   panel, and one `ui_error` telemetry event fires per catch, carrying
+   the same error ID the Details row shows.
+2. **Route** — `RouteBoundary` (`src/components/RouteBoundary.tsx`)
+   sits inside the app shell around the route outlet (App.tsx wires it
+   once; routes never mount it). A failure the panels didn't catch
+   renders the branded status page with Retry / Go back / Copy error ID,
+   the nav header above stays.
+3. **App** — the #119 `<Errored>` in `src/App.tsx` is the last resort
+   (app chrome: flags, feeds, banners) and renders the matching status
+   page with Reload.
+
+Wrapping rules: pass the panel's stable `name` and the route's stable
+`route` ("board", "search", "app", …) — they are the telemetry
+properties and the `?fault=` keys, so they are never a raw path with
+ids in it. Catalogue causes keep their honest faces (`NOT_FOUND` hides
+Retry; a 401/403/404/429 picks its status page), and `AuthRequired`
+never renders — the boundary redirects to sign-in (`next` brings the
+person back). In dev, `?fault=<panel>` makes that one panel throw on
+its next settle, so a test can prove the others stay interactive; the
+seam is statically dead in production builds.
+
+To wire a new page: wrap its main region (and each panel) in
+`<PanelBoundary name="…" route="…">`. Don't add a second
+route- or app-level boundary — those two exist exactly once.
 
 ## 3. Signed-out visitors
 
@@ -184,7 +211,8 @@ panel should:
    `view()` and the entity store. Don't start its own producer. Board
    chat and comment pages already ride the board topic (`chat`,
    `commentPages` in `BoardTopicSnapshot`, `src/lib/boards.ts`).
-6. Sit inside its own `<Errored>` (section 2).
+6. Sit inside its own `PanelBoundary` (section 2) — a panel that renders
+   outside one fails the review checklist.
 
 ## 8. Prove it
 
@@ -200,7 +228,7 @@ panel should:
 
 - [ ] File under `src/routes/`; props read, not destructured; links via `paths`
 - [ ] Route file stays under ~300 lines; panels/sections in `src/components/`
-- [ ] `<Errored>` around the page region and each panel (no app boundary until #118)
+- [ ] `<PanelBoundary name="…" route="…">` around the page region and each panel — every new panel gets a boundary (#118)
 - [ ] Route classified in `src/server/auth-guard.ts` (app or public); `auth-guard.test.ts` green
 - [ ] New third-party origins added to the CSP in `src/server/security-headers.ts`
 - [ ] Reads via server fns + `liveQuery`; writes via an engine + op registry; no fetch in components

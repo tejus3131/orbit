@@ -131,6 +131,48 @@ today), 503 (no maintenance gate exists). The board 403 has no live
 board row under board RLS, which hides it from exactly the person a 403
 is for — a self-request needs a small security-definer RPC first.
 
+## UI boundaries
+
+Three tiers keep one thrown error from taking down a route (card #118):
+
+| Tier     | Component                                                                       | Catches                                                                                | Face                                                                                      |
+| -------- | ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| 1. panel | `PanelBoundary` (`src/components/PanelBoundary.tsx`)                            | anything thrown inside one panel — a read, a `live()` stream the panel pulls, a render | compact inline "Couldn't load X · Retry · Details" with the error ID + code under Details |
+| 2. route | `RouteBoundary` (`src/components/RouteBoundary.tsx`), mounted once in `App.tsx` | route errors no panel caught                                                           | the branded status page with Retry / Go back / Copy error ID; the nav header stays        |
+| 3. app   | the #119 `<Errored>` in `App.tsx`                                               | app chrome (flags, notification feed, banners)                                         | the matching status page with Reload                                                      |
+
+Rules:
+
+- **Every panel gets a boundary** — the review checklist item. The
+  boundary takes a stable `name` (the panel) and `route` (the route), the
+  vocabulary the perf marks already use; never a raw path with ids.
+- **Errors from `live()` streams surface in the panel that reads them**,
+  so a dead channel collapses one panel while the page stays; nothing
+  adds a route-level catch around a stream.
+- **The catalogue picks the face.** `NOT_FOUND` hides Retry (retrying a
+  missing row fails again), `RATE_LIMITED` is the one retryable code, a
+  status-level code keeps its status page. Only `friendlyError` /
+  `OrbitError` text ever shows; a boundary never renders a raw
+  `error.message`.
+- **`AuthRequired` redirects to sign-in instead of rendering** — a dead
+  session is a navigation, not an error face. Client-side the boundary
+  redirects (the href carries `next` back); SSR renders the 401 page
+  with its status, because a redirect mid-stream would lie about what
+  shipped.
+- **Offline is not an error.** A fetch failure while offline paints the
+  cached data with the stale watermark (`SyncWatermark`), the offline
+  banner, and the engine's status chip — a cached surface never swaps
+  to a boundary face for losing the network.
+- **Telemetry:** one `ui_error` per caught error
+  (`panel`, `route`, `code`, `error_id` — the SAME id the user sees, so a
+  report and the event line up; never message text). The taxonomy row
+  is in [`observability.md`](../runbooks/observability.md).
+- **The test seam:** `?fault=<panel>` (dev builds only) makes that panel
+  throw on its next settle, so tests prove the other panels stay
+  interactive. `src/lib/errors/dev-fault.ts` is statically dead in
+  production — `import.meta.env.DEV` is baked to `false`, and
+  `dev-fault.test.ts` pins it.
+
 ## The MCP surface
 
 `supabase/functions/mcp/index.ts` cannot import `src/`, so it carries a

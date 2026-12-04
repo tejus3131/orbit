@@ -53,6 +53,12 @@ lives in — this contract is what makes the redesign safe.
    [`feature-flags-and-ui-playground.md`](../../standards/feature-flags-and-ui-playground.md).
 6. **A route is a wiring file.** If a route grows a component, the
    component moves out. Target: no route file over ~300 lines.
+7. **Every panel gets an error boundary (card #118).** Each independent
+   region sits in a `PanelBoundary` with a stable `name`/`route` — one
+   thrown error collapses that panel, never the page. The route and app
+   boundaries exist exactly once (App.tsx); a component never mounts its
+   own. The full contract is
+   [errors.md → UI boundaries](../../standards/errors.md#ui-boundaries).
 
 ## Known violations
 
