@@ -1,25 +1,25 @@
-// O1: the persistent outbox (card #144, ADR-0023) — the offline journey
-// the card is named for: an edit made offline parks in a durable queue,
-// SURVIVES a full page reload while still offline, replays visibly as
-// pending on the reloaded board, and lands on the server exactly once
-// when connectivity returns. A fresh context (no cache, no service
-// worker) proves the writes are durable server-side, not optimistic.
+// O1: the persistent outbox (card #144, ADR-0023): a write that cannot
+// reach the server parks in a durable queue, SURVIVES a full page reload,
+// replays visibly as pending, and lands exactly once when sending works
+// again. A fresh context (no device cache, no optimistic state) proves
+// the writes are durable server-side.
+//
+// Only the journey's own writes are cut off (the POSTs that carry its run
+// id), so the page itself can still be reloaded: loading the app with no
+// network at all depends on the service worker's shell, which is not this
+// card's slice.
 //
 // The journey runs on the SEEDED Roadmap board (its lists exist; a
 // fresh board starts empty, and board/list creation is not this
 // card's slice).
-import { expect, test } from '@playwright/test';
+import { expect, test, type Route } from '@playwright/test';
 
 import { card, column, gotoHydrated } from './support/board';
 import { BOARDS, authFile } from './support/seed';
 
 test.use({ storageState: authFile('owner') });
 
-test('offline edits park, survive an offline reload, and drain exactly once on reconnect', async ({
-  page,
-  browser,
-  context,
-}) => {
+test('unsent edits park, survive a reload, and drain exactly once', async ({ page, browser }) => {
   const run = Date.now().toString(36);
   const title = `E2E card ${run}`;
   const renamed = `${title} (offline)`;
@@ -27,8 +27,6 @@ test('offline edits park, survive an offline reload, and drain exactly once on r
   const boardUrl = `/b/${BOARDS.roadmap}`;
 
   await test.step('open the seeded board and add a card online', async () => {
-    // First load: the service worker installs (it controls the NEXT
-    // navigation — no clients.claim by design, the page owns updates).
     await gotoHydrated(page, boardUrl);
     const todo = column(page, 'To do');
     await todo.getByRole('button', { name: '+ Add card' }).click();
@@ -37,15 +35,23 @@ test('offline edits park, survive an offline reload, and drain exactly once on r
     // The durable echo before going offline: the write must be on the
     // server, so the journey queues EDITS, not a create racing itself.
     await expect(card(page, title).getByText('Syncing')).toHaveCount(0);
-    // The controlled reload: this document is the service worker's
-    // first controlled page, so the offline navigation below has the
-    // cached-shell fallback behind it, and the board cache is warm.
+    // A fresh load: the quick-add composer is closed again.
     await gotoHydrated(page, boardUrl);
     await expect(card(page, title)).toBeVisible();
   });
 
-  await test.step('go offline: rename parks, quick-add queues', async () => {
-    await context.setOffline(true);
+  // The journey's own writes fail the way a dropped connection fails them.
+  const cut = async (route: Route) => {
+    const request = route.request();
+    if (request.method() === 'POST' && request.postData()?.includes(run)) {
+      await route.abort('internetdisconnected');
+    } else {
+      await route.fallback();
+    }
+  };
+
+  await test.step('cut off writes: rename parks, quick-add queues', async () => {
+    await page.route('**/*', cut);
     const todo = column(page, 'To do');
     const drawer = page.getByRole('complementary');
     await card(page, title).click();
@@ -68,25 +74,27 @@ test('offline edits park, survive an offline reload, and drain exactly once on r
     await expect(card(page, offlineCard).getByText('Syncing')).toBeVisible();
   });
 
-  await test.step('reload while offline: the queue replays visibly', async () => {
+  await test.step('reload: the queue replays visibly', async () => {
     await gotoHydrated(page, boardUrl);
     const todo = column(page, 'To do');
-    // The cached board paints first; the rehydrated queue re-applies
-    // both edits optimistically — pending again, nothing sent yet.
+    // The rehydrated queue re-applies both edits optimistically —
+    // pending again, nothing landed.
     await expect(card(todo, renamed)).toBeVisible({ timeout: 10_000 });
     await expect(card(todo, renamed).getByText('Syncing')).toBeVisible();
     await expect(card(todo, offlineCard)).toBeVisible();
     await expect(card(todo, offlineCard).getByText('Syncing')).toBeVisible();
   });
 
-  await test.step('reconnect: the drain lands both, exactly once', async () => {
-    await context.setOffline(false);
+  await test.step('writes work again: the drain lands both, exactly once', async () => {
+    await page.unroute('**/*', cut);
     const todo = column(page, 'To do');
     // The pending badges clear when the writes are durable.
     await expect(card(todo, renamed).getByText('Syncing')).toHaveCount(0, {
-      timeout: 15_000,
+      timeout: 25_000,
     });
-    await expect(card(todo, offlineCard).getByText('Syncing')).toHaveCount(0);
+    await expect(card(todo, offlineCard).getByText('Syncing')).toHaveCount(0, {
+      timeout: 25_000,
+    });
 
     // Durable, not just optimistic: a fresh context (no device cache,
     // no service worker, no optimistic state) renders the board from

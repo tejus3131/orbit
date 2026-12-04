@@ -264,10 +264,11 @@ export function createBoardOutbox(options: {
   failRelay?: (opId: string) => void;
 }): BoardOutbox {
   const { engine, view, sends } = options;
-  if (isServer) {
-    // SSR never queues: the outbox is about what the BROWSER waits on.
-    return { spec: (payload, send) => cardOpSpec(payload, view, send), kick: () => {} };
-  }
+  // SSR never queues, but the effects below are NOT gated by isServer:
+  // createEffect consumes a hydration child id, and skipping it on the
+  // server shifts every later key, leaving the board hydrated detached
+  // (see sync.ts, #234 and #229). The server discards the effect bodies;
+  // only what would touch browser state is guarded.
 
   const locks: LockManagerLike | undefined =
     options.locks ?? (globalThis as { navigator?: { locks?: LockManagerLike } }).navigator?.locks;
@@ -295,6 +296,10 @@ export function createBoardOutbox(options: {
     });
 
   let disposed = false;
+  // The signed-in user, mirrored by the boot effect below. options.userId
+  // reads an async memo, which throws outside a tracking scope until it
+  // resolves (a client navigation to the board), so nothing else reads it.
+  let currentUser: string | null = null;
 
   /** The park rule, shared by the fresh and replayed paths: only a
    *  durably-queued op parks, and parking hands the op back to the
@@ -315,7 +320,7 @@ export function createBoardOutbox(options: {
   const trackSend = (opId: string, send: () => Promise<unknown>) => async () => {
     try {
       const ack = await send();
-      const userId = options.userId();
+      const userId = currentUser;
       if (userId && records.delete(opId)) {
         // The write landed: a failing cleanup must not fail the op. A
         // leftover record is dropped or deduplicated on the next boot.
@@ -348,7 +353,7 @@ export function createBoardOutbox(options: {
 
   // ── enqueue (fresh ops) ──────────────────────────────────────────────
   function persistFresh(opId: string, payload: BoardOpPayload): void {
-    const userId = options.userId();
+    const userId = currentUser;
     if (!userId) return;
     const record: OutboxRecord = {
       id: opId,
@@ -389,7 +394,7 @@ export function createBoardOutbox(options: {
   // state: a move queued behind a durable card re-applies where the
   // card actually is, and an update finds its target row.
   async function rehydrate() {
-    const userId = options.userId();
+    const userId = currentUser;
     if (!userId) return;
     const queued = await outboxList(userId, options.boardId());
     for (const record of queued) {
@@ -417,12 +422,22 @@ export function createBoardOutbox(options: {
     }
     kick();
   }
-  let rehydrated = false;
+  // Once per board: the route keeps this controller when the board in the
+  // URL changes, and each board's queue replays against its own snapshot.
+  const rehydrated = new Set<string>();
   createEffect(
-    () => (rehydrated || disposed ? null : view().board.id || null),
-    (boardId) => {
-      if (rehydrated || disposed || !boardId) return;
-      rehydrated = true;
+    () => {
+      if (isServer) return null;
+      const userId = options.userId() ?? null;
+      const boardId = view().board.id || null;
+      return { userId, boardId };
+    },
+    (ready) => {
+      if (!ready || disposed) return;
+      currentUser = ready.userId;
+      const { userId, boardId } = ready;
+      if (!userId || !boardId || boardId !== options.boardId() || rehydrated.has(boardId)) return;
+      rehydrated.add(boardId);
       void rehydrate();
     },
   );
@@ -430,10 +445,10 @@ export function createBoardOutbox(options: {
   // ── the drain: one drainer per (user, board), in queue order ─────────
   let draining = false;
   let drainAgain = false;
-  const LOCK_KEY = () => `orbit-outbox:${options.userId() ?? ''}:${options.boardId()}`;
+  const LOCK_KEY = () => `orbit-outbox:${currentUser ?? ''}:${options.boardId()}`;
 
   async function drainPass() {
-    const userId = options.userId();
+    const userId = currentUser;
     if (!userId) return;
     // Offline (the tracker's fused verdict): nothing to send, and a
     // fetch attempt from here would only burn the attempts budget.
@@ -519,9 +534,11 @@ export function createBoardOutbox(options: {
   // Connectivity returning is the drain's main wake-up (every queued op
   // parked when it dropped). Unsubscribed with the owner: a disposed
   // controller must never dispatch into a dead engine.
-  const stopListening = onConnectivityChange(() => {
-    if (!disposed) kick();
-  });
+  const stopListening = isServer
+    ? () => {}
+    : onConnectivityChange(() => {
+        if (!disposed) kick();
+      });
 
   // ── reconcile: records whose op left the list are resolved ───────────
   // Dismissed or superseded — the ACK path already deleted its own
@@ -540,7 +557,7 @@ export function createBoardOutbox(options: {
         .join('\n'),
     (joined) => {
       const present = new Set(joined.split('\n'));
-      const userId = options.userId();
+      const userId = currentUser;
       if (!userId) return;
       for (const id of [...records.keys()]) {
         if (seen.has(id) && !present.has(id)) {
