@@ -385,6 +385,24 @@ Custom domains are attached in the dashboard (they survive deploys;
 **Disable each worker's `*.workers.dev` route** — the preview custom
 domain is Access-protected, the workers.dev route would bypass it.
 
+**Placement (ADR-0027):** both environments run Smart Placement —
+`"placement": { "mode": "smart" }` at `wrangler.jsonc`'s top level,
+inherited by `env.preview` at the flattening, so each worker places
+near its own Supabase project's region (free plan included). Static
+assets are unaffected: with asset-first routing (no `run_worker_first`)
+they still serve from the data center nearest the request, and
+`run_worker_first` must not be adopted while placement is on (Cloudflare
+places the whole Worker as one unit; every asset request would travel
+to the placed location first). Placement takes effect up to ~15 minutes
+after a deploy and needs multi-location traffic; until then the API
+reports `INSUFFICIENT_INVOCATIONS`. To see where a request ran: the
+`cf-placement` response header (`remote-XXX` = routed by placement,
+`local-XXX` = ran near the request) or
+`GET /accounts/{account_id}/workers/services/{worker_name}` (status
+`SUCCESS` = placed). A deploy never waits for the analysis. The
+keep/revert gate is [`target.md`](../architecture/target.md) → Smart
+Placement before/after; reverting is deleting the block.
+
 Secrets per env: `wrangler secret put SUPABASE_SECRET_KEY --env preview`
 vs no flag for prod. Same for `RESEND_*`, `VAPID_*`.
 
