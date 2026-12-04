@@ -20,6 +20,14 @@ ADR-6; only payload shapes move to entity keys (ADR-1).
   temp id — the engine parks it (ordered after the create), hands its
   send the durable id the create resolved (its ACK value or its echo),
   and fails it with the create
+- The op's human summary (#121): `describe()` on the spec is evaluated
+  ONCE at enqueue — before the local apply, while the view still holds
+  the old values — and rides on the PendingOp as `summary`. The
+  registries build it (`describeBoardOp` / `describeWorkspaceOp`); the
+  engine only records it. A failed op also marks its guard/temp
+  entities `reverted` for a short flash window (`engine.reverted(id)`)
+  so the surface can highlight where the durable state reappeared. The
+  engine records, never renders — toasts and the failures tray are UI.
 - The fold (pure): planning and applying event batches to store drafts
 - Guard keys: entity-scoped (`card:${id}`, `tag:${id}`), not
   snapshot-scoped

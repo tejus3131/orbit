@@ -32,6 +32,9 @@ export function BoardColumn(props: {
   canEdit: boolean;
   /** Cards with an in-flight outbox op (the pending badge resolves on ack). */
   isSaving: (cardId: string) => boolean;
+  /** Entities whose op just failed and reverted — the flash highlight
+   *  where they reappear (#121). Card ids and this list's id both count. */
+  wasReverted: (entityId: string) => boolean;
   adding: boolean;
   onDragStart: (cardId: string, height: number) => void;
   onDragEnd: () => void;
@@ -163,7 +166,7 @@ export function BoardColumn(props: {
       class={[
         'flex shrink-0 flex-col rounded-2xl border border-neutral-200/80 bg-neutral-100/60 dark:border-neutral-800 dark:bg-neutral-900/70',
         props.collapsed ? 'w-56' : 'w-72',
-        { 'animate-pulse': props.isTemp },
+        { 'animate-pulse': props.isTemp, 'flash-revert': props.wasReverted(props.list.id) },
       ]}
       onDragOver={(event) => {
         if (!props.dragging) return;
@@ -354,6 +357,9 @@ export function BoardColumn(props: {
                     // "at home" while the hover travels other lists.
                     {
                       hidden: props.dragging === card.id || props.remoteDrag?.cardId === card.id,
+                      // A failed op just reverted — flash where it
+                      // reappeared (#121).
+                      'flash-revert': props.wasReverted(card.id),
                     },
                   ]}
                 >

@@ -10,10 +10,12 @@ import { createEngine } from '../../../lib/sync';
 import { createWorkspaceRelay } from '../../../lib/workspace-relay';
 import {
   applyDetailOp,
+  describeWorkspaceOp,
   echoDetailOp,
   guardsForDetailOp,
   mergeWorkspaceDetail,
   tempIdsForDetailOp,
+  wsDescribeContext,
   WS_OPS_KNOWN,
   type WorkspaceOpPayload,
 } from '../../../lib/workspace-ops';
@@ -44,6 +46,7 @@ import {
 } from '../../../lib/teams';
 import { errorMessage } from '../../../lib/error-message';
 import { captureTeammateInvited } from '../../../lib/telemetry';
+import { useOpFailures } from '../../../lib/op-failures';
 import { cachedStream, cachePut } from '../../../lib/cache';
 import { brand } from '../../../lib/brand';
 
@@ -119,6 +122,9 @@ export default function MembersPage(props: RouteProps<'/w/:workspaceId/members'>
     const view = engine.view();
     return view.workspace.id ? view : null;
   });
+  // The failures tray (#121): invite/role/remove failures stay listed
+  // app-wide until retried or dismissed.
+  useOpFailures().track(engine, 'the members page');
 
   const isAdmin = () => detail()?.myRole === 'owner' || detail()?.myRole === 'admin';
   const isOwner = () => detail()?.myRole === 'owner';
@@ -152,13 +158,17 @@ export default function MembersPage(props: RouteProps<'/w/:workspaceId/members'>
     },
   );
 
-  /** Author path: outbox op + relay to the other viewers. */
+  /** Author path: outbox op + relay to the other viewers. The describe
+   *  closure (#121) runs at enqueue, while the view still names the
+   *  member — the tray can say who the failed invite/role change was
+   *  for. */
   const runOp = (payload: WorkspaceOpPayload, send: () => Promise<unknown>) => {
     const opId = crypto.randomUUID();
     engine.mutate({
       kind: payload.kind,
       guards: guardsForDetailOp(payload, me()?.id ?? null),
       tempIds: tempIdsForDetailOp(payload),
+      describe: () => describeWorkspaceOp(payload, wsDescribeContext(engine.view())),
       apply: (draft) => applyDetailOp(draft, payload, me()?.id ?? null, new Date().toISOString()),
       send: () =>
         send().catch((error) => {

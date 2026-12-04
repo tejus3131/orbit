@@ -951,6 +951,14 @@ export function CardDrawer(props: {
       kind: payload.kind,
       guards: [payload.tempId],
       tempIds: [payload.tempId],
+      // #121 — literal copy (the comment engines' kinds aren't registry
+      // kinds); the card is in view behind the drawer, so name it.
+      describe: () => {
+        const c = card();
+        return c
+          ? `comment on card ${c.number != null ? `#${c.number} ` : ''}“${c.title}”`
+          : 'post your comment';
+      },
       apply: (draft) => {
         draft.list.push({
           id: payload.tempId,
@@ -1068,6 +1076,7 @@ export function CardDrawer(props: {
       kind: 'comment-edited',
       guards: [id],
       awaits: [id],
+      describe: () => 'save that edit',
       apply: (draft) => {
         // The row may have swapped to its durable id while the editor
         // was open — client_op is the stable address across the swap.
@@ -1121,6 +1130,7 @@ export function CardDrawer(props: {
       kind: 'comment-deleted',
       guards: [comment.id],
       awaits: [comment.id],
+      describe: () => 'delete that comment',
       apply: (draft) => {
         const row = draft.list.find(
           (entry) =>
