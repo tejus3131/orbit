@@ -4,7 +4,8 @@
 // saved copy. Only an unanswered request falls back; an answered
 // refusal is the truth. This is the ONE place that decides, so later
 // work wraps more reads by routing them through here (the documented
-// API is offlineRead + the shell hold).
+// API is offlineQuery — the query-declaring wrapper — plus offlineRead
+// for reads the router does not own, and the shell hold).
 //
 // The offline contract this implements (docs/product/features/offline-
 // and-pwa.md): offline, the whole app stays usable on saved data; an
@@ -13,6 +14,7 @@
 // wrapped read touches the network at all — each answers with its
 // `signedOut` stand-in, the same shape the server answers with, so the
 // signed-out UI renders without a single session-dependent request.
+import { query } from '@solidjs/router';
 import { getRequestEvent, isServer } from '@solidjs/web';
 
 import { isNetworkFailure } from './errors/network';
@@ -31,6 +33,18 @@ import {
  *  saved data. Server-only, and only meaningful to the build's own
  *  render (a client sending it merely parks its own request). */
 const SHELL_HEADER = 'x-orb-offline-shell';
+
+/**
+ * True for the offline shell document: on the server while emit-sw
+ * renders it, on the client while the page being hydrated is it. One
+ * document answers every app route offline, so it must carry no route
+ * content: hydrating `/profile` over the markup of `/` paints the wrong
+ * page. App renders the route only after hydration when this is true.
+ */
+export function isShellDocument(): boolean {
+  if (isServer) return getRequestEvent()?.request.headers.get(SHELL_HEADER) === '1';
+  return document.body?.hasAttribute('data-orb-shell') ?? false;
+}
 
 /**
  * The shell render's hold: a promise that never settles, or null when
@@ -83,13 +97,66 @@ export function offlineRead<T>(key: string, fetcher: () => Promise<T>, signedOut
       if (saved !== null) return saved;
       throw error;
     }
-    // The identity read maintains the identity record itself (it IS the
-    // record); every other key is a namespaced copy.
-    if (key === IDENTITY_KEY) {
-      await rememberIdentity(value as { id: string } | null);
-    } else {
-      await savedPut(key, value);
-    }
+    await save(key, value);
     return value;
   })();
+}
+
+/** The identity read maintains the identity record itself (it IS the
+ *  record); every other key is a namespaced copy. */
+function save(key: string, value: unknown): Promise<void> {
+  return key === IDENTITY_KEY
+    ? rememberIdentity(value as { id: string } | null)
+    : savedPut(key, value);
+}
+
+type OfflineQuery<A extends unknown[], T> = ((...args: A) => Promise<T>) & {
+  key: string;
+  keyFor: (...args: A) => string;
+};
+
+/** The last answer kept per key, so a re-read of the router's cache does
+ *  not rewrite the store. */
+const kept = new Map<string, unknown>();
+
+/**
+ * `query()` plus the offline contract — the way to declare a wrapped read.
+ *
+ * Wrapping the fetcher alone is not enough: a normal page load renders on
+ * the server and hydrates from the serialized answer, so the client never
+ * calls the fetcher and nothing would be saved. This also saves whatever
+ * the query hands its caller, hydrated or fetched.
+ *
+ * `read` must be the server function declared with `GET`: the router only
+ * does that itself for a server function passed to it directly.
+ */
+export function offlineQuery<A extends unknown[], T>(
+  name: string,
+  savedKey: (...args: A) => string,
+  read: (...args: A) => Promise<T>,
+  signedOut: T,
+): OfflineQuery<A, T> {
+  // The router's own type is conditional on the argument list and does
+  // not resolve for a generic one.
+  const base = query(
+    (...args: A) => offlineRead(savedKey(...args), () => read(...args), signedOut),
+    name,
+  ) as unknown as OfflineQuery<A, T>;
+  if (isServer) return base;
+  const keeping = (...args: A) => {
+    const result = base(...args);
+    const key = savedKey(...args);
+    // `.then` on the router's own promise: during hydration the global
+    // Promise is a stand-in that never settles.
+    void result.then(
+      (value) => {
+        if (pendingSignOut() || (kept.has(key) && kept.get(key) === value)) return;
+        kept.set(key, value);
+        return save(key, value);
+      },
+      () => undefined,
+    );
+    return result;
+  };
+  return Object.assign(keeping, { key: base.key, keyFor: base.keyFor });
 }

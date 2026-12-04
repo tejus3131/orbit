@@ -97,6 +97,11 @@ for (const key of ['me', 'workspaces', 'flags']) {
     throw new Error(`shell bakes the "${key}" read — it must hold under x-orb-offline-shell`);
   }
 }
+// The client's half of the same fact (lib/offline-query.ts's
+// isShellDocument): this document holds no route, so hydration must not
+// expect one.
+if (!/<body[\s>]/.test(html)) throw new Error('shell has no <body> to mark');
+html = html.replace(/<body(?=[\s>])/, '<body data-orb-shell=""');
 // NOT index.html: the asset layer answers `/` with dist/client/index.html
 // before the Worker runs, so every full load of `/` would get this
 // neutral snapshot instead of a real render.

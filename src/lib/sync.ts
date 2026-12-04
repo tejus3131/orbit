@@ -32,11 +32,13 @@ import {
   onCleanup,
   onSettled,
   type Accessor,
+  untrack,
 } from 'solid-js';
 import { getRequestEvent, isServer } from '@solidjs/web';
 
 import type { BoardSnapshot } from './boards';
 import { errorMessage } from './error-message';
+import { connectivity, onConnectivityChange } from './offline-state';
 import { errorCodeOf, type ErrorCode } from './errors/catalogue';
 import { isAuthRequired } from './auth-required';
 import { backoffDelayMs, classifyFailure } from './retry-policy';
@@ -480,7 +482,23 @@ function createEngineBody<S extends object>(
 
   const [sessionExpired, setSessionExpired] = createSignal(false);
 
+  // A source that failed while the network was down stays failed: the
+  // live wire retries a connection it had, not one it never got. When
+  // connectivity returns, pull a fresh source (#254).
+  const [generation, setGeneration] = createSignal(0);
+  if (!isServer) {
+    onCleanup(
+      onConnectivityChange(() => {
+        if (connectivity() === 'online' && untrack(status) === 'offline') {
+          setGeneration((n) => n + 1);
+        }
+      }),
+    );
+  }
+
   async function* replayable(): AsyncGenerator<S> {
+    // Tracked: a new generation recomputes the stream memo.
+    generation();
     // live() sources arrive through an async wrapper (in-process or over
     // the wire) — the source itself resolves from a promise.
     const source = await streamSource(boardId());

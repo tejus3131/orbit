@@ -7,14 +7,14 @@
 // same query call on the client returns the value serialized with the
 // SSR render, so server output and hydration agree by construction (no
 // variant flash, no second evaluation).
-import { query } from '@solidjs/router';
+import { GET } from '@solidjs/web/server-functions';
 import { getRequestEvent } from '@solidjs/web';
 import { createMemo, type Accessor } from 'solid-js';
 import { env } from 'virtual:solid-env/server';
 
 import { createSupabaseRequestClient } from '../../server/supabase';
 import { requireUser } from '../require-user';
-import { offlineRead, shellRenderHold } from '../offline-query';
+import { offlineQuery, shellRenderHold } from '../offline-query';
 import { evaluateAllFlags, type FlagValues } from './evaluate';
 import { posthogEvaluateFlags } from './provider';
 import { FLAGS, type FlagDef, type FlagKey, type FlagValue } from './registry';
@@ -57,7 +57,7 @@ export type FlagSnapshot = {
   readonly values: FlagValues;
 };
 
-async function readFlagSnapshot(): Promise<FlagSnapshot> {
+const readFlagSnapshot = GET(async (): Promise<FlagSnapshot> => {
   'use server';
   // The offline shell's build render (#254): hold, never answer — the
   // shell must bake in no evaluated flags either.
@@ -87,18 +87,14 @@ async function readFlagSnapshot(): Promise<FlagSnapshot> {
     console.error('[flags] evaluation failed — serving declared fallbacks:', error);
     return { values: evaluateAllFlags(null, { workspaceId: identity.workspaceId }) };
   }
-}
+});
 
 /** The request-scoped snapshot, wrapped with the offline contract
  *  (#254): an offline reload serves the saved values; the signed-out
  *  stand-in is the same anonymous evaluation the server answers with. */
-export const getFlagSnapshot = query(
-  () =>
-    offlineRead('flags', readFlagSnapshot, {
-      values: evaluateAllFlags(null, { workspaceId: null }),
-    } satisfies FlagSnapshot),
-  'flags',
-);
+export const getFlagSnapshot = offlineQuery('flags', () => 'flags', readFlagSnapshot, {
+  values: evaluateAllFlags(null, { workspaceId: null }),
+} satisfies FlagSnapshot);
 
 /** The single typed accessor — the ONLY way application code reads a
  *  flag value. Takes the snapshot (observed via useFlags(), or awaited

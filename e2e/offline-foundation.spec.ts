@@ -16,7 +16,8 @@
 // blocks workers globally).
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 
-import { card, column, gotoHydrated, openHome } from './support/board';
+import { signInWithMagicLink } from './support/auth';
+import { boardListSaved, card, column, gotoHydrated, openHome } from './support/board';
 import { authFile, BOARDS, ROLES, WORKSPACE_ALPHA } from './support/seed';
 
 /** The device's workspace choice (j0's pattern): the ob_ws cookie makes
@@ -38,23 +39,38 @@ async function context(browser: Browser, role: keyof typeof ROLES): Promise<Brow
   return ctx;
 }
 
+/** A session of the journey's own. Signing out revokes it, and the
+ * seeded ones every other journey rides must survive. */
+async function ownSession(browser: Browser, role: keyof typeof ROLES): Promise<BrowserContext> {
+  const ctx = await browser.newContext({ serviceWorkers: 'allow' });
+  const page = await ctx.newPage();
+  await signInWithMagicLink(page, ROLES[role].email);
+  await expect(page.getByRole('button', { name: ROLES[role].name })).toBeVisible();
+  await page.close();
+  await choseWorkspace(ctx);
+  return ctx;
+}
+
 /** Warm the service worker: wait for install + activation, then reload
  * so the page comes under its control (a page that loaded before
  * activation never does — the worker never claims). */
 async function warmServiceWorker(page: Page): Promise<void> {
-  await page.waitForFunction(
-    async () => {
-      const reg = await navigator.serviceWorker.getRegistration();
-      return reg?.active?.state === 'activated';
-    },
-    undefined,
-    { timeout: 25_000 },
-  );
+  await expect
+    .poll(
+      () =>
+        page.evaluate(async () => {
+          const reg = await navigator.serviceWorker.getRegistration();
+          return reg?.active?.state === 'activated';
+        }),
+      { timeout: 25_000 },
+    )
+    .toBe(true);
   // Under a loaded suite the first reload can start before the browser
-  // hands the page to the new worker: reload until it does.
+  // hands the page to the new worker: reload until it does. The reload
+  // keeps the CURRENT page — journeys warm from wherever they are
+  // (the board journeys must stay on their board).
   await expect(async () => {
     await page.reload();
-    await openHome(page);
     expect(await page.evaluate(() => navigator.serviceWorker.controller !== null)).toBe(true);
   }).toPass({ timeout: 30_000 });
 }
@@ -67,7 +83,8 @@ async function expectNoTransportLeakage(page: Page): Promise<void> {
 }
 
 /** The member's face in the nav: the avatar button's title. */
-const avatarOf = (page: Page) => page.getByTitle(ROLES.member.name);
+// Scoped to the nav: the same title sits on card assignee faces.
+const avatarOf = (page: Page) => page.getByRole('navigation').first().getByTitle(ROLES.member.name);
 const signInLink = (page: Page) => page.getByRole('link', { name: 'Sign in', exact: true });
 const roadmapLink = (page: Page) => page.locator(`a[href="/b/${BOARDS.roadmap}"]`).first();
 
@@ -87,6 +104,7 @@ test('offline reload paints saved data; reconnect refreshes it with no sign-in f
   await expect(column(page, 'To do')).toBeVisible();
   await openHome(page);
   await warmServiceWorker(page);
+  await boardListSaved(page);
   await ctx.setOffline(true);
   // The full load is served by the SW's neutral shell; hydration runs
   // every read client-side, where the offline contract answers from
@@ -179,7 +197,8 @@ test('offline reload of the profile paints the saved profile', async ({ browser 
 test('offline sign-out signs the device out at once; reconnect ends the server session', async ({
   browser,
 }) => {
-  const ctx = await context(browser, 'member');
+  const ctx = await ownSession(browser, 'member');
+  const before = await ctx.storageState();
   const page = await ctx.newPage();
   await openHome(page);
   await warmServiceWorker(page);
@@ -210,7 +229,7 @@ test('offline sign-out signs the device out at once; reconnect ends the server s
   // Durable, not just local: a fresh context holding the OLD session
   // cookies finds them revoked — the server session really ended.
   const fresh = await browser.newContext({
-    storageState: authFile('member'),
+    storageState: before,
     serviceWorkers: 'block',
   });
   const other = await fresh.newPage();
@@ -223,7 +242,7 @@ test('offline sign-out signs the device out at once; reconnect ends the server s
 // ── J5: sign out while offline WITH unsent queued edits ────────────────────
 
 test('offline sign-out with queued edits asks before losing them', async ({ browser }) => {
-  const ctx = await context(browser, 'owner');
+  const ctx = await ownSession(browser, 'owner');
   const page = await ctx.newPage();
   await gotoHydrated(page, `/b/${BOARDS.roadmap}`);
   await expect(column(page, 'To do')).toBeVisible();
@@ -241,36 +260,44 @@ test('offline sign-out with queued edits asks before losing them', async ({ brow
   await todo.getByRole('button', { name: 'Add', exact: true }).click();
   await expect(card(page, 'E2E offline signout card')).toBeVisible();
   await expect(card(page, 'E2E offline signout card').getByText('Syncing')).toBeVisible();
-  await page.waitForFunction(
-    async () => {
-      const db = await new Promise<IDBDatabase>((resolve, reject) => {
-        const request = indexedDB.open('orbit-outbox');
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error);
-      });
-      return await new Promise<boolean>((resolve) => {
-        const tx = db.transaction('ops', 'readonly');
-        const request = tx.objectStore('ops').count();
-        request.onsuccess = () => resolve(request.result > 0);
-        tx.onerror = tx.onabort = () => resolve(false);
-      });
-    },
-    undefined,
-    { timeout: 10_000 },
-  );
+  await expect
+    .poll(
+      () =>
+        page.evaluate(async () => {
+          const db = await new Promise<IDBDatabase>((resolve, reject) => {
+            const request = indexedDB.open('orbit-outbox');
+            request.onsuccess = () => resolve(request.result);
+            request.onerror = () => reject(request.error);
+          });
+          return await new Promise<boolean>((resolve) => {
+            const tx = db.transaction('ops', 'readonly');
+            const request = tx.objectStore('ops').count();
+            request.onsuccess = () => resolve(request.result > 0);
+            tx.onerror = tx.onabort = () => resolve(false);
+          });
+        }),
+      { timeout: 10_000 },
+    )
+    .toBe(true);
 
   // Sign out: the queued edit is user content about to be lost — the
   // dialog must say so, and accepting it signs the device out anyway.
-  await page.getByTitle(ROLES.owner.name).click();
-  const dialog = page.waitForEvent('dialog');
+  // Owner's avatar, scoped to the nav like avatarOf: the board's own
+  // presence faces carry the same title.
+  await page.getByRole('navigation').first().getByTitle(ROLES.owner.name).click();
+  // Handled by a listener: the confirm can open while the click is still
+  // settling, and a click waits for an unhandled dialog.
+  let asked = '';
+  page.once('dialog', (confirmDialog) => {
+    asked = confirmDialog.message();
+    void confirmDialog.accept();
+  });
   await page.getByRole('menuitem', { name: 'Sign out' }).click();
-  const confirmDialog = await dialog;
-  expect(confirmDialog.message()).toContain('1 change will be lost');
-  expect(confirmDialog.message()).toContain('sign out anyway?');
-  await confirmDialog.accept();
+  await expect.poll(() => asked).toContain('1 change will be lost');
+  expect(asked).toContain('sign out anyway?');
 
   await expect(signInLink(page)).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByTitle(ROLES.owner.name)).toBeHidden();
+  await expect(page.getByRole('navigation').first().getByTitle(ROLES.owner.name)).toBeHidden();
   // Reconnect: the pending sign-out ends the server session, the
   // queued edit is gone with it (purged, ADR-0022) — no replay under a
   // future session.
@@ -278,8 +305,9 @@ test('offline sign-out with queued edits asks before losing them', async ({ brow
   await expect(page.getByText('Sign in with a passkey or a one-time email link')).toBeVisible({
     timeout: 25_000,
   });
+  // Another member's session shows the server's truth.
   const fresh = await browser.newContext({
-    storageState: authFile('owner'),
+    storageState: authFile('member'),
     serviceWorkers: 'block',
   });
   const other = await fresh.newPage();

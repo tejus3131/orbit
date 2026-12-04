@@ -1,13 +1,22 @@
 import { Title } from '@solidjs/meta';
 import { revalidate, useLocation } from '@solidjs/router';
 import { httpStatus } from '@solidjs/web';
-import { Errored, Loading, Show, createEffect, createMemo, onSettled } from 'solid-js';
+import {
+  Errored,
+  Loading,
+  Show,
+  createEffect,
+  createMemo,
+  createSignal,
+  onSettled,
+} from 'solid-js';
 import type { StatusVariant } from './lib/errors/status-variant';
 import { paths, Router } from './router';
 import { endServerSession, getMe } from './lib/auth';
+import { isShellDocument } from './lib/offline-query';
 import { connectivity, onConnectivityChange } from './lib/offline-state';
-import { clearPendingSignOut, pendingSignOut, pendingSignOutScope } from './lib/offline-identity';
-import { swNavigated } from './lib/sw-update';
+import { flushPendingSignOut, pendingSignOut } from './lib/offline-identity';
+import { swNavigated, ensureServiceWorker } from './lib/sw-update';
 import { StatusPage } from './components/StatusPage';
 import { RouteBoundary } from './components/RouteBoundary';
 import { VARIANT_HTTP_STATUS, statusVariantForCause } from './lib/errors/status-variant';
@@ -74,6 +83,14 @@ function AppBoundaryError(props: {
   );
 }
 
+function RouteLoading() {
+  return (
+    <div role="status" class="p-6 text-sm text-neutral-400">
+      Loading…
+    </div>
+  );
+}
+
 export default function App() {
   return (
     <Router>
@@ -97,10 +114,22 @@ export default function App() {
         // (best-effort, client-only — see lib/cache.ts).
         onSettled(() => {
           cachePersist();
+          // #254 — the offline shell belongs to every visit: a
+          // never-signed-in device must find the worker registered, or
+          // its offline reloads can never be served at all (PushSetup,
+          // the push registrar, is session-gated).
+          void ensureServiceWorker();
           // #146 — warn on unload only when pending ops would be lost
           // (the durable outbox unavailable); returned so it uninstalls
           // with the app root.
           return installUnloadGuard();
+        });
+        // The offline shell holds no route (isShellDocument): render it
+        // client-side once the shell has hydrated. Every other document
+        // renders its route straight away.
+        const [routeReady, setRouteReady] = createSignal(!isShellDocument());
+        onSettled(() => {
+          setRouteReady(true);
         });
         // #254 — the offline sign-out's server half and the reconnect
         // refresh: a pending sign-out ends the server session the
@@ -111,15 +140,8 @@ export default function App() {
         onSettled(() => {
           let online = connectivity() !== 'offline';
           const settle = async () => {
-            const scope = pendingSignOutScope();
-            if (scope) {
-              try {
-                await endServerSession(scope);
-                clearPendingSignOut();
-              } catch {
-                return; // still unreachable — the flag keeps reads local
-              }
-            }
+            // Still unreachable: the flag keeps reads local.
+            if (!(await flushPendingSignOut(endServerSession))) return;
             revalidate();
           };
           if (pendingSignOut()) void settle();
@@ -236,17 +258,14 @@ export default function App() {
                   navigation, a hydration-detached copy) — two landmarks,
                   #229. A plain div with role="status" announces the wait
                   without claiming one (docs/standards/accessibility.md). */}
-                <Loading
-                  fallback={
-                    <div role="status" class="p-6 text-sm text-neutral-400">
-                      Loading…
-                    </div>
-                  }
-                >
-                  {/* The route boundary (card #118's tier 2): a route error
-                    renders the branded page with Retry / Go back / Copy
-                    error ID, the nav header above stays interactive. */}
-                  <RouteBoundary>{props.children}</RouteBoundary>
+                <Loading fallback={<RouteLoading />}>
+                  <Show when={routeReady()} fallback={<RouteLoading />}>
+                    {/* The route boundary (card #118's tier 2): a route
+                      error renders the branded page with Retry / Go back /
+                      Copy error ID, the nav header above stays
+                      interactive. */}
+                    <RouteBoundary>{props.children}</RouteBoundary>
+                  </Show>
                 </Loading>
                 {/* Session-gated mounts: me() is a pending read and this
                   sits outside the route hold — its own boundary keeps a

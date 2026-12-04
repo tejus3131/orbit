@@ -17,7 +17,7 @@
 // addAll fails and the app runs with no service worker.
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 
-import { openHome } from './support/board';
+import { boardListSaved, openHome } from './support/board';
 import { authFile, BOARDS, WORKSPACE_ALPHA } from './support/seed';
 
 /** The shared verdict every surface must show — the offline page's
@@ -56,14 +56,16 @@ async function context(
  *  so the page comes under its control (a page that loaded before
  *  activation never does — the worker never claims). */
 async function warmServiceWorker(page: Page): Promise<void> {
-  await page.waitForFunction(
-    async () => {
-      const reg = await navigator.serviceWorker.getRegistration();
-      return reg?.active?.state === 'activated';
-    },
-    undefined,
-    { timeout: 25_000 },
-  );
+  await expect
+    .poll(
+      () =>
+        page.evaluate(async () => {
+          const reg = await navigator.serviceWorker.getRegistration();
+          return reg?.active?.state === 'activated';
+        }),
+      { timeout: 25_000 },
+    )
+    .toBe(true);
   // Under a loaded suite the first reload can start before the browser
   // hands the page to the new worker: reload until it does.
   await expect(async () => {
@@ -89,6 +91,7 @@ test('offline reload of the dashboard paints saved data, not the offline page', 
   const page = await ctx.newPage();
   await openHome(page);
   await warmServiceWorker(page);
+  await boardListSaved(page);
   await ctx.setOffline(true);
   await page.goto('/').catch(() => {
     // A controlled page answers from the SW; a throw here means the
@@ -151,7 +154,7 @@ test('offline board open (full load, SW shell) stays signed-in and names the con
   // signed-in face stays (the saved identity answered).
   await expect(page.getByText('Offline', { exact: true })).toBeVisible({ timeout: 15_000 });
   await expect(page.getByText(OFFLINE, { exact: true })).toBeHidden();
-  await expect(page.getByTitle('Mia Member')).toBeVisible();
+  await expect(page.getByRole('navigation').first().getByTitle('Mia Member')).toBeVisible();
   await expectNoTransportLeakage(page);
   await ctx.close();
 });

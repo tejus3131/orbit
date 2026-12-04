@@ -21,6 +21,11 @@ update without losing what I'm doing."
   `InstallCard.tsx` offers install at an engagement moment, with manual
   steps on iOS, and never promises guaranteed storage.
 - **Service worker** (`src/sw.ts`):
+  - **Registration** happens on every app load, signed in or not
+    (#254 — `ensureServiceWorker`, `src/lib/sw-update.ts`): a
+    never-signed-in device must already have the worker when the
+    network drops, or its offline reloads can never be served.
+    `PushSetup.tsx` (session-gated) remains the push-facing registrar.
   - **Navigations** to app routes (`/`, `/b/`, `/w/`, `/u/`, `/profile`,
     `/search`) are network-first and fall back to the precached app
     shell (`/_shell`) when offline. Other routes fall back to
@@ -51,10 +56,13 @@ update without losing what I'm doing."
   and a saved copy of every core read (`me`, `workspaces`,
   `workspace-detail`, `my-tokens`, `connection`, `flags`) live in
   IndexedDB `orbit-offline` (`src/lib/offline-identity.ts`). The
-  read-through wrapper (`offlineRead`, `src/lib/offline-query.ts`) is
+  read-through wrapper (`offlineQuery`, `src/lib/offline-query.ts`) is
   **network-first**: a transport failure serves the saved copy, while
   any real server answer — including a positive "no session" — wins and
-  updates (or clears) the copy. Saved copies are namespaced by the
+  updates (or clears) the copy. Because a normal page load answers
+  from the server render, the wrapper persists the hydrated answer too
+  (the saved copy exists from the very first online visit, not just
+  after a refresh). Saved copies are namespaced by the
   identity's id, so a different account on the same device sees none of
   the previous user's data, and the identity seeds the data cache's
   user scope at boot (before the first cache read computes its key).
@@ -65,12 +73,20 @@ update without losing what I'm doing."
   **device** out locally at once — identity, saved copies, cache and
   queued edits all go (`signOutLocally`), with a confirm dialog when
   queued edits would be lost ("N changes will be lost: sign out
-  anyway?"). A `localStorage` pending flag (`orbit-pending-signout`,
-  with the sign-out's scope) makes the next online moment end the
-  server session (`endServerSession`) **before** anything else uses
-  it: while it is set, no wrapped read touches the network — each
-  answers with its signed-out stand-in. The online sign-out path is
-  unchanged.
+  anyway?"). The browser's auth cookies go too, so a reload renders
+  signed out; they are kept aside in `localStorage` because the server
+  needs them to revoke the session. A pending flag
+  (`orbit-pending-signout`, holding the scope) makes the next online
+  moment call `endServerSession` with the kept cookies
+  (`flushPendingSignOut`), and both are removed only once Auth has
+  answered. While the flag is set no wrapped read touches the network —
+  each answers with its signed-out stand-in. The online sign-out path
+  is unchanged.
+- **One shell for every route (#254):** the precached document carries
+  no route content and is marked `data-orb-shell`; the client renders
+  the requested route after hydrating it (`isShellDocument`).
+- **Reconnect (#254):** a live source that failed while offline is
+  pulled again when connectivity returns (`src/lib/sync.ts`).
 - **Prefetch** (`src/lib/prefetch.ts`): at idle time, warms the boards
   you opened recently and the targets of incoming notifications.
 - **Writes:** every edit goes through the sync engine's outbox

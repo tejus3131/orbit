@@ -17,7 +17,7 @@
 // happen BEFORE anything else uses it.
 import { isServer } from '@solidjs/web';
 
-import { cacheClear, cacheSetUser } from './cache';
+import { cacheClear, cacheHoldForScope, cacheSetUser } from './cache';
 import { outboxPurgeUser } from './outbox-store';
 import { browserClient } from './supabase-client';
 
@@ -37,6 +37,9 @@ export const IDENTITY_KEY = 'me';
  *  anything. */
 const PENDING_SIGNOUT_KEY = 'orbit-pending-signout';
 type PendingScope = 'local' | 'global';
+/** The auth cookies the sign-out removed, as a cookie header: the server
+ *  needs them to revoke the session once it is reachable. */
+const KEPT_COOKIES_KEY = 'orbit-pending-signout-session';
 
 type Entry = { at: number; value: unknown };
 
@@ -178,6 +181,7 @@ if (!isServer) {
       cacheSetUser(value.id);
     }
   });
+  cacheHoldForScope(identitySeeded);
 }
 
 /** Read the saved identity record, or null when none is saved. */
@@ -190,7 +194,15 @@ export async function lastKnownIdentity<T>(): Promise<T | null> {
  *  DIFFERENT id is an account switch on a shared device: the previous
  *  user's saved copies must not survive it — they are unreachable by
  *  key already, and purged here so they do not linger on disk either. */
-export async function rememberIdentity<T extends { id: string }>(me: T | null): Promise<void> {
+export function rememberIdentity<T extends { id: string }>(me: T | null): Promise<void> {
+  // Chained on the gate: the boot read must not land after this and put
+  // the previous id back, and a saved copy written in the same tick must
+  // see the new id.
+  identitySeeded = identitySeeded.then(() => writeIdentity(me));
+  return identitySeeded;
+}
+
+async function writeIdentity<T extends { id: string }>(me: T | null): Promise<void> {
   const store = await backend();
   if (!me) {
     await store.delete(IDENTITY_KEY);
@@ -280,6 +292,7 @@ export function clearPendingSignOut(): void {
   if (isServer) return;
   try {
     localStorage.removeItem(PENDING_SIGNOUT_KEY);
+    localStorage.removeItem(KEPT_COOKIES_KEY);
   } catch {
     // Best-effort by design.
   }
@@ -292,6 +305,43 @@ export function clearPendingSignOut(): void {
  *  cookies only the server's sign-out response can clear, which is
  *  exactly what the pending flush does). */
 const AUTH_COOKIE = /(?:^|;\s*)(sb-[^=]*-auth-token(?:\.\d+)?)=/g;
+const AUTH_COOKIE_PAIR = /(?:^|;\s*)(sb-[^=;]*-auth-token(?:\.\d+)?=[^;]*)/g;
+
+type EndSession = (scope: 'local' | 'global', keptCookies: string) => Promise<unknown>;
+
+/** End the server session of a pending sign-out. The flag and the kept
+ *  cookies go only once the server has answered; until then they stay
+ *  for the next try. True when nothing is left pending. */
+export async function flushPendingSignOut(endSession: EndSession): Promise<boolean> {
+  const scope = pendingSignOutScope();
+  if (!scope) return true;
+  let kept = '';
+  try {
+    kept = localStorage.getItem(KEPT_COOKIES_KEY) ?? '';
+  } catch {
+    // Storage blocked — nothing was kept.
+  }
+  try {
+    await endSession(scope, kept);
+  } catch {
+    return false;
+  }
+  clearPendingSignOut();
+  return true;
+}
+
+/** Set the auth cookies aside before they are removed. A second sign-out
+ *  finds none and must not blank what the first one kept. */
+function keepAuthCookies(): void {
+  try {
+    const kept = Array.from(document.cookie.matchAll(AUTH_COOKIE_PAIR), (match) => match[1]).join(
+      '; ',
+    );
+    if (kept) localStorage.setItem(KEPT_COOKIES_KEY, kept);
+  } catch {
+    // Storage blocked — the session then ends when it expires.
+  }
+}
 
 /** Sign this device out locally, right now, without the network:
  *  identity, saved copies, the data cache and the queued edits all go,
@@ -304,23 +354,21 @@ const AUTH_COOKIE = /(?:^|;\s*)(sb-[^=]*-auth-token(?:\.\d+)?)=/g;
 export async function signOutLocally(
   userId: string | undefined,
   scope: 'local' | 'global',
-  endSession: (scope: 'local' | 'global') => Promise<unknown>,
+  endSession: EndSession,
 ): Promise<void> {
   markPendingSignOut(scope);
   await savedClear();
   cacheClear();
   if (userId) outboxPurgeUser(userId);
+  keepAuthCookies();
   clearSupabaseSession();
-  // End the server session now when the network is up (the common
-  // case: the POST form action failed but connectivity returned); the
-  // pending flag covers the still-offline case.
-  await endSession(scope).catch(() => {});
+  // End the server session now if it happens to be reachable; the
+  // pending flag covers the offline case.
+  await flushPendingSignOut(endSession);
 }
 
 /** Best-effort local session teardown: supabase-js's own stored session
- *  and every readable auth cookie. HttpOnly cookies stay until the
- *  server's sign-out response clears them — never half-done: the
- *  pending flag guarantees that response happens. */
+ *  and every readable auth cookie, so a reload renders signed out. */
 function clearSupabaseSession(): void {
   try {
     // supabase-js keeps its session in localStorage under the same

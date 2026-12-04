@@ -11,6 +11,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { offlineRead, shellRenderHold } from './offline-query';
 import {
   clearPendingSignOut,
+  flushPendingSignOut,
   markPendingSignOut,
   pendingSignOut,
   rememberIdentity,
@@ -117,12 +118,24 @@ describe('the offline identity store (#254)', () => {
     await savedPut('workspaces', [{ id: 'w1' }]);
     const endSession = vi.fn(() => Promise.resolve(true));
     await signOutLocally('u1', 'local', endSession);
-    expect(pendingSignOut()).toBe(true);
     expect(await savedGet('workspaces')).toBeNull();
     // The server half ran too (the network was up): the flag does not
     // linger once the session actually ended.
     expect(endSession).toHaveBeenCalledOnce();
-    clearPendingSignOut();
+    expect(pendingSignOut()).toBe(false);
+  });
+
+  it('hands the server the auth cookies it removed, until the server answers', async () => {
+    document.cookie = 'sb-test-auth-token=base64-abc; path=/';
+    const endSession = vi.fn(() => Promise.reject(offlineError()));
+    await signOutLocally('u1', 'local', endSession);
+    expect(document.cookie).not.toContain('sb-test-auth-token');
+
+    // A later try, with the cookie long gone from the browser.
+    const retry = vi.fn(() => Promise.resolve(true));
+    expect(await flushPendingSignOut(retry)).toBe(true);
+    expect(retry).toHaveBeenCalledWith('local', 'sb-test-auth-token=base64-abc');
+    expect(pendingSignOut()).toBe(false);
   });
 
   it('signOutLocally keeps the pending flag when the server half fails', async () => {
