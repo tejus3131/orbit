@@ -20,6 +20,12 @@ timelines and notifications like it does for a human.
    your human to widen the connection's access on the connections page.
 3. `list_boards` → `get_board` (board + its lists) → `get_cards(list_id)`.
 
+A workspace you create with `create_workspace` joins THIS connection's
+scope with full workspace permissions — the result says so and carries
+`connection_path`, the page where your human can narrow that grant.
+Tell them about it; the auto-grant is broad, and they may want it
+tighter.
+
 ## Pagination — read this once
 
 Every list-shaped tool returns `{ items, next_cursor }`. `next_cursor` is an

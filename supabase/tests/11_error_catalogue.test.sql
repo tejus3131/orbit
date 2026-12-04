@@ -207,27 +207,27 @@ set local role service_role;
 select is(pg_temp.orb($q$select public.mcp_exec(
                  '5eed0000-0000-4000-8000-000000000003'::uuid, 'get_board',
                  jsonb_build_object('board_id','5eed0000-0000-4000-8003-00000000000b'),
-                 array['5eed0000-0000-4000-8001-00000000000a'::uuid], null)$q$)->>'message',
+                 array['5eed0000-0000-4000-8001-00000000000a'::uuid], null, null)$q$)->>'message',
           'ORB_OUT_OF_SCOPE', 'an A-scoped connection reading workspace B: ORB_OUT_OF_SCOPE (not FORBIDDEN)');
 select is(pg_temp.orb($q$select public.mcp_exec(
                  '5eed0000-0000-4000-8000-000000000003'::uuid, 'get_board',
                  jsonb_build_object('board_id','5eed0000-0000-4000-8003-00000000000b'),
-                 array['5eed0000-0000-4000-8001-00000000000a'::uuid], null)$q$)->'detail'->>'code',
+                 array['5eed0000-0000-4000-8001-00000000000a'::uuid], null, null)$q$)->'detail'->>'code',
           'OUT_OF_SCOPE', 'the scoped refusal: the detail code says OUT_OF_SCOPE');
 set local role service_role;
 select is(pg_temp.orb($q$select public.mcp_exec(
                  '5eed0000-0000-4000-8000-000000000003'::uuid, 'get_board',
                  jsonb_build_object('board_id','5eed0000-0000-4000-8003-000000000001'),
-                 array['5eed0000-0000-4000-8001-00000000000a'::uuid], null)$q$)->>'ok',
+                 array['5eed0000-0000-4000-8001-00000000000a'::uuid], null, null)$q$)->>'ok',
           'true', 'control: the same A-scoped connection reads the in-scope board');
 set local role service_role;
 select is(pg_temp.orb($q$select public.mcp_exec(
                  '5eed0000-0000-4000-8000-000000000003'::uuid, 'zzz_bogus',
-                 '{}'::jsonb, null, null)$q$)->>'message',
+                 '{}'::jsonb, null, null, null)$q$)->>'message',
           'ORB_VALIDATION', 'an unknown op is VALIDATION');
 select is(pg_temp.orb($q$select public.mcp_exec(
                  '5eed0000-0000-4000-8000-000000000003'::uuid, 'zzz_bogus',
-                 '{}'::jsonb, null, null)$q$)->'detail'->>'op',
+                 '{}'::jsonb, null, null, null)$q$)->'detail'->>'op',
           'zzz_bogus', 'the unknown-op detail names the op');
 
 -- ── the orb_raise grant surface ────────────────────────────────────────
