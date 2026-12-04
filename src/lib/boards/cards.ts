@@ -49,6 +49,15 @@ export async function updateCard(
     assignees?: string[];
   },
   clientOp?: string | null,
+  /** Offline optimistic concurrency (#257, ADR-0025): the values the
+   * user SAW when they made the edit. The op refuses with CONFLICT —
+   * keeping the teammate's change — when a compared field's current
+   * value differs from both this and the new value. */
+  expected?: {
+    title?: string;
+    description?: string;
+    priority?: string | null;
+  },
 ) {
   'use server';
   const supabase = createSupabaseRequestClient();
@@ -77,6 +86,15 @@ export async function updateCard(
   // A card opened mid-provisional still carries its temp id — the op
   // resolves it to the durable row (same client_op) inside the call.
   if (clientOp) arg.client_op = clientOp;
+  // The offline guard rides only for fields this call changes
+  // (ADR-0025): untouched fields merge, they never conflict.
+  const guard: Record<string, unknown> = {};
+  if (patch.title !== undefined && expected?.title !== undefined) guard.title = expected.title;
+  if (patch.description !== undefined && expected?.description !== undefined)
+    guard.description = expected.description;
+  if (patch.priority !== undefined && expected?.priority !== undefined)
+    guard.priority = expected.priority;
+  if (Object.keys(guard).length > 0) arg.expected = guard;
   const { data, error } = await supabase.rpc('mcp_update_card', {
     p_user_id: user.id,
     p_arg: arg as never,
@@ -163,20 +181,26 @@ export async function findOrCreateTag(
  * (the time capsule, 0059). The RPC checks access, stamps the card, and
  * logs the "resolved" event; the row stays fully editable.
  */
-export async function resolveCard(cardId: string): Promise<void> {
+export async function resolveCard(cardId: string): Promise<{ alreadyResolved: boolean }> {
   'use server';
   const supabase = createSupabaseRequestClient();
   const id = assertId(cardId, 'card id');
   const user = await requireUser(supabase);
   // One write path (ADR-5): the same per-op function the MCP resolve_card
   // tool runs (it also pins the acting user to the JWT subject).
-  const { error } = await supabase.rpc('mcp_resolve_card', {
+  // #257: the replay of an offline-queued delete whose card a teammate
+  // already resolved is a SUCCESS that says so, not an error.
+  const { data, error } = await supabase.rpc('mcp_resolve_card', {
     p_user_id: user.id,
     p_arg: { card_id: id } as never,
   });
   // Catalogue raises (0097) arrive with their human text ("this card is
   // resolved — unresolve it first"); anything else stays generic.
   if (error) throw orbitFromPostgrest(error) ?? new Error('Could not resolve that card');
+  return {
+    alreadyResolved:
+      (data as { data?: { already_resolved?: boolean } } | null)?.data?.already_resolved ?? false,
+  };
 }
 
 /**
@@ -208,7 +232,16 @@ export async function unresolveCard(cardId: string): Promise<void> {
  * number but re-validates the ids and, via RLS, that the caller is an
  * editor of the card's board.
  */
-export async function moveCard(cardId: string, toListId: string, position: number) {
+export async function moveCard(
+  cardId: string,
+  toListId: string,
+  position: number,
+  /** Offline optimistic concurrency (#257, ADR-0025): the list the card
+   * was in when the user moved it. When a teammate has since moved the
+   * card elsewhere, the op refuses with CONFLICT and keeps their
+   * placement. */
+  expected?: { list_id: string },
+) {
   'use server';
   const supabase = createSupabaseRequestClient();
   const id = assertId(cardId, 'card id');
@@ -224,7 +257,14 @@ export async function moveCard(cardId: string, toListId: string, position: numbe
   // single transaction.
   const { error } = await supabase.rpc('mcp_move_card', {
     p_user_id: user.id,
-    p_arg: { card_id: id, list_id: listId, position } as never,
+    p_arg: {
+      card_id: id,
+      list_id: listId,
+      position,
+      // The offline conflict guard (#257): compare-and-move under the
+      // row lock, against the list the user saw.
+      ...(expected ? { expected: { list_id: assertId(expected.list_id, 'list id') } } : {}),
+    } as never,
   });
   if (error) throw orbitFromPostgrest(error) ?? new Error('Could not move that card');
 }
