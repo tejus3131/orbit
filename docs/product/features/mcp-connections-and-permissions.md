@@ -122,6 +122,12 @@ tells clients to re-run OAuth. A denied op returns a readable "not
 permitted" message that names the consent page. Telemetry capture is
 fire-and-forget with a 1 s bound.
 
+> **Offline target ([ADR-0022](../../decisions/0022-offline-model.md)):**
+> MCP is online-only: agents are online clients, and every tool call
+> needs the network. Creating or revoking a connection will be disabled
+> with the reason shown, and the consent flow (which includes sign-in)
+> is online-only.
+
 ## Telemetry
 
 `mcp_tool_call` (`tool`, `op`, `workspace_id` when single, `ms`, `ok`,

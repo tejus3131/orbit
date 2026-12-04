@@ -81,9 +81,12 @@ jobs:
             # them — a functions-only PR shouldn't pay for the Docker
             # stack. The tool report (pr-intel) covers the review side.
             # The contract suite (supabase/tests/mcp_contract) serves
-            # and exercises the function, so it gates here too.
+            # and exercises the function, so it gates here too. The tools
+            # run SQL ops, so a migration can change their behaviour with
+            # no function change at all.
             functions:
               - 'supabase/functions/**'
+              - 'supabase/migrations/**'
               - 'supabase/tests/mcp_contract/**'
               - 'scripts/run-mcp-contract.mjs'
             # Docs checks: any Markdown change, the checker itself, or a
