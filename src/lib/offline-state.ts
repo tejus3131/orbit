@@ -89,13 +89,14 @@ export function createConnectivityTracker(inputs: ConnectivityInputs) {
       return;
     }
     if (socket === null) {
-      // Nothing is subscribed here: only a prior failure keeps the
-      // heartbeat going (the "after a failure" arm).
-      if (status === 'degraded') void maybeProbe();
+      // Nothing is subscribed here: only a prior failure — offline or
+      // degraded — keeps the heartbeat going (the "after a failure" arm).
+      // Without it a page with no channels would stay "offline" for good.
+      if (status !== 'online') void maybeProbe();
       return;
     }
     // The browser says online but the socket cannot vouch for it.
-    if (!socketEverOpen && socket === 'connecting') return;
+    if (!socketEverOpen && socket === 'connecting' && status === 'online') return;
     void maybeProbe();
   }
 

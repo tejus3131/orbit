@@ -147,6 +147,23 @@ describe('createConnectivityTracker', () => {
     expect(machine.status()).toBe('online'); // the probe confirmed the network
   });
 
+  it.each([
+    ['nothing is subscribed', null],
+    ['the first join is still connecting', 'connecting'],
+  ] as const)('leaves "offline" once the network returns and %s', async (_, socket) => {
+    let browser = false;
+    const probe = vi.fn(async () => true);
+    const machine = tracker({ browserOnline: () => browser, socketState: () => socket, probe });
+    machine.tick();
+    expect(machine.status()).toBe('offline');
+
+    browser = true;
+    machine.tick();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(probe).toHaveBeenCalledTimes(1);
+    expect(machine.status()).toBe('online');
+  });
+
   it('notifies subscribers only on transitions', async () => {
     const probe = vi.fn(async () => false);
     const machine = tracker({ socketState: () => 'closed', probe });
