@@ -82,6 +82,7 @@ links back to the origins allowed in `supabase/config.toml`.
 | `support/board.ts`      | `gotoHydrated`, `openHome`, `liveBoard`, `column`, `card` locators                                           |
 | `support/perf-auth.ts`  | the perf journey's sign-in: a magic link minted via GoTrue's admin API — works against a deployed target too |
 | `support/mcp-client.ts` | a fake OAuth client (PKCE) that drives the real consent page and speaks the MCP wire format                  |
+| `support/a11y.ts`       | `expectPageAccessible(page, key)`: the axe gate (serious/critical fail) and its shrink-only allow-list       |
 | `j*.spec.ts`            | one file per journey — the full set is below                                                                 |
 
 The journeys, one file each:
@@ -98,6 +99,7 @@ The journeys, one file each:
 | `j8-landmarks.spec.ts`            | J8 — one `<main>` on a full load of every route (#229); the board fits the viewport at 1440x900 and 390x844, on a full load and a client navigation (#236) |
 | `j9-live-socket-lifetime.spec.ts` | J9 — only the current route's live requests stay open across dashboard and board navigation (#241)                                                         |
 | `j10-perf-baseline.spec.ts`       | J10 — the perf journey: dashboard → board → card → chat → back + a warm reopen; emits `perf-journey.json` (marks, Server-Timing, budgets)                  |
+| `j11-a11y-axe.spec.ts`            | J11 — axe-core over every journey page, signed out and signed in; serious/critical violations fail unless allow-listed (#163)                              |
 
 J6 is the canonical test from [`ui-data.md`](../architecture/ui-data.md):
 it asserts **zero** observer refetches, not just the end state — and per
