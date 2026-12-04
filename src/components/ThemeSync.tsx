@@ -8,7 +8,7 @@ import { onSettled } from 'solid-js';
 import { isServer } from '@solidjs/web';
 
 import type { MeProfile } from '../lib/auth';
-import { browserClient } from '../lib/supabase-client';
+import { browserClient, realtimeAuthToken } from '../lib/supabase-client';
 import {
   applyTheme,
   parseTheme,
@@ -41,16 +41,19 @@ export function ThemeSync(props: { me: () => MeProfile | null }) {
     // Realtime: our own profile row. Theme changes from other devices apply
     // instantly; any profile change refreshes `me` (name/avatar in the nav).
     let channel: RealtimeChannel | null = null;
+    let disposed = false;
     const client = browserClient();
     if (client && profile) {
       void (async () => {
         // Load the session before subscribing — otherwise the socket joins
         // anonymously and RLS filters the stream (the boardStream lesson).
-        const {
-          data: { user },
-        } = await client.auth.getUser();
-        if (!user) return;
-        channel = client.channel(`theme-${user.id}`);
+        // The token must be on the socket before a private join: membership
+        // is authorized against realtime.messages RLS (migration 0102), and
+        // a join without it is refused (the channel is our own topic —
+        // theme-<user> — authorized for this user only).
+        const token = await realtimeAuthToken(client);
+        if (!token || disposed) return;
+        channel = client.channel(`theme-${profile.id}`, { config: { private: true } });
         channel
           .on(
             'postgres_changes',
@@ -58,7 +61,7 @@ export function ThemeSync(props: { me: () => MeProfile | null }) {
               event: 'UPDATE',
               schema: 'public',
               table: 'profiles',
-              filter: `id=eq.${user.id}`,
+              filter: `id=eq.${profile.id}`,
             },
             (payload) => {
               const row = payload.new as { theme?: string };
@@ -75,6 +78,7 @@ export function ThemeSync(props: { me: () => MeProfile | null }) {
     }
 
     return () => {
+      disposed = true;
       stopSystemWatcher();
       if (channel && client) void client.removeChannel(channel);
     };

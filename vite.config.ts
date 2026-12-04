@@ -28,6 +28,9 @@ const edgeDev = process.env.DEV_EDGE !== '0' && !process.env.VITEST;
 // (no precache — dev assets are unhashed and change constantly).
 
 export default defineConfig({
+  // The panel fault seam (card #118) in a built app: off in every build
+  // except the Playwright one, which sets E2E_FAULTS (playwright.config.ts).
+  define: { __E2E_FAULTS__: JSON.stringify(process.env.E2E_FAULTS === '1') },
   // Turnkey streaming SSR: no index.html and no entry files — the plugin
   // generates the entries around src/App.tsx, wrapped in src/Document.tsx.
   // `vite build` emits client assets to dist/client and the request handler
@@ -124,6 +127,7 @@ export default defineConfig({
             'src/lib/brand.test.ts',
             'src/lib/next-path.test.ts',
             'src/lib/mcp-redirect.test.ts',
+            'src/lib/offline-state.test.ts',
             'src/lib/search-query.test.ts',
             'src/lib/require-user.test.ts',
             'src/lib/errors/status-variant.test.ts',

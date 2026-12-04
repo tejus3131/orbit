@@ -329,7 +329,6 @@ export async function myProfileForRelay(workspaceId: string): Promise<{
   userId: string;
   role: WorkspaceRole;
   displayName: string | null;
-  email: string | null;
   avatarUrl: string | null;
 } | null> {
   'use server';
@@ -340,14 +339,13 @@ export async function myProfileForRelay(workspaceId: string): Promise<{
   if (!role) return null;
   const { data: profile } = await supabase
     .from('profiles')
-    .select('display_name, email, avatar_url')
+    .select('display_name, avatar_url')
     .eq('id', user.id)
     .maybeSingle();
   return {
     userId: user.id,
     role,
     displayName: profile?.display_name ?? null,
-    email: profile?.email ?? null,
     avatarUrl: profile?.avatar_url ?? null,
   };
 }

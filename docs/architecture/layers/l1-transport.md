@@ -19,6 +19,15 @@ knows nothing about what the entities mean.
   the constraint (Supabase free: 200 concurrent connections).
 - Subscriptions, reconnection, the reconnect contract (first value
   current, never behind)
+- The app-wide connectivity signal's transport inputs (card #147): the
+  realtime socket's state is one of three signals combined in
+  `src/lib/offline-state.ts` (with the browser's online/offline events
+  and the `HEAD /api/health` heartbeat, public + no-store + no database
+  work) into online / degraded / offline. The heartbeat fires only when
+  browser and socket disagree, or after a failed probe — a healthy
+  socket means zero heartbeat traffic. The socket is observed from the
+  shared browser client (no per-surface wiring), and nothing above L1
+  needs to know how.
 - Event decode: realtime payloads → typed `ChangeEvent`s
 - The session-before-subscribe rule (the boardStream lesson: the session
   must be resident before the channel connects, or RLS silently filters
@@ -89,6 +98,33 @@ knows nothing about what the entities mean.
 7. **The escape hatch is here** (ADR-10): when the connection ceiling
    bites, a Durable Objects hub replaces this layer's internals — nothing
    above L1 changes.
+8. **Browser channels are private and authorized by RLS** (migration
+   0102). The browser's broadcast/presence channels — board presence +
+   the drag/op relay (`src/lib/presence.ts`), the workspace op relay
+   (`src/lib/workspace-relay.ts`), the tag feed, the theme channel —
+   join with `config: { private: true }`, and two policies on
+   `realtime.messages` (select to receive, insert to send, both for
+   `extension in ('broadcast','presence')`) authorize the join by
+   topic: board topics need `user_board_access(<id>)`, workspace topics
+   `user_workspace_role(<id>)`, a user's own topic only that user, and
+   anything malformed or unknown is denied, never raised
+   (`public.realtime_topic_allows`). The realtime server evaluates the
+   policies when the channel joins — with a rolled-back query per
+   feature — so the access token must be on the socket BEFORE
+   `subscribe()` (the session-before-subscribe rule; see
+   `realtimeAuthToken` in `src/lib/supabase-client.ts`), and a refused
+   join degrades quietly: presence, ghosts and relay hints simply don't
+   light up, the page stays functional. `pnpm check:realtime` fails a
+   browser channel that isn't private. Two gaps remain by design:
+   **authorization is evaluated at join time** — a member removed
+   mid-session keeps their joined channel until their token expires or
+   is refreshed (the versioned-topic design that closes this window is
+   a later card, not this layer's problem today), and
+   `postgres_changes`-only channels need no `realtime.messages` policy —
+   their row events are authorized per-event by the underlying tables'
+   RLS, private and public alike. The server producers still join public
+   channels, so the project's "Allow public access" setting stays on until
+   they are private or gone.
 
 ## Known violations
 

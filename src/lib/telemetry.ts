@@ -22,6 +22,7 @@ import { isServer } from '@solidjs/web';
 import { env } from 'virtual:solid-env/client';
 
 import type { FlagClient } from './flags/client';
+import type { ErrorCode } from './errors/catalogue';
 import { setPerfSink } from './perf';
 
 /** The posthog-js surface this app uses (flags lifecycle + capture). */
@@ -168,6 +169,16 @@ export function captureMutationEcho(input: {
   });
 }
 
+/** op_failed — a local op failed and reverted (#121). Properties are the
+ *  op KIND and the catalogue CODE only: the summary and the server's
+ *  message are user content (card titles, text) and never travel. */
+export function captureOpFailed(input: { kind: string; code: ErrorCode | null }): void {
+  telemetryRuntime()?.capture('op_failed', {
+    op_kind: input.kind,
+    error_code: input.code,
+  });
+}
+
 /** sync_resync — rare by definition; a spike means a one-row change is
  *  falling off the fold (the canonical test, caught in prod). */
 export function captureSyncResync(input: { trigger: string; ms: number }): void {
@@ -188,6 +199,27 @@ export function captureSyncIngestMalformed(input: {
   shape: 'null' | 'no_board' | 'no_cards';
 }): void {
   telemetryRuntime()?.capture('sync_ingest_malformed', { shape: input.shape });
+}
+
+/** ui_error — an error boundary caught something (card #118): one event
+ * per caught error, from the panel/route boundary that rendered the
+ * fallback. The `error_id` is the SAME id the fallback shows the user
+ * (the support handle), so a user report and the telemetry line up. The
+ * catalogue code is all the taxonomy ever learns about the failure —
+ * never the message, a title, or an email. */
+export function captureUiError(input: {
+  panel: string;
+  route: string;
+  code: string;
+  errorId: string;
+}): void {
+  telemetryRuntime()?.capture('ui_error', {
+    panel: input.panel,
+    route: input.route,
+    code: input.code,
+    error_id: input.errorId,
+    release: env.VITE_RELEASE ?? null,
+  });
 }
 
 // ── the auth state (a page_open property) ──────────────────────────────

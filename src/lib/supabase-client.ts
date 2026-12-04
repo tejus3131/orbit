@@ -18,3 +18,17 @@ export function browserClient(): SupabaseClient | null {
   }
   return client;
 }
+
+/** The access token a private channel join must carry, or null when signed
+ *  out. Private channels are authorized against realtime.messages RLS at
+ *  join time (migration 0102), so the socket must hold the token BEFORE
+ *  subscribe fires — the initial-session listener that would set it may
+ *  still be a tick out, and a join without a token is refused. Await this
+ *  before subscribing any browser channel (the session-before-subscribe
+ *  rule, L1). */
+export async function realtimeAuthToken(client: SupabaseClient): Promise<string | null> {
+  const { data } = await client.auth.getSession();
+  const token = data.session?.access_token ?? null;
+  if (token) client.realtime.setAuth(token);
+  return token;
+}
