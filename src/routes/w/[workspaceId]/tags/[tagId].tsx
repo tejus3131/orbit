@@ -9,7 +9,7 @@ import { type RouteProps, liveQuery } from '@solidjs/router';
 import { For, Show, createEffect, createMemo, createSignal, onCleanup, onSettled } from 'solid-js';
 
 import { Avatar } from '../../../../components/Avatar';
-import { browserClient } from '../../../../lib/supabase-client';
+import { browserClient, realtimeAuthToken } from '../../../../lib/supabase-client';
 import { getTagEvents, pageSlices, updateTag, type TagEventRow } from '../../../../lib/tags';
 import { createEngine } from '../../../../lib/sync';
 import { mergeWorkspaceDetail } from '../../../../lib/workspace-ops';
@@ -249,42 +249,48 @@ export default function TagPage(props: RouteProps<'/w/:workspaceId/tags/:tagId'>
     // name's workspaceId, the tag_id filter is fixed at subscribe —
     // no UI path navigates tag→tag in place (the hub remounts this
     // route), so a param change re-subscribes with it.
-    const channel = client
-      .channel(`tag-events:${props.params.workspaceId}`)
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'board_messages',
-          filter: `workspace_id=eq.${props.params.workspaceId}`,
-        },
-        refreshWindow,
-      )
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'card_comments',
-          filter: `workspace_id=eq.${props.params.workspaceId}`,
-        },
-        refreshWindow,
-      )
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'card_tags',
-          filter: `tag_id=eq.${props.params.tagId}`,
-        },
-        refreshWindow,
-      )
-      .subscribe();
+    let channel: ReturnType<typeof client.channel> | null = null;
+    let disposed = false;
+    void realtimeAuthToken(client).then((token) => {
+      if (!token || disposed) return;
+      channel = client
+        .channel(`tag-events:${props.params.workspaceId}`, { config: { private: true } })
+        .on(
+          'postgres_changes',
+          {
+            event: '*',
+            schema: 'public',
+            table: 'board_messages',
+            filter: `workspace_id=eq.${props.params.workspaceId}`,
+          },
+          refreshWindow,
+        )
+        .on(
+          'postgres_changes',
+          {
+            event: '*',
+            schema: 'public',
+            table: 'card_comments',
+            filter: `workspace_id=eq.${props.params.workspaceId}`,
+          },
+          refreshWindow,
+        )
+        .on(
+          'postgres_changes',
+          {
+            event: '*',
+            schema: 'public',
+            table: 'card_tags',
+            filter: `tag_id=eq.${props.params.tagId}`,
+          },
+          refreshWindow,
+        )
+        .subscribe();
+    });
     return () => {
+      disposed = true;
       clearTimeout(refreshTimer);
-      void client.removeChannel(channel);
+      if (channel) void client.removeChannel(channel);
     };
   });
 

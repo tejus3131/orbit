@@ -263,7 +263,9 @@ export default function MembersPage(props: RouteProps<'/w/:workspaceId/members'>
     }
   };
 
-  /** Apply + relay a fresh (server-minted) invite row provisionally. */
+  /** Apply + relay a fresh (server-minted) invite. This device paints the
+   *  full row from its own server result; the relayed op carries identity
+   *  and window only. */
   const relayInvite = (
     result: { id: string; token: string; createdAt: string; expiresAt: string },
     email: string,
@@ -273,9 +275,7 @@ export default function MembersPage(props: RouteProps<'/w/:workspaceId/members'>
     const payload: WorkspaceOpPayload = {
       kind: 'invite-created',
       id: result.id,
-      email,
       role,
-      token: result.token,
       createdAt: result.createdAt,
       expiresAt: result.expiresAt,
     };
@@ -284,7 +284,20 @@ export default function MembersPage(props: RouteProps<'/w/:workspaceId/members'>
         kind: payload.kind,
         guards: guardsForDetailOp(payload, me()?.id ?? null),
         tempIds: tempIdsForDetailOp(payload),
-        apply: (draft) => applyDetailOp(draft, payload, me()?.id ?? null, new Date().toISOString()),
+        apply: (draft) => {
+          if (draft.invites.some((i) => i.id === result.id)) return;
+          draft.invites = [
+            ...draft.invites,
+            {
+              id: result.id,
+              email,
+              role,
+              token: result.token,
+              created_at: result.createdAt,
+              expires_at: result.expiresAt,
+            },
+          ];
+        },
         echo: (durable) => echoDetailOp(durable, payload, me()?.id ?? null),
       },
       opId,

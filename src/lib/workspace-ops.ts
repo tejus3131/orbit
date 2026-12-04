@@ -18,12 +18,12 @@
 import type { BoardsSnapshot, BoardSummary } from './boards';
 import type { InviteRole, Member, WorkspaceDetail, WorkspaceRole } from './workspaces';
 
+/** Relay ops carry identity and display fields only; receivers read the
+ *  rest through their own queries when the durable echo lands. */
 export type InviteCreatedOp = {
   kind: 'invite-created';
   id: string;
-  email: string;
   role: InviteRole;
-  token: string;
   createdAt: string;
   expiresAt: string;
 };
@@ -33,7 +33,6 @@ export type MemberJoinedOp = {
   userId: string;
   role: WorkspaceRole;
   displayName: string | null;
-  email: string | null;
   avatarUrl: string | null;
 };
 export type MemberRoleOp = { kind: 'member-role'; userId: string; role: WorkspaceRole };
@@ -152,10 +151,10 @@ function quoted(name: string | null | undefined, fallback: string): string {
 }
 
 export const DESCRIBE_WS_OP: WsOpDescribers = {
-  'invite-created': (p) => `send an invite to ${p.email}`,
+  'invite-created': () => 'send that invite',
   'invite-revoked': (p, ctx) =>
     `revoke the invite for ${ctx.inviteEmail?.(p.inviteId) ?? 'that invite'}`,
-  'member-joined': (p) => `add ${p.displayName ?? p.email ?? 'a teammate'} to the workspace`,
+  'member-joined': (p) => `add ${p.displayName ?? 'a teammate'} to the workspace`,
   'member-role': (p, ctx) =>
     `change ${ctx.memberName?.(p.userId) ?? 'that member'}’s role to ${p.role}`,
   'member-removed': (p, ctx) =>
@@ -252,19 +251,8 @@ export function applyDetailOp(
 ): void {
   switch (payload.kind) {
     case 'invite-created': {
-      if (!draft.invites.some((i) => i.id === payload.id)) {
-        draft.invites = [
-          ...draft.invites,
-          {
-            id: payload.id,
-            email: payload.email,
-            role: payload.role,
-            token: payload.token,
-            created_at: payload.createdAt,
-            expires_at: payload.expiresAt,
-          },
-        ];
-      }
+      // No provisional row: the durable echo paints it. The op still
+      // claims its guard (see guardsForDetailOp).
       return;
     }
     case 'invite-revoked':
@@ -277,7 +265,7 @@ export function applyDetailOp(
           role: payload.role,
           display_name: payload.displayName,
           username: null,
-          email: payload.email,
+          email: null,
           avatar_url: payload.avatarUrl,
           created_at: now,
         };
