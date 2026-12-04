@@ -25,9 +25,11 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
 
 permissions:
+  # Least-privilege default: both jobs start read-only; the one job
+  # that posts to the PR adds its own grants below. Scorecard's
+  # Token-Permissions check requires the top level to stay non-write
+  # (#164).
   contents: read
-  pull-requests: write # labels + the upserted report comment
-  issues: write # label add/remove rides the issues API
 
 concurrency:
   group: pr-intel-${{ github.event.pull_request.number }}
@@ -102,6 +104,16 @@ jobs:
     if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    # The only job that writes to the PR. A job-level block REPLACES the
+    # whole default, so each scope the job uses is listed: contents for
+    # the checkout + the local git tool diff; pull-requests to list the
+    # changed files and, with issues, for the labels and the upserted
+    # report comment (GitHub refuses a PR's labels without it, even
+    # through the issues API).
+    permissions:
+      contents: read # checkout + the git-based tool diff below
+      pull-requests: write # lists changed files; labels + comment on the PR
+      issues: write # labels + the upserted report comment
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
