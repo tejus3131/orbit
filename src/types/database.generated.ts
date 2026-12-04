@@ -1456,6 +1456,34 @@ export type Database = {
         Args: { p_user_id: string; p_arg?: Json; p_scope?: string[]; p_ws_ops?: Json }
         Returns: Json
       }
+      mcp_update_workspace: {
+        Args: { p_user_id: string; p_arg?: Json; p_scope?: string[]; p_ws_ops?: Json }
+        Returns: Json
+      }
+      mcp_delete_workspace: {
+        Args: { p_user_id: string; p_arg?: Json; p_scope?: string[]; p_ws_ops?: Json }
+        Returns: Json
+      }
+      mcp_revoke_invite: {
+        Args: { p_user_id: string; p_arg?: Json; p_scope?: string[]; p_ws_ops?: Json }
+        Returns: Json
+      }
+      mcp_update_member_role: {
+        Args: { p_user_id: string; p_arg?: Json; p_scope?: string[]; p_ws_ops?: Json }
+        Returns: Json
+      }
+      mcp_leave_workspace: {
+        Args: { p_user_id: string; p_arg?: Json; p_scope?: string[]; p_ws_ops?: Json }
+        Returns: Json
+      }
+      mcp_remove_member: {
+        Args: { p_user_id: string; p_arg?: Json; p_scope?: string[]; p_ws_ops?: Json }
+        Returns: Json
+      }
+      mcp_set_board_access: {
+        Args: { p_user_id: string; p_arg?: Json; p_scope?: string[]; p_ws_ops?: Json }
+        Returns: Json
+      }
       user_board_access: { Args: { p_board_id: string }; Returns: string }
       user_board_role: { Args: { p_board_id: string }; Returns: string }
       user_is_team_admin_on_board: {
