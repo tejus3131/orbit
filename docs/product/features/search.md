@@ -15,7 +15,7 @@ date."
 
 - **Visibility:** RLS decides. Results only include rows on boards the
   caller can see, on both web and MCP (`0042_global_search.sql`).
-- **Web (`searchCards`, `src/lib/boards.ts`), cards only:**
+- **Web (`searchCards`, `src/lib/boards/search.ts`), cards only:**
   - a bare integer or `#N` is a card-number lookup: cards carrying
     that number first, then the usual text matches. Card numbers are
     unique per workspace (`0023`), so at most one card per workspace

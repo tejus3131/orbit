@@ -32,7 +32,7 @@ only for access changes and the drift bound.
 
 State on 2026-12-01: **partial.**
 
-- Done on the board topic: `boardStream` (`src/lib/boards.ts:367`) binds
+- Done on the board topic: `boardStream` (`src/lib/boards/stream.ts`) binds
   `tags` with a workspace filter, ships `card_tags` / `card_assignees`
   join rows and `card_counters` rows into the pure fold
   (`src/lib/board-fold.ts`), with no re-query on the hot path.

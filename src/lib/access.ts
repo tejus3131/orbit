@@ -53,8 +53,8 @@ type OpNotification = {
   body: string | null;
 };
 
-/** Web-push the op's just-inserted rows (best effort, like the app's
- *  insertNotifications always was — a push failure never broke the write). */
+/** Web-push the op's just-inserted rows (best effort — a push failure
+ *  never broke the write). */
 async function pushOpNotifications(result: unknown): Promise<void> {
   const rows = ((result as { notifications?: unknown } | null)?.notifications ??
     []) as OpNotification[];

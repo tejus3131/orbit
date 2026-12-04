@@ -97,7 +97,7 @@ failure ambiguous.
   entity, selectors are the only way views see data (read before adding
   any surface that shows entities)
 - `src/lib/board-fold.ts` — event-batch planning/folding
-- `src/lib/boards.ts` — the board data layer
+- `src/lib/boards/` — the board data layer (split by domain)
 - `src/routes/` — file-system routed pages
 - `src/server/mcp-proxy.ts` + `supabase/functions/mcp/` — the MCP server
   (Deno; proxy forwards to the edge function)

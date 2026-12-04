@@ -18,7 +18,7 @@ works like a topic."
   (`updateTag`, `src/lib/tags.ts`).
 - **Create:** any workspace member (`tags_insert_member`, `0019`).
   Typing a new tag on a card creates it (`findOrCreateTag`,
-  `src/lib/boards.ts`).
+  `src/lib/boards/cards.ts`).
 - **Apply to a card:** needs `edit` on the card's board (`card_tags`
   policies, `0019`/`0040`).
 - **Rename / describe:** workspace owners and admins only

@@ -42,7 +42,15 @@ quiet, and each chat can be set to as loud or quiet as I like."
   (`push_subscriptions`, `0022`). Endpoints that answer 404/410 are
   deleted. It's only on if `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` are
   set (`env.ts`). Without them, notifications are in-app only.
-- Bodies are excerpts of up to 200 characters (`insertNotifications`).
+- Bodies are excerpts of up to 200 characters (the SQL write path,
+  `0111`).
+- **Write scope (`0111`):** every row is written by the database. The
+  insert policy admits only rows the caller caused themselves
+  (actor = caller), board-less rows only in the writer's own inbox,
+  and board rows only when writer and recipient can both see the
+  board; everything else rides guarded SQL functions that derive
+  recipients and actor from the triggering action (membership, roles,
+  revokes, resolves, invites).
 
 ## Data
 
@@ -77,7 +85,10 @@ quiet, and each chat can be set to as loud or quiet as I like."
 ## Network & failure behaviour
 
 Notification writes are best effort: logged, never thrown, and never
-able to fail the action that caused them (`insertNotifications`). A push
+able to fail the action that caused them. Rows land with the write
+itself (the database op inserts them in the same transaction, `0111`);
+the web-push fan-out (`pushNotifications`) is the best-effort part.
+A push
 failure is per-recipient (`Promise.allSettled`). Offline, the bell shows
 the cached inbox, and new rows arrive on reconnect.
 
@@ -98,8 +109,8 @@ the cached inbox, and new rows arrive on reconnect.
   rows (invites, team changes) are excluded too, the same as for a
   workspace-scoped connection.
 - **Agent-caused notifications don't push.** Rows inserted by
-  `mcp_exec` (MCP mentions, access flow) never pass through the Worker's
-  `insertNotifications`, so there's no web push. They're in-app only.
+  `mcp_exec` (MCP mentions, access flow) never pass through the web
+  wrapper's push fan-out, so there's no web push. They're in-app only.
 - **Stale push rows prune only on 404/410.** VAPID rotation itself is
   handled (#225): `PushSetup.tsx` compares the subscription's
   `applicationServerKey` against the current public key

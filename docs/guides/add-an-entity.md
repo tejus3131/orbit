@@ -48,7 +48,7 @@ Rules this codebase follows:
   that only carry `card_id` can't be filtered by board in
   `postgres_changes`. `boardStream` has to bind them unfiltered
   (`card_tags`, `card_assignees`, `card_comments`, `card_counters` in
-  `src/lib/boards.ts`), and that costs every viewer.
+  `src/lib/boards/stream.ts`), and that costs every viewer.
 - **Deletion policy.** Decide whether rows can be deleted. Orbit keeps a
   "time capsule": cards, tags, and lists that still hold cards can't be
   deleted except through `orbit.purge`-gated paths (`guard_card_delete`,
@@ -122,7 +122,7 @@ create trigger board_revisions_widgets
   for each row execute function public.bump_board_revision();
 ```
 
-Without this, `getBoardRevision` (`src/lib/boards.ts`) reports "unchanged"
+Without this, `getBoardRevision` (`src/lib/boards/read.ts`) reports "unchanged"
 and the board route's revision-gated poll re-serves its cached snapshot
 (`src/components/board/route/create-board-sync.ts`, `refresh`), so the change only appears
 when realtime delivers it.
@@ -139,7 +139,7 @@ Writes go through `public.log_event` with the arguments
 lesson). `tag_ids` is derived by the `derive_event_tag_ids` trigger, so
 never set it yourself.
 
-- Web path: call it like `logCardEvent` in `src/lib/boards.ts`
+- Web path: call it like `logCardEvent` in `src/lib/boards/events.ts`
   (`supabase.rpc('log_event', …)`).
 - MCP path: `perform public.log_event(...)` inside the op (see
   `update_card` in `mcp_exec`, `0085_rebrand_orbit.sql`).
@@ -195,11 +195,11 @@ drift (`pnpm db:types:check`). `pnpm typecheck` must stay clean.
 
 Reads run in server functions with `'use server'` through
 `createSupabaseRequestClient()`, under the caller's JWT, so RLS applies
-(`src/lib/boards.ts` header). For a board-scoped entity, add it to the
+(`src/lib/boards/index.ts` header). For a board-scoped entity, add it to the
 snapshot the board stream yields:
 
-- `BoardSnapshot` type and `snapshot()` in `src/lib/boards.ts` (five
-  parallel queries today, including the `cards` select with embedded
+- `BoardSnapshot` type in `src/lib/boards/types.ts` and `snapshot()` in
+  `src/lib/boards/read.ts` (five parallel queries today, including the `cards` select with embedded
   `card_tags` and `card_counters`)
 - the fold (`src/lib/board-fold.ts`), if row events for it should apply
   in memory instead of forcing a card re-fetch or a re-snapshot

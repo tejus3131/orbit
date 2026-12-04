@@ -1,7 +1,9 @@
-// Server-only: fan notifications out to recipients. Called from inside
-// the access/teams/workspaces flows — failures never break the write
-// that caused them. Every insert also fires a web push to the
-// recipient's browsers (best effort, prunes dead endpoints).
+// Server-only: web-push notification rows. Called from inside the
+// access/teams/workspaces flows — failures never break the write
+// that caused them. Every row insert happens in the database (the
+// per-op SQL functions and the guarded notify functions, 0111);
+// this file only delivers the OS-level push for rows the write path
+// already reports (best effort, prunes dead endpoints).
 //
 // Chat/comment mention parsing, access checks and the notification
 // fan-out live in the per-op SQL functions now (card #131, migration
@@ -277,59 +279,6 @@ function payloadFor(row: NewNotification, ctx: Ctx, recipient: string): PushPayl
 }
 
 /**
- * Insert notification rows exactly as given (no self-filter — the access
- * flow legitimately notifies the actor) and web-push each recipient.
- * Best effort by contract: logged, never thrown.
- */
-export async function insertNotifications(rows: NewNotification[]): Promise<void> {
-  if (rows.length === 0) return;
-  const supabase = createSupabaseRequestClient();
-  const seen = new Set<string>();
-  const unique = rows.filter((row) => {
-    if (
-      !row.userId ||
-      seen.has(`${row.userId}:${row.kind}:${row.cardId ?? ''}:${row.subjectId ?? ''}`)
-    ) {
-      return false;
-    }
-    seen.add(`${row.userId}:${row.kind}:${row.cardId ?? ''}:${row.subjectId ?? ''}`);
-    return true;
-  });
-  try {
-    const { error } = await supabase.from('notifications').insert(
-      unique.map((row) => ({
-        user_id: row.userId,
-        kind: row.kind,
-        card_id: row.cardId ?? null,
-        board_id: row.boardId ?? null,
-        actor_id: row.actorId ?? null,
-        subject_id: row.subjectId ?? null,
-        subject_team_id: row.subjectTeamId ?? null,
-        href: row.href ?? null,
-        body: (row.body ?? '').slice(0, 200) || null,
-      })),
-    );
-    if (error) {
-      console.error('insertNotifications failed:', error.message);
-      return;
-    }
-    // Pushes: one payload per recipient (self-addressed rows say "You").
-    // 'chat' rows are the quiet section — they never push (Slack-style:
-    // muted-channel activity doesn't reach your lock screen).
-    await Promise.allSettled(
-      unique
-        .filter((row) => row.kind !== 'chat')
-        .map(async (row) => {
-          const ctx = await contextFor(supabase, row);
-          await pushToUsers([row.userId], payloadFor(row, ctx, row.userId));
-        }),
-    );
-  } catch (error) {
-    console.error('insertNotifications failed:', error);
-  }
-}
-
-/**
  * Web-push notification rows the DATABASE already inserted (the per-op
  * functions, card #129): the SQL op returns the loud rows it created,
  * and this fan-out delivers the OS-level push the app always sent.
@@ -352,46 +301,6 @@ export async function pushNotifications(rows: NewNotification[]): Promise<void> 
   } catch (error) {
     console.error('pushNotifications failed:', error);
   }
-}
-
-/**
- * A @team mention fans out to every member of the team — each as their OWN
- * notification row (Slack user-group behavior: one person marking it read
- * never touches anyone else's). Members who can't see the board (no team
- * grant, no personal access) are skipped, exactly like user mentions.
- */
-export async function notifyTeamMentions(
-  supabase: Client,
-  input: {
-    teamIds: string[];
-    cardId: string | null;
-    boardId: string;
-    actorId: string;
-    body?: string | null;
-  },
-): Promise<void> {
-  if (input.teamIds.length === 0) return;
-  const { data: memberRows } = await supabase
-    .from('team_members')
-    .select('user_id')
-    .in('team_id', input.teamIds);
-  const candidates = [...new Set((memberRows ?? []).map((row) => row.user_id as string))].filter(
-    (userId) => userId && userId !== input.actorId,
-  );
-  if (candidates.length === 0) return;
-  const invisible = new Set(await filterInaccessible(supabase, input.boardId, candidates));
-  await insertNotifications(
-    candidates
-      .filter((userId) => !invisible.has(userId))
-      .map((userId) => ({
-        userId,
-        kind: 'mention' as const,
-        cardId: input.cardId,
-        boardId: input.boardId,
-        actorId: input.actorId,
-        body: input.body ?? null,
-      })),
-  );
 }
 
 // ── Slack-style chat notification levels ───────────────────────────────────

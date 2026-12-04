@@ -15,7 +15,7 @@ description, and remove empty ones."
   lists (`lists_write_edit`, `lists_update_edit`, `lists_delete_edit`,
   `0004_workspaces.sql`). Viewers read only.
 - **Name** 1–80 characters (`0001`, `createList` / `updateList` in
-  `src/lib/boards.ts`). **Description** ≤ 2,000 (web and MCP truncate).
+  `src/lib/boards/lists.ts`). **Description** ≤ 2,000 (web and MCP truncate).
 - **Position:** new lists append at an allocated position
   (`allocate_list_position`). Positions are fractional, so concurrent
   creates never collide (`0034_position_safety.sql`).
@@ -24,7 +24,7 @@ description, and remove empty ones."
   pre-check is in `deleteList`). The only bypass is the purge path
   (`orbit.purge`), used when a whole board is purged.
 - New boards start with To do / In progress / Done (`DEFAULT_LISTS`,
-  `src/lib/boards.ts`).
+  `src/lib/boards/board.ts`).
 
 ## Data
 

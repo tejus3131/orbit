@@ -38,17 +38,17 @@ _Describes: current. Verified against the code on 2026-12-01._
 
 ### Where things live today
 
-| Concern               | Where it is today                                                                                                                                                                                                                           |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Schema, RLS, triggers | `supabase/migrations/` (86 files). Events log: `0075`–`0079`. Counters: `0074`. Revisions: `0032`.                                                                                                                                          |
-| Web reads and writes  | `'use server'` functions in `src/lib/boards.ts` (2,580 lines) and `src/lib/workspaces/` (split by domain, card #137), plus `teams.ts`, `tags.ts`, `notifications.ts`, `profile.ts`. Mutations write tables directly under the caller's JWT. |
-| Realtime              | Five server `live()` producers (below), each with its own Supabase `postgres_changes` channel, plus browser-side channels for presence, relays, theme and the tag feed.                                                                     |
-| Client store          | `src/lib/entity-store.ts` holds **tags and `card_tags` links only**. Everything else reaches views as snapshot slices (`BoardSnapshot`, `WorkspaceDetail`) through the sync engine.                                                         |
-| Write path            | The outbox engine, `src/lib/sync.ts`, with op registries `src/lib/board-ops.ts` and `src/lib/workspace-ops.ts`. The outbox is in memory only.                                                                                               |
-| Cache                 | `src/lib/cache.ts`: IndexedDB, 300 entries, 7-day TTL. View-shaped keys (`board:`, `board-chat:`, `ws-detail:`), except tags (`tag:${id}`).                                                                                                 |
-| MCP                   | `supabase/functions/mcp/index.ts` (Deno edge function, 1,377 lines) → `public.mcp_exec`, last defined in `supabase/migrations/0085_rebrand_orbit.sql:181`.                                                                                  |
-| Views                 | Routes in `src/routes/`, panels in `src/components/board/`. The board route is a 195-line wiring file (card #137: helpers + panels in `src/components/board/route/`); `CardDrawer.tsx` is 2,006.                                            |
-| Observability         | `src/lib/perf.ts` (marks), `src/lib/telemetry.ts` (PostHog sink), `src/components/PerfPanel.tsx` (`?perf=1`), MCP capture in `supabase/functions/mcp/index.ts:1114`.                                                                        |
+| Concern               | Where it is today                                                                                                                                                                                                                                        |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Schema, RLS, triggers | `supabase/migrations/` (86 files). Events log: `0075`–`0079`. Counters: `0074`. Revisions: `0032`.                                                                                                                                                       |
+| Web reads and writes  | `'use server'` functions in `src/lib/boards/` (split by domain, card #137) and `src/lib/workspaces/` (split by domain, card #137), plus `teams.ts`, `tags.ts`, `notifications.ts`, `profile.ts`. Mutations write tables directly under the caller's JWT. |
+| Realtime              | Five server `live()` producers (below), each with its own Supabase `postgres_changes` channel, plus browser-side channels for presence, relays, theme and the tag feed.                                                                                  |
+| Client store          | `src/lib/entity-store.ts` holds **tags and `card_tags` links only**. Everything else reaches views as snapshot slices (`BoardSnapshot`, `WorkspaceDetail`) through the sync engine.                                                                      |
+| Write path            | The outbox engine, `src/lib/sync.ts`, with op registries `src/lib/board-ops.ts` and `src/lib/workspace-ops.ts`. The outbox is in memory only.                                                                                                            |
+| Cache                 | `src/lib/cache.ts`: IndexedDB, 300 entries, 7-day TTL. View-shaped keys (`board:`, `board-chat:`, `ws-detail:`), except tags (`tag:${id}`).                                                                                                              |
+| MCP                   | `supabase/functions/mcp/index.ts` (Deno edge function, 1,377 lines) → `public.mcp_exec`, last defined in `supabase/migrations/0085_rebrand_orbit.sql:181`.                                                                                               |
+| Views                 | Routes in `src/routes/`, panels in `src/components/board/`. The board route is a 195-line wiring file (card #137: helpers + panels in `src/components/board/route/`); the card drawer is split into `src/components/board/card-drawer/` panels (#137).   |
+| Observability         | `src/lib/perf.ts` (marks), `src/lib/telemetry.ts` (PostHog sink), `src/components/PerfPanel.tsx` (`?perf=1`), MCP capture in `supabase/functions/mcp/index.ts:1114`.                                                                                     |
 
 ### Sequence: a page read (opening a board)
 
@@ -57,7 +57,7 @@ _Describes: current. Verified against the code on 2026-12-01._
    `cachedStream('board:<id>', () => boardLive(id))` (`src/lib/cache.ts:274`):
    if IndexedDB holds the board, the view paints from it at once.
 2. `boardLive` is `liveQuery(boardStream, 'board')`, which starts the
-   server producer `boardStream` (`src/lib/boards.ts:367`) under the
+   server producer `boardStream` (`src/lib/boards/stream.ts`) under the
    caller's JWT. The producer:
    - checks the session (`auth.getUser()`), then reads the board's
      `workspace_id` so it can filter the `tags` binding;
@@ -66,7 +66,7 @@ _Describes: current. Verified against the code on 2026-12-01._
      `board_team_access`, `team_members`, `card_assignees`, `card_tags`,
      `tags`, `card_comments`, `events`, `board_messages`, `card_counters`
      and `board_revisions`;
-   - runs `snapshot()` (`src/lib/boards.ts:834`): five parallel reads
+   - runs `snapshot()` (`src/lib/boards/read.ts`): five parallel reads
      (board, lists, cards, revision, access), then the dependent reads;
    - yields the `BoardSnapshot`.
 3. The engine merges the snapshot into its view and writes it to the
@@ -91,7 +91,7 @@ _Describes: current. Verified against the code on 2026-12-01._
    it as a _provisional_ op. They never trust it, and it reverts if no echo
    arrives.
 4. The op's `send()` calls a server function, for example `updateCard`
-   (`src/lib/boards.ts:1306`). The server function writes tables directly
+   (`src/lib/boards/cards.ts`). The server function writes tables directly
    with several sequential calls: the card row, then delete and re-insert
    of `card_assignees` and `card_tags`, event logging and notifications.
    It does **not** call a per-op database function. The call resolving is
@@ -114,8 +114,8 @@ producers, and each producer holds its own Supabase socket subscribed to
 
 | Producer / channel         | Where                                             | What it binds                                                                                                                                                                                 | How it delivers                                                                      |
 | -------------------------- | ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| `boardStream`              | `src/lib/boards.ts:367`                           | The board's tables (above). `team_members` binds the viewer's own rows; the card-side join tables bind **unfiltered** (L1 rule 3's named exception).                                          | Folds row events in memory; re-yields the whole snapshot. Access changes → `resync`. |
-| `boardsStream` (dashboard) | `src/lib/boards.ts:153`                           | The viewer's workspaces' `boards`, `board_access`, `teams`, `board_team_access`; own `workspace_members` and `team_members` rows (built by `dashboardBindings`, `src/lib/realtime-scopes.ts`) | Any matching change → full re-snapshot of the viewer's boards                        |
+| `boardStream`              | `src/lib/boards/stream.ts`                        | The board's tables (above). `team_members` binds the viewer's own rows; the card-side join tables bind **unfiltered** (L1 rule 3's named exception).                                          | Folds row events in memory; re-yields the whole snapshot. Access changes → `resync`. |
+| `boardsStream` (dashboard) | `src/lib/boards/stream.ts`                        | The viewer's workspaces' `boards`, `board_access`, `teams`, `board_team_access`; own `workspace_members` and `team_members` rows (built by `dashboardBindings`, `src/lib/realtime-scopes.ts`) | Any matching change → full re-snapshot of the viewer's boards                        |
 | `workspaceStream`          | `src/lib/workspaces/streams.ts:20`                | Workspace-filtered members, invites, tags, teams, boards; `board_access`, `team_members`, `board_team_access` scoped by the `workspace_id` 0095 denormalized onto them                        | Any change → full `loadWorkspaceDetail` re-fetch (120ms debounce)                    |
 | `myMembershipWatch`        | `src/lib/workspaces/streams.ts:172`               | The viewer's `workspace_members` rows; `workspaces` UPDATE for the viewer's workspaces (`in`-chunked)                                                                                         | Signals `removed` / `changed`                                                        |
 | `notificationsStream`      | `src/lib/notifications.ts:109`                    | The viewer's notifications                                                                                                                                                                    | Re-yields the inbox                                                                  |
@@ -172,7 +172,7 @@ Renaming a tag today:
   re-fetch per viewer for a one-row change. The tag hub and tag page get
   the new name only through that re-fetch.
 - **Other one-row changes are worse.** Any `team_members` change anywhere
-  triggers a `resync` on every open board (`src/lib/boards.ts:447`) and a
+  triggers a `resync` on every open board (`src/lib/boards/stream.ts`) and a
   re-snapshot on every dashboard (`boardsStream`).
 
 ---
@@ -334,7 +334,7 @@ What each status rests on:
 - **Phase 0.** CI runs the quality gate (`.github/workflows/quality.yml`);
   perf marks and PostHog are in place (ADR-0008).
 - **Perf 0.** Marks: `src/lib/perf.ts`. Panel: `src/components/PerfPanel.tsx`.
-  Slow-read warnings: `SLOW_READ_MS` in `src/lib/boards.ts:91`.
+  Slow-read warnings: `SLOW_READ_MS` in `src/lib/boards/helpers.ts`.
 - **Perf 1.** `src/lib/cache.ts` with `cachedStream`; boards, chats and
   workspace details are cached. The keys are view-shaped; per-entity keys
   belong to Phase 1 (ADR-0002).
@@ -353,11 +353,11 @@ What each status rests on:
   through it; cards, lists, members and boards do not.
 - **Phase 2 — partial.** Done on the board topic: workspace-scoped `tags`
   binding, join rows and `card_counters` fold directly
-  (`src/lib/boards.ts:367`). Not done on the workspace stream, which
+  (`src/lib/boards/stream.ts`). Not done on the workspace stream, which
   re-fetches on a rename (Part 1). Unfiltered `team_members` still causes
   `resync` on boards.
 - **Phase 3 — done.** `0075`–`0079`; the board topic binds `events`; the
-  card timeline poll is gone (`src/components/board/CardDrawer.tsx:271`).
+  card timeline poll is gone (`src/components/board/card-drawer/timeline.ts`).
   The capsule's "< 100ms warm" budget is not measured anywhere.
 - **Phase 4 — partial.** Comments and the board chat now ride the board
   topic instead of their own producers. A board viewer still holds 3
@@ -368,10 +368,9 @@ What each status rests on:
 - **Phase 6 — partial.** Panels exist as modules (`src/components/board/`,
   `src/components/members/`), but these routes are over 300 lines:
   `index.tsx` (738), `profile.tsx` (545), and six more between 300 and 565.
-  (Card #137 has since turned `b/[boardId].tsx` into a 195-line wiring
-  file, helpers + panels in `src/components/board/route/`.)
-  `CardDrawer.tsx`
-  (2,006) and `src/lib/boards.ts` (2,580) are over L4's 2,000-line limit.
+  Card #137 has turned `b/[boardId].tsx` into a 195-line wiring file (helpers
+  and panels in `src/components/board/route/`). The boards module and the
+  card drawer (#137) are split under L4's 2,000-line limit.
 
 The flag foundation and the developer-playground access contract were a
 prerequisite for the first redesign surface. Both are done: ADR-0017 and
