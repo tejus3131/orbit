@@ -74,7 +74,7 @@ vi.mock('../server/notify', () => ({
   mentionedUsers: () => [],
   mentionsAll: () => false,
   notifyChatActivity: vi.fn(),
-  notifyUsers: vi.fn(),
+  pushNotifications: vi.fn(),
 }));
 
 import { updateBoard } from '../lib/boards';

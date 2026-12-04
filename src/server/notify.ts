@@ -339,27 +339,29 @@ export async function insertNotifications(rows: NewNotification[]): Promise<void
   }
 }
 
-export async function notifyUsers(input: {
-  recipients: string[];
-  kind: 'mention' | 'assignment' | 'comment';
-  cardId: string;
-  boardId: string;
-  actorId: string;
-  body?: string;
-}): Promise<void> {
-  const recipients = [...new Set(input.recipients)].filter(
-    (userId) => userId && userId !== input.actorId,
-  );
-  await insertNotifications(
-    recipients.map((userId) => ({
-      userId,
-      kind: input.kind,
-      cardId: input.cardId,
-      boardId: input.boardId,
-      actorId: input.actorId,
-      body: input.body ?? null,
-    })),
-  );
+/**
+ * Web-push notification rows the DATABASE already inserted (the per-op
+ * functions, card #129): the SQL op returns the loud rows it created,
+ * and this fan-out delivers the OS-level push the app always sent.
+ * The rows already exist — nothing is inserted here, and 'chat' rows
+ * never push (they are the inbox's quiet section). Best effort by
+ * contract: logged, never thrown.
+ */
+export async function pushNotifications(rows: NewNotification[]): Promise<void> {
+  if (rows.length === 0) return;
+  try {
+    const supabase = createSupabaseRequestClient();
+    await Promise.allSettled(
+      rows
+        .filter((row) => row.kind !== 'chat' && row.userId)
+        .map(async (row) => {
+          const ctx = await contextFor(supabase, row);
+          await pushToUsers([row.userId], payloadFor(row, ctx, row.userId));
+        }),
+    );
+  } catch (error) {
+    console.error('pushNotifications failed:', error);
+  }
 }
 
 /**
