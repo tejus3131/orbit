@@ -128,10 +128,12 @@ update without losing what I'm doing."
   nameless board — and shows the offline status page with the
   board-specific why and a way back, plus a quiet toast
   (`OfflineToast.tsx`) on a client-side hop; it lifts on its own when
-  the connection returns. Search states its condition ("Search
-  needs a connection") instead of erroring, and a pending query fires
-  on reconnect. Panels with saved data keep rendering it — offline
-  never replaces a working panel with an error.
+  the connection returns. Connection details are never cached, so
+  their page gates on the verdict itself offline and re-runs its load
+  the moment the connection returns. Search states its condition
+  ("Search needs a connection") instead of erroring, and a pending
+  query fires on reconnect. Panels with saved data keep rendering it —
+  offline never replaces a working panel with an error.
 - **Pending-changes UI (#146):** the banner names the work, not just the
   verdict — "Offline — N changes will sync when you reconnect", with N
   the app-wide count of in-flight ops (`lib/sync.ts`'s engine registry,
@@ -261,7 +263,8 @@ A new feature adds its actions here with one of these classes.
   IS guaranteed: a network failure surfaces as saved data or the
   offline page, never as a crash or a generic 500 — the boundary tiers
   (#118) route it through the shared classifier. An uncached detail
-  open no longer shows a broken state either (#255): the board route
-  gates on its cache and paints the offline page with a way back —
-  team, tag and connection routes still rely on the boundary alone
-  until the same gate is wired there (follow-up card).
+  open no longer shows a broken state either (#255): the board and
+  connection routes gate on what's saved and paint the offline page
+  with a way back — the team and tag routes still rely on the boundary
+  alone until the same gate is wired there (follow-up card; their
+  panels render empty-but-calm from the workspace cache today).

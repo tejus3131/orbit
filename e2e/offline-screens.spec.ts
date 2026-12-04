@@ -161,6 +161,42 @@ test('offline open of an unopened board shows the why + toast, and loads on reco
   await ctx.close();
 });
 
+// ── an uncached connection open: nothing of it is ever cached ────────────
+
+test('offline open of a connection shows the why + toast, and loads on reconnect', async ({
+  browser,
+}) => {
+  const ctx = await context(browser, 'member');
+  const page = await ctx.newPage();
+  // Mia's seeded legacy token (supabase/seed.sql: "seed: legacy unscoped").
+  const token = '5eed0000-0000-4000-8007-000000000001';
+  // Load the connection online first: the route chunk warms (an offline
+  // first hop is the chunk-import failure, case 2's arm — not this gate).
+  await gotoHydrated(page, '/profile');
+  await page.locator(`a[href="/connection/${token}"]`).click();
+  await expect(page.getByRole('heading', { name: 'seed: legacy unscoped' })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole('heading', { name: 'Your profile' })).toBeVisible();
+
+  // Offline, nothing of a connection is on this device: the gate says so
+  // on arrival — never the blank page the swallowed fetch used to leave.
+  await ctx.setOffline(true);
+  await page.locator(`a[href="/connection/${token}"]`).click();
+
+  await expect(page.getByText("You're offline — can't open this connection")).toBeVisible();
+  await expect(page.getByText("You're offline", { exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Back to your profile' })).toBeVisible();
+  await expectNoLeakage(page);
+
+  // Reconnect: the gate lifts and the load re-runs on its own — no retry
+  // needed, the page fills itself in.
+  await ctx.setOffline(false);
+  await expect(page.getByRole('heading', { name: 'seed: legacy unscoped' })).toBeVisible({
+    timeout: 20_000,
+  });
+  await ctx.close();
+});
+
 // ── a cached board's settings: access says why, board writing keeps working ─
 
 test('offline board settings disable access controls but keep board writing enabled', async ({
