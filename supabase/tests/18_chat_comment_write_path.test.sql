@@ -173,10 +173,10 @@ select is((pg_temp.web('5eed0000-0000-4000-8000-000000000003'::uuid, 'mcp_add_co
                                 'body', 'Withheld — [Otto](user:5eed0000-0000-4000-8000-000000000005) [Beta](user:5eed0000-0000-4000-8000-000000000006)'))
            -> 'data' -> 'withheld_mentions'),
           jsonb_build_object('users', jsonb_build_array(
-            jsonb_build_object('id', '5eed0000-0000-4000-8000-000000000005'::uuid, 'name', null),
+            jsonb_build_object('id', '5eed0000-0000-4000-8000-000000000005'::uuid, 'name', 'someone'),
             jsonb_build_object('id', '5eed0000-0000-4000-8000-000000000006'::uuid, 'name', 'Bea Beta')),
             'teams', jsonb_build_array()),
-          'mentioned people who cannot see the board are reported withheld; the name only rides when the caller can see the profile (RLS, as in the app)');
+          'mentioned people who cannot see the board are reported withheld; a profile the caller cannot see reads as someone (RLS)');
 select is((select count(*)::int from public.notifications n
             where n.body like 'Withheld%'
               and n.user_id in ('5eed0000-0000-4000-8000-000000000005'::uuid,
