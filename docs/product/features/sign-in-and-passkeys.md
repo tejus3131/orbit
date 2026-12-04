@@ -107,6 +107,11 @@ Sign-in needs the network. Errors from providers or WebAuthn are mapped
 to friendly text (`providerError`, `passkeyError`). Cancelling a passkey
 ceremony isn't treated as an error.
 
+> **Offline target ([ADR-0022](../../decisions/0022-offline-model.md)):**
+> Signing in (any method) will stay online-only; sign-in is never
+> queued. The other account actions here (passkey changes, sign-out,
+> account deletion and export) aren't classified by the matrix yet.
+
 ## Telemetry
 
 `user_signed_up` (by method) is in the playbook taxonomy but not in

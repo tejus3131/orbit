@@ -92,6 +92,13 @@ re-snapshots straight away (`boardStream` → `resync: board-delete`).
 Offline: the board paints from the IndexedDB cache (`board:<id>`), and
 writes queue in memory.
 
+> **Offline target ([ADR-0022](../../decisions/0022-offline-model.md)):**
+> Opening a previously opened board will stay local-only (cached).
+> Creating, renaming, and deleting a board will queue. Granting or
+> revoking access, requesting access, and flipping the delegation flag
+> are access changes: they'll be disabled with the reason shown, never
+> queued. MCP board tools are online-only.
+
 ## Telemetry
 
 Open time is the `board-open` perf mark, reported as `page_open`.

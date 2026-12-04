@@ -74,6 +74,10 @@ Retry. Offline posts queue **in memory only** and are lost on reload. A
 missing or inaccessible message answers a typed `NotFoundError`
 (`src/lib/not-found.ts`), not a sanitized 500.
 
+> **Offline target ([ADR-0022](../../decisions/0022-offline-model.md)):**
+> Posting in board chat will queue, and deleting a message (its
+> tombstone) will queue with it. MCP chat tools are online-only.
+
 ## Telemetry
 
 `chat_message_sent` (`board_id`, length bucket), fired when the echo

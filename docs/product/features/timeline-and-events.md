@@ -61,6 +61,10 @@ failed log after a successful write leaves the change without its event
 (the write isn't rolled back). Live rows arrive through the `events`
 INSERT binding on the board topic.
 
+> **Offline target ([ADR-0022](../../decisions/0022-offline-model.md)):**
+> The card timeline will be disabled offline, with the reason shown. MCP
+> event reads are online-only.
+
 ## Telemetry
 
 The `card-timeline-open` perf mark → `panel_open`.

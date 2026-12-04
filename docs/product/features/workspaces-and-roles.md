@@ -116,6 +116,14 @@ errors (`friendlyError`); domain failures raise the error catalogue
 `ORB_PRECONDITION`, `0099`). In production any other error shows as a
 generic server error, because unmarked server-fn errors are sanitised.
 
+> **Offline target ([ADR-0022](../../decisions/0022-offline-model.md)):**
+> Invites (create, resend, revoke) and accepting an invite, role and
+> membership changes (including leaving), team changes, and the
+> board-creation policy and invite-domain allowlist will be disabled
+> with the reason shown — access changes and invites are never queued.
+> Deleting the workspace itself will queue (the ADR's deletes rule). MCP
+> workspace tools are online-only.
+
 ## Telemetry
 
 `teammate_invited` (`channel: email | link`) from the members page.
