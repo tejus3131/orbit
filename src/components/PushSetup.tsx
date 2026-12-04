@@ -9,10 +9,14 @@ import { getVapidPublicKey, savePushSubscription } from '../lib/push';
 import { keyBytes, subscriptionKeyMatches } from '../lib/push-key';
 import { appName } from '../lib/brand';
 import { wireSwUpdates } from '../lib/sw-update';
+import { useOffline } from '../lib/use-offline';
 
 const PROMPT_KEY = 'orbit:push-prompt';
 
 export function PushSetup() {
+  // #255 — subscribing saves through the server: offline the chip's
+  // Turn on waits (disabled, with the why), Not now stays available.
+  const offline = useOffline();
   const [prompting, setPrompting] = createSignal(false);
 
   /** Subscribe (or re-confirm the existing subscription) with the server. */
@@ -113,7 +117,8 @@ export function PushSetup() {
         <div class="flex gap-2">
           <button
             type="button"
-            class="rounded-lg bg-indigo-600 px-2.5 py-1.5 font-semibold text-white hover:bg-indigo-500"
+            disabled={offline()}
+            class="rounded-lg bg-indigo-600 px-2.5 py-1.5 font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
             onClick={() => void enable()}
           >
             Turn on
@@ -126,6 +131,9 @@ export function PushSetup() {
             Not now
           </button>
         </div>
+        <Show when={offline()}>
+          <p class="text-neutral-500 dark:text-neutral-400">Needs a connection — offline.</p>
+        </Show>
       </div>
     </Show>
   );

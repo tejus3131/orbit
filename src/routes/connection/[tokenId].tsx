@@ -16,7 +16,8 @@ import {
   workspaceOpsToSelection,
   type PermissionSelection,
 } from '../../lib/mcp-permissions';
-import { isOnline, onBrowserOnlineChange } from '../../lib/offline-state';
+import { useOffline } from '../../lib/use-offline';
+import { OfflineNote } from '../../components/OfflineNote';
 import { cancellable, type CancellableStream } from '../../lib/cache';
 import { myMembershipWatch } from '../../lib/workspaces';
 import { brand } from '../../lib/brand';
@@ -51,16 +52,11 @@ export default function ConnectionPage(props: RouteProps<'/connection/:tokenId'>
   const [error, setError] = createSignal<string | null>(null);
   const [busy, setBusy] = createSignal(false);
   const [confirmRevoke, setConfirmRevoke] = createSignal(false);
-  // Revoke has no offline path (api_tokens isn't part of the sync
-  // engine's outbox), so offline the button explains itself instead of
-  // failing after the click. Reads the device's network like the banner
-  // reads the combined signal: the device claim is what blocks a revoke
-  // retry, the heartbeat's verdict is about the app's own sync.
-  const [online, setOnline] = createSignal(isOnline());
-  onSettled(() => {
-    const off = onBrowserOnlineChange(() => setOnline(isOnline()));
-    return off;
-  });
+  // #255 — nothing on this page queues offline (rename, permissions and
+  // revoke all hit api_tokens directly), so every control reads the
+  // combined verdict and says why, disabled. The connection itself
+  // keeps rendering.
+  const offline = useOffline();
 
   createEffect(
     () => props.params.tokenId,
@@ -270,24 +266,32 @@ export default function ConnectionPage(props: RouteProps<'/connection/:tokenId'>
 
         <label class="mt-6 block">
           <span class="mb-1 block text-sm font-medium">Connection name</span>
-          <div class="flex gap-2">
+          <div class="flex items-center gap-2">
             <input
               type="text"
               value={name()}
               maxlength="80"
+              disabled={offline()}
               onInput={(event) => onNameInput(event.currentTarget.value)}
-              class="w-full rounded-xl border border-neutral-300 bg-white px-3 py-2 text-sm dark:border-neutral-700 dark:bg-neutral-900"
+              class="w-full rounded-xl border border-neutral-300 bg-white px-3 py-2 text-sm disabled:opacity-60 dark:border-neutral-700 dark:bg-neutral-900"
             />
           </div>
+          <OfflineNote />
         </label>
 
         <div class="mt-6">
           <p class="mb-2 text-sm font-medium">What this connection can do</p>
-          <PermissionPicker
-            selection={selection()}
-            workspaces={workspaces()}
-            onChange={onPermissionsChange}
-          />
+          <div
+            aria-disabled={offline() ? 'true' : undefined}
+            class={{ 'pointer-events-none opacity-60': offline() }}
+          >
+            <PermissionPicker
+              selection={selection()}
+              workspaces={workspaces()}
+              onChange={onPermissionsChange}
+            />
+          </div>
+          <OfflineNote />
         </div>
 
         <Show when={status()}>
@@ -322,7 +326,7 @@ export default function ConnectionPage(props: RouteProps<'/connection/:tokenId'>
                 <div class="flex items-center gap-2">
                   <button
                     type="button"
-                    disabled={busy() || !online()}
+                    disabled={busy() || offline()}
                     onClick={() => void revoke()}
                     class="rounded-xl bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-500 disabled:opacity-50"
                   >
@@ -336,7 +340,7 @@ export default function ConnectionPage(props: RouteProps<'/connection/:tokenId'>
                     Keep it
                   </button>
                 </div>
-                <Show when={!online()}>
+                <Show when={offline()}>
                   <p role="status" class="mt-2 text-xs text-amber-600 dark:text-amber-400">
                     You're offline — revoking needs a connection and can't be queued. The agent
                     keeps its access until you revoke it.
@@ -347,11 +351,13 @@ export default function ConnectionPage(props: RouteProps<'/connection/:tokenId'>
           >
             <button
               type="button"
+              disabled={offline()}
               onClick={() => setConfirmRevoke(true)}
-              class="rounded-xl border border-red-300 px-4 py-2 text-sm font-semibold text-red-600 hover:bg-red-50 dark:border-red-900 dark:text-red-400 dark:hover:bg-red-950"
+              class="rounded-xl border border-red-300 px-4 py-2 text-sm font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50 dark:border-red-900 dark:text-red-400 dark:hover:bg-red-950"
             >
               Revoke this connection
             </button>
+            <OfflineNote />
           </Show>
         </div>
       </Show>

@@ -9,7 +9,7 @@ import { Avatar } from '../components/Avatar';
 import { PasskeyPrompt } from '../components/PasskeyPrompt';
 import { MembershipWatch } from '../components/MembershipWatch';
 import { ThemePicker } from '../components/ThemePicker';
-import { deleteAccount, endServerSession, getMe, signOutAllDevices } from '../lib/auth';
+import { deleteAccount, getMe, signOutAllDevices } from '../lib/auth';
 import { uploadAvatar } from '../lib/avatar';
 import { addPasskey } from '../lib/passkey';
 import { setAvatarUrl, updateProfile } from '../lib/profile';
@@ -19,9 +19,9 @@ import { getMyStatus, setWorkHours } from '../lib/status';
 import { errorMessage } from '../lib/error-message';
 import { brand } from '../lib/brand';
 import { cacheClear } from '../lib/cache';
-import { outboxDepth, outboxPurgeUser } from '../lib/outbox-store';
-import { connectivity } from '../lib/offline-state';
-import { signOutLocally } from '../lib/offline-identity';
+import { outboxPurgeUser } from '../lib/outbox-store';
+import { useOffline } from '../lib/use-offline';
+import { OfflineNote } from '../components/OfflineNote';
 import { signInHref } from '../lib/next-path';
 import { StatusPage } from '../components/StatusPage';
 import { PanelBoundary } from '../components/PanelBoundary';
@@ -49,6 +49,9 @@ function Section(props: { title: string; children: JSX.Element }) {
 /** Work hours — when set, notifications outside the window narrow to
  *  direct mentions (statuses and DND live in the account menu). */
 function WorkHoursSection() {
+  // Work hours are a server setting (notification routing) — offline
+  // the inputs disable and say why; the saved window keeps showing.
+  const offline = useOffline();
   const [start, setStart] = createSignal('');
   const [end, setEnd] = createSignal('');
   const [days, setDays] = createSignal<number[]>([]);
@@ -109,7 +112,8 @@ function WorkHoursSection() {
           <input
             type="time"
             aria-label="Work hours start"
-            class="rounded-lg border border-neutral-200 bg-transparent px-2 py-1 text-sm dark:border-neutral-700"
+            disabled={offline()}
+            class="rounded-lg border border-neutral-200 bg-transparent px-2 py-1 text-sm disabled:opacity-50 dark:border-neutral-700"
             value={start()}
             onInput={(event) => setStart(event.currentTarget.value)}
           />
@@ -117,7 +121,8 @@ function WorkHoursSection() {
           <input
             type="time"
             aria-label="Work hours end"
-            class="rounded-lg border border-neutral-200 bg-transparent px-2 py-1 text-sm dark:border-neutral-700"
+            disabled={offline()}
+            class="rounded-lg border border-neutral-200 bg-transparent px-2 py-1 text-sm disabled:opacity-50 dark:border-neutral-700"
             value={end()}
             onInput={(event) => setEnd(event.currentTarget.value)}
           />
@@ -126,7 +131,8 @@ function WorkHoursSection() {
               {(day) => (
                 <button
                   type="button"
-                  class={`rounded-lg px-2 py-1 text-[11px] font-medium ${
+                  disabled={offline()}
+                  class={`rounded-lg px-2 py-1 text-[11px] font-medium disabled:opacity-50 ${
                     days().includes(day.value)
                       ? 'bg-indigo-600 text-white'
                       : 'bg-neutral-100 text-neutral-500 hover:bg-neutral-200 dark:bg-neutral-800 dark:text-neutral-400 dark:hover:bg-neutral-700'
@@ -140,12 +146,13 @@ function WorkHoursSection() {
           </span>
           <button
             type="button"
-            disabled={busy()}
+            disabled={busy() || offline()}
             class="ml-auto rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
             onClick={() => void save()}
           >
             {busy() ? 'Saving…' : 'Save hours'}
           </button>
+          <OfflineNote />
         </div>
         <Show when={saved()}>
           <p class="mt-2 text-xs font-medium text-emerald-600 dark:text-emerald-400">Saved ✓</p>
@@ -158,6 +165,10 @@ function WorkHoursSection() {
 export default function ProfilePage() {
   const me = createMemo(() => getMe());
   const navigate = useNavigate();
+  // #255 — every account-level control here is a direct server op
+  // (profile, avatar, passkey, sessions, export, delete): offline they
+  // disable with the why beside them; the page itself keeps rendering.
+  const offline = useOffline();
 
   // ── profile form ──────────────────────────────────────────────────────
   const [saving, setSaving] = createSignal(false);
@@ -244,28 +255,6 @@ export default function ProfilePage() {
     'idle',
   );
   const [signingOutEverywhere, setSigningOutEverywhere] = createSignal(false);
-  // #254 — the offline half: the POST can never reach the server, so the
-  // device signs out locally now and the persisted pending flag ends
-  // EVERY session for the account (global scope) the moment the network
-  // returns — before any wrapped read uses this one again.
-  const signOutEverywhereOffline = async () => {
-    const userId = me()?.id;
-    const queued = userId ? await outboxDepth(userId) : 0;
-    if (
-      queued > 0 &&
-      !confirm(`${queued} change${queued === 1 ? '' : 's'} will be lost: sign out anyway?`)
-    ) {
-      return;
-    }
-    await signOutLocally(userId, 'global', endServerSession);
-    setSigningOutEverywhere(false);
-    setConfirmSignOutEverywhere('idle');
-    // Mirrors the online action's redirect: home, signed-out (the pending
-    // flag keeps every wrapped read local — no request goes out).
-    navigate('/');
-    revalidate();
-  };
-
   // ── delete account ────────────────────────────────────────────────────
   const [confirmDelete, setConfirmDelete] = createSignal<'idle' | 'confirm'>('idle');
   const [deleteWord, setDeleteWord] = createSignal('');
@@ -337,7 +326,7 @@ export default function ProfilePage() {
                     <div class="flex gap-2">
                       <button
                         type="button"
-                        disabled={avatarBusy()}
+                        disabled={avatarBusy() || offline()}
                         class="rounded-lg border border-neutral-300 px-3 py-1.5 text-sm font-medium hover:bg-neutral-50 disabled:opacity-60 dark:border-neutral-700 dark:hover:bg-neutral-800"
                         onClick={() => fileInput?.click()}
                       >
@@ -346,7 +335,7 @@ export default function ProfilePage() {
                       <Show when={profile().avatar_url}>
                         <button
                           type="button"
-                          disabled={avatarBusy()}
+                          disabled={avatarBusy() || offline()}
                           class="rounded-lg px-3 py-1.5 text-sm font-medium text-neutral-500 hover:text-red-500 disabled:opacity-60"
                           onClick={() => void removeAvatar()}
                         >
@@ -388,11 +377,12 @@ export default function ProfilePage() {
                   <div class="flex items-center gap-3">
                     <button
                       type="submit"
-                      disabled={saving()}
+                      disabled={saving() || offline()}
                       class="w-fit rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-500 disabled:opacity-60"
                     >
                       {saving() ? 'Saving…' : 'Save changes'}
                     </button>
+                    <OfflineNote />
                     <Show when={saved() && !saveError()}>
                       <span class="text-sm font-medium text-emerald-600 dark:text-emerald-400">
                         Saved ✓
@@ -467,12 +457,13 @@ export default function ProfilePage() {
                       </p>
                       <button
                         type="button"
-                        disabled={passkeyBusy()}
+                        disabled={passkeyBusy() || offline()}
                         class="w-fit rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-500 disabled:opacity-60"
                         onClick={() => void addPass()}
                       >
                         {passkeyBusy() ? 'Waiting for your device…' : 'Add a passkey'}
                       </button>
+                      <OfflineNote />
                       <Show when={passkeyError()}>
                         <p role="alert" class="text-sm text-red-600 dark:text-red-400">
                           {passkeyError()}
@@ -514,19 +505,9 @@ export default function ProfilePage() {
                         class="flex items-center gap-2"
                         action={signOutAllDevices}
                         method="post"
-                        onSubmit={(event) => {
-                          // Offline (#254): the form action cannot complete —
-                          // sign out locally with the global scope instead;
-                          // the pending flag ends every session once the
-                          // network returns.
-                          if (connectivity() === 'offline') {
-                            event.preventDefault();
-                            event.stopPropagation();
-                            void signOutEverywhereOffline();
-                            return;
-                          }
-                          // Same rule as the menu's sign-out: no cached data
-                          // outlives the session on a shared device.
+                        // Same rule as the menu's sign-out: no cached data
+                        // outlives the session on a shared device.
+                        onSubmit={() => {
                           cacheClear();
                           // Queued edits must never replay under another
                           // account (ADR-0022): purged like the menu's sign-out.
@@ -536,7 +517,7 @@ export default function ProfilePage() {
                       >
                         <button
                           type="submit"
-                          disabled={signingOutEverywhere()}
+                          disabled={signingOutEverywhere() || offline()}
                           class="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-500 disabled:opacity-60"
                         >
                           {signingOutEverywhere() ? 'Signing out…' : 'Sign out everywhere'}
@@ -554,11 +535,17 @@ export default function ProfilePage() {
                 >
                   <button
                     type="button"
-                    class="mt-3 w-fit rounded-lg border border-neutral-300 px-4 py-2 text-sm font-semibold hover:bg-neutral-50 dark:border-neutral-700 dark:hover:bg-neutral-800"
+                    disabled={offline()}
+                    class="mt-3 w-fit rounded-lg border border-neutral-300 px-4 py-2 text-sm font-semibold hover:bg-neutral-50 disabled:opacity-60 dark:border-neutral-700 dark:hover:bg-neutral-800"
                     onClick={() => setConfirmSignOutEverywhere('confirm')}
                   >
                     Sign out of all devices…
                   </button>
+                  <Show when={offline()}>
+                    <p class="mt-1">
+                      <OfflineNote />
+                    </p>
+                  </Show>
                 </Show>
               </Section>
 
@@ -571,13 +558,20 @@ export default function ProfilePage() {
                   workspaces, boards, lists, and cards (JSON). Deleting your account is in the
                   danger zone below.
                 </p>
-                <a
-                  href="/api/account/export"
-                  download
-                  class="w-fit rounded-lg border border-neutral-300 px-4 py-2 text-sm font-semibold hover:bg-neutral-50 dark:border-neutral-700 dark:hover:bg-neutral-800"
-                >
-                  Export my data
-                </a>
+                <div class="flex items-center gap-3">
+                  <a
+                    href="/api/account/export"
+                    download
+                    aria-disabled={offline() ? 'true' : undefined}
+                    class="w-fit rounded-lg border border-neutral-300 px-4 py-2 text-sm font-semibold hover:bg-neutral-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 dark:border-neutral-700 dark:hover:bg-neutral-800"
+                    onClick={(event) => {
+                      if (offline()) event.preventDefault();
+                    }}
+                  >
+                    Export my data
+                  </a>
+                  <OfflineNote />
+                </div>
               </Section>
 
               <Section title="Agents &amp; docs">
@@ -637,11 +631,12 @@ export default function ProfilePage() {
                             class="w-36 font-mono text-sm"
                             placeholder="delete"
                             aria-label="Type delete to confirm"
+                            disabled={offline()}
                             onInput={(e) => setDeleteWord(e.currentTarget.value)}
                           />
                           <button
                             type="submit"
-                            disabled={deleting() || deleteWord() !== 'delete'}
+                            disabled={deleting() || deleteWord() !== 'delete' || offline()}
                             class="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-500 disabled:opacity-60"
                           >
                             {deleting() ? 'Deleting…' : 'Delete my account'}
@@ -664,11 +659,13 @@ export default function ProfilePage() {
                   >
                     <button
                       type="button"
-                      class="w-fit rounded-lg border border-red-300 px-4 py-2 text-sm font-semibold text-red-600 hover:bg-red-50 dark:border-red-900 dark:text-red-400 dark:hover:bg-red-950"
+                      disabled={offline()}
+                      class="w-fit rounded-lg border border-red-300 px-4 py-2 text-sm font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50 dark:border-red-900 dark:text-red-400 dark:hover:bg-red-950"
                       onClick={() => setConfirmDelete('confirm')}
                     >
                       Delete account…
                     </button>
+                    <OfflineNote />
                   </Show>
                 </div>
               </section>

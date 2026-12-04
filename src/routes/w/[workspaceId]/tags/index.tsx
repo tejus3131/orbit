@@ -18,6 +18,8 @@ import { errorMessage } from '../../../../lib/error-message';
 import { cachedStream, cachePut } from '../../../../lib/cache';
 import { useEntities } from '../../../../lib/entity-store';
 import { brand } from '../../../../lib/brand';
+import { useOffline } from '../../../../lib/use-offline';
+import { OfflineNote } from '../../../../components/OfflineNote';
 
 const EMPTY_DETAIL: WorkspaceDetail = {
   workspace: { id: '', name: '', invite_domains: [], board_creation: 'team_admins' },
@@ -97,6 +99,9 @@ export default function TagsPage(props: RouteProps<'/w/:workspaceId/tags'>) {
   );
 
   // ── create ────────────────────────────────────────────────────────────
+  // #255 — creating a tag is a server call: offline the form says why,
+  // disabled; the vocabulary itself renders from the cached detail.
+  const offline = useOffline();
   const [newName, setNewName] = createSignal('');
   const [creating, setCreating] = createSignal(false);
   const [createError, setCreateError] = createSignal<string | null>(null);
@@ -144,19 +149,21 @@ export default function TagsPage(props: RouteProps<'/w/:workspaceId/tags'>) {
               }}
             >
               <input
-                class="w-44 rounded-lg border border-neutral-200 bg-white px-3 py-1.5 text-sm shadow-sm outline-none focus:border-indigo-300 focus:ring-2 focus:ring-indigo-100 dark:border-neutral-700 dark:bg-neutral-900 dark:focus:border-indigo-700 dark:focus:ring-indigo-900"
+                class="w-44 rounded-lg border border-neutral-200 bg-white px-3 py-1.5 text-sm shadow-sm outline-none focus:border-indigo-300 focus:ring-2 focus:ring-indigo-100 disabled:opacity-60 dark:border-neutral-700 dark:bg-neutral-900 dark:focus:border-indigo-700 dark:focus:ring-indigo-900"
                 placeholder="New tag name…"
                 value={newName()}
                 maxlength={24}
+                disabled={offline()}
                 onInput={(event) => setNewName(event.currentTarget.value)}
               />
               <button
                 type="submit"
-                disabled={creating() || !newName().trim()}
+                disabled={creating() || !newName().trim() || offline()}
                 class="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
               >
                 Create tag
               </button>
+              <OfflineNote />
             </form>
             <Show when={createError()}>
               <p class="mt-1 text-xs text-rose-600 dark:text-rose-400">{createError()}</p>
