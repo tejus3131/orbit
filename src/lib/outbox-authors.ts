@@ -279,12 +279,31 @@ export function recordOwnedHere(record: OutboxRecord): boolean {
 // ── in-flight visibility (the public queue API's 'sending' state) ──────────
 
 const sendingIds = new Set<string>();
+const sendingListeners = new Set<() => void>();
 
 export function markSending(opId: string): void {
   sendingIds.add(opId);
+  notifySending();
 }
 export function unmarkSending(opId: string): void {
-  sendingIds.delete(opId);
+  // A no-op unmark (a nested wrapper's finally on an already-cleared
+  // id) is no change: no refresh.
+  if (!sendingIds.delete(opId)) return;
+  notifySending();
+}
+function notifySending(): void {
+  for (const listener of sendingListeners) listener();
+}
+
+/** Subscribe to in-flight visibility flips — a dispatch's start and
+ *  settle (#270). The public queue's snapshot derives 'sending' live
+ *  from this set, but its refresh is otherwise poked by store changes
+ *  only: a send that parks makes no store change for the unmarked
+ *  kinds, so without this poke the row froze at 'sending' and the
+ *  queue panel's Cancel never reappeared. */
+export function onSendingChange(listener: () => void): () => void {
+  sendingListeners.add(listener);
+  return () => sendingListeners.delete(listener);
 }
 export function isSending(opId: string): boolean {
   return sendingIds.has(opId);

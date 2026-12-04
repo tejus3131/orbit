@@ -28,6 +28,7 @@ import {
   rowsMintedBy,
   rowsReferencedBy,
   isSending,
+  onSendingChange,
 } from './outbox-authors';
 import { createOutboxDrainer } from './outbox-drainer';
 import {
@@ -131,6 +132,12 @@ function scheduleRefresh(): void {
 /** Watch the store: every enqueue, ACK deletion, refusal patch, purge
  *  or cancel pokes one coalesced refresh. */
 onOutboxChanged(scheduleRefresh);
+/** And every in-flight flip (#270): the snapshot derives 'sending'
+ *  from the live in-flight set, so a send's start and settle must poke
+ *  the refresh too — a mid-send drop that parks the record makes no
+ *  store change, and without this the row froze at 'sending' (the
+ *  panel's Cancel never reappeared). */
+onSendingChange(scheduleRefresh);
 
 /** The user's whole queued queue (every board), in enqueue order. */
 export function listQueue(): QueuedAction[] {
