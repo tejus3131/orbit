@@ -58,6 +58,12 @@ export function BoardColumn(props: {
   const [confirming, setConfirming] = createSignal(false);
   const [keepOpen, setKeepOpen] = createSignal(false);
 
+  // #267 rule 4 — the app already knows this delete will be refused (a
+  // list with OPEN cards can't be deleted, #268): say why before the
+  // click instead of failing after it. The resolved pile never blocks
+  // (those cards stay, with their history).
+  const openBlocked = () => props.cards.length > 0;
+
   // The glide: when the ghost placeholder opens, moves or closes, the
   // cards around it shift — FLIP-animating them makes the space open
   // smoothly instead of snapping, and the dropped card rides the same
@@ -244,8 +250,18 @@ export function BoardColumn(props: {
             <Show when={props.canEdit}>
               <button
                 type="button"
-                title="Delete list"
-                class="rounded-md px-1 hover:text-red-500"
+                aria-disabled={openBlocked() ? 'true' : undefined}
+                title={
+                  openBlocked()
+                    ? 'This list still has open cards — move or resolve them first'
+                    : 'Delete list'
+                }
+                class={[
+                  'rounded-md px-1 hover:text-red-500',
+                  {
+                    'pointer-events-none opacity-40': openBlocked(),
+                  },
+                ]}
                 onClick={() => setConfirming(true)}
               >
                 ×

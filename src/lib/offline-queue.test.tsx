@@ -316,12 +316,28 @@ describe('trackAuthorSend (#251)', () => {
     expect(hasLiveAuthor('tas-auth')).toBe(false);
   });
 
-  it('a change refusal still marks the record failed with its plain reason', async () => {
+  it('a fresh action’s refusal is the screen’s alone — the record never enters the queue (#267 rule 1)', async () => {
     await seed({ id: 'tas-refuse', kind: 'board-created' });
     const send = trackAuthorSend({
       userId: () => 'u1',
       opId: 'tas-refuse',
       send: () => Promise.reject(new Error('The workspace is full')),
+    });
+    await expect(send()).rejects.toThrow('The workspace is full');
+    // One place per failure: the surface's own failure line owns it —
+    // the durable queue never hears about the change.
+    expect(await outboxListAll('u1')).toHaveLength(0);
+    expect(hasLiveAuthor('tas-refuse')).toBe(false);
+  });
+
+  it('a queued change’s later refusal is the queue panel’s alone — the record keeps the plain reason (#267 rule 3)', async () => {
+    await seed({ id: 'tas-requeue', kind: 'board-created' });
+    const send = trackAuthorSend({
+      userId: () => 'u1',
+      opId: 'tas-requeue',
+      send: () => Promise.reject(new Error('The workspace is full')),
+      // The change already waited in the queue (a park, or a replay).
+      requeued: () => true,
     });
     await expect(send()).rejects.toThrow('The workspace is full');
     const [record] = await outboxListAll('u1');

@@ -1,6 +1,6 @@
 # Feature: Offline and PWA
 
-**Type:** Feature spec · **Status:** Live (partial; see Known gaps) · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-04 · **Describes:** current · **Cards:** #144, #146, #148, #118, #254, #255, #258, #259
+**Type:** Feature spec · **Status:** Live (partial; see Known gaps) · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-05 · **Describes:** current · **Cards:** #144, #146, #148, #118, #254, #255, #258, #259, #267
 **Purpose:** Installing Orbit as an app, what works without a network today, how changes sync back, and how updates roll out to installed clients.
 
 ## What it does (user's words)
@@ -344,7 +344,10 @@ any surface) reads: `listQueue()`, `subscribeQueue(listener)`,
 and `retryQueued(id, { applyAnyway })` — `applyAnyway` drops the captured
 `expected` state so the change applies over whatever the server now
 holds. A refused record stays in the queue as `failed`/`conflict` with
-its plain reason until retried or canceled.
+its plain reason until retried or canceled — unless the refusal was
+the first send of a fresh online action, whose record is deleted
+instead (#267: the toast owns that one; the queue holds only changes
+that already waited).
 
 Cancelling is the user's choice, not a failed save: every surface drops
 the change quietly (engine `cancel`), with no toast. What depends on a

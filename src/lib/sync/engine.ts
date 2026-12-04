@@ -36,33 +36,24 @@ import {
   type Accessor,
   untrack,
 } from 'solid-js';
-import { getRequestEvent, isServer } from '@solidjs/web';
+import { isServer } from '@solidjs/web';
 
 import { errorMessage } from '../error-message';
 import { connectivity, onConnectivityChange } from '../offline-state';
 import { errorCodeOf, type ErrorCode } from '../errors/catalogue';
 import { isAuthRequired } from '../auth-required';
 import { backoffDelayMs, classifyFailure } from '../retry-policy';
+import { retiresQuietly } from '../refusal-surface';
 import { swOutboxChanged } from '../sw-update';
 import { captureMutationEcho, captureOpFailed } from '../telemetry';
 import { setPendingTotal } from './pending-count';
+import { isDocumentRender } from './render-mode';
 import type { Engine, OpSpec, PendingOp, SyncStatus } from './types';
 /** A stream source the engine can close (#241): cache.ts's `cancellable`
  *  and `cachedStream` return this shape. Structural on purpose — a plain
  *  iterable (test doubles, an unwired source) simply has no `cancel` and
  *  keeps its pre-#241 behavior; every production source is cancellable. */
 type CloseableSource<S> = AsyncIterable<S> & { cancel?: () => void };
-
-/**
- * True during a DOCUMENT render on the server (SSR). The live-wire
- * producers also run server-side — for them this is false, so they keep
- * streaming; only the document render needs "first value, then finish".
- */
-export function isDocumentRender(): boolean {
-  if (!isServer) return false;
-  const url = getRequestEvent()?.request.url ?? '';
-  return !url.includes('/_server/');
-}
 
 const ACK_TIMEOUT_MS = 10_000;
 /** After a RETRY's send resolves, check for a lost echo this fast: the
@@ -886,6 +877,15 @@ function createEngineBody<S extends object>(
         // The revert is about to restore the durable state — flash the
         // entities where they reappear (#121).
         markReverted([...failed.guards, ...failed.tempIds]);
+      }
+      // #267 — one place per failure: a QUEUED re-send's refusal is the
+      // queue panel's alone (the author may not be watching): retire
+      // the op quietly — the revert still runs (dismiss releases the
+      // guards and re-merges), but no toast and no tray line.
+      if (retiresQuietly(spec, message)) {
+        failAwaiting([...(spec.tempIds ?? [])], message, code);
+        dismiss(id);
+        return;
       }
       // Mark failed (guards drop via status) and re-merge: the durable
       // state wins again for this op's entities — that IS the revert.

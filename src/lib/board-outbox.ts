@@ -49,6 +49,11 @@
 // pending, peers keep the prediction), and the drain additionally wakes
 // on focus/visibility (Background Sync is deliberately out of scope
 // here — a separate fix owns the service worker).
+//
+// #267 adds one place per failure: a non-retryable refusal of the
+// FIRST send of a fresh op never enters the queue (the toast owns it),
+// and a refusal of a queued re-send never reaches the engine's failure
+// surfaces (the queue panel owns it — see lib/refusal-surface.ts).
 import { createEffect, flush, onCleanup } from 'solid-js';
 import { isServer } from '@solidjs/web';
 
@@ -65,6 +70,8 @@ import {
 import type { Engine, OpSpec } from './sync';
 import { errorCodeOf } from './errors/catalogue';
 import { classifyFailure } from './retry-policy';
+import { refusalKeptByQueue, type RequeuedSend } from './refusal-surface';
+import { boardQueueSentence } from './board-queue-sentence';
 import { connectivity, onConnectivityChange } from './offline-state';
 import {
   BOARD_QUEUE_KINDS,
@@ -316,67 +323,8 @@ function writesFor(payload: BoardOpPayload): string[] | undefined {
 }
 
 // ── the queue's plain sentences (#256) ──────────────────────────────────────
-// The public queue lists records from screens that never saw the op's
-// view, so the summary is PERSISTED at enqueue (the view still holds
-// the old values — a rename names both halves). These are standalone
-// sentences ("Move #12 “Fix login” to “Done”"), a different register
-// from the #121 failure copy ("Couldn't …"), which reads after its
-// prefix. Computed once, stored on the record, never recomputed.
-
-function queueCardName(board: BoardSnapshot, cardId: string): string {
-  const found = board.cards.find((c) => c.id === cardId);
-  if (!found) return 'that card';
-  return `${typeof found.number === 'number' ? `#${found.number} ` : ''}“${found.title}”`;
-}
-
-function queueListName(board: BoardSnapshot, listId: string): string {
-  const found = board.lists.find((l) => l.id === listId);
-  return found ? `“${found.name}”` : 'that list';
-}
-
-/** The enqueue-time plain sentence for a board op (the record's
- *  summary). */
-export function boardQueueSentence(payload: BoardOpPayload, board: BoardSnapshot): string {
-  switch (payload.kind) {
-    case 'create-card':
-      return `Add card “${payload.title}” to ${queueListName(board, payload.listId)}`;
-    case 'move-card':
-      return `Move card ${queueCardName(board, payload.cardId)} to ${queueListName(board, payload.listId)}`;
-    case 'update-card': {
-      const name = queueCardName(board, payload.cardId);
-      if (payload.title !== undefined) {
-        const old = board.cards.find((c) => c.id === payload.cardId)?.title;
-        return old && old !== payload.title
-          ? `Rename card ${name} to “${payload.title}”`
-          : `Rename card to “${payload.title}”`;
-      }
-      return `Update card ${name}`;
-    }
-    case 'delete-card':
-      return `Delete card ${queueCardName(board, payload.cardId)}`;
-    case 'resolve-card':
-      return `${payload.resolved ? 'Resolve' : 'Reopen'} card ${queueCardName(board, payload.cardId)}`;
-    case 'comment-created':
-      return `Comment on card ${queueCardName(board, payload.cardId)}`;
-    case 'create-list':
-      return `Add list “${payload.name}”`;
-    case 'update-list':
-      return payload.name === undefined
-        ? `Update list ${queueListName(board, payload.listId)}`
-        : `Rename list ${queueListName(board, payload.listId)} to “${payload.name}”`;
-    case 'delete-list':
-      return `Delete list ${queueListName(board, payload.listId)}`;
-    case 'update-board':
-      if (payload.name !== undefined) {
-        return board.board.name && board.board.name !== payload.name
-          ? `Rename board “${board.board.name}” to “${payload.name}”`
-          : `Rename board to “${payload.name}”`;
-      }
-      return payload.accessDelegation !== undefined
-        ? 'Update board access settings'
-        : 'Update board settings';
-  }
-}
+// boardQueueSentence moved to lib/board-queue-sentence.ts (#267: this
+// file is under the file-size guard).
 
 /** Build the full engine spec for a card payload — the same registry
  *  closures the live route assembles in runOp. The create carries the
@@ -462,6 +410,10 @@ function replaySpec(
   send: () => Promise<unknown>,
 ): OpSpec<BoardSnapshot> {
   const spec = cardOpSpec(payload, view, send);
+  // #267 rule 3 — a replayed op is a queued change by definition: a
+  // later refusal is the queue panel's alone, so the engine retires
+  // the op quietly (no toast, no tray — the revert still runs).
+  spec.requeuedSend = () => true;
   if (payload.kind === 'create-card' || payload.kind === 'create-list') {
     const rows = payload.kind === 'create-card' ? 'cards' : 'lists';
     return {
@@ -591,6 +543,9 @@ export function createBoardOutbox(options: {
       payload: BoardOpPayload,
       send: () => Promise<unknown>,
       willRetry?: (error: unknown) => boolean,
+      /** #267 — has this change already waited in the queue when this
+       *  send fails? (A park, or a replayed record.) */
+      requeued?: RequeuedSend,
     ) =>
     async (...args: unknown[]) => {
       markSending(opId);
@@ -665,17 +620,34 @@ export function createBoardOutbox(options: {
           // SESSION refusal (auth) is the exception (#251): the server
           // refused the user, not the change — the record stays
           // waiting, and the sign-in round trip re-sends it.
+          // #267 — one place per failure: which surface owns this
+          // refusal decides the record's fate. A queued re-send's
+          // refusal is the queue panel's (the record keeps the
+          // reason); a fresh online action's refusal is the toast's
+          // alone — the record is DELETED, so nothing enters the
+          // queue (the red chip never appears for it).
           const userId = currentUser;
           if (userId && records.has(opId) && !isAuthRefusal(error)) {
-            const state = errorCodeOf(error) === 'CONFLICT' ? 'conflict' : 'failed';
-            await outboxUpdate(userId, opId, { state, reason: refusalReason(error) }).catch(
-              () => {},
-            );
+            if (refusalKeptByQueue(error, requeued?.() ?? false)) {
+              const state = errorCodeOf(error) === 'CONFLICT' ? 'conflict' : 'failed';
+              // The in-memory record carries the refusal too: the op is
+              // about to retire quietly, and the reconcile keeps a
+              // record only while it still shows one (#267 rule 3).
+              const kept = records.get(opId);
+              if (kept) records.set(opId, { ...kept, state, reason: refusalReason(error) });
+              await outboxUpdate(userId, opId, { state, reason: refusalReason(error) }).catch(
+                () => {},
+              );
+            } else {
+              records.delete(opId);
+              await outboxRemoveAsync(userId, opId).catch(() => {});
+            }
           }
           // A refused op never re-sends from the queue until retried:
           // release the claim (its held dependents are held by state,
-          // not by ownership).
-          if (records.has(opId)) unclaim(opId);
+          // not by ownership). #267 rule 1 — a deleted record has no
+          // queue left at all; its claim goes the same way.
+          unclaim(opId);
           if (!willRetry?.(error)) {
             options.failRelay?.(opId);
           }
@@ -801,7 +773,9 @@ export function createBoardOutbox(options: {
       const spec = replaySpec(
         payload,
         view,
-        trackSend(record.id, payload, send, engineHolds(payload)),
+        // #267 — a replayed record already waited in the queue: a
+        // later refusal is the queue panel's alone (rule 3).
+        trackSend(record.id, payload, send, engineHolds(payload), () => true),
       );
       spec.parkOnTransport = parkIfQueued(record.id);
       engine.replay(spec, record.id);
@@ -856,7 +830,8 @@ export function createBoardOutbox(options: {
       const payload = record.payload as BoardOpPayload;
       if (typeof payload?.kind !== 'string' || payload.kind !== record.kind) continue;
       // A refused record waits for the queue's retry/cancel (#256) —
-      // its op, if any, is surfaced by the failures tray already.
+      // #267: its op retired quietly, so the queue panel is the one
+      // place it still shows.
       if (record.state) continue;
       let op = engine.ops().find((entry) => entry.id === record.id && !entry.remote);
       if (op?.status === 'failed') {
@@ -901,7 +876,9 @@ export function createBoardOutbox(options: {
         const spec = replaySpec(
           payload,
           view,
-          trackSend(record.id, payload, send, engineHolds(payload)),
+          // #267 — an adopted record already waited in the queue: a
+          // later refusal is the queue panel's alone (rule 3).
+          trackSend(record.id, payload, send, engineHolds(payload), () => true),
         );
         spec.parkOnTransport = parkIfQueued(record.id);
         engine.replay(spec, record.id);
@@ -1013,6 +990,11 @@ export function createBoardOutbox(options: {
       if (!userId) return;
       for (const id of [...records.keys()]) {
         if (seen.has(id) && !present.has(id)) {
+          // #267 rule 3 — a refused record is the queue panel's now:
+          // its op retired quietly (never marked failed), so this is
+          // the one place it still exists. Keep it for the panel's
+          // retry/discard; only a queue-side retry clears the state.
+          if (records.get(id)?.state) continue;
           records.delete(id);
           // The op retired everywhere it lived (ACK, echo, dismissal,
           // supersede): the record and this controller's claim go too.
@@ -1077,6 +1059,11 @@ export function createBoardOutbox(options: {
   return {
     spec: (payload, send, opId, expected) => {
       const spec = cardOpSpec(payload, view);
+      // #267 — a fresh op's first send is the author's action; after a
+      // park, the drain's re-send is a queued change. Both the record's
+      // fate and the engine's surface ask this at failure time.
+      const requeued: RequeuedSend = () => waited.has(opId);
+      spec.requeuedSend = requeued;
       // Every kind's send carries the settle tracking (the drain only
       // awaits records, so non-card settles are write-only) and the
       // fail relay; only durably-queued kinds park.
@@ -1098,6 +1085,7 @@ export function createBoardOutbox(options: {
         payload,
         (...args: unknown[]) => (waited.has(opId) ? fromRecord(...args) : live(...args)),
         engineHolds(payload),
+        requeued,
       );
       if (PERSISTED_KINDS.has(payload.kind)) {
         persistFresh(opId, payload, expected);
