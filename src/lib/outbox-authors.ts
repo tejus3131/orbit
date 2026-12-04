@@ -320,6 +320,20 @@ export function pokeQueues(): void {
   for (const poke of pokes) poke();
 }
 
+// ── retries asked for by the user ───────────────────────────────────────────
+// A surface that is still showing a refused op must re-send it when the
+// queue panel says so; otherwise it leaves failed ops to the tray.
+const retryRequests = new Set<string>();
+
+export function requestRetry(opId: string): void {
+  retryRequests.add(opId);
+}
+
+/** True once for each asked-for retry. */
+export function takeRetry(opId: string): boolean {
+  return retryRequests.delete(opId);
+}
+
 // ── the author-send wrapper ─────────────────────────────────────────────────
 // Every authoring surface's send goes through this: the settle contract
 // the drains rely on.
@@ -635,7 +649,15 @@ export function createQueueSurface<S>(options: {
               continue;
             }
             const op = engine.ops().find((entry) => entry.id === record.id && !entry.remote);
-            if (op?.status === 'failed') continue;
+            if (op?.status === 'failed') {
+              if (!takeRetry(record.id)) continue; // the failures tray owns it
+              claimed.add(record.id);
+              claimAuthor(record.id);
+              settles.delete(record.id);
+              engine.retry(record.id);
+              await awaitSettled(record.id);
+              continue;
+            }
             if (op && op.status === 'inFlight' && !held.has(record.id)) continue; // sending now
             if (!op) {
               // Adoption happened at replay (mount) only; a record that

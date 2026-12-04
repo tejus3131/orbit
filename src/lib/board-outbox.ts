@@ -87,6 +87,7 @@ import {
   resolveTempIntoFollowers,
   unmarkSending,
   isSending,
+  takeRetry,
 } from './outbox-authors';
 export { isTransportError } from './outbox-authors';
 import {
@@ -863,8 +864,16 @@ export function createBoardOutbox(options: {
       // A refused record waits for the queue's retry/cancel (#256) —
       // its op, if any, is surfaced by the failures tray already.
       if (record.state) continue;
-      const op = engine.ops().find((entry) => entry.id === record.id && !entry.remote);
-      if (op?.status === 'failed') continue; // the failures tray owns retries
+      let op = engine.ops().find((entry) => entry.id === record.id && !entry.remote);
+      if (op?.status === 'failed') {
+        if (!takeRetry(record.id)) continue; // the failures tray owns it
+        // Retried from the queue panel: rebuild from the record, which
+        // may no longer carry the expected values ("apply anyway").
+        // Unseen first, so the reconcile keeps the record.
+        seen.delete(record.id);
+        engine.dismiss(record.id);
+        op = undefined;
+      }
       if (op && !heldHere.has(record.id)) continue; // sending now, or awaiting its echo
       if (!op) {
         // A live author in this process owns the write — never take a

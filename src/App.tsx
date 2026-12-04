@@ -33,6 +33,7 @@ import { PushSetup } from './components/PushSetup';
 import { OfflinePredownload } from './components/OfflinePredownload';
 import { SwUpdateChip } from './components/SwUpdateChip';
 import { ConnectionBanner } from './components/ConnectionBanner';
+import { QueuePanel } from './components/QueuePanel';
 import { OfflineToast, showOfflineToast } from './components/OfflineToast';
 import { installOfflineBoardGuard } from './lib/offline-board-guard';
 import { InstallCard } from './components/InstallCard';
@@ -302,6 +303,13 @@ export default function App() {
                 <SwUpdateChip />
                 {/* The offline banner — passive, never blocks editing. */}
                 <ConnectionBanner />
+                {/* The offline queue panel (#258) — the banner (offline)
+                  and its red chip (online, refused work) open it. Reads
+                  ONLY the queue API, never the session memo: the queue
+                  is user-scoped inside lib/offline-queue (a signed-out
+                  device sees an empty queue, so nothing renders), and a
+                  session read here would rebuild the whole app tree. */}
+                <QueuePanel />
                 {/* The offline toast (card #255) — quiet "can't open" notes. */}
                 <OfflineToast />
                 {/* The install affordance — engagement-gated, dismissible. */}
