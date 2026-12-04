@@ -1,6 +1,6 @@
 # Feature: Offline and PWA
 
-**Type:** Feature spec · **Status:** Live (partial; see Known gaps) · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-01 · **Describes:** current · **Cards:** #144, #118
+**Type:** Feature spec · **Status:** Live (partial; see Known gaps) · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-04 · **Describes:** current · **Cards:** #144, #146, #118
 **Purpose:** Installing Orbit as an app, what works without a network today, how changes sync back, and how updates roll out to installed clients.
 
 ## What it does (user's words)
@@ -55,9 +55,30 @@ without losing what I'm doing."
   events + the realtime socket's state + a `HEAD /api/health` heartbeat
   (3 s timeout) that runs only when the other two disagree or after a
   failed probe. It shows nothing (online), a weak-connection chip
-  (degraded — lie-fi caught within ~5 s) or the offline chip.
-  `SyncWatermark.tsx` stays the per-board "Synced HH:MM" stamp from
-  the last merged revision. Neither blocks editing.
+  (degraded — lie-fi caught within ~5 s) or the offline chip. Neither
+  blocks editing.
+- **Pending-changes UI (#146):** the banner names the work, not just the
+  verdict — "Offline — N changes will sync when you reconnect", with N
+  the app-wide count of in-flight ops (`lib/sync.ts`'s engine registry,
+  the same number the SW update flow reads). The board header carries
+  one sync status chip (`SyncStatusChip.tsx`) where the old Syncing
+  pill, Offline pill and `SyncWatermark` sat: **Synced HH:MM** (the
+  watermark — quiet, nothing pending), **Syncing N…** (N ops in
+  flight, reachable or degraded), **Offline · N pending** (offline with
+  queued work — parked ops stay visibly pending), and **N failed**
+  (a button opening the failures tray, #121). State changes are
+  announced to screen readers once per transition (`aria-live="polite"`
+  on a hidden region — counts churn per op, kinds are what matters).
+  Each item whose op the engine already knows is in flight wears the
+  per-item marker (`PendingBadge.tsx`): the card face, a chat message, a
+  comment — it resolves when the echo retires. Every chip state renders
+  in the playground (`/playground/components/sync-chip`).
+- **Unload safety (#146):** a `beforeunload` warning fires only when
+  pending ops exist AND the durable outbox is unavailable
+  (`lib/unload-guard.ts` reads `outboxIsDurable()` — IndexedDB answered;
+  the in-memory fallback dies with the tab). With the durable queue, a
+  reload replays card ops on the next boot, so closing the tab offline
+  is safe and stays quiet.
 - **Updates** (`src/lib/sw-update.ts`): a new worker installs and
   **waits**. It's applied on the next navigation when the outbox is
   empty, or right away if the user clicks "Update now"
@@ -71,9 +92,11 @@ conveniences (panel width, chat-seen cache, prompts).
 
 ## Web surface
 
-App-wide: the install card, connection banner, update chip, and the
-sync watermark on boards. `?perf=1` opens the perf panel
-(`src/lib/perf.ts`).
+App-wide: the install card, connection banner (with the pending
+count), update chip, and the unload warning. On boards: the sync status
+chip (the watermark's synced face plus pending/failed states) and the
+per-item pending markers on cards, chat messages and comments.
+`?perf=1` opens the perf panel (`src/lib/perf.ts`).
 
 ## MCP surface
 
@@ -84,14 +107,14 @@ None. Agents are online clients.
 How it behaves today, against the target network-state contract
 (`docs/process/README.md` §7):
 
-| State           | Today                                                                                                                                                                                            |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Online, fast    | Optimistic, no spinner on a warm open                                                                                                                                                            |
-| Online, slow    | Paints from cache, but **navigations wait for the network with no timeout** before falling back to the shell (audit A-43)                                                                        |
-| Lie-fi          | The banner flips to **degraded** within ~5 s (the heartbeat's 3 s probe catches the browser's false "online", #147); navigations still hang (A-43)                                               |
-| Offline         | Cached boards are readable, and edits apply locally and queue. Card ops queue **durably** (#144) — they survive reload, tab close and crash; other ops queue in memory. The banner shows offline |
-| Reconnecting    | Queued ops send (card ops drain in order, one drainer per browser). A rejected op reverts and shows a failure toast with Retry — the queue never retries a server rejection                      |
-| Session expired | Server fns throw `AuthRequiredError`. Card-op queues survive the sign-in round trip (same user); an explicit sign-out purges the queue                                                           |
+| State           | Today                                                                                                                                                                                                                                                                             |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Online, fast    | Optimistic, no spinner on a warm open                                                                                                                                                                                                                                             |
+| Online, slow    | Paints from cache, but **navigations wait for the network with no timeout** before falling back to the shell (audit A-43)                                                                                                                                                         |
+| Lie-fi          | The banner flips to **degraded** within ~5 s (the heartbeat's 3 s probe catches the browser's false "online", #147); navigations still hang (A-43)                                                                                                                                |
+| Offline         | Cached boards are readable, and edits apply locally and queue. Card ops queue **durably** (#144) — they survive reload, tab close and crash; other ops queue in memory. The banner shows offline **with the queued count** (#146), and the board chip reads "Offline · N pending" |
+| Reconnecting    | Queued ops send (card ops drain in order, one drainer per browser). A rejected op reverts and shows a failure toast with Retry — the queue never retries a server rejection                                                                                                       |
+| Session expired | Server fns throw `AuthRequiredError`. Card-op queues survive the sign-in round trip (same user); an explicit sign-out purges the queue                                                                                                                                            |
 
 ## Offline capability matrix (target, ADR-0022)
 
@@ -126,8 +149,9 @@ A new feature adds its actions here with one of these classes.
   (create, update, move, resolve) survive reload, tab close and crash
   (#144, ADR-0023). List, board, comment, chat and workspace ops still
   queue **in memory only** (audit A-41) — follow-up cards extend the
-  durable queue to them. There's no backoff or Background Sync, and no
-  "N changes pending" count (A-42).
+  durable queue to them. There's no Background Sync. The pending-count
+  half of A-42 shipped with #146 (the banner and chip); the
+  capability-matrix tooltips (its other half) remain open.
 - **Lie-fi:** navigations still hang — no navigation timeout (A-43).
   Connectivity itself no longer trusts `navigator.onLine` alone (#147):
   browser events + the realtime socket + the heartbeat land on

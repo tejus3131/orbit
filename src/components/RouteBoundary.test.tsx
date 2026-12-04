@@ -10,6 +10,7 @@ import { RouteBoundary, routeNameOf } from './RouteBoundary';
 import { AuthRequiredError } from '../lib/auth-required';
 import { OrbitError } from '../lib/errors/catalogue';
 import { setTelemetryRuntimeForTests, type TelemetryRuntime } from '../lib/telemetry';
+import { __resetErrorReportingForTests } from '../lib/errors/report';
 
 type Captured = { event: string; properties: Record<string, unknown> };
 
@@ -39,6 +40,9 @@ beforeEach(() => {
     configurable: true,
     value: { writeText: vi.fn().mockResolvedValue(undefined) },
   });
+  // The reporter dedupes per (source, route, name, code) — tests repeat
+  // those signatures, so each starts from a clean window.
+  __resetErrorReportingForTests();
 });
 
 afterEach(() => {
