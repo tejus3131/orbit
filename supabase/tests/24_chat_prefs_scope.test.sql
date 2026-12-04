@@ -14,7 +14,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(25);
+select plan(26);
 
 -- The session's base role, restored after every impersonated call.
 create temp table base on commit drop as select current_user as role_name;
@@ -99,6 +99,10 @@ select is(public.chat_audience_level('5eed0000-0000-4000-8003-000000000001'::uui
                                      '5eed0000-0000-4000-8005-000000001001'::uuid,
                                      '5eed0000-0000-4000-8000-000000000003'::uuid),
           'none', 'the helper resolves an audience member''s card level');
+select ok(public.chat_audience_level('5eed0000-0000-4000-8003-000000000004'::uuid,
+                                    '5eed0000-0000-4000-8005-000000001001'::uuid,
+                                    '5eed0000-0000-4000-8000-000000000003'::uuid) is null,
+          'the helper resolves a card level only through the card''s own board');
 select ok(public.chat_audience_level('5eed0000-0000-4000-8003-000000000001'::uuid, null,
                                     '5eed0000-0000-4000-8000-000000000005'::uuid) is null,
           'the helper resolves no level for someone outside the board''s audience');

@@ -43,6 +43,9 @@ as $$
     and cp.scope_id = coalesce(p_card_id, p_board_id)
     -- the caller can see the board whose chat is being written
     and public.user_board_access(p_board_id) is not null
+    and (p_card_id is null or exists (
+          select 1 from public.cards c
+           where c.id = p_card_id and c.board_id = p_board_id))
     -- and only the audience is in scope: people who can see the board
     and (
       exists (select 1 from public.board_access ba
