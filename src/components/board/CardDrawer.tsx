@@ -967,10 +967,24 @@ export function CardDrawer(props: {
         );
       },
       send: () =>
-        addComment(cardIdNow(), body, payload.clientOp, props.clientOp ?? null).catch((error) => {
-          props.onCommentFail(relayOpId);
-          throw error;
-        }),
+        addComment(cardIdNow(), body, payload.clientOp, props.clientOp ?? null)
+          .then((ack) => {
+            // The op reports mentions it could not deliver (0104) — the
+            // server truth behind the composer's pre-flight guess.
+            const withheld = ack.withheld;
+            if (withheld.users.length > 0 || withheld.teams.length > 0) {
+              const names = [
+                ...withheld.users.map((person) => person.name),
+                ...withheld.teams.map((team) => `@${team.name}`),
+              ].join(', ');
+              showAccessNote(`Not delivered to ${names} — they can't see this board.`);
+            }
+            return ack;
+          })
+          .catch((error) => {
+            props.onCommentFail(relayOpId);
+            throw error;
+          }),
       // #230 — the create mints the durable id its follow-ups (an edit
       // or delete inside the provisional window) send: straight off the
       // ACK when the server returns the row, and off the retiring echo

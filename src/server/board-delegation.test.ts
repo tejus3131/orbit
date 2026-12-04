@@ -69,11 +69,6 @@ vi.mock('./supabase', () => ({
 // reaches them, but the module must load — stub the side-effectful halves.
 vi.mock('../lib/telemetry', () => ({ captureSyncResync: vi.fn() }));
 vi.mock('../server/notify', () => ({
-  filterInaccessible: vi.fn(),
-  mentionedTeams: () => [],
-  mentionedUsers: () => [],
-  mentionsAll: () => false,
-  notifyChatActivity: vi.fn(),
   pushNotifications: vi.fn(),
 }));
 

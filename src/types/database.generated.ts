@@ -1340,6 +1340,22 @@ export type Database = {
         Args: { p_user_id: string; p_arg?: Json; p_scope?: string[]; p_ws_ops?: Json }
         Returns: Json
       }
+      mcp_add_comment: {
+        Args: { p_user_id: string; p_arg?: Json; p_scope?: string[]; p_ws_ops?: Json }
+        Returns: Json
+      }
+      mcp_edit_comment: {
+        Args: { p_user_id: string; p_arg?: Json; p_scope?: string[]; p_ws_ops?: Json }
+        Returns: Json
+      }
+      mcp_post_board_message: {
+        Args: { p_user_id: string; p_arg?: Json; p_scope?: string[]; p_ws_ops?: Json }
+        Returns: Json
+      }
+      mcp_edit_board_message: {
+        Args: { p_user_id: string; p_arg?: Json; p_scope?: string[]; p_ws_ops?: Json }
+        Returns: Json
+      }
       mcp_resolve_card: {
         Args: { p_user_id: string; p_arg?: Json; p_scope?: string[]; p_ws_ops?: Json }
         Returns: Json
