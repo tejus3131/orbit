@@ -13,9 +13,9 @@ so its readers can see where it was discussed."
 
 ## Rules & limits
 
-**Syntax** (markdown links, parsed in `src/lib/markdown.ts` and
-`src/server/notify.ts`). Each link points at an id, and the label is
-resolved at render time:
+**Syntax** (markdown links, parsed in `public.parse_mentions`,
+migration `0104` — one SQL parser for both write paths). Each link
+points at an id, and the label is resolved at render time:
 
 | Link                       | Effect                                                                                                        |
 | -------------------------- | ------------------------------------------------------------------------------------------------------------- |
@@ -28,9 +28,9 @@ resolved at render time:
 
 - **Where mentions work:** board chat, card comments, card descriptions.
 - **Who is notified:** only people who can see the board.
-  `filterInaccessible` (`src/server/notify.ts`) mirrors
-  `user_board_access`. Mentions are loud (toast, sound, push) at every
-  chat level except `none`. DND silences toasts and push.
+  `notify_chat_mentions` (`0104`, the per-op fan-out both write paths
+  run) mirrors `user_board_access`. Mentions are loud (toast, sound,
+  push) at every chat level except `none`. DND silences toasts and push.
 - **Blocked mentions start the access flow** (`0021`, `0043`;
   `src/lib/access.ts`):
   - **Grant** directly if the author is a workspace owner/admin, has
@@ -67,9 +67,10 @@ current names from the store or snapshot (`ui-data.md` rule 4).
 `can_request`, so agents can stop and ask their human),
 `grant_board_access`, `request_board_access`, `resolve_access_request`.
 `add_comment` and `post_board_message` deliver `user:` and `team:`
-mentions (`0044`). The syntax is in every chat-tool description
-(`MENTION_SYNTAX`, `supabase/functions/mcp/index.ts`). Permission group
-`access` (grant and resolve need admin).
+mentions (`0044`), with per-person chat levels, `@all`, and the
+`withheld_mentions` report (`0104`). The syntax is in every chat-tool
+description (`MENTION_SYNTAX`, `supabase/functions/mcp/index.ts`).
+Permission group `access` (grant and resolve need admin).
 
 ## Network & failure behaviour
 
@@ -88,15 +89,27 @@ itself is optimistic (see [board-chat](./board-chat.md)).
 
 ## Known gaps
 
-- **MCP-posted mentions are a reduced path.** The SQL op inserts
-  `mention` rows directly. It doesn't apply chat levels or `@all`, and it
-  doesn't web-push (push is only sent from the Worker,
-  `insertNotifications` → `pushToUsers`).
 - **Silently dropped for agents** unless they call
   `check_mention_access` first. The tool description says so, but
-  nothing enforces it.
+  nothing enforces it. The op's `withheld_mentions` report (below)
+  tells the agent what actually could not be delivered.
 - **Assignment notifications skip the access filter** (see
   [assignees](./assignees.md)).
 - The MCP grant gate admits team admins on the board, while the
   `board_access` insert policy (`0021`) is written for owners/admins and
   delegated editors. Verify that team-admin grants succeed through RLS.
+
+## Single write path (`0104`, card #131)
+
+Posting, editing and deleting comments and board messages runs in the
+per-op functions (`mcp_add_comment`, `mcp_edit_comment`,
+`mcp_post_board_message`, `mcp_edit_board_message`) for BOTH the web
+app and MCP tools: the op owns mention parsing
+(`parse_mentions`), access checks, backlinks, notifications and the seq
+allocation, in one transaction. Both paths get the same result shape:
+`message` (the minted row), `delivered_mentions` (user ids actually
+notified) and `withheld_mentions` (people/teams that could not be
+notified, with names) — the web wrapper shows the withheld report as a
+toast in the composer, the MCP tool returns it to the agent, and the
+web wrapper web-pushes the loud rows the op returns
+(`pushNotifications`, `src/server/notify.ts`).

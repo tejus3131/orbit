@@ -80,8 +80,8 @@ a row here. A PR that fixes one removes its row.
 
 | Violation | Path | Fixing card |
 | --- | --- | --- |
-| Web writes don't go through per-op functions (rule 2, "May not: contain mutation logic"): server fns write tables directly. Card, tag, board, list and access writes (`createCard` … `findOrCreateTag`, `createBoard`, `updateBoard`, `deleteBoard`, `createList`, `updateList`, `deleteList`, grant/request/resolve access) call the per-op functions under the caller's JWT since #129/#130; the comment and board-chat writes still write tables directly (`addComment`, `updateComment`, board messages). | `src/lib/boards.ts` (`addComment`, board-chat message fns) | #131–#132 |
-| A module over the 2,000-line limit: `src/lib/boards.ts` is 2,369 lines. | `src/lib/boards.ts` | #137 |
+| Web writes don't go through per-op functions (rule 2, "May not: contain mutation logic"): server fns write tables directly. Card, tag, board, list, access, comment and board-chat writes call the per-op functions under the caller's JWT since #129–#131; only their shape validation and the push fan-out remain in TS. Workspace, team and invite writes still write tables directly. | `src/lib/workspaces.ts` | #132 |
+| A module over the 2,000-line limit: `src/lib/boards.ts` is 2,212 lines. | `src/lib/boards.ts` | #137 |
 | More producers per viewer than the target of one board + one workspace producer (rule 3): a board viewer holds three (`boardStream`, `workspaceStream`, `notificationsStream`). | `src/lib/boards.ts:367`, `src/lib/workspaces.ts:364`, `src/lib/notifications.ts:109` | #133 |
 | Page-shaped payloads with embedded display names ("May not"): `BoardSnapshot` cards carry their tags' names, and `WorkspaceDetail` is a page-shaped bundle. | `src/lib/boards.ts` (`snapshot()`, line 834), `src/lib/workspaces.ts` (`loadWorkspaceDetail`) | #134 |
 
