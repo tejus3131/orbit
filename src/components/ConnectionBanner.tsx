@@ -10,23 +10,42 @@
 // queued count from the engine registry (lib/sync, one number across
 // every live engine), so "changes will sync" became "3 changes will
 // sync". The count, not the verdict, is the user's actual question.
+//
+// #258: the banner is the offline ENTRY to the queue panel. A queue
+// with records makes the chip itself the button that opens it (the
+// persisted queue, not the engine count, decides); an empty queue
+// keeps the passive chip — nothing to show, nothing to open.
 import { Show, createSignal, onSettled } from 'solid-js';
 
 import { connectivity, onConnectivityChange } from '../lib/offline-state';
+import { listQueue, subscribeQueue } from '../lib/offline-queue';
+import { openQueuePanel } from '../lib/queue-panel';
 import { onPendingOpCountChange, pendingOpCount } from '../lib/sync';
+
+/** The chip's state dot: lie-fi breathes, offline is still. */
+function BannerDot(props: { degraded: boolean }) {
+  return (
+    <span class={['h-1.5 w-1.5 rounded-full bg-amber-400', { 'animate-pulse': props.degraded }]} />
+  );
+}
 
 export function ConnectionBanner() {
   const [status, setStatus] = createSignal(connectivity());
   const [pending, setPending] = createSignal(pendingOpCount());
+  // The durable queue (#258): non-empty is what makes the chip an
+  // entry — the same list the panel shows, so the two can't disagree.
+  const [queue, setQueue] = createSignal(listQueue());
 
   // The cleanups are RETURNED, not registered with onCleanup — inside
   // onSettled that call is forbidden and would throw mid-settle.
   onSettled(() => {
     const offStatus = onConnectivityChange(() => setStatus(connectivity()));
     const offPending = onPendingOpCountChange(() => setPending(pendingOpCount()));
+    const offQueue = subscribeQueue(setQueue);
     return () => {
       offStatus();
       offPending();
+      offQueue();
     };
   });
 
@@ -49,10 +68,27 @@ export function ConnectionBanner() {
     <Show when={status() !== 'online'}>
       <div
         role="status"
-        class="fixed bottom-4 left-4 z-[55] flex items-center gap-2 rounded-full bg-neutral-900 px-3 py-1.5 text-xs font-medium text-white shadow-lg dark:bg-neutral-100 dark:text-neutral-900"
+        class="fixed bottom-4 left-4 z-[55] rounded-full bg-neutral-900 text-xs font-medium text-white shadow-lg dark:bg-neutral-100 dark:text-neutral-900"
       >
-        <span class={['h-1.5 w-1.5 rounded-full bg-amber-400', { 'animate-pulse': degraded() }]} />
-        {message()}
+        <Show
+          when={queue().length > 0}
+          fallback={
+            <span class="flex items-center gap-2 px-3 py-1.5">
+              <BannerDot degraded={degraded()} />
+              {message()}
+            </span>
+          }
+        >
+          <button
+            type="button"
+            title="Open the queued changes"
+            class="flex items-center gap-2 rounded-full px-3 py-1.5 hover:bg-white/10 dark:hover:bg-black/10"
+            onClick={() => openQueuePanel()}
+          >
+            <BannerDot degraded={degraded()} />
+            {message()}
+          </button>
+        </Show>
       </div>
     </Show>
   );

@@ -1,6 +1,6 @@
 # Feature: Offline and PWA
 
-**Type:** Feature spec · **Status:** Live (partial; see Known gaps) · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-04 · **Describes:** current · **Cards:** #144, #146, #118, #254, #255, #259
+**Type:** Feature spec · **Status:** Live (partial; see Known gaps) · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-04 · **Describes:** current · **Cards:** #144, #146, #118, #254, #255, #258, #259
 **Purpose:** Installing Orbit as an app, what works without a network today, how changes sync back, and how updates roll out to installed clients.
 
 ## What it does (user's words)
@@ -196,7 +196,9 @@ clears it with the data it throttles.
 ## Web surface
 
 App-wide: the install card, connection banner (with the pending
-count), update chip, the offline toast, and the unload warning. On
+count, and the offline entry to the queue panel), the queue panel
+(#258) with its online failed/conflict chip, update chip, the offline
+toast, and the unload warning. On
 boards: the sync status chip (the watermark's synced face plus
 pending/failed states) and the per-item pending markers on cards, chat
 messages and comments. Offline (#255): the `OfflineNote` reason beside
@@ -287,6 +289,28 @@ and `retryQueued(id, { applyAnyway })` — `applyAnyway` drops the captured
 `expected` state so the change applies over whatever the server now
 holds. A refused record stays in the queue as `failed`/`conflict` with
 its plain reason until retried or canceled.
+
+The queue panel (#258, `QueuePanel.tsx`) is that API's one face,
+mounted once at the app root and reading only it — never the session
+memo (the queue is user-scoped inside the API; a signed-out device
+sees an empty queue, so nothing renders, and no session read lands in
+App's body). Two entries open it: the connection banner while offline
+(its chip becomes the button the moment the queue holds a record; an
+empty queue keeps the passive text) and a red chip at the same spot
+while online with refused work — failed and conflict records never
+send on their own, so they stay reachable after the banner is gone;
+waiting work gets no online entry (the drainer owns it). The panel
+lists every queued change with its plain sentence, its state as a
+word (Waiting / Sending / Didn't send / Conflict — colour is never the
+only signal) and, for refused work, its reason. Each item cancels —
+with a confirmation that names the group when `dependentsOf` finds
+followers that would go with it — and refused work decides: Try again
+(failed), Apply anyway (conflict, `applyAnyway: true`) or Discard. It
+is a non-modal dialog: focus lands inside it on open, Escape and the ×
+close it, it closes itself when the queue empties, and it works at
+phone width and in dark mode. Its states are pinned in
+`QueuePanel.test.tsx`; the banner-entry journey is
+`e2e/offline-queue-panel.spec.ts`.
 
 ## Telemetry
 
