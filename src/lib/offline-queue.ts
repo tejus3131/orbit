@@ -22,11 +22,11 @@ import { createEffect } from 'solid-js';
 import { isServer } from '@solidjs/web';
 
 import {
-  killHeld,
+  announceCancel,
   pokeQueues,
   requestRetry,
-  tempIdsAwaitedBy,
-  tempIdsMintedBy,
+  rowsMintedBy,
+  rowsReferencedBy,
   isSending,
 } from './outbox-authors';
 import { createOutboxDrainer } from './outbox-drainer';
@@ -153,18 +153,18 @@ export function subscribeQueue(listener: (queue: QueuedAction[]) => void): () =>
 export function dependentsOf(id: string): string[] {
   const seed = records.find((record) => record.id === id);
   if (!seed) return [];
-  // What this record mints; walk the chain collecting every record that
-  // awaits a minted id.
-  const minted = new Set(tempIdsMintedBy(seed));
+  // What this record creates; walk the chain collecting every record
+  // attached to one of those rows.
+  const minted = new Set(rowsMintedBy(seed));
   const found: string[] = [];
   let grew = true;
   while (grew) {
     grew = false;
     for (const record of records) {
       if (record.id === id || found.includes(record.id)) continue;
-      if (tempIdsAwaitedBy(record).some((tempId) => minted.has(tempId))) {
+      if (rowsReferencedBy(record).some((row) => minted.has(row))) {
         found.push(record.id);
-        for (const next of tempIdsMintedBy(record)) minted.add(next);
+        for (const next of rowsMintedBy(record)) minted.add(next);
         grew = true;
       }
     }
@@ -173,15 +173,15 @@ export function dependentsOf(id: string): string[] {
 }
 
 /** Cancel a queued op AND its dependents: their records are removed and
- *  any op still parked on a live surface is reverted there (engine
- *  failHeld through the held-kill registry). Returns every id removed. */
+ *  every surface holding one of those ops drops it, quietly. Returns
+ *  every id removed. */
 export async function cancelQueued(id: string): Promise<{ removed: string[] }> {
   const who = sessionUser;
   if (!who) return { removed: [] };
   const removed = [id, ...dependentsOf(id)];
-  // Kill first (the held op's revert), then delete: a parked op whose
-  // record vanished would otherwise wedge its surface's drain.
-  for (const target of removed) killHeld(target);
+  // Tell the surfaces first, then delete: a parked op whose record
+  // vanished would otherwise wedge its surface's drain.
+  announceCancel(records.filter((record) => removed.includes(record.id)));
   const gone: string[] = [];
   for (const target of removed) {
     await outboxRemoveAsync(who, target).catch(() => {});

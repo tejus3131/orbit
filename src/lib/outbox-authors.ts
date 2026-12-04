@@ -283,28 +283,32 @@ export function isSending(opId: string): boolean {
   return sendingIds.has(opId);
 }
 
-// ── held-op kills (cancel from the public queue) ────────────────────────────
-// A parked engine op must revert on its OWN surface when its record is
-// canceled from the queue: the engine never dispatched it, so nothing
-// else will fail it. Each surface registers the kill when it parks or
-// adopts an op; cancelQueued fires it (engine.failHeld underneath).
+// ── cancels from the public queue ──────────────────────────────────────────
+// Every surface with an engine hears about every cancel and drops the ops
+// it holds for those records, in whatever state they are in: parked,
+// waiting behind a create, backing off, or already refused.
 
-const heldKills = new Map<string, () => void>();
+const cancelListeners = new Set<(records: OutboxRecord[]) => void>();
+/** Record ids are never reused, so a drain that listed the queue before
+ *  the cancel can still tell not to bring one back. */
+const cancelledIds = new Set<string>();
 
-export function registerHeldKill(opId: string, kill: () => void): void {
-  heldKills.set(opId, kill);
+export function registerQueueCancel(listener: (records: OutboxRecord[]) => void): () => void {
+  cancelListeners.add(listener);
+  return () => cancelListeners.delete(listener);
 }
-export function releaseHeldKill(opId: string): void {
-  heldKills.delete(opId);
+
+export function wasCancelled(opId: string): boolean {
+  return cancelledIds.has(opId);
 }
-/** Fail a held op on its surface (revert + surface). Fire-and-forget:
- *  the record is already being deleted by the caller. */
-export function killHeld(opId: string): void {
-  const kill = heldKills.get(opId);
-  if (kill) kill();
-  heldKills.delete(opId);
-  liveAuthors.delete(opId);
-  sendingIds.delete(opId);
+
+export function announceCancel(records: OutboxRecord[]): void {
+  for (const record of records) {
+    cancelledIds.add(record.id);
+    liveAuthors.delete(record.id);
+    sendingIds.delete(record.id);
+  }
+  for (const listener of cancelListeners) listener(records);
 }
 
 // ── retry pokes (retryQueued from the public queue) ─────────────────────────
@@ -486,6 +490,26 @@ export function tempIdsAwaitedBy(record: OutboxRecord): string[] {
   return awaited;
 }
 
+/** The rows a record's create makes: its temp ids, and for a card the
+ *  create stamp a comment uses to name it. */
+export function rowsMintedBy(record: OutboxRecord): string[] {
+  const stamp = (record.payload as { clientOp?: unknown } | null)?.clientOp;
+  return record.kind === 'create-card' && typeof stamp === 'string'
+    ? [...tempIdsMintedBy(record), stamp]
+    : tempIdsMintedBy(record);
+}
+
+/** Every row a record's change is attached to. Wider than the ids a send
+ *  waits for: a comment on a card still being created names it without
+ *  awaiting it, and has nowhere to go if that create is cancelled. */
+export function rowsReferencedBy(record: OutboxRecord): string[] {
+  const payload = (record.payload ?? {}) as Record<string, unknown>;
+  const named = [...TEMP_ID_FIELDS, 'cardClientOp']
+    .map((field) => payload[field])
+    .filter((id): id is string => typeof id === 'string');
+  return [...tempIdsAwaitedBy(record), ...named, record.boardId];
+}
+
 // ── the shared panel outbox (#256) ───────────────────────────────────────────
 // The small controller the NON-board surfaces share — the board chat,
 // the card drawer's comments and the dashboard's boards engine. It is
@@ -557,10 +581,7 @@ export function createQueueSurface<S>(options: {
     settles.set(id, outcome);
     for (const waiter of waiters.get(id) ?? []) waiter();
     waiters.delete(id);
-    if (outcome === 'ack' || outcome === 'fail') {
-      claimed.delete(id);
-      releaseHeldKill(id);
-    }
+    if (outcome === 'ack' || outcome === 'fail') claimed.delete(id);
   };
   const awaitSettled = (id: string) =>
     new Promise<void>((resolve) => {
@@ -570,19 +591,10 @@ export function createQueueSurface<S>(options: {
       waiters.set(id, set);
     });
 
-  /** The shared kill when the queue cancels a held op: revert + surface
-   *  on THIS engine (nothing else ever dispatched it). */
-  const killHeldHere = (id: string) => {
-    engine.failHeld(id, 'Removed from the offline queue');
-    notifySettled(id, 'fail');
-  };
-
-  /** The park rule + kill registration every spec this surface owns
-   *  attaches. */
+  /** The park rule every spec this surface owns attaches. */
   const parked = (record: OutboxRecord) => (error: unknown) => {
     if (!parksQueued(error)) return false;
     held.add(record.id);
-    registerHeldKill(record.id, () => killHeldHere(record.id));
     // The connectivity flip is the main wake-up, but a flaky hop can
     // park a send while the tracker still says online — re-arm every
     // drain until a pass sticks.
@@ -639,7 +651,7 @@ export function createQueueSurface<S>(options: {
           let rearm = false;
           for (const record of queued) {
             if (disposed) return;
-            if (!owns(record)) continue;
+            if (!owns(record) || wasCancelled(record.id)) continue;
             if (record.state) continue; // refused: the queue owns it now
             const mine = claimed.has(record.id);
             // Another live surface owns the send — leave it alone.
@@ -716,6 +728,14 @@ export function createQueueSurface<S>(options: {
         };
       })();
   const stopPoke = registerQueuePoke(kick);
+  const stopCancel = registerQueueCancel((records) => {
+    for (const { id } of records) {
+      engine.cancel(id);
+      held.delete(id);
+      // Let a drain waiting on this op move on.
+      if (claimed.has(id)) notifySettled(id, 'fail');
+    }
+  });
 
   return {
     author: (record, send) => {
@@ -740,7 +760,7 @@ export function createQueueSurface<S>(options: {
         const queued = await outboxListAll(who);
         for (const record of queued) {
           if (disposed) return;
-          if (!owns(record) || record.state) continue;
+          if (!owns(record) || record.state || wasCancelled(record.id)) continue;
           if (hasLiveAuthor(record.id)) continue;
           if (engine.ops().some((op) => op.id === record.id)) continue;
           const spec = buildSpec(record);
@@ -751,7 +771,6 @@ export function createQueueSurface<S>(options: {
           held.add(record.id);
           claimed.add(record.id);
           claimAuthor(record.id);
-          registerHeldKill(record.id, () => killHeldHere(record.id));
         }
         kick();
       } catch {
@@ -766,10 +785,8 @@ export function createQueueSurface<S>(options: {
       stopListening();
       stopFocusWake();
       stopPoke();
-      for (const id of claimed) {
-        releaseAuthor(id);
-        releaseHeldKill(id);
-      }
+      stopCancel();
+      for (const id of claimed) releaseAuthor(id);
       claimed.clear();
       held.clear();
     },

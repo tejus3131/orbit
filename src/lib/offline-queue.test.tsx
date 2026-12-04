@@ -191,6 +191,27 @@ describe('the public offline queue API (#256)', () => {
     expect(dependentsOf('missing')).toEqual([]);
   });
 
+  it('a comment on a card still queued depends on its create, by temp id or create stamp', async () => {
+    await seed(
+      {
+        id: 'k-card',
+        kind: 'create-card',
+        payload: { tempId: 'tmp-k', listId: 'l1', clientOp: 'stamp-k' },
+      },
+      { id: 'k-by-id', kind: 'comment-created', payload: { cardId: 'tmp-k' } },
+      {
+        id: 'k-by-stamp',
+        kind: 'comment-created',
+        payload: { cardId: 'other-temp', cardClientOp: 'stamp-k' },
+      },
+      { id: 'k-move', kind: 'move-card', payload: { cardId: 'tmp-k', listId: 'l2' } },
+      { id: 'k-other', kind: 'comment-created', payload: { cardId: 'c-durable' } },
+    );
+    await freshQueue('k-other');
+    expect(dependentsOf('k-card').sort()).toEqual(['k-by-id', 'k-by-stamp', 'k-move']);
+    expect(dependentsOf('k-by-id')).toEqual([]);
+  });
+
   it('cancelQueued removes the op and its dependents — and nothing else', async () => {
     await seed(
       { id: 'c-list', kind: 'create-list', payload: { kind: 'create-list', tempId: 'tl2' } },

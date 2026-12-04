@@ -78,16 +78,16 @@ import {
   markSending,
   outboxLockKey,
   refusalReason,
-  registerHeldKill,
   registerOpenBoard,
+  registerQueueCancel,
   registerQueuePoke,
   releaseAuthor,
-  releaseHeldKill,
   releaseOpenBoard,
   resolveTempIntoFollowers,
   unmarkSending,
   isSending,
   takeRetry,
+  wasCancelled,
 } from './outbox-authors';
 export { isTransportError } from './outbox-authors';
 import {
@@ -553,7 +553,6 @@ export function createBoardOutbox(options: {
   const unclaim = (opId: string) => {
     claims.delete(opId);
     releaseAuthor(opId);
-    releaseHeldKill(opId);
   };
 
   /** The park rule, shared by the fresh and replayed paths: only a
@@ -563,11 +562,6 @@ export function createBoardOutbox(options: {
     if (!records.has(opId) || !isTransportError(error)) return false;
     heldHere.add(opId);
     waited.add(opId);
-    // A later cancel from the public queue must revert this parked op on
-    // ITS surface — nothing else ever dispatched it.
-    registerHeldKill(opId, () => {
-      engine.failHeld(opId, 'Removed from the offline queue');
-    });
     return true;
   };
 
@@ -776,7 +770,7 @@ export function createBoardOutbox(options: {
       // this engine — a chat panel's record on this board ('board-
       // chat-message') is the chat surface's or the app drainer's,
       // never this engine's (it would rebuild the wrong send).
-      if (!PERSISTED_KINDS.has(record.kind)) continue;
+      if (!PERSISTED_KINDS.has(record.kind) || wasCancelled(record.id)) continue;
       records.set(record.id, record);
       const payload = record.payload as BoardOpPayload;
       if (typeof payload?.kind !== 'string' || payload.kind !== record.kind) continue;
@@ -857,7 +851,7 @@ export function createBoardOutbox(options: {
       if (disposed) return;
       // Queue-kind routing (#256): the board engine sends only its own
       // kinds — a chat record on this board is another surface's.
-      if (!PERSISTED_KINDS.has(record.kind)) continue;
+      if (!PERSISTED_KINDS.has(record.kind) || wasCancelled(record.id)) continue;
       records.set(record.id, record);
       const payload = record.payload as BoardOpPayload;
       if (typeof payload?.kind !== 'string' || payload.kind !== record.kind) continue;
@@ -1045,18 +1039,38 @@ export function createBoardOutbox(options: {
   // own dispatch already parks, and its settle owns the record.
   const stopPoke = registerQueuePoke(kick);
 
+  // Cancelled from the queue panel: drop the ops quietly, including the
+  // card's comment count a drawer's queued comment bumped here.
+  const onCancel = (cancelled: OutboxRecord[]) => {
+    for (const { id, payload } of cancelled) {
+      engine.cancel(id);
+      // Peers were shown the prediction under this id.
+      if (records.has(id)) options.failRelay?.(id);
+      const relay = (payload as { relayOpId?: string } | null)?.relayOpId;
+      if (relay) {
+        engine.cancel(relay);
+        options.failRelay?.(relay);
+      }
+      records.delete(id);
+      heldHere.delete(id);
+      if (claims.has(id)) unclaim(id);
+      notifySettled(id, 'fail');
+    }
+  };
+  const stopCancel = isServer ? () => {} : registerQueueCancel(onCancel);
+
   onCleanup(() => {
     disposed = true;
     stopListening();
     stopFocusWake();
     stopPoke();
+    stopCancel();
     // The route died: this board is no longer open, and every record
     // this controller still holds is the app drainer's to send now.
     releaseOpenBoard(options.boardId());
     for (const id of [...claims]) {
       claims.delete(id);
       releaseAuthor(id);
-      releaseHeldKill(id);
     }
   });
 

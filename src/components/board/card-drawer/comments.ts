@@ -272,7 +272,8 @@ export function createCardComments(
       userId: props.myId ?? '',
       boardId: props.boardId,
       kind: payload.kind,
-      payload,
+      // The board's count bump has its own op id; a cancel needs it.
+      payload: { ...payload, relayOpId },
       enqueuedAt: Date.now(),
       attempts: 0,
       // The plain sentence for the queue panel, captured while the card
