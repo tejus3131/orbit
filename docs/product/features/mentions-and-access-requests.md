@@ -28,8 +28,9 @@ points at an id, and the label is resolved at render time:
 
 - **Where mentions work:** board chat, card comments, card descriptions.
 - **Who is notified:** only people who can see the board.
-  `notify_chat_mentions` (`0104`, the per-op fan-out both write paths
-  run) mirrors `user_board_access`. Mentions are loud (toast, sound,
+  `notify_chat_mentions` (`0113`, the audience resolver both write
+  paths run; the rows themselves land through the comment and message
+  writers) mirrors `user_board_access`. Mentions are loud (toast, sound,
   push) at every chat level except `none`. DND silences toasts and push.
 - **Blocked mentions start the access flow** (`0021`, `0043`;
   `src/lib/access.ts`):
@@ -101,7 +102,7 @@ Permission group `access` (grant and resolve need admin).
 Notification and backlink writes are best effort. They're logged and
 never fail the message (the push fan-out in `notify.ts`; the rows
 themselves are written by the database op in the message's own
-transaction, `0104`/`0111`). The message
+transaction, `0104`/`0113`). The message
 itself is optimistic (see [board-chat](./board-chat.md)).
 
 > **Offline target ([ADR-0022](../../decisions/0022-offline-model.md)):**
