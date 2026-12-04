@@ -1016,3 +1016,25 @@ where b.workspace_id = w.id
     where wm.workspace_id = b.workspace_id and wm.user_id = b.owner_id
   );
 select set_config('orbit.board_owner_handover', '', true);
+
+-- ── the cleanup: relations exist only for members ────────────────────────
+
+-- A personal override or a team seat is a relation between a member and
+-- something the workspace owns. Rows without that membership grant
+-- nothing under the rule above, so they are removed. Someone who joins
+-- again is granted afresh.
+delete from public.board_access ba
+using public.boards b
+where b.id = ba.board_id
+  and not exists (
+    select 1 from public.workspace_members wm
+    where wm.workspace_id = b.workspace_id and wm.user_id = ba.user_id
+  );
+
+delete from public.team_members tm
+using public.teams t
+where t.id = tm.team_id
+  and not exists (
+    select 1 from public.workspace_members wm
+    where wm.workspace_id = t.workspace_id and wm.user_id = tm.user_id
+  );

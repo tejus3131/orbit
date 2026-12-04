@@ -86,14 +86,15 @@ not a workspace's structure; boards were the exception this ADR fixes.
   handover in the same statement) never commits, but readers of the
   generated types see `string | null`.
 - **Neutral:** a grant row has effect only while its person is a
-  member of the workspace.
+  member of the workspace. The migration removes personal overrides and
+  team seats that have no membership behind them.
 - **Ruled out:** board-level membership outside the workspace
   (per-board guests), any access that outlives membership, and
   handover targets other than the workspace owner tier.
 
 ## Verification (how we'll know it's implemented)
 
-- DB: `supabase/tests/26_workspace_owns_boards.test.sql` (47
+- DB: `supabase/tests/26_workspace_owns_boards.test.sql` (50
   assertions) — the membership precondition against pointer, override
   and team seat; the mention fan-out; the backfill; the column guard
   (a client-set flag opens nothing); creator rights with an override;

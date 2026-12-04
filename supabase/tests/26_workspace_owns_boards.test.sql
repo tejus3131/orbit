@@ -17,7 +17,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(47);
+select plan(50);
 
 -- The session's base role, restored after every impersonated call.
 create temp table base on commit drop as select current_user as role_name;
@@ -226,6 +226,34 @@ select is((select owner_id from public.boards
             where id = '5eed0000-0000-4000-8003-000000000002'::uuid),
           '5eed0000-0000-4000-8000-000000000002'::uuid,
          'backfill: a member''s creator pointer stays where it is');
+
+-- ── the cleanup: relations exist only for members ────────────────────────
+
+-- 0112's own cleanup statements, replayed for the counter-fixture above.
+delete from public.board_access ba
+using public.boards b
+where b.id = ba.board_id
+  and not exists (
+    select 1 from public.workspace_members wm
+    where wm.workspace_id = b.workspace_id and wm.user_id = ba.user_id
+  );
+delete from public.team_members tm
+using public.teams t
+where t.id = tm.team_id
+  and not exists (
+    select 1 from public.workspace_members wm
+    where wm.workspace_id = t.workspace_id and wm.user_id = tm.user_id
+  );
+select is((select count(*)::int from public.board_access
+            where user_id = '5eed0000-0000-4000-8000-000000000005'::uuid), 0,
+         'cleanup: a non-member''s overrides are removed');
+select is((select count(*)::int from public.team_members
+            where user_id = '5eed0000-0000-4000-8000-000000000005'::uuid), 0,
+         'cleanup: a non-member''s team seats are removed');
+select is((select access from public.board_access
+            where board_id = '5eed0000-0000-4000-8003-000000000001'::uuid
+              and user_id = '5eed0000-0000-4000-8000-000000000004'::uuid), 'view',
+         'cleanup: a member''s override stays');
 
 -- ── the column guard: only the handover moves owner_id ───────────────────
 
