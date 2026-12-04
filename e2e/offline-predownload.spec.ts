@@ -166,7 +166,7 @@ test('the predownload saves a never-opened board and a never-visited screen; bot
   await gotoHydrated(page, `/w/${WORKSPACE_ALPHA}/members`).catch(() => {});
 
   await expect(page.getByRole('heading', { name: 'Members' })).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByText(ROLES.member.name, { exact: true })).toBeVisible();
+  await expect(page.getByText(ROLES.member.email, { exact: true })).toBeVisible();
   await expect(avatarOf(page)).toBeVisible();
   await expect(page.getByText("You're offline", { exact: true })).toBeHidden();
   await expectNoTransportLeakage(page);

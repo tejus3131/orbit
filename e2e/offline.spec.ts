@@ -138,10 +138,11 @@ test('offline board open (full load, SW shell) stays signed-in and names the con
   await openHome(page);
   await warmServiceWorker(page);
   await ctx.setOffline(true);
-  // A board this device never opened, reached by its URL: the shell
-  // hydrates, the identity answers from the saved copy (#254), and the
-  // board route says why it cannot show this one (#255).
-  await page.goto(`/b/${BOARDS.roadmap}`).catch(() => {});
+  // A board this device holds nothing about, reached by its URL (real
+  // boards are saved ahead of time, #259): the shell hydrates, the
+  // identity answers from the saved copy (#254), and the board route
+  // says why it cannot show this one (#255).
+  await page.goto('/b/00000000-0000-4000-8000-000000000000').catch(() => {});
 
   expect(page.url(), 'the SW answered, not the browser error page').toContain('localhost:3000');
   await expect(page.getByText(OFFLINE, { exact: true })).toBeVisible({ timeout: 15_000 });
