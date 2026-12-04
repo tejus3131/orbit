@@ -24,6 +24,7 @@ over clever. Work starts from an Orbit board card and lands as small PRs to
 ```bash
 pnpm install          # setup (installs the pre-commit hooks)
 pnpm dev:node         # dev server, SSR in Node — the local default
+pnpm lint             # oxlint over src/ + scripts/ (Solid 2 rules, layer rules, no-console)
 pnpm preflight        # format:check + docs:check + lint + typecheck + knip + test:unit + build
 pnpm preflight:full   # + test:server + test:db + check:functions (needs the stack + deno)
 pnpm format           # prettier write
