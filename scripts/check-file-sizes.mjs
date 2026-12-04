@@ -40,10 +40,6 @@ const ALLOW = {
     lines: 953,
     why: 'the dashboard; #137 remaining (split in flight on another branch)',
   },
-  'src/routes/w/[workspaceId]/members.tsx': {
-    lines: 303,
-    why: 'the #137 fix landed it at 300; a later preview change grew it past the limit (another branch is editing this page)',
-  },
   'src/routes/search.tsx': { lines: 436, why: '#137 remaining' },
   'src/routes/playground/component-registry.tsx': {
     lines: 362,
