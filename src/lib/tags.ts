@@ -6,6 +6,8 @@
 // would dangle; a rename keeps every link alive).
 import { createSupabaseRequestClient } from '../server/supabase';
 import { friendlyError } from '../server/friendly';
+import { requireUser } from './require-user';
+import { orbitFromPostgrest } from './errors/catalogue';
 
 function assertId(id: string, what: string): string {
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id ?? '')) {
@@ -129,14 +131,31 @@ export async function updateTag(
   if (Object.keys(update).length === 0) {
     throw friendlyError('Nothing to update — pass a name or a description');
   }
-  const { data, error } = await supabase
-    .from('tags')
-    .update(update)
-    .eq('id', assertId(tagId, 'tag id'))
-    .select('name, description')
-    .single();
-  if (error || !data) {
+  const user = await requireUser(supabase);
+  if (!user) {
     throw friendlyError('Tag not found or you cannot edit it (owners and admins only)');
   }
-  return { name: data.name, description: data.description ?? '' };
+  // One write path (ADR-5): the same per-op function the MCP rename_tag
+  // tool runs, under the caller's own JWT — the name and description
+  // rules (trim, lower-case, caps) are the op's, identical for both
+  // surfaces. The 'description' key is the web's alone (the tool schema
+  // can never send it).
+  const { data, error } = await supabase.rpc('mcp_rename_tag', {
+    p_user_id: user.id,
+    p_arg: { tag_id: assertId(tagId, 'tag id'), ...update } as never,
+  });
+  if (error) {
+    const orbit = orbitFromPostgrest(error);
+    if (orbit?.code === 'NOT_FOUND') {
+      // The old writer's read-back said this for a hidden/missing tag
+      // AND for a policy refusal — one wording, kept.
+      throw friendlyError('Tag not found or you cannot edit it (owners and admins only)');
+    }
+    throw orbit ?? new Error(error.message);
+  }
+  const tag = (data as { data?: { name?: string; description?: string } } | null)?.data;
+  if (!tag?.name) {
+    throw friendlyError('Tag not found or you cannot edit it (owners and admins only)');
+  }
+  return { name: tag.name, description: tag.description ?? '' };
 }
