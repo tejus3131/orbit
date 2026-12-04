@@ -26,16 +26,17 @@ environment unless noted.
 
 ### A. GitHub environment secrets (`preview`, `production`)
 
-Used only by `.github/workflows/deploy-preview.yml` and
-`.github/workflows/deploy-prod.yml`.
+Used by the deploy workflows (`.github/workflows/deploy-preview.yml`,
+`.github/workflows/deploy-prod.yml`) and, where noted in the table,
+`perf-nightly.yml`.
 
-| Name                      | Used by (workflow step)                                                    | Scope                                                                        | Cadence                         |
-| ------------------------- | -------------------------------------------------------------------------- | ---------------------------------------------------------------------------- | ------------------------------- |
-| `CLOUDFLARE_API_TOKEN`    | "Deploy worker" (`pnpm exec wrangler deploy`)                              | One token per env. "Edit Cloudflare Workers" on this account + zone (ADR-15) | **90-day TTL** (ADR-15)         |
-| `SUPABASE_ACCESS_TOKEN`   | "Deploy MCP edge function"; also passed to "Push migrations"               | Account-level personal access token, same value in both envs                 | **Quarterly** (ADR-15)          |
-| `SUPABASE_DB_PASSWORD`    | "Push migrations" (inside the `--remote` pooler URL)                       | Per-project Postgres password                                                | Yearly, or on suspicion         |
-| `CF_ACCESS_CLIENT_ID`     | **No workflow reads it today** (meant for the planned preview smoke, #161) | Cloudflare Access service token (preview only)                               | With the service token's expiry |
-| `CF_ACCESS_CLIENT_SECRET` | **No workflow reads it today**                                             | Pair of the above                                                            | Same                            |
+| Name                      | Used by (workflow step)                                                   | Scope                                                                        | Cadence                         |
+| ------------------------- | ------------------------------------------------------------------------- | ---------------------------------------------------------------------------- | ------------------------------- |
+| `CLOUDFLARE_API_TOKEN`    | "Deploy worker" (`pnpm exec wrangler deploy`)                             | One token per env. "Edit Cloudflare Workers" on this account + zone (ADR-15) | **90-day TTL** (ADR-15)         |
+| `SUPABASE_ACCESS_TOKEN`   | "Deploy MCP edge function"; also passed to "Push migrations"              | Account-level personal access token, same value in both envs                 | **Quarterly** (ADR-15)          |
+| `SUPABASE_DB_PASSWORD`    | "Push migrations" (inside the `--remote` pooler URL)                      | Per-project Postgres password                                                | Yearly, or on suspicion         |
+| `CF_ACCESS_CLIENT_ID`     | "Post-deploy smoke" (preview, `pnpm check:smoke`); also perf-nightly (W6) | Cloudflare Access service token (preview only)                               | With the service token's expiry |
+| `CF_ACCESS_CLIENT_SECRET` | Pair of the above                                                         | Pair of the above                                                            | Same                            |
 
 ### B. GitHub variables (public by design, not secrets)
 
