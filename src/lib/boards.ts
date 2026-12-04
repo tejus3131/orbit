@@ -27,7 +27,7 @@ import {
 } from '../server/notify';
 import type { Database } from '../types/database.generated';
 import { AuthRequiredError } from './auth-required';
-import { orbitFromPostgrest } from './errors/catalogue';
+import { OrbitError, orbitFromPostgrest } from './errors/catalogue';
 import { NotFoundError } from './not-found';
 import { requireFreshUser, requireUser as requireLocalUser } from './require-user';
 import { exactFirst, parseCardQuery } from './search-query';
@@ -1203,14 +1203,23 @@ export async function deleteBoard(boardId: string, purge?: boolean): Promise<voi
   // One write path (ADR-5): the same per-op function the MCP delete_board
   // tool runs — the safe-deletion precondition (a board with cards
   // refuses without force) and the sanctioned purge (0061's purge_board)
-  // both live in the op, identical for web and MCP. The catalogue
-  // (0097) carries the refusal's human text; non-catalogue failures stay
-  // generic instead of leaking provider text.
+  // both live in the op, identical for web and MCP. Non-catalogue
+  // failures stay generic instead of leaking provider text.
   const { error } = await supabase.rpc('mcp_delete_board', {
     p_user_id: user.id,
     p_arg: { board_id: id, ...(purge ? { force: true } : {}) } as never,
   });
-  if (error) throw orbitFromPostgrest(error) ?? new Error('Could not delete that board');
+  if (!error) return;
+  const refusal = orbitFromPostgrest(error);
+  // The op words its precondition for agents ("force: true"); a person
+  // needs to hear where the confirmation lives instead.
+  if (refusal?.code === 'PRECONDITION') {
+    throw new OrbitError(
+      'PRECONDITION',
+      'This board still holds cards — deleting it would remove them permanently. Confirm the delete in board settings.',
+    );
+  }
+  throw refusal ?? new Error('Could not delete that board');
 }
 
 // ── list mutations ────────────────────────────────────────────────────────
