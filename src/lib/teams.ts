@@ -42,8 +42,7 @@ async function requireFreshSignedIn(supabase: Client) {
 }
 
 /** The op result's just-inserted notification rows, web-pushed (best
- *  effort, like the old insertNotifications always was — a push
- *  failure never broke the write). */
+ *  effort — a push failure never broke the write). */
 type OpNotification = {
   user_id: string;
   kind: string;

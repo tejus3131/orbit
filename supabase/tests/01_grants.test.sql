@@ -55,7 +55,15 @@ select is(array(select proname::text from per_op where not has_function_privileg
 select is(array(select proname::text from per_op where not has_function_privilege('service_role', oid, 'execute') order by 1),
           '{}'::text[], 'every per-op function is executable by service_role');
 select is(array(select proname::text from per_op where prosecdef order by 1),
-          '{}'::text[], 'every per-op function is SECURITY INVOKER');
+          array[
+            'mcp_add_team_member',
+            'mcp_remove_team_member',
+            'mcp_resolve_access_request',
+            'mcp_set_board_access',
+            'mcp_set_board_team_access',
+            'mcp_update_member_role'
+          ]::text[],
+          'only the notification-writing ops are SECURITY DEFINER (0111: their rows name other people, so they state the caller checks themselves)');
 
 -- The caller guard: a per-op call must act as its own JWT subject.
 set local role authenticated;

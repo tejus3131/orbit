@@ -272,8 +272,8 @@ select throws_like(
                jsonb_build_object('board_id', '5eed0000-0000-4000-8003-000000000004'::uuid,
                                   'user_id', '5eed0000-0000-4000-8000-000000000004'::uuid,
                                   'access', 'edit'))$$,
-  '%row-level security%',
-  'web: a view-only member is refused by RLS itself (the op adds no gate; Announcements — a board he can see)');
+  'ORB_FORBIDDEN',
+  'web: a view-only member is refused by the op (0111 states the delegation right itself; Announcements — a board he can see)');
 select throws_like(
   $$select pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_set_board_access',
                jsonb_build_object('board_id', '5eed0000-0000-4000-8003-000000000003'::uuid,

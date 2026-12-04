@@ -7,7 +7,7 @@ import { stringifySetCookie } from 'cookie';
 import { createSupabaseRequestClient, createSupabaseServiceClient } from '../../server/supabase';
 import { requireFreshUser } from '../require-user';
 import { friendlyError } from '../../server/friendly';
-import { insertNotifications } from '../../server/notify';
+import { pushNotifications } from '../../server/notify';
 import { orbitFromPostgrest, OrbitError } from '../errors/catalogue';
 import { env } from 'virtual:solid-env/server';
 import { brand } from '../brand';
@@ -148,11 +148,18 @@ export async function inviteMember(input: {
   if (error || !invite) throw new Error(error?.message ?? 'Could not create the invitation');
 
   // The in-app half of the invite: existing users hear about it in the
-  // bell too (email still goes out separately when configured).
+  // bell too (email still goes out separately when configured). The
+  // row itself is written by the database (notify_workspace_invite,
+  // 0111), derived from the invite row; this only adds the web push.
   if (profile?.id) {
     try {
+      const { error: notifyError } = await supabase.rpc('notify_workspace_invite', {
+        p_workspace_id: input.workspaceId,
+        p_email: email,
+      });
+      if (notifyError) throw notifyError;
       const acceptUrl = `${new URL(getRequestEvent()?.request.url ?? 'http://localhost:3000').origin}/invite/${invite.token}`;
-      await insertNotifications([
+      await pushNotifications([
         {
           userId: profile.id,
           kind: 'invite',

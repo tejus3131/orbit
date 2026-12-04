@@ -99,7 +99,9 @@ Permission group `access` (grant and resolve need admin).
 ## Network & failure behaviour
 
 Notification and backlink writes are best effort. They're logged and
-never fail the message (`insertNotifications`, `notify.ts`). The message
+never fail the message (the push fan-out in `notify.ts`; the rows
+themselves are written by the database op in the message's own
+transaction, `0104`/`0111`). The message
 itself is optimistic (see [board-chat](./board-chat.md)).
 
 > **Offline target ([ADR-0022](../../decisions/0022-offline-model.md)):**
