@@ -22,6 +22,7 @@ import type { JSX } from '@solidjs/web';
 
 import { isRetryableCode, type ErrorCode } from './errors/catalogue';
 import { OFFLINE_MESSAGE } from './errors/network';
+import { AUTH_REQUIRED_MESSAGE } from './auth-required';
 import type { PendingOp } from './sync';
 
 /** One unresolved failed write, as the tray lists it. */
@@ -58,9 +59,21 @@ export function opSummary(op: { summary?: string }): string {
  *  or generic copy — never a raw provider/database message. */
 export function opReason(op: { error?: string; code?: ErrorCode }): string {
   if (op.code) return op.error || 'Something went wrong';
+  // #251 — a session refusal is not a generic failure: the change is
+  // kept for the sign-in round trip, and the tray must say so.
+  if (op.error === AUTH_REQUIRED_MESSAGE)
+    return 'Sign in first — the change will save when you’re back';
   if (op.error === 'Timed out') return 'Timed out — the change was not saved';
   if (op.error === OFFLINE_MESSAGE) return `${OFFLINE_MESSAGE} — the change was not saved`;
   return 'Something went wrong — the change was not saved';
+}
+
+/** #251 — retry is for change failures a re-send can fix; a session
+ *  refusal can never succeed while signed out — the kept record
+ *  re-sends itself after the sign-in round trip, so the tray never
+ *  offers a dead-end Retry for one. */
+export function retryCanHelp(op: { error?: string; code?: ErrorCode }): boolean {
+  return op.error !== AUTH_REQUIRED_MESSAGE && (op.code === undefined || isRetryableCode(op.code));
 }
 
 /** The engine surface the tray needs — every engine matches. */
@@ -122,6 +135,9 @@ export function createOpFailures(): OpFailuresApi {
                 const entry = draft.list.find((f) => f.id === op.id);
                 if (entry) {
                   entry.reason = opReason(op);
+                  // A retry that fails differently changes what the tray
+                  // may offer (#251: a session refusal is not retryable).
+                  entry.retryable = retryCanHelp(op);
                   if (op.code !== undefined) entry.code = op.code;
                   else delete entry.code;
                 }
@@ -138,7 +154,7 @@ export function createOpFailures(): OpFailuresApi {
               summary: opSummary(op),
               reason: opReason(op),
               ...(op.code !== undefined ? { code: op.code } : {}),
-              retryable: op.code === undefined || isRetryableCode(op.code),
+              retryable: retryCanHelp(op),
               at: op.at,
               stale: false,
             };

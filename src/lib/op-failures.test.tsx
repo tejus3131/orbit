@@ -391,6 +391,58 @@ describe('the failures tray (#121)', () => {
     utils.unmount();
   });
 
+  it('a session refusal says so and never offers a dead-end Retry (#251)', async () => {
+    const initial = base();
+    let api!: OpFailuresApi;
+    let engine!: ReturnType<typeof createBoardEngine>;
+    const utils = render(() => (
+      <OpFailuresProvider>
+        <TrayProbe
+          onReady={(a, e) => {
+            api = a;
+            engine = e;
+          }}
+          initial={initial}
+          failSend={() => false}
+        />
+      </OpFailuresProvider>
+    ));
+    await settle();
+
+    // The wire shape of a refused session (#251): the server function
+    // answers with a 500 around the safe-marked error, and only its
+    // properties survive the round-trip — name, code, message.
+    engine.mutate({
+      kind: 'update-card',
+      guards: ['c1'],
+      describe: () => describeBoardOp(BOARD_SAMPLES['update-card'], base()),
+      apply: (draft) => {
+        const card = draft.cards.find((c) => c.id === 'c1');
+        if (card) card.title = 'Renamed while away';
+      },
+      send: () =>
+        Promise.reject({
+          name: 'AuthRequiredError',
+          code: 'AUTH_REQUIRED',
+          message: 'Sign in first',
+          status: 401,
+        }),
+      echo: (durable) =>
+        durable.cards.some((c) => c.id === 'c1' && c.title === 'Renamed while away'),
+    });
+    await settle();
+
+    expect(api.list()).toHaveLength(1);
+    const refused: OpFailure = api.list()[0]!;
+    // The tray tells the user to sign in — not generic failure copy over
+    // a change that is safely waiting for the round trip.
+    expect(refused.reason).toBe('Sign in first — the change will save when you’re back');
+    // And no Retry: a re-send cannot succeed while signed out. The kept
+    // record re-sends itself once the ceremony returns.
+    expect(refused.retryable).toBe(false);
+    utils.unmount();
+  });
+
   it('the panel’s open state is shared API state — the sync chip opens the tray (#146)', async () => {
     let api!: OpFailuresApi;
     const utils = render(() => (
