@@ -8,6 +8,8 @@ import { type CardView, type ListRow } from '../../lib/boards';
 import { type Member, type WorkspaceDetail } from '../../lib/workspaces';
 import { setBoardTeamAccess } from '../../lib/teams';
 import { errorMessage } from '../../lib/error-message';
+import { useOffline } from '../../lib/use-offline';
+import { OfflineNote } from '../OfflineNote';
 
 /**
  * Board settings drawer — the board's own management surface:
@@ -63,6 +65,10 @@ export function BoardSettings(props: {
   const [resolvedShown, setResolvedShown] = createSignal(20);
   /** The purge confirm's typed board name (0061's deliberate path). */
   const [typedConfirm, setTypedConfirm] = createSignal('');
+  // #255 — access, delegation, team access and delete are server ops
+  // (no outbox); offline they disable with the why. Name, description
+  // and list/card writing stay enabled — those queue and sync later.
+  const offline = useOffline();
 
   // Escape closes (same affordance as the card drawer).
   const onKey = (event: KeyboardEvent) => {
@@ -192,7 +198,10 @@ export function BoardSettings(props: {
       {/* ── per-member access to this board ──────────────────────────── */}
       <section class="mt-6">
         <h3 class="text-xs font-semibold uppercase tracking-wider text-neutral-400">
-          Access on this board
+          Access on this board{' '}
+          <Show when={props.isWsAdmin}>
+            <OfflineNote />
+          </Show>
         </h3>
         <Show
           when={props.isWsAdmin}
@@ -258,7 +267,8 @@ export function BoardSettings(props: {
                           <button
                             type="button"
                             title={option.hint}
-                            class={`rounded-md px-2.5 py-1 text-xs font-medium ${
+                            disabled={offline()}
+                            class={`rounded-md px-2.5 py-1 text-xs font-medium disabled:cursor-not-allowed ${
                               current() === option.value
                                 ? 'bg-indigo-600 text-white'
                                 : 'text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800'
@@ -281,7 +291,10 @@ export function BoardSettings(props: {
       {/* ── mention access: who may let people in ────────────────────── */}
       <section class="mt-6">
         <h3 class="text-xs font-semibold uppercase tracking-wider text-neutral-400">
-          Mention access
+          Mention access{' '}
+          <Show when={props.isWsAdmin}>
+            <OfflineNote />
+          </Show>
         </h3>
         {/* The switch is owners/admins only (enforced server-side too).
             Members get one status line and none of the switch's labelling,
@@ -303,8 +316,9 @@ export function BoardSettings(props: {
               type="button"
               role="switch"
               aria-checked={props.accessDelegation ? 'true' : 'false'}
+              disabled={offline()}
               title="Toggle who may grant access when someone is mentioned without it"
-              class={`relative h-6 w-11 shrink-0 cursor-pointer rounded-full transition ${
+              class={`relative h-6 w-11 shrink-0 cursor-pointer rounded-full transition disabled:cursor-not-allowed disabled:opacity-50 ${
                 props.accessDelegation ? 'bg-indigo-600' : 'bg-neutral-300 dark:bg-neutral-700'
               }`}
               onClick={() => props.onToggleDelegation(!props.accessDelegation)}
@@ -395,7 +409,8 @@ export function BoardSettings(props: {
                           {(option) => (
                             <button
                               type="button"
-                              class={`rounded-md px-2.5 py-1 text-xs font-medium ${
+                              disabled={offline()}
+                              class={`rounded-md px-2.5 py-1 text-xs font-medium disabled:cursor-not-allowed ${
                                 current() === option
                                   ? 'bg-indigo-600 text-white'
                                   : 'text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800'
@@ -493,7 +508,9 @@ export function BoardSettings(props: {
       {/* ── danger zone ──────────────────────────────────────────────── */}
       <Show when={props.canDelete}>
         <section class="mt-6 border-t border-neutral-200 pt-4 dark:border-neutral-800">
-          <h3 class="text-xs font-semibold uppercase tracking-wider text-red-500">Danger zone</h3>
+          <h3 class="text-xs font-semibold uppercase tracking-wider text-red-500">
+            Danger zone <OfflineNote />
+          </h3>
           <p class="mt-1 text-xs text-neutral-400">
             Deleting removes the board, its lists, cards, and comments for everyone.
             <Show when={props.cardCount > 0}>
@@ -507,7 +524,8 @@ export function BoardSettings(props: {
             fallback={
               <button
                 type="button"
-                class="mt-2 rounded-lg border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-50 dark:border-red-900 dark:hover:bg-red-950"
+                disabled={offline()}
+                class="mt-2 rounded-lg border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50 dark:border-red-900 dark:hover:bg-red-950"
                 onClick={() => {
                   setTypedConfirm('');
                   setConfirmingDelete(true);
@@ -530,13 +548,14 @@ export function BoardSettings(props: {
                   <input
                     class="max-w-xs"
                     value={typedConfirm()}
+                    disabled={offline()}
                     onInput={(event) => setTypedConfirm(event.currentTarget.value)}
                     placeholder={props.board.name}
                   />
                   <span class="flex items-center gap-2">
                     <button
                       type="button"
-                      disabled={props.deleting || typedConfirm() !== props.board.name}
+                      disabled={props.deleting || typedConfirm() !== props.board.name || offline()}
                       class="rounded-lg bg-red-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-500 disabled:opacity-50"
                       onClick={() => props.onDelete(true)}
                     >
@@ -556,7 +575,7 @@ export function BoardSettings(props: {
               <span class="mt-2 flex items-center gap-2">
                 <button
                   type="button"
-                  disabled={props.deleting}
+                  disabled={props.deleting || offline()}
                   class="rounded-lg bg-red-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-500 disabled:opacity-50"
                   onClick={() => props.onDelete(false)}
                 >

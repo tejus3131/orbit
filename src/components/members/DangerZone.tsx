@@ -6,6 +6,8 @@ import { Show, createSignal } from 'solid-js';
 
 import { deleteWorkspace, purgeAllBoards, type WorkspaceRole } from '../../lib/workspaces';
 import { errorMessage } from '../../lib/error-message';
+import { useOffline } from '../../lib/use-offline';
+import { OfflineNote } from '../OfflineNote';
 
 export function DangerZone(props: {
   workspaceId: string;
@@ -17,6 +19,9 @@ export function DangerZone(props: {
   onBoardsPurged: () => Promise<unknown>;
 }) {
   const navigate = useNavigate();
+  // Purge and delete are irreversible server ops — offline they say
+  // why, disabled. Nothing here is queueable.
+  const offline = useOffline();
   // ── bulk purge: every board, one typed confirmation (0070). The
   // workspace itself stays — this is the "empty it out" path that makes
   // the final delete possible.
@@ -66,7 +71,7 @@ export function DangerZone(props: {
         <h2 class="text-sm font-semibold uppercase tracking-wider text-red-500">Danger zone</h2>
         <p class="mt-1 text-xs text-neutral-400">
           Deleting removes the workspace and every board, card, comment, team, and invite inside it
-          — for everyone.
+          — for everyone. <OfflineNote />
         </p>
         <Show when={purgeNote()}>
           <p class="mt-2 text-xs text-neutral-500 dark:text-neutral-400">{purgeNote()}</p>
@@ -89,7 +94,7 @@ export function DangerZone(props: {
               <div class="mt-2 flex items-center gap-2">
                 <button
                   type="button"
-                  disabled={purging() || purgeTyped() !== props.workspaceName}
+                  disabled={purging() || purgeTyped() !== props.workspaceName || offline()}
                   class="rounded-lg bg-red-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-500 disabled:opacity-50"
                   onClick={() => void purgeWs()}
                 >
@@ -113,7 +118,8 @@ export function DangerZone(props: {
         >
           <button
             type="button"
-            class="mt-2 rounded-lg border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-50 dark:border-red-900 dark:hover:bg-red-950"
+            disabled={offline()}
+            class="mt-2 rounded-lg border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50 dark:border-red-900 dark:hover:bg-red-950"
             onClick={() => {
               setPurgeNote(null);
               setPurgePanel(true);
@@ -127,7 +133,8 @@ export function DangerZone(props: {
           fallback={
             <button
               type="button"
-              class="mt-2 rounded-lg border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-50 dark:border-red-900 dark:hover:bg-red-950"
+              disabled={offline()}
+              class="mt-2 rounded-lg border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50 dark:border-red-900 dark:hover:bg-red-950"
               onClick={() => setConfirmingDeleteWs(true)}
             >
               Delete this workspace…
@@ -137,7 +144,7 @@ export function DangerZone(props: {
           <span class="mt-2 flex items-center gap-2">
             <button
               type="button"
-              disabled={deletingWs()}
+              disabled={deletingWs() || offline()}
               class="rounded-lg bg-red-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-500 disabled:opacity-50"
               onClick={() => void deleteWs()}
             >

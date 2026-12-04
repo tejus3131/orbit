@@ -7,6 +7,8 @@ import { liveQuery } from '@solidjs/router';
 import { Show, createEffect, createSignal, onCleanup, onSettled } from 'solid-js';
 
 import { PermissionPicker } from '../../components/PermissionPicker';
+import { StatusPage } from '../../components/StatusPage';
+import { showOfflineToast } from '../../components/OfflineToast';
 import { listMyWorkspaceChoices } from '../../lib/mcp-auth';
 import {
   capFromChoice,
@@ -16,7 +18,8 @@ import {
   workspaceOpsToSelection,
   type PermissionSelection,
 } from '../../lib/mcp-permissions';
-import { isOnline, onBrowserOnlineChange } from '../../lib/offline-state';
+import { useOffline } from '../../lib/use-offline';
+import { OfflineNote } from '../../components/OfflineNote';
 import { cancellable, type CancellableStream } from '../../lib/cache';
 import { myMembershipWatch } from '../../lib/workspaces';
 import { brand } from '../../lib/brand';
@@ -51,46 +54,53 @@ export default function ConnectionPage(props: RouteProps<'/connection/:tokenId'>
   const [error, setError] = createSignal<string | null>(null);
   const [busy, setBusy] = createSignal(false);
   const [confirmRevoke, setConfirmRevoke] = createSignal(false);
-  // Revoke has no offline path (api_tokens isn't part of the sync
-  // engine's outbox), so offline the button explains itself instead of
-  // failing after the click. Reads the device's network like the banner
-  // reads the combined signal: the device claim is what blocks a revoke
-  // retry, the heartbeat's verdict is about the app's own sync.
-  const [online, setOnline] = createSignal(isOnline());
-  onSettled(() => {
-    const off = onBrowserOnlineChange(() => setOnline(isOnline()));
-    return off;
-  });
+  // #255 — nothing on this page queues offline (rename, permissions and
+  // revoke all hit api_tokens directly), so every control reads the
+  // combined verdict and says why, disabled. The connection itself
+  // keeps rendering.
+  const offline = useOffline();
 
+  // #255 — the detail is a direct server read (tokens are never
+  // cached): the load skips while offline and re-runs when the
+  // connection returns (the compute reads the verdict). A failure
+  // stays quiet — the gate below owns the offline story, this retry
+  // owns the reconnect.
   createEffect(
-    () => props.params.tokenId,
-    (tokenId) =>
+    () => [props.params.tokenId, offline()] as const,
+    ([tokenId, isOffline]) => {
+      if (isOffline) return;
       void (async () => {
-        const [detail, choices] = await Promise.all([
-          getConnection(tokenId),
-          listMyWorkspaceChoices(),
-        ]);
-        if (!detail) {
-          navigate('/profile', { replace: true });
-          return;
+        try {
+          const [detail, choices] = await Promise.all([
+            getConnection(tokenId),
+            listMyWorkspaceChoices(),
+          ]);
+          if (!detail) {
+            navigate('/profile', { replace: true });
+            return;
+          }
+          setConnection(detail);
+          setName(detail.name);
+          setWorkspaces(choices);
+          // Legacy tokens (pre per-workspace permissions) convert on first
+          // save; the picker starts from the flat grant applied everywhere.
+          const legacyScope =
+            detail.workspace_ops === null
+              ? (detail.legacy_workspace_scope ?? choices.map((ws) => ws.id))
+              : null;
+          setSelection(
+            legacyScope
+              ? // Legacy token: the flat grant (null = full power) applied to
+                // each workspace it was scoped to. First save converts it.
+                workspaceOpsToSelection(null, detail.legacy_allowed_ops ?? undefined, legacyScope)
+              : workspaceOpsToSelection(detail.workspace_ops),
+          );
+        } catch {
+          // Calm: offline arrivals are gated below; this only hits a
+          // mid-load drop, and the reconnect re-run picks it back up.
         }
-        setConnection(detail);
-        setName(detail.name);
-        setWorkspaces(choices);
-        // Legacy tokens (pre per-workspace permissions) convert on first
-        // save; the picker starts from the flat grant applied everywhere.
-        const legacyScope =
-          detail.workspace_ops === null
-            ? (detail.legacy_workspace_scope ?? choices.map((ws) => ws.id))
-            : null;
-        setSelection(
-          legacyScope
-            ? // Legacy token: the flat grant (null = full power) applied to
-              // each workspace it was scoped to. First save converts it.
-              workspaceOpsToSelection(null, detail.legacy_allowed_ops ?? undefined, legacyScope)
-            : workspaceOpsToSelection(detail.workspace_ops),
-        );
-      })(),
+      })();
+    },
   );
 
   // ── live caps ─────────────────────────────────────────────────────────
@@ -255,106 +265,140 @@ export default function ConnectionPage(props: RouteProps<'/connection/:tokenId'>
     }
   };
 
+  // #255 — a connection page can't render offline (nothing of it is
+  // cached): the gate says so on arrival — the calm page plus the
+  // toast — instead of a blank page behind a swallowed fetch. The
+  // moment the connection returns, the load above re-runs and the
+  // page fills in on its own.
+  const blocked = () => offline() && connection() === null;
+  createEffect(
+    () => blocked(),
+    (isBlocked, wasBlocked) => {
+      if (isBlocked && !wasBlocked) showOfflineToast("You're offline — can't open this connection");
+    },
+  );
+
   return (
-    <main class="mx-auto max-w-2xl px-4 py-10">
-      <Title>Connection — {brand.name}</Title>
-      <p class="text-xs font-semibold uppercase tracking-wider text-indigo-500">MCP connection</p>
-      <h1 class="mt-1 text-2xl font-bold tracking-tight">{name() || 'Connection'}</h1>
-      <Show when={connection()}>
-        <p class="mt-1 text-xs text-neutral-400">
-          Created {new Date(connection()!.created_at).toLocaleDateString()} ·{' '}
-          <Show when={connection()!.last_used_at} fallback="never used">
-            {(lastUsed) => `last used ${new Date(lastUsed()).toLocaleString()}`}
-          </Show>
-        </p>
+    <Show
+      when={!blocked()}
+      fallback={
+        <StatusPage
+          variant="offline"
+          message="This connection's details aren't saved on this device, so they can't open offline. Your connections are safe — nothing about them changes while you're away."
+          secondary={{ label: 'Back to your profile', href: '/profile' }}
+        />
+      }
+    >
+      <main class="mx-auto max-w-2xl px-4 py-10">
+        <Title>Connection — {brand.name}</Title>
+        <p class="text-xs font-semibold uppercase tracking-wider text-indigo-500">MCP connection</p>
+        <h1 class="mt-1 text-2xl font-bold tracking-tight">{name() || 'Connection'}</h1>
+        <Show when={connection()}>
+          <p class="mt-1 text-xs text-neutral-400">
+            Created {new Date(connection()!.created_at).toLocaleDateString()} ·{' '}
+            <Show when={connection()!.last_used_at} fallback="never used">
+              {(lastUsed) => `last used ${new Date(lastUsed()).toLocaleString()}`}
+            </Show>
+          </p>
 
-        <label class="mt-6 block">
-          <span class="mb-1 block text-sm font-medium">Connection name</span>
-          <div class="flex gap-2">
-            <input
-              type="text"
-              value={name()}
-              maxlength="80"
-              onInput={(event) => onNameInput(event.currentTarget.value)}
-              class="w-full rounded-xl border border-neutral-300 bg-white px-3 py-2 text-sm dark:border-neutral-700 dark:bg-neutral-900"
-            />
+          <label class="mt-6 block">
+            <span class="mb-1 block text-sm font-medium">Connection name</span>
+            <div class="flex items-center gap-2">
+              <input
+                type="text"
+                value={name()}
+                maxlength="80"
+                disabled={offline()}
+                onInput={(event) => onNameInput(event.currentTarget.value)}
+                class="w-full rounded-xl border border-neutral-300 bg-white px-3 py-2 text-sm disabled:opacity-60 dark:border-neutral-700 dark:bg-neutral-900"
+              />
+            </div>
+            <OfflineNote />
+          </label>
+
+          <div class="mt-6">
+            <p class="mb-2 text-sm font-medium">What this connection can do</p>
+            <div
+              aria-disabled={offline() ? 'true' : undefined}
+              class={{ 'pointer-events-none opacity-60': offline() }}
+            >
+              <PermissionPicker
+                selection={selection()}
+                workspaces={workspaces()}
+                onChange={onPermissionsChange}
+              />
+            </div>
+            <OfflineNote />
           </div>
-        </label>
 
-        <div class="mt-6">
-          <p class="mb-2 text-sm font-medium">What this connection can do</p>
-          <PermissionPicker
-            selection={selection()}
-            workspaces={workspaces()}
-            onChange={onPermissionsChange}
-          />
-        </div>
-
-        <Show when={status()}>
-          <p class="mt-3 text-xs text-neutral-400">{status()}</p>
-        </Show>
-        <Show when={error()}>
-          <p
-            role="alert"
-            class="mt-3 flex items-center justify-between gap-3 rounded-xl bg-red-50 p-3 text-sm text-red-700 dark:bg-red-950 dark:text-red-300"
-          >
-            <span>{error()}</span>
-            <button
-              type="button"
-              onClick={retrySave}
-              class="shrink-0 rounded-lg border border-red-300 px-3 py-1 text-xs font-semibold dark:border-red-800"
-            >
-              Retry
-            </button>
-          </p>
-        </Show>
-
-        <div class="mt-8 border-t border-neutral-200 pt-5 dark:border-neutral-800">
-          <p class="mb-2 text-sm font-medium">Revoke connection</p>
-          <p class="mb-3 text-xs text-neutral-500 dark:text-neutral-400">
-            Revoking signs the agent out immediately. To keep using it, you'll need to reconnect the
-            MCP client through the sign-in flow and grant access again.
-          </p>
-          <Show
-            when={!confirmRevoke()}
-            fallback={
-              <>
-                <div class="flex items-center gap-2">
-                  <button
-                    type="button"
-                    disabled={busy() || !online()}
-                    onClick={() => void revoke()}
-                    class="rounded-xl bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-500 disabled:opacity-50"
-                  >
-                    {busy() ? 'Revoking…' : 'Yes, revoke it'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setConfirmRevoke(false)}
-                    class="rounded-xl border border-neutral-300 px-4 py-2 text-sm font-medium dark:border-neutral-700"
-                  >
-                    Keep it
-                  </button>
-                </div>
-                <Show when={!online()}>
-                  <p role="status" class="mt-2 text-xs text-amber-600 dark:text-amber-400">
-                    You're offline — revoking needs a connection and can't be queued. The agent
-                    keeps its access until you revoke it.
-                  </p>
-                </Show>
-              </>
-            }
-          >
-            <button
-              type="button"
-              onClick={() => setConfirmRevoke(true)}
-              class="rounded-xl border border-red-300 px-4 py-2 text-sm font-semibold text-red-600 hover:bg-red-50 dark:border-red-900 dark:text-red-400 dark:hover:bg-red-950"
-            >
-              Revoke this connection
-            </button>
+          <Show when={status()}>
+            <p class="mt-3 text-xs text-neutral-400">{status()}</p>
           </Show>
-        </div>
-      </Show>
-    </main>
+          <Show when={error()}>
+            <p
+              role="alert"
+              class="mt-3 flex items-center justify-between gap-3 rounded-xl bg-red-50 p-3 text-sm text-red-700 dark:bg-red-950 dark:text-red-300"
+            >
+              <span>{error()}</span>
+              <button
+                type="button"
+                onClick={retrySave}
+                class="shrink-0 rounded-lg border border-red-300 px-3 py-1 text-xs font-semibold dark:border-red-800"
+              >
+                Retry
+              </button>
+            </p>
+          </Show>
+
+          <div class="mt-8 border-t border-neutral-200 pt-5 dark:border-neutral-800">
+            <p class="mb-2 text-sm font-medium">Revoke connection</p>
+            <p class="mb-3 text-xs text-neutral-500 dark:text-neutral-400">
+              Revoking signs the agent out immediately. To keep using it, you'll need to reconnect
+              the MCP client through the sign-in flow and grant access again.
+            </p>
+            <Show
+              when={!confirmRevoke()}
+              fallback={
+                <>
+                  <div class="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={busy() || offline()}
+                      onClick={() => void revoke()}
+                      class="rounded-xl bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-500 disabled:opacity-50"
+                    >
+                      {busy() ? 'Revoking…' : 'Yes, revoke it'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmRevoke(false)}
+                      class="rounded-xl border border-neutral-300 px-4 py-2 text-sm font-medium dark:border-neutral-700"
+                    >
+                      Keep it
+                    </button>
+                  </div>
+                  <Show when={offline()}>
+                    <p role="status" class="mt-2 text-xs text-amber-600 dark:text-amber-400">
+                      You're offline — revoking needs a connection and can't be queued. The agent
+                      keeps its access until you revoke it.
+                    </p>
+                  </Show>
+                </>
+              }
+            >
+              <button
+                type="button"
+                disabled={offline()}
+                onClick={() => setConfirmRevoke(true)}
+                class="rounded-xl border border-red-300 px-4 py-2 text-sm font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50 dark:border-red-900 dark:text-red-400 dark:hover:bg-red-950"
+              >
+                Revoke this connection
+              </button>
+              <OfflineNote />
+            </Show>
+          </div>
+        </Show>
+      </main>
+    </Show>
   );
 }

@@ -8,6 +8,8 @@ import { Avatar } from '../Avatar';
 import { createTeam, deleteTeam, reinstateTeam } from '../../lib/teams';
 import { type Member, type TeamView, type WorkspaceRole } from '../../lib/workspaces';
 import { errorMessage } from '../../lib/error-message';
+import { useOffline } from '../../lib/use-offline';
+import { OfflineNote } from '../OfflineNote';
 import type { WorkspaceOpPayload } from '../../lib/workspace-ops';
 
 export function TeamsSection(props: {
@@ -24,6 +26,10 @@ export function TeamsSection(props: {
   onRelayTeamOp: (payload: WorkspaceOpPayload) => void;
 }) {
   // Teams.
+  // Team create/decommission/reinstate are server ops (the relay echo
+  // retires them) — offline the controls say why, disabled. The team
+  // list itself is cached and keeps rendering.
+  const offline = useOffline();
   const [teamName, setTeamName] = createSignal('');
   const [teamDescription, setTeamDescription] = createSignal('');
   const [teamBusy, setTeamBusy] = createSignal(false);
@@ -84,7 +90,9 @@ export function TeamsSection(props: {
       {/* ── teams ─────────────────────────────────────────────── */}
       <section class="mt-8">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <h2 class="text-sm font-semibold uppercase tracking-wider text-neutral-400">Teams</h2>
+          <h2 class="text-sm font-semibold uppercase tracking-wider text-neutral-400">
+            Teams <OfflineNote />
+          </h2>
           <div class="flex items-center gap-2">
             <input
               type="search"
@@ -96,7 +104,8 @@ export function TeamsSection(props: {
             <Show when={props.isWsAdmin()} fallback={<span />}>
               <button
                 type="button"
-                class="shrink-0 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500"
+                disabled={offline()}
+                class="shrink-0 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
                 onClick={() => {
                   setTeamName('');
                   setTeamDescription('');
@@ -176,7 +185,8 @@ export function TeamsSection(props: {
                       <button
                         type="button"
                         title="Decommission team (mentions keep working; members and access drop)"
-                        class="shrink-0 rounded-lg px-2 py-1 text-xs font-medium text-neutral-300 hover:bg-red-50 hover:text-red-500 dark:text-neutral-600 dark:hover:bg-red-950"
+                        disabled={offline()}
+                        class="shrink-0 rounded-lg px-2 py-1 text-xs font-medium text-neutral-300 hover:bg-red-50 hover:text-red-500 disabled:opacity-50 dark:text-neutral-600 dark:hover:bg-red-950"
                         onClick={() =>
                           void teamAction(
                             () => deleteTeam(team.id),
@@ -224,7 +234,8 @@ export function TeamsSection(props: {
                       <Show when={props.isWsAdmin()}>
                         <button
                           type="button"
-                          class="shrink-0 rounded-lg border border-neutral-300 px-2.5 py-1 text-xs font-medium text-neutral-500 hover:border-indigo-400 hover:text-indigo-600 dark:border-neutral-700 dark:text-neutral-400"
+                          disabled={offline()}
+                          class="shrink-0 rounded-lg border border-neutral-300 px-2.5 py-1 text-xs font-medium text-neutral-500 hover:border-indigo-400 hover:text-indigo-600 disabled:opacity-50 dark:border-neutral-700 dark:text-neutral-400"
                           onClick={() =>
                             void teamAction(
                               () => reinstateTeam(team.id),
@@ -297,7 +308,7 @@ export function TeamsSection(props: {
               </button>
               <button
                 type="submit"
-                disabled={!teamName().trim() || teamBusy()}
+                disabled={!teamName().trim() || teamBusy() || offline()}
                 class="rounded-lg bg-indigo-600 px-4 py-1.5 text-sm font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
               >
                 {teamBusy() ? 'Creating…' : 'Create team'}

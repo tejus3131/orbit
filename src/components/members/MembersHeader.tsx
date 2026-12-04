@@ -7,6 +7,8 @@ import { Show, createSignal } from 'solid-js';
 
 import { leaveWorkspace, renameWorkspace, type WorkspaceRole } from '../../lib/workspaces';
 import { errorMessage } from '../../lib/error-message';
+import { useOffline } from '../../lib/use-offline';
+import { OfflineNote } from '../OfflineNote';
 import type { WorkspaceOpPayload } from '../../lib/workspace-ops';
 
 export function MembersHeader(props: {
@@ -20,7 +22,9 @@ export function MembersHeader(props: {
   onRunOp: (payload: WorkspaceOpPayload, send: () => Promise<unknown>) => void;
 }) {
   const navigate = useNavigate();
-  // Workspace rename (owners).
+  // Workspace rename (owners). Leaving is a server op with a redirect
+  // after it — offline both say why, disabled.
+  const offline = useOffline();
   const [renaming, setRenaming] = createSignal(false);
   const [nameDraft, setNameDraft] = createSignal('');
   const [confirmingLeave, setConfirmingLeave] = createSignal(false);
@@ -79,7 +83,8 @@ export function MembersHeader(props: {
               />
               <button
                 type="submit"
-                class="rounded-lg bg-indigo-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-indigo-500"
+                disabled={offline()}
+                class="rounded-lg bg-indigo-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
               >
                 Save
               </button>
@@ -99,7 +104,8 @@ export function MembersHeader(props: {
               <button
                 type="button"
                 title="Rename workspace"
-                class="rounded-md px-1.5 py-0.5 text-sm text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700 dark:hover:bg-neutral-800 dark:hover:text-neutral-200"
+                disabled={offline()}
+                class="rounded-md px-1.5 py-0.5 text-sm text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700 disabled:opacity-50 dark:hover:bg-neutral-800 dark:hover:text-neutral-200"
                 onClick={() => {
                   setNameDraft(props.workspace.name);
                   setRenaming(true);
@@ -111,7 +117,7 @@ export function MembersHeader(props: {
           </h1>
         </Show>
         <p class="mt-1 text-sm text-neutral-500 dark:text-neutral-400">
-          People with access · you are {props.myRole}
+          People with access · you are {props.myRole} <OfflineNote />
         </p>
       </div>
       <div class="flex items-center gap-2">
@@ -121,7 +127,8 @@ export function MembersHeader(props: {
             fallback={
               <button
                 type="button"
-                class="rounded-lg border border-red-200 px-3 py-1.5 text-sm font-medium text-red-600 hover:bg-red-50 dark:border-red-900 dark:text-red-400 dark:hover:bg-red-950"
+                disabled={offline()}
+                class="rounded-lg border border-red-200 px-3 py-1.5 text-sm font-medium text-red-600 hover:bg-red-50 disabled:opacity-50 dark:border-red-900 dark:text-red-400 dark:hover:bg-red-950"
                 onClick={() => setConfirmingLeave(true)}
               >
                 Leave workspace
@@ -132,7 +139,7 @@ export function MembersHeader(props: {
               Really leave?
               <button
                 type="button"
-                disabled={leaving()}
+                disabled={leaving() || offline()}
                 class="rounded-lg bg-red-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-red-500 disabled:opacity-60"
                 onClick={() => void leave()}
               >

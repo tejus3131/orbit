@@ -6,10 +6,14 @@
 // face, the hover card and the failure toasts).
 import { Title } from '@solidjs/meta';
 import type { RouteProps } from '@solidjs/router';
-import { Show } from 'solid-js';
+import { Show, createEffect, createSignal } from 'solid-js';
 
 import { requestSelfBoardAccess } from '../../lib/access';
 import { brand } from '../../lib/brand';
+import { cacheGet } from '../../lib/cache';
+import type { BoardSnapshot } from '../../lib/boards';
+import { useOffline } from '../../lib/use-offline';
+import { showOfflineToast } from '../../components/OfflineToast';
 import { DetailHoverCard } from '../../components/board/DetailHoverCard';
 import { FailureToasts } from '../../components/board/FailureToasts';
 import { StatusPage } from '../../components/StatusPage';
@@ -24,6 +28,61 @@ import { createBoardUi } from '../../components/board/route/create-board-ui';
 import { createWorkspaceSync } from '../../components/board/route/create-workspace-sync';
 
 export default function Board(props: RouteProps<'/b/:boardId'>) {
+  // The offline open gate (card #255): a board with no cached snapshot
+  // cannot load offline — the engine would sit parked on its empty seed
+  // painting a nameless, columnless board (the broken look this card
+  // exists to prevent). Say it instead: a calm page with the why and a
+  // way back, plus the quiet toast. Reactive — the moment connectivity
+  // returns, the real page mounts and loads normally.
+  const offline = useOffline();
+  // The cache read is async (IndexedDB, ~1ms), so the gate can't ask it
+  // synchronously. `seeded` holds the last verdict for this board —
+  // read at mount and on every id change (optimistic in between: a
+  // cached offline open never flashes the gate) — and set true by the
+  // live engine the moment it paints, because a board that loaded
+  // live is saved on this device no matter what the mount-time read
+  // said (its first yield also writes the cache, but that write is
+  // fire-and-forget — the engine's own resolved flag is the race-free
+  // half; re-reading the cache on the offline flip raced that write
+  // and gated working boards).
+  const [seeded, setSeeded] = createSignal(true);
+  createEffect(
+    () => props.params.boardId,
+    (boardId) => {
+      setSeeded(true);
+      void cacheGet<BoardSnapshot>(`board:${boardId}`).then((snapshot) =>
+        setSeeded(snapshot !== null),
+      );
+    },
+  );
+  const blocked = () => offline() && !seeded();
+  createEffect(
+    () => blocked(),
+    (isBlocked, wasBlocked) => {
+      if (isBlocked && !wasBlocked) showOfflineToast("You're offline — can't open this board");
+    },
+  );
+  return (
+    <Show
+      when={!blocked()}
+      fallback={
+        <StatusPage
+          variant="offline"
+          // The preset title ("You're offline") stays: it is the one
+          // sentence every offline surface shares (e2e holds it). The
+          // message carries the board-specific why, and the secondary
+          // is the way back.
+          message="This board isn't saved on this device yet, so it can't open offline. Boards you've already opened keep working."
+          secondary={{ label: 'Back to your boards', href: '/' }}
+        />
+      }
+    >
+      <BoardPage {...props} onSeeded={() => setSeeded(true)} />
+    </Show>
+  );
+}
+
+function BoardPage(props: RouteProps<'/b/:boardId'> & { onSeeded: () => void }) {
   // Called synchronously, in the order the route's body always created
   // them — every signal/effect/memo keeps its owner and creation order.
   const sync = createBoardSync(props);
@@ -31,6 +90,18 @@ export default function Board(props: RouteProps<'/b/:boardId'>) {
   const ui = createBoardUi(props, sync);
   const ops = createBoardOps(props, sync);
   const actions = createBoardActions(props, sync, ws);
+
+  // The engine painted a real snapshot: this board is on this device
+  // now (memory and cache) — the offline gate (#255) must never block
+  // it again, whatever the mount-time cache read happened to say. Keyed
+  // on the id too: a board-to-board hop keeps this component instance,
+  // and the gate's verdict is per board.
+  createEffect(
+    () => [props.params.boardId, sync.engine.resolved()] as const,
+    ([, resolved]) => {
+      if (resolved) props.onSeeded();
+    },
+  );
 
   return (
     <>

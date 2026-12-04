@@ -16,6 +16,8 @@ import {
   type WorkspaceDetail,
 } from '../lib/workspaces';
 import { cacheGet, cachePut, cachedStream, type CancellableStream } from '../lib/cache';
+import { useOffline } from '../lib/use-offline';
+import { OfflineNote } from '../components/OfflineNote';
 
 const PRIORITIES = ['', 'urgent', 'high', 'medium', 'low'];
 
@@ -28,6 +30,9 @@ const PRIORITIES = ['', 'urgent', 'high', 'medium', 'low'];
 export default function SearchPage() {
   const workspaces = createMemo(() => getMyWorkspaces());
   const workspaceId = () => workspaces().find((w) => w.current)?.id ?? '';
+  // #255 — search runs on the server: offline the input disables and
+  // says why; a pending search fires on reconnect.
+  const offline = useOffline();
 
   // Members + tags for the filter bar — LIVE: access changes (grants,
   // revokes, invites) reshape the filter options and the results without
@@ -183,6 +188,9 @@ export default function SearchPage() {
       // the very first search is swallowed while the query loads and never
       // re-runs.
       if (!filters.dirty || !filters.ws) return;
+      // #255 — search runs on the server; offline the input is disabled
+      // and a pending (still dirty) search fires on reconnect.
+      if (offline()) return;
       setDirty(false);
       setBusy(true);
       // Only set keys cross the wire — undefined values make the server
@@ -236,16 +244,20 @@ export default function SearchPage() {
 
       {/* ── filter bar ─────────────────────────────────────────────────── */}
       <div class="mt-6 flex flex-col gap-3">
-        <input
-          type="search"
-          placeholder="Search title, description, or #number…"
-          class="w-full"
-          value={query()}
-          onInput={(event) => {
-            setQuery(event.currentTarget.value);
-            setDirty(true);
-          }}
-        />
+        <div class="flex flex-col gap-1">
+          <input
+            type="search"
+            placeholder="Search title, description, or #number…"
+            disabled={offline()}
+            class="w-full"
+            value={query()}
+            onInput={(event) => {
+              setQuery(event.currentTarget.value);
+              setDirty(true);
+            }}
+          />
+          <OfflineNote label="Search needs a connection" />
+        </div>
         <div class="flex flex-wrap items-center gap-2">
           <FilterDropdown
             label="Tags"

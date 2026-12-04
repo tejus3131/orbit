@@ -1,5 +1,5 @@
 import { Title } from '@solidjs/meta';
-import { revalidate, useLocation } from '@solidjs/router';
+import { revalidate, useLocation, useNavigate } from '@solidjs/router';
 import { httpStatus } from '@solidjs/web';
 import {
   Errored,
@@ -31,6 +31,8 @@ import { NotificationBell } from './components/NotificationBell';
 import { PushSetup } from './components/PushSetup';
 import { SwUpdateChip } from './components/SwUpdateChip';
 import { ConnectionBanner } from './components/ConnectionBanner';
+import { OfflineToast, showOfflineToast } from './components/OfflineToast';
+import { installOfflineBoardGuard } from './lib/offline-board-guard';
 import { InstallCard } from './components/InstallCard';
 import { PerfPanel } from './components/PerfPanel';
 import { perfActive } from './lib/perf';
@@ -124,6 +126,13 @@ export default function App() {
           // with the app root.
           return installUnloadGuard();
         });
+        const navigate = useNavigate();
+        onSettled(() =>
+          installOfflineBoardGuard(
+            (href) => navigate(href),
+            () => showOfflineToast("You're offline — can't open this board"),
+          ),
+        );
         // The offline shell holds no route (isShellDocument): render it
         // client-side once the shell has hydrated. Every other document
         // renders its route straight away.
@@ -282,6 +291,8 @@ export default function App() {
                 <SwUpdateChip />
                 {/* The offline banner — passive, never blocks editing. */}
                 <ConnectionBanner />
+                {/* The offline toast (card #255) — quiet "can't open" notes. */}
+                <OfflineToast />
                 {/* The install affordance — engagement-gated, dismissible. */}
                 <InstallCard />
                 {/* The perf debug panel (?perf=1) — a devtool, mounted app-wide. */}

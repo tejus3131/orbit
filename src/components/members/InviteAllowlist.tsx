@@ -5,6 +5,8 @@ import { For, Show, createSignal } from 'solid-js';
 
 import { updateInviteDomains, type WorkspaceRole } from '../../lib/workspaces';
 import { errorMessage } from '../../lib/error-message';
+import { useOffline } from '../../lib/use-offline';
+import { OfflineNote } from '../OfflineNote';
 import type { WorkspaceOpPayload } from '../../lib/workspace-ops';
 
 export function InviteAllowlist(props: {
@@ -17,6 +19,9 @@ export function InviteAllowlist(props: {
   onRelayTeamOp: (payload: WorkspaceOpPayload) => void;
 }) {
   // Invite domain allowlist (owners) — edited as a list of rows.
+  // The policy only changes through the server — offline the editor
+  // stays closed and the chips keep rendering.
+  const offline = useOffline();
   const [domainsDraft, setDomainsDraft] = createSignal<string | null>(null);
   const [domainsBusy, setDomainsBusy] = createSignal(false);
   const domainRows = () =>
@@ -73,14 +78,15 @@ export function InviteAllowlist(props: {
       <section class="mt-8 rounded-2xl border border-neutral-200 bg-white p-5 dark:border-neutral-800 dark:bg-neutral-900">
         <div class="flex items-center justify-between">
           <h2 class="text-sm font-semibold uppercase tracking-wider text-neutral-400">
-            Invite allowlist
+            Invite allowlist <OfflineNote />
           </h2>
           <Show
             when={domainsDraft() !== null}
             fallback={
               <button
                 type="button"
-                class="rounded-lg border border-neutral-300 px-2.5 py-1 text-xs font-medium text-neutral-500 hover:border-indigo-400 hover:text-indigo-600 dark:border-neutral-700 dark:text-neutral-400"
+                disabled={offline()}
+                class="rounded-lg border border-neutral-300 px-2.5 py-1 text-xs font-medium text-neutral-500 hover:border-indigo-400 hover:text-indigo-600 disabled:opacity-50 dark:border-neutral-700 dark:text-neutral-400"
                 onClick={() => setDomainsDraft(props.inviteDomains.join(','))}
               >
                 {props.inviteDomains.length > 0 ? 'Edit' : 'Restrict invites'}
@@ -90,7 +96,7 @@ export function InviteAllowlist(props: {
             <span class="flex items-center gap-2 text-xs">
               <button
                 type="button"
-                disabled={domainsBusy()}
+                disabled={domainsBusy() || offline()}
                 class="rounded-lg bg-indigo-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
                 onClick={() => void saveDomains()}
               >

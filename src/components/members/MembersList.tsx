@@ -11,6 +11,8 @@ import {
   type Member,
   type WorkspaceRole,
 } from '../../lib/workspaces';
+import { useOffline } from '../../lib/use-offline';
+import { OfflineNote } from '../OfflineNote';
 import type { WorkspaceOpPayload } from '../../lib/workspace-ops';
 
 const ROLE_STYLE: Record<WorkspaceRole, string> = {
@@ -34,6 +36,9 @@ export function MembersList(props: {
   const [confirming, setConfirming] = createSignal<string | null>(null);
   // The owner-removal explainer modal ("demote first").
   const [ownerModal, setOwnerModal] = createSignal<string | null>(null);
+  // Role changes and removals are relayed ops — offline there is no
+  // echo to retire them, so the controls say why, disabled.
+  const offline = useOffline();
 
   /** Can this viewer change that member's role?
    * Admins manage members; OWNERS also manage other owners — transferring
@@ -64,7 +69,7 @@ export function MembersList(props: {
       {/* ── members ────────────────────────────────────────────── */}
       <section class="mt-6">
         <h2 class="mb-3 text-sm font-semibold uppercase tracking-wider text-neutral-400">
-          Members
+          Members <OfflineNote />
         </h2>
         <p class="mb-3 text-xs text-neutral-400">
           Roles live here. What each person can do on a specific board is granted in that board's
@@ -105,6 +110,7 @@ export function MembersList(props: {
                   >
                     <select
                       value={member.role}
+                      disabled={offline()}
                       aria-label={`Role for ${member.display_name ?? member.email}`}
                       class="w-28 text-xs"
                       onChange={(e) =>
@@ -124,7 +130,8 @@ export function MembersList(props: {
                         <button
                           type="button"
                           title="Remove member"
-                          class="rounded-lg px-2 py-1 text-xs font-medium text-red-500 hover:bg-red-50 dark:hover:bg-red-950"
+                          disabled={offline()}
+                          class="rounded-lg px-2 py-1 text-xs font-medium text-red-500 hover:bg-red-50 disabled:opacity-50 dark:hover:bg-red-950"
                           onClick={() => {
                             if (member.role === 'owner') {
                               setOwnerModal(member.display_name || member.email);
@@ -140,7 +147,8 @@ export function MembersList(props: {
                   >
                     <button
                       type="button"
-                      class="rounded-lg bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-600 dark:bg-red-950 dark:text-red-400"
+                      disabled={offline()}
+                      class="rounded-lg bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-600 disabled:opacity-50 dark:bg-red-950 dark:text-red-400"
                       onClick={() => void remove(member.user_id)}
                     >
                       Really remove?
