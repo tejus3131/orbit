@@ -6,7 +6,7 @@
 **Created:** 2026-12-01
 **Last verified:** 2026-12-05
 **Describes:** current
-**Purpose:** Which security headers Orbit sends, their exact values, why, how the full CSP moves from report-only to enforced — and the database creation limits that cap abuse from any write path.
+**Purpose:** Which security headers Orbit sends, their exact values, why, how the full CSP moves from report-only to enforced — and the abuse ceilings (created rows, requests) that cap what any caller can do.
 
 ## Where the headers come from
 
@@ -194,3 +194,73 @@ the deploy workflows never apply — deploys push migrations without
 the real ceilings. The one suite that tests the real numbers
 (`31_rate_limits.test.sql`) pins them inside its own transaction and
 rolls back to the relaxed values afterwards.
+
+## Request limits (card #116)
+
+The creation ceilings above count rows a signed-in person writes. The
+limits below count **requests**, and the subject is not a person: a
+sign-in email is sent to a visitor with no session, the OAuth
+registration and token exchanges run before any credential exists, and
+a tool call is made by a connection. No insert trigger can see those,
+so the entry point that owns each request calls one accounting helper —
+`public.rate_limit_take_keyed` (`0120`) — before doing the work, and
+refuses when it answers with a wait. The helper upserts into
+`public.rate_limit_keyed_counters`, the same epoch-bucket row-lock
+mechanism `0118` uses, so concurrent requests serialise and no
+increment is lost.
+
+| Request                       | Ceiling        | Counted per |
+| ----------------------------- | -------------- | ----------- |
+| Sign-in email (magic link)    | 5 per minute   | caller      |
+| MCP OAuth client registration | 5 per minute   | caller      |
+| MCP OAuth token exchange      | 10 per minute  | caller      |
+| MCP tool calls                | 120 per minute | connection  |
+
+**Where each one is enforced** — the layer that cannot be skipped:
+
+- **Sign-in email** — the `signIn` server action
+  (`src/lib/auth.ts`) checks before the email is sent. The action runs
+  on the Worker, which every sign-in request must cross.
+- **Client registration and token exchange** — the MCP edge function
+  (`supabase/functions/mcp/http.ts`), which both entry points reach:
+  the advertised app origin (`<app>/api/mcp`) proxied through the
+  Worker, and the direct Supabase function URL.
+- **Tool calls** — the edge function again, after the PAT is looked up
+  and keyed by the connection's `api_tokens` row: one token's burst
+  spends its own budget alone.
+
+**The caller key.** The per-caller limits key on the client's
+platform-set address (`cf-connecting-ip` on the Worker, the
+platform-appended `X-Forwarded-For` hop at the edge), **hashed with
+SHA-256 before anything is stored** — the counters hold digests, never
+addresses. Because the Worker's proxied fetches arrive at the edge from
+a Cloudflare egress address, the proxy (`src/server/mcp-proxy.ts`)
+forwards the caller's platform-set address together with an HMAC of it
+under the project's secret key — the one value only the Worker and the
+edge function hold. The edge re-verifies before keying on it, so one
+caller has one budget whichever entry point they use, and a header the
+edge cannot verify is never a key.
+
+**Failure behaviour.** If the accounting call itself fails, the request
+is allowed: the work that follows — the sign-in email, the token
+exchange's database reads, a tool call's `mcp_exec` — needs the same
+database moments later, so an unreachable counter already means the
+request cannot complete; refusing would only add an outage of these
+endpoints to the database's own. The in-memory token buckets at the
+edge (`ratelimit.ts`) stay in front as a per-isolate throttle.
+
+**Refusal shapes.** Every refusal is HTTP 429 with a `Retry-After`
+(seconds): OAuth clients get `error: "slow_down"`, MCP clients get the
+JSON-RPC error with the `ORB_RATE_LIMITED` handle the transport
+already carries, and the sign-in form shows the same friendly text it
+shows when Auth itself throttles. Over-limit takes keep their increment
+— the windows are fixed buckets, so a counted refusal never extends its
+own wait.
+
+**Who may call the helper.** `service_role` only — the web server's
+administrative client and the edge function. `anon` and `authenticated`
+hold no execute and no privileges on the counters, so no caller can
+spend a budget that is not their own. The ceilings live in the same
+`public.rate_limits` table as the creation limits (the local/CI seed
+relaxes them identically), and the real numbers are pinned in
+[`33_rate_limits_edge.test.sql`](../../supabase/tests/33_rate_limits_edge.test.sql).

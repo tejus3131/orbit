@@ -681,6 +681,20 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"rate_limit_keyed_counters": {
+                  Row: {
+                    "hits": number,"limit_name": string,"subject_key": string,"window_kind": string,"window_start": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "hits"?: number,"limit_name": string,"subject_key": string,"window_kind": string,"window_start": string
+                  }
+                  Update: {
+                    "hits"?: number,"limit_name"?: string,"subject_key"?: string,"window_kind"?: string,"window_start"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
                 },"rate_limits": {
                   Row: {
                     "entity": string,"limit_name": string,"max_count": number,"subject_kind": string,"window_kind": string
@@ -1210,6 +1224,9 @@ isOneToOne: false
                            },
 "rate_limit_take":
 { Args: { "p_limit": string,"p_subject": string }; Returns: undefined
+                           },
+"rate_limit_take_keyed":
+{ Args: { "p_key": string,"p_limit": string }; Returns: number
                            },
 "realtime_topic_allows":
 { Args: { "p_topic": string }; Returns: boolean

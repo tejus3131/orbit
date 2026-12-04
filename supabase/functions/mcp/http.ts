@@ -4,9 +4,9 @@
 // #137) — behaviour, tool surface, and error codes are unchanged.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.119.2';
 import brand from './brand.json' with { type: 'json' };
-import { CORS, json, sha256Hex } from './helpers.ts';
+import { CORS, json, serviceClient, sha256Hex } from './helpers.ts';
 import { APP_ORIGIN, MCP_PUBLIC_URL, oauthDiscovery, oauthError, oauthRegister, oauthTokenExchange } from './oauth.ts';
-import { clientIp, rateAllow } from './ratelimit.ts';
+import { clientIp, dbTake, keyedClientKey, rateAllow } from './ratelimit.ts';
 import { captureToolCall } from './telemetry.ts';
 import { TOOLS } from './tools.ts';
 import { markUntrustedContent } from './untrusted.ts';
@@ -50,12 +50,14 @@ function scopeOf(
   return workspaceScope && workspaceScope.length > 0 ? workspaceScope : null;
 }
 
-/** The project's secret key (`sb_secret_…`) named `default`, from the
- *  dictionary the platform (and the local runtime) injects. */
-function secretKey(): string {
-  const keys = JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') ?? '{}') as Record<string, string>;
-  if (!keys.default) throw new Error('SUPABASE_SECRET_KEYS has no key named "default"');
-  return keys.default;
+/** The OAuth endpoints' refusal (card #116): `slow_down` is the code
+ *  OAuth clients read for throttling, HTTP 429 the transport signal, and
+ *  Retry-After (seconds, RFC 7231) the standard wait every client
+ *  honours — the database-backed limit returns the exact time left in
+ *  the caller's window. */
+function slowDown(waitMs: number, description: string): Response {
+  const retryAfter = String(Math.max(1, Math.ceil(waitMs / 1000)));
+  return oauthError(429, 'slow_down', description, { 'Retry-After': retryAfter });
 }
 
 /** The error catalogue (0097) as agents see it: domain raises arrive as
@@ -120,23 +122,26 @@ export async function serveMcp(request: Request): Promise<Response> {
   }
   // RFC 7591 dynamic client registration (POST /register) — unauthenticated
   // by design: it MINTS the client_id; PKCE is the client's authentication.
+  // The database-backed limit (5/minute per caller, 0120) is the real
+  // ceiling; the in-memory bucket stays as the per-isolate throttle.
   if (request.method === 'POST' && requestUrl.pathname.endsWith('/register')) {
     if (!rateAllow(`register:${clientIp(request)}`, 10, 0.5)) {
-      return oauthError(429, 'slow_down', 'too many registration requests; retry shortly');
+      return slowDown(2000, 'too many registration requests; retry shortly');
     }
+    const waitMs = await dbTake(serviceClient(), 'mcp_register', await keyedClientKey(request));
+    if (waitMs > 0) return slowDown(waitMs, 'too many registration requests; retry shortly');
     return oauthRegister(request);
   }
   // The OAuth token exchange (POST /token) — before PAT auth: this is
-  // how PATs are minted, there is no token to present yet.
+  // how PATs are minted, there is no token to present yet. Capped at
+  // 10/minute per caller (0120), database-backed like registration.
   if (request.method === 'POST' && requestUrl.pathname.endsWith('/token')) {
     if (!rateAllow(`token:${clientIp(request)}`, 10, 0.5)) {
-      return oauthError(429, 'slow_down', 'too many token requests; retry shortly');
+      return slowDown(2000, 'too many token requests; retry shortly');
     }
-    const service = createClient(
-      Deno.env.get('SUPABASE_URL')!,
-      secretKey(),
-      { auth: { persistSession: false } },
-    );
+    const service = serviceClient();
+    const waitMs = await dbTake(service, 'mcp_token', await keyedClientKey(request));
+    if (waitMs > 0) return slowDown(waitMs, 'too many token requests; retry shortly');
     // The cast aligns the inferred client instantiation with the
     // declaration's ReturnType (the pinned supabase-js types infer
     // different generics at the two sites).
@@ -174,11 +179,7 @@ export async function serveMcp(request: Request): Promise<Response> {
   }
   const tokenHash = await sha256Hex(presented);
 
-  const service = createClient(
-    Deno.env.get('SUPABASE_URL')!,
-    secretKey(),
-    { auth: { persistSession: false } },
-  );
+  const service = serviceClient();
   const { data: tokenRow, error: tokenError } = await service
     .from('api_tokens')
     .select('id, user_id, workspace_scope, allowed_ops, workspace_ops')
@@ -265,6 +266,25 @@ export async function serveMcp(request: Request): Promise<Response> {
         return json(
           { jsonrpc: '2.0', id, error: { code: -32602, message: `Unknown tool: ${name}` } },
           400,
+        );
+      }
+      // The per-connection ceiling (120 tool calls/minute, 0120): the
+      // subject is the connection itself (its api_tokens row), so one
+      // token's burst is spent from its own budget alone. The gate runs
+      // before the work — validation, scope, mcp_exec — and the refusal
+      // is the transport's rate-limit shape: HTTP 429 plus Retry-After
+      // with the same ORB_RATE_LIMITED handle the pre-auth bucket
+      // raises, so agents treat both refusals alike.
+      const toolWaitMs = await dbTake(service, 'mcp_tool_call', tokenRow.id);
+      if (toolWaitMs > 0) {
+        return json(
+          {
+            jsonrpc: '2.0',
+            id,
+            error: { code: -32000, message: 'ORB_RATE_LIMITED \u2014 Too many requests; slow down.' },
+          },
+          429,
+          { 'Retry-After': String(Math.max(1, Math.ceil(toolWaitMs / 1000))) },
         );
       }
       const args = message.params?.arguments ?? {};

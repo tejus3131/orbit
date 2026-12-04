@@ -17,11 +17,11 @@
 // - The bare `/api/mcp` root is handled by index.ts next to this file —
 //   radix3's `**` catch-all doesn't match an empty remainder.
 // - The direct Supabase URL keeps working as a fallback entry point.
-// - Rate limiting upstream keys off the last X-Forwarded-For hop, which
-//   through this proxy is a Cloudflare IP — proxied traffic shares
-//   per-Cloudflare-IP buckets (many IPs, spread out; acceptable at this
-//   scale). A shared-secret header for per-client-IP limiting through
-//   the proxy is a documented follow-up if abuse appears.
+// - The edge function keys its per-caller limits on the
+//   x-orbit-client-ip pair forwardMcp sets (the platform-set client
+//   address plus an HMAC under the project's secret key): proxied
+//   traffic is counted per caller, direct traffic per the edge's own
+//   platform-appended address hop — one budget per caller either way.
 import type { APIEvent, APIHandler } from 'filesystem-routing/api';
 import { forwardMcp } from '../../../server/mcp-proxy';
 
