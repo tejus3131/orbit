@@ -196,7 +196,7 @@ the reason, `docs/process/README.md` §7).
 | Delete a card / list                                             | queued (see Q3)      | rejection on a gone target is informative, not a failure                                                                     |
 | Search                                                           | local-only (warmed)  | the page seeds from the `ws-detail:<id>` cache (`src/routes/search.tsx:64`); a fresh query offline fails with Retry          |
 | Card timeline (events)                                           | disabled-with-reason | a direct network fetch, not cached (audit A-37, `docs/process/audit-2026-12-01.md:72`)                                       |
-| Invite, revoke invite, member/role changes, teams, access policy | disabled-with-reason | access decisions need server truth; invites also send email (`src/lib/workspaces.ts:1020`)                                   |
+| Invite, revoke invite, member/role changes, teams, access policy | disabled-with-reason | access decisions need server truth; invites also send email (`src/lib/workspaces/invites.ts:18`)                             |
 | Create/revoke an MCP connection                                  | disabled-with-reason | the spec already disables revocation offline with the reason (`docs/product/features/mcp-connections-and-permissions.md:89`) |
 | Sign in, accept an invite                                        | online-only          | auth and invite acceptance are server flows                                                                                  |
 
@@ -250,7 +250,7 @@ kind, and show the catalogue-keyed toast (`src/lib/sync.ts:834`).
   fails with an actionable message ("This change is too old to sync
   safely — make it again if you still want it"), never silently drops.
   Matches the cache's 7-day TTL and the invite expiry window
-  (`src/lib/workspaces.ts:1091`).
+  (`src/lib/workspaces/invites.ts:135`).
 - **Max size: 500 ops** (recommended, Q2), in the spirit of the engine's
   512-entry caps (`src/lib/sync.ts:541`). On overflow the oldest ops fail
   with the same actionable message; the pending UI (#146) warns at 400.

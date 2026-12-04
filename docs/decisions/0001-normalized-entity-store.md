@@ -38,4 +38,4 @@ State on 2026-12-01: **partial.** `src/lib/entity-store.ts` holds only
 tags and `card_tags` links (its header comment, lines 12–14, says so).
 Cards, lists, members and boards still reach views as snapshot slices
 (`BoardSnapshot` in `src/lib/boards.ts`, `WorkspaceDetail` in
-`src/lib/workspaces.ts`). Board card: #134.
+`src/lib/workspaces/types.ts`). Board card: #134.

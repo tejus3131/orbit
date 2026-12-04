@@ -1,0 +1,254 @@
+// The workspace layer's read side: the workspaces-I'm-in list, the
+// members/settings page's detail bundle, and the snapshot the sync
+// engine's refresh path asks for. RLS is the security layer for every
+// row read; these server functions only shape what the UI sees.
+import { query } from '@solidjs/router';
+
+import { createSupabaseRequestClient } from '../../server/supabase';
+import { requireUser } from '../require-user';
+import type {
+  Invite,
+  Member,
+  MyWorkspace,
+  TeamView,
+  WorkspaceDetail,
+  WorkspaceRole,
+} from './types';
+import { myRoleIn, readWorkspaceCookie } from './current';
+
+/** Every workspace I'm in, with the cookie-marked current choice. */
+export const getMyWorkspaces = query(async (): Promise<MyWorkspace[]> => {
+  'use server';
+  const supabase = createSupabaseRequestClient();
+  const user = await requireUser(supabase);
+  if (!user) return [];
+
+  const { data } = await supabase
+    .from('workspace_members')
+    .select('role, workspaces(id, name, board_creation)')
+    .eq('user_id', user.id) // RLS shows every peer's row too — keep only mine
+    .order('created_at');
+  // The teams this user administers, per workspace (creation powers).
+  const { data: adminRows } = await supabase
+    .from('team_members')
+    .select('team_id, teams(id, name, workspace_id)')
+    .eq('user_id', user.id)
+    .eq('role', 'admin');
+  const adminTeams = new Map<string, { id: string; name: string }[]>();
+  for (const row of (adminRows ?? []) as {
+    team_id: string;
+    teams: { id: string; name: string; workspace_id: string | null } | null;
+  }[]) {
+    if (!row.teams?.workspace_id) continue;
+    const bucket = adminTeams.get(row.teams.workspace_id) ?? [];
+    bucket.push({ id: row.teams.id, name: row.teams.name });
+    adminTeams.set(row.teams.workspace_id, bucket);
+  }
+  const current = readWorkspaceCookie();
+  const list = (data ?? []).flatMap((row) => {
+    // The generated types type the join as always-present; it isn't when
+    // a membership row lost its workspace (impossible today, but typed so).
+    const ws = row.workspaces as { id: string; name: string; board_creation: string } | null;
+    return ws
+      ? [
+          {
+            id: ws.id,
+            name: ws.name,
+            role: row.role as WorkspaceRole,
+            current: false,
+            board_creation: (ws.board_creation as MyWorkspace['board_creation']) ?? 'team_admins',
+            team_admin_of: adminTeams.get(ws.id) ?? [],
+          },
+        ]
+      : [];
+  });
+  // Only the cookie choice is "current" — a stale/absent cookie means
+  // NO workspace is selected, and the dashboard shows the picker.
+  return list.map((w) => ({ ...w, current: w.id === current }));
+}, 'workspaces');
+
+/**
+ * The workspace page's data, fetched under the caller's session: members,
+ * invites (admins see pending ones — RLS), boards, per-board overrides.
+ * Shared by the query (SSR + refresh), the plain snapshot fn (the sync
+ * engine's refresh), and the live producer's snapshots.
+ */
+export async function loadWorkspaceDetail(
+  supabase: Awaited<ReturnType<typeof createSupabaseRequestClient>>,
+  workspaceId: string,
+): Promise<WorkspaceDetail | null> {
+  const user = await requireUser(supabase);
+  if (!user) return null;
+
+  const myRole = await myRoleIn(supabase, workspaceId);
+  if (!myRole) return null;
+
+  const [
+    { data: workspace },
+    { data: members },
+    { data: invites },
+    { data: boards },
+    { data: tags },
+  ] = await Promise.all([
+    supabase
+      .from('workspaces')
+      .select('id, name, invite_domains, board_creation')
+      .eq('id', workspaceId)
+      .maybeSingle(),
+    supabase
+      .from('workspace_members')
+      .select('user_id, role, created_at, profiles(display_name, username, email, avatar_url)')
+      .eq('workspace_id', workspaceId)
+      .order('created_at'),
+    // RLS hides pending invites from non-admins — that's fine, the UI
+    // only shows them to owners/admins anyway.
+    supabase
+      .from('workspace_invites')
+      .select('id, email, role, token, created_at, expires_at')
+      .eq('workspace_id', workspaceId)
+      .eq('status', 'pending')
+      .order('created_at'),
+    supabase.from('boards').select('id, name').eq('workspace_id', workspaceId).order('name'),
+    supabase
+      .from('tags')
+      .select('id, name, description')
+      .eq('workspace_id', workspaceId)
+      .order('name'),
+  ]);
+
+  // board_access rows for these boards. The API can't join through boards,
+  // so fetch the rows this caller can see and filter to these boards —
+  // editors of the boards (workspace admins/owners qualify) see them all.
+  const boardIds = (boards ?? []).map((b) => b.id);
+  let overrides: { board_id: string; user_id: string; access: 'edit' | 'view' }[] = [];
+  if (boardIds.length > 0) {
+    const { data: rows } = await supabase.from('board_access').select('board_id, user_id, access');
+    overrides = (rows ?? []).filter((r) => boardIds.includes(r.board_id)) as typeof overrides;
+  }
+
+  // Teams and their memberships; per-board team grants are filtered to
+  // this workspace's boards (RLS shows what this viewer may see).
+  const { data: teamRows } = await supabase
+    .from('teams')
+    .select('id, name, description, deactivated_at')
+    .eq('workspace_id', workspaceId)
+    .order('name');
+  const deactivatedTeams = (teamRows ?? [])
+    .filter((team) => team.deactivated_at !== null)
+    .map((team) => ({
+      id: team.id,
+      name: team.name,
+      deactivated_at: team.deactivated_at as string,
+    }));
+  const teamIds = (teamRows ?? []).map((t) => t.id);
+  const [{ data: teamMemberRows }, { data: teamAccessRows }] = await Promise.all([
+    teamIds.length > 0
+      ? supabase.from('team_members').select('team_id, user_id, role').in('team_id', teamIds)
+      : Promise.resolve({ data: [] as never[] }),
+    boardIds.length > 0
+      ? supabase.from('board_team_access').select('board_id, team_id, access')
+      : Promise.resolve({ data: [] as never[] }),
+  ]);
+  const teamViews: TeamView[] = (teamRows ?? [])
+    .filter((team) => team.deactivated_at === null)
+    .map((team) => ({
+      id: team.id,
+      name: team.name,
+      description: team.description ?? '',
+      members: (teamMemberRows ?? [])
+        .filter((row) => row.team_id === team.id)
+        .map((row) => ({ user_id: row.user_id, role: row.role as 'admin' | 'member' })),
+    }));
+  const teamAccess: Record<string, { teamId: string; access: 'edit' | 'view' }[]> = {};
+  for (const row of (teamAccessRows ?? []) as {
+    board_id: string;
+    team_id: string;
+    access: 'edit' | 'view';
+  }[]) {
+    if (!boardIds.includes(row.board_id)) continue;
+    const list = teamAccess[row.board_id] ?? [];
+    list.push({ teamId: row.team_id, access: row.access });
+    teamAccess[row.board_id] = list;
+  }
+
+  return {
+    workspace: workspace
+      ? {
+          ...workspace,
+          board_creation: (workspace.board_creation ??
+            'team_admins') as WorkspaceDetail['workspace']['board_creation'],
+        }
+      : { id: workspaceId, name: '', invite_domains: [], board_creation: 'team_admins' },
+    myRole,
+    members: (members ?? []).map((m) => {
+      const joined = m.profiles as {
+        display_name: string | null;
+        username: string | null;
+        email: string | null;
+        avatar_url: string | null;
+      } | null;
+      return {
+        user_id: m.user_id,
+        role: m.role as WorkspaceRole,
+        display_name: joined?.display_name ?? null,
+        username: joined?.username ?? null,
+        email: joined?.email ?? null,
+        avatar_url: joined?.avatar_url ?? null,
+        created_at: m.created_at,
+      };
+    }),
+    invites: (invites ?? []) as Invite[],
+    boards: boards ?? [],
+    access: Object.fromEntries(overrides.map((o) => [`${o.board_id}:${o.user_id}`, o.access])),
+    tags: (tags ?? []) as { id: string; name: string; description: string }[],
+    teams: teamViews,
+    deactivatedTeams,
+    teamAccess,
+  };
+}
+
+/** The members/settings page data (SSR + the engine's refresh). */
+export const getWorkspaceDetail = query(
+  async (workspaceId: string): Promise<WorkspaceDetail | null> => {
+    'use server';
+    const supabase = createSupabaseRequestClient();
+    return loadWorkspaceDetail(supabase, workspaceId);
+  },
+  'workspace-detail',
+);
+
+/** A one-shot durable snapshot for the sync engine's refresh path. */
+export async function getWorkspaceSnapshot(workspaceId: string): Promise<WorkspaceDetail | null> {
+  'use server';
+  const supabase = createSupabaseRequestClient();
+  return loadWorkspaceDetail(supabase, workspaceId);
+}
+
+/**
+ * The caller's own membership row for the invite-accept relay: the newly
+ * joined member announces themselves to everyone viewing the members page.
+ */
+export async function myProfileForRelay(workspaceId: string): Promise<{
+  userId: string;
+  role: WorkspaceRole;
+  displayName: string | null;
+  avatarUrl: string | null;
+} | null> {
+  'use server';
+  const supabase = createSupabaseRequestClient();
+  const user = await requireUser(supabase);
+  if (!user) return null;
+  const role = await myRoleIn(supabase, workspaceId);
+  if (!role) return null;
+  const { data: profile } = await supabase
+    .from('profiles')
+    .select('display_name, avatar_url')
+    .eq('id', user.id)
+    .maybeSingle();
+  return {
+    userId: user.id,
+    role,
+    displayName: profile?.display_name ?? null,
+    avatarUrl: profile?.avatar_url ?? null,
+  };
+}

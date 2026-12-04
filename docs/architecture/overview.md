@@ -38,17 +38,17 @@ _Describes: current. Verified against the code on 2026-12-01._
 
 ### Where things live today
 
-| Concern               | Where it is today                                                                                                                                                                                                              |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Schema, RLS, triggers | `supabase/migrations/` (86 files). Events log: `0075`–`0079`. Counters: `0074`. Revisions: `0032`.                                                                                                                             |
-| Web reads and writes  | `'use server'` functions in `src/lib/boards.ts` (2,580 lines) and `src/lib/workspaces.ts` (1,472 lines), plus `teams.ts`, `tags.ts`, `notifications.ts`, `profile.ts`. Mutations write tables directly under the caller's JWT. |
-| Realtime              | Five server `live()` producers (below), each with its own Supabase `postgres_changes` channel, plus browser-side channels for presence, relays, theme and the tag feed.                                                        |
-| Client store          | `src/lib/entity-store.ts` holds **tags and `card_tags` links only**. Everything else reaches views as snapshot slices (`BoardSnapshot`, `WorkspaceDetail`) through the sync engine.                                            |
-| Write path            | The outbox engine, `src/lib/sync.ts`, with op registries `src/lib/board-ops.ts` and `src/lib/workspace-ops.ts`. The outbox is in memory only.                                                                                  |
-| Cache                 | `src/lib/cache.ts`: IndexedDB, 300 entries, 7-day TTL. View-shaped keys (`board:`, `board-chat:`, `ws-detail:`), except tags (`tag:${id}`).                                                                                    |
-| MCP                   | `supabase/functions/mcp/index.ts` (Deno edge function, 1,377 lines) → `public.mcp_exec`, last defined in `supabase/migrations/0085_rebrand_orbit.sql:181`.                                                                     |
-| Views                 | Routes in `src/routes/`, panels in `src/components/board/`. The board route is 1,699 lines; `CardDrawer.tsx` is 2,006.                                                                                                         |
-| Observability         | `src/lib/perf.ts` (marks), `src/lib/telemetry.ts` (PostHog sink), `src/components/PerfPanel.tsx` (`?perf=1`), MCP capture in `supabase/functions/mcp/index.ts:1114`.                                                           |
+| Concern               | Where it is today                                                                                                                                                                                                                           |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Schema, RLS, triggers | `supabase/migrations/` (86 files). Events log: `0075`–`0079`. Counters: `0074`. Revisions: `0032`.                                                                                                                                          |
+| Web reads and writes  | `'use server'` functions in `src/lib/boards.ts` (2,580 lines) and `src/lib/workspaces/` (split by domain, card #137), plus `teams.ts`, `tags.ts`, `notifications.ts`, `profile.ts`. Mutations write tables directly under the caller's JWT. |
+| Realtime              | Five server `live()` producers (below), each with its own Supabase `postgres_changes` channel, plus browser-side channels for presence, relays, theme and the tag feed.                                                                     |
+| Client store          | `src/lib/entity-store.ts` holds **tags and `card_tags` links only**. Everything else reaches views as snapshot slices (`BoardSnapshot`, `WorkspaceDetail`) through the sync engine.                                                         |
+| Write path            | The outbox engine, `src/lib/sync.ts`, with op registries `src/lib/board-ops.ts` and `src/lib/workspace-ops.ts`. The outbox is in memory only.                                                                                               |
+| Cache                 | `src/lib/cache.ts`: IndexedDB, 300 entries, 7-day TTL. View-shaped keys (`board:`, `board-chat:`, `ws-detail:`), except tags (`tag:${id}`).                                                                                                 |
+| MCP                   | `supabase/functions/mcp/index.ts` (Deno edge function, 1,377 lines) → `public.mcp_exec`, last defined in `supabase/migrations/0085_rebrand_orbit.sql:181`.                                                                                  |
+| Views                 | Routes in `src/routes/`, panels in `src/components/board/`. The board route is 1,699 lines; `CardDrawer.tsx` is 2,006.                                                                                                                      |
+| Observability         | `src/lib/perf.ts` (marks), `src/lib/telemetry.ts` (PostHog sink), `src/components/PerfPanel.tsx` (`?perf=1`), MCP capture in `supabase/functions/mcp/index.ts:1114`.                                                                        |
 
 ### Sequence: a page read (opening a board)
 
@@ -116,8 +116,8 @@ producers, and each producer holds its own Supabase socket subscribed to
 | -------------------------- | ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
 | `boardStream`              | `src/lib/boards.ts:367`                           | The board's tables (above). `team_members` binds the viewer's own rows; the card-side join tables bind **unfiltered** (L1 rule 3's named exception).                                          | Folds row events in memory; re-yields the whole snapshot. Access changes → `resync`. |
 | `boardsStream` (dashboard) | `src/lib/boards.ts:153`                           | The viewer's workspaces' `boards`, `board_access`, `teams`, `board_team_access`; own `workspace_members` and `team_members` rows (built by `dashboardBindings`, `src/lib/realtime-scopes.ts`) | Any matching change → full re-snapshot of the viewer's boards                        |
-| `workspaceStream`          | `src/lib/workspaces.ts:364`                       | Workspace-filtered members, invites, tags, teams, boards; `board_access`, `team_members`, `board_team_access` scoped by the `workspace_id` 0095 denormalized onto them                        | Any change → full `loadWorkspaceDetail` re-fetch (120ms debounce)                    |
-| `myMembershipWatch`        | `src/lib/workspaces.ts:490`                       | The viewer's `workspace_members` rows; `workspaces` UPDATE for the viewer's workspaces (`in`-chunked)                                                                                         | Signals `removed` / `changed`                                                        |
+| `workspaceStream`          | `src/lib/workspaces/streams.ts:20`                | Workspace-filtered members, invites, tags, teams, boards; `board_access`, `team_members`, `board_team_access` scoped by the `workspace_id` 0095 denormalized onto them                        | Any change → full `loadWorkspaceDetail` re-fetch (120ms debounce)                    |
+| `myMembershipWatch`        | `src/lib/workspaces/streams.ts:172`               | The viewer's `workspace_members` rows; `workspaces` UPDATE for the viewer's workspaces (`in`-chunked)                                                                                         | Signals `removed` / `changed`                                                        |
 | `notificationsStream`      | `src/lib/notifications.ts:109`                    | The viewer's notifications                                                                                                                                                                    | Re-yields the inbox                                                                  |
 | Browser: board presence    | `src/lib/presence.ts:49`                          | Presence + broadcast (drag ghosts, op relay)                                                                                                                                                  | Display hints only                                                                   |
 | Browser: workspace relay   | `src/lib/workspace-relay.ts:30`                   | Broadcast of workspace ops                                                                                                                                                                    | Provisional ops                                                                      |
@@ -168,7 +168,7 @@ Renaming a tag today:
   store, so every chip on an open board updates in one frame.
 - **Fails on the workspace stream.** The same row wakes every viewer's
   `workspaceStream` for that workspace, and each re-runs the full
-  `loadWorkspaceDetail` read (`src/lib/workspaces.ts:364`). That is a
+  `loadWorkspaceDetail` read (`src/lib/workspaces/queries.ts:76`). That is a
   re-fetch per viewer for a one-row change. The tag hub and tag page get
   the new name only through that re-fetch.
 - **Other one-row changes are worse.** Any `team_members` change anywhere
@@ -365,9 +365,9 @@ What each status rests on:
 - **Phase 5 — partial.** Per-op functions exist (`0080`–`0084`), but the
   live `mcp_exec` inlines them again (`0085_rebrand_orbit.sql:181`), and no
   web server function calls them.
-- **Phase 6 — partial.** Panels exist as modules (`src/components/board/`),
-  but these routes are over 300 lines: `b/[boardId].tsx` (1,699),
-  `w/[workspaceId]/members.tsx` (1,363), `index.tsx` (738),
+- **Phase 6 — partial.** Panels exist as modules (`src/components/board/`,
+  `src/components/members/`), but these routes are over 300 lines:
+  `b/[boardId].tsx` (1,699), `index.tsx` (738),
   `profile.tsx` (545), and six more between 300 and 565. `CardDrawer.tsx`
   (2,006) and `src/lib/boards.ts` (2,580) are over L4's 2,000-line limit.
 

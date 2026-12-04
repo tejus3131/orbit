@@ -23,7 +23,7 @@ op. Today:
 
 - **The web never calls `mcp_<op>()`.** There are zero `.rpc('mcp_…')`
   calls in `src/`. Web server fns write tables directly
-  (`src/lib/boards.ts`, `src/lib/workspaces.ts`). This is audit A-34.
+  (`src/lib/boards.ts`, `src/lib/workspaces/`). This is audit A-34.
 - **`mcp_exec` doesn't call them either since 0085.**
   `0083_mcp_read_ops_thin_dispatcher.sql` made `mcp_exec` a thin
   dispatcher (one `return public.mcp_<op>(…)` line per op).

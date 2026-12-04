@@ -26,7 +26,7 @@ email domains can be invited."
   unique (`0004`).
 - **Owner-only:** rename, board-creation policy, invite-domain
   allowlist, delete (`renameWorkspace`, `updateBoardCreation`,
-  `updateInviteDomains`, `deleteWorkspace` in `src/lib/workspaces.ts`).
+  `updateInviteDomains`, `deleteWorkspace` in `src/lib/workspaces/settings.ts`).
 - **Owners and admins** change roles (not their own) and remove members
   (`updateMemberRole`, `removeMember`). Only owners grant or remove
   `owner`. Promoting someone to owner or admin strips their personal

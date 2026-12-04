@@ -223,7 +223,7 @@ first second consumer tokenizes them here first:
   eight hues.
 
 **Known follow-ups** (pre-existing, tracked here so the freeze has an
-owner): raw hex values still live in `presence.ts` and `workspaces.ts`'s
+owner): raw hex values still live in `presence.ts` and `workspaces/invites.ts`'s
 email HTML (`Document.tsx` now reads `brand.themeColor` from
 `src/lib/brand.ts`); pre-redesign surfaces still carry `font-bold` (700)
 title/label weight — `src/App.tsx`, `src/routes/b/[boardId].tsx`,
