@@ -113,14 +113,14 @@ begin
     where c.client_op = (p_arg->>'client_op')::uuid
     limit 1;
   end if;
-  -- Capture the BEFORE state: timeline diffs read "from -> to"
-  -- (same events the web app logged). FOR UPDATE locks the row so the
-  -- `expected` comparison below and the writes are ONE atomic step
-  -- against a teammate's concurrent edit (#257).
+  -- A guarded edit locks the row first (see mcp_move_card: its own
+  -- statement, so a viewer is still answered READ_ONLY).
+  if p_arg ? 'expected' then
+    perform 1 from public.cards c where c.id = v_card_id for update;
+  end if;
   select c.board_id, c.title, coalesce(c.priority, ''), c.description
   into v_board_id, v_title, v_prio, v_desc
-  from public.cards c where c.id = v_card_id
-  for update;
+  from public.cards c where c.id = v_card_id;
   if v_board_id is null then perform public.orb_raise('NOT_FOUND', 'card not found or no access', jsonb_build_object('entity', 'card')); end if;
   if not public.mcp_scope_ok(p_scope, (select b.workspace_id from public.boards b where b.id = v_board_id))
        or not public.mcp_op_ok(p_ws_ops, 'update_card', (select b.workspace_id from public.boards b where b.id = v_board_id)) then
@@ -364,13 +364,17 @@ begin
     perform public.orb_raise('FORBIDDEN', 'unknown user', jsonb_build_object('entity', 'user'));
   end if;
   v_card_id := (p_arg->>'card_id')::uuid;
-  -- FOR UPDATE locks the row so the `expected` comparison below and
-  -- the move are ONE atomic step against a teammate's concurrent move
-  -- (#257): the value checked is the value written against.
+  -- A guarded move locks the row first, so the `expected` comparison
+  -- below and the move are ONE atomic step against a teammate's
+  -- concurrent move (#257). Its own statement: a lock only matches rows
+  -- the caller may update, so on the read itself it would hide the card
+  -- from a viewer, who must still be answered READ_ONLY.
+  if p_arg ? 'expected' then
+    perform 1 from public.cards c where c.id = v_card_id for update;
+  end if;
   select c.board_id, c.list_id, (select l.name from public.lists l where l.id = c.list_id), c.resolved_at
   into v_board_id, v_list_id, v_from_name, v_resolved
-  from public.cards c where c.id = v_card_id
-  for update;
+  from public.cards c where c.id = v_card_id;
   if v_board_id is null then perform public.orb_raise('NOT_FOUND', 'card not found or no access', jsonb_build_object('entity', 'card')); end if;
   -- 0059: resolved cards are hidden from the board — they come back
   -- through unresolve_card, not by being moved in place.
@@ -842,6 +846,7 @@ begin
     select l.id into v_new_id
     from public.lists l
     where l.client_op = (p_arg->>'client_op')::uuid
+      and l.board_id = v_board_id
     limit 1;
     if v_new_id is not null then
       return jsonb_build_object('ok', true, 'data', jsonb_build_object('list_id', v_new_id));
@@ -861,6 +866,7 @@ begin
     select l.id into v_new_id
     from public.lists l
     where l.client_op = (p_arg->>'client_op')::uuid
+      and l.board_id = v_board_id
     limit 1;
     if v_new_id is null then
       perform public.orb_raise('CONFLICT', 'that client_op is already in use');

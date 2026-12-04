@@ -17,7 +17,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(56);
+select plan(60);
 
 -- The session's base role, restored after every impersonated call.
 create temp table base on commit drop as select current_user as role_name;
@@ -501,6 +501,35 @@ select is((select count(*)::int from pg_indexes
               and indexname = 'board_messages_client_op_key'
               and indexdef like '%UNIQUE%' and indexdef like '%WHERE%'),
           1, 'board_messages'' partial unique index (0071) still stands');
+
+-- ── a viewer is still answered READ_ONLY, guarded or not ─────────────────
+-- The guard locks the row; a lock matches only rows the caller may
+-- update, so it must never replace the read that finds the card.
+
+select throws_ok($q$
+  select pg_temp.web('5eed0000-0000-4000-8000-000000000004'::uuid, 'mcp_move_card',
+     jsonb_build_object('card_id', '5eed0000-0000-4000-8005-000000001002'::uuid,
+                        'list_id', '5eed0000-0000-4000-8004-000000000012'::uuid, 'position', 1))
+  $q$, 'P0001', 'ORB_READ_ONLY', 'viewer move without expected: READ_ONLY');
+select throws_ok($q$
+  select pg_temp.web('5eed0000-0000-4000-8000-000000000004'::uuid, 'mcp_update_card',
+     jsonb_build_object('card_id', '5eed0000-0000-4000-8005-000000001002'::uuid, 'title', 'nope'))
+  $q$, 'P0001', 'ORB_READ_ONLY', 'viewer edit without expected: READ_ONLY');
+select throws_ok($q$
+  select pg_temp.web('5eed0000-0000-4000-8000-000000000004'::uuid, 'mcp_move_card',
+     jsonb_build_object('card_id', '5eed0000-0000-4000-8005-000000001002'::uuid,
+                        'list_id', '5eed0000-0000-4000-8004-000000000012'::uuid, 'position', 1,
+                        'expected', jsonb_build_object('list_id',
+                          (select list_id from public.cards
+                            where id = '5eed0000-0000-4000-8005-000000001002'::uuid))))
+  $q$, 'P0001', 'ORB_READ_ONLY', 'viewer move with expected: READ_ONLY');
+select throws_ok($q$
+  select pg_temp.web('5eed0000-0000-4000-8000-000000000004'::uuid, 'mcp_update_card',
+     jsonb_build_object('card_id', '5eed0000-0000-4000-8005-000000001002'::uuid, 'title', 'nope',
+                        'expected', jsonb_build_object('title',
+                          (select title from public.cards
+                            where id = '5eed0000-0000-4000-8005-000000001002'::uuid))))
+  $q$, 'P0001', 'ORB_READ_ONLY', 'viewer edit with expected: READ_ONLY');
 
 select finish();
 rollback;
