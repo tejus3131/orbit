@@ -4,6 +4,7 @@
 // auth.webauthn_credentials, and callers revalidate `me` to pick it up.
 import type { AuthError } from '@supabase/supabase-js';
 
+import { logError } from './logger';
 import { browserClient } from './supabase-client';
 
 /** True when the browser exposes a WebAuthn platform at all. */
@@ -30,13 +31,23 @@ export async function hasPlatformAuthenticator(): Promise<boolean> {
 
 /**
  * Map any passkey-ceremony failure to a user-facing sentence. Cancellation
- * is NOT an error — it gets its own marker so callers can stay quiet.
+ * is NOT an error — it gets its own marker so callers can stay quiet. No
+ * branch surfaces the browser's raw `error.message`: the platform/auth-js
+ * messages are spec English ("a Non-Webauthn related error has occurred")
+ * that would only confuse; unmapped errors collapse to friendly generic
+ * copy and the raw error is logged (name + stack only) for diagnosis.
  */
 export function passkeyError(error: unknown): { cancelled: boolean; message: string } {
   if (error instanceof Error) {
     if (error.name === 'NotAllowedError') {
       // The user dismissed the browser prompt, or the ceremony timed out —
       // indistinguishable by design (WebAuthn does not reveal which).
+      return { cancelled: true, message: 'Passkey sign-in was cancelled.' };
+    }
+    if (error.name === 'AbortError') {
+      // auth-js's WebAuthnAbortService cancels a prior ceremony when a
+      // second one starts — its own abort, not the platform's. Treated
+      // like a dismissal: nothing went wrong for the person.
       return { cancelled: true, message: 'Passkey sign-in was cancelled.' };
     }
     if (error.name === 'InvalidStateError') {
@@ -51,14 +62,40 @@ export function passkeyError(error: unknown): { cancelled: boolean; message: str
         message: 'The passkey does not belong to this site — sign in with your email link.',
       };
     }
-    if (error.name === 'NotSupportedError' || error.name === 'AbortError') {
-      return { cancelled: error.name === 'AbortError', message: 'Passkeys are unavailable here.' };
+    if (error.name === 'NotSupportedError') {
+      return { cancelled: false, message: 'Passkeys are unavailable here.' };
     }
     const auth = error as AuthError;
     if (auth.code === 'webauthn_challenge_expired') {
       return { cancelled: false, message: 'The passkey prompt expired — try again.' };
     }
-    if (error.message) return { cancelled: false, message: error.message };
+    if (error.name === 'UnknownError') {
+      return {
+        cancelled: false,
+        message: "The security key or device couldn't complete the sign-in — try again.",
+      };
+    }
+    if (error.name === 'TypeError') {
+      return {
+        cancelled: false,
+        message: 'Something was wrong with the sign-in request — reload and try again.',
+      };
+    }
+    if (
+      error.name === 'ConstraintError' ||
+      error.name === 'WebAuthnUnknownError' ||
+      error.name === 'AuthUnknownError' ||
+      error.name === 'AuthApiError'
+    ) {
+      // Constraint: the authenticator couldn't meet the requested options.
+      // AuthApiError here is a non-expiry server rejection (rate limit, 5xx).
+      // WebAuthnUnknownError / AuthUnknownError: auth-js wrapping something
+      // it didn't recognize. All of them read the same to the person.
+      return { cancelled: false, message: "Couldn't reach sign-in — try again in a moment." };
+    }
+    // Unmapped: the raw message never travels (it is browser/provider
+    // English), but name + stack are logged so the failure stays diagnosable.
+    logError('passkey', 'unmapped_ceremony_error', error);
   }
   return { cancelled: false, message: 'Passkey sign-in failed — try again.' };
 }
