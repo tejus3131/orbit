@@ -5,6 +5,7 @@
 import { OfflineNote } from '../../OfflineNote';
 import { For, Show } from 'solid-js';
 
+import { useOffline } from '../../../lib/use-offline';
 import { Avatar } from '../../Avatar';
 import { PendingBadge } from '../../PendingBadge';
 import { SmartTextarea } from '../SmartTextarea';
@@ -65,6 +66,12 @@ export function ChatPanel(props: {
   onBodyClick: (event: MouseEvent) => void;
   onBodyHover: (event: MouseEvent) => void;
 }) {
+  // #260 — the offline honesty gate: an empty list is only "no comments
+  // yet" when the engine ever saw an answer (live or saved). Offline
+  // with nothing saved the fetch never lands, so the empty state says
+  // the honest thing instead. Also hides the server-bound controls
+  // (older pages, edit/delete of rows this device can only read).
+  const offline = useOffline();
   return (
     <>
       {/* ── comments label ──────────────────────────────────────────── */}
@@ -72,7 +79,11 @@ export function ChatPanel(props: {
         <span class="text-xs font-semibold uppercase tracking-wider text-neutral-400">
           Comments · {props.comments.length}
         </span>
-        <Show when={!props.loadingEarlier && !props.noMoreEarlier}>
+        {/* "Load earlier" pages the server — hidden offline, with the
+            shared reason where the button was (#260: nothing that
+            can't be done stays silent). OfflineNote self-hides
+            online, so the row needs no extra gate. */}
+        <Show when={!props.loadingEarlier && !props.noMoreEarlier && !offline()}>
           <button
             type="button"
             class="text-[11px] font-medium text-indigo-500 hover:text-indigo-600 dark:text-indigo-400"
@@ -84,6 +95,7 @@ export function ChatPanel(props: {
         <Show when={props.loadingEarlier}>
           <span class="text-[11px] text-neutral-400">Loading…</span>
         </Show>
+        <OfflineNote />
       </div>
 
       {/* ── comments: the ONLY scrollable region, latest at the bottom ── */}
@@ -91,9 +103,21 @@ export function ChatPanel(props: {
         <Show
           when={props.comments.length > 0}
           fallback={
-            <p class="py-6 text-center text-xs text-neutral-400">
-              No comments yet — mention cards as #12, people as @name, use markdown.
-            </p>
+            <Show
+              when={offline() && !props.commentsEngine.resolved()}
+              fallback={
+                <p class="py-6 text-center text-xs text-neutral-400">
+                  No comments yet — mention cards as #12, people as @name, use markdown.
+                </p>
+              }
+            >
+              {/* #260: never loaded on this device + offline ≠ "no
+                  comments yet" — the history may exist; the device
+                  just can't reach it. The composer below still queues. */}
+              <p class="py-6 text-center text-xs text-neutral-400">
+                Comments need a connection — they aren’t saved on this device yet.
+              </p>
+            </Show>
           }
         >
           <ul class="flex flex-col gap-3 py-1">
@@ -153,8 +177,15 @@ export function ChatPanel(props: {
                             op is still in flight — the engine's guard
                             already knows, the badge just shows it. */}
                         <PendingBadge when={props.commentsEngine.isSaving(comment.id)} />
+                        {/* Offline (#260) the row's edit/delete can never
+                            land (they don't queue like the composer), so
+                            the affordances wait for a connection — the
+                            OfflineNote in the header row carries why. */}
                         <Show
-                          when={props.canEditComment(comment) || props.canDeleteComment(comment)}
+                          when={
+                            !offline() &&
+                            (props.canEditComment(comment) || props.canDeleteComment(comment))
+                          }
                         >
                           <span
                             class={[

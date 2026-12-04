@@ -41,6 +41,10 @@ export function SettingsPanel(props: {
   onUpdate: CardDrawerProps['onUpdate'];
   events: CardEventRow[];
   timelineRows: CardEventRow[];
+  /** #260 — offline and this card's activity page was never delivered
+   *  (live or saved): the placeholder says "needs a connection" instead
+   *  of pretending the card has no history. */
+  activityNeedsConnection: boolean;
   markdownContext: () => MarkdownContext;
   onBodyClick: (event: MouseEvent) => void;
   onBodyHover: (event: MouseEvent) => void;
@@ -337,9 +341,22 @@ export function SettingsPanel(props: {
         <Show
           when={props.events.length > 0}
           fallback={
-            <p class="text-xs text-neutral-400">
-              Everything that happens to this card — moves, renames, tags, assignments — lands here.
-            </p>
+            <Show
+              when={props.activityNeedsConnection}
+              fallback={
+                <p class="text-xs text-neutral-400">
+                  Everything that happens to this card — moves, renames, tags, assignments — lands
+                  here.
+                </p>
+              }
+            >
+              {/* #260: never loaded on this device + offline ≠ "nothing
+                  has happened" — the history may exist; the device just
+                  can't reach it. */}
+              <p class="text-xs text-neutral-400">
+                Activity needs a connection — it isn’t saved on this device yet.
+              </p>
+            </Show>
           }
         >
           <ol

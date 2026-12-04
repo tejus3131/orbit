@@ -101,7 +101,19 @@ update without losing what I'm doing."
   no route content and is marked `data-orb-shell`; the client renders
   the requested route after hydrating it (`isShellDocument`).
 - **Reconnect (#254):** a live source that failed while offline is
-  pulled again when connectivity returns (`src/lib/sync.ts`).
+  pulled again when connectivity returns (`src/lib/sync.ts`); #260
+  extends the re-pull to a source that never delivered anything (a
+  surface opened offline with nothing saved), so its "needs a
+  connection" state fills without a reload.
+- **Offline history honesty (#260):** a card's comments, the board chat
+  and the card's activity are saved on view by the same `cachedStream`
+  wrap every surface uses, so viewed history paints again offline —
+  including after a full reload. Offline with nothing saved, each says
+  "… needs a connection — isn't saved on this device yet" instead of an
+  untrue "no comments / no messages / no history", the composer still
+  queues (its reconnect note stays), and the controls that need the
+  server ("Load earlier", editing or deleting an existing comment or
+  message) are hidden with the shared reason.
 - **Unsaved boards, offline (#255):** clicking a link to a board with
   no saved snapshot stays on the page and says so
   (`src/lib/offline-board-guard.ts`); reaching one by URL shows the

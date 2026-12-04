@@ -43,6 +43,7 @@ import {
 } from '../../lib/access';
 import { errorMessage } from '../../lib/error-message';
 import { captureChatMessageSent } from '../../lib/telemetry';
+import { useOffline } from '../../lib/use-offline';
 
 /**
  * The board-level chat — the card drawer's comment experience, lifted to
@@ -88,6 +89,12 @@ export function BoardChat(props: {
    *  exact message — mention backlinks click through to it. */
   anchorMessageId: () => string | null;
 }) {
+  // #260 — the offline honesty gate, same as the drawer's ChatPanel: an
+  // empty list is only "no messages yet" when the engine ever saw an
+  // answer (live or saved); offline with nothing saved it says the
+  // honest thing instead, and the rows' edit/delete (which never queue)
+  // wait for a connection.
+  const offline = useOffline();
   type ChatSnapshot = { list: BoardMessageRow[] };
   /** A chat post's stored payload (#256): apply-shaped (the same literal
    *  the relay broadcasts) but sent via postBoardMessage — the record's
@@ -681,9 +688,21 @@ export function BoardChat(props: {
         <Show
           when={engine.view().list.length > 0}
           fallback={
-            <p class="py-8 text-center text-xs text-neutral-400">
-              No messages yet — say hi, @mention people or teams.
-            </p>
+            <Show
+              when={offline() && !engine.resolved()}
+              fallback={
+                <p class="py-8 text-center text-xs text-neutral-400">
+                  No messages yet — say hi, @mention people or teams.
+                </p>
+              }
+            >
+              {/* #260: never loaded on this device + offline ≠ "no
+                  messages yet" — the chat may have history; the device
+                  just can't reach it. The composer below still queues. */}
+              <p class="py-8 text-center text-xs text-neutral-400">
+                Messages need a connection — this chat isn't saved on this device yet.
+              </p>
+            </Show>
           }
         >
           <ul class="flex flex-col gap-3">
@@ -744,7 +763,10 @@ export function BoardChat(props: {
                             the engine already knows, the badge just shows
                             it. */}
                         <PendingBadge when={engine.isSaving(message.id)} />
-                        <Show when={canEditMsg(message) || canDeleteMsg(message)}>
+                        {/* Offline (#260) the row's edit/delete can never
+                            land (they don't queue like the composer), so
+                            the affordances wait for a connection. */}
+                        <Show when={!offline() && (canEditMsg(message) || canDeleteMsg(message))}>
                           <span
                             class={[
                               'flex items-center gap-1 transition-opacity',
@@ -880,6 +902,13 @@ export function BoardChat(props: {
               }}
             </For>
           </ul>
+          {/* #260 — with rows saved on the device, their edit/delete (and
+              any older page) wait for a connection: the shared note
+              under the list is why, where the affordances went. The
+              empty case needs no second note — its honest face says it. */}
+          <Show when={engine.view().list.length > 0}>
+            <OfflineNote />
+          </Show>
         </Show>
       </div>
 

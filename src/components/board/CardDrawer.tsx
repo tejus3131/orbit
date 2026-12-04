@@ -9,6 +9,7 @@ import { Show, createEffect, createMemo, createSignal, onCleanup, onSettled } fr
 import { ChatPrefMenu } from './ChatPrefMenu';
 import { markSeen } from '../../lib/seen';
 import { openCardScope } from '../../lib/open-scopes';
+import { useOffline } from '../../lib/use-offline';
 import { markCardNotificationsSeen } from '../../lib/notifications';
 import type { CardDrawerProps } from './card-drawer/types';
 import { createCardTimeline } from './card-drawer/timeline';
@@ -143,7 +144,12 @@ export function CardDrawer(props: CardDrawerProps) {
   };
 
   // ── the activity timeline: every change to this card ────────────────
-  const { events, timelineRows } = createCardTimeline(props, { cardIdNow, tab });
+  const { events, timelineRows, timelineEngine } = createCardTimeline(props, { cardIdNow, tab });
+  // #260 — offline, an empty timeline is only "everything lands here"
+  // when this card's page was ever delivered (live or saved); otherwise
+  // the placeholder says the honest thing (needs a connection).
+  const offline = useOffline();
+  const activityNeedsConnection = () => offline() && !timelineEngine.resolved();
 
   // ── backlink anchors ─────────────────────────────────────────────────
   applyBacklinkAnchors({ tab, setTab, comments: chat.comments, events, card });
@@ -429,6 +435,7 @@ export function CardDrawer(props: CardDrawerProps) {
             onUpdate={props.onUpdate}
             events={events()}
             timelineRows={timelineRows()}
+            activityNeedsConnection={activityNeedsConnection()}
             markdownContext={markdownContext}
             onBodyClick={onBodyClick}
             onBodyHover={onBodyHover}
