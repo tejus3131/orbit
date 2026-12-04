@@ -77,6 +77,57 @@ async function warmServiceWorker(page: Page): Promise<void> {
   }).toPass({ timeout: 30_000 });
 }
 
+/** Make the predownload (#259) run again and wait until `boardId`'s
+ * snapshot is on the device. It saves boards, never their chat or card
+ * history — the one way to hold a board whose conversation was never
+ * fetched (opening it online saves the chat in the background). */
+async function predownloaded(page: Page, boardId: string): Promise<void> {
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        const request = indexedDB.open('orbit-cache');
+        request.onerror = () => resolve();
+        request.onsuccess = () => {
+          const tx = request.result.transaction('entries', 'readwrite');
+          const keys = tx.objectStore('entries').getAllKeys();
+          keys.onsuccess = () => {
+            for (const key of keys.result) {
+              if (String(key).endsWith(':predownload:last-run')) {
+                tx.objectStore('entries').delete(key);
+              }
+            }
+          };
+          tx.oncomplete = tx.onerror = tx.onabort = () => resolve();
+        };
+      }),
+  );
+  await gotoHydrated(page, '/');
+  await expect
+    .poll(
+      () =>
+        page.evaluate(
+          (suffix) =>
+            new Promise<boolean>((resolve) => {
+              const request = indexedDB.open('orbit-cache');
+              request.onerror = () => resolve(false);
+              request.onsuccess = () => {
+                const keys = request.result
+                  .transaction('entries')
+                  .objectStore('entries')
+                  .getAllKeys();
+                keys.onsuccess = () => {
+                  request.result.close();
+                  resolve(keys.result.some((key) => String(key).endsWith(suffix)));
+                };
+              };
+            }),
+          `:board:${boardId}`,
+        ),
+      { timeout: 30_000 },
+    )
+    .toBe(true);
+}
+
 async function expectNoLeakage(page: Page): Promise<void> {
   const body = await page.evaluate(() => document.body.innerText);
   expect(body, 'no raw transport or crash text').not.toMatch(LEAKAGE);
@@ -113,11 +164,10 @@ test('conversation history: viewed stays readable offline, unsaved says why, rec
   await expect(page.locator('ol.orb-timeline li').first()).toBeVisible();
   await page.keyboard.press('Escape');
 
-  // Announcements is opened ONLINE so its board snapshot is saved
-  // (offline card clicks need the board's own cache), but its chat and
-  // its card are NEVER viewed — nothing of them reaches the device.
-  await gotoHydrated(page, `/b/${BOARDS.announcements}`);
-  await expect(card(page, 'Seed card 1')).toBeVisible();
+  // Announcements is never opened: the predownload keeps its board on
+  // the device (so it can be opened offline), but nothing ever fetches
+  // its chat or its cards' history.
+  await predownloaded(page, BOARDS.announcements);
 
   // ── offline, a FULL reload of the viewed board: the saved history
   // paints again — comments, chat and activity, no "needs a connection".
