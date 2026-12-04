@@ -11,9 +11,10 @@
 
 ## Summary
 
-Today every viewer costs **six** Realtime connections (three server-side
-`live()` producers, each holding its own Supabase socket, plus three browser
-channels) against a free-tier ceiling of **200 concurrent connections**, and
+Today a board viewer costs about **four** Realtime connections (three
+server-side `live()` producers, each holding its own Supabase socket, plus one
+browser socket that the browser channels share) against a free-tier ceiling of
+**200 concurrent connections**, and
 delivery re-yields whole snapshots instead of ADR-3's typed events. This RFC
 proposes **Option A**: Supabase **Broadcast from Database** — row-level
 triggers emit typed events (`{entity, id, op, row|patch, rev}`) onto two
@@ -21,7 +22,7 @@ private, RLS-authorized topics per viewer (`board:<id>`, `workspace:<id>`),
 which the browser consumes directly on **one** socket. The Worker `live()`
 producers retire; initial load stays server function + cache; offline catch-up
 stays the revision cursor plus a "changes since N" read. This lifts the
-connection ceiling ~6×, halves the per-change message count for cross-cutting
+connection ceiling about 4×, halves the per-change message count for cross-cutting
 rows, and delivers events one network hop closer to the browser. The main
 cost is a security trade-off: topic authorization is checked at **join time**
 (cached for the connection), not per message, so a revoked member keeps
@@ -43,11 +44,12 @@ counters say so" (lines 24–25). Card #133 asks for this RFC.
 
 The specific pains, all verified in code on 2026-12-04:
 
-1. **Six connections per viewer.** A board viewer holds three server
+1. **Four connections per board viewer.** A board viewer holds three server
    producers — `boardStream` (`src/lib/boards.ts:395`),
    `workspaceStream` (`src/lib/workspaces.ts:360`),
-   `notificationsStream` (`src/lib/notifications.ts:110`) — and three
-   browser channels — presence (`src/lib/presence.ts:49`), workspace relay
+   `notificationsStream` (`src/lib/notifications.ts:110`) — plus one
+   browser socket (`browserClient()` is a single shared client,
+   `src/lib/supabase-client.ts`) multiplexing three channels — presence (`src/lib/presence.ts:49`), workspace relay
    (`src/lib/workspace-relay.ts:30`), theme (`src/components/ThemeSync.tsx:53`).
    Each producer builds its own request-scoped Supabase client and channel
    (`createSupabaseRequestClient()` at `src/lib/boards.ts:399`,
@@ -214,6 +216,8 @@ fetched 2026-12-04):
 - "Allow public access" must be disabled in Realtime settings to enforce
   private channels (same page). Whether Orbit's projects have it disabled is
   **unverified** — a precondition the maintainer confirms on both projects.
+  Turning it off also requires every existing browser channel to be private
+  first, so it comes after the topic-auth card.
 
 **One entity rides one topic** (the design rule that halves cross-cutting
 messages): a `tags` rename ships on `workspace:<id>` only; the board page
@@ -311,8 +315,8 @@ events out to connected browsers over Cloudflare WebSockets.
 This is the status quo after #126/0095: `pnpm check:realtime`
 (`package.json:23`) already enforces scoped bindings
 (`src/lib/realtime-scopes.ts:1-11`). It costs nothing more, but the
-connection count (6/viewer), the per-change-per-subscriber RLS cost, the
-snapshot re-yield shape, and the ~25–30 viewer ceiling all stay. It does not
+connection count (4/viewer), the per-change-per-subscriber RLS cost, the
+snapshot re-yield shape, and the connection ceiling all stay. It does not
 implement ADR-3 and does not lift the constraint this RFC exists to remove.
 **Rejected** as the plan of record; it is the fallback if the spike fails.
 
@@ -326,8 +330,8 @@ both fetched 2026-12-04; every server-side socket counts toward the project's
 
 | Dimension                             | Current (`live()` producers)                                               | A — Broadcast topics                                        | B — DO hub                                        | C — filters only             |
 | ------------------------------------- | -------------------------------------------------------------------------- | ----------------------------------------------------------- | ------------------------------------------------- | ---------------------------- |
-| Supabase connections per board viewer | 6 (3 producers + 3 browser)                                                | **1** (browser; all channels multiplex)                     | ~0 browser + ~1 per workspace (DO)                | 6                            |
-| Viewer ceiling (200-conn free quota)  | ~25–30                                                                     | ~200 by connections; message-rate becomes the binding limit | ~200+ (Supabase side ~flat)                       | ~25–30                       |
+| Supabase connections per board viewer | 4 (3 producers + 1 browser)                                                | **1** (browser; all channels multiplex)                     | ~0 browser + ~1 per workspace (DO)                | 6                            |
+| Viewer ceiling (200-conn free quota)  | ~50 by connections                                                         | ~200 by connections; message-rate becomes the binding limit | ~200+ (Supabase side ~flat)                       | ~50                          |
 | RLS cost per change                   | per change **× per subscriber** (single-threaded)                          | **once at join**, cached for the connection                 | per change × per DO                               | per change × per subscriber  |
 | Access revocation                     | next event re-checks RLS                                                   | **lags until JWT expiry** (§ Security)                      | DO-enforced, new code                             | next event re-checks         |
 | Latency path                          | WAL → Realtime → Worker → fold → snapshot over live wire (+80 ms debounce) | WAL → `realtime.messages` → Realtime → **browser**          | WAL → Realtime → DO → browser                     | unchanged                    |
@@ -443,8 +447,8 @@ for rev-gap heals).
 ## Recommendation
 
 Adopt **Option A**, gated on the spike: it implements ADR-3 end to end,
-cuts each viewer from six Realtime connections to one (free-tier ceiling
-~25–30 → ~200 viewers, with the 100 msg/s rate becoming the binding limit),
+cuts each board viewer from four Realtime connections to one (free-tier ceiling
+by connections ~50 → ~200 viewers, with the 100 msg/s rate becoming the binding limit),
 halves cross-cutting message volume, and removes the Worker hop from the
 delivery path — all with policies, triggers, and client code, no new
 infrastructure. Its one real cost, the join-time authorization window, is
