@@ -125,6 +125,41 @@ describe('the lie-fi read budget (#148)', () => {
     expect(await savedGet('workspaces')).toEqual([{ id: 'w1', name: 'Alpha' }]);
   });
 
+  it('a late answer that differs is saved, asks for a re-read, and feeds it', async () => {
+    vi.useFakeTimers();
+    await savedPut('workspaces', [{ id: 'w1', name: 'Stale' }]);
+    let answer: ((value: unknown[]) => void) | undefined;
+    const fetcher = vi.fn(() => new Promise<unknown[]>((resolve) => (answer = resolve)));
+    const changed = vi.fn();
+    const read = offlineRead('workspaces', fetcher, [], changed);
+    const asserted = expect(read).resolves.toEqual([{ id: 'w1', name: 'Stale' }]);
+    await vi.advanceTimersByTimeAsync(3_000);
+    await asserted;
+    answer!([{ id: 'w1', name: 'Fresh' }]);
+    await vi.waitFor(() => expect(changed).toHaveBeenCalledTimes(1));
+    // The re-read answers from what arrived — no second request.
+    expect(await offlineRead('workspaces', fetcher, [], changed)).toEqual([
+      { id: 'w1', name: 'Fresh' },
+    ]);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(await savedGet('workspaces')).toEqual([{ id: 'w1', name: 'Fresh' }]);
+  });
+
+  it('a late answer equal to the saved copy asks for nothing', async () => {
+    vi.useFakeTimers();
+    await savedPut('workspaces', [{ id: 'w1', name: 'Alpha' }]);
+    let answer: ((value: unknown[]) => void) | undefined;
+    const fetcher = () => new Promise<unknown[]>((resolve) => (answer = resolve));
+    const changed = vi.fn();
+    const read = offlineRead('workspaces', fetcher, [], changed);
+    const asserted = expect(read).resolves.toEqual([{ id: 'w1', name: 'Alpha' }]);
+    await vi.advanceTimersByTimeAsync(3_000);
+    await asserted;
+    answer!([{ id: 'w1', name: 'Alpha' }]);
+    await vi.advanceTimersByTimeAsync(10);
+    expect(changed).not.toHaveBeenCalled();
+  });
+
   it('a late network rejection after the budget is absorbed, not unhandled', async () => {
     vi.useFakeTimers();
     await savedPut('workspaces', [{ id: 'w1', name: 'Alpha' }]);

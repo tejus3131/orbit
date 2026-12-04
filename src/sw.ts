@@ -157,6 +157,7 @@ async function handleNavigation(request: Request): Promise<Response> {
   // server must decide).
   const url = new URL(request.url);
   const isAppRoute =
+    request.method === 'GET' &&
     url.origin === self.location.origin &&
     (APP_ROUTE_EXACT.includes(url.pathname) ||
       APP_ROUTE_PREFIXES.some((p) => url.pathname.startsWith(p)));
