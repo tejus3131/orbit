@@ -175,8 +175,9 @@ function sendFor(payload: BoardOpPayload, sends: CardSends, view: () => BoardSna
   }
 }
 
-/** What a card op writes (the engine's supersede rule): an update names
- *  its fields, so a priority change never drops a queued rename. */
+/** What an op writes (the engine's supersede rule): an update names its
+ *  fields, so a priority change never drops a queued rename, and a list
+ *  or board description change never drops a rename waiting to retry. */
 function writesFor(payload: BoardOpPayload): string[] | undefined {
   switch (payload.kind) {
     case 'create-card':
@@ -187,6 +188,12 @@ function writesFor(payload: BoardOpPayload): string[] | undefined {
       return ['resolved'];
     case 'update-card':
       return (['title', 'description', 'priority', 'tags', 'assignees'] as const).filter(
+        (field) => payload[field] !== undefined,
+      );
+    case 'update-list':
+      return (['name', 'description'] as const).filter((field) => payload[field] !== undefined);
+    case 'update-board':
+      return (['name', 'description', 'accessDelegation'] as const).filter(
         (field) => payload[field] !== undefined,
       );
     default:

@@ -1670,10 +1670,10 @@ describe('#145: failure classification + backoff', () => {
       expect(h.engine.failed()).toHaveLength(0);
       expect(h.engine.saving()).toBe(true);
       expect(h.engine.view().cards.find((c) => c.id === 'c1')?.title).toBe('Renamed');
-      // Drive the backoff until the third attempt sticks (every wait
-      // is inside the 60s cap).
+      // Drive the backoff until the third attempt sticks. Small steps:
+      // the echo follows the ACK promptly, as it does live.
       for (let i = 0; send.mock.calls.length < 3 && i < 40; i += 1) {
-        await vi.advanceTimersByTimeAsync(RETRY_CAP_MS);
+        await vi.advanceTimersByTimeAsync(500);
       }
       expect(send).toHaveBeenCalledTimes(3);
       expect(h.engine.failed()).toHaveLength(0);
@@ -1682,6 +1682,132 @@ describe('#145: failure classification + backoff', () => {
       await tick();
       expect(h.engine.ops()).toHaveLength(0);
       expect(h.engine.view().cards.find((c) => c.id === 'c1')?.title).toBe('Renamed');
+    } finally {
+      h?.dispose();
+      vi.useRealTimers();
+    }
+  });
+
+  it('the wait doubles on each failed attempt (1s, 2s, 4s)', async () => {
+    vi.useFakeTimers();
+    const random = vi.spyOn(Math, 'random').mockReturnValue(0.999);
+    let h: ReturnType<typeof makeHarness> | undefined;
+    try {
+      h = makeHarness(snapshot([card('c1', 'l1', 1)]));
+      await tick();
+      const send = vi.fn(async () => {
+        throw new TypeError('Failed to fetch');
+      });
+      h.engine.mutate(renameSpec(send));
+      await tick();
+      expect(send).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(send).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(send).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(send).toHaveBeenCalledTimes(3);
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(send).toHaveBeenCalledTimes(3);
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(send).toHaveBeenCalledTimes(4);
+    } finally {
+      h?.dispose();
+      random.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it('an attempt that lands after a long backoff is not judged stale', async () => {
+    vi.useFakeTimers();
+    const random = vi.spyOn(Math, 'random').mockReturnValue(0.999);
+    let h: ReturnType<typeof makeHarness> | undefined;
+    try {
+      h = makeHarness(snapshot([card('c1', 'l1', 1)]));
+      await tick();
+      let calls = 0;
+      const send = vi.fn(async () => {
+        calls += 1;
+        if (calls <= 7) throw new TypeError('Failed to fetch');
+      });
+      h.engine.mutate(renameSpec(send));
+      for (let i = 0; send.mock.calls.length < 8 && i < 400; i += 1) {
+        await vi.advanceTimersByTimeAsync(500);
+      }
+      expect(send).toHaveBeenCalledTimes(8);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(h.engine.failed()).toHaveLength(0);
+      expect(h.engine.saving()).toBe(true);
+    } finally {
+      h?.dispose();
+      random.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it('a teammate’s relayed change does not drop a write waiting to retry', async () => {
+    vi.useFakeTimers();
+    let h: ReturnType<typeof makeHarness> | undefined;
+    try {
+      h = makeHarness(snapshot([card('c1', 'l1', 1)]));
+      await tick();
+      let calls = 0;
+      const send = vi.fn(async () => {
+        calls += 1;
+        if (calls === 1) throw new TypeError('Failed to fetch');
+      });
+      h.engine.mutate({ ...renameSpec(send), writes: ['title'] });
+      await tick();
+      h.engine.applyRemote({ ...renameSpec(send), send: undefined }, 'teammate-op');
+      await vi.advanceTimersByTimeAsync(RETRY_CAP_MS);
+      expect(send).toHaveBeenCalledTimes(2);
+    } finally {
+      h?.dispose();
+      vi.useRealTimers();
+    }
+  });
+
+  it('a newer change to another field keeps the write waiting to retry', async () => {
+    vi.useFakeTimers();
+    let h: ReturnType<typeof makeHarness> | undefined;
+    try {
+      h = makeHarness(snapshot([card('c1', 'l1', 1)]));
+      await tick();
+      let calls = 0;
+      const first = vi.fn(async () => {
+        calls += 1;
+        if (calls === 1) throw new TypeError('Failed to fetch');
+      });
+      h.engine.mutate({ ...renameSpec(first), writes: ['title'] });
+      await tick();
+      h.engine.mutate({ ...renameSpec(vi.fn(async () => {})), writes: ['priority'] });
+      await vi.advanceTimersByTimeAsync(RETRY_CAP_MS);
+      expect(first).toHaveBeenCalledTimes(2);
+    } finally {
+      h?.dispose();
+      vi.useRealTimers();
+    }
+  });
+
+  it('a retry that ends in a refusal can still be retried by hand', async () => {
+    vi.useFakeTimers();
+    let h: ReturnType<typeof makeHarness> | undefined;
+    try {
+      h = makeHarness(snapshot([card('c1', 'l1', 1)]));
+      await tick();
+      let calls = 0;
+      const send = vi.fn(async () => {
+        calls += 1;
+        if (calls === 1) throw new TypeError('Failed to fetch');
+        throw new OrbitError('FORBIDDEN', 'you don’t have access to do that');
+      });
+      const id = h.engine.mutate(renameSpec(send));
+      await tick();
+      await vi.advanceTimersByTimeAsync(RETRY_CAP_MS);
+      expect(h.engine.failed()).toHaveLength(1);
+      h.engine.retry(id);
+      await tick();
+      expect(send).toHaveBeenCalledTimes(3);
     } finally {
       h?.dispose();
       vi.useRealTimers();

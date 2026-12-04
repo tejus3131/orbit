@@ -143,7 +143,9 @@ ADR-6; only payload shapes move to entity keys (ADR-1).
     duplicate it (`create-list` and `comment-created` have no
     server-side dedup — they fail as before). The sweep must not stale
     an op waiting out its backoff, and the backoff timer dies with the
-    op (retired, dismissed, superseded) and with its owner.
+    op (retired, dismissed, superseded) and with its owner. An op
+    waiting to retry is the only copy of that intent: only a newer
+    local op covering all its writes replaces it, never a relayed one.
 
 ## Known violations
 

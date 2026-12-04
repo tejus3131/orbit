@@ -854,6 +854,9 @@ function createEngineBody<S extends object>(
       // #144 — a queued write this op does not replace stays queued: a
       // rename followed by a drag must send both.
       const keepsQueued = (entryId: string) => {
+        // A teammate's relayed op never replaces a write still waiting
+        // out a retry (#145): the server has not taken it yet.
+        if (remote && retrying.has(entryId)) return true;
         const older = specs.get(entryId)?.writes;
         if (!older) return false;
         if (remote) return held.has(entryId);
@@ -1002,8 +1005,9 @@ function createEngineBody<S extends object>(
         if (op && op.status === 'inFlight') {
           settled = true;
           clearTimeout(timeout);
-          cancelRetry(id);
+          // Read the count before cancelRetry drops the entry.
           const attempts = (retrying.get(id)?.attempts ?? 0) + 1;
+          cancelRetry(id);
           const delay = Math.max(backoffDelayMs(attempts), verdict.retryAfterMs ?? 0);
           retrying.set(id, {
             attempts,
@@ -1014,6 +1018,12 @@ function createEngineBody<S extends object>(
               // retired-then-reused id is still guarded here.
               const still = ops.list.find((entry) => entry.id === id);
               if (!still || still.status !== 'inFlight' || !specs.get(id)) return;
+              // The sweep ages an op from its latest send: a long backoff
+              // must not make the attempt that lands look stale at once.
+              setOps((draft) => {
+                const entry = draft.list.find((item) => item.id === id);
+                if (entry) entry.at = Date.now();
+              });
               dispatchOp(id, spec, RETRY_SWEEP_MS);
             }, delay),
           });
@@ -1021,6 +1031,8 @@ function createEngineBody<S extends object>(
         }
       }
       settled = true;
+      // No longer waiting to retry: a manual retry() must work again.
+      cancelRetry(id);
       const message = errorMessage(error);
       // The catalogue code when the server raised one (#120) — the toast
       // keys its hint and retry offer on it.
@@ -1062,6 +1074,8 @@ function createEngineBody<S extends object>(
       (ack) => {
         settled = true;
         clearTimeout(timeout);
+        // The write landed, so the sweep may watch its echo again.
+        cancelRetry(id);
         // A create's ACK often carries the minted row — resolve its
         // follow-ups now, a round-trip before the echo would (#230).
         let resolved = false;
