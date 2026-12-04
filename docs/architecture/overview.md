@@ -47,7 +47,7 @@ _Describes: current. Verified against the code on 2026-12-01._
 | Write path            | The outbox engine, `src/lib/sync.ts`, with op registries `src/lib/board-ops.ts` and `src/lib/workspace-ops.ts`. The outbox is in memory only.                                                                                               |
 | Cache                 | `src/lib/cache.ts`: IndexedDB, 300 entries, 7-day TTL. View-shaped keys (`board:`, `board-chat:`, `ws-detail:`), except tags (`tag:${id}`).                                                                                                 |
 | MCP                   | `supabase/functions/mcp/index.ts` (Deno edge function, 1,377 lines) → `public.mcp_exec`, last defined in `supabase/migrations/0085_rebrand_orbit.sql:181`.                                                                                  |
-| Views                 | Routes in `src/routes/`, panels in `src/components/board/`. The board route is 1,699 lines; `CardDrawer.tsx` is 2,006.                                                                                                                      |
+| Views                 | Routes in `src/routes/`, panels in `src/components/board/`. The board route is 1,699 lines; the card drawer is split into `src/components/board/card-drawer/` panels (#137).                                                                |
 | Observability         | `src/lib/perf.ts` (marks), `src/lib/telemetry.ts` (PostHog sink), `src/components/PerfPanel.tsx` (`?perf=1`), MCP capture in `supabase/functions/mcp/index.ts:1114`.                                                                        |
 
 ### Sequence: a page read (opening a board)
@@ -357,7 +357,7 @@ What each status rests on:
   re-fetches on a rename (Part 1). Unfiltered `team_members` still causes
   `resync` on boards.
 - **Phase 3 — done.** `0075`–`0079`; the board topic binds `events`; the
-  card timeline poll is gone (`src/components/board/CardDrawer.tsx:271`).
+  card timeline poll is gone (`src/components/board/card-drawer/timeline.ts`).
   The capsule's "< 100ms warm" budget is not measured anywhere.
 - **Phase 4 — partial.** Comments and the board chat now ride the board
   topic instead of their own producers. A board viewer still holds 3
@@ -368,8 +368,8 @@ What each status rests on:
 - **Phase 6 — partial.** Panels exist as modules (`src/components/board/`,
   `src/components/members/`), but these routes are over 300 lines:
   `b/[boardId].tsx` (1,699), `index.tsx` (738),
-  `profile.tsx` (545), and six more between 300 and 565. `CardDrawer.tsx`
-  (2,006) and `src/lib/boards.ts` (2,580) are over L4's 2,000-line limit.
+  `profile.tsx` (545), and six more between 300 and 565.
+  `src/lib/boards.ts` (2,580) is over L4's 2,000-line limit.
 
 The flag foundation and the developer-playground access contract were a
 prerequisite for the first redesign surface. Both are done: ADR-0017 and
