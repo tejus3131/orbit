@@ -363,6 +363,7 @@ workflow code.
 | `SUPABASE_POOLER_HOST`          | Variable | preview pooler host                                 | prod pooler host               |
 | `VITE_SUPABASE_URL`             | Variable | preview project URL                                 | prod project URL               |
 | `VITE_SUPABASE_PUBLISHABLE_KEY` | Variable | preview publishable key                             | prod publishable key           |
+| `VITE_APP_URL`                  | Variable | preview app URL (also W6's `BASE_URL`)              | prod app URL                   |
 | `VITE_CONTACT_EMAIL`            | Variable | `support@preview.orbit.tejusgupta.dev`              | `support@orbit.tejusgupta.dev` |
 
 `SUPABASE_ACCESS_TOKEN` is passed to **both** Supabase steps of each
@@ -382,7 +383,8 @@ with Orbit's own OAuth, identical to prod.
 Repo-level **variables** (scheduled workflows run outside environments):
 `PREVIEW_SUPABASE_URL`, `PREVIEW_SUPABASE_PUBLISHABLE_KEY`,
 `PROD_SUPABASE_URL`, `PROD_SUPABASE_PUBLISHABLE_KEY` — public-by-design
-values for the keep-alive pings.
+values for the keep-alive pings; the quality `client` job's build also
+reads the `PREVIEW_*` pair (a PR run has no environment context).
 
 **PostHog (one project, both environments — [posthog.md](./posthog.md)):**
 `VITE_POSTHOG_KEY` + `VITE_APP_ENV` as environment variables on
@@ -403,8 +405,11 @@ Credentials policy: [ADR-15](../decisions/0015-ci-credentials-policy.md) — PR 
 credentials; deploy tokens are scoped, TTL'd, and rotated. Cloudflare
 does **not** support per-Worker token scoping — the two-token split buys
 independent rotation and audit trail, not access isolation. Wrangler
-runtime secrets (Supabase secret key, Resend, VAPID) live in Cloudflare,
-not GitHub.
+runtime secrets (the required server vars `SUPABASE_PUBLISHABLE_KEY`
+and `SUPABASE_SECRET_KEY`, plus `RESEND_*`, `VAPID_*` and `POSTHOG_KEY`)
+live in Cloudflare, not GitHub — `SUPABASE_URL` rides `wrangler.jsonc`
+`vars` per env, and CI's `server` job passes placeholder values for its
+tests (`quality.yml`); no GitHub secret or variable holds any of them.
 
 ## CI hardening checklist (enforced in every workflow)
 
@@ -466,9 +471,10 @@ it died on a missing `--yes` the migrations leg had already learned.
      browser consent page — a UI surface, not a protocol endpoint).
 4. Preview Supabase: auth site URL + redirect URLs = preview domain;
    signups invite-only.
-5. Create one preview PAT (in the preview DB) for future MCP-surface
-   smoke against preview; store as a repo secret. Nothing reads it yet —
-   the Playwright J2 journey mints its own through the real consent flow.
+5. No preview PAT is stored. The planned MCP-surface smoke (#161) has
+   no workflow yet, and a repo secret nothing reads is inventory drift —
+   mint and store what it needs when it is built. The Playwright J2
+   journey mints its own through the real consent flow.
 
 ## Local development
 

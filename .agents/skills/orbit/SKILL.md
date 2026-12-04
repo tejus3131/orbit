@@ -165,7 +165,7 @@ unexpected (a malformed id, for example): read it and don't retry blindly.
 | list description          | 2000            |
 | card title                | 200             |
 | card description          | 8000            |
-| comment                   | 2000            |
+| comment                   | 4000            |
 | board message             | 4000            |
 | team name                 | 60              |
 | team description          | 500             |

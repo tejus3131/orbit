@@ -16,7 +16,8 @@ board's chat is for me."
 - **Post:** needs **`edit`** on the board (`board_messages_insert`,
   `0023`). Viewers read but can't post.
 - **Body** 1–4,000 characters (`0023` check; `postBoardMessage`,
-  `src/lib/boards.ts`; MCP truncates to 4,000).
+  `src/lib/boards.ts`; over-limit bodies are refused on both surfaces,
+  never cut — #225).
 - **Order:** a per-board monotonic `seq` allocated by `allocate_chat_seq`
   under a row lock, so send order equals stored order, even for agent
   bursts (`0035_chat_sequence.sql`).

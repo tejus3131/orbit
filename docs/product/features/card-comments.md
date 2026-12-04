@@ -15,9 +15,11 @@ visible trace."
 - **Post:** **any** access to the board, so `view` counts
   (`comments_insert_member`, `0004_workspaces.sql`). This is the one
   write a viewer can make.
-- **Body:** 1–4,000 characters on the web (`0001` check; `addComment`,
-  `src/lib/boards.ts`). **MCP truncates to 2,000** (`add_comment` /
-  `edit_comment` in `mcp_exec`, `0085`).
+- **Body:** 1–4,000 characters — the `0001` column check, one cap on
+  both surfaces (#225): the web refuses over-limit bodies
+  (`addComment`/`editComment`, `src/lib/boards.ts`), and MCP's
+  `add_comment`/`edit_comment` schema carries the same 4,000, enforced
+  at the edge-function boundary (`ORB_VALIDATION` — never a silent cut).
 - **Order:** a per-card monotonic `seq` (`0035_chat_sequence.sql`).
 - **Edit:** the author only, while they still have access to the board
   (`comments_update`, `0057`).
@@ -81,8 +83,6 @@ inaccessible comment answers a typed `NotFoundError`
 
 ## Known gaps
 
-- **Length mismatch:** a 3,000-character comment posted by an agent is
-  silently cut to 2,000. The web accepts 4,000.
 - **MCP comments notify without chat levels, `@all`, or push** (the SQL
   path).
 - The drawer shows the latest 30 comments per card. Check scroll-back
