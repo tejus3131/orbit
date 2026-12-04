@@ -210,5 +210,11 @@ describe('the sanitiser primitives', () => {
     expect(sanitizeStack(undefined)).toBeNull();
     expect(sanitizeStack('Error: only a message line')).toBeNull();
     expect(sanitizeStack('Error: m\n    at f (https://x/a.js?token=1:1:1)')).toBeNull();
+    // A message line that merely starts with "at", and a frame naming a
+    // page with ids in it, never travel.
+    expect(sanitizeStack('Error: meet\n  at lunch with the Acme card')).toBeNull();
+    expect(
+      sanitizeStack('Error: m\n    at https://x/b/5eed0000-0000-4000-8003-00000000000a:12:3'),
+    ).toBeNull();
   });
 });

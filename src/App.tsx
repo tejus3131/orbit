@@ -56,12 +56,19 @@ function AppBoundaryError(props: {
       errorId,
     });
   });
-  return <Show when={props.variant === '500'} fallback={<StatusPage variant={props.variant} errorId={errorId} copyErrorId />}><StatusPage
-      variant="500"
-      primary={{ label: 'Retry', onClick: () => props.reset() }}
-      errorId={errorId}
-      copyErrorId
-    /></Show>;
+  return (
+    <Show
+      when={props.variant === '500'}
+      fallback={<StatusPage variant={props.variant} errorId={errorId} copyErrorId />}
+    >
+      <StatusPage
+        variant="500"
+        primary={{ label: 'Retry', onClick: () => props.reset() }}
+        errorId={errorId}
+        copyErrorId
+      />
+    </Show>
+  );
 }
 
 export default function App() {

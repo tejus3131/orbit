@@ -10,7 +10,11 @@
 
 const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/;
 const SAFE_NAME = /^[A-Za-z0-9_$]{1,64}$/;
-const FRAME_LINE = /^\s*at\s/;
+// A frame ends in its position. A line of a multi-line message that only
+// starts with "at" does not.
+const FRAME_LINE = /^\s*at\s.*:\d+:\d+\)?\s*$/;
+// A frame from an inline script names the page URL, and so its ids.
+const ID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 const MAX_STACK_LINES = 10;
 
 /** The error's name — its constructor ('TypeError') or catalogue handle
@@ -33,7 +37,7 @@ export function sanitizeStack(stack: unknown): string | null {
   const safe: string[] = [];
   for (const line of stack.split('\n')) {
     if (!FRAME_LINE.test(line)) continue;
-    if (line.includes('?') || EMAIL.test(line)) continue;
+    if (line.includes('?') || EMAIL.test(line) || ID.test(line)) continue;
     safe.push(line.trim());
     if (safe.length >= MAX_STACK_LINES) break;
   }
