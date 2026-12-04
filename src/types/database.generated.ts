@@ -953,6 +953,9 @@ isOneToOne: false
 "mcp_delete_team":
 { Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
                            },
+"mcp_delete_workspace":
+{ Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
+                           },
 "mcp_dismiss_access_requests":
 { Args: { "p_board_id": string,"p_team_id": string,"p_user_id": string }; Returns: Json
                            },
@@ -987,6 +990,9 @@ isOneToOne: false
 { Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
                            },
 "mcp_invite_member":
+{ Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
+                           },
+"mcp_leave_workspace":
 { Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
                            },
 "mcp_list_board_messages":
@@ -1040,6 +1046,9 @@ isOneToOne: false
 "mcp_reinstate_team":
 { Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
                            },
+"mcp_remove_member":
+{ Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
+                           },
 "mcp_remove_team_member":
 { Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
                            },
@@ -1061,6 +1070,9 @@ isOneToOne: false
 "mcp_resolve_card":
 { Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
                            },
+"mcp_revoke_invite":
+{ Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
+                           },
 "mcp_save_status_preset":
 { Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
                            },
@@ -1068,6 +1080,9 @@ isOneToOne: false
 { Args: { "p_scope": (string)[],"p_ws": string }; Returns: boolean
                            },
 "mcp_search":
+{ Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
+                           },
+"mcp_set_board_access":
 { Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
                            },
 "mcp_set_board_team_access":
@@ -1097,7 +1112,13 @@ isOneToOne: false
 "mcp_update_me":
 { Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
                            },
+"mcp_update_member_role":
+{ Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
+                           },
 "mcp_update_team":
+{ Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
+                           },
+"mcp_update_workspace":
 { Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
                            },
 "mcp_write_code":
@@ -1137,6 +1158,9 @@ isOneToOne: false
                            },
 "save_push_subscription":
 { Args: { "p_auth": string,"p_endpoint": string,"p_p256dh": string }; Returns: undefined
+                           },
+"self_request_board_access":
+{ Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
                            },
 "show_limit":
 { Args: Record<PropertyKey, never>; Returns: number

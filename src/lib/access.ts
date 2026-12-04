@@ -21,6 +21,10 @@
 // so this wrapper can web-push them (the OS-level push the app always
 // sent; the edge function serialises only "data", so agents never see
 // the key).
+//
+// The denied board page's SELF-request (requestSelfBoardAccess, below)
+// is the flow's third entry point — the person a 403 page is for, who
+// by definition cannot see the board the mention flow reads.
 import { createSupabaseRequestClient } from '../server/supabase';
 import { requireUser, requireFreshUser } from './require-user';
 import { filterInaccessible, pushNotifications, type NewNotification } from '../server/notify';
@@ -230,6 +234,33 @@ export async function resolveAccessRequest(input: {
   });
   if (error) throw orbitFromPostgrest(error) ?? new Error('Could not resolve the access request');
   await pushOpNotifications(data);
+  return { ok: true };
+}
+
+/**
+ * The denied board page's self-request (card #119): the 403 viewer asks
+ * the workspace owners/admins for access to THIS board for themselves.
+ * The op (0109) is SECURITY DEFINER — board RLS hides the row from
+ * exactly this caller, which is why the mention flow above cannot serve
+ * it — and deliberately non-committal: the reply is identical whether
+ * the board is missing, the caller is outside its workspace or the
+ * request was recorded, so it can never probe which boards exist. That
+ * neutrality also means no rows come back to web-push: the admins'
+ * in-app notification (realtime) is the delivery, there is no OS push
+ * on this path.
+ */
+export async function requestSelfBoardAccess(boardId: string): Promise<{ ok: true }> {
+  'use server';
+  const supabase = createSupabaseRequestClient();
+  // Sensitive (notifies the workspace admins): verified against Supabase Auth.
+  const auth = await requireFreshUser(supabase);
+  if (!auth) throw new AuthRequiredError();
+  if (!UUID.test(boardId)) throw new Error('Invalid board id');
+  const { error } = await supabase.rpc('self_request_board_access', {
+    p_user_id: auth.id,
+    p_arg: { board_id: boardId } as never,
+  });
+  if (error) throw orbitFromPostgrest(error) ?? new Error('Could not request board access');
   return { ok: true };
 }
 

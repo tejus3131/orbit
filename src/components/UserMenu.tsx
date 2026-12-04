@@ -7,6 +7,7 @@ import { Avatar } from './Avatar';
 import type { MeProfile } from '../lib/auth';
 import { signOut } from '../lib/auth';
 import { cacheClear } from '../lib/cache';
+import { outboxPurgeUser } from '../lib/outbox-store';
 import { addPasskey } from '../lib/passkey';
 import { applyTheme, parseTheme, saveTheme, writeThemeCookie, type Theme } from '../lib/theme';
 import {
@@ -372,8 +373,13 @@ export function UserMenu(props: { profile: () => MeProfile }) {
             action={signOut}
             method="post"
             // Cached data must not outlive the session on a shared
-            // device — clear it as the sign-out posts.
-            onSubmit={() => cacheClear()}
+            // device — clear it as the sign-out posts. The queued edits
+            // go too (ADR-0022: purged on explicit sign-out, kept on a
+            // mere session expiry).
+            onSubmit={() => {
+              cacheClear();
+              outboxPurgeUser(props.profile().id);
+            }}
           >
             <button
               type="submit"

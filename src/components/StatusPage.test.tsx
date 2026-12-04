@@ -1,8 +1,7 @@
-// The StatusPage variants (card #119): one shape — title, one sentence,
-// ONE primary action, a secondary link, an error ID slot — with the
-// preset copy per variant and the wiring-site overrides. The 429's
-// countdown is real logic (disabled until the timer lands on zero), so
-// it is tested against fake clocks, not assumed.
+// StatusPage.test.tsx header: the variants' one shape with the presets and
+// the wiring-site overrides. The 429's countdown and the 403's request
+// states are real logic (a timer, a promise), so they are tested against
+// fake clocks and deferred promises, not assumed.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, fireEvent, waitFor } from '@solidjs/testing-library';
 import { flush } from 'solid-js';
@@ -53,6 +52,47 @@ describe('the variant presets', () => {
     fireEvent.click(getByRole('button', { name: 'Request access' }));
     expect(onRequestAccess).toHaveBeenCalledTimes(1);
     expect(getByRole('link', { name: 'Back to your boards' })).toBeInTheDocument();
+    await waitFor(() => expect(getByRole('button', { name: 'Request sent ✓' })).toBeDisabled());
+  });
+
+  it('403 — the request button is pending (and inert) while the call is in flight, then sent and done', async () => {
+    let resolveCall: (() => void) | undefined;
+    const onRequestAccess = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveCall = resolve;
+        }),
+    );
+    const { getByRole } = render(() => (
+      <StatusPage variant="403" onRequestAccess={onRequestAccess} />
+    ));
+    fireEvent.click(getByRole('button', { name: 'Request access' }));
+    // Reads lag writes (Solid 2.0) — the pending label lands after a flush.
+    flush();
+    const pending = getByRole('button', { name: 'Requesting…' });
+    expect(pending).toBeDisabled();
+    // A second click while in flight must not re-send (the guard, not the
+    // disabled attribute, is the contract — the DOM can lag a frame).
+    fireEvent.click(pending);
+    expect(onRequestAccess).toHaveBeenCalledTimes(1);
+    resolveCall?.();
+    await waitFor(() => expect(getByRole('button', { name: 'Request sent ✓' })).toBeDisabled());
+  });
+
+  it('403 — a failed request shows the error state and the retry re-sends', async () => {
+    const onRequestAccess = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('rpc down'))
+      .mockResolvedValueOnce(undefined);
+    const { getByRole } = render(() => (
+      <StatusPage variant="403" onRequestAccess={onRequestAccess} />
+    ));
+    fireEvent.click(getByRole('button', { name: 'Request access' }));
+    const retry = await waitFor(() => getByRole('button', { name: "Couldn't send — try again" }));
+    expect(retry).toBeEnabled();
+    fireEvent.click(retry);
+    expect(onRequestAccess).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(getByRole('button', { name: 'Request sent ✓' })).toBeDisabled());
   });
 
   it('500 — Retry calls the action the boundary handed over (the reset)', () => {

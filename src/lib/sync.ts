@@ -117,6 +117,19 @@ export interface OpSpec<S = unknown> {
    *  moment the action actually happened. Provisional (relayed) ops never
    *  fire it: the author's own client counts the action once. */
   telemetry?: () => void;
+  /** #144 — transport-park: when true for a send failure, the op is
+   *  HELD (it stays in flight — local apply kept, guard held, no
+   *  failure toast, no revert) instead of failing, and the outbox drain
+   *  re-dispatches it via `resume` when connectivity returns. Absent →
+   *  every failure fails the op (the pre-#144 semantics). The closure
+   *  decides what counts as transport: typically "no catalogue code AND
+   *  the connectivity verdict is not online". */
+  parkOnTransport?: (error: unknown) => boolean;
+  /** #144 — what a durably queued op writes. Superseding such an op
+   *  drops its record, so only a newer LOCAL op that writes all of these
+   *  may do it; a held one also survives a relayed op. Absent → the op is
+   *  superseded by any op sharing its guards, as before. */
+  writes?: string[];
 }
 
 /** Guard id for the board's own row (name etc.). */
@@ -172,7 +185,18 @@ export type Engine<S> = {
   failed: () => PendingOp[];
   /** Local in-flight ops only (the "Syncing" pill ignores provisionals). */
   saving: () => boolean;
-  mutate: (spec: OpSpec<S>) => string;
+  mutate: (spec: OpSpec<S>, id?: string) => string;
+  /** #144 — rehydrate a PERSISTED op under its stored id: the instant
+   *  local apply and guards of mutate, but NO dispatch (the outbox
+   *  drain owns when a held op sends — one drainer per browser, in
+   *  queue order). The op lands in the held set; `resume` dispatches
+   *  it. Idempotent per engine instance: the controller only replays
+   *  records whose id is not already in the ops list. */
+  replay: (spec: OpSpec<S>, id: string) => void;
+  /** #144 — dispatch a held (parked or replayed) op: false when there
+   *  was nothing held to dispatch (already sending, failed, absent),
+   *  so a drainer never awaits a settle that cannot come. */
+  resume: (opId: string) => boolean;
   /**
    * Apply another viewer's op as a PROVISIONAL prediction: same instant
    * apply and guards as a local op, retirement when the durable echo
@@ -580,6 +604,14 @@ function createEngineBody<S extends object>(
     }
   };
   const parked = new Map<string, OpSpec<S>>();
+  // #144 — held ops: in-flight but with NO server call running. Two
+  // kinds live here: a replayed persisted op (entered by the outbox
+  // rehydrate, waiting for the drain) and a transport-parked op (its
+  // send failed at the transport level while its record is durable —
+  // parkOnTransport said hold it). Held ops are exempt from the stale
+  // sweep (nothing of their own can time out: they never sent) and from
+  // resume (only the drain dispatches them, in queue order).
+  const held = new Set<string>();
 
   /**
    * Re-merge the last durable snapshot under the CURRENT guard set —
@@ -788,14 +820,28 @@ function createEngineBody<S extends object>(
     setOps((draft) => {
       const shared = new Set([...(spec.guards ?? []), ...(spec.tempIds ?? [])]);
       const awaited = new Set(spec.awaits ?? []);
+      const superseded: string[] = [];
+      // #144 — a queued write this op does not replace stays queued: a
+      // rename followed by a drag must send both.
+      const keepsQueued = (entryId: string) => {
+        const older = specs.get(entryId)?.writes;
+        if (!older) return false;
+        if (remote) return held.has(entryId);
+        return !older.every((field) => spec.writes?.includes(field));
+      };
       const survivors = draft.list.filter(
         (entry) =>
           !(
             entry.status === 'inFlight' &&
             [...entry.guards, ...entry.tempIds].some((id) => shared.has(id)) &&
-            !entry.tempIds.some((id) => awaited.has(id))
+            !entry.tempIds.some((id) => awaited.has(id)) &&
+            !keepsQueued(entry.id)
           ),
       );
+      for (const entry of draft.list) if (!survivors.includes(entry)) superseded.push(entry.id);
+      // A superseded held op (#144) never dispatches — the newest intent
+      // owns the write; its persisted record is the controller's to drop.
+      for (const id of superseded) held.delete(id);
       draft.list = survivors;
       survivors.push({
         id,
@@ -810,11 +856,33 @@ function createEngineBody<S extends object>(
     });
   }
 
-  function mutate(spec: OpSpec<S>): string {
-    const id = crypto.randomUUID();
+  function mutate(spec: OpSpec<S>, id?: string): string {
+    // #144 — the persisted outbox needs the op id BEFORE dispatch (the
+    // record is written under it), so a caller may supply one.
+    const opId = id ?? crypto.randomUUID();
+    enter(spec, opId, false);
+    dispatchOp(opId, spec);
+    return opId;
+  }
+
+  /** #144 — the rehydrate path: enter under the STORED id, no dispatch. */
+  function replay(spec: OpSpec<S>, id: string): void {
     enter(spec, id, false);
-    dispatchOp(id, spec);
-    return id;
+    held.add(id);
+  }
+
+  /** #144 — dispatch a held op (the outbox drain, in queue order). */
+  function resume(opId: string): boolean {
+    if (!held.has(opId)) return false;
+    const spec = specs.get(opId);
+    const op = ops.list.find((entry) => entry.id === opId);
+    if (!spec || !op || op.status !== 'inFlight' || !spec.send) {
+      held.delete(opId);
+      return false;
+    }
+    held.delete(opId);
+    dispatchOp(opId, spec);
+    return true;
   }
 
   /** The durable ids of a spec's awaited temp ids, keyed by those temp
@@ -871,6 +939,20 @@ function createEngineBody<S extends object>(
     let settled = false;
     const fail = (error: unknown) => {
       if (settled) return;
+      // #144 — a transport-level failure with a durable record behind
+      // the op: HOLD it instead of failing. The local apply stays (the
+      // edit is still the user's intent, visibly pending), the guard
+      // holds, and the outbox drain re-dispatches when connectivity
+      // returns. No timeout runs while held (the sweep skips held ops).
+      // A SUPERSEDED op never parks — it is no longer in the list, so
+      // the newer intent owns the write and the drain must not resurrect
+      // the dropped one.
+      if (spec.parkOnTransport?.(error) && ops.list.some((entry) => entry.id === id)) {
+        settled = true;
+        clearTimeout(timeout);
+        held.add(id);
+        return;
+      }
       settled = true;
       const message = errorMessage(error);
       // The catalogue code when the server raised one (#120) — the toast
@@ -987,7 +1069,11 @@ function createEngineBody<S extends object>(
         retiring.push(...op.guards, ...op.tempIds);
       } else if (op.remote) {
         if (Date.now() - op.at > REMOTE_TTL_MS) expiredRemote.push(op.id);
-      } else if (!parked.has(op.id) && Date.now() - op.at > ACK_TIMEOUT_MS * 4) {
+      } else if (
+        !parked.has(op.id) &&
+        !held.has(op.id) &&
+        Date.now() - op.at > ACK_TIMEOUT_MS * 4
+      ) {
         // Stale = ACK'd (or wedged) but the echo never landed. A PARKED
         // follow-up is neither — it never sent, so nothing of ITS own can
         // time out; it fails with its create through failAwaiting below,
@@ -1103,6 +1189,7 @@ function createEngineBody<S extends object>(
       if (index >= 0) draft.list.splice(index, 1);
     });
     specs.delete(opId);
+    held.delete(opId);
     // Defensive: a live create dismissed out from under a parked
     // follow-up leaves it queued behind an op that no longer exists.
     failAwaiting(tempIds, 'Timed out');
@@ -1117,6 +1204,8 @@ function createEngineBody<S extends object>(
     failed: () => ops.list.filter((op) => op.status === 'failed' && !op.remote),
     saving: () => ops.list.some((op) => op.status === 'inFlight' && !op.remote),
     mutate,
+    replay,
+    resume,
     applyRemote,
     failRemote,
     retry,

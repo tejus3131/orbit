@@ -34,6 +34,19 @@ export type UpdateCardOp = {
   /** Linked tags as {id, name} — the id is the truth, the name displays. */
   tags?: { id: string; name: string }[];
   assignees?: string[];
+  /** The create's identity stamp, present when the target is still a
+   *  PROVISIONAL row (the drawer edits mid-create): the send resolves
+   *  the durable card by it server-side, the persisted queue replays it
+   *  after a reload, and the echo matches the durable row by it — the
+   *  temp id never matches one (#144). */
+  clientOp?: string;
+  /** #144 — the provisional row's TEMP id this edit waits on (present
+   *  with clientOp when the target is still provisional): the op parks
+   *  behind its create instead of SUPERSEDING it, so an offline
+   *  create+edit queue drains in order and both writes land. The
+   *  create's ACK/echo mints the durable id; the send resolves the row
+   *  by clientOp server-side, so the swap is bookkeeping here. */
+  awaitsCard?: string;
 };
 /** KEPT DELIBERATELY (0059 made cards undeletable — resolve instead): old
  *  clients may still relay in-flight 'delete-card' ops, and the engine
@@ -359,7 +372,15 @@ export function echoBoardOp(durable: BoardSnapshot, payload: BoardOpPayload): bo
       return !!card && card.list_id === payload.listId && card.position === payload.position;
     }
     case 'update-card': {
-      const card = durable.cards.find((c) => c.id === payload.cardId);
+      // A temp id never matches a durable row: when the edit targeted a
+      // provisional create (clientOp present), the durable row answers
+      // by its create's identity stamp instead (#144 — the persisted
+      // replay of an edit-behind-a-create retires like any other echo).
+      const card = durable.cards.find(
+        (c) =>
+          c.id === payload.cardId ||
+          (payload.clientOp !== undefined && c.client_op === payload.clientOp),
+      );
       if (!card) return false;
       if (payload.title !== undefined && card.title !== payload.title) return false;
       if (payload.description !== undefined && card.description !== payload.description)
