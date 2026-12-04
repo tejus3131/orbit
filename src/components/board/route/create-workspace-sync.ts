@@ -94,8 +94,10 @@ export function createWorkspaceSync(props: RouteProps<'/b/:boardId'>, sync: Boar
     },
   });
   // The settings drawer's ops (access grants, invites) share the board
-  // page's tray scope (#121).
-  failures.track(wsEngine, 'this board');
+  // page's tray scope (#121). None of them is persisted (ADR-0022:
+  // security-state ops never enter the outbox), so a session refusal
+  // must say the change was not saved — never promise a re-send (#251).
+  failures.track(wsEngine, 'this board', { kept: false });
 
   // Direct visits (link, bookmark, notification) can land on a board whose
   // workspace isn't the active one — the switcher, dashboard, and every

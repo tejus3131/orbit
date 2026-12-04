@@ -258,6 +258,7 @@ function BoardPage(props: RouteProps<'/b/:boardId'> & { onSeeded: () => void }) 
 
       <FailureToasts
         failures={sync.engine.failed()}
+        kept={true}
         onRetry={sync.engine.retry}
         onDismiss={sync.engine.dismiss}
       />

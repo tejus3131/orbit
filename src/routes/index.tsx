@@ -126,7 +126,10 @@ function BoardsDashboard(props: { profile: () => import('../lib/auth').MeProfile
     status: () => boardsLive.status(),
     refresh: async () => await getBoardsSnapshot(),
   });
-  failures.track(engine, 'the dashboard');
+  // #251 — the dashboard's writes (board create/delete) ride the
+  // durable queue (#256), so a session refusal truthfully promises
+  // the re-send after sign-in.
+  failures.track(engine, 'the dashboard', { kept: true });
 
   // #251 — the session dying under the dashboard ends its live source the
   // same way it ends a board's, and the death stops inside the engine: no
@@ -648,6 +651,7 @@ function BoardsDashboard(props: { profile: () => import('../lib/auth').MeProfile
               keeps them listed across navigation. */}
           <FailureToasts
             failures={engine.failed()}
+            kept={true}
             onRetry={engine.retry}
             onDismiss={engine.dismiss}
           />

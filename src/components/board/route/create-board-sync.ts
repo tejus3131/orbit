@@ -204,7 +204,10 @@ export function createBoardSync(props: RouteProps<'/b/:boardId'>) {
   // listed app-wide until retried or dismissed. Tracking dies with the
   // route (unresolved entries go stale — the change was reverted).
   const failures = useOpFailures();
-  failures.track(engine, 'this board');
+  // #251 — every op this engine authors rides the persisted outbox
+  // (ADR-0022's queueable set), so a session refusal truthfully
+  // promises the re-send after sign-in.
+  failures.track(engine, 'this board', { kept: true });
 
   // The per-board last-synced watermark (offline UX): every durable
   // snapshot the engine merges stamps the board's freshness. Reads the
