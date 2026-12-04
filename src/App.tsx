@@ -251,13 +251,13 @@ export default function App() {
                     streams a neutral placeholder here, and a normal
                     request resolves it before the boundary shows).
                     #251: the read refuses a dead session positively
-                    now — but this is PUBLIC CHROME, rendered for the
-                    signed-out visitor on /sign-in too, so the refusal
-                    is caught quietly here (the empty switcher is the
-                    honest anonymous face, matching the [] it used to
-                    answer). The dashboard's own read of the same
-                    refusal reaches ITS route boundary and leaves for
-                    sign-in. Any other error — a transient network
+                    now; the switcher gates itself on me() so the
+                    anonymous visitor never reads it (public pages
+                    serialize a clean payload), and this Errored catch
+                    is the render-phase quiet for a mid-use refusal
+                    (the empty switcher is the honest face while the
+                    dashboard's own read carries the user to sign-in).
+                    Any other error — a transient network
                     failure — escapes upward to the app boundary as
                     before. */}
                   <Loading fallback={<span />}>
@@ -267,7 +267,7 @@ export default function App() {
                         return <span />;
                       }}
                     >
-                      <WorkspaceSwitcher />
+                      <WorkspaceSwitcher me={me} />
                     </Errored>
                   </Loading>
                   {/* The auth area reads getMe() — a pending read — so it sits
