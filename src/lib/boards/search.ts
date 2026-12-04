@@ -60,29 +60,34 @@ export type SearchHit = {
 };
 
 /** Workspace-wide card search — the GitHub-issues view: any card on any
- *  board the caller can see, filtered by text, tags, priority, assignee,
- *  creator, or board. RLS scopes every row. */
-export async function searchCards(filters: {
-  query?: string;
-  tagIds?: string[];
-  /** Legacy single-select values (kept for older callers). */
-  priority?: string;
-  assigneeId?: string;
-  creatorId?: string;
-  /** Multi-select facets; a '__none' entry means "missing this thing". */
-  priorities?: string[];
-  assigneeIds?: string[];
-  creatorIds?: string[];
-  boardId?: string;
-  /** Multi-board facet (a superset of boardId). */
-  boardIds?: string[];
-  /** Resolved state (0059): unresolved (the default) / resolved / both. */
-  resolved?: 'unresolved' | 'resolved' | 'both';
-  /** Cardinality filters: cards missing the thing. */
-  unassigned?: boolean;
-  noPriority?: boolean;
-  untagged?: boolean;
-}): Promise<SearchHit[]> {
+ *  board of the given workspace that the caller can see, filtered by
+ *  text, tags, priority, assignee, creator, or board. RLS scopes every
+ *  row. The workspace filter rides the SQL, so results never leak
+ *  across workspaces (#225). */
+export async function searchCards(
+  workspaceId: string,
+  filters: {
+    query?: string;
+    tagIds?: string[];
+    /** Legacy single-select values (kept for older callers). */
+    priority?: string;
+    assigneeId?: string;
+    creatorId?: string;
+    /** Multi-select facets; a '__none' entry means "missing this thing". */
+    priorities?: string[];
+    assigneeIds?: string[];
+    creatorIds?: string[];
+    boardId?: string;
+    /** Multi-board facet (a superset of boardId). */
+    boardIds?: string[];
+    /** Resolved state (0059): unresolved (the default) / resolved / both. */
+    resolved?: 'unresolved' | 'resolved' | 'both';
+    /** Cardinality filters: cards missing the thing. */
+    unassigned?: boolean;
+    noPriority?: boolean;
+    untagged?: boolean;
+  },
+): Promise<SearchHit[]> {
   'use server';
   const supabase = createSupabaseRequestClient();
   const user = await requireUser(supabase);
@@ -119,6 +124,12 @@ export async function searchCards(filters: {
       .in('user_id', assigneeIds);
     assignedCardIds = [...new Set((mine ?? []).map((row) => row.card_id as string))];
   }
+  // Tag facet: a card matches when it carries ANY selected tag. Applied
+  // as a parent-row filter on the embedded card_tags, so it narrows
+  // BEFORE the 200-row cap — a tag-filtered search can no longer miss
+  // matches beyond the newest 200 cards (#225). The returned embeds stay
+  // unfiltered, so each hit still lists all its tags.
+  const tagIds = (filters.tagIds ?? []).filter((id) => id && id !== '');
 
   // Everything but the text match, as a fresh query each time.
   const filtered = () => {
@@ -127,6 +138,9 @@ export async function searchCards(filters: {
       .select(
         'id, number, title, priority, resolved_at, created_by, created_at, updated_at, boards!inner(id, name), card_assignees(user_id), card_tags(tags(id, name))',
       )
+      // The current workspace only — the page is a workspace view, and
+      // without this the query spans every workspace the user can see.
+      .eq('boards.workspace_id', workspaceId)
       .order('updated_at', { ascending: false })
       .limit(200);
     // The time capsule (0059): the default view is unresolved cards only;
@@ -146,6 +160,7 @@ export async function searchCards(filters: {
     // (some priorities + no priority) resolve in the post-filter below.
     if (priorities.length === 0 && includeNoPriority) query = query.is('priority', null);
     if (assignedCardIds) query = query.in('id', assignedCardIds);
+    if (tagIds.length > 0) query = query.in('card_tags.tag_id', tagIds);
     return query;
   };
 
@@ -185,6 +200,8 @@ export async function searchCards(filters: {
       };
     })
     .filter((hit) => {
+      // The tag filter already ran in SQL, before the cap; this re-check
+      // keeps the contract whole if an embed ever arrives unfiltered.
       if (tagFilter.size > 0 && !hit.tags.some((tag) => tagFilter.has(tag.id))) return false;
       if (filters.unassigned && hit.assignees.length > 0) return false;
       if (filters.unassigned === false && hit.assignees.length === 0) return false;
