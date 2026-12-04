@@ -1,5 +1,6 @@
 // Extracted from the board route (phase 6): a panel is its own module
 // so the route stays a wiring file (L5 rule 6).
+import { OfflineNote } from '../OfflineNote';
 import { liveQuery, useNavigate } from '@solidjs/router';
 import { For, Show, createEffect, createSignal, onCleanup } from 'solid-js';
 
@@ -7,10 +8,12 @@ import { Avatar } from '../Avatar';
 import { PendingBadge } from '../PendingBadge';
 import { SmartTextarea } from './SmartTextarea';
 import { tombstoneLine } from './lines';
-import { createEngine } from '../../lib/sync';
+import { createEngine, type OpSpec } from '../../lib/sync';
 import { chatRowKey, mergeChatRows } from '../../lib/chat-rows';
 import { chatSlice } from '../../lib/board-slices';
 import { cachedStream, cancellable, cancelSignal } from '../../lib/cache';
+import { createQueueSurface, CHAT_QUEUE_KIND } from '../../lib/outbox-authors';
+import type { OutboxRecord } from '../../lib/outbox-store';
 import { renderMarkdown } from '../../lib/markdown';
 import { mentionIds, mentionTeamIds } from '../../lib/notification-text';
 import {
@@ -86,6 +89,21 @@ export function BoardChat(props: {
   anchorMessageId: () => string | null;
 }) {
   type ChatSnapshot = { list: BoardMessageRow[] };
+  /** A chat post's stored payload (#256): apply-shaped (the same literal
+   *  the relay broadcasts) but sent via postBoardMessage — the record's
+   *  kind ('board-chat-message') keeps the surfaces honest about that. */
+  type ChatPostPayload = {
+    kind: 'comment-created';
+    tempId: string;
+    cardId: string;
+    body: string;
+    author: string;
+    authorId: string | null;
+    avatarUrl: string | null;
+    createdAt: string;
+    clientOp: string;
+    countBefore: number;
+  };
   // Phase 4 (ADR-3): the chat panel consumes the board TOPIC's chat slice —
   // liveQuery dedupes by (name + args), so this shares the board engine's
   // one connection instead of opening its own producer and socket.
@@ -131,6 +149,56 @@ export function BoardChat(props: {
     status: () => topicLive.status(props.boardId),
     refresh: async () => ({ list: await getBoardChatSnapshot(props.boardId) }),
   });
+
+  // ── the durable queue for this panel's posts (#256) ──────────────────
+  // A chat message survives the panel closing and the tab dying: the
+  // record enqueues before the dispatch, replays as a pending row when
+  // the chat reopens, and drains under the shared per-user Web Lock —
+  // here while the panel lives, the app-wide drainer otherwise. The
+  // RECORD kind is queue-only ('board-chat-message'): the board engine
+  // must never adopt it (its payload is apply-shaped, but its send is
+  // postBoardMessage, not the registry's addComment).
+  const queue = createQueueSurface({
+    engine,
+    userId: () => props.myId,
+    owns: (record) => record.kind === CHAT_QUEUE_KIND && record.boardId === props.boardId,
+  });
+  /** Rebuild a replayed message's engine spec from its stored record. */
+  const chatSpecFromRecord = (record: OutboxRecord): OpSpec<ChatSnapshot> | null => {
+    const payload = record.payload as ChatPostPayload | null;
+    if (!payload || payload.kind !== 'comment-created') return null;
+    return {
+      kind: payload.kind,
+      guards: [payload.tempId],
+      tempIds: [payload.tempId],
+      describe: () => 'send your message',
+      apply: (current) => {
+        if (!current.list.some((row) => row.id === payload.tempId)) {
+          current.list.push({
+            id: payload.tempId,
+            body: payload.body,
+            author: payload.author,
+            author_id: payload.authorId,
+            avatar_url: payload.avatarUrl,
+            created_at: payload.createdAt,
+            edited_at: null,
+            client_op: payload.clientOp,
+          });
+          current.list = [...current.list].sort(
+            (a, b) => chatSeq(a) - chatSeq(b) || +new Date(a.created_at) - +new Date(b.created_at),
+          );
+        }
+      },
+      send: () => postBoardMessage(record.boardId, payload.body, payload.clientOp),
+      resolveIds: (durable) => {
+        const row = durable.list.find((entry) => entry.client_op === payload.clientOp);
+        return row ? { [payload.tempId]: row.id } : {};
+      },
+      echo: (durable) => durable.list.some((row) => row.client_op === payload.clientOp),
+    };
+  };
+  void queue.rehydrate(chatSpecFromRecord);
+  onCleanup(() => queue.dispose());
 
   // Auto-follow: latest at the bottom.
   let scroller: HTMLDivElement | undefined;
@@ -278,59 +346,81 @@ export function BoardChat(props: {
       clientOp,
       countBefore: 0,
     };
-    engine.mutate({
-      kind: payload.kind,
-      guards: [payload.tempId],
-      tempIds: [payload.tempId],
-      // #121 — the chat engines' kinds aren't registry kinds; literal
-      // copy keeps the toast specific without a describer record.
-      describe: () => 'send your message',
-      apply: (current) => {
-        current.list.push({
-          id: payload.tempId,
-          body,
-          author: payload.author,
-          author_id: payload.authorId,
-          avatar_url: payload.avatarUrl,
-          created_at: payload.createdAt,
-          edited_at: null,
-          client_op: payload.clientOp,
-        });
-        current.list = [...current.list].sort(
-          (a, b) => chatSeq(a) - chatSeq(b) || +new Date(a.created_at) - +new Date(b.created_at),
-        );
+    // #256 — the durable record, enqueued before the dispatch: a
+    // transport failure parks (the message is never lost), a refusal
+    // keeps the plain reason, and a closed panel's record is the app
+    // drainer's to send.
+    const record: OutboxRecord = {
+      id: crypto.randomUUID(),
+      userId: props.myId ?? '',
+      boardId: props.boardId,
+      kind: CHAT_QUEUE_KIND,
+      payload,
+      enqueuedAt: Date.now(),
+      attempts: 0,
+      summary: `Send “${body.length > 40 ? `${body.slice(0, 40)}…` : body}” to the board chat`,
+    };
+    const tracked = queue.author(record, () =>
+      postBoardMessage(props.boardId, body, clientOp).then((ack) => {
+        // The op reports mentions it could not deliver (0104) — the
+        // server truth behind the composer's pre-flight guess.
+        const withheld = ack.withheld;
+        if (withheld.users.length > 0 || withheld.teams.length > 0) {
+          const names = [
+            ...withheld.users.map((person) => person.name),
+            ...withheld.teams.map((team) => `@${team.name}`),
+          ].join(', ');
+          showAccessNote(`Not delivered to ${names} — they can't see this board.`);
+        }
+        return ack;
+      }),
+    );
+    engine.mutate(
+      {
+        kind: payload.kind,
+        guards: [payload.tempId],
+        tempIds: [payload.tempId],
+        // #121 — the chat engines' kinds aren't registry kinds; literal
+        // copy keeps the toast specific without a describer record.
+        describe: () => 'send your message',
+        apply: (current) => {
+          current.list.push({
+            id: payload.tempId,
+            body,
+            author: payload.author,
+            author_id: payload.authorId,
+            avatar_url: payload.avatarUrl,
+            created_at: payload.createdAt,
+            edited_at: null,
+            client_op: payload.clientOp,
+          });
+          current.list = [...current.list].sort(
+            (a, b) => chatSeq(a) - chatSeq(b) || +new Date(a.created_at) - +new Date(b.created_at),
+          );
+        },
+        // The queue-tracked send: an ACK deletes the record, a transport
+        // failure parks (the row stays pending), a refusal fails the op.
+        send: () => tracked.send(),
+        parkOnTransport: tracked.parkOnTransport,
+        // #230 — the create mints the durable id its follow-ups (an edit
+        // or delete inside the provisional window) send: straight off the
+        // ACK when the server returns the row, and off the retiring echo
+        // otherwise. Keyed by the temp id the follow-ups await on.
+        resolveAck: (ack) => {
+          const id = (ack as { id?: string } | null | undefined)?.id;
+          return id ? { [payload.tempId]: id } : {};
+        },
+        resolveIds: (durable) => {
+          const row = durable.list.find((entry) => entry.client_op === clientOp);
+          return row ? { [payload.tempId]: row.id } : {};
+        },
+        // The board chat's behavior event (a card comment is a different
+        // surface; the board chat is the collaboration pulse).
+        telemetry: () => captureChatMessageSent({ boardId: props.boardId, length: body.length }),
+        echo: (durable) => durable.list.some((row) => row.client_op === clientOp),
       },
-      send: () =>
-        postBoardMessage(props.boardId, body, clientOp).then((ack) => {
-          // The op reports mentions it could not deliver (0104) — the
-          // server truth behind the composer's pre-flight guess.
-          const withheld = ack.withheld;
-          if (withheld.users.length > 0 || withheld.teams.length > 0) {
-            const names = [
-              ...withheld.users.map((person) => person.name),
-              ...withheld.teams.map((team) => `@${team.name}`),
-            ].join(', ');
-            showAccessNote(`Not delivered to ${names} — they can't see this board.`);
-          }
-          return ack;
-        }),
-      // #230 — the create mints the durable id its follow-ups (an edit
-      // or delete inside the provisional window) send: straight off the
-      // ACK when the server returns the row, and off the retiring echo
-      // otherwise. Keyed by the temp id the follow-ups await on.
-      resolveAck: (ack) => {
-        const id = (ack as { id?: string } | null | undefined)?.id;
-        return id ? { [payload.tempId]: id } : {};
-      },
-      resolveIds: (durable) => {
-        const row = durable.list.find((entry) => entry.client_op === clientOp);
-        return row ? { [payload.tempId]: row.id } : {};
-      },
-      // The board chat's behavior event (a card comment is a different
-      // surface; the board chat is the collaboration pulse).
-      telemetry: () => captureChatMessageSent({ boardId: props.boardId, length: body.length }),
-      echo: (durable) => durable.list.some((row) => row.client_op === clientOp),
-    });
+      record.id,
+    );
     checkBlocked(body);
   };
 
@@ -874,6 +964,7 @@ export function BoardChat(props: {
               post();
             }}
           >
+            <OfflineNote label="Offline — your message will send when you reconnect" />
             <SmartTextarea
               value={draft()}
               onInput={setDraft}

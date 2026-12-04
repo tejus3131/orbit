@@ -145,6 +145,11 @@ function countingSends(overrides: Partial<CardSends> = {}): CardSends & {
     updateCard: 0,
     resolveCard: 0,
     unresolveCard: 0,
+    createList: 0,
+    updateList: 0,
+    deleteList: 0,
+    updateBoard: 0,
+    addComment: 0,
   };
   const wrap = <K extends keyof CardSends>(key: K, fallback: CardSends[K]) => {
     const injected = overrides[key] as CardSends[K] | undefined;
@@ -160,6 +165,11 @@ function countingSends(overrides: Partial<CardSends> = {}): CardSends & {
     updateCard: wrap('updateCard', (async () => undefined) as CardSends['updateCard']),
     resolveCard: wrap('resolveCard', (async () => undefined) as CardSends['resolveCard']),
     unresolveCard: wrap('unresolveCard', (async () => undefined) as CardSends['unresolveCard']),
+    createList: wrap('createList', (async () => undefined) as CardSends['createList']),
+    updateList: wrap('updateList', (async () => undefined) as CardSends['updateList']),
+    deleteList: wrap('deleteList', (async () => undefined) as CardSends['deleteList']),
+    updateBoard: wrap('updateBoard', (async () => undefined) as CardSends['updateBoard']),
+    addComment: wrap('addComment', (async () => undefined) as CardSends['addComment']),
     counts,
   };
 }

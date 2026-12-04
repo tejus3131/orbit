@@ -21,7 +21,12 @@ const STORE = 'ops';
 /** Bump to wipe the queue on upgrade: record shapes are not migrated.
  *  The op-kind vocabulary is append-only (kept ops stay kept), so a
  *  bump only happens when THIS record shape itself changes. */
-const VERSION = 1;
+// #256 — v2: records gained summary/expected/state/reason. Old rows
+// lack them; rather than migrating a queue that is by definition
+// transient (the 7-day TTL bounds it), the bump wipes and the user's
+// undelivered edits revert to durable state (the pre-#144 semantics
+// they were written under).
+const VERSION = 2;
 
 /** A queued op older than this never replays (ADR-0022 point 3). */
 export const OUTBOX_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -45,6 +50,29 @@ export type OutboxRecord = {
   /** The IDB row's auto-increment key (assigned by the store on write;
    *  the in-memory backend leaves it undefined). Enqueue order. */
   seq?: number;
+  /** #256 — the enqueue-time human summary, a plain sentence ("Move
+   *  “Fix login” to Done"). Persisted because the queue is read from
+   *  screens that never saw the op's view. */
+  summary?: string;
+  /** #256 — what the user saw when they acted: a move carries the
+   *  previous list ({ list_id }), an update the previous values of its
+   *  changed fields. #257's server-side conflict check consumes it;
+   *  retryQueued(…, { applyAnyway }) drops it. */
+  expected?: unknown;
+  /** #256 — a server REFUSAL, persisted so it survives a reload and is
+   *  never retried forever: the record stays until the user retries or
+   *  cancels it (absent = waiting). */
+  state?: 'failed' | 'conflict';
+  /** #256 — the refusal's plain reason ("That list no longer exists"). */
+  reason?: string;
+  /** #256 — when the author's dispatch left (a transient in-store mark,
+   *  written only for kinds with NO server-side dedupe — a comment, a
+   *  chat message, a list or board create: two in-flight sends would
+   *  double-write them). The ACK deletes the record (mark with it), a
+   *  park CLEARS it (cross-tab adoption is safe then — every drain
+   *  lists fresh under the shared lock), and a crashed tab leaves the
+   *  mark to age out: adoption skips a fresh mark, never a stale one. */
+  sendingAt?: number;
 };
 
 interface Backend {
@@ -192,6 +220,30 @@ export function outboxWarnDepth(depth: number): boolean {
   return depth >= OUTBOX_WARN_AT;
 }
 
+// ── change notifications (#256) ───────────────────────────────────────────
+// The public queue API (offline-queue.ts) keeps a snapshot cache for its
+// synchronous reads; these fire-and-forget pokes are what refresh it and
+// every listener (the future queue panel). Microtask-coalesced: a drain
+// pass deletes a dozen records and the cache recomputes once.
+const outboxListeners = new Set<() => void>();
+let notifyQueued = false;
+
+function notifyOutboxChanged(): void {
+  if (notifyQueued) return;
+  notifyQueued = true;
+  void Promise.resolve().then(() => {
+    notifyQueued = false;
+    for (const listener of outboxListeners) listener();
+  });
+}
+
+/** Subscribe to queue changes (enqueues, ACK deletions, state patches,
+ *  purges). Returns the unsubscribe function. */
+export function onOutboxChanged(listener: () => void): () => void {
+  outboxListeners.add(listener);
+  return () => outboxListeners.delete(listener);
+}
+
 /** Persist a queued op. Returns false when the queue is at the cap
  *  (ADR-0022 point 3): the caller then does NOT mark the op
  *  park-on-transport, so a transport failure surfaces as a normal
@@ -202,6 +254,7 @@ export async function outboxEnqueue(record: OutboxRecord): Promise<boolean> {
   if (mine.some((row) => row.id === record.id)) return true; // re-enqueue is a no-op
   if (mine.length >= OUTBOX_MAX_OPS) return false;
   await store.add(record);
+  notifyOutboxChanged();
   return true;
 }
 
@@ -211,6 +264,7 @@ export function outboxRemove(userId: string, id: string): void {
   void (async () => {
     const store = await backend();
     await store.delete(userId, id);
+    notifyOutboxChanged();
   })();
 }
 
@@ -223,6 +277,7 @@ export function outboxRemove(userId: string, id: string): void {
 export async function outboxRemoveAsync(userId: string, id: string): Promise<void> {
   const store = await backend();
   await store.delete(userId, id);
+  notifyOutboxChanged();
 }
 
 /** The user's queued ops for one board, in ENQUEUE order, with expired
@@ -241,6 +296,49 @@ export async function outboxList(userId: string, boardId: string): Promise<Outbo
     if (row.boardId === boardId) fresh.push(row);
   }
   return fresh;
+}
+
+/** #256 — the user's whole queue (every board), in ENQUEUE order with
+ *  expired records pruned. The app-wide drainer and the public queue
+ *  API read this; the per-board drain keeps outboxList above. */
+export async function outboxListAll(userId: string): Promise<OutboxRecord[]> {
+  const store = await backend();
+  const mine = await store.all(userId);
+  const fresh: OutboxRecord[] = [];
+  for (const row of mine) {
+    if (Date.now() - row.enqueuedAt > OUTBOX_TTL_MS) {
+      outboxRemove(userId, row.id);
+      continue;
+    }
+    fresh.push(row);
+  }
+  return fresh;
+}
+
+/** #256 — patch a record in place (a refusal's state + reason, a retry
+ *  clearing them, a temp-id rewrite into a follower). Keys whose value
+ *  is `undefined` are REMOVED (a retry clears state/reason/expected;
+ *  a stored `undefined` would resurface in structured clone). Returns
+ *  the merged record, or null when it no longer exists (ACKed or
+ *  canceled while the patch was in flight — the caller treats that as
+ *  done). */
+export async function outboxUpdate(
+  userId: string,
+  id: string,
+  patch: Partial<OutboxRecord>,
+): Promise<OutboxRecord | null> {
+  const store = await backend();
+  const mine = await store.all(userId);
+  const row = mine.find((entry) => entry.id === id);
+  if (!row) return null;
+  const merged: OutboxRecord = { ...row };
+  for (const [key, value] of Object.entries(patch)) {
+    if (value === undefined) delete (merged as Record<string, unknown>)[key];
+    else (merged as Record<string, unknown>)[key] = value;
+  }
+  await store.add(merged);
+  notifyOutboxChanged();
+  return merged;
 }
 
 /** Count one more drain attempt on a record (the retry budget's data,
@@ -268,6 +366,7 @@ export function outboxPurgeUser(userId: string): void {
   void (async () => {
     const store = await backend();
     await store.purge(userId);
+    notifyOutboxChanged();
   })();
 }
 

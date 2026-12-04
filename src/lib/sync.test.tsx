@@ -1848,6 +1848,50 @@ describe('#145: failure classification + backoff', () => {
     }
   });
 
+  it('a relayed change keeps an edit still parked behind its create', async () => {
+    vi.useFakeTimers();
+    const h = makeHarness(snapshot([]));
+    try {
+      await tick();
+      // A create held while offline, and an edit waiting for its id.
+      h.engine.replay(
+        {
+          kind: 'create-card',
+          guards: ['tmp-1'],
+          tempIds: ['tmp-1'],
+          writes: ['create'],
+          apply: (draft) => {
+            draft.cards.push(card('tmp-1', 'l1', 1, 'New'));
+          },
+          send: () => new Promise<void>(() => {}),
+          echo: () => false,
+        },
+        'create-op',
+      );
+      flush();
+      const rename = h.engine.mutate({
+        kind: 'update-card',
+        guards: ['tmp-1'],
+        awaits: ['tmp-1'],
+        writes: ['title'],
+        apply: () => {},
+        send: async () => {},
+        echo: () => false,
+      });
+      flush();
+      // A comment on the same card arrives as a relayed prediction.
+      h.engine.applyRemote(
+        { kind: 'comment-created', guards: ['tmp-1'], apply: () => {}, echo: () => false },
+        'comment-op',
+      );
+      flush();
+      expect(h.engine.ops().some((op) => op.id === rename)).toBe(true);
+    } finally {
+      h.dispose();
+      vi.useRealTimers();
+    }
+  });
+
   it('a newer change to another field keeps the write waiting to retry', async () => {
     vi.useFakeTimers();
     let h: ReturnType<typeof makeHarness> | undefined;

@@ -78,6 +78,11 @@ export type CommentCreatedOp = {
   createdAt: string;
   clientOp: string;
   countBefore: number;
+  /** #256 — the target card's create stamp when the card is still
+   *  provisional. The drawer's LIVE send carries it as an argument; the
+   *  queue record stores it here so a takeover (another tab's drain, the
+   *  app-wide drainer) resolves the card server-side the same way. */
+  cardClientOp?: string | null;
 };
 export type CreateListOp = {
   kind: 'create-list';

@@ -60,10 +60,20 @@ export function createBoardOps(props: RouteProps<'/b/:boardId'>, sync: BoardSync
       runOp(
         { kind: 'move-card', cardId: heal.cardId, listId: toListId, position: heal.position },
         () => moveCardServer(heal.cardId, toListId, heal.position),
+        undefined,
+        // #256 — what the user saw: the card's list before the heal
+        // displaced it (conflict context for #257).
+        { list_id: view().cards.find((c) => c.id === heal.cardId)?.list_id },
       );
     }
-    runOp({ kind: 'move-card', cardId, listId: toListId, position: drop.position }, () =>
-      moveCardServer(cardId, toListId, drop.position),
+    runOp(
+      { kind: 'move-card', cardId, listId: toListId, position: drop.position },
+      () => moveCardServer(cardId, toListId, drop.position),
+      undefined,
+      // #256 — what the user saw when they dragged: the list the card
+      // came FROM. The queue stores it with the record and hands it to
+      // the send; #257's server-side conflict check consumes it.
+      { list_id: view().cards.find((c) => c.id === cardId)?.list_id },
     );
   };
 
@@ -131,6 +141,18 @@ export function createBoardOps(props: RouteProps<'/b/:boardId'>, sync: BoardSync
     },
     clientOp?: string | null,
   ) => {
+    // #256 — what the user saw when they edited: the previous values of
+    // exactly the fields this update changes (an untouched field is not
+    // conflict context). Captured BEFORE the optimistic apply, stored
+    // on the queue record, handed to the send — #257's server-side
+    // conflict check consumes it.
+    const prev = view().cards.find((c) => c.id === cardId);
+    const expected: Record<string, unknown> = {};
+    if (patch.title !== undefined && prev) expected.title = prev.title;
+    if (patch.description !== undefined && prev) expected.description = prev.description;
+    if (patch.priority !== undefined && prev) expected.priority = prev.priority;
+    if (patch.tags !== undefined && prev) expected.tags = prev.tags;
+    if (patch.assignees !== undefined && prev) expected.assignees = prev.assignees;
     runOp(
       {
         kind: 'update-card',
@@ -159,6 +181,8 @@ export function createBoardOps(props: RouteProps<'/b/:boardId'>, sync: BoardSync
           },
           clientOp ?? null,
         ),
+      undefined,
+      Object.keys(expected).length > 0 ? expected : undefined,
     );
   };
 

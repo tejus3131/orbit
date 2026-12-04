@@ -239,9 +239,9 @@ test('offline members setting is disabled with the reason, never a failed click'
   await ctx.close();
 });
 
-// ── case 6: an offline board create names the network, not "something went wrong" ──
+// ── case 6: an offline board create queues, and says so ─────────────
 
-test('offline board create names the network in the failure toast', async ({ browser }) => {
+test('offline board create queues instead of failing', async ({ browser }) => {
   const ctx = await context(browser, 'member', false);
   const page = await ctx.newPage();
   await openHome(page);
@@ -250,10 +250,10 @@ test('offline board create names the network in the failure toast', async ({ bro
   await ctx.setOffline(true);
   await page.getByRole('button', { name: 'Create board' }).click();
 
-  // board-created is not outbox-queueable: the op fails now, and the
-  // tray's reason line must carry the classifier's sentence.
-  await expect(page.getByText(`${OFFLINE} — the change was not saved`)).toBeVisible();
-  await expect(page.getByText('Something went wrong — the change was not saved')).toBeHidden();
+  // #256 — the create is queued: painted as pending, no failure toast.
+  await expect(page.getByText('Offline board', { exact: true })).toBeVisible();
+  await expect(page.getByText(/will sync when you reconnect/)).toBeVisible();
+  await expect(page.getByText(/the change was not saved/)).toBeHidden();
   await expectNoTransportLeakage(page);
   await ctx.close();
 });
