@@ -1,6 +1,7 @@
 // Extracted from the board route (phase 6): a panel is its own module
 // so the route stays a wiring file (L5 rule 6).
-import { OfflineNote } from '../OfflineNote';
+import { OfflineComposer, OfflineNote } from '../OfflineNote';
+import { refusedOffline } from '../OfflineToast';
 import { liveQuery, useNavigate } from '@solidjs/router';
 import { For, Show, createEffect, createSignal, onCleanup } from 'solid-js';
 
@@ -338,7 +339,7 @@ export function BoardChat(props: {
   const [draft, setDraft] = createSignal('');
   const post = () => {
     const body = draft().trim();
-    if (!body) return;
+    if (!body || refusedOffline()) return;
     setDraft('');
     const clientOp = crypto.randomUUID();
     const payload = {
@@ -497,6 +498,7 @@ export function BoardChat(props: {
       setEditingKey(null);
       return;
     }
+    if (refusedOffline()) return;
     const clientOp = editClientOp;
     const editedAt = new Date().toISOString();
     setEditingId(null);
@@ -530,6 +532,7 @@ export function BoardChat(props: {
    *  provisional id: the op queues behind the create (awaits) and sends
    *  the durable id the create resolved (#230). */
   const removeMessage = (message: BoardMessageRow) => {
+    if (refusedOffline()) return;
     const as = deleteAsFor(message);
     const at = new Date().toISOString();
     engine.mutate({
@@ -886,7 +889,7 @@ export function BoardChat(props: {
                           <div
                             class={`prose-card mt-0.5 rounded-xl px-3 py-2 text-left text-sm leading-relaxed ${
                               mine()
-                                ? 'bg-indigo-600 text-white dark:bg-indigo-500'
+                                ? 'bg-indigo-600 text-white! dark:bg-indigo-500'
                                 : 'bg-neutral-100 dark:bg-neutral-800/60'
                             }`}
                             // oxlint-disable-next-line solid/no-innerhtml -- renderMarkdown() sanitizes (DOMPurify)
@@ -981,9 +984,16 @@ export function BoardChat(props: {
         <Show
           when={props.canEdit}
           fallback={
-            <p class="text-center text-xs text-neutral-400">
-              View only — ask an admin for write access to chat.
-            </p>
+            <Show
+              when={offline()}
+              fallback={
+                <p class="text-center text-xs text-neutral-400">
+                  View only — ask an admin for write access to chat.
+                </p>
+              }
+            >
+              <OfflineComposer what="chatting" />
+            </Show>
           }
         >
           <form
@@ -993,7 +1003,6 @@ export function BoardChat(props: {
               post();
             }}
           >
-            <OfflineNote label="Offline — your message will send when you reconnect" />
             <SmartTextarea
               value={draft()}
               onInput={setDraft}

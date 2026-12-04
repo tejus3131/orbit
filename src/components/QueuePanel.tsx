@@ -287,7 +287,7 @@ export function QueuePanel() {
           aria-modal="false"
           aria-labelledby="queue-panel-heading"
           tabindex="-1"
-          class="fixed bottom-4 left-4 z-[56] max-h-[70vh] w-[min(24rem,calc(100vw-2rem))] overflow-y-auto rounded-2xl border border-neutral-200 bg-white p-3 shadow-2xl dark:border-neutral-700 dark:bg-neutral-900"
+          class="fixed bottom-3 left-3 z-[56] max-h-[70vh] w-[min(24rem,calc(100vw-2rem))] overflow-y-auto rounded-2xl border border-neutral-200 bg-white p-3 shadow-2xl dark:border-neutral-700 dark:bg-neutral-900"
         >
           <div class="flex items-center justify-between px-1 pb-1 pt-0.5">
             <h2

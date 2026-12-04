@@ -7,6 +7,7 @@
 import { For, Show } from 'solid-js';
 
 import { presenceColor } from '../../../lib/presence';
+import { useOffline } from '../../../lib/use-offline';
 import { SyncStatusChip } from '../../SyncStatusChip';
 import type { BoardSync } from './create-board-sync';
 
@@ -25,6 +26,7 @@ export function BoardHeader(props: {
   setRenamingBoard: (value: boolean) => void;
   renameBoard: (name: string) => void;
 }) {
+  const offline = useOffline();
   return (
     <header class="flex items-center gap-3 border-b border-neutral-200 px-4 py-2.5 dark:border-neutral-800">
       <a
@@ -79,9 +81,13 @@ export function BoardHeader(props: {
       <Show when={!props.canEdit()}>
         <span
           class="rounded-full bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-500 dark:bg-neutral-800 dark:text-neutral-300"
-          title="An admin limited your access on this board"
+          title={
+            offline()
+              ? 'You’re offline: editing is back when you reconnect'
+              : 'An admin limited your access on this board'
+          }
         >
-          👁 View only
+          {offline() ? '👁 Offline · read only' : '👁 View only'}
         </span>
       </Show>
 

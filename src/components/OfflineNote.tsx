@@ -8,6 +8,19 @@ import { Show } from 'solid-js';
 
 import { useOffline } from '../lib/use-offline';
 
+/** Where a composer would be: offline is read-only, said before anyone
+ *  starts typing. */
+export function OfflineComposer(props: { what: string }) {
+  return (
+    <p
+      role="status"
+      class="rounded-lg border border-dashed border-neutral-300 bg-neutral-100 px-3 py-2 text-center text-xs text-neutral-600 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-300"
+    >
+      You’re offline. You can read, and {props.what} is back when you reconnect.
+    </p>
+  );
+}
+
 export function OfflineNote(props: { label?: string }) {
   const offline = useOffline();
   return (

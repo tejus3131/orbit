@@ -166,9 +166,7 @@ test('offline open of a visited connection renders the saved copy; reconnect ref
 
 // ── a cached board's settings: access says why, board writing keeps working ─
 
-test('offline board settings disable access controls but keep board writing enabled', async ({
-  browser,
-}) => {
+test('offline board settings are read only, access controls included', async ({ browser }) => {
   const ctx = await context(browser, 'owner');
   const page = await ctx.newPage();
   await openHome(page);
@@ -176,22 +174,21 @@ test('offline board settings disable access controls but keep board writing enab
   await page.locator('section[data-column]').first().waitFor({ state: 'visible', timeout: 15_000 });
   await ctx.setOffline(true);
 
-  // The settings drawer opens from cache: access/delegation/delete are
-  // server ops and disable with the why — but the board's own writing
-  // (its name, its lists, its cards) queues in the outbox and stays
-  // enabled (#255's line: never disable board writing).
+  // The settings drawer opens from cache: access, delegation and delete
+  // disable with the why, and the board's own writing is read only too
+  // (ADR-0026).
   await page.getByTitle('Board settings — name, description, member access').click();
   await expect(page.getByText('Access on this board')).toBeVisible();
   await expect(page.getByRole('button', { name: 'None', exact: true }).first()).toBeDisabled();
   await expect(page.getByRole('button', { name: 'Delete this board' })).toBeDisabled();
   await expect(page.getByText(NOTE).first()).toBeVisible();
 
-  // The name field in the Details section keeps its value editable.
   const details = page.getByText('Details', { exact: true }).locator('xpath=ancestor::section[1]');
-  await expect(details.locator('input').first()).toBeEnabled();
+  await expect(details.locator('input')).toHaveCount(0);
 
   await ctx.setOffline(false);
   await expectReenabled(page.getByRole('button', { name: 'None', exact: true }).first());
+  await expect(details.locator('input').first()).toBeEnabled();
   await ctx.close();
 });
 
@@ -209,7 +206,7 @@ test('offline, clicking a board that was never opened says so and stays put', as
   await openHome(page);
   await expect(link(BOARDS.announcements)).toBeVisible();
   await ctx.setOffline(true);
-  await expect(page.getByText('Offline — changes will sync when you reconnect')).toBeVisible();
+  await expect(page.getByText('Offline — read only until you reconnect')).toBeVisible();
 
   await link(BOARDS.announcements).click();
   await expect(page.getByText(BOARD_TOAST)).toBeVisible();
@@ -221,7 +218,7 @@ test('offline, clicking a board that was never opened says so and stays put', as
 
   // Back online, the other board opens like any other.
   await ctx.setOffline(false);
-  await expect(page.getByText('Offline — changes will sync when you reconnect')).toBeHidden({
+  await expect(page.getByText('Offline — read only until you reconnect')).toBeHidden({
     timeout: 20_000,
   });
   await page.getByTitle('All boards').click();

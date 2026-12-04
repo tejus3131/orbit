@@ -75,14 +75,12 @@ All card ops are optimistic (`create-card`, `update-card`, `move-card`,
 to other viewers, and retire on the database echo. A failure reverts the
 card and shows a toast (`FailureToasts.tsx`) with a Retry. The ACK
 timeout is 10 s and peers' predictions expire after 15 s
-(`src/lib/sync.ts`). Offline edits queue **in memory**: closing the tab
-loses them (#144).
+(`src/lib/sync.ts`). A write already being sent when the connection
+drops stays queued on the device and is sent on reconnect (#144).
 
-> **Offline target ([ADR-0022](../../decisions/0022-offline-model.md)):**
-> Creating a card and editing its title, description, priority, tags, or
-> assignees will queue, as will moving, resolving, and unresolving one.
-> Cards are never deleted, so there is no delete action. MCP card tools
-> are online-only.
+> **Offline ([ADR-0026](../../decisions/0026-offline-is-read-only.md)):**
+> Cards are readable; creating, editing, moving, resolving and
+> unresolving are unavailable. MCP card tools are online-only.
 
 ## Telemetry
 

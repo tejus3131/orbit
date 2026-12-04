@@ -67,9 +67,9 @@ Tag renames arrive as realtime `tag-upsert` events and fold into chips
 in memory with no re-snapshot (`board-fold.ts`, ADR-3). Applying tags is
 part of the optimistic `update-card` op.
 
-> **Offline target ([ADR-0022](../../decisions/0022-offline-model.md)):**
-> Applying tags to a card will queue (it's part of the card edit).
-> Merging tags is an MCP-only action, so it's online-only.
+> **Offline ([ADR-0026](../../decisions/0026-offline-is-read-only.md)):**
+> Applying tags to a card is unavailable (it is part of the card edit).
+> Merging tags is an MCP-only action, so it is online-only.
 
 ## Telemetry
 

@@ -68,13 +68,15 @@ inside that window queues behind the create and sends the durable id,
 and the guarded row swaps to its durable identity in place
 (`mergeChatRows`, `src/lib/chat-rows.ts`) — no reload, no duplicate
 (#230). Comment changes re-read only the touched card's page (no board
-re-snapshot). Offline comments queue in memory only (#144). A missing or
+re-snapshot). Offline, comments can be read but not posted, edited or
+deleted ([ADR-0026](../../decisions/0026-offline-is-read-only.md)). A missing or
 inaccessible comment answers a typed `NotFoundError`
 (`src/lib/not-found.ts`), not a sanitized 500.
 
-> **Offline target ([ADR-0022](../../decisions/0022-offline-model.md)):**
-> Posting a comment will queue, and deleting one (its tombstone) will
-> queue with it. MCP comment tools are online-only.
+> **Offline ([ADR-0026](../../decisions/0026-offline-is-read-only.md)):**
+> Saved comments are readable; posting, editing and deleting are
+> unavailable, and the composer says why. MCP comment tools are
+> online-only.
 
 ## Telemetry
 

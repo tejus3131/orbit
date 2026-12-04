@@ -104,16 +104,14 @@ and `delete` needs admin (`src/lib/mcp-permissions.ts`).
 Board edits are optimistic (`update-board` op). A denied or missing
 board renders the `denied` state from the snapshot. A deleted board
 re-snapshots straight away (`boardStream` → `resync: board-delete`).
-Offline: the board paints from the IndexedDB cache (`board:<id>`), and
-writes queue in memory.
+Offline: the board paints from the IndexedDB cache (`board:<id>`) and is
+read only.
 
-> **Offline target ([ADR-0022](../../decisions/0022-offline-model.md)):**
-> Opening a previously opened board will stay local-only (cached).
-> Creating and renaming a board will queue. Deleting a board isn't
-> classified by the matrix yet. Granting or revoking access, requesting
-> access, and flipping the delegation flag are access changes: they'll be
-> disabled with the reason shown, never queued. MCP board tools are
-> online-only.
+> **Offline ([ADR-0026](../../decisions/0026-offline-is-read-only.md)):**
+> A previously opened board stays readable (cached). Creating,
+> renaming and deleting boards, granting or revoking access, requesting
+> access and the delegation flag are unavailable, with the reason shown.
+> MCP board tools are online-only.
 
 ## Telemetry
 

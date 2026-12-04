@@ -18,6 +18,7 @@ import { expect, test, type Browser, type BrowserContext, type Page } from '@pla
 
 import { signInWithMagicLink } from './support/auth';
 import { boardListSaved, card, column, gotoHydrated, openHome } from './support/board';
+import { dropMidSend } from './support/network';
 import { authFile, BOARDS, ROLES, WORKSPACE_ALPHA } from './support/seed';
 
 /** The device's workspace choice (j0's pattern): the ob_ws cookie makes
@@ -247,10 +248,10 @@ test('offline sign-out with queued edits asks before losing them', async ({ brow
   await gotoHydrated(page, `/b/${BOARDS.roadmap}`);
   await expect(column(page, 'To do')).toBeVisible();
   await warmServiceWorker(page);
-  await ctx.setOffline(true);
+  await dropMidSend(ctx, 'E2E offline signout card');
 
-  // An edit that can only queue: quick-add a card offline — the op
-  // parks in the durable outbox, visibly pending. Wait for the record
+  // The connection dies while a quick-add is being sent — the op parks
+  // in the durable outbox, visibly pending. Wait for the record
   // to be DURABLE (IndexedDB) before signing out: the confirm dialog's
   // count reads the durable store, and a badge that outran its write
   // would make "0 changes" a lie about real data loss.

@@ -9,6 +9,7 @@ import { type Member, type WorkspaceDetail } from '../../lib/workspaces';
 import { setBoardTeamAccess } from '../../lib/teams';
 import { errorMessage } from '../../lib/error-message';
 import { useOffline } from '../../lib/use-offline';
+import { refusedOffline } from '../OfflineToast';
 import { OfflineNote } from '../OfflineNote';
 
 /**
@@ -65,9 +66,9 @@ export function BoardSettings(props: {
   const [resolvedShown, setResolvedShown] = createSignal(20);
   /** The purge confirm's typed board name (0061's deliberate path). */
   const [typedConfirm, setTypedConfirm] = createSignal('');
-  // #255 — access, delegation, team access and delete are server ops
-  // (no outbox); offline they disable with the why. Name, description
-  // and list/card writing stay enabled — those queue and sync later.
+  // #255 — access, delegation, team access and delete are server ops;
+  // offline they disable with the why. Name and description follow
+  // `canEdit`, which is false offline (ADR-0026).
   const offline = useOffline();
 
   // Escape closes (same affordance as the card drawer).
@@ -81,6 +82,8 @@ export function BoardSettings(props: {
   // means "not editing" (the rendered markdown shows instead).
   const description = () => descriptionDraft() ?? props.board.description;
   const saveDescription = () => {
+    // Offline the editor stays open with what was typed (ADR-0026).
+    if (refusedOffline()) return;
     if (descriptionDraft() !== null && descriptionDraft() !== props.board.description) {
       props.onDescribe(descriptionDraft()!);
     }

@@ -118,6 +118,8 @@ const version = `assets-${Date.now().toString(36)}`;
 const precache = assets.filter(
   (url) =>
     (url.startsWith('/assets/') ||
+      // The app's own font (public/fonts), so offline text keeps its face.
+      url.startsWith('/fonts/') ||
       url === '/offline.html' ||
       url === '/manifest.webmanifest' ||
       url === '/_shell') &&

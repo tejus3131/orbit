@@ -327,7 +327,7 @@ export const PAGES: Record<string, PlaygroundPage> = {
           <div class="flex flex-col gap-2">
             <div class="relative w-full max-w-sm rounded-orb-md border border-orb-line bg-orb-bg-1 p-3 text-orb-sm">
               A card whose move op is in flight
-              <PendingBadge when class="absolute left-2 top-2" />
+              <PendingBadge when class="absolute -top-2 right-2" />
             </div>
             <div class="flex items-center gap-2 text-orb-sm">
               <span class="text-orb-text-3">You · 14:32</span>

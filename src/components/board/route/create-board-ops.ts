@@ -19,6 +19,7 @@ import {
 } from '../../../lib/boards';
 import { planDrop } from '../../../lib/card-drop';
 import { captureCardCompleted, captureCardCreated } from '../../../lib/telemetry';
+import { useOffline } from '../../../lib/use-offline';
 import type { BoardSync } from './create-board-sync';
 
 export function createBoardOps(props: RouteProps<'/b/:boardId'>, sync: BoardSync) {
@@ -187,8 +188,10 @@ export function createBoardOps(props: RouteProps<'/b/:boardId'>, sync: BoardSync
   };
 
   // Viewers see the board without the editing surface: no mutation UI, no
-  // drag; their effective access comes with every snapshot.
-  const canEdit = () => view().myAccess === 'edit';
+  // drag; their effective access comes with every snapshot. Offline is
+  // the same surface for everyone: read-only.
+  const offline = useOffline();
+  const canEdit = () => view().myAccess === 'edit' && !offline();
 
   return {
     addCard,

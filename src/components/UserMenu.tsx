@@ -20,6 +20,7 @@ import {
   saveStatusPreset,
   setStatus,
 } from '../lib/status';
+import { refusedOffline } from './OfflineToast';
 
 const STATUS_DURATIONS: { minutes: number | null; label: string }[] = [
   { minutes: 30, label: '30 min' },
@@ -56,7 +57,7 @@ export function UserMenu(props: { profile: () => MeProfile }) {
   };
 
   const applyStatus = async () => {
-    if (statusBusy()) return;
+    if (statusBusy() || refusedOffline()) return;
     setStatusBusy(true);
     try {
       await setStatus({
@@ -72,7 +73,7 @@ export function UserMenu(props: { profile: () => MeProfile }) {
   };
 
   const clearMyStatus = async () => {
-    if (statusBusy()) return;
+    if (statusBusy() || refusedOffline()) return;
     setStatusBusy(true);
     try {
       await setStatus({ emoji: null, label: null, dnd: false, minutes: null });
@@ -318,14 +319,15 @@ export function UserMenu(props: { profile: () => MeProfile }) {
                         type="button"
                         title={preset.dnd ? 'Apply (do not disturb)' : 'Apply'}
                         class="text-[11px] font-medium text-neutral-600 hover:text-indigo-600 dark:text-neutral-300 dark:hover:text-indigo-400"
-                        onClick={() =>
+                        onClick={() => {
+                          if (refusedOffline()) return;
                           void setStatus({
                             emoji: preset.emoji,
                             label: preset.label,
                             dnd: preset.dnd,
                             minutes: null,
-                          })
-                        }
+                          });
+                        }}
                       >
                         {preset.emoji ?? '💬'} {(preset.label ?? preset.dnd) ? preset.label : ''}
                         {preset.dnd ? ' 🔕' : ''}
@@ -334,7 +336,9 @@ export function UserMenu(props: { profile: () => MeProfile }) {
                         type="button"
                         title="Delete preset"
                         class="text-[10px] text-neutral-300 hover:text-red-500 dark:text-neutral-600"
-                        onClick={() => void deleteStatusPreset(index())}
+                        onClick={() => {
+                          if (!refusedOffline()) void deleteStatusPreset(index());
+                        }}
                       >
                         ×
                       </button>

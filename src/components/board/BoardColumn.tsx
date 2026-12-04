@@ -371,7 +371,7 @@ export function BoardColumn(props: {
                   />
                   {/* The pending badge (#146): this card has an outbox op in
                       flight — it resolves (disappears) on the ack. */}
-                  <PendingBadge when={props.isSaving(card.id)} class="absolute left-2 top-2" />
+                  <PendingBadge when={props.isSaving(card.id)} class="absolute -top-2 right-2" />
                   <Show when={props.canEdit}>
                     <button
                       type="button"
