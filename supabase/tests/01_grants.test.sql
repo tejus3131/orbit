@@ -39,15 +39,15 @@ select ok(not has_function_privilege('anon', 'public.mcp_dismiss_access_requests
           'anon cannot execute mcp_dismiss_access_requests');
 
 -- mcp_exec trusts p_user_id: service_role only.
-select ok(not has_function_privilege('anon', 'public.mcp_exec(uuid, text, jsonb, uuid[], jsonb)', 'execute'),
+select ok(not has_function_privilege('anon', 'public.mcp_exec(uuid, text, jsonb, uuid[], jsonb, uuid)', 'execute'),
           'anon cannot execute mcp_exec');
-select ok(not has_function_privilege('authenticated', 'public.mcp_exec(uuid, text, jsonb, uuid[], jsonb)', 'execute'),
+select ok(not has_function_privilege('authenticated', 'public.mcp_exec(uuid, text, jsonb, uuid[], jsonb, uuid)', 'execute'),
           'authenticated cannot execute mcp_exec');
 select ok(not exists (select 1 from pg_proc p, aclexplode(p.proacl) a
-                      where p.oid = 'public.mcp_exec(uuid, text, jsonb, uuid[], jsonb)'::regprocedure
+                      where p.oid = 'public.mcp_exec(uuid, text, jsonb, uuid[], jsonb, uuid)'::regprocedure
                         and a.grantee = 0),
           'PUBLIC holds no grant on mcp_exec');
-select ok(has_function_privilege('service_role', 'public.mcp_exec(uuid, text, jsonb, uuid[], jsonb)', 'execute'),
+select ok(has_function_privilege('service_role', 'public.mcp_exec(uuid, text, jsonb, uuid[], jsonb, uuid)', 'execute'),
           'service_role can execute mcp_exec');
 
 select is(array(select proname::text from per_op where not has_function_privilege('authenticated', oid, 'execute') order by 1),
@@ -55,7 +55,15 @@ select is(array(select proname::text from per_op where not has_function_privileg
 select is(array(select proname::text from per_op where not has_function_privilege('service_role', oid, 'execute') order by 1),
           '{}'::text[], 'every per-op function is executable by service_role');
 select is(array(select proname::text from per_op where prosecdef order by 1),
-          '{}'::text[], 'every per-op function is SECURITY INVOKER');
+          array[
+            'mcp_add_team_member',
+            'mcp_remove_team_member',
+            'mcp_resolve_access_request',
+            'mcp_set_board_access',
+            'mcp_set_board_team_access',
+            'mcp_update_member_role'
+          ]::text[],
+          'only the notification-writing ops are SECURITY DEFINER (0111: their rows name other people, so they state the caller checks themselves)');
 
 -- The caller guard: a per-op call must act as its own JWT subject.
 set local role authenticated;
@@ -63,7 +71,7 @@ select set_config('request.jwt.claims',
   '{"sub":"5eed0000-0000-4000-8000-000000000005","role":"authenticated"}', true);
 select throws_ok(
   $$select public.mcp_list_boards('5eed0000-0000-4000-8000-000000000003'::uuid)$$,
-  'P0001', 'unknown user', 'a per-op call for someone else''s user id is refused');
+  'P0001', 'ORB_FORBIDDEN', 'a per-op call for someone else''s user id is refused');
 select lives_ok(
   $$select public.mcp_list_boards('5eed0000-0000-4000-8000-000000000005'::uuid)$$,
   'a per-op call for the JWT subject runs');

@@ -17,8 +17,9 @@ import {
 import { errorMessage } from '../../../../lib/error-message';
 import { cachedStream, cachePut } from '../../../../lib/cache';
 import { useEntities } from '../../../../lib/entity-store';
-import { perfFirstValue } from '../../../../lib/perf';
 import { brand } from '../../../../lib/brand';
+import { useOffline } from '../../../../lib/use-offline';
+import { OfflineNote } from '../../../../components/OfflineNote';
 
 const EMPTY_DETAIL: WorkspaceDetail = {
   workspace: { id: '', name: '', invite_domains: [], board_creation: 'team_admins' },
@@ -39,8 +40,10 @@ export default function TagsPage(props: RouteProps<'/w/:workspaceId/tags'>) {
   const entities = useEntities();
   const engine = createEngine<WorkspaceDetail>({
     streamSource: (key) =>
-      perfFirstValue(
-        cachedStream(`ws-detail:${key}`, () => workspaceLive(key), 'ws-detail-revalidate'),
+      cachedStream(
+        `ws-detail:${key}`,
+        () => workspaceLive(key),
+        'ws-detail-revalidate',
         'ws-detail-open',
       ),
     key: () => props.params.workspaceId,
@@ -80,22 +83,31 @@ export default function TagsPage(props: RouteProps<'/w/:workspaceId/tags'>) {
   // name, description — resolves from the one store reference.
   const tags = createMemo(() => entities.tagsOfWorkspace(props.params.workspaceId));
 
-  // Card counts per tag — visible cards only (RLS on card_tags).
-  const [counts, setCounts] = createSignal<Record<string, number>>({});
+  // ── create ────────────────────────────────────────────────────────────
+  // #255 — creating a tag is a server call: offline the form says why,
+  // disabled; the vocabulary itself renders from the cached detail.
+  const offline = useOffline();
+
+  // Card counts per tag — visible cards only (RLS on card_tags). null
+  // until the server answers: offline they are unknown, and "0 cards"
+  // would be untrue. The verdict rides the compute, so they load on
+  // their own when the connection returns.
+  const [counts, setCounts] = createSignal<Record<string, number> | null>(null);
   createEffect(
     () =>
-      tags()
-        .map((tag) => tag.id)
-        .join(','),
-    (ids) => {
+      [
+        tags()
+          .map((tag) => tag.id)
+          .join(','),
+        offline(),
+      ] as const,
+    ([ids]) => {
       if (!ids) return;
       getTagCardCounts(ids.split(',').filter(Boolean))
         .then(setCounts)
         .catch(() => {});
     },
   );
-
-  // ── create ────────────────────────────────────────────────────────────
   const [newName, setNewName] = createSignal('');
   const [creating, setCreating] = createSignal(false);
   const [createError, setCreateError] = createSignal<string | null>(null);
@@ -143,19 +155,21 @@ export default function TagsPage(props: RouteProps<'/w/:workspaceId/tags'>) {
               }}
             >
               <input
-                class="w-44 rounded-lg border border-neutral-200 bg-white px-3 py-1.5 text-sm shadow-sm outline-none focus:border-indigo-300 focus:ring-2 focus:ring-indigo-100 dark:border-neutral-700 dark:bg-neutral-900 dark:focus:border-indigo-700 dark:focus:ring-indigo-900"
+                class="w-44 rounded-lg border border-neutral-200 bg-white px-3 py-1.5 text-sm shadow-sm outline-none focus:border-indigo-300 focus:ring-2 focus:ring-indigo-100 disabled:opacity-60 dark:border-neutral-700 dark:bg-neutral-900 dark:focus:border-indigo-700 dark:focus:ring-indigo-900"
                 placeholder="New tag name…"
                 value={newName()}
                 maxlength={24}
+                disabled={offline()}
                 onInput={(event) => setNewName(event.currentTarget.value)}
               />
               <button
                 type="submit"
-                disabled={creating() || !newName().trim()}
+                disabled={creating() || !newName().trim() || offline()}
                 class="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
               >
                 Create tag
               </button>
+              <OfflineNote />
             </form>
             <Show when={createError()}>
               <p class="mt-1 text-xs text-rose-600 dark:text-rose-400">{createError()}</p>
@@ -182,9 +196,13 @@ export default function TagsPage(props: RouteProps<'/w/:workspaceId/tags'>) {
                         <span class="rounded-md bg-sky-100 px-1.5 py-0.5 text-xs font-semibold text-sky-700 dark:bg-sky-500/20 dark:text-sky-300">
                           #{tag.name}
                         </span>
-                        <span class="text-xs text-neutral-400">
-                          {counts()[tag.id] ?? 0} card{(counts()[tag.id] ?? 0) === 1 ? '' : 's'}
-                        </span>
+                        <Show when={counts()}>
+                          {(loaded) => (
+                            <span class="text-xs text-neutral-400">
+                              {loaded()[tag.id] ?? 0} card{loaded()[tag.id] === 1 ? '' : 's'}
+                            </span>
+                          )}
+                        </Show>
                         <Show when={tag.description}>
                           <span class="truncate text-xs text-neutral-400">{tag.description}</span>
                         </Show>

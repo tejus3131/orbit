@@ -380,10 +380,10 @@ const TOOLS: ToolDef[] = [
   },
   {
     name: 'add_comment',
-    description: `Comment on a card (max 2000 chars). ${MENTION_SYNTAX}`,
+    description: `Comment on a card (max 4000 chars). ${MENTION_SYNTAX}`,
     inputSchema: {
       type: 'object',
-      properties: { card_id: { type: 'string', format: 'uuid' }, body: { type: 'string', maxLength: 2000 } },
+      properties: { card_id: { type: 'string', format: 'uuid' }, body: { type: 'string', maxLength: 4000 } },
       required: ['card_id', 'body'],
       additionalProperties: false,
     },
@@ -395,7 +395,7 @@ const TOOLS: ToolDef[] = [
       'Edit a card comment. Authors edit their own only. The comment keeps an edited marker.',
     inputSchema: {
       type: 'object',
-      properties: { comment_id: { type: 'string', format: 'uuid' }, body: { type: 'string', maxLength: 2000 } },
+      properties: { comment_id: { type: 'string', format: 'uuid' }, body: { type: 'string', maxLength: 4000 } },
       required: ['comment_id', 'body'],
       additionalProperties: false,
     },
@@ -440,11 +440,15 @@ const TOOLS: ToolDef[] = [
   {
     name: 'search',
     description:
-      "Search across boards, cards, card comments, and board messages. Filters: query (case-insensitive substring), type ('card' | 'comment' | 'message' | 'board' | 'all'), author_id, team_id (author's team), board_id, tag_id (cards), priority (cards), from/to (ISO 8601, bounds created_at). Results carry a type discriminator plus board name and card number/title for context. Returns { items, next_cursor } — pass next_cursor as cursor to page through.",
+      "Search across boards, cards, card comments, and board messages. Filters: query (case-insensitive substring), type ('card' | 'comment' | 'message' | 'board' | 'all'), author_id, team_id (author's team), board_id, tag_id (cards), priority (cards), from/to (ISO 8601, bounds created_at). A bare integer or #N query is a card-number lookup: cards carrying that number rank first (numbers are unique per workspace, so at most one card per workspace — every workspace the connection can see is returned), then the usual text matches on the digits. Results carry a type discriminator plus board name and card number/title for context. Returns { items, next_cursor } — pass next_cursor as cursor to page through.",
     inputSchema: {
       type: 'object',
       properties: {
-        query: { type: 'string', description: 'Case-insensitive substring match.' },
+        query: {
+          type: 'string',
+          description:
+            'Case-insensitive substring match. A bare integer or #N is a card-number lookup: exact number matches first, then text matches on the digits.',
+        },
         type: { type: 'string', enum: ['card', 'comment', 'message', 'board', 'all'] },
         author_id: { type: 'string', format: 'uuid' },
         team_id: { type: 'string', format: 'uuid', description: "Only results whose author is on this team." },
@@ -583,7 +587,7 @@ const TOOLS: ToolDef[] = [
   {
     name: 'list_pending_invites',
     description:
-      'Pending workspace invites: who was invited, when, by whom (display name), and status. Workspace owners/admins only.',
+      'Pending workspace invites: who was invited, when, by whom (display name), status, and when the invite expires (expired: true past its seven-day window). Workspace owners/admins only.',
     inputSchema: {
       type: 'object',
       properties: { workspace_id: { type: 'string', format: 'uuid' }, ...PAGE_PARAMS },
@@ -594,7 +598,8 @@ const TOOLS: ToolDef[] = [
   },
   {
     name: 'create_workspace',
-    description: 'Create a workspace (you become its owner).',
+    description:
+      'Create a workspace (you become its owner). The new workspace joins THIS connection\'s scope with full workspace permissions — narrow them from the connection page link in the result if that is more than the user wants.',
     inputSchema: {
       type: 'object',
       properties: { name: { type: 'string', maxLength: 80 } },
@@ -722,7 +727,7 @@ const TOOLS: ToolDef[] = [
   {
     name: 'invite_member',
     description:
-      'Invite an email to a workspace (owners/admins; the domain allowlist applies). Returns the accept path to share.',
+      'Invite an email to a workspace (owners/admins; the domain allowlist applies). Returns the accept path to share. Inviting an address again restarts its seven-day window on the same accept link, so this is also the resend for an expired invite.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -829,7 +834,18 @@ async function sha256Hex(value: string): Promise<string> {
 // at <app>/api/mcp, so the PUBLIC resource URL — what discovery documents
 // and 401 challenges advertise — is that proxy path, not this direct
 // Supabase URL. The direct URL keeps working as a fallback entry point.
+/** The project's secret key (`sb_secret_…`) named `default`, from the
+ *  dictionary the platform (and the local runtime) injects. */
+function secretKey(): string {
+  const keys = JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') ?? '{}') as Record<string, string>;
+  if (!keys.default) throw new Error('SUPABASE_SECRET_KEYS has no key named "default"');
+  return keys.default;
+}
+
 const APP_ORIGIN = Deno.env.get('APP_ORIGIN') ?? 'https://orbit.tejusgupta.dev';
+// Unused today, but deleting it is a functional change to the MCP surface,
+// not lint housekeeping — left alone by #160's no-refactor scope.
+// deno-lint-ignore no-unused-vars
 const RESOURCE_URL = `${new URL(Deno.env.get('SUPABASE_URL') ?? 'https://supabase.co').origin}/functions/v1/mcp`;
 const MCP_PUBLIC_URL = Deno.env.get('MCP_PUBLIC_URL') ?? `${APP_ORIGIN}/api/mcp`;
 
@@ -939,6 +955,50 @@ function clientIp(request: Request): string {
   // is client-controlled (round-3: first-hop keying was spoofable).
   const hops = request.headers.get('x-forwarded-for')?.split(',').map((h) => h.trim()) ?? [];
   return hops[hops.length - 1] ?? 'unknown';
+}
+
+/** The error catalogue (0097) as agents see it: domain raises arrive as
+ *  message 'ORB_<CODE>' with the human text in the DETAIL json —
+ *  supabase-js puts that in error.details. This bundle cannot import
+ *  src/ (same rule as brand.json), so the tiny parser is local: a
+ *  catalogue failure reads "ORB_<CODE> — <the human message>", anything
+ *  else passes through unchanged. The codes: docs/standards/errors.md. */
+function orbErrorText(error: { message?: string; details?: string | null } | null): string | undefined {
+  const raw = error?.message?.trim();
+  if (!raw) return undefined;
+  if (!/^ORB_[A-Z][A-Z_]*$/.test(raw)) return raw;
+  let detail: { message?: unknown } | null = null;
+  try {
+    detail = JSON.parse(error?.details ?? '');
+  } catch {
+    detail = null;
+  }
+  return typeof detail?.message === 'string' && detail.message ? `${raw} \u2014 ${detail.message}` : raw;
+}
+
+/** The schema is the contract (#225): the first string arg over its
+ *  declared maxLength, or null. The SQL ops cut over-length text
+ *  silently (left(..., N)) and the web refuses at its own boundary —
+ *  this check is what makes "refuse, never cut" true for agents too,
+ *  at the cap tools/list already advertises. */
+function schemaMaxLengthOver(
+  schema: Record<string, unknown>,
+  args: Record<string, unknown>,
+): string | null {
+  const properties = schema.properties as
+    | Record<string, { maxLength?: unknown }>
+    | undefined;
+  if (!properties) return null;
+  for (const [key, prop] of Object.entries(properties)) {
+    const max = typeof prop?.maxLength === 'number' ? prop.maxLength : null;
+    const value = args[key];
+    // Code points, as JSON Schema's maxLength and Postgres count them:
+    // `.length` would refuse a short run of emoji.
+    if (max !== null && typeof value === 'string' && [...value].length > max) {
+      return `${key} is over the ${max}-character limit`;
+    }
+  }
+  return null;
 }
 
 function oauthError(status: number, code: string, description: string): Response {
@@ -1189,7 +1249,7 @@ Deno.serve(async (request) => {
     }
     const service = createClient(
       Deno.env.get('SUPABASE_URL')!,
-      Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
+      secretKey(),
       { auth: { persistSession: false } },
     );
     // The cast aligns the inferred client instantiation with the
@@ -1207,8 +1267,11 @@ Deno.serve(async (request) => {
 
   // ── PAT auth ────────────────────────────────────────────────────────────
   if (!rateAllow(`mcp:${clientIp(request)}`, 100, 20)) {
+    // RATE_LIMITED is the one catalogue code the edge function raises
+    // itself (the DB never sees this request) — same handle shape as
+    // the domain raises, so agents can key on it (docs/standards/errors.md).
     return json(
-      { jsonrpc: '2.0', error: { code: -32000, message: 'Too many requests; slow down.' } },
+      { jsonrpc: '2.0', error: { code: -32000, message: 'ORB_RATE_LIMITED \u2014 Too many requests; slow down.' } },
       429,
       { 'Retry-After': '2' },
     );
@@ -1228,7 +1291,7 @@ Deno.serve(async (request) => {
 
   const service = createClient(
     Deno.env.get('SUPABASE_URL')!,
-    Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
+    secretKey(),
     { auth: { persistSession: false } },
   );
   const { data: tokenRow, error: tokenError } = await service
@@ -1320,12 +1383,23 @@ Deno.serve(async (request) => {
         );
       }
       const args = message.params?.arguments ?? {};
+      // Validation before scope — the per-op functions' own order: a
+      // malformed request is the caller's to fix even on a connection
+      // that would be refused anyway.
+      const overLimit = schemaMaxLengthOver(tool.inputSchema, args);
+      if (overLimit) {
+        // The catalogue's VALIDATION shape, raised at the boundary.
+        return reply({
+          content: [{ type: 'text', text: `Error: ORB_VALIDATION \u2014 ${overLimit}` }],
+          isError: true,
+        });
+      }
       if (!opAllowed(tokenRow.workspace_ops, tokenRow.allowed_ops, tool.op)) {
         return reply({
           content: [
             {
               type: 'text',
-              text: `Error: this connection is not permitted to run ${name}. The owner can grant it on ${brand.name}'s consent page (re-connect) or from the profile page's API tokens.`,
+              text: `Error: ORB_OUT_OF_SCOPE \u2014 this connection is not permitted to run ${name}. The owner can grant it on ${brand.name}'s consent page (re-connect) or from the profile page's API tokens.`,
             },
           ],
           isError: true,
@@ -1340,6 +1414,9 @@ Deno.serve(async (request) => {
         // only), [] = no workspace (account-only per-workspace token).
         p_workspace_ids: scopeOf(tokenRow.workspace_ops, tokenRow.workspace_scope),
         p_ws_ops: tokenRow.workspace_ops ?? null,
+        // The calling connection (0100): the one op that grows a scope —
+        // create_workspace — needs to know which token to grow.
+        p_token_id: tokenRow.id,
       });
       // The taxonomy's mcp_tool_call — agent actions are part of the
       // North Star. Absent env values simply skip the capture; the
@@ -1361,15 +1438,24 @@ Deno.serve(async (request) => {
       const result = (data ?? {}) as { ok?: boolean; data?: unknown };
       if (error || result.ok !== true) {
         // Tool-level failure: MCP expects isError, not a protocol error.
+        // The catalogue raises carry both the handle and the human
+        // reason ("ORB_READ_ONLY — Card: read-only — you only have VIEW
+        // access…"); agents see both.
         return reply({
           content: [
             {
               type: 'text',
-              text: `Error: ${error?.message ?? (result as { error?: string }).error ?? 'operation failed'}`,
+              text: `Error: ${orbErrorText(error) ?? (result as { error?: string }).error ?? 'operation failed'}`,
             },
           ],
           isError: true,
         });
+      }
+      // create_workspace names the connection page (0100); the database has
+      // no origin, so the full link the agent hands its human is built here.
+      const payload = result.data as { connection_path?: string; connection_url?: string } | null;
+      if (payload?.connection_path) {
+        payload.connection_url = `${APP_ORIGIN}${payload.connection_path}`;
       }
       return reply({
         content: [{ type: 'text', text: JSON.stringify(result.data ?? null, null, 2) }],

@@ -49,7 +49,7 @@ export function onSwUpdate(listener: Listener): () => void {
 /** The app-route allowlist — the same list the SW's navigation fallback
  *  uses (src/sw.ts). Client-side navigations to these routes trigger a
  *  registration.update() check; other paths don't need one. */
-const APP_ROUTE_PREFIXES = ['/b/', '/w/', '/u/', '/profile', '/search'];
+const APP_ROUTE_PREFIXES = ['/b/', '/w/', '/u/', '/profile', '/connection', '/search'];
 const APP_ROUTE_EXACT = ['/'];
 
 export function isAppRoute(path: string): boolean {
@@ -82,6 +82,29 @@ let onceGuard = false;
 // ── wiring ───────────────────────────────────────────────────────────────
 
 let wired = false;
+
+let ensured: Promise<ServiceWorkerRegistration | null> | null = null;
+
+/** #254 — register the worker on EVERY app load, signed in or not.
+ *  PushSetup (the push-facing registrar) is session-gated, so without
+ *  this a never-signed-in visit never gets a worker and an offline
+ *  reload lands on the browser's own error page instead of the
+ *  session-neutral shell → offline status face. Best-effort and
+ *  idempotent; PushSetup's own register() resolves to the same
+ *  registration. */
+export function ensureServiceWorker(): Promise<ServiceWorkerRegistration | null> {
+  if (isServer || !('serviceWorker' in navigator)) return Promise.resolve(null);
+  // Wire after registering: the lifecycle listeners need a registration
+  // to attach to, and wiring happens only once.
+  ensured ??= navigator.serviceWorker.register('/sw.js').then(
+    (registration) => {
+      wireSwUpdates();
+      return registration;
+    },
+    () => null,
+  );
+  return ensured;
+}
 
 /** Wire the update lifecycle. Called once per app load (PushSetup's
  *  settle — it already owns the registration). Idempotent. */

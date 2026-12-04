@@ -141,13 +141,13 @@ existing tags are reused.
 
 Each feature's assessment states its behaviour in all five states:
 
-| State                     | Expected behaviour                                                                                                                                                                  |
-| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Online, fast**          | Optimistic. No spinner on a warm open.                                                                                                                                              |
-| **Online, slow (lie-fi)** | Paint from cache immediately. Navigations time out to the cached shell after ~3s. Writes queue and show "Saving…" only after 1s.                                                    |
-| **Offline**               | Reads from cache, writes queue in a **persistent** outbox (IndexedDB), banner shows "Offline — N changes will sync". Actions that can't work offline are disabled, with the reason. |
-| **Reconnecting**          | Drain the outbox in order. Conflicts resolve server-side; a rejected op shows a specific, actionable toast.                                                                         |
-| **Session expired**       | Keep the queued writes. Prompt sign-in in place, return to the same URL, then drain.                                                                                                |
+| State                     | Expected behaviour                                                                                                                                                                                                             |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Online, fast**          | Optimistic. No spinner on a warm open.                                                                                                                                                                                         |
+| **Online, slow (lie-fi)** | Paint from cache immediately. Navigations time out to the cached shell after ~3s. Writes queue and show "Saving…" only after 1s.                                                                                               |
+| **Offline**               | Reads from cache, writes queue in a **persistent** outbox (IndexedDB), banner shows "Offline — N changes will sync". Actions that can't work offline are disabled, with the reason.                                            |
+| **Reconnecting**          | Drain the outbox in order. Conflicts resolve server-side; a rejected op shows a specific, actionable toast.                                                                                                                    |
+| **Session expired**       | Keep the queued writes. Prompt sign-in in place, return to the same URL, then drain. Only a positively refused session does this — an unanswered ask (offline, timeout, abort, 5xx) is transient and never reads as signed-out |
 
 ## 8. Failure-state contract
 

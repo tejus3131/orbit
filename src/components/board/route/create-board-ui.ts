@@ -1,0 +1,511 @@
+// Extracted from the board route (card #137): the board page's UI state —
+// deep links, the drag-and-drop machinery (heartbeat + auto-scroll), the
+// drawer/hover/cross-board signals, the collapse + panel-width
+// preferences, and the chat unread dot. The engine-op closures (addCard,
+// moveCard, …) are plain functions and live in create-board-ops.ts; the
+// panel + chat blocks at the bottom must share this scope with the
+// deep-link effects (they call switchPanel), so they stayed here.
+// Called synchronously from the route's setup, so every signal/effect/
+// memo keeps its owner and creation order.
+import { useSearchParams, type RouteProps } from '@solidjs/router';
+import { createEffect, createSignal, onCleanup, onSettled } from 'solid-js';
+
+import {
+  boardChatStamp,
+  stampBoardChatSeen,
+  hydrateBoardChatSeen,
+} from '../../../lib/board-chat-seen';
+import { cachePut, cancellable, type CancellableStream } from '../../../lib/cache';
+import {
+  getCrossBoardCards,
+  getWorkspaceBoardList,
+  type BoardMessageRow,
+  type BoardTopicSnapshot,
+  type CrossCard,
+} from '../../../lib/boards';
+import { markBoardNotificationsSeen } from '../../../lib/notifications';
+import { openBoardChat } from '../../../lib/open-scopes';
+import { createPanelWidth } from '../../../lib/panel-width';
+import type { BoardSync } from './create-board-sync';
+
+export function createBoardUi(props: RouteProps<'/b/:boardId'>, sync: BoardSync) {
+  const { boardLive, view, me, presence } = sync;
+
+  // Route param change (navigating board → board) keeps this component
+  // mounted — close the old board's drawer + hover so they don't leak
+  // onto the new board.
+  createEffect(
+    () => props.params.boardId,
+    (boardId, prev) => {
+      if (prev !== undefined && boardId !== prev) {
+        setOpenCardId(null);
+        setOpenCardOp(null);
+        setHover(null);
+      }
+    },
+  );
+
+  // Deep links: ?card=<id> opens the drawer, ?chat=1 opens the chat tab,
+  // ?chat=<message-id> opens the chat ON that exact message (mention
+  // backlinks in card trails click through to the citing message).
+  const [searchParams, setSearchParams] = useSearchParams<{ card?: string; chat?: string }>();
+  const [chatAnchor, setChatAnchor] = createSignal<string | null>(null);
+  createEffect(
+    () => (view().board.id ? searchParams.card : null),
+    (cardId) => {
+      if (cardId && view().cards.some((c) => c.id === cardId)) {
+        openCard(cardId, view().cards.find((c) => c.id === cardId)?.client_op ?? null);
+        setSearchParams({ card: '' }, { replace: true });
+      }
+    },
+  );
+  createEffect(
+    () => (view().board.id ? searchParams.chat : null),
+    (chat) => {
+      if (chat) {
+        // A UUID names the message to land on; anything else just opens
+        // the tab.
+        if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(chat)) {
+          setChatAnchor(chat);
+        }
+        switchPanel('chat');
+        setSearchParams({ chat: '' }, { replace: true });
+      }
+    },
+  );
+
+  // Opening the board = seeing its board-level rows (access notes): they
+  // auto-mark read the moment the page renders.
+  createEffect(
+    () => view().board.id,
+    (id) => {
+      if (id) void markBoardNotificationsSeen(id).catch(() => {});
+    },
+  );
+
+  const [dragging, setDragging] = createSignal<string | null>(null);
+  const [dropHint, setDropHint] = createSignal<{ listId: string; index: number } | null>(null);
+  /** The dragged card's height — the ghost opens exactly that much space. */
+  const [dragHeight, setDragHeight] = createSignal<number | null>(null);
+  /** The card the next tick's delayed hide belongs to (drag image timing). */
+  let pendingDragCard: string | null = null;
+  /** The dragged card's home slot — broadcast at dragstart so peers lift
+   *  the card straight into its preview at the original spot, letting the
+   *  source card stay hidden for the WHOLE drag (one representation, even
+   *  while the hover travels other lists). */
+  let dragHomeSlot: { listId: string; index: number } | null = null;
+
+  // A resting pointer sends no hover broadcasts, and the relay expires
+  // silent drags after 4s — so a long drag would drop its peer ghost
+  // mid-flight. A 2s heartbeat re-broadcasts the current drag state:
+  // peers keep the ghost (and the source card's ring) alive as long as
+  // the mover still holds the card; when the tab closes, the heartbeat
+  // dies with it and the relay expires the drag the usual way.
+  let dragHeartbeat: ReturnType<typeof setInterval> | null = null;
+  const stopHeartbeat = () => {
+    if (dragHeartbeat) {
+      clearInterval(dragHeartbeat);
+      dragHeartbeat = null;
+    }
+  };
+  const startHeartbeat = () => {
+    dragHeartbeat ??= setInterval(() => {
+      const cardId = dragging();
+      if (!cardId) {
+        stopHeartbeat();
+        return;
+      }
+      const hint = dropHint() ?? dragHomeSlot;
+      const name = me()?.display_name || 'Someone';
+      if (hint) {
+        presence.broadcastDragHover(cardId, name, dragHeight(), hint.listId, hint.index);
+      } else {
+        presence.broadcastDrag(cardId, name, dragHeight());
+      }
+    }, 2000);
+  };
+  onSettled(() => stopHeartbeat);
+
+  // The mover's hover slot broadcasts to peers (deduped by the dropHint
+  // setter — one message per real slot crossing): they see the ghost
+  // glide exactly where the mover points, no scrolling on their side.
+  createEffect(
+    () => dropHint(),
+    (hint) => {
+      if (!dragging() || !hint) return;
+      presence.broadcastDragHover(
+        dragging(),
+        me()?.display_name || 'Someone',
+        dragHeight(),
+        hint.listId,
+        hint.index,
+      );
+    },
+  );
+
+  // ── auto-scroll while dragging (board card #50) ─────────────────────────
+  // Both axes: the horizontal board scroller and the hovered column's
+  // vertical scroller scroll at their edges. The pointer rides in a plain
+  // variable (the rAF loop makes no reactive reads); the loop lives
+  // exactly as long as the drag does.
+  let dragPoint: { x: number; y: number } | null = null;
+  onSettled(() => {
+    const onDragOver = (event: DragEvent) => {
+      if (dragging()) dragPoint = { x: event.clientX, y: event.clientY };
+    };
+    document.addEventListener('dragover', onDragOver);
+    return () => document.removeEventListener('dragover', onDragOver);
+  });
+  createEffect(
+    () => dragging(),
+    (cardId) => {
+      if (!cardId) return;
+      const EDGE = 90;
+      const SPEED = 18;
+      const step = () => {
+        const point = dragPoint;
+        if (point) {
+          const board = document.querySelector<HTMLElement>('[data-board-scroll]');
+          if (board) {
+            const rect = board.getBoundingClientRect();
+            // Only while the pointer sits in the board's vertical band.
+            if (point.y > rect.top - 60 && point.y < rect.bottom + 60) {
+              if (point.x - rect.left < EDGE) board.scrollLeft -= SPEED;
+              else if (rect.right - point.x < EDGE) board.scrollLeft += SPEED;
+            }
+          }
+          const column = document
+            .elementFromPoint(point.x, point.y)
+            ?.closest<HTMLElement>('[data-column]')
+            ?.querySelector<HTMLElement>('[data-cards-scroll]');
+          if (column) {
+            const rect = column.getBoundingClientRect();
+            if (point.y - rect.top < EDGE) column.scrollTop -= SPEED;
+            else if (rect.bottom - point.y < EDGE) column.scrollTop += SPEED;
+          }
+        }
+        raf = requestAnimationFrame(step);
+      };
+      let raf = requestAnimationFrame(step);
+      return () => cancelAnimationFrame(raf);
+    },
+  );
+
+  const [openCardId, setOpenCardId] = createSignal<string | null>(null);
+  // Detail hover cards over @mentions and #citations.
+  const [hover, setHover] = createSignal<{
+    kind: 'user' | 'card' | 'tag' | 'team';
+    id: string;
+    rect: DOMRect;
+  } | null>(null);
+  // Cross-board reference targets — every card the viewer can reach
+  // outside this board. Feeds the # menu's cross-card chips AND the
+  // accessibleCardIds privacy gate, so it must be loaded with the BOARD,
+  // not lazily on the first drawer open (a viewer who never opens the
+  // drawer would see every cross-board chip as "private card").
+  // Keyed by workspace id (a stale list would gate the wrong cards);
+  // a failed load retries (capped), like the board list.
+  const [crossCardsFor, setCrossCardsFor] = createSignal<{
+    wsId: string | null;
+    cards: CrossCard[];
+  }>({ wsId: null, cards: [] });
+  const crossCards = () => crossCardsFor().cards;
+  const [crossCardsRetry, setCrossCardsRetry] = createSignal(0);
+  createEffect(
+    () => [view().board.workspace_id, crossCardsRetry()] as const,
+    ([wsId]) => {
+      if (!wsId) return;
+      if (crossCardsFor().wsId === wsId) return;
+      let alive = true;
+      onCleanup(() => {
+        alive = false;
+      });
+      void getCrossBoardCards(wsId)
+        .then((cards) => {
+          if (alive && view().board.workspace_id === wsId) setCrossCardsFor({ wsId, cards });
+        })
+        .catch(() => {
+          if (alive && crossCardsRetry() < 3)
+            setTimeout(() => setCrossCardsRetry((n) => n + 1), 2000);
+        });
+    },
+  );
+  // The workspace's boards, for the composer's # menu (cross-board
+  // citations → board backlinks). RLS: only boards this viewer can see.
+  // Keyed by workspace id: navigating to another workspace's board in
+  // the same session must not serve the OLD workspace's list — and a
+  // failed load retries on the next effect run instead of caching empty.
+  const [workspaceBoardsFor, setWorkspaceBoardsFor] = createSignal<{
+    wsId: string | null;
+    boards: { id: string; name: string }[];
+  }>({
+    wsId: null,
+    boards: [],
+  });
+  const workspaceBoards = () => workspaceBoardsFor().boards;
+  // A failed load retries (capped) instead of leaving the menu without
+  // cross-board chips until a full reload.
+  const [boardListRetry, setBoardListRetry] = createSignal(0);
+  createEffect(
+    () => [view().board.workspace_id, boardListRetry()] as const,
+    ([wsId]) => {
+      if (!wsId) return;
+      if (workspaceBoardsFor().wsId === wsId) return;
+      let alive = true;
+      onCleanup(() => {
+        alive = false;
+      });
+      void getWorkspaceBoardList(wsId)
+        .then((boards) => {
+          if (alive && view().board.workspace_id === wsId) {
+            setWorkspaceBoardsFor({ wsId, boards });
+          }
+        })
+        .catch(() => {
+          if (alive && boardListRetry() < 3) {
+            setTimeout(() => setBoardListRetry((n) => n + 1), 2000);
+          }
+        });
+    },
+  );
+  // The clicked card's client_op: the drawer re-resolves the card when the
+  // provisional row (temp id) swaps for the durable echo (different id).
+  const [openCardOp, setOpenCardOp] = createSignal<string | null>(null);
+  const openCard = (id: string, clientOp: string | null) => {
+    // One panel, one owner: opening the card drawer closes the board panel
+    // (they share the same right side — never stacked).
+    switchPanel(null);
+    setOpenCardId(id);
+    setOpenCardOp(clientOp);
+  };
+  /** The open card's CURRENT id — provisional rows swap for their durable
+   *  echo (different id, same client_op); this survives the swap. */
+  const openCardResolvedId = (): string => {
+    const id = openCardId() ?? '';
+    if (view().cards.some((c) => c.id === id)) return id;
+    const op = openCardOp();
+    const byOp = op ? view().cards.find((c) => c.client_op === op) : undefined;
+    return byOp?.id ?? id;
+  };
+  const [addingIn, setAddingIn] = createSignal<string | null>(null);
+  const [renamingBoard, setRenamingBoard] = createSignal(false);
+
+  // The shared panel's user-set width (per-device, localStorage).
+  const panelWidth = createPanelWidth();
+  /** The inline style both panel asides use when the user has resized. */
+  const panelStyle = () => {
+    const w = panelWidth.width();
+    return w === null ? {} : { width: `${w}px` };
+  };
+
+  // ── per-device list collapse (localStorage — a preference, not data) ──
+  const collapsedKey = () => `orb-collapsed-lists:${props.params.boardId}`;
+  const [collapsedLists, setCollapsedLists] = createSignal<Set<string>>(new Set());
+  onSettled(() => {
+    try {
+      const raw = localStorage.getItem(collapsedKey());
+      if (raw) setCollapsedLists(new Set(JSON.parse(raw) as string[]));
+    } catch {
+      // fresh start on corrupt storage
+    }
+  });
+  const toggleListCollapse = (listId: string) => {
+    setCollapsedLists((current) => {
+      const next = new Set(current);
+      if (next.has(listId)) next.delete(listId);
+      else next.add(listId);
+      try {
+        localStorage.setItem(collapsedKey(), JSON.stringify([...next]));
+      } catch {
+        // private mode — the toggle still works for this visit
+      }
+      return next;
+    });
+  };
+
+  // (The engine-op closures — addCard, moveCard, toggleResolve, the list
+  // and board renames — are plain functions with no reactive state of
+  // their own; they live in create-board-ops.ts.)
+
+  // ── board settings: who's in, who can do what ─────────────────────────
+  // One side panel, two tabs (chat + settings) — full height either way.
+  const [panel, setPanel] = createSignal<'chat' | 'settings' | null>(null);
+  // While the chat tab is open, this board is "on screen": its fresh
+  // mention/chat rows are quietly read instead of toasting.
+  let releaseChatScope: (() => void) | undefined;
+  const switchPanel = (tab: 'chat' | 'settings' | null) => {
+    // One panel, one owner: opening the board panel closes the card
+    // drawer — they'd otherwise stack on the same right side.
+    if (tab) {
+      setOpenCardId(null);
+      setHover(null);
+    }
+    if (panel() === 'chat' && tab !== 'chat') {
+      releaseChatScope?.();
+      releaseChatScope = undefined;
+    }
+    if (tab === 'chat' && panel() !== 'chat') {
+      releaseChatScope = openBoardChat(props.params.boardId);
+      // Stamp the latest message the channel has DELIVERED (server
+      // clock) — never the client's wall clock, which could run fast
+      // and permanently swallow future messages into "seen".
+      stampChatSeen(latestChatInstant());
+      setChatUnread(0);
+    }
+    setPanel(tab);
+  };
+  onCleanup(() => releaseChatScope?.());
+  const openPanel = (tab: 'chat' | 'settings') => switchPanel(panel() === tab ? null : tab);
+
+  // ── board chat unread: a dot on the 💬 button while the panel is shut.
+  // The panel + this counter share ONE live query channel. The stamp is
+  // server-backed and, crucially, only ever advances to a KNOWN MESSAGE
+  // instant (created_at — server clock): a fast client clock can't push
+  // it into the future, where it would swallow yet-unseen messages on
+  // every device forever (the stamp is monotonic server-side).
+  const chatStamp = () => boardChatStamp(props.params.boardId);
+  const stampChatSeen = (latest: number) => stampBoardChatSeen(props.params.boardId, latest);
+  const [chatUnread, setChatUnread] = createSignal(0);
+  /** The latest message instant the channel has delivered (server clock). */
+  const [latestChatInstant, setLatestChatInstant] = createSignal(0);
+  const chatLatest = (list: { created_at: string }[]): number =>
+    list.length > 0 ? +new Date(list[list.length - 1]!.created_at) : 0;
+  const applyChatList = (list: BoardMessageRow[]) => {
+    // The board-open chat channel keeps the cache warm even with the
+    // panel closed — opening the chat then paints the latest page
+    // instantly and the live value verifies it.
+    cachePut(`board-chat:${props.params.boardId}`, list);
+    setLatestChatInstant(chatLatest(list));
+    if (panel() === 'chat') {
+      stampChatSeen(chatLatest(list));
+      setChatUnread(0);
+    } else {
+      setChatUnread(
+        list.filter((row) => !row.deleted_at && +new Date(row.created_at) > chatStamp()).length,
+      );
+    }
+  };
+  // #241 — the chat dot owns its subscription to the shared board topic:
+  // it is one of the channel's refcounted subscribers (the board engine
+  // and the chat panel hold their own), and a raw for-await parks on the
+  // quiet channel forever — leaving the route without this cancel kept
+  // the wire open after every board visit.
+  let chatDotOwned: CancellableStream<BoardTopicSnapshot> | null = null;
+  let chatDotDisposed = false;
+  onCleanup(() => {
+    chatDotDisposed = true;
+    chatDotOwned?.cancel();
+  });
+  onSettled(() => {
+    // Hydrate the server-side read state (#43) WITHOUT holding the chat
+    // channel hostage: the channel starts at once, and the count
+    // re-runs against the last list once the server stamp lands.
+    let lastChatList: BoardMessageRow[] | null = null;
+    void hydrateBoardChatSeen(props.params.boardId)
+      .then(() => {
+        if (lastChatList) applyChatList(lastChatList);
+      })
+      .catch(() => {});
+    void (async () => {
+      try {
+        // The adopt point (#241): the route may leave while the query
+        // resolves — nothing will ever pull that iterable; close it.
+        const stream = cancellable(await boardLive(props.params.boardId));
+        if (chatDotDisposed) {
+          stream.cancel();
+          return;
+        }
+        chatDotOwned = stream;
+        // Phase 4 (ADR-3): the chat dot rides the board TOPIC's composite —
+        // one connection per viewer per board, shared with the board
+        // engine and the chat panel (liveQuery dedupes by name+args).
+        for await (const composite of stream) {
+          lastChatList = composite.chat;
+          applyChatList(composite.chat);
+        }
+      } catch {
+        // the chat panel still works without the dot
+      }
+    })();
+  });
+
+  /** Stop the drag and clear its local state — the sequence every drag
+   *  exit runs (dragend and drop share it; onDragEnd adds the peers'
+   *  ghost-clearing broadcast on top). */
+  const finishDrag = () => {
+    stopHeartbeat();
+    pendingDragCard = null;
+    dragHomeSlot = null;
+    setDragging(null);
+    setDropHint(null);
+    setDragHeight(null);
+  };
+  const onDragStart = (cardId: string, height: number) => {
+    setDragHeight(height);
+    // Broadcast the card's home slot immediately — peers see
+    // the preview at the card's original spot from the first
+    // message, so the source can hide for the entire drag
+    // without a vanish gap.
+    const source = view().cards.find((c) => c.id === cardId);
+    const homeIndex = source
+      ? view()
+          .cards.filter((c) => c.list_id === source.list_id)
+          .findIndex((c) => c.id === cardId)
+      : -1;
+    dragHomeSlot = source && homeIndex >= 0 ? { listId: source.list_id, index: homeIndex } : null;
+    const name = me()?.display_name || 'Someone';
+    if (dragHomeSlot) {
+      presence.broadcastDragHover(cardId, name, height, dragHomeSlot.listId, dragHomeSlot.index);
+    } else {
+      presence.broadcastDrag(cardId, name, height);
+    }
+    // The browser snapshots the drag image as dragstart
+    // completes — hiding the source in the same tick yields
+    // a blank preview, so the hide lands one frame late.
+    pendingDragCard = cardId;
+    setTimeout(() => {
+      if (pendingDragCard === cardId) setDragging(cardId);
+    }, 0);
+    startHeartbeat();
+  };
+  const onDragEnd = () => {
+    finishDrag();
+    presence.broadcastDrag(null, '', null);
+  };
+
+  return {
+    chatAnchor,
+    dragging,
+    dropHint,
+    dragHeight,
+    setDropHint,
+    openCardId,
+    setOpenCardId,
+    hover,
+    setHover,
+    crossCards,
+    workspaceBoards,
+    openCardOp,
+    openCard,
+    openCardResolvedId,
+    addingIn,
+    setAddingIn,
+    renamingBoard,
+    setRenamingBoard,
+    panelWidth,
+    panelStyle,
+    collapsedLists,
+    toggleListCollapse,
+    panel,
+    setPanel,
+    switchPanel,
+    openPanel,
+    chatUnread,
+    setChatUnread,
+    onDragStart,
+    onDragEnd,
+    finishDrag,
+  };
+}
+
+export type BoardUi = ReturnType<typeof createBoardUi>;

@@ -2,9 +2,9 @@
 
 **Type:** Architecture  
 **Status:** Active  
-**Owner:** Tejus Gupta <hello@tejugupta.dev>  
+**Owner:** Tejus Gupta <hello@tejusgupta.dev>  
 **Created:** 2026-11-26  
-**Last verified:** 2026-12-01  
+**Last verified:** 2026-12-04  
 **Describes:** target (Owns, May not, Rules, worked example) + current (Known violations)  
 **Review trigger:** the L0 boundary or schema contract changes  
 **Purpose:** The L0 contract: Postgres as truth and security layer.
@@ -65,6 +65,44 @@ projection of it.
    per-op function DIRECTLY is rejected by the caller guard (service
    role carries no JWT claims) — admin scripts go through `mcp_exec`,
    or set `request.jwt.claims` themselves.
+9. **A board's and a team's workspace never changes** (0092). Triggers
+   refuse the update for every writer, because access under both is derived
+   from `workspace_id`. Moving one needs its own migration with its own
+   authorization.
+10. **A board's creator pointer moves only through the departed-member
+    handover, and `boards.access_delegation` is a workspace owner/admin
+    setting** (0093, latest in 0112). The `owner_id` trigger binds
+    every writer, like the workspace rule: no surface reassigns a
+    board. The one allowance is the handover (ADR-0024): when a
+    membership ends, `clear_departed_member_access` moves the boards
+    the person created to the workspace's owner — inside its flag
+    window, as the role that owns the handover function, so a
+    client-set flag opens nothing. The pointer is provenance
+    (`ON DELETE SET NULL` off profiles, 0112): account deletion keeps
+    the boards. The `access_delegation` trigger requires the
+    acting user (the JWT subject — web and MCP both carry one) to be a
+    workspace owner or admin; a maintenance role with no acting user
+    keeps its write, because the rule is about who is acting and the
+    pgTAP fixtures rely on that.
+11. **Columns that place a row do not change** (0105). `lists.board_id`,
+    `board_messages.board_id`, `card_comments.card_id` and
+    `tags.workspace_id` are fixed for every writer by triggers. The
+    workspace owner tier (`workspace_members`) and `workspaces.owner_id`
+    are managed by a workspace owner: the creator takes the first owner
+    seat, anyone may leave, and a role with no acting user keeps its
+    write.
+12. **Destructive changes are expand/contract and say so** (#158). A
+    migration that drops or renames a table or column, changes a
+    column's type, or truncates data is the **contract** half of an
+    expand/contract pair: expand first (new shape, dual writes,
+    backfill), deploy and drain, then the contract migration removes
+    the old shape. The migration must carry a marker comment explaining
+    the step — `-- expand-contract: <reason>` — which is what the
+    pr-intel migration guard looks for in every migration a PR adds
+    (`scripts/check-migrations.mjs`; merged history is never
+    re-checked). Dropping or renaming a function, policy, trigger,
+    index, view or constraint is not destructive here: those are
+    re-creatable and carry no data.
 
 ## Known violations
 
@@ -75,8 +113,20 @@ a row here. A PR that fixes one removes its row.
 
 | Violation | Path | Fixing card |
 | --- | --- | --- |
-| Mutation logic lives in TypeScript, not in per-op functions: web server fns validate and write tables directly ("May not: contain business logic duplicated elsewhere"). | `src/lib/boards.ts:1306` (`updateCard`), `src/lib/workspaces.ts` | #129–#132 |
-| Web mutations log their events in a separate request (`log_event` RPC after the write), not in the same transaction as the change (rule 4). | `src/lib/boards.ts` (`logCardEvent`, called from `updateCard`) | #129–#132 |
+| Mutation logic lives in TypeScript, not in per-op functions: web server fns validate and write tables directly ("May not: contain business logic duplicated elsewhere"). | `src/lib/boards/cards.ts` (`updateCard`), `src/lib/workspaces/` | #129–#132 |
+| Web mutations log their events in a separate request (`log_event` RPC after the write), not in the same transaction as the change (rule 4). | `src/lib/boards/cards.ts` (`logCardEvent`, called from `updateCard`) | #129–#132 |
+
+## Schema awaiting a decision
+
+_Describes: current._ `card_attachments` (migration 0001, RLS re-cut in
+0004) and its private `card-attachments` storage bucket exist in the
+schema but no code uses them (audit A-53). Decision (card #164): **kept
+until the P8 files RFC decides between reuse and removal.** Dropping the
+table first would force that RFC to re-create the table, its policies
+and the bucket if it chooses reuse, so removal waits for the decision.
+In the meantime nothing builds on it, and it is not a Known violation —
+dead schema breaks no rule above; the RFC closes the question either
+way.
 
 ## Worked example — adding a mutation (target: after Phase 5)
 

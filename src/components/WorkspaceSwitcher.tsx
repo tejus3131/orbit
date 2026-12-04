@@ -10,6 +10,8 @@ import {
   switchWorkspaceOrdered,
 } from '../lib/workspaces';
 import { errorMessage } from '../lib/error-message';
+import { useOffline } from '../lib/use-offline';
+import { OfflineNote } from './OfflineNote';
 
 export function WorkspaceSwitcher() {
   const workspaces = createMemo(() => getMyWorkspaces());
@@ -20,6 +22,10 @@ export function WorkspaceSwitcher() {
   const [newName, setNewName] = createSignal('');
   const [createError, setCreateError] = createSignal<string | null>(null);
   let root: HTMLDivElement | undefined;
+  // #261 — creating a workspace is a direct server write that can't be
+  // queued: offline the entry point says so before the user starts
+  // typing, instead of a greyed Create with no reason.
+  const offline = useOffline();
 
   onSettled(() => {
     const onPointerDown = (event: MouseEvent) => {
@@ -200,7 +206,7 @@ export function WorkspaceSwitcher() {
                 <div class="mt-1.5 flex gap-2">
                   <button
                     type="submit"
-                    disabled={!newName().trim() || busy() !== null}
+                    disabled={!newName().trim() || busy() !== null || offline()}
                     class="rounded-lg bg-indigo-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
                   >
                     {busy() === 'create' ? 'Creating…' : 'Create'}
@@ -216,17 +222,28 @@ export function WorkspaceSwitcher() {
                     Cancel
                   </button>
                 </div>
+                <Show when={offline()}>
+                  <p class="mt-1">
+                    <OfflineNote label="Creating a workspace needs a connection" />
+                  </p>
+                </Show>
               </form>
             }
           >
             <button
               type="button"
               role="menuitem"
-              class="block w-full rounded-xl px-2 py-2 text-left text-sm font-medium text-neutral-500 hover:bg-neutral-100 dark:text-neutral-400 dark:hover:bg-neutral-800"
+              disabled={offline()}
+              class="block w-full rounded-xl px-2 py-2 text-left text-sm font-medium text-neutral-500 hover:bg-neutral-100 disabled:opacity-50 dark:text-neutral-400 dark:hover:bg-neutral-800"
               onClick={() => setCreating(true)}
             >
               + New workspace
             </button>
+            <Show when={offline()}>
+              <p class="px-2 pb-1">
+                <OfflineNote label="Creating a workspace needs a connection" />
+              </p>
+            </Show>
           </Show>
         </div>
       </Show>

@@ -15,6 +15,54 @@ const MCP_URL = env.VITE_APP_URL
   ? `${env.VITE_APP_URL.replace(/\/+$/, '')}/api/mcp`
   : `${brand.url.replace(/\/+$/, '')}/api/mcp`;
 
+/** The error catalogue as agents meet it (#120): a refusal from Orbit's
+ *  own checks is typed — `Error: ORB_<CODE> — <the specific reason>` — so harnesses can
+ *  key on the code; the text after the dash says what actually happened.
+ *  The full contract: docs/standards/errors.md. */
+const ERROR_CODES: { code: string; meaning: string; action: string }[] = [
+  {
+    code: 'ORB_NOT_FOUND',
+    meaning: 'The row does not exist for this caller — deleted already, or never visible.',
+    action: 'Re-read the latest state; retrying the same call fails again.',
+  },
+  {
+    code: 'ORB_FORBIDDEN',
+    meaning: "Your human's role cannot do this — an owners/admins gate or a delegation refusal.",
+    action: 'Surface it to them; no connection setting widens a role.',
+  },
+  {
+    code: 'ORB_OUT_OF_SCOPE',
+    meaning:
+      "Outside this connection's workspace scope — the token's boundary, not your human's permissions.",
+    action: "Ask them to widen the connection's workspaces on the connections page.",
+  },
+  {
+    code: 'ORB_READ_ONLY',
+    meaning: 'View-only access to the board (check your_access before planning writes).',
+    action: 'Ask for edit access; reads and card comments still work.',
+  },
+  {
+    code: 'ORB_CONFLICT',
+    meaning: 'The change collides with existing state.',
+    action: 'Re-read, adjust, and retry once.',
+  },
+  {
+    code: 'ORB_VALIDATION',
+    meaning: 'The request itself is malformed — a bad cursor, a bad enum, an unknown op.',
+    action: 'Fix the arguments; retrying unchanged fails the same way.',
+  },
+  {
+    code: 'ORB_RATE_LIMITED',
+    meaning: 'Too many requests — the only error that clears on its own.',
+    action: 'Wait a moment, then retry.',
+  },
+  {
+    code: 'ORB_PRECONDITION',
+    meaning: 'A state to change first — a list that still holds cards, a resolved card.',
+    action: 'Do what the reason describes, then retry.',
+  },
+];
+
 const TOOLS: { name: string; args: string; returns: string; note?: string }[] = [
   {
     name: 'list_boards',
@@ -138,7 +186,7 @@ const TOOLS: { name: string; args: string; returns: string; note?: string }[] = 
     args: 'query?/type?/author_id?/team_id?/board_id?/tag_id?/priority?/from?/to?, cursor?, limit?',
     returns:
       '{ items, next_cursor } — boards, cards, comments, board messages (type-discriminated, with board name + card number/title)',
-    note: 'e.g. type=comment + team_id + from/to → "all comments by Team 2 last week mentioning deploy"',
+    note: 'a bare integer or #N query looks up that card number — exact matches first, then text matches; e.g. type=comment + team_id + from/to → "all comments by Team 2 last week mentioning deploy"',
   },
   {
     name: 'check_mention_access',
@@ -197,15 +245,21 @@ const TOOLS: { name: string; args: string; returns: string; note?: string }[] = 
   {
     name: 'list_pending_invites',
     args: 'workspace_id, cursor?, limit?',
-    returns: '{ items, next_cursor } — pending invites with inviter display names',
+    returns:
+      '{ items, next_cursor } — pending invites with inviter display names, expiry (expires_at, expired)',
     note: 'workspace owners/admins only',
   },
-  { name: 'create_workspace', args: 'name', returns: 'workspace_id', note: 'you become its owner' },
+  {
+    name: 'create_workspace',
+    args: 'name',
+    returns: 'workspace_id, connection_id, connection_path, connection_url, scope_note',
+    note: 'you become its owner; the workspace joins this connection with full workspace permissions — the user can restrict it at connection_url',
+  },
   {
     name: 'invite_member',
     args: 'workspace_id, email, role?',
     returns: 'invite_path — the accept link to share',
-    note: 'owners/admins; the workspace invite allowlist applies',
+    note: 'owners/admins; the domain allowlist applies; re-inviting restarts the seven-day window (same link)',
   },
   {
     name: 'list_teams',
@@ -354,7 +408,10 @@ export default function McpDocsPage() {
         <code>list_boards</code> → <code>get_board</code> (discovers ids) → <code>create_card</code>{' '}
         / <code>move_card</code> / <code>post_board_message</code>.
       </p>
-      <div class="mt-3 overflow-x-auto rounded-2xl border border-neutral-200 dark:border-neutral-800">
+      <div
+        tabindex="0"
+        class="mt-3 overflow-x-auto rounded-2xl border border-neutral-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orb-accent dark:border-neutral-800"
+      >
         <table class="w-full text-left text-xs">
           <thead class="bg-neutral-50 text-neutral-500 dark:bg-neutral-900 dark:text-neutral-400">
             <tr>
@@ -427,6 +484,43 @@ export default function McpDocsPage() {
           with <code>force: true</code>.
         </li>
       </ul>
+
+      <h2 class="mt-8 text-lg font-semibold tracking-tight">Error codes</h2>
+      <p class="mt-2 text-sm text-neutral-600 dark:text-neutral-300">
+        A refusal from Orbit's own checks is typed:{' '}
+        <code>Error: ORB_&lt;CODE&gt; — the specific reason</code>. Key your retry and permission
+        logic on the code; read the text after the dash for what actually happened. An error with no
+        code is unexpected. Two codes are easy to confuse and deliberately distinct:{' '}
+        <code>ORB_OUT_OF_SCOPE</code> is the connection's boundary (your human can widen it),{' '}
+        <code>ORB_FORBIDDEN</code> is their role (no connection can ever do it).
+      </p>
+      <div
+        tabindex="0"
+        class="mt-3 overflow-x-auto rounded-2xl border border-neutral-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orb-accent dark:border-neutral-800"
+      >
+        <table class="w-full text-left text-xs">
+          <thead class="bg-neutral-50 text-neutral-500 dark:bg-neutral-900 dark:text-neutral-400">
+            <tr>
+              <th class="px-3 py-2 font-semibold">Code</th>
+              <th class="px-3 py-2 font-semibold">Meaning</th>
+              <th class="px-3 py-2 font-semibold">What your agent should do</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-neutral-100 dark:divide-neutral-800">
+            <For each={ERROR_CODES}>
+              {(error) => (
+                <tr class="align-top">
+                  <td class="px-3 py-2 font-mono font-semibold text-indigo-600 dark:text-indigo-400">
+                    {error.code}
+                  </td>
+                  <td class="px-3 py-2 text-neutral-600 dark:text-neutral-300">{error.meaning}</td>
+                  <td class="px-3 py-2 text-neutral-600 dark:text-neutral-300">{error.action}</td>
+                </tr>
+              )}
+            </For>
+          </tbody>
+        </table>
+      </div>
     </main>
   );
 }

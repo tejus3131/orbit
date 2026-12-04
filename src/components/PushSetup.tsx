@@ -6,22 +6,17 @@
 import { Show, createSignal, onSettled } from 'solid-js';
 
 import { getVapidPublicKey, savePushSubscription } from '../lib/push';
+import { keyBytes, subscriptionKeyMatches } from '../lib/push-key';
 import { appName } from '../lib/brand';
 import { wireSwUpdates } from '../lib/sw-update';
+import { useOffline } from '../lib/use-offline';
 
 const PROMPT_KEY = 'orbit:push-prompt';
 
-/** applicationServerKey: the VAPID public key as bytes. */
-function keyBytes(base64url: string): Uint8Array<ArrayBuffer> {
-  const base64 = base64url.replace(/-/g, '+').replace(/_/g, '/');
-  const padding = '='.repeat((4 - (base64.length % 4)) % 4);
-  const raw = atob(base64 + padding);
-  const bytes = new Uint8Array(new ArrayBuffer(raw.length));
-  for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
-  return bytes;
-}
-
 export function PushSetup() {
+  // #255 — subscribing saves through the server: offline the chip's
+  // Turn on waits (disabled, with the why), Not now stays available.
+  const offline = useOffline();
   const [prompting, setPrompting] = createSignal(false);
 
   /** Subscribe (or re-confirm the existing subscription) with the server. */
@@ -30,12 +25,20 @@ export function PushSetup() {
     const key = await getVapidPublicKey().catch(() => null);
     if (!key) return; // push not configured — in-app only
     const existing = await registration.pushManager.getSubscription();
+    // Key rotation (#225): a subscription minted under the previous
+    // VAPID key is unreachable for good — the push service only
+    // delivers what the current key signs. Drop the dead subscription
+    // and mint a fresh one instead of re-saving its endpoint.
+    const reusable =
+      !!existing && subscriptionKeyMatches(existing.options.applicationServerKey, key);
+    if (existing && !reusable) await existing.unsubscribe().catch(() => {});
     const subscription =
-      existing ??
-      (await registration.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: keyBytes(key),
-      }));
+      reusable && existing
+        ? existing
+        : await registration.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: keyBytes(key),
+          });
     const json = subscription.toJSON();
     if (!json.endpoint || !json.keys?.p256dh || !json.keys?.auth) return;
     await savePushSubscription({
@@ -114,7 +117,8 @@ export function PushSetup() {
         <div class="flex gap-2">
           <button
             type="button"
-            class="rounded-lg bg-indigo-600 px-2.5 py-1.5 font-semibold text-white hover:bg-indigo-500"
+            disabled={offline()}
+            class="rounded-lg bg-indigo-600 px-2.5 py-1.5 font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
             onClick={() => void enable()}
           >
             Turn on
@@ -127,6 +131,9 @@ export function PushSetup() {
             Not now
           </button>
         </div>
+        <Show when={offline()}>
+          <p class="text-neutral-500 dark:text-neutral-400">Needs a connection — offline.</p>
+        </Show>
       </div>
     </Show>
   );

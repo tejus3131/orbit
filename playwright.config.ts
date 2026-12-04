@@ -1,4 +1,4 @@
-import { defineConfig, devices } from '@playwright/test';
+import { defineConfig, devices, type Project } from '@playwright/test';
 
 import { localStack } from './e2e/support/stack';
 
@@ -11,15 +11,46 @@ import { localStack } from './e2e/support/stack';
 // supabase/config.toml (`http://localhost:3000/auth/confirm`).
 //
 // Locally an already-running server on :3000 (e.g. `pnpm dev:node`) is
-// reused instead; CI always builds fresh.
+// reused instead; CI always builds fresh. BASE_URL overrides the target
+// (and skips the local server + stack entirely): the nightly perf run
+// (docs/runbooks/ci-cd.md) points it at preview.
 const PORT = 3000;
-const baseURL = `http://localhost:${PORT}`;
-const stack = localStack();
+const REMOTE = process.env.BASE_URL ?? null;
+const baseURL = REMOTE ?? `http://localhost:${PORT}`;
+const stack = REMOTE ? null : localStack();
 
-// The canonical journeys (J6) measure observer fetches, so they run in
-// their own project, strictly after every other journey — see the
-// `chromium-canonical` project below.
-const CANONICAL = /j6-tag-rename\.spec\.ts/;
+// The canonical journeys (J6, r126) measure observer fetches, and the
+// perf journey (J10) measures timings — both need a quiet fabric, so each
+// runs in its own project, strictly after every other journey — see the
+// project definitions below.
+const CANONICAL = /(j6-tag-rename|r126-scoped-bindings)\.spec\.ts/;
+const PERF_JOURNEY = /j10-perf-baseline\.spec\.ts/;
+// The network-condition matrix (#151): offline, slow 3G, flaky hops,
+// reconnect and expired sessions over the core journeys. Its own
+// project (E2E_NETWORK, `pnpm test:e2e:network`) — the conditions are
+// slower and condition-sensitive, so it gates sync/SW/cache PRs and
+// the nightly run instead of every PR's e2e job.
+const NETWORK_JOURNEY = /net-matrix\.spec\.ts/;
+
+// The perf projects (J10) exist only under E2E_PERF/BASE_URL — and they
+// record nothing but their numbers: a trace, video or failure
+// screenshot from these runs would carry the Access session cookie and
+// the sign-in token's URL, and a red nightly's artifacts upload to a
+// public repo. The functional projects keep their retain-on-failure
+// behavior.
+const PERF_PROJECTS: Project[] = [
+  {
+    name: 'perf-setup',
+    testMatch: /perf\.setup\.ts/,
+    use: { trace: 'off', video: 'off', screenshot: 'off' },
+  },
+  {
+    name: 'chromium-perf',
+    use: { ...devices['Desktop Chrome'], trace: 'off', video: 'off', screenshot: 'off' },
+    dependencies: ['perf-setup'],
+    testMatch: PERF_JOURNEY,
+  },
+];
 
 export default defineConfig({
   testDir: './e2e',
@@ -39,6 +70,13 @@ export default defineConfig({
   reporter: process.env.CI ? [['github'], ['html', { open: 'never' }]] : [['list']],
   use: {
     baseURL,
+    // Preview is Cloudflare-Access-gated, but the service-token pair is
+    // NOT attached here: context-wide extraHTTPHeaders would ride every
+    // request — including cross-origin ones to Supabase and any third
+    // party (a credential leak into a public repo's artifacts, and a
+    // CORS preflight breaker). The perf projects add the headers to
+    // requests for the target origin only (e2e/support/perf-auth.ts);
+    // locally the env is empty and that is a no-op.
     // The service worker caches the shell across tests and would make
     // a signed-out navigation depend on what a previous test cached.
     serviceWorkers: 'block',
@@ -52,24 +90,56 @@ export default defineConfig({
       name: 'chromium',
       use: { ...devices['Desktop Chrome'] },
       dependencies: ['setup'],
-      // J6 runs in its own project below.
-      testIgnore: CANONICAL,
+      // J6 and J10 run in their own projects below; so does the
+      // network matrix.
+      testIgnore: [CANONICAL, PERF_JOURNEY, NETWORK_JOURNEY],
     },
-    // The canonical journeys (J6) assert ZERO observer refetches during
-    // a tag rename's propagation — a measurement, not just a journey,
-    // and only valid on a quiet fabric: a concurrently running
-    // journey's writes legitimately resync open observers (a
-    // team_members insert anywhere resyncs every open board — the
-    // unfiltered binding in src/lib/boards.ts — and J4 writes chat on
-    // the very board J6 observes), and those fetches would read as
-    // propagation refetches that are not. Hence this project runs
-    // strictly after every other journey has finished writing.
+    // The measurement journeys (J6's fetch counts, r126's push counts)
+    // assert ZERO — or exactly-one — observer activity during a write's
+    // propagation, and are only valid on a quiet fabric: a concurrently
+    // running journey's writes legitimately resync open observers (J4
+    // writes chat on the very board J6 observes), and those fetches
+    // would read as propagation refetches that are not. Hence this
+    // project runs strictly after every other journey has finished
+    // writing. (#126 scoped the bindings, so cross-workspace writes no
+    // longer resync strangers — but a same-workspace write still
+    // legitimately wakes a same-workspace observer.)
     {
       name: 'chromium-canonical',
       use: { ...devices['Desktop Chrome'] },
-      dependencies: [...(process.env.E2E_WEBKIT ? ['webkit'] : []), 'chromium'],
+      dependencies: [
+        ...(process.env.E2E_WEBKIT ? ['webkit'] : []),
+        'chromium',
+        // The matrix writes to the shared boards too — it must be quiet
+        // before the canonical journeys measure.
+        ...(process.env.E2E_NETWORK ? ['chromium-network'] : []),
+      ],
       testMatch: CANONICAL,
     },
+    // The network matrix's own project (#151): exists only under
+    // E2E_NETWORK (`pnpm test:e2e:network`), so `pnpm test:e2e` — the
+    // PR job — never grows by the throttled and fault-injected
+    // journeys; sync/service-worker/cache PRs and the nightly run
+    // (docs/runbooks/ci-cd.md) are what run it.
+    ...(process.env.E2E_NETWORK
+      ? [
+          {
+            name: 'chromium-network',
+            use: { ...devices['Desktop Chrome'] },
+            dependencies: ['setup'],
+            testMatch: NETWORK_JOURNEY,
+          },
+        ]
+      : []),
+    // The perf journey (J10, card #125) and its own sign-in: the journey
+    // measures open timings and harvests Server-Timing, so it never
+    // runs inside the functional gate (`pnpm test:e2e` — the projects
+    // exist only under E2E_PERF/REMOTE, the E2E_WEBKIT pattern). Its
+    // sign-in does not use Mailpit: the perf target may be a deployed
+    // environment (BASE_URL — the nightly preview run,
+    // docs/runbooks/ci-cd.md W6), so the magic link is minted through
+    // GoTrue's admin API (e2e/support/perf-auth.ts).
+    ...(process.env.E2E_PERF || REMOTE ? PERF_PROJECTS : []),
     // Opt-in: `E2E_WEBKIT=1 pnpm test:e2e:smoke` also runs the smoke
     // journeys in WebKit (needs `pnpm exec playwright install webkit`).
     ...(process.env.E2E_WEBKIT
@@ -83,21 +153,29 @@ export default defineConfig({
         ]
       : []),
   ],
-  webServer: {
-    command: 'pnpm build && pnpm start',
-    url: baseURL,
-    reuseExistingServer: !process.env.CI,
-    timeout: 180_000,
-    stdout: 'ignore',
-    stderr: 'pipe',
-    env: {
-      PORT: String(PORT),
-      // Client vars are baked at build time; server vars are read at boot.
-      VITE_SUPABASE_URL: stack.apiUrl,
-      VITE_SUPABASE_PUBLISHABLE_KEY: stack.publishableKey,
-      SUPABASE_URL: stack.apiUrl,
-      SUPABASE_PUBLISHABLE_KEY: stack.publishableKey,
-      SUPABASE_SECRET_KEY: stack.secretKey,
-    },
-  },
+  // BASE_URL runs against a deployed target: no local server to start
+  // (and, without one, no stack to read).
+  ...(REMOTE
+    ? {}
+    : {
+        webServer: {
+          command: 'pnpm build && pnpm start',
+          url: baseURL,
+          reuseExistingServer: !process.env.CI,
+          timeout: 180_000,
+          stdout: 'ignore',
+          stderr: 'pipe',
+          env: {
+            PORT: String(PORT),
+            // Compiles in the panel fault seam (card #118), off in deploys.
+            E2E_FAULTS: '1',
+            // Client vars are baked at build time; server vars are read at boot.
+            VITE_SUPABASE_URL: stack!.apiUrl,
+            VITE_SUPABASE_PUBLISHABLE_KEY: stack!.publishableKey,
+            SUPABASE_URL: stack!.apiUrl,
+            SUPABASE_PUBLISHABLE_KEY: stack!.publishableKey,
+            SUPABASE_SECRET_KEY: stack!.secretKey,
+          },
+        },
+      }),
 });

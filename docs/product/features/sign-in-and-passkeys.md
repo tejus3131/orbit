@@ -1,14 +1,16 @@
 # Feature: Sign-in and passkeys
 
-**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-01 · **Describes:** current · **Cards:** #104, #105
-**Purpose:** How people get in (passwordless: passkeys, one-time email links, Google or GitHub), how they come back to where they were, and how an account is deleted or exported.
+**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-03 · **Describes:** current · **Cards:** #104, #105, #234, #238
+**Purpose:** How people get in (passwordless: passkeys, one-time email links, Google or GitHub), how they come back to where they were, how they leave (per-device or everywhere), and how an account is deleted or exported.
 
 ## What it does (user's words)
 
 "There's no password. I enter my email: if I have a passkey, my device
 signs me in. If I'm new, I get a one-time link and Orbit offers to add a
 passkey. I can also continue with Google or GitHub. A link I was sent
-takes me through sign-in and back to that exact page."
+takes me through sign-in and back to that exact page. Signing out only
+ends the session on the device I'm on — there's a separate, clearly
+labelled control in settings for signing out everywhere."
 
 ## Rules & limits
 
@@ -27,7 +29,10 @@ takes me through sign-in and back to that exact page."
   the passkey ceremony and a magic link.
 - **Landing:** links and OAuth end at `/auth/confirm`
   (`src/routes/auth/confirm.ts`, PKCE code exchange), which sets the
-  session cookies.
+  session cookies. Every landing path — a full load through
+  `/auth/confirm`, the passkey ceremony's client-side navigation, and an
+  already-signed-in reload — lists the workspace's boards on the
+  dashboard with no manual reload (#234, held by the J0 journeys).
 - **Return path:** `?next=` is validated by `safeNext`
   (`src/lib/next-path.ts`): same-origin paths only, ≤ 2,048 characters,
   and ≤ 3,072 once cookie-encoded. It rides the `ob_next` cookie through
@@ -38,6 +43,38 @@ takes me through sign-in and back to that exact page."
   (`src/server/auth-guard.ts`, #105). The guard checks cookie
   **presence**. Expired sessions fail in server fns with
   `AuthRequiredError` (`src/lib/auth-required.ts`).
+- **Session verification (#127):** every server-fn session check goes
+  through the two gates in `src/lib/require-user.ts`. Everyday actions
+  (boards, chat, status, notifications, reads) verify the access token
+  **locally** (`requireUser` → `auth.getClaims()`: signature + expiry
+  against the project's JWKS, no Auth round trip). Sensitive actions —
+  account deletion and export, workspace membership/role/ownership and
+  team-membership changes, permanent deletion of a board or workspace,
+  invites and join/domain settings, board access grants and requests,
+  agent connections, profile security — ask Supabase Auth
+  (`requireFreshUser` → `auth.getUser()`). Consequence: a session
+  revoked server-side (another device's "sign out of all devices", an
+  admin revoke) keeps working for **everyday** actions until its access
+  token expires — up to 1 hour — and is refused **at once** by every
+  sensitive action. Expired and tampered tokens are always rejected by
+  both gates. Local verification needs the project's asymmetric JWT
+  signing key (the local dev stack and the hosted projects sign
+  asymmetrically — verified); a project reduced to a symmetric key
+  falls back to an Auth server call
+  (`docs/runbooks/rotate-secrets.md` → JWT Signing Keys).
+- **Sign-out scope (#238):** the user menu's Sign out is
+  `signOut({ scope: 'local' })` — it ends ONLY the current device's
+  session. Supabase's `signOut()` defaults to GLOBAL scope, which used to
+  revoke every session for the account from one device; local is now the
+  deliberate default everywhere. **Sign out of all devices**
+  (`signOutAllDevices`, `scope: 'global'`) is the deliberate extra: it
+  lives in `/profile` → Security behind a confirmation whose copy says
+  what it does. Neither action revokes MCP connections — they are
+  `api_tokens` rows, not auth sessions, and stay connected until revoked
+  from `/profile` (held by the J1 sign-out journey with a real minted
+  connection). Per-user local caches are still cleared on both paths:
+  `cacheClear()` on submit, and the entity store drops with the user-id
+  change (`App.tsx`).
 - **Signup** creates a profile and no workspace (`handle_new_user`,
   `0023`). Preview is invite-only (ci-cd.md → Preview access setup).
 - **Account deletion** (`deleteAccount`): refused while you're an owner
@@ -56,7 +93,7 @@ which mirrors Auth metadata since `0086`).
 
 `/sign-in`, `/auth/confirm`, the passkey prompt after sign-in
 (`PasskeyPrompt.tsx`, dismissible), `/profile` (passkeys, avatar, name,
-API connections, delete account).
+API connections, Security → sign out of all devices, delete account).
 
 ## MCP surface
 
@@ -69,6 +106,11 @@ cover the profile.
 Sign-in needs the network. Errors from providers or WebAuthn are mapped
 to friendly text (`providerError`, `passkeyError`). Cancelling a passkey
 ceremony isn't treated as an error.
+
+> **Offline target ([ADR-0022](../../decisions/0022-offline-model.md)):**
+> Signing in (any method) will stay online-only; sign-in is never
+> queued. The other account actions here (passkey changes, sign-out,
+> account deletion and export) aren't classified by the matrix yet.
 
 ## Telemetry
 

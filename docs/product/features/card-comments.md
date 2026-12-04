@@ -1,6 +1,6 @@
 # Feature: Card comments
 
-**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-01 · **Describes:** current · **Cards:** #144, #118
+**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-02 · **Describes:** current · **Cards:** #144, #118, #230
 **Purpose:** The conversation on a single card: posting (viewers included), editing, deleting with tombstones, counts, and notification levels.
 
 ## What it does (user's words)
@@ -15,9 +15,11 @@ visible trace."
 - **Post:** **any** access to the board, so `view` counts
   (`comments_insert_member`, `0004_workspaces.sql`). This is the one
   write a viewer can make.
-- **Body:** 1–4,000 characters on the web (`0001` check; `addComment`,
-  `src/lib/boards.ts`). **MCP truncates to 2,000** (`add_comment` /
-  `edit_comment` in `mcp_exec`, `0085`).
+- **Body:** 1–4,000 characters — the `0001` column check, one cap on
+  both surfaces (#225): the web refuses over-limit bodies
+  (`addComment`/`editComment`, `src/lib/boards/comments.ts`), and MCP's
+  `add_comment`/`edit_comment` schema carries the same 4,000, enforced
+  at the edge-function boundary (`ORB_VALIDATION` — never a silent cut).
 - **Order:** a per-card monotonic `seq` (`0035_chat_sequence.sql`).
 - **Edit:** the author only, while they still have access to the board
   (`comments_update`, `0057`).
@@ -47,7 +49,7 @@ visible trace."
 
 The comments section of the card drawer (`CardDrawer.tsx`, its own
 `commentsEngine`). It shows the latest 30 per card from the board
-topic's `commentPages` digest (`boardStream`, `src/lib/boards.ts`).
+topic's `commentPages` digest (`boardStream`, `src/lib/boards/stream.ts`).
 Agent-made comments carry an agent badge.
 
 ## MCP surface
@@ -60,9 +62,21 @@ chat).
 
 Optimistic. The author's row appears instantly (`comment-created` op in
 `src/lib/board-ops.ts`). It's relayed to peers, who also bump the card's
-count, and retires on the echo. Comment changes re-read only the touched
-card's page (no board re-snapshot). Offline comments queue in memory only
-(#144).
+count, and retires on the echo. A freshly posted comment keeps its
+provisional client id only until the durable echo; an edit or delete
+inside that window queues behind the create and sends the durable id,
+and the guarded row swaps to its durable identity in place
+(`mergeChatRows`, `src/lib/chat-rows.ts`) — no reload, no duplicate
+(#230). Comment changes re-read only the touched card's page (no board
+re-snapshot). Offline, comments can be read but not posted, edited or
+deleted ([ADR-0026](../../decisions/0026-offline-is-read-only.md)). A missing or
+inaccessible comment answers a typed `NotFoundError`
+(`src/lib/not-found.ts`), not a sanitized 500.
+
+> **Offline ([ADR-0026](../../decisions/0026-offline-is-read-only.md)):**
+> Saved comments are readable; posting, editing and deleting are
+> unavailable, and the composer says why. MCP comment tools are
+> online-only.
 
 ## Telemetry
 
@@ -71,8 +85,6 @@ card's page (no board re-snapshot). Offline comments queue in memory only
 
 ## Known gaps
 
-- **Length mismatch:** a 3,000-character comment posted by an agent is
-  silently cut to 2,000. The web accepts 4,000.
 - **MCP comments notify without chat levels, `@all`, or push** (the SQL
   path).
 - The drawer shows the latest 30 comments per card. Check scroll-back

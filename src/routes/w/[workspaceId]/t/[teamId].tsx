@@ -24,8 +24,9 @@ import {
 } from '../../../../lib/teams';
 import { errorMessage } from '../../../../lib/error-message';
 import { cachedStream, cachePut } from '../../../../lib/cache';
-import { perfFirstValue } from '../../../../lib/perf';
 import { brand } from '../../../../lib/brand';
+import { useOffline } from '../../../../lib/use-offline';
+import { OfflineNote } from '../../../../components/OfflineNote';
 
 const EMPTY_DETAIL: WorkspaceDetail = {
   workspace: { id: '', name: '', invite_domains: [], board_creation: 'team_admins' },
@@ -43,6 +44,10 @@ const EMPTY_DETAIL: WorkspaceDetail = {
 export default function TeamPage(props: RouteProps<'/w/:workspaceId/t/:teamId'>) {
   const navigate = useNavigate();
   const me = createMemo(() => getMe());
+  // #255 — every team op here is a direct server call (no outbox):
+  // offline the controls say why, disabled; the roster itself renders
+  // from the cached workspace detail.
+  const offline = useOffline();
 
   const workspaceLive = liveQuery(workspaceStream, 'workspace');
   const engine = createEngine<WorkspaceDetail>({
@@ -50,8 +55,10 @@ export default function TeamPage(props: RouteProps<'/w/:workspaceId/t/:teamId'>)
     // same cache key (ws-detail:<id>), so a board visit warms this page
     // and vice versa. No more "?" avatars on reload.
     streamSource: (key) =>
-      perfFirstValue(
-        cachedStream(`ws-detail:${key}`, () => workspaceLive(key), 'ws-detail-revalidate'),
+      cachedStream(
+        `ws-detail:${key}`,
+        () => workspaceLive(key),
+        'ws-detail-revalidate',
         'ws-detail-open',
       ),
     key: () => props.params.workspaceId,
@@ -233,12 +240,14 @@ export default function TeamPage(props: RouteProps<'/w/:workspaceId/t/:teamId'>)
                   <input
                     class="text-2xl font-semibold tracking-tight"
                     value={nameDraft()}
+                    disabled={offline()}
                     onInput={(event) => setNameDraft(event.currentTarget.value)}
                     autofocus
                   />
                   <button
                     type="submit"
-                    class="text-xs font-semibold text-indigo-600 dark:text-indigo-400"
+                    disabled={offline()}
+                    class="text-xs font-semibold text-indigo-600 disabled:opacity-50 dark:text-indigo-400"
                   >
                     Save
                   </button>
@@ -251,7 +260,8 @@ export default function TeamPage(props: RouteProps<'/w/:workspaceId/t/:teamId'>)
                   <button
                     type="button"
                     title="Rename team"
-                    class="rounded-md px-1.5 py-0.5 text-sm text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700 dark:hover:bg-neutral-800 dark:hover:text-neutral-200"
+                    disabled={offline()}
+                    class="rounded-md px-1.5 py-0.5 text-sm text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700 disabled:opacity-50 dark:hover:bg-neutral-800 dark:hover:text-neutral-200"
                     onClick={() => {
                       setNameDraft(team()?.name ?? '');
                       setRenaming(true);
@@ -276,11 +286,13 @@ export default function TeamPage(props: RouteProps<'/w/:workspaceId/t/:teamId'>)
                     class="mt-0 w-full max-w-md text-sm"
                     rows={2}
                     value={descriptionDraft()}
+                    disabled={offline()}
                     onInput={(event) => setDescriptionDraft(event.currentTarget.value)}
                   />
                   <button
                     type="submit"
-                    class="shrink-0 text-xs font-semibold text-indigo-600 dark:text-indigo-400"
+                    disabled={offline()}
+                    class="shrink-0 text-xs font-semibold text-indigo-600 disabled:opacity-50 dark:text-indigo-400"
                   >
                     Save
                   </button>
@@ -293,7 +305,8 @@ export default function TeamPage(props: RouteProps<'/w/:workspaceId/t/:teamId'>)
                   <button
                     type="button"
                     title="Edit description"
-                    class="text-xs text-neutral-400 hover:text-indigo-600 dark:hover:text-indigo-400"
+                    disabled={offline()}
+                    class="text-xs text-neutral-400 hover:text-indigo-600 disabled:opacity-50 dark:hover:text-indigo-400"
                     onClick={() => {
                       setDescriptionDraft(team()?.description ?? '');
                       setDescribing(true);
@@ -326,7 +339,8 @@ export default function TeamPage(props: RouteProps<'/w/:workspaceId/t/:teamId'>)
             <Show when={isAdmin()}>
               <button
                 type="button"
-                class="mt-3 rounded-lg border border-neutral-300 px-3 py-1.5 text-xs font-medium text-neutral-600 hover:border-indigo-400 hover:text-indigo-600 dark:border-neutral-700 dark:text-neutral-400"
+                disabled={offline()}
+                class="mt-3 rounded-lg border border-neutral-300 px-3 py-1.5 text-xs font-medium text-neutral-600 hover:border-indigo-400 hover:text-indigo-600 disabled:opacity-50 dark:border-neutral-700 dark:text-neutral-400"
                 onClick={() =>
                   void action(
                     () => reinstateTeam(props.params.teamId),
@@ -357,7 +371,7 @@ export default function TeamPage(props: RouteProps<'/w/:workspaceId/t/:teamId'>)
         {/* Members */}
         <section class="mt-8">
           <h2 class="text-sm font-semibold uppercase tracking-wider text-neutral-400">
-            Members · {team()?.members.length ?? 0}
+            Members · {team()?.members.length ?? 0} <OfflineNote />
           </h2>
           <Show when={team()}>
             <p class="mb-3 mt-1 text-xs text-neutral-400">
@@ -412,7 +426,8 @@ export default function TeamPage(props: RouteProps<'/w/:workspaceId/t/:teamId'>)
                             <button
                               type="button"
                               title="Make a team admin"
-                              class="rounded-lg px-2 py-0.5 text-[11px] font-medium text-neutral-400 hover:bg-neutral-100 hover:text-indigo-600 dark:hover:bg-neutral-800 dark:hover:text-indigo-400"
+                              disabled={offline()}
+                              class="rounded-lg px-2 py-0.5 text-[11px] font-medium text-neutral-400 hover:bg-neutral-100 hover:text-indigo-600 disabled:opacity-50 dark:hover:bg-neutral-800 dark:hover:text-indigo-400"
                               onClick={() =>
                                 void action(
                                   () =>
@@ -440,7 +455,8 @@ export default function TeamPage(props: RouteProps<'/w/:workspaceId/t/:teamId'>)
                             <button
                               type="button"
                               title="Make a normal member"
-                              class="rounded-lg px-2 py-0.5 text-[11px] font-medium text-neutral-400 hover:bg-neutral-100 hover:text-indigo-600 dark:hover:bg-neutral-800 dark:hover:text-indigo-400"
+                              disabled={offline()}
+                              class="rounded-lg px-2 py-0.5 text-[11px] font-medium text-neutral-400 hover:bg-neutral-100 hover:text-indigo-600 disabled:opacity-50 dark:hover:bg-neutral-800 dark:hover:text-indigo-400"
                               onClick={() =>
                                 void action(
                                   () =>
@@ -462,7 +478,8 @@ export default function TeamPage(props: RouteProps<'/w/:workspaceId/t/:teamId'>)
                         <button
                           type="button"
                           title="Remove from team"
-                          class="rounded-lg px-1.5 py-0.5 text-xs text-neutral-400 hover:bg-red-50 hover:text-red-500 dark:hover:bg-red-950"
+                          disabled={offline()}
+                          class="rounded-lg px-1.5 py-0.5 text-xs text-neutral-400 hover:bg-red-50 hover:text-red-500 disabled:opacity-50 dark:hover:bg-red-950"
                           onClick={() =>
                             void action(
                               () =>
@@ -499,7 +516,7 @@ export default function TeamPage(props: RouteProps<'/w/:workspaceId/t/:teamId'>)
                   );
                 }}
               >
-                <select class="flex-1 text-sm" aria-label="Add a member">
+                <select class="flex-1 text-sm" aria-label="Add a member" disabled={offline()}>
                   <option value="">Add someone to the team…</option>
                   <For
                     each={detail()?.members.filter(
@@ -513,7 +530,8 @@ export default function TeamPage(props: RouteProps<'/w/:workspaceId/t/:teamId'>)
                 </select>
                 <button
                   type="submit"
-                  class="shrink-0 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500"
+                  disabled={offline()}
+                  class="shrink-0 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
                 >
                   Add
                 </button>

@@ -7,6 +7,7 @@ import { revalidate } from '@solidjs/router';
 import { createEffect, createMemo, onSettled } from 'solid-js';
 
 import type { MeProfile } from '../lib/auth';
+import { startUnhandledErrorReporting } from '../lib/errors/report';
 import { syncFlagClient, type FlagSyncState } from '../lib/flags/client';
 import { FLAGS } from '../lib/flags/registry';
 import { setAuthStateForTelemetry, startTelemetry } from '../lib/telemetry';
@@ -25,6 +26,11 @@ export function FlagSync(props: { me: () => MeProfile | null }) {
     // null = no client runtime (dev, SSR): nothing to tear down.
     return startTelemetry() ?? undefined;
   });
+
+  // The unhandled error/rejection sinks (card #122) — one client_error
+  // per unhandled occurrence, sanitized. Same settle, same teardown
+  // owner; a null runtime (dev, SSR) leaves nothing to tear down.
+  onSettled(() => startUnhandledErrorReporting() ?? undefined);
 
   const state = (): FlagSyncState => ({
     userId: props.me()?.id ?? null,

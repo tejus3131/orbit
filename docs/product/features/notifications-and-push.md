@@ -1,6 +1,6 @@
 # Feature: Notifications and push
 
-**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-01 · **Describes:** current · **Cards:** #106
+**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-02 · **Describes:** current · **Cards:** #106, #232
 **Purpose:** The inbox, in-app toasts, and web push: what notifies whom, how loudly, and how it's silenced.
 
 ## What it does (user's words)
@@ -42,7 +42,18 @@ quiet, and each chat can be set to as loud or quiet as I like."
   (`push_subscriptions`, `0022`). Endpoints that answer 404/410 are
   deleted. It's only on if `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` are
   set (`env.ts`). Without them, notifications are in-app only.
-- Bodies are excerpts of up to 200 characters (`insertNotifications`).
+- Bodies are excerpts of up to 200 characters (the SQL write path).
+- **Write scope (`0113`, card #223):** notifications are written by
+  database functions only. Each writer is SECURITY DEFINER with a
+  fixed `search_path`, pins the actor to `auth.uid()`, and derives
+  the recipients, the click target and the excerpt from the row that
+  caused the note — a comment (`notify_comment_mentions`), a board
+  message (`notify_board_message_mentions`), a card description
+  (`notify_card_description_mentions`), the card's assignees
+  (`notify_new_assignees`), an access ask (`notify_access_requests`),
+  an access grant (`notify_access_grants`), and the member, role,
+  board-access and invite ops. `authenticated` and `anon` hold no
+  INSERT on the table.
 
 ## Data
 
@@ -54,7 +65,9 @@ quiet, and each chat can be set to as loud or quiet as I like."
 
 - The bell and inbox (`NotificationBell.tsx`). The 50 most recent rows,
   live through `notificationsStream` (`src/lib/notifications.ts`,
-  filtered by `user_id`).
+  filtered by `user_id`). Deletes arrive live too — the table runs
+  REPLICA IDENTITY FULL (`0091`), so a resolved access request leaves
+  every admin's bell in-session, no reload (#232).
 - Toasts with a WebAudio chime (`NotificationFeed.tsx`), mounted
   app-wide when signed in.
 - The push permission chip, offered once (`PushSetup.tsx`). Push clicks
@@ -75,9 +88,17 @@ quiet, and each chat can be set to as loud or quiet as I like."
 ## Network & failure behaviour
 
 Notification writes are best effort: logged, never thrown, and never
-able to fail the action that caused them (`insertNotifications`). A push
+able to fail the action that caused them. Rows land with the write
+itself (the op's definer writer inserts them in the same transaction,
+`0113`);
+the web-push fan-out (`pushNotifications`) is the best-effort part.
+A push
 failure is per-recipient (`Promise.allSettled`). Offline, the bell shows
 the cached inbox, and new rows arrive on reconnect.
+
+> **Offline target ([ADR-0022](../../decisions/0022-offline-model.md)):**
+> No action of this feature is classified by the capability matrix or the
+> ADR yet; it will gain offline classes when they are extended.
 
 ## Telemetry
 
@@ -92,11 +113,15 @@ the cached inbox, and new rows arrive on reconnect.
   rows (invites, team changes) are excluded too, the same as for a
   workspace-scoped connection.
 - **Agent-caused notifications don't push.** Rows inserted by
-  `mcp_exec` (MCP mentions, access flow) never pass through the Worker's
-  `insertNotifications`, so there's no web push. They're in-app only.
-- **VAPID key rotation would silently break push.** `PushSetup.tsx`
-  reuses an existing subscription without checking its key, and stale
-  rows are pruned only on 404/410.
+  `mcp_exec` (MCP mentions, access flow) never pass through the web
+  wrapper's push fan-out, so there's no web push. They're in-app only.
+- **Stale push rows prune only on 404/410.** VAPID rotation itself is
+  handled (#225): `PushSetup.tsx` compares the subscription's
+  `applicationServerKey` against the current public key
+  (`src/lib/push-key.ts`) and unsubscribes + re-subscribes on a
+  mismatch — but the replaced subscription's row sits in
+  `push_subscriptions` until a send to its dead endpoint answers
+  404/410.
 - No retention or cleanup for old notification rows.
 - The inbox shows 50 rows. Older ones are reachable through MCP paging
   only.

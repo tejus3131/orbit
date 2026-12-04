@@ -24,7 +24,7 @@ language plpgsql as $$
 declare r jsonb;
 begin
   set local role service_role;
-  select public.mcp_exec((select v from ids where k = p_who), p_op, p_arg, null, null) into r;
+  select public.mcp_exec((select v from ids where k = p_who), p_op, p_arg, null, null, null) into r;
   reset role;
   return r;
 end $$;
@@ -53,7 +53,7 @@ select is(
 -- ── grant_board_access: delegation x role ──────────────────────────────
 select pg_temp.reset_vic(false);
 select throws_like($$select pg_temp.mcp('member', 'grant_board_access', '{"board_id":"5eed0000-0000-4000-8003-000000000003","user_ids":["5eed0000-0000-4000-8000-000000000004"]}')$$,
-                   'you cannot grant access on this board%', 'delegation off, member with edit: grant refused');
+                   'ORB_FORBIDDEN%', 'delegation off, member with edit: grant refused');
 select is(pg_temp.vic_access(), null, 'delegation off, member: no grant landed');
 
 select pg_temp.reset_vic(false);
@@ -88,8 +88,8 @@ select is(pg_temp.mcp('member', 'request_board_access', '{"board_id":"5eed0000-0
 select is(pg_temp.mcp('admin', 'request_board_access', '{"board_id":"5eed0000-0000-4000-8003-000000000003","user_ids":["5eed0000-0000-4000-8000-000000000004"]}')->'data'->'asked',
           '0'::jsonb, 'an admin re-asking for the same pending subject asks nobody either');
 
-select throws_like($$select pg_temp.mcp('member', 'resolve_access_request', '{"board_id":"5eed0000-0000-4000-8003-000000000003","user_id":"5eed0000-0000-4000-8000-000000000004","grant":true}')$$,
-                   'only workspace owners and admins%', 'a member cannot resolve');
+select throws_ok($$select pg_temp.mcp('member', 'resolve_access_request', '{"board_id":"5eed0000-0000-4000-8003-000000000003","user_id":"5eed0000-0000-4000-8000-000000000004","grant":true}')$$,
+                 'P0001', 'ORB_FORBIDDEN', 'a member cannot resolve');
 
 select is(pg_temp.mcp('admin', 'resolve_access_request', '{"board_id":"5eed0000-0000-4000-8003-000000000003","user_id":"5eed0000-0000-4000-8000-000000000004","grant":true}')->'data'->'askers_notified',
           '1'::jsonb, 'admin resolves (grant): the asker is notified');

@@ -48,7 +48,7 @@ Rules this codebase follows:
   that only carry `card_id` can't be filtered by board in
   `postgres_changes`. `boardStream` has to bind them unfiltered
   (`card_tags`, `card_assignees`, `card_comments`, `card_counters` in
-  `src/lib/boards.ts`), and that costs every viewer.
+  `src/lib/boards/stream.ts`), and that costs every viewer.
 - **Deletion policy.** Decide whether rows can be deleted. Orbit keeps a
   "time capsule": cards, tags, and lists that still hold cards can't be
   deleted except through `orbit.purge`-gated paths (`guard_card_delete`,
@@ -122,9 +122,9 @@ create trigger board_revisions_widgets
   for each row execute function public.bump_board_revision();
 ```
 
-Without this, `getBoardRevision` (`src/lib/boards.ts`) reports "unchanged"
+Without this, `getBoardRevision` (`src/lib/boards/read.ts`) reports "unchanged"
 and the board route's revision-gated poll re-serves its cached snapshot
-(`src/routes/b/[boardId].tsx`, `refresh`), so the change only appears
+(`src/components/board/route/create-board-sync.ts`, `refresh`), so the change only appears
 when realtime delivers it.
 
 ### Timeline events
@@ -139,7 +139,7 @@ Writes go through `public.log_event` with the arguments
 lesson). `tag_ids` is derived by the `derive_event_tag_ids` trigger, so
 never set it yourself.
 
-- Web path: call it like `logCardEvent` in `src/lib/boards.ts`
+- Web path: call it like `logCardEvent` in `src/lib/boards/events.ts`
   (`supabase.rpc('log_event', …)`).
 - MCP path: `perform public.log_event(...)` inside the op (see
   `update_card` in `mcp_exec`, `0085_rebrand_orbit.sql`).
@@ -181,22 +181,25 @@ folds (audit A-36).
 
 ## 5. Types
 
-`src/types/database.generated.ts` is **hand-maintained and stale**. No
-`gen types` script exists (audit A-49). Add the table's `Row` / `Insert`
-/ `Update` shapes by hand, following the existing entries, so the
+`src/types/database.generated.ts` is **generated** (`pnpm db:types`,
+card #155) — never hand-edit it. With the local stack running,
+`pnpm dev:reset && pnpm db:types` regenerates it from this branch's
+migrations; commit the regenerated file with the entity's change. The
 request-scoped client (`createSupabaseRequestClient`,
-`src/server/supabase.ts`) type-checks your queries. `pnpm typecheck` must
-stay clean.
+`src/server/supabase.ts`) then type-checks your queries — jsonb columns
+come back as `Json`, so narrow them with a runtime guard, not a cast.
+CI's `server` job regenerates after `db reset` and fails the PR on any
+drift (`pnpm db:types:check`). `pnpm typecheck` must stay clean.
 
 ## 6. Server reads and the snapshot
 
 Reads run in server functions with `'use server'` through
 `createSupabaseRequestClient()`, under the caller's JWT, so RLS applies
-(`src/lib/boards.ts` header). For a board-scoped entity, add it to the
+(`src/lib/boards/index.ts` header). For a board-scoped entity, add it to the
 snapshot the board stream yields:
 
-- `BoardSnapshot` type and `snapshot()` in `src/lib/boards.ts` (five
-  parallel queries today, including the `cards` select with embedded
+- `BoardSnapshot` type in `src/lib/boards/types.ts` and `snapshot()` in
+  `src/lib/boards/read.ts` (five parallel queries today, including the `cards` select with embedded
   `card_tags` and `card_counters`)
 - the fold (`src/lib/board-fold.ts`), if row events for it should apply
   in memory instead of forcing a card re-fetch or a re-snapshot
@@ -222,7 +225,8 @@ If your entity is a shared vocabulary whose name shows on many surfaces
 3. **Ingest sites**: extend `ingestBoardSnapshot` and/or
    `ingestWorkspaceDetail`. Engines call these from their `ingest`
    option on every durable emission (`createEngine` in `src/lib/sync.ts`,
-   and the `ingest` closures in `src/routes/b/[boardId].tsx`). Nothing
+   and the `ingest` closures in `src/components/board/route/create-board-sync.ts`
+   and `create-workspace-sync.ts`). Nothing
    else writes the store (L2 rule 2).
 4. **Selectors**: `xById` and the scoped list, sorted at read time.
 5. **`clear()`**: reset your state. `App.tsx` clears the store when the
@@ -271,7 +275,7 @@ should touch it, continue with
 - [ ] Mutations log through `log_event` with `{id, name}` snapshots in `detail`
 - [ ] `agent` column + `orbit_mark_agent_origin` trigger if agents can create it
 - [ ] Added to `supabase_realtime` and bound in the owning `live()` producer
-- [ ] `src/types/database.generated.ts` updated by hand; `pnpm typecheck` clean
+- [ ] `src/types/database.generated.ts` regenerated (`pnpm db:types`); `pnpm typecheck` clean
 - [ ] Snapshot / fold / merge updated, or entity-store entry + ingest + selectors + `clear()`
 - [ ] Cache: rides a snapshot key, or `type:id` write-through; `VERSION` bumped if a shape broke
 - [ ] Canonical test run by hand and described in the PR

@@ -24,5 +24,5 @@ Snapshot loses a query permanently; counters are consistent
 State on 2026-12-01: **done.** `supabase/migrations/0074_card_counters.sql`
 creates `card_counters`, maintained by triggers and backfilled from
 `card_comments`. The board topic binds `card_counters` and folds each row
-as a `card-counter` event (`src/lib/boards.ts`, the `card_counters` binding
+as a `card-counter` event (`src/lib/boards/stream.ts`, the `card_counters` binding
 in `boardStream`).

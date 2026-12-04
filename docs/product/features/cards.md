@@ -22,7 +22,8 @@ board but is never lost, and I can bring it back."
 - **Numbers** (`0023_teams_org_numbers_workspace.sql`): a `BEFORE INSERT`
   trigger (`assign_card_number`) takes the next value from
   `workspace_counters`, so `#N` is unique **across the workspace**, not
-  per board. Search accepts `#N` (`searchCards`).
+  per board. Search accepts `#N` or a bare `N` (`searchCards`, MCP
+  `search`, `0096`).
 - **Priority** (`0017`): `low` | `medium` | `high` | `urgent`, or none.
 - **Position:** fractional. New cards append at an allocated position
   (`allocate_card_position`, `0034`). Moves set the position the client
@@ -74,13 +75,17 @@ All card ops are optimistic (`create-card`, `update-card`, `move-card`,
 to other viewers, and retire on the database echo. A failure reverts the
 card and shows a toast (`FailureToasts.tsx`) with a Retry. The ACK
 timeout is 10 s and peers' predictions expire after 15 s
-(`src/lib/sync.ts`). Offline edits queue **in memory**: closing the tab
-loses them (#144).
+(`src/lib/sync.ts`). A write already being sent when the connection
+drops stays queued on the device and is sent on reconnect (#144).
+
+> **Offline ([ADR-0026](../../decisions/0026-offline-is-read-only.md)):**
+> Cards are readable; creating, editing, moving, resolving and
+> unresolving are unavailable. MCP card tools are online-only.
 
 ## Telemetry
 
 `card_created` (on the echo of `create-card`) and `card_completed`
-(fired on **resolve**, `src/routes/b/[boardId].tsx`). `card_moved` is in
+(fired on **resolve**, `src/components/board/route/create-board-ops.ts`). `card_moved` is in
 the playbook but not in code.
 
 ## Known gaps
@@ -96,5 +101,3 @@ the playbook but not in code.
   `has_due_date` is sent (always `false`).
 - The persistent outbox (#144) and per-panel error boundaries (#118)
   aren't shipped yet.
-- `CardDrawer.tsx` is about 2,000 lines, over the L5 size rule (audit
-  A-03).

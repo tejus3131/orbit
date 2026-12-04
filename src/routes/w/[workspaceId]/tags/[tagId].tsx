@@ -9,7 +9,7 @@ import { type RouteProps, liveQuery } from '@solidjs/router';
 import { For, Show, createEffect, createMemo, createSignal, onCleanup, onSettled } from 'solid-js';
 
 import { Avatar } from '../../../../components/Avatar';
-import { browserClient } from '../../../../lib/supabase-client';
+import { browserClient, realtimeAuthToken } from '../../../../lib/supabase-client';
 import { getTagEvents, pageSlices, updateTag, type TagEventRow } from '../../../../lib/tags';
 import { createEngine } from '../../../../lib/sync';
 import { mergeWorkspaceDetail } from '../../../../lib/workspace-ops';
@@ -21,8 +21,9 @@ import {
 import { errorMessage } from '../../../../lib/error-message';
 import { cachedStream, cachePut } from '../../../../lib/cache';
 import { useEntities } from '../../../../lib/entity-store';
-import { perfFirstValue } from '../../../../lib/perf';
 import { brand } from '../../../../lib/brand';
+import { useOffline } from '../../../../lib/use-offline';
+import { OfflineNote } from '../../../../components/OfflineNote';
 
 const EMPTY_DETAIL: WorkspaceDetail = {
   workspace: { id: '', name: '', invite_domains: [], board_creation: 'team_admins' },
@@ -52,8 +53,10 @@ export default function TagPage(props: RouteProps<'/w/:workspaceId/tags/:tagId'>
   const entities = useEntities();
   const engine = createEngine<WorkspaceDetail>({
     streamSource: (key) =>
-      perfFirstValue(
-        cachedStream(`ws-detail:${key}`, () => workspaceLive(key), 'ws-detail-revalidate'),
+      cachedStream(
+        `ws-detail:${key}`,
+        () => workspaceLive(key),
+        'ws-detail-revalidate',
         'ws-detail-open',
       ),
     key: () => props.params.workspaceId,
@@ -111,11 +114,15 @@ export default function TagPage(props: RouteProps<'/w/:workspaceId/tags/:tagId'>
   };
 
   // ── the event feed: infinite scroll over the RPC's pages ────────────
+  // #255 — the feed is a live server read: offline it stops loading
+  // (no error text — the calm note says why) and resumes on reconnect.
+  const offline = useOffline();
   const [events, setEvents] = createSignal<TagEventRow[]>([]);
   const [busy, setBusy] = createSignal(false);
   const [done, setDone] = createSignal(false);
   const [feedError, setFeedError] = createSignal<string | null>(null);
   const loadMore = async () => {
+    if (offline()) return;
     if (busy() || done() || !tag()) return;
     const gen = feedGen;
     setBusy(true);
@@ -237,23 +244,59 @@ export default function TagPage(props: RouteProps<'/w/:workspaceId/tags/:tagId'>
     // card_tags covers add/remove events; cards UPDATEs (drags) are
     // deliberately not watched — a colleague rearranging a board would
     // keep resetting the debounce.
-    const channel = client
-      .channel(`tag-events:${props.params.workspaceId}`)
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'board_messages' },
-        refreshWindow,
-      )
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'card_comments' },
-        refreshWindow,
-      )
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'card_tags' }, refreshWindow)
-      .subscribe();
+    //
+    // Every binding is scoped (card #126): the tag's own join rows by
+    // tag_id (exact — this tag only, and the PK carries tag_id so
+    // DELETEs evaluate), the chat and comment tables by the workspace
+    // 0095 denormalized onto them (a mention of THIS tag can only be
+    // written in THIS workspace's boards; board_messages runs FULL so
+    // a deleted message leaves the feed live, card_comments is
+    // soft-delete so UPDATEs always carry the scope). Like the channel
+    // name's workspaceId, the tag_id filter is fixed at subscribe —
+    // no UI path navigates tag→tag in place (the hub remounts this
+    // route), so a param change re-subscribes with it.
+    let channel: ReturnType<typeof client.channel> | null = null;
+    let disposed = false;
+    void realtimeAuthToken(client).then((token) => {
+      if (!token || disposed) return;
+      channel = client
+        .channel(`tag-events:${props.params.workspaceId}`, { config: { private: true } })
+        .on(
+          'postgres_changes',
+          {
+            event: '*',
+            schema: 'public',
+            table: 'board_messages',
+            filter: `workspace_id=eq.${props.params.workspaceId}`,
+          },
+          refreshWindow,
+        )
+        .on(
+          'postgres_changes',
+          {
+            event: '*',
+            schema: 'public',
+            table: 'card_comments',
+            filter: `workspace_id=eq.${props.params.workspaceId}`,
+          },
+          refreshWindow,
+        )
+        .on(
+          'postgres_changes',
+          {
+            event: '*',
+            schema: 'public',
+            table: 'card_tags',
+            filter: `tag_id=eq.${props.params.tagId}`,
+          },
+          refreshWindow,
+        )
+        .subscribe();
+    });
     return () => {
+      disposed = true;
       clearTimeout(refreshTimer);
-      void client.removeChannel(channel);
+      if (channel) void client.removeChannel(channel);
     };
   });
 
@@ -342,11 +385,13 @@ export default function TagPage(props: RouteProps<'/w/:workspaceId/tags/:tagId'>
                             value={renameDraft()}
                             maxlength={24}
                             autofocus
+                            disabled={offline()}
                             onInput={(event) => setRenameDraft(event.currentTarget.value)}
                           />
                           <button
                             type="submit"
-                            class="rounded-lg bg-indigo-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-indigo-500"
+                            disabled={offline()}
+                            class="rounded-lg bg-indigo-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
                           >
                             Save
                           </button>
@@ -368,7 +413,8 @@ export default function TagPage(props: RouteProps<'/w/:workspaceId/tags/:tagId'>
                           <button
                             type="button"
                             title="Rename tag"
-                            class="rounded-md px-1.5 py-0.5 text-sm text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700 dark:hover:bg-neutral-800 dark:hover:text-neutral-200"
+                            disabled={offline()}
+                            class="rounded-md px-1.5 py-0.5 text-sm text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700 disabled:opacity-50 dark:hover:bg-neutral-800 dark:hover:text-neutral-200"
                             onClick={() => {
                               setRenameDraft(t().name);
                               setRenaming(true);
@@ -416,7 +462,8 @@ export default function TagPage(props: RouteProps<'/w/:workspaceId/tags/:tagId'>
                 <Show when={isAdmin() && !editingDescription()}>
                   <button
                     type="button"
-                    class="rounded-md px-1.5 py-0.5 text-xs font-medium text-indigo-600 hover:bg-indigo-50 dark:text-indigo-400 dark:hover:bg-indigo-950"
+                    disabled={offline()}
+                    class="rounded-md px-1.5 py-0.5 text-xs font-medium text-indigo-600 hover:bg-indigo-50 disabled:opacity-50 dark:text-indigo-400 dark:hover:bg-indigo-950"
                     onClick={() => {
                       setDescriptionDraft(tag()?.description ?? '');
                       setEditingDescription(true);
@@ -424,6 +471,7 @@ export default function TagPage(props: RouteProps<'/w/:workspaceId/tags/:tagId'>
                   >
                     {tag()?.description ? 'Edit' : 'Add description'}
                   </button>
+                  <OfflineNote />
                 </Show>
               </div>
               <Show
@@ -434,6 +482,7 @@ export default function TagPage(props: RouteProps<'/w/:workspaceId/tags/:tagId'>
                       class="w-full rounded-lg border border-neutral-200 bg-white px-3 py-1.5 text-sm outline-none focus:border-indigo-300 focus:ring-2 focus:ring-indigo-100 dark:border-neutral-700 dark:bg-neutral-900 dark:focus:border-indigo-700 dark:focus:ring-indigo-900"
                       rows={3}
                       maxlength={500}
+                      disabled={offline()}
                       value={descriptionDraft()}
                       onInput={(event) => setDescriptionDraft(event.currentTarget.value)}
                     />
@@ -447,7 +496,8 @@ export default function TagPage(props: RouteProps<'/w/:workspaceId/tags/:tagId'>
                       </button>
                       <button
                         type="button"
-                        class="rounded-lg bg-indigo-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-indigo-500"
+                        disabled={offline()}
+                        class="rounded-lg bg-indigo-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
                         onClick={() => void saveDescription()}
                       >
                         Save
@@ -477,13 +527,16 @@ export default function TagPage(props: RouteProps<'/w/:workspaceId/tags/:tagId'>
                 </h2>
                 <div class="flex items-center gap-2">
                   <input
-                    class="w-44 rounded-lg border border-neutral-200 bg-white px-2.5 py-1 text-xs shadow-sm outline-none focus:border-indigo-300 focus:ring-2 focus:ring-indigo-100 dark:border-neutral-700 dark:bg-neutral-900 dark:focus:border-indigo-700 dark:focus:ring-indigo-900"
+                    class="w-44 rounded-lg border border-neutral-200 bg-white px-2.5 py-1 text-xs shadow-sm outline-none focus:border-indigo-300 focus:ring-2 focus:ring-indigo-100 disabled:opacity-60 dark:border-neutral-700 dark:bg-neutral-900 dark:focus:border-indigo-700 dark:focus:ring-indigo-900"
                     placeholder="Search these entries…"
+                    disabled={offline()}
                     value={queryInput()}
                     onInput={(event) => onQueryInput(event.currentTarget.value)}
                   />
                   <select
-                    class="rounded-lg border border-neutral-200 bg-white px-2 py-1 text-xs shadow-sm outline-none focus:border-indigo-300 dark:border-neutral-700 dark:bg-neutral-900"
+                    aria-label="Time window"
+                    disabled={offline()}
+                    class="rounded-lg border border-neutral-200 bg-white px-2 py-1 text-xs shadow-sm outline-none focus:border-indigo-300 disabled:opacity-60 dark:border-neutral-700 dark:bg-neutral-900"
                     value={windowDays() ?? 'any'}
                     onChange={(event) => {
                       const found = TIME_WINDOWS.find((w) => w.id === event.currentTarget.value);
@@ -496,7 +549,13 @@ export default function TagPage(props: RouteProps<'/w/:workspaceId/tags/:tagId'>
               </div>
               <Show
                 when={events().length > 0 || done()}
-                fallback={<p class="mt-2 text-sm text-neutral-400">Loading…</p>}
+                fallback={
+                  <p class="mt-2 text-sm text-neutral-400">
+                    <Show when={offline()} fallback="Loading…">
+                      <OfflineNote label="The tag's history needs a connection" />
+                    </Show>
+                  </p>
+                }
               >
                 <ul class="mt-2 flex flex-col gap-2">
                   <For each={events()}>
@@ -553,6 +612,9 @@ export default function TagPage(props: RouteProps<'/w/:workspaceId/tags/:tagId'>
                 >
                   <div ref={attachSentinel} class="py-3 text-center text-xs text-neutral-400">
                     {busy() ? 'Loading…' : ''}
+                    <Show when={offline()}>
+                      <OfflineNote label="More history needs a connection" />
+                    </Show>
                   </div>
                 </Show>
               </Show>

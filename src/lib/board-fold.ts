@@ -12,6 +12,15 @@
 // payload) lives in the stream. Kept pure so every ordering edge here is
 // unit-tested, not discovered in production.
 //
+// The fold's WIRE CONTRACT (#243): the stream re-yields the folded
+// draft on a connection whose serializer keeps one refs table for its
+// whole life, re-serving the first-walk clone for any object identity
+// it has already walked. The fold therefore never mutates a previously
+// yielded object in place — changed content lands under a NEW identity
+// (a touched card becomes a new card object; a renamed chip a new chip
+// in a new tags array), while untouched objects keep theirs: a
+// content-equal ref is both correct and the wire's cheapest payload.
+//
 // Convergence (the four safety nets): resync events fold to a full
 // re-snapshot; the stream periodically re-syncs (see boardStream); the
 // client engine's durable poll re-fetches every 20s regardless; and every
@@ -212,15 +221,38 @@ export function applyFold(draft: BoardSnapshot, plan: FoldPlan, views: CardView[
     draft.cards = draft.cards.filter((card) => !plan.listDeletes.has(card.list_id));
   }
 
-  // Join rows fold in place — O(1) per op, no fetch (ADR-3). Applied
-  // BEFORE the card-views block: a fetched view is the fresher truth for
-  // its card and overwrites whatever the events predicted. Events for
-  // cards this board doesn't hold (the unfiltered card-side channels
-  // hear other boards too) skip — the periodic re-sync bounds drift.
+  // Join rows fold in O(1) per op, no fetch (ADR-3). Applied BEFORE the
+  // card-views block: a fetched view is the fresher truth for its card
+  // and overwrites whatever the events predicted. Events for cards this
+  // board doesn't hold (the unfiltered card-side channels hear other
+  // boards too) skip — the periodic re-sync bounds drift.
+  //
+  // #243 — THE WIRE CONTRACT: the live wire serializes every yield of a
+  // connection through ONE refs table, re-serving the first-walk clone
+  // for any object identity it has already walked. A card mutated in
+  // place therefore never repaints on a viewer who is only watching —
+  // while the fresh top-level revision still arrives, so the client
+  // treats the stale card as newer (a refetch paints the change, the
+  // next push reverts it). A card any join row or counter touched lands
+  // as a NEW object; its unchanged nested pieces (tags the burst didn't
+  // touch, the assignees under a counter write) keep their identities —
+  // content-equal refs are both correct and the wire's cheapest
+  // payload. Untouched cards keep theirs entirely.
   if (plan.cardTagOps.size > 0 || plan.assigneeOps.size > 0 || plan.cardCounters.size > 0) {
     const byId = new Map(draft.cards.map((card) => [card.id, card]));
-    for (const [cardId, tagOps] of plan.cardTagOps) {
+    const touched = new Map<string, CardView>();
+    const touch = (cardId: string): CardView | undefined => {
+      const existing = touched.get(cardId);
+      if (existing) return existing;
       const card = byId.get(cardId);
+      if (!card) return undefined;
+      const next = { ...card };
+      touched.set(cardId, next);
+      byId.set(cardId, next);
+      return next;
+    };
+    for (const [cardId, tagOps] of plan.cardTagOps) {
+      const card = touch(cardId);
       if (!card) continue;
       for (const [tagId, op] of tagOps) {
         const without = card.tags.filter((tag) => tag.id !== tagId);
@@ -232,7 +264,7 @@ export function applyFold(draft: BoardSnapshot, plan: FoldPlan, views: CardView[
       }
     }
     for (const [cardId, userOps] of plan.assigneeOps) {
-      const card = byId.get(cardId);
+      const card = touch(cardId);
       if (!card) continue;
       for (const [userId, assigned] of userOps) {
         const without = card.assignees.filter((id) => id !== userId);
@@ -240,10 +272,13 @@ export function applyFold(draft: BoardSnapshot, plan: FoldPlan, views: CardView[
       }
     }
     for (const [cardId, counter] of plan.cardCounters) {
-      const card = byId.get(cardId);
+      const card = touch(cardId);
       if (!card) continue;
       card.comment_count = counter.commentCount;
       card.last_comment_at = counter.lastCommentAt;
+    }
+    if (touched.size > 0) {
+      draft.cards = draft.cards.map((card) => touched.get(card.id) ?? card);
     }
   }
 
@@ -254,20 +289,26 @@ export function applyFold(draft: BoardSnapshot, plan: FoldPlan, views: CardView[
     draft.cards = [...byId.values()];
   }
 
-  // The vocabulary rows: rewrite the embedded chip names in place — a
-  // rename is memory work only, the burst costs zero queries (ADR-3).
-  // Chips stay name-sorted; a rename can reorder them.
+  // The vocabulary rows: rewrite the embedded chip names — a rename is
+  // memory work only, the burst costs zero queries (ADR-3). Chips stay
+  // name-sorted; a rename can reorder them. The wire contract above
+  // (#243) applies to renames too: a renamed chip is a NEW chip in a
+  // NEW tags array on a NEW card object — an in-place `tag.name = …`
+  // would never repaint on a pure viewer's board. Cards that carry no
+  // renamed chip keep their identities.
   if (plan.tagUpserts.size > 0) {
-    for (const card of draft.cards) {
+    for (let index = 0; index < draft.cards.length; index++) {
+      const card = draft.cards[index]!;
       let renamed = false;
-      for (const tag of card.tags) {
+      const tags = card.tags.map((tag) => {
         const upsert = plan.tagUpserts.get(tag.id);
-        if (upsert && tag.name !== upsert.name) {
-          tag.name = upsert.name;
-          renamed = true;
-        }
-      }
-      if (renamed) card.tags.sort((a, b) => a.name.localeCompare(b.name));
+        if (!upsert || tag.name === upsert.name) return tag;
+        renamed = true;
+        return { ...tag, name: upsert.name };
+      });
+      if (!renamed) continue;
+      tags.sort((a, b) => a.name.localeCompare(b.name));
+      draft.cards[index] = { ...card, tags };
     }
   }
 

@@ -9,6 +9,8 @@ import {
   passkeyPromptDismissed,
   passkeysSupported,
 } from '../lib/passkey';
+import { useOffline } from '../lib/use-offline';
+import { OfflineNote } from './OfflineNote';
 
 /**
  * The "add a passkey" prompt, shown to signed-in users without one.
@@ -26,6 +28,9 @@ export function PasskeyPrompt(props: { profile: () => MeProfile }) {
   const [cancelled, setCancelled] = createSignal(false);
   const [done, setDone] = createSignal(false);
   const [platform, setPlatform] = createSignal<boolean | null>(null);
+  // #255 — the ceremony registers server-side: offline the button
+  // waits, disabled with the why.
+  const offline = useOffline();
 
   // Client-only: the dismissal state lives in localStorage, which the
   // server render can't see — rendering it during SSR would ship a card
@@ -103,12 +108,13 @@ export function PasskeyPrompt(props: { profile: () => MeProfile }) {
           <div class="flex items-center gap-2">
             <button
               type="button"
-              disabled={busy()}
+              disabled={busy() || offline()}
               class="rounded-lg bg-indigo-600 px-3 py-2 text-sm font-semibold text-white hover:bg-indigo-500 disabled:opacity-60"
               onClick={() => void register()}
             >
               {busy() ? 'Waiting for your device…' : 'Add passkey'}
             </button>
+            <OfflineNote />
             <button
               type="button"
               class="rounded-lg px-3 py-2 text-sm font-medium text-indigo-700 hover:bg-indigo-100 dark:text-indigo-300 dark:hover:bg-indigo-900"

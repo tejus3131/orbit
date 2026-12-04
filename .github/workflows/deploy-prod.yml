@@ -22,8 +22,11 @@ on:
         default: false
 
 permissions:
-  contents: write # the release step tags + creates the GitHub Release (contents API)
-  deployments: write # ...and records a Deployment per deploy
+  # Least-privilege default: every job starts read-only; the one job
+  # that records the deploy (release tag + deployment) adds its own
+  # grants below. Scorecard's Token-Permissions check requires the
+  # top level to stay non-write (#164).
+  contents: read
 
 concurrency:
   group: deploy-prod
@@ -45,7 +48,7 @@ jobs:
       # failed exactly here), a 1-2 commit clone under-reports on
       # multi-commit pushes. The repo is small — a full clone costs ~2s;
       # a silently skipped deploy costs an incident.
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0
@@ -146,12 +149,22 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: production
+    # The only job that writes to GitHub. A job-level block REPLACES the
+    # whole default, so each scope the job uses is listed (write covers
+    # the reads): contents for the checkout and the release step's tag +
+    # GitHub Release (gh release create/edit); deployments for the
+    # deployment record and its success status (gh api deployments +
+    # statuses). No other step touches the GitHub API — the supabase and
+    # wrangler legs authenticate with their own environment secrets.
+    permissions:
+      contents: write # release step tags + creates the GitHub Release (contents API)
+      deployments: write # ...and records a Deployment + its status per deploy
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - uses: pnpm/action-setup@9bbca1e9dc2902adb87e8780fe5c98796985a62d # v6.1.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
@@ -200,6 +213,10 @@ jobs:
           VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
           VITE_POSTHOG_KEY: ${{ vars.VITE_POSTHOG_KEY }}
           VITE_APP_ENV: ${{ vars.VITE_APP_ENV }}
+          # The release tag this run's Release step creates below — the same
+          # label rides every telemetry event (release super property) so
+          # the perf dashboard can attribute a p95 shift to a deploy.
+          VITE_RELEASE: release-r${{ github.run_number }}
 
       # pnpm exec, not npx: wrangler is a lockfile-pinned devDependency —
       # if local resolution ever fails, npx silently fetches the LATEST

@@ -15,6 +15,9 @@ import { env } from 'virtual:solid-env/server';
 
 import { authGuard } from './server/auth-guard';
 import { securityHeaders } from './server/security-headers';
+import { serverTiming } from './server/server-timing';
+import { requestLogger } from './server/logger';
+import { shellRoute } from './server/shell';
 
 // The first-party PostHog proxy (docs/runbooks/posthog.md): the browser SDK points
 // at OUR origin, and this leg forwards ONLY the SDK's known endpoint
@@ -149,9 +152,19 @@ const noindexAppRoutes: StartMiddleware = (event, next) => {
 };
 
 export default [
+  // First: it assigns + echoes the request id the whole chain (and the
+  // 5xx logger) keys on — card #122's server error reporting.
+  requestLogger,
+  // Server-Timing next so its `total` covers the rest of the chain
+  // (src/server/server-timing.ts, card #125).
+  serverTiming,
   securityHeaders,
   posthogProxy,
   noindexAppRoutes,
+  // Before authGuard: /_shell is not an app route (the guard's own test
+  // lists it under unknown paths — it must never bounce to sign-in), and
+  // the signed-out shell is exactly what the service worker precaches.
+  shellRoute,
   authGuard,
   createAPIHandler(routes),
 ] satisfies StartMiddleware[];

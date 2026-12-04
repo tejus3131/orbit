@@ -1,0 +1,105 @@
+// Extracted from CardDrawer (card #137): the activity timeline — every
+// change to this card. The engine rides only the settings tab; the hook
+// is called once from the drawer so signal/effect/memo ownership stays
+// with the drawer (a pure move, no behaviour change).
+import { createMemo } from 'solid-js';
+import { liveQuery } from '@solidjs/router';
+
+import { createEngine } from '../../../lib/sync';
+import { boardStream, getCardEvents, type CardEventRow } from '../../../lib/boards';
+import { timelineSlice as timelineSliceOver } from '../../../lib/board-slices';
+import { cachedStream, cancellable, cancelSignal, type CancelSignal } from '../../../lib/cache';
+import type { CardDrawerProps } from './types';
+
+// LIVE (phase 3, ADR-4): the events log streams its own rows and the
+// 10s poll is gone. The engine rides only the settings tab — the key
+// empties when it closes and the source idles without a channel.
+type TimelineSnapshot = { list: CardEventRow[] };
+
+/** The engine's empty seed, hoisted so the IDLE key's source can yield
+ *  the SAME object (#260): the merge effect resolves the engine only on
+ *  a snapshot that isn't `empty` by reference, so an idle (chat-tab)
+ *  key must not mark the timeline loaded — offline, the drawer's
+ *  activity placeholder reads `resolved()` to say "needs a connection"
+ *  instead of the untrue "nothing has happened yet". */
+const EMPTY: TimelineSnapshot = { list: [] };
+
+export function createCardTimeline(
+  props: CardDrawerProps,
+  { cardIdNow, tab }: { cardIdNow: () => string; tab: () => 'chat' | 'settings' },
+) {
+  // Phase 4 (ADR-3): the timeline rides the board TOPIC's event digest —
+  // liveQuery dedupes by (name + args), so the drawer adds zero sockets.
+  // The slice accumulates: the cold page from one fetch, then the topic's
+  // new event rows append through foldTimelineBurst.
+  // The slice (lib/board-slices, test-pinned): the topic by the BOARD
+  // id, the page by the CARD id — the wrong key would spin a phantom
+  // topic whose digests never arrive, masked only by the 20s poll.
+  const topicLive = liveQuery(boardStream, 'board');
+  const timelineSlice = (cardId: string, signal: CancelSignal) =>
+    timelineSliceOver({
+      boardId: props.boardId,
+      cardId,
+      topic: (boardId) => topicLive(boardId),
+      fetchPage: (id) => getCardEvents(id),
+      signal,
+    });
+  const timelineEngine = createEngine<TimelineSnapshot>({
+    // #241 — the engine owns this stream's lifetime: it cancels on drawer
+    // close and on the tab key's recompute. The cascade settles every
+    // layer's parked pull in order (the wrapper's waiters, the
+    // cachedStream generator via its own inner cancel, the slice via its
+    // topic race), so the drawer's subscription to the shared board topic
+    // releases with the drawer — the board route's subscription keeps
+    // the channel alive (the router refcounts consumers).
+    streamSource: (key) => {
+      const signal = cancelSignal();
+      const stream = cachedStream(
+        `card-timeline:${key}`,
+        () => timelineSlice(key, signal),
+        'card-timeline-revalidate',
+        'card-timeline-open',
+      );
+      return cancellable<TimelineSnapshot>(
+        (async function* (): AsyncGenerator<TimelineSnapshot> {
+          if (!key) {
+            yield EMPTY;
+            return;
+          }
+          for await (const list of stream) yield { list };
+        })(),
+        () => {
+          stream.cancel();
+          signal.fire();
+        },
+      );
+    },
+    key: () => (tab() === 'settings' ? cardIdNow() : ''),
+    empty: EMPTY,
+    clone: (snapshot) => ({ list: snapshot.list.slice() }),
+    merge: (draft, snapshot) => {
+      // Read-only trail: the durable list wins outright; the rows are
+      // identity-stable (the stream reuses row objects), so unchanged
+      // emissions write nothing.
+      if (
+        draft.list.length !== snapshot.list.length ||
+        draft.list.some((row, i) => row !== snapshot.list[i])
+      ) {
+        draft.list = snapshot.list;
+      }
+    },
+    status: () => topicLive.status(props.boardId),
+    refresh: async () => ({ list: await getCardEvents(cardIdNow()) }),
+  });
+  const events = () => timelineEngine.view().list;
+  // The timeline's rows re-slice when the workspace's tag vocabulary
+  // changes: <For>'s callback is an untracked scope, so the chips' name
+  // lookups inside eventLine never re-run on a rename by themselves. A
+  // fresh array makes For rebuild the rows, and the rebuild resolves
+  // the CURRENT names (renamed tags update the trail live).
+  const timelineRows = createMemo(() => {
+    void props.workspaceTags.length;
+    return events().slice();
+  });
+  return { events, timelineRows, timelineEngine };
+}

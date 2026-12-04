@@ -1,6 +1,6 @@
 # Feature: Board chat
 
-**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-01 · **Describes:** current · **Cards:** #173, #118
+**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-02 · **Describes:** current · **Cards:** #173, #118, #230
 **Purpose:** A conversation attached to each board, for people and agents: posting, editing, deleting with tombstones, unread state, and notification levels.
 
 ## What it does (user's words)
@@ -16,7 +16,8 @@ board's chat is for me."
 - **Post:** needs **`edit`** on the board (`board_messages_insert`,
   `0023`). Viewers read but can't post.
 - **Body** 1–4,000 characters (`0023` check; `postBoardMessage`,
-  `src/lib/boards.ts`; MCP truncates to 4,000).
+  `src/lib/boards/chat.ts`; over-limit bodies are refused on both surfaces,
+  never cut — #225).
 - **Order:** a per-board monotonic `seq` allocated by `allocate_chat_seq`
   under a row lock, so send order equals stored order, even for agent
   bursts (`0035_chat_sequence.sql`).
@@ -65,8 +66,19 @@ channel.
 
 Posting is optimistic through the chat engine (`BoardChat.tsx` →
 `engine.mutate`). The row appears instantly and retires when the echo
-matches its `client_op`. A failure shows Retry. Offline posts queue **in
-memory only** and are lost on reload.
+matches its `client_op`. A freshly posted row keeps its provisional
+client id only until the durable echo; an edit or delete inside that
+window queues behind the create and sends the durable id, and the
+guarded row swaps to its durable identity in place (`mergeChatRows`,
+`src/lib/chat-rows.ts`) — no reload, no duplicate (#230). A failure shows
+Retry. A post already being sent when the connection drops stays queued
+on the device and is sent on reconnect. A
+missing or inaccessible message answers a typed `NotFoundError`
+(`src/lib/not-found.ts`), not a sanitized 500.
+
+> **Offline ([ADR-0026](../../decisions/0026-offline-is-read-only.md)):**
+> Saved messages are readable; posting, editing and deleting are
+> unavailable, and the composer says why. MCP chat tools are online-only.
 
 ## Telemetry
 

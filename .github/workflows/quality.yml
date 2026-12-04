@@ -7,10 +7,17 @@
 #   lint+typecheck — always
 #   format+knip — always (the local hooks' backstop: a --no-verify commit
 #     still cannot merge — CI gates, hooks are a courtesy)
+#   audit — always (production-dependency vulnerability gate, #164)
 #   build+client tests — UI PRs (src/, public/)
 #   docker+server tests — server PRs (supabase/, src/server/, src/lib/)
+#     + the DB-types drift gate (#155): db:types regenerates
+#     src/types/database.generated.ts from this branch's migrations and
+#     the job fails on any diff, so the committed types cannot drift.
+#   deno typecheck + MCP contract tests — edge-function PRs (supabase/functions/)
 #   docs checks — Markdown changes, or any deleted/renamed file
 #   docker+Playwright journeys — UI, server or DB PRs (the e2e job)
+#     + the network-condition matrix (its own project, sync/SW/cache
+#     paths only — the e2e job's gated step, card #151)
 # A docs-only PR runs lint+typecheck only (~15s).
 #
 # Every job runs a package.json script, never an inline command, so CI
@@ -45,6 +52,7 @@ jobs:
       functions: ${{ steps.filter.outputs.functions }}
       docs: ${{ steps.filter.outputs.docs }}
       e2e: ${{ steps.filter.outputs.e2e }}
+      sync: ${{ steps.filter.outputs.sync }}
     steps:
       # No checkout: paths-filter lists changed files via the API on
       # pull_request events — the clone would be wasted on every PR.
@@ -79,8 +87,15 @@ jobs:
             # MCP edge functions: the server test project never touches
             # them — a functions-only PR shouldn't pay for the Docker
             # stack. The tool report (pr-intel) covers the review side.
+            # The contract suite (supabase/tests/mcp_contract) serves
+            # and exercises the function, so it gates here too. The tools
+            # run SQL ops, so a migration can change their behaviour with
+            # no function change at all.
             functions:
               - 'supabase/functions/**'
+              - 'supabase/migrations/**'
+              - 'supabase/tests/mcp_contract/**'
+              - 'scripts/run-mcp-contract.mjs'
             # Docs checks: any Markdown change, the checker itself, or a
             # deleted/renamed file anywhere (it may be a path a doc cites).
             docs:
@@ -102,15 +117,42 @@ jobs:
               - 'vite.config.ts'
               - 'package.json'
               - 'pnpm-lock.yaml'
+            # The network-condition matrix (#151) runs as its own project
+            # (`pnpm test:e2e:network`, the e2e job's gated step): the
+            # sync engine + outbox, the offline/connectivity verdict,
+            # the retry policy, the service worker, the client cache and
+            # the surfaces that render their state are what it watches.
+            # The matrix's own files, so a change to it re-runs it.
+            sync:
+              - 'src/lib/sync.ts'
+              - 'src/lib/sync-chip.ts'
+              - 'src/lib/board-outbox.ts'
+              - 'src/lib/board-ops.ts'
+              - 'src/lib/outbox-store.ts'
+              - 'src/lib/offline-state.ts'
+              - 'src/lib/retry-policy.ts'
+              - 'src/lib/op-failures.tsx'
+              - 'src/lib/cache.ts'
+              - 'src/lib/sw-update.ts'
+              - 'src/lib/unload-guard.ts'
+              - 'src/sw.ts'
+              - 'scripts/emit-sw.mjs'
+              - 'src/components/SyncStatusChip.tsx'
+              - 'src/components/ConnectionBanner.tsx'
+              - 'src/components/OpFailuresTray.tsx'
+              - 'src/components/PendingBadge.tsx'
+              - 'src/components/SwUpdateChip.tsx'
+              - 'e2e/net-matrix.spec.ts'
+              - 'e2e/support/network.ts'
 
   lint:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@9bbca1e9dc2902adb87e8780fe5c98796985a62d # v6.1.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 24
@@ -123,10 +165,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@9bbca1e9dc2902adb87e8780fe5c98796985a62d # v6.1.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 24
@@ -138,10 +180,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@9bbca1e9dc2902adb87e8780fe5c98796985a62d # v6.1.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 24
@@ -149,16 +191,40 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm format:check
 
+  # Production-dependency vulnerability gate (#164). Runs the package
+  # script (like every job here), NOT the bare `pnpm audit`: the script
+  # owns the flags, so CI and local cannot drift. audit reads
+  # pnpm-lock.yaml only — no install, no live resolution — so the job
+  # costs seconds and stays always-on like the other cheap gates; an
+  # advisory published after a branch was cut fails the next PR instead
+  # of waiting for a dependency bump. Drafts included, same as
+  # lint/format/knip: a security gate shouldn't wait for "ready".
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24
+      # No install (audit needs no node_modules); the flag stops pnpm 11
+      # from auto-installing before the run.
+      - name: Audit production dependencies
+        run: pnpm --config.verify-deps-before-run=false run audit
+
   client:
     needs: classify
     if: needs.classify.outputs.ui == 'true' && github.event.pull_request.draft != true
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@9bbca1e9dc2902adb87e8780fe5c98796985a62d # v6.1.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 24
@@ -182,10 +248,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@9bbca1e9dc2902adb87e8780fe5c98796985a62d # v6.1.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 24
@@ -204,6 +270,12 @@ jobs:
           version: 3.4.0
       - name: Start stack + run migrations + seed
         run: pnpm dev:stack && pnpm dev:reset
+      # DB-types drift gate (#155): regenerate from THIS branch's
+      # migrations (the stack just reset), then fail on any diff — a
+      # changed schema without a regenerated types file stops the PR
+      # here, before the tests compile against stale types.
+      - name: DB types drift check
+        run: pnpm db:types:check
       - name: Server tests (node)
         run: pnpm test:server
         env:
@@ -217,9 +289,12 @@ jobs:
       - name: DB tests (pgTAP)
         run: pnpm test:db
 
-  # MCP edge functions: nothing in the test projects exercises them —
-  # this job type-checks the function with deno (the honest tool: the
-  # deps are https://esm.sh/ imports). Without it, a syntax/type break
+  # MCP edge functions: the contract suite (card #156) exercises every
+  # tool in the registry through the SERVED function against the local
+  # stack — happy paths, invalid input (typed ORB_ errors), out-of-scope
+  # input, and tools/list snapshots per permission set. Nothing else in
+  # the test projects touches edge functions, so this job also keeps the
+  # deno type-check (`check:functions`): without it, a syntax/type break
   # in mcp/index.ts sails through quality green and the deploy workflow
   # pushes a broken function to prod. Review coverage comes from
   # pr-intel's tool report.
@@ -227,16 +302,17 @@ jobs:
     needs: classify
     if: needs.classify.outputs.functions == 'true' && github.event.pull_request.draft != true
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # pnpm + node only to run the package script — no install: deno
-      # resolves the function's https://esm.sh/ deps itself. pnpm 11
+      # pnpm + node only to run the package scripts — no install: deno
+      # resolves the function's https://esm.sh/ deps itself and the
+      # suite talks to the CLI-managed stack, not node_modules. pnpm 11
       # auto-installs before `run` by default; the flag keeps this job
       # install-free.
-      - uses: pnpm/action-setup@9bbca1e9dc2902adb87e8780fe5c98796985a62d # v6.1.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 24
@@ -245,6 +321,19 @@ jobs:
           deno-version: v2.9.8 # pinned: a floating v2.x could redden the job on a bad release
       - name: Type-check MCP function
         run: pnpm --config.verify-deps-before-run=false check:functions
+      # The local stack for the contract suite — same setup as the
+      # server job (ADR-15: the stack is local; the suite mints its own
+      # PATs at run time, so no credentials exist in this job).
+      - name: Start local Supabase stack
+        uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
+        with:
+          version: 3.4.0
+      - name: Start stack + run migrations + seed
+        run: pnpm --config.verify-deps-before-run=false dev:stack && pnpm --config.verify-deps-before-run=false dev:reset
+      # Serves the MCP function, runs the Deno contract suite, stops the
+      # server it started (scripts/run-mcp-contract.mjs).
+      - name: MCP contract tests (Deno, served function)
+        run: pnpm --config.verify-deps-before-run=false test:mcp
 
   # Docs checks (scripts/check-docs.mjs): metadata header on every doc,
   # relative links + anchors, and every backticked repo path a doc cites.
@@ -256,10 +345,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@9bbca1e9dc2902adb87e8780fe5c98796985a62d # v6.1.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 24
@@ -277,10 +366,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@9bbca1e9dc2902adb87e8780fe5c98796985a62d # v6.1.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 24
@@ -306,6 +395,14 @@ jobs:
       # a flake shows as "flaky" instead of red.
       - name: E2E journeys (Playwright)
         run: pnpm test:e2e
+      # The network-condition matrix (#151): its own Playwright project,
+      # run only when the PR touches the paths it watches (the classify
+      # `sync` output) — the throttled and fault-injected journeys must
+      # not grow every PR's e2e job. The failure artifact step below
+      # covers this run too: same job, same playwright-report upload.
+      - name: E2E network matrix (sync/SW/cache paths)
+        if: needs.classify.outputs.sync == 'true'
+        run: pnpm test:e2e:network
       - name: Upload report, traces and videos
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

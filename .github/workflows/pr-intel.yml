@@ -6,7 +6,11 @@
 #   2. migration guard: fail the PR if an EXISTING migration file is
 #      modified or deleted (L0 rule 1: migrations are append-only; a
 #      merged migration is history, editing it desyncs every database
-#      that already applied it).
+#      that already applied it). The ADDED migrations also run the
+#      destructive-change lint (L0 rule 12): dropping or renaming a
+#      table or column, changing a column's type, or truncating needs
+#      an expand-contract marker comment in the file
+#      (scripts/check-migrations.mjs owns the list).
 #   3. mcp tool report: when supabase/functions/mcp changes, diff the
 #      TOOLS array against the base and post ONE comment (updated in
 #      place on later pushes) listing added/removed/changed tools.
@@ -21,9 +25,11 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
 
 permissions:
+  # Least-privilege default: both jobs start read-only; the one job
+  # that posts to the PR adds its own grants below. Scorecard's
+  # Token-Permissions check requires the top level to stay non-write
+  # (#164).
   contents: read
-  pull-requests: write # labels + the upserted report comment
-  issues: write # label add/remove rides the issues API
 
 concurrency:
   group: pr-intel-${{ github.event.pull_request.number }}
@@ -36,12 +42,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0 # the guard diffs history
 
-      - name: Migration guard (append-only)
+      - name: Migration guard (append-only + destructive-change lint)
         run: |
           # Merge base, not base.sha: if the base branch moved (another
           # migration PR merged), diffing the branch tip would report
@@ -64,11 +70,12 @@ jobs:
           fi
           mapfile -t changed < /tmp/mig.diff
           bad=0
+          added=()
           for line in "${changed[@]}"; do
             status="${line:0:1}"
             file="${line:2}"
             case "$status" in
-              A) echo "migration added: $file" ;;
+              A) echo "migration added: $file"; added+=("$file") ;;
               D) echo "::error file=$file::Deleting a merged migration desyncs every database that already applied it. Restore the file; write a NEW migration instead."
                  bad=1 ;;
               M) echo "::error file=$file::Editing a merged migration desyncs every database that already applied it. Revert the edit; write a NEW migration instead."
@@ -78,6 +85,15 @@ jobs:
             esac
           done
           if [ "$bad" = "1" ]; then exit 1; fi
+          # Second half (#158): destructive changes in the ADDED
+          # migrations need an expand-contract marker. The list and the
+          # marker grammar live in scripts/check-migrations.mjs (unit
+          # tested; the runner image's stock node runs it — dependency
+          # free, no setup step, no new action). Only ADDED files are
+          # checked: the merged history above is never re-linted.
+          if [ "${#added[@]}" -gt 0 ]; then
+            node scripts/check-migrations.mjs "${added[@]}"
+          fi
           echo "migration guard: clean"
 
   # Labels + the MCP tool report need WRITE access — fork PRs run with
@@ -88,14 +104,24 @@ jobs:
     if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    # The only job that writes to the PR. A job-level block REPLACES the
+    # whole default, so each scope the job uses is listed: contents for
+    # the checkout + the local git tool diff; pull-requests to list the
+    # changed files and, with issues, for the labels and the upserted
+    # report comment (GitHub refuses a PR's labels without it, even
+    # through the issues API).
+    permissions:
+      contents: read # checkout + the git-based tool diff below
+      pull-requests: write # lists changed files; labels + comment on the PR
+      issues: write # labels + the upserted report comment
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0 # the tool diff needs history
 
       - name: Apply labels
-        uses: actions/github-script@d746ffe35508b1917358783b479e04febd2b8f71 # v9.0.0
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
             const { owner, repo } = context.repo;
@@ -135,7 +161,7 @@ jobs:
             await github.rest.issues.setLabels({ owner, repo, issue_number: pr.number, labels: next });
 
       - name: MCP tool report (one comment, updated per push)
-        uses: actions/github-script@d746ffe35508b1917358783b479e04febd2b8f71 # v9.0.0
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
             const { owner, repo } = context.repo;

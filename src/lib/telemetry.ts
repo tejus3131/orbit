@@ -22,6 +22,7 @@ import { isServer } from '@solidjs/web';
 import { env } from 'virtual:solid-env/client';
 
 import type { FlagClient } from './flags/client';
+import type { ErrorCode } from './errors/catalogue';
 import { setPerfSink } from './perf';
 
 /** The posthog-js surface this app uses (flags lifecycle + capture). */
@@ -56,9 +57,13 @@ export function telemetryRuntime(): TelemetryRuntime | null {
       // A SPA: pageviews ride the history API.
       capture_pageview: 'history_change',
       capture_pageleave: true,
-      // $exception events — the taxonomy's error row (replays of
-      // exception sessions are an event trigger in the project config).
-      capture_exceptions: true,
+      // $exception autocapture is OFF (card #122): the SDK would send
+      // the raw exception MESSAGE, which can carry card titles and
+      // emails. The sanitized path is ours — ui_error from the
+      // boundaries, client_error for unhandled errors/rejections
+      // (lib/errors/report.ts) — and replays stay masked by the config
+      // below.
+      capture_exceptions: false,
       // Dead clicks are a friction signal; rage clicks ride the same
       // autocapture. Element text and attributes are masked everywhere:
       // the signals are read as RATES per element, never as content.
@@ -76,6 +81,11 @@ export function telemetryRuntime(): TelemetryRuntime | null {
     });
     posthog.register({
       app_environment: env.VITE_APP_ENV ?? 'local',
+      // The deploy's release tag (preview-rN / release-rN — the same
+      // label GitHub releases use, docs/runbooks/ci-cd.md): the dashboard
+      // slices p50/p95 by it to attribute a shift to a deploy. Absent
+      // (local dev, PR builds) → null; local dev sends nothing anyway.
+      release: env.VITE_RELEASE ?? null,
     });
     instance = posthog as unknown as TelemetryRuntime;
   }
@@ -139,6 +149,14 @@ export function captureInstallChoice(accepted: boolean, dismissed = false): void
   });
 }
 
+/** dashboard_empty_shown — the dashboard's "no boards in this workspace"
+ * message painted: the create-first-board activation moment. The render
+ * gate (#234) only opens it on a resolved stream, so this firing always
+ * means a genuinely empty workspace — J0's journeys hold that gate. */
+export function captureDashboardEmptyShown(): void {
+  telemetryRuntime()?.capture('dashboard_empty_shown');
+}
+
 /** mutation_echo — the outbox budget's reality check. Emitted by the sync
  *  engine at echo retirement (ok) and failure/stale (ok: false). */
 export function captureMutationEcho(input: {
@@ -155,12 +173,95 @@ export function captureMutationEcho(input: {
   });
 }
 
+/** op_failed — a local op failed and reverted (#121). Properties are the
+ *  op KIND and the catalogue CODE only: the summary and the server's
+ *  message are user content (card titles, text) and never travel. */
+export function captureOpFailed(input: { kind: string; code: ErrorCode | null }): void {
+  telemetryRuntime()?.capture('op_failed', {
+    op_kind: input.kind,
+    error_code: input.code,
+  });
+}
+
 /** sync_resync — rare by definition; a spike means a one-row change is
  *  falling off the fold (the canonical test, caught in prod). */
 export function captureSyncResync(input: { trigger: string; ms: number }): void {
   telemetryRuntime()?.capture('sync_resync', {
     trigger: input.trigger,
     ms: Math.round(input.ms),
+  });
+}
+
+/** sync_ingest_malformed — the store's ingest boundary met a snapshot
+ *  shape the server never sends (null, or one missing its `board` /
+ *  `cards`). #231: such a shape once threw inside the engine's merge
+ *  effect — uncaught, the reactive system halted and the snapshot never
+ *  landed, with no signal anywhere. The boundary now skips the shape and
+ *  reports it: any occurrence is a wire or hydration bug to fix, never
+ *  a shape to expect, so even one event is a bug report. */
+export function captureSyncIngestMalformed(input: {
+  shape: 'null' | 'no_board' | 'no_cards';
+}): void {
+  telemetryRuntime()?.capture('sync_ingest_malformed', { shape: input.shape });
+}
+
+/** The release tag error events carry: the deploy tag CI bakes at build
+ * (VITE_RELEASE — the same label GitHub releases use), or 'dev' for a
+ * build without one (card #122's fallback). The global super property
+ * stays null in that case; errors need the label even off the tagged
+ * builds, so a report never reads as "unknown release". */
+export function errorRelease(): string {
+  return env.VITE_RELEASE ?? 'dev';
+}
+
+/** ui_error — an error boundary caught something (card #118, reported
+ * through lib/errors/report.ts since #122): one event per caught
+ * error, from the panel/route/app boundary that rendered the fallback.
+ * The `error_id` is the SAME id the fallback shows the user (the
+ * support handle), so a user report and the telemetry line up. The
+ * allowlist is the whole contract — name, catalogue code, route
+ * pattern, release, error id, and a stack only when its frame lines
+ * carry no user content (sanitize.ts): never the message, a title, or
+ * an email. */
+export function captureUiError(input: {
+  panel: string;
+  route: string;
+  code: string;
+  errorId: string;
+  name: string;
+  stack: string | null;
+}): void {
+  telemetryRuntime()?.capture('ui_error', {
+    panel: input.panel,
+    route: input.route,
+    code: input.code,
+    error_id: input.errorId,
+    name: input.name,
+    stack: input.stack,
+    release: errorRelease(),
+  });
+}
+
+/** client_error — an error NO boundary caught (card #122): an unhandled
+ * window error or rejection, reported by the sinks
+ * startUnhandledErrorReporting installs. The same allowlist as
+ * ui_error, plus the source; the message never travels. */
+export function captureClientError(input: {
+  source: 'window' | 'rejection';
+  route: string;
+  code: ErrorCode | null;
+  name: string;
+  errorId: string;
+  stack: string | null;
+}): void {
+  telemetryRuntime()?.capture('client_error', {
+    source: input.source,
+    route: input.route,
+    code: input.code,
+    name: input.name,
+    error_id: input.errorId,
+    stack: input.stack,
+    release: errorRelease(),
   });
 }
 
@@ -179,6 +280,7 @@ export function setAuthStateForTelemetry(state: () => boolean): void {
 /** The open-path marks that flow to PostHog (the revalidate marks stay
  *  local — the perf panel is their surface). */
 const MARK_EVENTS: Record<string, { event: 'page_open' | 'panel_open'; name: string }> = {
+  'dashboard-open': { event: 'page_open', name: 'dashboard' },
   'board-open': { event: 'page_open', name: 'board' },
   'ws-detail-open': { event: 'page_open', name: 'ws-detail' },
   'board-chat-open': { event: 'panel_open', name: 'board-chat' },
@@ -186,7 +288,27 @@ const MARK_EVENTS: Record<string, { event: 'page_open' | 'panel_open'; name: str
   'card-comments-open': { event: 'panel_open', name: 'card-comments' },
 };
 
-type MarkBucket = { minute: number; samples: number[] };
+/** The share of app loads whose mark buckets flow to PostHog. Minute
+ *  aggregation is the primary volume control (one event per
+ *  label·minute·warm at most — docs/runbooks/observability.md rule 1);
+ *  this sampler is the dial for user-count scale: at N active users the
+ *  worst case is N × 6 labels × active minutes × 2 (warm/cold), and the
+ *  1M/mo free-tier allowance is the ceiling. 1.0 today (solo-scale —
+ *  the estimate is in observability.md); lower it before the estimate
+ *  approaches the allowance, not after. */
+const MARK_SAMPLE_RATE = 1;
+
+/** A deterministic seam over the sampling decision (the unit test's
+ *  handle on the rate): true = this app load's marks are batched and
+ *  flushed; false = they stay local (the ?perf=1 panel still works). */
+export function shouldSampleMarks(random: () => number = Math.random): boolean {
+  return random() < MARK_SAMPLE_RATE;
+}
+
+/** Mark samples split by the open's source: warm = painted from the
+ *  cache, cold = fetched. The budgets differ by an order of magnitude
+ *  (≤100 ms vs ≤1.5 s p95), so the split rides every bucket. */
+type MarkBucket = { minute: number; warm: number[]; cold: number[] };
 const markBuckets = new Map<string, MarkBucket>();
 const cacheBuckets = new Map<string, { minute: number; hits: number; misses: number }>();
 
@@ -194,15 +316,19 @@ function minuteOf(at: number): number {
   return Math.floor(at / 60_000);
 }
 
-function onPerfSample(label: string, duration: number, at: number): void {
+function onPerfSample(label: string, duration: number, at: number, warm?: boolean): void {
   const mapped = MARK_EVENTS[label];
   if (!mapped) return; // revalidate marks and friends stay local
   const minute = minuteOf(at);
   const bucket = markBuckets.get(label);
   if (bucket && bucket.minute === minute) {
-    bucket.samples.push(duration);
+    (warm ? bucket.warm : bucket.cold).push(duration);
   } else {
-    markBuckets.set(label, { minute, samples: [duration] });
+    markBuckets.set(label, {
+      minute,
+      warm: warm ? [duration] : [],
+      cold: warm ? [] : [duration],
+    });
   }
 }
 
@@ -229,7 +355,8 @@ function quantile(sorted: number[], q: number): number {
   return Math.round(sorted[index] ?? 0);
 }
 
-/** Flush every completed minute bucket as one event each. */
+/** Flush every completed minute bucket as one event each — one per
+ *  (label, minute, warm/cold side) with samples, never per sample. */
 function flushBuckets(): void {
   const runtime = telemetryRuntime();
   if (!runtime) return;
@@ -238,14 +365,19 @@ function flushBuckets(): void {
   for (const [label, bucket] of markBuckets) {
     if (bucket.minute >= now) continue; // still filling
     const mapped = MARK_EVENTS[label]!;
-    const sorted = [...bucket.samples].sort((a, b) => a - b);
-    runtime.capture(mapped.event, {
-      [mapped.event === 'page_open' ? 'route' : 'panel']: mapped.name,
-      authed,
-      p50_ms: quantile(sorted, 0.5),
-      p95_ms: quantile(sorted, 0.95),
-      count: sorted.length,
-    });
+    for (const warm of [true, false] as const) {
+      const samples = warm ? bucket.warm : bucket.cold;
+      if (samples.length === 0) continue;
+      const sorted = [...samples].sort((a, b) => a - b);
+      runtime.capture(mapped.event, {
+        [mapped.event === 'page_open' ? 'route' : 'panel']: mapped.name,
+        authed,
+        warm,
+        p50_ms: quantile(sorted, 0.5),
+        p95_ms: quantile(sorted, 0.95),
+        count: sorted.length,
+      });
+    }
     markBuckets.delete(label);
   }
   for (const [type, bucket] of cacheBuckets) {
@@ -263,13 +395,18 @@ function flushBuckets(): void {
 /**
  * Wire the client sinks — called once per app load (FlagSync's settle):
  * perf samples flow into minute buckets, and the flusher runs on a
- * quiet interval. Returns the teardown for its caller (FlagSync) to own.
+ * quiet interval. The mark sink itself is sampled per load
+ * (shouldSampleMarks — the free-tier dial); an unsampled load keeps its
+ * marks local (the panel still works) while cache counters keep
+ * flowing. Returns the teardown for its caller (FlagSync) to own.
  * No-op without a telemetry runtime (dev, SSR).
  */
 export function startTelemetry(): (() => void) | null {
   if (isServer) return null;
   if (!telemetryRuntime()) return null;
-  setPerfSink((label, duration, at) => onPerfSample(label, duration, at));
+  if (shouldSampleMarks()) {
+    setPerfSink((label, duration, at, warm) => onPerfSample(label, duration, at, warm));
+  }
   const timer = setInterval(() => flushBuckets(), 60_000);
   // A pageleave never guarantees the interval fires; flush completed
   // buckets opportunistically (pagehide keeps it cheap).
@@ -294,6 +431,11 @@ export function __flushTelemetryForTests(): void {
 }
 
 /** Test-only: observe perf samples as the real sink would. */
-export function __onPerfSampleForTests(label: string, duration: number, at: number): void {
-  onPerfSample(label, duration, at);
+export function __onPerfSampleForTests(
+  label: string,
+  duration: number,
+  at: number,
+  warm?: boolean,
+): void {
+  onPerfSample(label, duration, at, warm);
 }

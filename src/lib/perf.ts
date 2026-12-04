@@ -17,11 +17,20 @@
 //
 // Adding a new open path? It gets a mark here with a budget in
 // docs/architecture/performance.md — rule 5 of docs/standards/performance-rules.md.
+// Open marks over cached streams are owned by cachedStream (lib/cache.ts),
+// the only place that knows whether the first paint came from the cache
+// (warm) or the wire (cold) — the flag the telemetry sink splits its
+// page_open/panel_open p50s by.
 import { createSignal, type Accessor } from 'solid-js';
 import { isServer } from '@solidjs/web';
 
 /** Samples kept per label — a sliding window, oldest evicted. */
 const MAX_PER_LABEL = 100;
+
+/** Recent samples kept in ORDER for the perf journey (below) — enough
+ *  for one full dashboard → board → card → chat → back pass with room
+ *  for a few retries. */
+const MAX_RECENT = 60;
 
 const samples = new Map<string, number[]>();
 function now(): number {
@@ -30,14 +39,22 @@ function now(): number {
 
 /** The telemetry sink's mark tap: one call per recorded sample. Set by
  *  lib/telemetry.ts on the client (minute buckets → page_open/panel_open
- *  counters); null in dev, SSR, and tests. */
-export type PerfSink = (label: string, duration: number, at: number) => void;
+ *  counters); null in dev, SSR, and tests. `warm` is true when the open
+ *  painted from the cache (cachedStream owns the open marks and stamps
+ *  it — the warm/cold budget split of docs/architecture/performance.md);
+ *  undefined for marks that have no cache (revalidate, refresh). */
+export type PerfSink = (label: string, duration: number, at: number, warm?: boolean) => void;
 let sink: PerfSink | null = null;
 export function setPerfSink(next: PerfSink | null): void {
   sink = next;
 }
 
-function record(label: string, duration: number): void {
+/** One recorded open, in order — the perf journey's raw material (the
+ *  aggregates in PerfStat cannot answer "was THIS open warm?"). */
+export type PerfRecent = { label: string; duration: number; warm?: boolean };
+const recent: PerfRecent[] = [];
+
+function record(label: string, duration: number, warm?: boolean): void {
   let list = samples.get(label);
   if (!list) {
     list = [];
@@ -45,9 +62,11 @@ function record(label: string, duration: number): void {
   }
   list.push(duration);
   if (list.length > MAX_PER_LABEL) list.shift();
+  recent.push({ label, duration, warm });
+  if (recent.length > MAX_RECENT) recent.shift();
   if (sink) {
     try {
-      sink(label, duration, Date.now());
+      sink(label, duration, Date.now(), warm);
     } catch {
       // Telemetry must never take an open path down with it.
     }
@@ -74,15 +93,17 @@ export function perfStart(label: string): MarkToken {
 /** Close the mark, recording the duration in ms. Null (and no record)
  *  when there is no live mark for the label — or, when a token is given,
  *  when the live mark is NOT this one's: a newer open replaced it, or
- *  this mark already closed. */
-export function perfEnd(label: string, token?: MarkToken): number | null {
+ *  this mark already closed. `warm` (when known) rides the sample into
+ *  the telemetry sink: true = painted from the cache, false = cold
+ *  (fetched); marks without a cache leave it undefined. */
+export function perfEnd(label: string, token?: MarkToken, warm?: boolean): number | null {
   if (isServer) return null;
   const entry = open.get(label);
   if (!entry) return null;
   if (token !== undefined && entry.token !== token) return null;
   open.delete(label);
   const duration = now() - entry.startedAt;
-  record(label, duration);
+  record(label, duration, warm);
   return duration;
 }
 
@@ -108,39 +129,6 @@ export async function perfTrack<T>(label: string, fn: () => Promise<T>): Promise
   } finally {
     perfEnd(label, token);
   }
-}
-
-/**
- * Measure a live stream's open: the mark starts when the stream source is
- * called (the open) and ends at the FIRST yielded value — that is the
- * "chat loading" the user feels. Late yields don't re-mark, and a late
- * finalizer (an old stream's cleanup after a reconnect) can only end its
- * OWN mark — never a newer open's. The iterable passes through untouched.
- */
-export function perfFirstValue<T>(
-  source: AsyncIterable<T> | Promise<AsyncIterable<T>>,
-  label: string,
-): AsyncIterable<T> {
-  const token = perfStart(label);
-  return {
-    async *[Symbol.asyncIterator]() {
-      let first = true;
-      try {
-        const iterable = await source;
-        for await (const value of iterable) {
-          if (first) {
-            first = false;
-            perfEnd(label, token);
-          }
-          yield value;
-        }
-      } finally {
-        // Ownership: a no-op when the first value already closed this
-        // mark, or when a newer open replaced it.
-        perfEnd(label, token);
-      }
-    },
-  };
 }
 
 // ── the stats the panel tables ───────────────────────────────────────────
@@ -186,6 +174,7 @@ export function perfInFlight(): string[] {
 export function perfClear(): void {
   samples.clear();
   open.clear();
+  recent.length = 0;
 }
 
 // ── the ?perf=1 switch ──────────────────────────────────────────────────
@@ -229,8 +218,36 @@ function ensureFlag(): (on: boolean) => void {
   }
   const [read, write] = createSignal(initial);
   active = read;
-  writeActive = write;
-  return write;
+  writeActive = (on) => {
+    write(on);
+    installJourneyHook(on);
+  };
+  if (initial) installJourneyHook(true);
+  return writeActive;
+}
+
+declare global {
+  interface Window {
+    /** The perf journey's read of the marks
+     *  (e2e/j10-perf-baseline.spec.ts, card #125). Present ONLY while the
+     *  ?perf=1 debug panel is on — a production load without the flag
+     *  carries no hook at all. Returns the same marks the panel tables
+     *  (labels and durations; nothing user-shaped). */
+    __orbPerf?: () => { stats: PerfStat[]; inFlight: string[]; recent: PerfRecent[] };
+  }
+}
+
+/** Install/remove `window.__orbPerf` with the debug panel's flag — the
+ *  journey reads the panel's own data through it, so the debug surface
+ *  and the measurement surface cannot drift apart. */
+function installJourneyHook(on: boolean): void {
+  if (isServer) return;
+  const w = window as Window;
+  if (on) {
+    w.__orbPerf = () => ({ stats: perfStats(), inFlight: perfInFlight(), recent: [...recent] });
+  } else {
+    delete w.__orbPerf;
+  }
 }
 
 /** The debug panel's reactive on/off state. ?perf=1 in the URL turns it on

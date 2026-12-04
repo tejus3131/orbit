@@ -3,14 +3,22 @@
 // Identity is Supabase Auth (magic link) carried in Supabase cookies via
 // @supabase/ssr — RLS is the security layer, and getMe() reads through the
 // same request-scoped client so every row obeys the caller's policies.
-import { formAction, query } from '@solidjs/router';
+import { GET } from '@solidjs/web/server-functions';
+import { formAction } from '@solidjs/router';
 import { getRequestEvent, redirect } from '@solidjs/web';
 import { parseCookie, stringifySetCookie } from 'cookie';
 
 import { safeNext } from './next-path';
 import { friendlyError } from '../server/friendly';
 import { providerError, startProviderSignIn } from '../server/auth-provider';
-import { createSupabaseRequestClient, createSupabaseServiceClient } from '../server/supabase';
+import {
+  createSupabaseAnonymousClient,
+  createSupabaseDetachedClient,
+  createSupabaseRequestClient,
+  createSupabaseServiceClient,
+} from '../server/supabase';
+import { requireFreshUser } from './require-user';
+import { offlineQuery, shellRenderHold } from './offline-query';
 import type { Database } from '../types/database.generated';
 
 export type Profile = Database['public']['Tables']['profiles']['Row'];
@@ -26,12 +34,24 @@ export type MeProfile = Pick<
   | 'created_at'
 >;
 
-/** Who is signed in, from their profile row (RLS: own + peers). */
-export const getMe = query(async (): Promise<MeProfile | null> => {
+/** Who is signed in, from their profile row (RLS: own + peers). The
+ *  query wraps the server read with the offline contract (#254):
+ *  network first, the saved identity on a transport failure, and a
+ *  server "no session" always winning — so an offline reload still
+ *  knows who is signed in (and the user-scoped cache stays readable),
+ *  while a real sign-out is never mistaken for the network's silence. */
+const readMe = GET(async (): Promise<MeProfile | null> => {
   'use server';
+  // The offline shell's build render (#254): never answer — the shell
+  // document must carry no session state at all.
+  const hold = shellRenderHold();
+  if (hold) return hold;
   const supabase = createSupabaseRequestClient();
-  const { data } = await supabase.auth.getUser();
-  const user = data.user;
+  // Profile surface: the fallback below synthesizes email and created_at
+  // from the Auth user object — fields claims don't faithfully carry
+  // (created_at isn't a claim; email is minted at token issue) — so this
+  // one stays on the fresh gate (card #127).
+  const user = await requireFreshUser(supabase);
   if (!user) return null;
   const { data: profile } = await supabase
     .from('profiles')
@@ -52,7 +72,32 @@ export const getMe = query(async (): Promise<MeProfile | null> => {
       created_at: user.created_at ?? new Date().toISOString(),
     }
   );
-}, 'me');
+});
+
+export const getMe = offlineQuery('me', () => 'me', readMe, null);
+
+/**
+ * End the server session an offline sign-out left behind (#254), called
+ * the moment the network returns. The device cleared its own cookies
+ * when the user signed out, so the session to revoke arrives as the
+ * cookie header kept aside then; the request's own cookies are not
+ * touched, so a sign-in made since survives. `scope` mirrors
+ * `signOut`/`signOutAllDevices` (#238). Throws when Auth could not be
+ * reached, so the caller keeps the sign-out pending.
+ */
+export async function endServerSession(
+  scope: 'local' | 'global',
+  keptCookies: string,
+): Promise<boolean> {
+  'use server';
+  if (!keptCookies) return true;
+  const supabase = createSupabaseDetachedClient(String(keptCookies));
+  const { error } = await supabase.auth.signOut({ scope: scope === 'global' ? 'global' : 'local' });
+  // A 4xx is Auth saying the session is already gone: nothing to retry.
+  const status = error?.status;
+  if (error && (!status || status >= 500 || status === 429)) throw new Error('Sign-out pending');
+  return true;
+}
 
 /**
  * Send a magic-link email. Works as a plain form post before hydration;
@@ -101,11 +146,33 @@ export const signIn = formAction(async (formData: FormData) => {
   throw redirect('/sign-in?sent=1');
 });
 
-/** Sign out: clears the Supabase session cookies and returns home. */
+/**
+ * Sign out: ends ONLY this device's session and returns home. Local scope
+ * by design (#238) — Supabase's `signOut` defaults to GLOBAL scope, which
+ * used to revoke every session for the account from one device. The
+ * global variant is a deliberate extra: "Sign out of all devices" in
+ * profile settings (`signOutAllDevices`).
+ */
 export const signOut = formAction(async () => {
   'use server';
   const supabase = createSupabaseRequestClient();
-  await supabase.auth.signOut();
+  await supabase.auth.signOut({ scope: 'local' });
+  throw redirect('/');
+});
+
+/**
+ * Sign out of all devices (global scope): revokes every session for the
+ * account — this browser and every other one. Lives behind a
+ * confirmation in profile settings, never in the user menu.
+ *
+ * MCP connections are `api_tokens` rows, not auth sessions: neither
+ * sign-out touches them — they stay connected until revoked from
+ * /profile.
+ */
+export const signOutAllDevices = formAction(async () => {
+  'use server';
+  const supabase = createSupabaseRequestClient();
+  await supabase.auth.signOut({ scope: 'global' });
   throw redirect('/');
 });
 
@@ -138,9 +205,9 @@ export const signInWithProvider = formAction(async (formData: FormData) => {
 export async function deleteAccount(): Promise<boolean> {
   'use server';
   const supabase = createSupabaseRequestClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // Sensitive (account deletion, and it finishes on the service client):
+  // a revoked session is refused at once.
+  const user = await requireFreshUser(supabase);
   if (!user) throw new Error('You need to sign in first');
 
   // Refuse when an owned workspace still has other members: its cascade
@@ -189,7 +256,9 @@ export async function deleteAccount(): Promise<boolean> {
 
   const service = createSupabaseServiceClient();
   const { error } = await service.auth.admin.deleteUser(user.id);
-  if (error) throw friendlyError(error.message);
+  // The admin API's raw message is provider text (internals, hints) —
+  // never safe to mark for the UI (check-errors.mjs pins this).
+  if (error) throw friendlyError('Could not delete the account — try again in a moment');
 
   // The session is gone server-side; clear this device's cookies too
   // (signOut would 404 against a deleted user).
@@ -225,7 +294,7 @@ export async function checkEmail(email: string): Promise<{ exists: boolean; hasP
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean)) {
     throw new Error('Enter a valid email address');
   }
-  const supabase = createSupabaseRequestClient();
+  const supabase = createSupabaseAnonymousClient();
   const { data, error } = await supabase.rpc('auth_check_email', { p_email: clean });
   if (error) throw friendlyError(providerError(error));
   const result = (data ?? {}) as { exists?: boolean; has_passkey?: boolean };

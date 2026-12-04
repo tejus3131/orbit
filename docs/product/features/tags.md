@@ -18,7 +18,7 @@ works like a topic."
   (`updateTag`, `src/lib/tags.ts`).
 - **Create:** any workspace member (`tags_insert_member`, `0019`).
   Typing a new tag on a card creates it (`findOrCreateTag`,
-  `src/lib/boards.ts`).
+  `src/lib/boards/cards.ts`).
 - **Apply to a card:** needs `edit` on the card's board (`card_tags`
   policies, `0019`/`0040`).
 - **Rename / describe:** workspace owners and admins only
@@ -66,6 +66,10 @@ tags".
 Tag renames arrive as realtime `tag-upsert` events and fold into chips
 in memory with no re-snapshot (`board-fold.ts`, ADR-3). Applying tags is
 part of the optimistic `update-card` op.
+
+> **Offline ([ADR-0026](../../decisions/0026-offline-is-read-only.md)):**
+> Applying tags to a card is unavailable (it is part of the card edit).
+> Merging tags is an MCP-only action, so it is online-only.
 
 ## Telemetry
 

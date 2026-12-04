@@ -2,10 +2,9 @@
 
 **Type:** Runbook  
 **Status:** Active  
-**Owner:** Tejus Gupta <hello@tejugupta.dev>  
+**Owner:** Tejus Gupta <hello@tejusgupta.dev>  
 **Created:** 2026-11-26  
-**Last reviewed:** 2026-12-01  
-**Last verified:** unverified  
+**Last verified:** 2026-12-03  
 **Describes:** current  
 **Review trigger:** setup steps, stack, or credential flow change  
 **Purpose:** Everything a new machine needs to run Orbit locally.
@@ -39,6 +38,11 @@ against a non-local Supabase. Both serve on :3000 (`vite.config.ts`).
 `supabase db reset` rebuilds local schema from migrations — the only
 way local schema ever changes.
 
+The stack enables passkey sign-ins (`[auth.passkey]` in
+`supabase/config.toml`): passkey sign-in is the product's default for
+returning users, and the J0 journey exercises the real ceremony
+against a Chromium virtual authenticator.
+
 ## Commands
 
 This table is the reference for the repo's commands; other docs link
@@ -50,17 +54,19 @@ here instead of repeating it. Every script is in `package.json`.
 | `pnpm dev`                     | Dev server, SSR in workerd (:3000). Can't reach local Realtime; see above.                                                                                                                            |
 | `pnpm dev:stack`               | `supabase start`                                                                                                                                                                                      |
 | `pnpm dev:reset`               | `supabase db reset` (migrations + seed)                                                                                                                                                               |
+| `pnpm db:types`                | `supabase gen types typescript --local` → `src/types/database.generated.ts` (needs the stack; regenerate after every schema change and commit the file)                                               |
+| `pnpm db:types:check`          | `pnpm db:types` + fail on drift (`scripts/check-db-types.mjs`) — the gate CI's `server` job runs after `db reset` (#155)                                                                              |
 | `pnpm build`                   | Production build: the Worker + assets, `dist/server/wrangler.json`, then the service worker (`scripts/emit-sw.mjs`)                                                                                   |
 | `pnpm test`                    | Vitest, watch mode, both projects                                                                                                                                                                     |
 | `pnpm test:unit`               | Vitest `client` project (jsdom)                                                                                                                                                                       |
 | `pnpm test:server`             | Vitest `server` project (needs the local stack)                                                                                                                                                       |
 | `pnpm test:db`                 | pgTAP suites in `supabase/tests/` (needs the stack, after `db reset`)                                                                                                                                 |
 | `pnpm test:e2e`                | Playwright journeys in `e2e/` (needs the stack after `db reset`; builds and serves the app on :3000, or reuses a server already there). How to write one: [`guides/testing.md`](../guides/testing.md) |
-| `pnpm test:e2e:smoke`          | The `@smoke` journeys only (sign-in, board CRUD)                                                                                                                                                      |
+| `pnpm test:e2e:smoke`          | The `@smoke` journeys only (sign-in, board CRUD, first workspace)                                                                                                                                     |
 | `pnpm test:e2e:browsers`       | Install the Chromium headless shell Playwright needs (once per Playwright version)                                                                                                                    |
-| `pnpm check:functions`         | `deno check` on the MCP edge function (needs deno)                                                                                                                                                    |
+| `pnpm check:functions`         | `deno check` + `deno lint` on the MCP edge function (needs deno; `no-import-prefix` excluded — URL imports are the edge-function dependency pattern)                                                  |
 | `pnpm typecheck`               | `tsc --noEmit`                                                                                                                                                                                        |
-| `pnpm lint`                    | oxlint on `src` — 0 errors required                                                                                                                                                                   |
+| `pnpm lint`                    | oxlint on `src` + `scripts/` (Solid 2 rules, layer import rules, `no-console`) — 0 errors required                                                                                                    |
 | `pnpm format`                  | Prettier, write                                                                                                                                                                                       |
 | `pnpm format:check`            | Prettier, check (CI's `format` job)                                                                                                                                                                   |
 | `pnpm knip`                    | Unused files and dependencies (CI's `knip` job)                                                                                                                                                       |
@@ -73,6 +79,22 @@ here instead of repeating it. Every script is in `package.json`.
 Run `pnpm preflight` before every commit, and `pnpm preflight:full`
 when you touched server/DB code or `supabase/functions/`. Which CI job
 each one mirrors is in [`ci-cd.md` → W1](./ci-cd.md#w1--quality-pull_request--preview-main).
+
+## Generated DB types
+
+`src/types/database.generated.ts` is **generated, never hand-edited**
+(card #155). After any migration — new table, column, or RPC — run:
+
+```bash
+pnpm dev:stack && pnpm dev:reset && pnpm db:types
+```
+
+and commit the regenerated file with the schema change. Use the pinned
+CLI version (3.4.0, the same one CI installs): a different CLI can emit
+a different file and the drift check fails spuriously. CI's `server`
+job regenerates after `db reset` and fails the PR on any diff
+(`pnpm db:types:check`), so a schema change without regenerated types
+cannot merge.
 
 ## Seeded accounts
 

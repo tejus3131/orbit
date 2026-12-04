@@ -2,7 +2,7 @@
 
 **Type:** Architecture  
 **Status:** Active  
-**Owner:** Tejus Gupta <hello@tejugupta.dev>  
+**Owner:** Tejus Gupta <hello@tejusgupta.dev>  
 **Created:** 2026-11-26  
 **Last verified:** 2026-12-01  
 **Describes:** target (Owns, May not, Rules, worked example) + current (Known violations)  
@@ -53,6 +53,12 @@ lives in — this contract is what makes the redesign safe.
    [`feature-flags-and-ui-playground.md`](../../standards/feature-flags-and-ui-playground.md).
 6. **A route is a wiring file.** If a route grows a component, the
    component moves out. Target: no route file over ~300 lines.
+7. **Every panel gets an error boundary (card #118).** Each independent
+   region sits in a `PanelBoundary` with a stable `name`/`route` — one
+   thrown error collapses that panel, never the page. The route and app
+   boundaries exist exactly once (App.tsx); a component never mounts its
+   own. The full contract is
+   [errors.md → UI boundaries](../../standards/errors.md#ui-boundaries).
 
 ## Known violations
 
@@ -63,9 +69,8 @@ a row here. A PR that fixes one removes its row.
 
 | Violation | Path | Fixing card |
 | --- | --- | --- |
-| Components fetch ("May not: fetch"): `CardDrawer` calls `getCardComments` and `getCardEvents`; `BoardChat` calls `getBoardChatSnapshot`; `TagInput` calls `findOrCreateTag`. | `src/components/board/CardDrawer.tsx:245`, `:289`, `:324`, `:532`, `:576`; `src/components/board/BoardChat.tsx:133`; `src/components/board/TagInput.tsx:46` | #136 |
-| Routes are not wiring files (rule 6, ~300 lines): `b/[boardId].tsx` 1,699, `w/[workspaceId]/members.tsx` 1,363, `index.tsx` 738, `w/[workspaceId]/t/[teamId].tsx` 565, `w/[workspaceId]/tags/[tagId].tsx` 565, `profile.tsx` 545, and four more between 308 and 432 lines. | `src/routes/` | #137 |
-| A panel module far over size: `CardDrawer.tsx` is 2,006 lines. | `src/components/board/CardDrawer.tsx` | #137 |
+| Components fetch ("May not: fetch"): `CardDrawer` calls `getCardComments` and `getCardEvents`; `BoardChat` calls `getBoardChatSnapshot`; `TagInput` calls `findOrCreateTag`. | `src/components/board/card-drawer/comments.ts:62`, `:89`, `:127`; `src/components/board/card-drawer/timeline.ts:38`, `:86`; `src/components/board/BoardChat.tsx:133`; `src/components/board/TagInput.tsx:46` | #136 |
+| Routes are not wiring files (rule 6, ~300 lines): `index.tsx` 738, `w/[workspaceId]/t/[teamId].tsx` 565, `w/[workspaceId]/tags/[tagId].tsx` 565, `profile.tsx` 545, and four more between 308 and 432 lines. (Card #137 fixed the members route: 1,363 → 300, panels in `src/components/members/`; and the board route: 1,787 → 195, helpers + panels in `src/components/board/route/`.) | `src/routes/` | #137 |
 | Views hold server state ("May not"): the tag page keeps its feed in a component signal and re-fetches it on realtime pings. | `src/routes/w/[workspaceId]/tags/[tagId].tsx:195` | #136 |
 | Hardcoded Tailwind palette classes instead of `--orb-*` tokens (ADR-16) in most views, the app shell included. | `src/App.tsx`, `src/routes/**`, `src/components/**` (46 files) | none yet (audit A-55) |
 

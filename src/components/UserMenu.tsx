@@ -1,12 +1,15 @@
 // The signed-in nav menu: avatar (or initial) → profile link, theme control,
 // sign out. Click-away and Escape close it.
-import { revalidate } from '@solidjs/router';
+import { revalidate, useNavigate } from '@solidjs/router';
 import { Show, createSignal, onSettled, For } from 'solid-js';
 
 import { Avatar } from './Avatar';
 import type { MeProfile } from '../lib/auth';
-import { signOut } from '../lib/auth';
+import { endServerSession, signOut } from '../lib/auth';
 import { cacheClear } from '../lib/cache';
+import { outboxDepth, outboxPurgeUser } from '../lib/outbox-store';
+import { connectivity } from '../lib/offline-state';
+import { signOutLocally } from '../lib/offline-identity';
 import { addPasskey } from '../lib/passkey';
 import { applyTheme, parseTheme, saveTheme, writeThemeCookie, type Theme } from '../lib/theme';
 import {
@@ -17,6 +20,7 @@ import {
   saveStatusPreset,
   setStatus,
 } from '../lib/status';
+import { refusedOffline } from './OfflineToast';
 
 const STATUS_DURATIONS: { minutes: number | null; label: string }[] = [
   { minutes: 30, label: '30 min' },
@@ -53,7 +57,7 @@ export function UserMenu(props: { profile: () => MeProfile }) {
   };
 
   const applyStatus = async () => {
-    if (statusBusy()) return;
+    if (statusBusy() || refusedOffline()) return;
     setStatusBusy(true);
     try {
       await setStatus({
@@ -69,7 +73,7 @@ export function UserMenu(props: { profile: () => MeProfile }) {
   };
 
   const clearMyStatus = async () => {
-    if (statusBusy()) return;
+    if (statusBusy() || refusedOffline()) return;
     setStatusBusy(true);
     try {
       await setStatus({ emoji: null, label: null, dnd: false, minutes: null });
@@ -118,6 +122,30 @@ export function UserMenu(props: { profile: () => MeProfile }) {
     setPasskeyBusy(false);
     if (result.ok) revalidate('me');
   };
+
+  // #254 — the offline sign-out: the POST can never reach the server, so
+  // the device signs out locally and a persisted pending flag ends the
+  // server session the moment the network returns (before any wrapped
+  // read uses it again). Queued edits die with the sign-out
+  // (ADR-0022) — offline they never reached the server, so the loss is
+  // said out loud first.
+  const signOutOffline = async () => {
+    const queued = await outboxDepth(props.profile().id);
+    if (
+      queued > 0 &&
+      !confirm(`${queued} change${queued === 1 ? '' : 's'} will be lost: sign out anyway?`)
+    ) {
+      return;
+    }
+    await signOutLocally(props.profile().id, 'local', endServerSession);
+    setOpen(false);
+    // Mirrors the online sign-out's redirect: home, now signed-out (the
+    // pending flag keeps every wrapped read local, so no request goes
+    // out; the reads answer with their signed-out stand-ins).
+    navigate('/');
+    revalidate();
+  };
+  const navigate = useNavigate();
 
   return (
     <div ref={root} class="relative">
@@ -291,14 +319,15 @@ export function UserMenu(props: { profile: () => MeProfile }) {
                         type="button"
                         title={preset.dnd ? 'Apply (do not disturb)' : 'Apply'}
                         class="text-[11px] font-medium text-neutral-600 hover:text-indigo-600 dark:text-neutral-300 dark:hover:text-indigo-400"
-                        onClick={() =>
+                        onClick={() => {
+                          if (refusedOffline()) return;
                           void setStatus({
                             emoji: preset.emoji,
                             label: preset.label,
                             dnd: preset.dnd,
                             minutes: null,
-                          })
-                        }
+                          });
+                        }}
                       >
                         {preset.emoji ?? '💬'} {(preset.label ?? preset.dnd) ? preset.label : ''}
                         {preset.dnd ? ' 🔕' : ''}
@@ -307,7 +336,9 @@ export function UserMenu(props: { profile: () => MeProfile }) {
                         type="button"
                         title="Delete preset"
                         class="text-[10px] text-neutral-300 hover:text-red-500 dark:text-neutral-600"
-                        onClick={() => void deleteStatusPreset(index())}
+                        onClick={() => {
+                          if (!refusedOffline()) void deleteStatusPreset(index());
+                        }}
                       >
                         ×
                       </button>
@@ -371,9 +402,23 @@ export function UserMenu(props: { profile: () => MeProfile }) {
           <form
             action={signOut}
             method="post"
-            // Cached data must not outlive the session on a shared
-            // device — clear it as the sign-out posts.
-            onSubmit={() => cacheClear()}
+            onSubmit={(event) => {
+              // Offline (#254): the form action cannot complete — sign the
+              // device out locally instead (the pending flag ends the
+              // server session once the network returns).
+              if (connectivity() === 'offline') {
+                event.preventDefault();
+                event.stopPropagation();
+                void signOutOffline();
+                return;
+              }
+              // Cached data must not outlive the session on a shared
+              // device — clear it as the sign-out posts. The queued edits
+              // go too (ADR-0022: purged on explicit sign-out, kept on a
+              // mere session expiry).
+              cacheClear();
+              outboxPurgeUser(props.profile().id);
+            }}
           >
             <button
               type="submit"

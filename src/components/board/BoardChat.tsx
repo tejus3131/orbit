@@ -1,14 +1,20 @@
 // Extracted from the board route (phase 6): a panel is its own module
 // so the route stays a wiring file (L5 rule 6).
+import { OfflineComposer, OfflineNote } from '../OfflineNote';
+import { refusedOffline } from '../OfflineToast';
 import { liveQuery, useNavigate } from '@solidjs/router';
 import { For, Show, createEffect, createSignal, onCleanup } from 'solid-js';
 
 import { Avatar } from '../Avatar';
+import { PendingBadge } from '../PendingBadge';
 import { SmartTextarea } from './SmartTextarea';
 import { tombstoneLine } from './lines';
-import { createEngine } from '../../lib/sync';
-import { perfFirstValue } from '../../lib/perf';
-import { cachedStream } from '../../lib/cache';
+import { createEngine, type OpSpec } from '../../lib/sync';
+import { chatRowKey, mergeChatRows } from '../../lib/chat-rows';
+import { chatSlice } from '../../lib/board-slices';
+import { cachedStream, cancellable, cancelSignal } from '../../lib/cache';
+import { createQueueSurface, CHAT_QUEUE_KIND } from '../../lib/outbox-authors';
+import type { OutboxRecord } from '../../lib/outbox-store';
 import { renderMarkdown } from '../../lib/markdown';
 import { mentionIds, mentionTeamIds } from '../../lib/notification-text';
 import {
@@ -38,6 +44,7 @@ import {
 } from '../../lib/access';
 import { errorMessage } from '../../lib/error-message';
 import { captureChatMessageSent } from '../../lib/telemetry';
+import { useOffline } from '../../lib/use-offline';
 
 /**
  * The board-level chat — the card drawer's comment experience, lifted to
@@ -83,55 +90,123 @@ export function BoardChat(props: {
    *  exact message — mention backlinks click through to it. */
   anchorMessageId: () => string | null;
 }) {
+  // #260 — the offline honesty gate, same as the drawer's ChatPanel: an
+  // empty list is only "no messages yet" when the engine ever saw an
+  // answer (live or saved); offline with nothing saved it says the
+  // honest thing instead, and the rows' edit/delete (which never queue)
+  // wait for a connection.
+  const offline = useOffline();
   type ChatSnapshot = { list: BoardMessageRow[] };
+  /** A chat post's stored payload (#256): apply-shaped (the same literal
+   *  the relay broadcasts) but sent via postBoardMessage — the record's
+   *  kind ('board-chat-message') keeps the surfaces honest about that. */
+  type ChatPostPayload = {
+    kind: 'comment-created';
+    tempId: string;
+    cardId: string;
+    body: string;
+    author: string;
+    authorId: string | null;
+    avatarUrl: string | null;
+    createdAt: string;
+    clientOp: string;
+    countBefore: number;
+  };
   // Phase 4 (ADR-3): the chat panel consumes the board TOPIC's chat slice —
   // liveQuery dedupes by (name + args), so this shares the board engine's
   // one connection instead of opening its own producer and socket.
   const topicLive = liveQuery(boardStream, 'board');
   const engine = createEngine<ChatSnapshot>({
-    streamSource: (key) =>
-      (async function* (): AsyncGenerator<ChatSnapshot> {
+    // #241 — same lifetime contract as the drawer's engines: the engine
+    // cancels on panel close (route leave / panel unmount); the cascade
+    // unwinds the chain and the slice's finally releases the panel's
+    // shared-topic subscription — the board route's own subscription
+    // keeps the channel (the router refcounts consumers).
+    streamSource: (key) => {
+      const signal = cancelSignal();
+      const stream = cachedStream(
+        `board-chat:${key}`,
         // Perf mark: chat panel open → first value. Warm opens paint the
-        // cached page instantly (cachedStream), the live value revalidates.
-        for await (const list of await perfFirstValue(
-          cachedStream(
-            `board-chat:${key}`,
-            () =>
-              (async function* (): AsyncGenerator<BoardMessageRow[]> {
-                for await (const composite of await topicLive(key)) yield composite.chat;
-              })(),
-            'board-chat-revalidate',
-          ),
-          'board-chat-open',
-        )) {
-          yield { list };
-        }
-      })(),
+        // cached page instantly (cachedStream owns the mark), the live
+        // value revalidates and refreshes the cache.
+        () => chatSlice({ boardId: key, topic: (id) => topicLive(id), signal }),
+        'board-chat-revalidate',
+        'board-chat-open',
+      );
+      return cancellable<ChatSnapshot>(
+        (async function* (): AsyncGenerator<ChatSnapshot> {
+          for await (const list of stream) yield { list };
+        })(),
+        () => {
+          stream.cancel();
+          signal.fire();
+        },
+      );
+    },
     key: () => props.boardId,
     empty: { list: [] },
     clone: (snapshot) => ({ list: snapshot.list.slice() }),
+    // The shared chat merge (#230): kept rows win, and a kept provisional
+    // row swaps to its durable identity when its echo lands mid-follow-up.
+    // The row a UI affordance is open on (#230 reopened: an editor with a
+    // typed draft, an armed delete) is HELD through the swap — it swaps
+    // in place instead of being replaced, so its DOM survives with it.
     merge: (draft, snapshot, keep) => {
-      const kept = draft.list.filter((row) => keep.has(row.id));
-      const keptIds = new Set(kept.map((row) => row.id));
-      const prev = new Map(draft.list.map((row) => [row.id, row]));
-      const merged = [
-        ...snapshot.list
-          .filter((row) => !keptIds.has(row.id))
-          .map((row) => {
-            const old = prev.get(row.id);
-            return old && JSON.stringify(old) === JSON.stringify(row) ? old : { ...row };
-          }),
-        ...kept,
-      ].sort(
-        (a, b) => chatSeq(a) - chatSeq(b) || +new Date(a.created_at) - +new Date(b.created_at),
-      );
-      if (draft.list.length !== merged.length || draft.list.some((row, i) => row !== merged[i])) {
-        draft.list = merged;
-      }
+      mergeChatRows(draft, snapshot.list, keep, heldChatKey());
     },
     status: () => topicLive.status(props.boardId),
     refresh: async () => ({ list: await getBoardChatSnapshot(props.boardId) }),
   });
+
+  // ── the durable queue for this panel's posts (#256) ──────────────────
+  // A chat message survives the panel closing and the tab dying: the
+  // record enqueues before the dispatch, replays as a pending row when
+  // the chat reopens, and drains under the shared per-user Web Lock —
+  // here while the panel lives, the app-wide drainer otherwise. The
+  // RECORD kind is queue-only ('board-chat-message'): the board engine
+  // must never adopt it (its payload is apply-shaped, but its send is
+  // postBoardMessage, not the registry's addComment).
+  const queue = createQueueSurface({
+    engine,
+    userId: () => props.myId,
+    owns: (record) => record.kind === CHAT_QUEUE_KIND && record.boardId === props.boardId,
+  });
+  /** Rebuild a replayed message's engine spec from its stored record. */
+  const chatSpecFromRecord = (record: OutboxRecord): OpSpec<ChatSnapshot> | null => {
+    const payload = record.payload as ChatPostPayload | null;
+    if (!payload || payload.kind !== 'comment-created') return null;
+    return {
+      kind: payload.kind,
+      guards: [payload.tempId],
+      tempIds: [payload.tempId],
+      describe: () => 'send your message',
+      apply: (current) => {
+        if (!current.list.some((row) => row.id === payload.tempId)) {
+          current.list.push({
+            id: payload.tempId,
+            body: payload.body,
+            author: payload.author,
+            author_id: payload.authorId,
+            avatar_url: payload.avatarUrl,
+            created_at: payload.createdAt,
+            edited_at: null,
+            client_op: payload.clientOp,
+          });
+          current.list = [...current.list].sort(
+            (a, b) => chatSeq(a) - chatSeq(b) || +new Date(a.created_at) - +new Date(b.created_at),
+          );
+        }
+      },
+      send: () => postBoardMessage(record.boardId, payload.body, payload.clientOp),
+      resolveIds: (durable) => {
+        const row = durable.list.find((entry) => entry.client_op === payload.clientOp);
+        return row ? { [payload.tempId]: row.id } : {};
+      },
+      echo: (durable) => durable.list.some((row) => row.client_op === payload.clientOp),
+    };
+  };
+  void queue.rehydrate(chatSpecFromRecord);
+  onCleanup(() => queue.dispose());
 
   // Auto-follow: latest at the bottom.
   let scroller: HTMLDivElement | undefined;
@@ -264,7 +339,7 @@ export function BoardChat(props: {
   const [draft, setDraft] = createSignal('');
   const post = () => {
     const body = draft().trim();
-    if (!body) return;
+    if (!body || refusedOffline()) return;
     setDraft('');
     const clientOp = crypto.randomUUID();
     const payload = {
@@ -279,31 +354,81 @@ export function BoardChat(props: {
       clientOp,
       countBefore: 0,
     };
-    engine.mutate({
-      kind: payload.kind,
-      guards: [payload.tempId],
-      tempIds: [payload.tempId],
-      apply: (current) => {
-        current.list.push({
-          id: payload.tempId,
-          body,
-          author: payload.author,
-          author_id: payload.authorId,
-          avatar_url: payload.avatarUrl,
-          created_at: payload.createdAt,
-          edited_at: null,
-          client_op: payload.clientOp,
-        });
-        current.list = [...current.list].sort(
-          (a, b) => chatSeq(a) - chatSeq(b) || +new Date(a.created_at) - +new Date(b.created_at),
-        );
+    // #256 — the durable record, enqueued before the dispatch: a
+    // transport failure parks (the message is never lost), a refusal
+    // keeps the plain reason, and a closed panel's record is the app
+    // drainer's to send.
+    const record: OutboxRecord = {
+      id: crypto.randomUUID(),
+      userId: props.myId ?? '',
+      boardId: props.boardId,
+      kind: CHAT_QUEUE_KIND,
+      payload,
+      enqueuedAt: Date.now(),
+      attempts: 0,
+      summary: `Send “${body.length > 40 ? `${body.slice(0, 40)}…` : body}” to the board chat`,
+    };
+    const tracked = queue.author(record, () =>
+      postBoardMessage(props.boardId, body, clientOp).then((ack) => {
+        // The op reports mentions it could not deliver (0104) — the
+        // server truth behind the composer's pre-flight guess.
+        const withheld = ack.withheld;
+        if (withheld.users.length > 0 || withheld.teams.length > 0) {
+          const names = [
+            ...withheld.users.map((person) => person.name),
+            ...withheld.teams.map((team) => `@${team.name}`),
+          ].join(', ');
+          showAccessNote(`Not delivered to ${names} — they can't see this board.`);
+        }
+        return ack;
+      }),
+    );
+    engine.mutate(
+      {
+        kind: payload.kind,
+        guards: [payload.tempId],
+        tempIds: [payload.tempId],
+        // #121 — the chat engines' kinds aren't registry kinds; literal
+        // copy keeps the toast specific without a describer record.
+        describe: () => 'send your message',
+        apply: (current) => {
+          current.list.push({
+            id: payload.tempId,
+            body,
+            author: payload.author,
+            author_id: payload.authorId,
+            avatar_url: payload.avatarUrl,
+            created_at: payload.createdAt,
+            edited_at: null,
+            client_op: payload.clientOp,
+          });
+          current.list = [...current.list].sort(
+            (a, b) => chatSeq(a) - chatSeq(b) || +new Date(a.created_at) - +new Date(b.created_at),
+          );
+        },
+        // The queue-tracked send: an ACK deletes the record, a transport
+        // failure parks (the row stays pending), a refusal fails the op.
+        send: () => tracked.send(),
+        parkOnTransport: tracked.parkOnTransport,
+        // #230 — the create mints the durable id its follow-ups (an edit
+        // or delete inside the provisional window) send: straight off the
+        // ACK when the server returns the row, and off the retiring echo
+        // otherwise. Keyed by the temp id the follow-ups await on.
+        resolveAck: (ack) => {
+          const id = (ack as { id?: string } | null | undefined)?.id;
+          return id ? { [payload.tempId]: id } : {};
+        },
+        resolveIds: (durable) => {
+          const row = durable.list.find((entry) => entry.client_op === clientOp);
+          return row ? { [payload.tempId]: row.id } : {};
+        },
+        // The board chat's behavior event (a card comment is a different
+        // surface; the board chat is the collaboration pulse).
+        telemetry: () => captureChatMessageSent({ boardId: props.boardId, length: body.length }),
+        echo: (durable) => durable.list.some((row) => row.client_op === clientOp),
       },
-      send: () => postBoardMessage(props.boardId, body, clientOp),
-      // The board chat's behavior event (a card comment is a different
-      // surface; the board chat is the collaboration pulse).
-      telemetry: () => captureChatMessageSent({ boardId: props.boardId, length: body.length }),
-      echo: (durable) => durable.list.some((row) => row.client_op === clientOp),
-    });
+      record.id,
+    );
     checkBlocked(body);
   };
 
@@ -330,55 +455,97 @@ export function BoardChat(props: {
     return { role: 'team_admin', teamId: props.myTeamAdmin?.teamId ?? null };
   };
   const [editingId, setEditingId] = createSignal<string | null>(null);
+  // The open editor's stable address (#230 reopened): the row's
+  // chatRowKey, which the provisional→durable id swap leaves untouched.
+  // The render gate compares THIS, never editingId — the id goes stale
+  // mid-edit when the swap rewrites it.
+  const [editingKey, setEditingKey] = createSignal<string | null>(null);
   const [editDraft, setEditDraft] = createSignal('');
+  // The armed delete's address: a chatRowKey for the same reason (#230
+  // reopened) — an id-addressed confirm silently disarms at the swap.
   const [confirmId, setConfirmId] = createSignal<string | null>(null);
   let confirmTimer: ReturnType<typeof setTimeout> | undefined;
   onCleanup(() => clearTimeout(confirmTimer));
 
   let editOriginal = '';
+  // The row's client_op at editor-open time: the identity that survives
+  // the provisional→durable id swap (#230) — the editor can stay open
+  // across the swap, and the id it captured goes stale.
+  let editClientOp: string | null = null;
   const startEdit = (message: BoardMessageRow) => {
     setEditingId(message.id);
+    setEditingKey(chatRowKey(message));
     setEditDraft(message.body);
     editOriginal = message.body;
+    editClientOp = message.client_op;
   };
+  /** #230 reopened — the key of the row a surface is interacting with:
+   *  the merge holds it through the identity swap (in place, DOM and
+   *  focus intact) so the editor or armed delete outlives it. */
+  const heldChatKey = () => editingKey() ?? confirmId();
   /** Optimistic edit: the bubble swaps instantly, the guard holds until
    *  the live echo carries the new body. An unchanged body closes the
-   *  editor without stamping an edit. */
+   *  editor without stamping an edit. A just-posted row still carries
+   *  its provisional id: the op queues behind the create (awaits) and
+   *  sends the durable id the create resolved (#230) — never the
+   *  provisional one. */
   const saveEdit = () => {
     const id = editingId();
     const body = editDraft().trim();
     if (!id || !body) return;
     if (body === editOriginal) {
       setEditingId(null);
+      setEditingKey(null);
       return;
     }
+    if (refusedOffline()) return;
+    const clientOp = editClientOp;
     const editedAt = new Date().toISOString();
     setEditingId(null);
+    setEditingKey(null);
     engine.mutate({
       kind: 'message-edited',
       guards: [id],
+      awaits: [id],
+      describe: () => 'save that edit',
       apply: (draft) => {
-        const row = draft.list.find((entry) => entry.id === id);
+        // The row may have swapped to its durable id while the editor
+        // was open — client_op is the stable address across the swap.
+        const row = draft.list.find(
+          (entry) => entry.id === id || (clientOp !== null && entry.client_op === clientOp),
+        );
         if (row) {
           row.body = body;
           row.edited_at = editedAt;
         }
       },
-      send: () => editBoardMessage(id, body),
-      echo: (durable) => durable.list.some((row) => row.id === id && row.body === body),
+      send: (resolved) => editBoardMessage(resolved[id] ?? id, body),
+      echo: (durable) =>
+        clientOp !== null
+          ? durable.list.some((row) => row.client_op === clientOp && row.body === body)
+          : durable.list.some((row) => row.id === id && row.body === body),
     });
   };
   /** Optimistic delete: the row becomes a tombstone in place (who deleted
    *  it, in what role); the guard holds until the echo carries the
-   *  server-stamped trail. */
+   *  server-stamped trail. A just-posted row still carries its
+   *  provisional id: the op queues behind the create (awaits) and sends
+   *  the durable id the create resolved (#230). */
   const removeMessage = (message: BoardMessageRow) => {
+    if (refusedOffline()) return;
     const as = deleteAsFor(message);
     const at = new Date().toISOString();
     engine.mutate({
       kind: 'message-deleted',
       guards: [message.id],
+      awaits: [message.id],
+      describe: () => 'delete that message',
       apply: (draft) => {
-        const row = draft.list.find((entry) => entry.id === message.id);
+        const row = draft.list.find(
+          (entry) =>
+            entry.id === message.id ||
+            (message.client_op !== null && entry.client_op === message.client_op),
+        );
         if (row) {
           row.deleted_at = at;
           row.deleted_by = props.myId;
@@ -387,19 +554,25 @@ export function BoardChat(props: {
           row.body = '';
         }
       },
-      send: () => deleteBoardMessage(message.id),
+      send: (resolved) => deleteBoardMessage(resolved[message.id] ?? message.id),
       echo: (durable) =>
-        durable.list.some((row) => row.id === message.id && Boolean(row.deleted_at)),
+        message.client_op !== null
+          ? durable.list.some(
+              (row) => row.client_op === message.client_op && Boolean(row.deleted_at),
+            )
+          : durable.list.some((row) => row.id === message.id && Boolean(row.deleted_at)),
     });
   };
-  /** Two-step delete: the first click arms ("Delete?"), the second fires. */
+  /** Two-step delete: the first click arms ("Delete?"), the second fires.
+   *  The armed state is keyed by chatRowKey (#230 reopened): a confirm
+   *  armed on a provisional row stays armed across the id swap. */
   const askDelete = (message: BoardMessageRow) => {
-    if (confirmId() === message.id) {
+    if (confirmId() === chatRowKey(message)) {
       clearTimeout(confirmTimer);
       setConfirmId(null);
       removeMessage(message);
     } else {
-      setConfirmId(message.id);
+      setConfirmId(chatRowKey(message));
       clearTimeout(confirmTimer);
       confirmTimer = setTimeout(() => setConfirmId(null), 3000);
     }
@@ -518,9 +691,21 @@ export function BoardChat(props: {
         <Show
           when={engine.view().list.length > 0}
           fallback={
-            <p class="py-8 text-center text-xs text-neutral-400">
-              No messages yet — say hi, @mention people or teams.
-            </p>
+            <Show
+              when={offline() && !engine.resolved()}
+              fallback={
+                <p class="py-8 text-center text-xs text-neutral-400">
+                  No messages yet — say hi, @mention people or teams.
+                </p>
+              }
+            >
+              {/* #260: never loaded on this device + offline ≠ "no
+                  messages yet" — the chat may have history; the device
+                  just can't reach it. The composer below still queues. */}
+              <p class="py-8 text-center text-xs text-neutral-400">
+                Messages need a connection — this chat isn't saved on this device yet.
+              </p>
+            </Show>
           }
         >
           <ul class="flex flex-col gap-3">
@@ -576,11 +761,19 @@ export function BoardChat(props: {
                             (edited)
                           </span>
                         </Show>
-                        <Show when={canEditMsg(message) || canDeleteMsg(message)}>
+                        {/* The pending marker (#146): this row's op (the
+                            send, an edit, a delete) is still in flight —
+                            the engine already knows, the badge just shows
+                            it. */}
+                        <PendingBadge when={engine.isSaving(message.id)} />
+                        {/* Offline (#260) the row's edit/delete can never
+                            land (they don't queue like the composer), so
+                            the affordances wait for a connection. */}
+                        <Show when={!offline() && (canEditMsg(message) || canDeleteMsg(message))}>
                           <span
                             class={[
                               'flex items-center gap-1 transition-opacity',
-                              confirmId() === message.id
+                              confirmId() === chatRowKey(message)
                                 ? 'opacity-100'
                                 : 'opacity-0 group-hover:opacity-100',
                             ]}
@@ -599,17 +792,17 @@ export function BoardChat(props: {
                               <button
                                 type="button"
                                 title={
-                                  confirmId() === message.id
+                                  confirmId() === chatRowKey(message)
                                     ? 'Click again to delete'
                                     : 'Delete message'
                                 }
                                 class={[
                                   'rounded px-1 text-[10px] font-semibold hover:bg-neutral-200 dark:hover:bg-neutral-700',
-                                  { 'text-red-500': confirmId() === message.id },
+                                  { 'text-red-500': confirmId() === chatRowKey(message) },
                                 ]}
                                 onClick={() => askDelete(message)}
                               >
-                                {confirmId() === message.id ? 'Delete?' : '🗑'}
+                                {confirmId() === chatRowKey(message) ? 'Delete?' : '🗑'}
                               </button>
                             </Show>
                           </span>
@@ -639,7 +832,11 @@ export function BoardChat(props: {
                         }
                       >
                         <Show
-                          when={editingId() !== message.id}
+                          // Keyed by chatRowKey, not the id (#230 reopened):
+                          // the id swaps mid-edit, the key doesn't — an
+                          // editor opened on a provisional row stays open
+                          // across the swap, draft and focus intact.
+                          when={editingKey() !== chatRowKey(message)}
                           fallback={
                             <form
                               class={[
@@ -671,7 +868,10 @@ export function BoardChat(props: {
                                 <button
                                   type="button"
                                   class="rounded-md px-2 py-0.5 font-medium text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-800"
-                                  onClick={() => setEditingId(null)}
+                                  onClick={() => {
+                                    setEditingId(null);
+                                    setEditingKey(null);
+                                  }}
                                 >
                                   Cancel
                                 </button>
@@ -689,7 +889,7 @@ export function BoardChat(props: {
                           <div
                             class={`prose-card mt-0.5 rounded-xl px-3 py-2 text-left text-sm leading-relaxed ${
                               mine()
-                                ? 'bg-indigo-600 text-white dark:bg-indigo-500'
+                                ? 'bg-indigo-600 text-white! dark:bg-indigo-500'
                                 : 'bg-neutral-100 dark:bg-neutral-800/60'
                             }`}
                             // oxlint-disable-next-line solid/no-innerhtml -- renderMarkdown() sanitizes (DOMPurify)
@@ -705,6 +905,13 @@ export function BoardChat(props: {
               }}
             </For>
           </ul>
+          {/* #260 — with rows saved on the device, their edit/delete (and
+              any older page) wait for a connection: the shared note
+              under the list is why, where the affordances went. The
+              empty case needs no second note — its honest face says it. */}
+          <Show when={engine.view().list.length > 0}>
+            <OfflineNote />
+          </Show>
         </Show>
       </div>
 
@@ -777,9 +984,16 @@ export function BoardChat(props: {
         <Show
           when={props.canEdit}
           fallback={
-            <p class="text-center text-xs text-neutral-400">
-              View only — ask an admin for write access to chat.
-            </p>
+            <Show
+              when={offline()}
+              fallback={
+                <p class="text-center text-xs text-neutral-400">
+                  View only — ask an admin for write access to chat.
+                </p>
+              }
+            >
+              <OfflineComposer what="chatting" />
+            </Show>
           }
         >
           <form

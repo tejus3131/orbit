@@ -1,6 +1,6 @@
 # Feature: MCP connections and permissions
 
-**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-01 · **Describes:** current · **Cards:** #106, #76, #75→#111
+**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-04 · **Describes:** current · **Cards:** #106, #76, #75→#111, #228, #112
 **Purpose:** How an AI agent connects to Orbit through MCP, what a person grants it (per workspace, per action), how the grant is enforced, and how agent actions are labelled.
 
 ## What it does (user's words)
@@ -60,6 +60,18 @@ any time."
   `tools/call` re-checks (`opAllowed`). Inside SQL every op checks
   `mcp_scope_ok` (workspace boundary) and `mcp_op_ok` (per-workspace op
   grant).
+- **A created workspace joins the creating connection** (ADR-21,
+  `0100`): when a per-workspace connection with the account
+  "Create workspaces" grant runs `create_workspace`, the new workspace
+  is added to THAT connection's `workspace_ops` with all workspace
+  permissions (the user is its owner — the grant is exactly what they
+  could grant themselves on the connection page). The result names the
+  connection, links to `/connection/<id>` where the user can restrict
+  it, and says the connection now has full access to the new
+  workspace. Only the creating connection gains it; the scope change
+  is recorded in `api_token_events`. Nothing else softens: connections
+  without the grant are still refused, and legacy workspace-scoped
+  connections are still refused outright.
 - **Legacy tokens** (`allowed_ops` / `workspace_scope`, no
   `workspace_ops`): `allowed_ops = null` means **every tool**. They
   convert on their next edit.
@@ -73,7 +85,10 @@ any time."
 ## Data
 
 `api_tokens` (`name`, `token_hash`, `workspace_ops`, legacy
-`allowed_ops` / `workspace_scope`, `last_used_at`), `mcp_auth_codes`.
+`allowed_ops` / `workspace_scope`, `last_used_at`), `mcp_auth_codes`,
+`api_token_events` (the append-only audit of connection scope changes:
+`kind = 'workspace_scope_added'`, one row per grown token with the
+workspace snapshot in `detail`).
 
 ## Web surface
 
@@ -82,7 +97,12 @@ any time."
   visitor gets a sign-in link that returns with the OAuth request intact
   (`signInHref`, #104 / #111).
 - `/connection/[tokenId]`: rename, change permissions (same picker),
-  revoke.
+  revoke. Every successful mutation revalidates the router queries that
+  cache it — `my-tokens` on rename and revoke, `connection` on all
+  three — so the profile list and the detail page reflect the change on
+  their next read, with no reload (#228). Revoke shows its in-flight
+  state ("Revoking…") and is disabled while offline, with the reason
+  on the page (it can't be queued).
 - `/profile`: the list of connections.
 - `/docs/mcp`: public setup docs and the tool list
   (`src/routes/docs/mcp.tsx`).
@@ -102,6 +122,12 @@ tells clients to re-run OAuth. A denied op returns a readable "not
 permitted" message that names the consent page. Telemetry capture is
 fire-and-forget with a 1 s bound.
 
+> **Offline target ([ADR-0022](../../decisions/0022-offline-model.md)):**
+> MCP is online-only: agents are online clients, and every tool call
+> needs the network. Creating or revoking a connection will be disabled
+> with the reason shown, and the consent flow (which includes sign-in)
+> is online-only.
+
 ## Telemetry
 
 `mcp_tool_call` (`tool`, `op`, `workspace_id` when single, `ms`, `ok`,
@@ -110,13 +136,19 @@ skipped when `POSTHOG_*` isn't set.
 
 ## Known gaps
 
-- **#76:** `create_workspace` makes a workspace the same connection
-  can't use (scope doesn't grow).
+- **#76: resolved by #112 (ADR-21)** — a workspace created through a
+  scoped connection now joins that connection's scope with full
+  workspace permissions; the result carries the connection-page link.
+- **Cross-tab staleness:** `api_tokens` has no realtime channel, so a
+  connection minted or revoked in one tab doesn't appear or disappear
+  in another tab's open `/profile` until that tab revalidates. In-tab
+  mutations revalidate (#228); a token minted by the OAuth exchange
+  lands outside the browser entirely, so the list only catches it on
+  the next read.
 - **No `resolve_card` / `unresolve_card` tools**, even though they're in
   the permission taxonomy.
 - **`mcp_exec` regressed to the inline body** in `0085_rebrand_orbit.sql`.
   The per-op functions (ADR-5) are no longer called.
 - Tokens never expire. Rate limits are per isolate, not global. The edge
-  function uses the legacy `SUPABASE_SERVICE_ROLE_KEY` and has no tests
-  beyond `deno check` (audit A-18 / A-31).
+  function has no tests beyond `deno check` (audit A-31).
 - Legacy `allowed_ops = null` tokens still see every tool.

@@ -47,6 +47,9 @@ fold directly (`card-assignee-set`) with no card fetch. The
 `card_assignees` binding is **unfiltered** (the table has no `board_id`),
 so every board viewer's stream receives every assignment change.
 
+> **Offline ([ADR-0026](../../decisions/0026-offline-is-read-only.md)):**
+> Assigning and unassigning are unavailable offline.
+
 ## Telemetry
 
 None.

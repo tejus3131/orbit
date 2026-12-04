@@ -4,6 +4,8 @@
 // mention turned into an access request the admin grants from the bell.
 // Both journeys restore the seed: Otto's membership is removed, Vic's
 // granted board access is set back to None.
+import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 
 import { gotoHydrated, liveBoard } from './support/board';
@@ -71,7 +73,7 @@ test('invite → the accept page joins the workspace → the roster updates live
     // failed — and one that fails on a green journey FAILS the test;
     // a journey failure stays the reported failure. A pending invite
     // left by a failed accept is harmless: the next invite reuses its
-    // row with a fresh token (upsert on workspace+email).
+    // row (upsert on workspace+email).
     const restoreCtx = await browser.newContext({
       storageState: authFile('owner'),
       serviceWorkers: 'block',
@@ -122,6 +124,9 @@ test('a blocked mention becomes an access request the admin grants from the bell
   // Mia can edit the Private board; Vic (a member) has no access to it.
   const mia = await pageAs(browser, 'member');
   const vic = await pageAs(browser, 'viewer');
+  // Adam is the OTHER workspace admin: access requests reach him too, and
+  // #232's bar is that HIS bell clears live when Olivia resolves one.
+  const adam = await pageAs(browser, 'admin');
   let failed = false;
   try {
     await test.step('Mia mentions Vic — who cannot see the board', async () => {
@@ -140,6 +145,17 @@ test('a blocked mention becomes an access request the admin grants from the bell
       await expect(mia.getByText(/Asked the workspace admins/)).toBeVisible();
     });
 
+    await test.step('Adam’s bell shows the request too', async () => {
+      // The other admin's page must be watching BEFORE the grant: the
+      // point of #232 is that the delete reaches a page already open on
+      // the row — a bell opened after the grant would prove nothing.
+      await gotoHydrated(adam, '/legal/terms');
+      await adam.getByTitle('Notifications').click();
+      await expect(
+        adam.locator('li').filter({ hasText: 'asked you to give Vic Viewer access' }),
+      ).toBeVisible();
+    });
+
     await test.step('Olivia grants it from her bell', async () => {
       // The owner's page is already signed in (this test's storageState).
       await gotoHydrated(page, '/legal/terms');
@@ -155,27 +171,28 @@ test('a blocked mention becomes an access request the admin grants from the bell
       await grant.first().click();
     });
 
+    await test.step('the request leaves both admins’ bells without a reload', async () => {
+      // #232: notifications runs REPLICA IDENTITY FULL, so the DELETE
+      // carries user_id and the inbox's per-viewer filter
+      // (`user_id=eq.<me>`) delivers it in-session — the acting admin's
+      // bell and the other admin's alike. The bar is "within a second";
+      // the 1.5s window allows the local stack's propagation slack
+      // without blessing a slow delivery. (At replica identity DEFAULT
+      // the filtered DELETE was dropped and the row survived until a
+      // reload — the workaround this replaced.) The clocks start at the
+      // grant, so this runs before anything else.
+      const gone = async (bell: Page) =>
+        expect(
+          bell.locator('li').filter({ hasText: 'asked you to give Vic Viewer access' }),
+        ).toHaveCount(0, { timeout: 1_500 });
+      await Promise.all([gone(page), gone(adam)]);
+    });
+
     await test.step('Vic can now open the board', async () => {
       // The durable proof of the grant — it does not depend on any
       // page's realtime having delivered the resolution.
       await gotoHydrated(vic, `/b/${BOARDS.private}`);
       await expect(vic.getByRole('button', { name: 'Private', exact: true })).toBeVisible();
-    });
-
-    await test.step('the request leaves the bell after a reload', async () => {
-      // The grant resolves the request server-side (the row is deleted).
-      // In-session the bell may keep showing it: the inbox's realtime
-      // channel filters on user_id, and with the notifications table at
-      // replica identity DEFAULT Supabase cannot evaluate that filter
-      // on DELETE payloads, so the delete never reaches the page and
-      // the feed only re-snapshots on events that DO arrive (reported
-      // on #154). The durable assertion is a fresh load: the new
-      // snapshot reflects the resolved request.
-      await gotoHydrated(page, '/legal/terms');
-      await page.getByTitle('Notifications').click();
-      await expect(
-        page.locator('li').filter({ hasText: 'asked you to give Vic Viewer access' }),
-      ).toHaveCount(0);
     });
   } catch (journeyError) {
     failed = true;
@@ -183,6 +200,7 @@ test('a blocked mention becomes an access request the admin grants from the bell
   } finally {
     await mia.close();
     await vic.close();
+    await adam.close();
     // Restore the seed: Vic's granted access goes back to None. It MUST
     // run even when an assert failed — a leftover grant would break the
     // blocked-mention step of every later run — and a restore that
@@ -216,6 +234,112 @@ test('a blocked mention becomes an access request the admin grants from the bell
       if (!failed) throw restoreError;
       console.error(
         '[j5] Vic-access restore failed (journey failure reported above):',
+        restoreError,
+      );
+    }
+  }
+});
+
+/** Run SQL inside the stack's own Postgres container (the j0 restore
+ *  pattern: Docker is a prerequisite wherever the stack runs, a local
+ *  psql is not). */
+function stackSql(...statements: string[]): void {
+  const projectId =
+    readFileSync('supabase/config.toml', 'utf8').match(/^project_id = "(.+)"$/m)?.[1] ?? '';
+  if (!projectId) throw new Error('e2e: no project_id in supabase/config.toml');
+  execFileSync(
+    'docker',
+    [
+      'exec',
+      `supabase_db_${projectId}`,
+      'psql',
+      '-U',
+      'postgres',
+      '-d',
+      'postgres',
+      '-q',
+      ...statements.flatMap((sql) => ['-c', sql]),
+    ],
+    { stdio: ['ignore', 'ignore', 'ignore'] },
+  );
+}
+
+// #222: an invite is bound to the address it was sent to and expires.
+// The journey invites Otto, ages the invite past its seven-day window
+// straight in the database, and checks both refusals read as what they
+// are: expired for the addressee, wrong-account (with the address
+// masked) for anyone else holding the link. Neither acceptance has a
+// side effect — the only seed change is the invite row itself.
+test('an expired invite is refused — and only its addressee may accept', async ({
+  page,
+  browser,
+}) => {
+  let failed = false;
+  let ottoCtx: BrowserContext | undefined;
+  let miaCtx: BrowserContext | undefined;
+  try {
+    let acceptUrl = '';
+    await test.step('the owner invites Otto', async () => {
+      await gotoHydrated(page, `/w/${WORKSPACE_ALPHA}/members`);
+      await page.getByPlaceholder('teammate@company.com').fill(ROLES.outsider.email);
+      await page.getByRole('button', { name: 'Invite', exact: true }).click();
+      const link = page.locator('input[readonly]');
+      await expect(link).toBeVisible();
+      acceptUrl = await link.inputValue();
+    });
+
+    // Age the invite past its window: the token is the URL's last
+    // segment (32 hex chars — safe to inline into the statement).
+    const token = acceptUrl.split('/invite/')[1];
+    stackSql(
+      `update public.workspace_invites set expires_at = now() - interval '1 hour' where token = '${token}'`,
+    );
+
+    ottoCtx = await browser.newContext({
+      storageState: authFile('outsider'),
+      serviceWorkers: 'block',
+    });
+    const otto = await ottoCtx.newPage();
+    await test.step('Otto sees the expired state', async () => {
+      await gotoHydrated(otto, acceptUrl);
+      await expect(otto.getByText('Invite expired')).toBeVisible();
+      await expect(otto.getByRole('alert')).toHaveText(
+        'This invite has expired — ask an admin to resend it.',
+      );
+    });
+
+    miaCtx = await browser.newContext({
+      storageState: authFile('member'),
+      serviceWorkers: 'block',
+    });
+    const mia = await miaCtx.newPage();
+    await test.step('Mia sees the wrong-account state, address masked', async () => {
+      await gotoHydrated(mia, acceptUrl);
+      await expect(mia.getByText("You can't accept this invite")).toBeVisible();
+      await expect(mia.getByRole('alert')).toContainText('o***@example.test');
+      // The wrong-account copy says what to do; the resend hint would
+      // point the holder of the wrong link the wrong way (#222).
+      await expect(
+        mia.getByText('Ask an admin to resend it — links can be used only once.'),
+      ).toHaveCount(0);
+    });
+  } catch (journeyError) {
+    failed = true;
+    throw journeyError;
+  } finally {
+    await ottoCtx?.close().catch(() => {});
+    await miaCtx?.close().catch(() => {});
+    // Restore the seed: this journey's invite (and any pending leftover
+    // from the first journey — same workspace, same address) goes away,
+    // exactly as the seed has it.
+    try {
+      stackSql(
+        `delete from public.workspace_invites where workspace_id = '${WORKSPACE_ALPHA}' and email = '${ROLES.outsider.email}'`,
+      );
+    } catch (restoreError) {
+      if (!failed) throw restoreError;
+      console.error(
+        '[j5] invite-row restore failed (journey failure reported above):',
         restoreError,
       );
     }

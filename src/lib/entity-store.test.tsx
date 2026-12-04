@@ -11,6 +11,7 @@ import { createEffect, createRoot, flush } from 'solid-js';
 
 import { createEntityStore, type EntityStore, type TagEntity } from './entity-store';
 import { __testAge, cacheClear, cacheGet, cacheSetUser } from './cache';
+import { setTelemetryRuntimeForTests, type TelemetryRuntime } from './telemetry';
 import type { BoardSnapshot, CardView, ListRow } from './boards';
 import type { WorkspaceDetail } from './workspaces';
 
@@ -81,6 +82,50 @@ const boardSnapshot = (cards: CardView[]): BoardSnapshot => ({
   denied: false,
 });
 
+/** The server's denied shape: the EMPTY_BOARD placeholder row (the id
+ *  survives, everything else is empty, `workspace_id` is null) with
+ *  nothing else to show — what `snapshot()` yields a caller with no
+ *  access (boards.ts). */
+const deniedSnapshot = (): BoardSnapshot => ({
+  board: {
+    id: 'b1',
+    name: '',
+    owner_id: '',
+    workspace_id: null,
+    created_at: '',
+    updated_at: '',
+    client_op: null,
+    description: '',
+    access_delegation: false,
+  },
+  lists: [],
+  cards: [],
+  revision: 1,
+  myAccess: null,
+  denied: true,
+});
+
+/** The telemetry fake: the malformed-shape report is the observable
+ *  (the same shape telemetry.test.tsx drives). */
+function fakeRuntime(): {
+  runtime: TelemetryRuntime;
+  captured: Array<{ event: string; properties: Record<string, unknown> }>;
+} {
+  const captured: Array<{ event: string; properties: Record<string, unknown> }> = [];
+  return {
+    captured,
+    runtime: {
+      identify: () => {},
+      reset: () => {},
+      setPersonPropertiesForFlags: () => {},
+      resetPersonPropertiesForFlags: () => {},
+      reloadFeatureFlags: () => {},
+      capture: (event, properties) => captured.push({ event, properties: properties ?? {} }),
+      register: () => {},
+    },
+  };
+}
+
 const wsDetail = (
   tags: Array<{ id: string; name: string; description: string }>,
 ): WorkspaceDetail => ({
@@ -102,6 +147,7 @@ describe('entity store', () => {
   afterEach(async () => {
     cacheClear();
     cacheSetUser('');
+    setTelemetryRuntimeForTests(null);
     await settle();
   });
 
@@ -239,6 +285,103 @@ describe('entity store', () => {
     dispose();
   });
 
+  // ── the ingest boundary: every snapshot shape lands or is skipped ───
+  // #231: the ingest runs inside the engine's merge effect, where a
+  // throw is uncaught and halts reactivity — the view never lands. The
+  // boundary must tolerate every shape the wire can hand it, and report
+  // (never throw on) the shapes the server never sends.
+
+  it('a denied snapshot (the EMPTY_BOARD placeholder) ingests its zero chips, silently', () => {
+    const { store, dispose } = makeStore();
+    const { runtime, captured } = fakeRuntime();
+    setTelemetryRuntimeForTests(runtime);
+    store.ingestBoardSnapshot(deniedSnapshot());
+    flush();
+    expect(store.tagsOfWorkspace('ws1')).toEqual([]);
+    // A legitimate shape — denied boards are the server's own contract.
+    expect(captured).toEqual([]);
+    dispose();
+  });
+
+  it('an empty snapshot (a board with no cards) ingests nothing, silently', () => {
+    const { store, dispose } = makeStore();
+    const { runtime, captured } = fakeRuntime();
+    setTelemetryRuntimeForTests(runtime);
+    store.ingestBoardSnapshot(boardSnapshot([]));
+    flush();
+    expect(store.tagById('t1')).toBeUndefined();
+    expect(captured).toEqual([]);
+    dispose();
+  });
+
+  it('a partial snapshot without its board is skipped and reported, not thrown (#231)', () => {
+    const { store, dispose } = makeStore();
+    const { runtime, captured } = fakeRuntime();
+    setTelemetryRuntimeForTests(runtime);
+    // The exact wild shape: the card data arrived, the board did not —
+    // `snapshot.board.workspace_id` used to throw here.
+    store.ingestBoardSnapshot({
+      ...boardSnapshot([card('c1', [{ id: 't1', name: 'alpha' }])]),
+      board: undefined,
+    } as unknown as BoardSnapshot);
+    flush();
+    // Skipped, not half-ingested: a snapshot that lost its board may
+    // have lost what its cards mean too.
+    expect(store.tagById('t1')).toBeUndefined();
+    expect(store.tagsOfCard('c1')).toEqual([]);
+    expect(captured).toEqual([
+      { event: 'sync_ingest_malformed', properties: { shape: 'no_board' } },
+    ]);
+    dispose();
+  });
+
+  it('a null snapshot is skipped and reported, not thrown', () => {
+    const { store, dispose } = makeStore();
+    const { runtime, captured } = fakeRuntime();
+    setTelemetryRuntimeForTests(runtime);
+    store.ingestBoardSnapshot(null as unknown as BoardSnapshot);
+    flush();
+    expect(captured).toEqual([{ event: 'sync_ingest_malformed', properties: { shape: 'null' } }]);
+    dispose();
+  });
+
+  it('a snapshot without its cards is skipped and reported', () => {
+    const { store, dispose } = makeStore();
+    const { runtime, captured } = fakeRuntime();
+    setTelemetryRuntimeForTests(runtime);
+    store.ingestBoardSnapshot({
+      ...boardSnapshot([card('c1', [{ id: 't1', name: 'alpha' }])]),
+      cards: undefined,
+    } as unknown as BoardSnapshot);
+    flush();
+    expect(store.tagsOfCard('c1')).toEqual([]);
+    expect(captured).toEqual([
+      { event: 'sync_ingest_malformed', properties: { shape: 'no_cards' } },
+    ]);
+    dispose();
+  });
+
+  it('a malformed snapshot never poisons the next good one — the store recovers', () => {
+    const { store, dispose } = makeStore();
+    const { runtime, captured } = fakeRuntime();
+    setTelemetryRuntimeForTests(runtime);
+    // The #231 wild order: a boardless snapshot (whose throw used to
+    // halt reactivity — nothing after it ever landed), then a good one.
+    store.ingestBoardSnapshot({
+      ...boardSnapshot([card('c1', [{ id: 't1', name: 'alpha' }])]),
+      board: undefined,
+    } as unknown as BoardSnapshot);
+    store.ingestBoardSnapshot(boardSnapshot([card('c2', [{ id: 't2', name: 'beta' }])]));
+    flush();
+    // The malformed shape's tags never landed; the good one's did.
+    expect(store.tagById('t1')).toBeUndefined();
+    expect(store.tagsOfCard('c2').map((t) => t.id)).toEqual(['t2']);
+    expect(captured).toEqual([
+      { event: 'sync_ingest_malformed', properties: { shape: 'no_board' } },
+    ]);
+    dispose();
+  });
+
   it('ingestWorkspaceDetail rebuilds the vocabulary index', () => {
     const { store, dispose } = makeStore();
     store.writeTags('ws1', [{ id: 't-old', name: 'stale' }]);
@@ -281,7 +424,7 @@ describe('entity store', () => {
     // Age the cached entry past the TTL. If the unchanged re-ingest below
     // rewrote it, the read would be fresh again — that's the
     // discriminator: a skipped write leaves the aged entry to expire.
-    await __testAge('tag:t1', 8 * 24 * 60 * 60 * 1000);
+    await __testAge('tag:t1', 31 * 24 * 60 * 60 * 1000);
     store.writeTags('ws1', [{ id: 't1', name: 'urgent' }]);
     await settle();
     expect(await cacheGet<TagEntity>('tag:t1')).toBeNull();

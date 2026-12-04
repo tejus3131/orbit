@@ -18,13 +18,14 @@
 import type { BoardsSnapshot, BoardSummary } from './boards';
 import type { InviteRole, Member, WorkspaceDetail, WorkspaceRole } from './workspaces';
 
+/** Relay ops carry identity and display fields only; receivers read the
+ *  rest through their own queries when the durable echo lands. */
 export type InviteCreatedOp = {
   kind: 'invite-created';
   id: string;
-  email: string;
   role: InviteRole;
-  token: string;
   createdAt: string;
+  expiresAt: string;
 };
 export type InviteRevokedOp = { kind: 'invite-revoked'; inviteId: string };
 export type MemberJoinedOp = {
@@ -32,7 +33,6 @@ export type MemberJoinedOp = {
   userId: string;
   role: WorkspaceRole;
   displayName: string | null;
-  email: string | null;
   avatarUrl: string | null;
 };
 export type MemberRoleOp = { kind: 'member-role'; userId: string; role: WorkspaceRole };
@@ -110,6 +110,92 @@ export const WS_OPS_KNOWN: ReadonlySet<string> = new Set<WorkspaceOpPayload['kin
   'team-access',
   'ws-policy-changed',
 ]);
+
+// ── describe: the op's human summary (#121) ────────────────────────────────
+// Same contract as board-ops.ts: the enqueue-time summary a failed
+// write shows ("Couldn't change Priya's role to admin"). Workspace ops
+// enqueue from three surfaces with different views (members page and
+// settings drawer hold a WorkspaceDetail; the dashboard holds a
+// BoardsSnapshot), so the name lookups arrive as a context the caller
+// builds from whatever it has — a missing lookup degrades to generic
+// copy, never to a bare id.
+
+/** The name lookups describe() may use — all optional. */
+export type WsDescribeContext = {
+  memberName?: (userId: string) => string | null;
+  inviteEmail?: (inviteId: string) => string | null;
+  boardName?: (boardId: string) => string | null;
+  teamName?: (teamId: string) => string | null;
+};
+
+/** A detail view → describe context (members page, settings drawer). */
+export function wsDescribeContext(detail: WorkspaceDetail): WsDescribeContext {
+  return {
+    memberName: (userId) => detail.members.find((m) => m.user_id === userId)?.display_name ?? null,
+    inviteEmail: (inviteId) => detail.invites.find((i) => i.id === inviteId)?.email ?? null,
+    boardName: (boardId) => detail.boards.find((b) => b.id === boardId)?.name ?? null,
+    teamName: (teamId) => detail.teams.find((t) => t.id === teamId)?.name ?? null,
+  };
+}
+
+type WsOpDescribers = {
+  [K in WorkspaceOpPayload['kind']]: (
+    payload: Extract<WorkspaceOpPayload, { kind: K }>,
+    ctx: WsDescribeContext,
+  ) => string;
+};
+
+/** `“Name”` when the lookup found one, `fallback` when it didn't. */
+function quoted(name: string | null | undefined, fallback: string): string {
+  return name ? `“${name}”` : fallback;
+}
+
+export const DESCRIBE_WS_OP: WsOpDescribers = {
+  'invite-created': () => 'send that invite',
+  'invite-revoked': (p, ctx) =>
+    `revoke the invite for ${ctx.inviteEmail?.(p.inviteId) ?? 'that invite'}`,
+  'member-joined': (p) => `add ${p.displayName ?? 'a teammate'} to the workspace`,
+  'member-role': (p, ctx) =>
+    `change ${ctx.memberName?.(p.userId) ?? 'that member'}’s role to ${p.role}`,
+  'member-removed': (p, ctx) =>
+    `remove ${ctx.memberName?.(p.userId) ?? 'that member'} from the workspace`,
+  'access-changed': (p, ctx) => {
+    const who = ctx.memberName?.(p.userId) ?? 'that member';
+    const on = quoted(ctx.boardName?.(p.boardId), '');
+    return p.access === null
+      ? `remove ${who}’s board access${on && ` on ${on}`}`
+      : `set ${who} to ${p.access} access${on && ` on ${on}`}`;
+  },
+  'board-created': (p) => `create board “${p.board.name}”`,
+  'board-deleted': (p, ctx) => `delete board ${quoted(ctx.boardName?.(p.boardId), 'that board')}`,
+  'team-created': (p) => `create team “${p.name}”`,
+  'team-deleted': (p, ctx) => `delete team ${quoted(ctx.teamName?.(p.teamId), 'that team')}`,
+  'team-member': (p, ctx) => {
+    const who = ctx.memberName?.(p.userId) ?? 'that member';
+    const team = quoted(ctx.teamName?.(p.teamId), 'that team');
+    return p.role === null
+      ? `remove ${who} from team ${team}`
+      : `make ${who} team ${p.role} of ${team}`;
+  },
+  'team-access': (p, ctx) => {
+    const team = quoted(ctx.teamName?.(p.teamId), 'that team');
+    const on = quoted(ctx.boardName?.(p.boardId), '');
+    return p.access === null
+      ? `remove team ${team}’s board access${on && ` on ${on}`}`
+      : `set team ${team} to ${p.access} access${on && ` on ${on}`}`;
+  },
+  'ws-policy-changed': (p) =>
+    p.boardCreation !== undefined && p.inviteDomains !== undefined
+      ? 'save workspace settings'
+      : p.boardCreation !== undefined
+        ? 'change who can create boards'
+        : 'save the invite domain settings',
+};
+
+/** The enqueue-time human summary for a workspace op (#121). */
+export function describeWorkspaceOp(payload: WorkspaceOpPayload, ctx: WsDescribeContext): string {
+  return DESCRIBE_WS_OP[payload.kind](payload as never, ctx);
+}
 /** Entity guard for "my own membership row / role" (the receiver's view of
  *  itself flips when the op targets them). */
 export const ME_ENTITY = 'me';
@@ -165,18 +251,8 @@ export function applyDetailOp(
 ): void {
   switch (payload.kind) {
     case 'invite-created': {
-      if (!draft.invites.some((i) => i.id === payload.id)) {
-        draft.invites = [
-          ...draft.invites,
-          {
-            id: payload.id,
-            email: payload.email,
-            role: payload.role,
-            token: payload.token,
-            created_at: payload.createdAt,
-          },
-        ];
-      }
+      // No provisional row: the durable echo paints it. The op still
+      // claims its guard (see guardsForDetailOp).
       return;
     }
     case 'invite-revoked':
@@ -189,7 +265,7 @@ export function applyDetailOp(
           role: payload.role,
           display_name: payload.displayName,
           username: null,
-          email: payload.email,
+          email: null,
           avatar_url: payload.avatarUrl,
           created_at: now,
         };

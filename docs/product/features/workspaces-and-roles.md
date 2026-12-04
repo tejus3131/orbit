@@ -1,6 +1,6 @@
 # Feature: Workspaces and roles
 
-**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-01 · **Describes:** current · **Cards:** #76
+**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-03 · **Describes:** current · **Cards:** #76, #222, #234, #235
 **Purpose:** The tenancy unit: who belongs, with what role, how people join, and what owners control.
 
 ## What it does (user's words)
@@ -26,7 +26,7 @@ email domains can be invited."
   unique (`0004`).
 - **Owner-only:** rename, board-creation policy, invite-domain
   allowlist, delete (`renameWorkspace`, `updateBoardCreation`,
-  `updateInviteDomains`, `deleteWorkspace` in `src/lib/workspaces.ts`).
+  `updateInviteDomains`, `deleteWorkspace` in `src/lib/workspaces/settings.ts`).
 - **Owners and admins** change roles (not their own) and remove members
   (`updateMemberRole`, `removeMember`). Only owners grant or remove
   `owner`. Promoting someone to owner or admin strips their personal
@@ -38,11 +38,23 @@ email domains can be invited."
 - **Invite-domain allowlist** (`workspaces.invite_domains`, `0023`):
   empty means any address. Otherwise the invited email's domain must
   match. It's checked when the invite is **created** (web and MCP
-  `invite_member`).
+  `invite_member`) and **re-checked at accept time**
+  (`accept_workspace_invite`, `0099`) — narrowing the allowlist refuses
+  invites already sent (`ORB_FORBIDDEN`).
 - **Invites** (`workspace_invites`, `0004`): unique per (workspace,
   email), status `pending` → `accepted` | `revoked`, with a 32-hex token.
   An email goes out through Resend if configured, otherwise the UI shows
   a copyable accept link.
+- **Acceptance is bound and expires** (`0099`): only the invited address
+  may accept — the signed-in email must match the invite's
+  (case-insensitive; a mismatch shows the invited address masked, never
+  in full) — and every invite carries a seven-day window
+  (`expires_at`, from the invite, not from a later accept attempt).
+  Past it the accept page shows the expired state and the row stays
+  pending (`ORB_PRECONDITION`), so a **resend** revives it: the web
+  Reinvite button and MCP `invite_member` both re-upsert the row with a
+  fresh window (the link is unchanged). The members page badges expired
+  invites. Only workspace owners and admins can write invite rows.
 - **Delete guard** (`guard_workspace_delete`, latest in `0085`): refuses
   while other members remain or while any board holds cards. Owners purge
   boards first (`purge_workspace_boards`).
@@ -63,6 +75,17 @@ Notifications of kind `invite`, `role_changed`, `team_added`,
 
 - Workspace switcher (`src/components/WorkspaceSwitcher.tsx`). The
   active workspace rides the `ob_ws` cookie (`switchWorkspace`).
+- The dashboard's boards list (`src/routes/index.tsx`): a skeleton owns
+  the window before the boards stream answers; the "no boards in this
+  workspace" message paints only once it has (a warm open may paint the
+  cached list first, revalidating behind it — #234).
+- The zero-workspace state (`CreateWorkspaceCard`,
+  `src/routes/index.tsx`): a new account's whole first run. One form
+  creates the workspace (`createWorkspace` writes `ob_ws` server-side)
+  and lands on its empty dashboard with no reload — the `workspaces` and
+  `boards` queries revalidate on the spot. A failed create shows the
+  error and keeps the typed name; the submit shows its pending state
+  and can't be double-sent (#235, held by the J7 journeys).
 - `/w/[workspaceId]/members`: roster, roles, invites, teams, policy,
   allowlist, danger zone.
 - `/w/[workspaceId]/t/[teamId]`: a team page.
@@ -88,9 +111,19 @@ remove members, revoke invites, or change workspace settings.
 Member and role changes relay to other open pages on `ws-relay-<id>`
 (`src/lib/workspace-ops.ts`) and are confirmed by `workspaceStream`.
 Unconfirmed predictions revert. Server-side role checks throw readable
-errors (`friendlyError`). In production any other error shows as a
+errors (`friendlyError`); domain failures raise the error catalogue
+(`orb_raise`, `0097` — accept refusals carry `ORB_FORBIDDEN` /
+`ORB_PRECONDITION`, `0099`). In production any other error shows as a
 generic server error, because unmarked server-fn errors are sanitised.
-There's no error catalogue yet (audit A-47).
+
+> **Offline target ([ADR-0022](../../decisions/0022-offline-model.md)):**
+> Invites (create, resend, revoke) and accepting an invite, role and
+> membership changes (including leaving), team changes, and the
+> board-creation policy and invite-domain allowlist will be disabled
+> with the reason shown — access changes and invites are never queued.
+> Deleting the workspace removes every member's access and isn't
+> classified by the matrix yet; it must not be queued without a new
+> decision. MCP workspace tools are online-only.
 
 ## Telemetry
 
@@ -99,11 +132,6 @@ There's no error catalogue yet (audit A-47).
 
 ## Known gaps
 
-- **Invite links are bearer tokens.** `accept_workspace_invite`
-  (`0004`) doesn't compare the signed-in user's email with the invited
-  email, invites never expire, and the domain allowlist isn't re-checked
-  on accept. Anyone holding a pending link can join with the invited
-  role.
 - **Ownership transfer has no single action.** There can be several
   owners. Only an owner grants or removes `owner`, the last owner can't
   be demoted, and demoting the owner on `workspaces.owner_id` moves that
@@ -111,6 +139,3 @@ There's no error catalogue yet (audit A-47).
   steps: promote, then have the new owner demote you.
 - **A workspace created via MCP is unusable by that connection** (#76):
   the token's scope doesn't grow to include it.
-- **The board-creation policy is enforced in app code** (`createBoard`,
-  `mcp_exec`), not in RLS. `boards_insert_member` (`0004`) admits any
-  member who inserts directly through the REST API with their own JWT.

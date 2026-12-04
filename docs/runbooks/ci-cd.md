@@ -2,9 +2,9 @@
 
 **Type:** Runbook  
 **Status:** Active  
-**Owner:** Tejus Gupta <hello@tejugupta.dev>  
+**Owner:** Tejus Gupta <hello@tejusgupta.dev>  
 **Created:** 2026-11-26  
-**Last reviewed:** 2026-12-01  
+**Last reviewed:** 2026-12-04  
 **Last verified:** unverified  
 **Describes:** current  
 **Review trigger:** any workflow or deploy-matrix change (same-commit rule)  
@@ -59,34 +59,55 @@ local stack.
 Path-classified (the Docker stack is ~60% of a run and only matters when
 server/DB code moved):
 
-| Job         | Runs when                                                                                                                                                | What (package script)                                                                                                                                                                                                                                                                                                                                                                             | Local equivalent |
-| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
-| `classify`  | always                                                                                                                                                   | paths-filter → ui / server / functions / docs / e2e outputs                                                                                                                                                                                                                                                                                                                                       | —                |
-| `docs`      | `**/*.md`, `scripts/check-docs.mjs`, `package.json`, or any deleted/renamed file (drafts included)                                                       | `pnpm docs:check` (`scripts/check-docs.mjs`: metadata header on every doc, relative links + anchors, cited repo paths exist). Node built-ins + git only, so no install                                                                                                                                                                                                                            | `preflight`      |
-| `lint`      | always                                                                                                                                                   | `pnpm lint` (oxlint) + `pnpm typecheck` (tsc) (drafts included)                                                                                                                                                                                                                                                                                                                                   | `preflight`      |
-| `format`    | always                                                                                                                                                   | `pnpm format:check` (prettier --check) (drafts included) — the commit hooks' backstop: a `--no-verify` commit still cannot merge                                                                                                                                                                                                                                                                  | `preflight`      |
-| `knip`      | always                                                                                                                                                   | `pnpm knip` (drafts included) — unused files/dependencies fail the PR; export-level findings are scoped out for now (cleanup follow-up)                                                                                                                                                                                                                                                           | `preflight`      |
-| `client`    | UI paths, non-draft                                                                                                                                      | `pnpm build` (repo-level public `PREVIEW_*` vars — PR runs have no environment context) + `pnpm test:unit` (jsdom)                                                                                                                                                                                                                                                                                | `preflight`      |
-| `server`    | server/DB paths (incl. `supabase/seed.sql`, `supabase/tests/**`), non-draft                                                                              | `pnpm dev:stack && pnpm dev:reset` (local Supabase: migrations + `seed.sql` fixtures) + `pnpm test:server` (node; db-guards also self-seeds) + `pnpm test:db` (pgTAP)                                                                                                                                                                                                                             | `preflight:full` |
-| `functions` | `supabase/functions/**`, non-draft                                                                                                                       | `pnpm check:functions` (`deno check` on the MCP function) — the only place it's compiled; nothing in the test projects exercises edge functions. Review coverage is pr-intel's tool report                                                                                                                                                                                                        | `preflight:full` |
-| `e2e`       | UI, server or DB paths (`src/**`, `public/**`, migrations, `config.toml`, `seed.sql`) plus `e2e/**`, `playwright.config.ts`, env/build config; non-draft | `pnpm test:e2e:browsers` (Chromium headless shell + apt deps; binaries cached on the lockfile hash) + `pnpm dev:stack && pnpm dev:reset` + `pnpm test:e2e` (Playwright: builds the app, serves it on :3000, runs the journeys in `e2e/`; one retry in CI; report + traces + videos uploaded as the `playwright-report` artifact on failure). **Not a required check** until it has a track record | `preflight:full` |
+| Job         | Runs when                                                                                                                                                | What (package script)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | Local equivalent                      |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
+| `classify`  | always                                                                                                                                                   | paths-filter → ui / server / functions / docs / e2e / sync outputs                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | —                                     |
+| `docs`      | `**/*.md`, `scripts/check-docs.mjs`, `package.json`, or any deleted/renamed file (drafts included)                                                       | `pnpm docs:check` (`scripts/check-docs.mjs`: metadata header on every doc, relative links + anchors, cited repo paths exist). Node built-ins + git only, so no install                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | `preflight`                           |
+| `lint`      | always                                                                                                                                                   | `pnpm lint` (oxlint over `src/` + `scripts/`: Solid 2 rules, layer import rules, `no-console`; then `check-realtime`, `check-errors`, `check-auth-guards` and `check-write-path` — the last bans direct `.from(table).insert\|update\|delete\|upsert` writes in `src/lib`, with ADR-5's allow-listed exceptions in `scripts/check-write-path.mjs`) + `pnpm typecheck` (tsc) (drafts included)                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | `preflight`                           |
+| `format`    | always                                                                                                                                                   | `pnpm format:check` (prettier --check) (drafts included) — the commit hooks' backstop: a `--no-verify` commit still cannot merge                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | `preflight`                           |
+| `knip`      | always                                                                                                                                                   | `pnpm knip` (drafts included) — unused files/dependencies fail the PR; export-level findings are scoped out for now (cleanup follow-up)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | `preflight`                           |
+| `audit`     | always                                                                                                                                                   | `pnpm run audit` (script: `pnpm audit --prod --audit-level=high`) — a high-or-critical advisory in a **production** dependency fails the PR; reads `pnpm-lock.yaml` only, no install, no live resolution (#164)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | `pnpm run audit`                      |
+| `client`    | UI paths, non-draft                                                                                                                                      | `pnpm build` (repo-level public `PREVIEW_*` vars — PR runs have no environment context) + `pnpm test:unit` (jsdom)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | `preflight`                           |
+| `server`    | server/DB paths (incl. `supabase/seed.sql`, `supabase/tests/**`), non-draft                                                                              | `pnpm dev:stack && pnpm dev:reset` (local Supabase: migrations + `seed.sql` fixtures) + `pnpm db:types:check` (regenerates `src/types/database.generated.ts` from the reset stack; any `git diff` fails the PR — #155, the types file can never drift from the schema) + `pnpm test:server` (node; db-guards also self-seeds) + `pnpm test:db` (pgTAP)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | `preflight:full`                      |
+| `functions` | `supabase/functions/**`, `supabase/migrations/**`, `supabase/tests/mcp_contract/**`, `scripts/run-mcp-contract.mjs`, non-draft                           | `pnpm check:functions` (`deno check` + `deno lint` on the MCP function; `no-import-prefix` excluded — URL imports are the edge-function dependency pattern) + local stack (`pnpm dev:stack && pnpm dev:reset`) + `pnpm test:mcp` (the contract suite: serves the function, then calls every registry tool — happy output shape, invalid input → typed `ORB_` error, out-of-scope → `ORB_OUT_OF_SCOPE`, and `tools/list` snapshots per permission set; PATs are minted at run time)                                                                                                                                                                                                                                                                                                                                                                                | `preflight:full`                      |
+| `e2e`       | UI, server or DB paths (`src/**`, `public/**`, migrations, `config.toml`, `seed.sql`) plus `e2e/**`, `playwright.config.ts`, env/build config; non-draft | `pnpm test:e2e:browsers` (Chromium headless shell + apt deps; binaries cached on the lockfile hash) + `pnpm dev:stack && pnpm dev:reset` + `pnpm test:e2e` (Playwright: builds the app, serves it on :3000, runs the journeys in `e2e/`; one retry in CI; report + traces + videos uploaded as the `playwright-report` artifact on failure). **Not a required check** until it has a track record. When the `sync` classify output is set (the sync engine/outbox, the offline/connectivity verdict, the retry policy, the service worker, the client cache, their chip/tray/banner surfaces, or the matrix's own files — the network matrix's watch list, #151), the same job then runs `pnpm test:e2e:network` — the network-condition matrix's own Playwright project — so those PRs pay for the throttled and fault-injected journeys and ordinary PRs do not | `preflight:full` + `test:e2e:network` |
 
 Every job runs a `package.json` script, never an inline command, so CI
 and local cannot drift — to change what a job checks, change the script.
 `pnpm preflight` (format:check + docs:check + lint + typecheck + knip +
 test:unit + build) covers every always-on job plus `client` and `docs`
 with no Docker;
-`pnpm preflight:full` adds `test:server`, `test:db`, `check:functions` and
-`test:e2e` and so covers the whole workflow (needs the local stack
-running, deno v2.9.8, and the Playwright browser from
+`pnpm preflight:full` adds `test:server`, `test:db`, `check:functions`,
+`test:mcp` and `test:e2e` and so covers the whole workflow (needs the
+local stack running, deno v2.9.8, and the Playwright browser from
 `pnpm test:e2e:browsers`). The `functions` and `docs` jobs run their scripts with
 `--config.verify-deps-before-run=false` so pnpm 11 doesn't install deps
 they never use.
+
+The MCP contract suite (`pnpm test:mcp`, card #156) lives in
+`supabase/tests/mcp_contract/` and is the only test that exercises the
+edge function itself: `scripts/run-mcp-contract.mjs` serves
+`supabase functions serve mcp`, the Deno suite seeds a scratch world,
+mints connections with different permission shapes (unscoped legacy,
+per-workspace consent, account-only, empty), and calls every tool in
+the TOOLS registry — a coverage check fails the run if a registry tool
+has no case. Tools that don't meet the invalid-input contract yet are
+marked as expected failures with a note naming the gap; they are
+reported, not hidden, and the list is the backlog for tightening them.
+`tools/list` is snapshotted per permission set
+(`supabase/tests/mcp_contract/snapshots.ts`): a registry or permission
+change fails the suite until the snapshot is updated in the same PR —
+that is the review gate for permission-set changes.
 
 The `docs` job also runs on deleted or renamed files anywhere, because
 removing a source file breaks every doc that cites it without touching
 any Markdown. The rules it enforces are in
 [`standards/documentation.md`](../standards/documentation.md) §3 and §8.
+
+The `audit` job is **not** part of `preflight` on purpose: it queries
+the npm registry (a network dependency `preflight` doesn't otherwise
+have), so it stays a standalone script — run `pnpm run audit` by hand when
+touching dependencies; CI runs it on every PR regardless.
 
 `pnpm test:db` (= `supabase test db`) runs the pgTAP suites in
 `supabase/tests/` against the seeded stack: function grants, the RLS
@@ -98,8 +119,8 @@ passes and its `todo()` line is deleted.
 
 **Zero provider credentials in this workflow** (ADR-15). A docs-only
 PR runs the always-on jobs — `classify`, `lint` (lint + typecheck),
-`format` and `knip` — plus `docs`, and skips `client`, `server`,
-`functions` and `e2e`.
+`format`, `knip` and `audit` — plus `docs`, and skips `client`,
+`server`, `functions` and `e2e`.
 (The header comment in `quality.yml` still says "lint+typecheck only";
 that comment is stale, the jobs above are what runs.)
 
@@ -116,10 +137,19 @@ Deterministic review aids; read-only except labels + one report comment:
   Same-repo PRs only (fork PRs run with a read-only token; the writes
   would 403).
 - **Migration guard** (blocking, runs for every PR including forks):
-  modifying, deleting, or renaming an existing migration fails the PR
-  (L0 rule 1 — migrations are append-only; editing one desyncs every
-  database that already applied it). Diffs the **merge base**, not the
-  branch tip, so a base branch that moved mid-PR can't false-positive.
+  two checks over one merge-base diff. First: modifying, deleting, or
+  renaming an existing migration fails the PR (L0 rule 1 — migrations
+  are append-only; editing one desyncs every database that already
+  applied it). Second: an **added** migration that makes a destructive
+  change — drops or renames a table or column, changes a column's
+  type, or truncates — fails unless the file carries an
+  `-- expand-contract: <reason>` marker comment (L0 rule 12; the
+  destructive-statement list and the marker grammar live in
+  `scripts/check-migrations.mjs`, unit-tested like the commit
+  grammar, and run on the runner's stock node — no setup step, no new
+  action). Diffs the **merge base**, not the branch tip, so a base
+  branch that moved mid-PR can't false-positive. Only files the diff
+  reports as added are linted — merged history is never re-checked.
   Fails closed: a failed diff is a red check, never "clean".
 - **MCP tool report**: when `supabase/functions/mcp` changes, diffs the
   TOOLS array against the base and posts ONE comment (upserted per
@@ -127,6 +157,24 @@ Deterministic review aids; read-only except labels + one report comment:
 
 Path-classification knowledge lives in quality.yml's filter and
 pr-intel.yml's label regexes — keep them in sync when paths move.
+
+### W1c — `pr-title` (pull_request → preview, main)
+
+One job, seconds, zero secrets (event context only): the PR title must
+follow the commit grammar owned by
+[CONTRIBUTING.md → Commit and branch conventions](../../CONTRIBUTING.md#commit-and-branch-conventions)
+— `type(scope): summary (#card)`, cards required for `feat`/`fix`. A
+squash merge makes the title the commit subject, so this is what keeps
+`git log` able to answer "why" and the release notes assemblable per
+card. The grammar lives in `scripts/commit-conventions.mjs` (tested);
+the commit-msg hook (commitlint) enforces the same thing locally, and
+`edited` re-runs the check so a retitle re-checks. Exempt:
+`dependabot[bot]` PRs and the protected-branch plumbing PRs (the release
+PR `preview` → `main`, whose title is
+`release: ship preview to production (YYYY-MM-DD)`, and the
+history-absorption PR `main` → `preview`) — dependency bumps and branch
+plumbing are not card work. **Not a required check**; making it one is a
+branch-settings change the maintainer owns.
 
 ### W2 — `deploy-preview` (push → preview, workflow_dispatch)
 
@@ -186,7 +234,11 @@ Every deploy is a visible release — no deploy happens without a record:
   number). Notes = a header (environment, legs deployed, commit link)
   plus **auto-generated notes**: every PR merged since the previous
   release _of the same environment_, with contributor credits — the
-  changelog is the release history, assembled by GitHub.
+  changelog is the release history, assembled by GitHub. The same tag is
+  baked into the build as `VITE_RELEASE` (the build step's env) and
+  rides every telemetry event as the `release` super property
+  ([`observability.md`](./observability.md)) — the perf dashboard's
+  per-deploy slice, so a p95 shift is attributed to a deploy.
 - **Deployment record**: one success `Deployment` on the `preview` /
   `production` environment per deploy — the Environments tab is the
   browsable deploy history. The record is the one the environment gate
@@ -229,6 +281,80 @@ docs as cards
 ([`standards/documentation.md`](../standards/documentation.md) §7).
 Local equivalent: `pnpm docs:stale`.
 
+### W6 — `perf-nightly` (cron, nightly; workflow_dispatch)
+
+04:17 UTC. Runs the perf journey (J10, `e2e/j10-perf-baseline.spec.ts`,
+card #125) against the deployed preview once a night: dashboard → board
+→ card → chat → back plus a warm board reopen, reading the app's own
+perf marks (the `?perf=1` hook, `src/lib/perf.ts`) and harvesting every
+server function's `Server-Timing` header (`src/server/server-timing.ts`).
+`BASE_URL` (the preview `VITE_APP_URL` var) points
+`playwright.config.ts` at the deployed origin — no local server, no
+local stack; the journey's sign-in mints its magic link through
+GoTrue's admin API (`SUPABASE_SECRET_KEY`, `E2E_PERF_EMAIL`/
+`E2E_PERF_NAME`) and passes the Access gate by sending the
+service-token pair (`CF_ACCESS_*`) on every request to the preview
+origin and no other, so Supabase never sees it. Access issues no cookie
+under strict service token authentication, which is why each request
+carries the pair. Adding headers this way turns off the browser's HTTP
+cache, so preview step wall times include refetched assets; the app's
+perf marks are unaffected. The
+artifact (`perf-journey.json`: step wall times, marks with warm/cold,
+Server-Timing per server function) uploads on every outcome — green or
+red, JSON only (the perf projects record no traces/videos/screenshots)
+— and lands in the job summary; the preview column of
+[`architecture/target.md`](../architecture/target.md) is filled from
+≥ 7 days of these runs. **No PR trigger (ADR-15)** — scheduled and
+dispatched runs only, `environment: preview` for the credentials.
+The journey writes no data, so the perf account needs, once, a
+workspace with a board that has at least one card: sign in to preview
+with that account and create them.
+Local equivalent: `pnpm test:e2e:perf` (the local build + stack; its
+numbers are target.md's "local stack" column).
+
+### W7 — `scorecard` (push → preview, weekly cron)
+
+Mondays 06:53 UTC, and on every push to `preview` (the default
+branch) — card #164. OSSF Scorecard analyzes this repository's
+supply-chain posture (SHA pinning, token permissions, CI hardening,
+branch protection) and publishes the result to the Scorecard API; the
+README badge (`api.scorecard.dev`) shows the latest published run.
+**Never on pull requests**: the action supports `push`/`schedule`
+triggers only, and `publish_results: true` imposes its own workflow
+restrictions (steps limited to the OSSF-approved actions, no
+`env:`/`defaults:` anywhere, `id-token: write` on the analysis job
+alone). Read-only apart from that one write: no repository secret is
+read anywhere (the OIDC token is the runner's GitHub identity), the
+results (JSON) land as a 5-day `scorecard-results` artifact, the
+`summary` job (`actions: read`) prints every check's score as a table
+on the run's summary page, and the
+code-scanning upload is skipped because it would need
+`security-events: write` — more write surface than publishing
+requires. A rejected publish is a warning annotation, not a red run
+(an API outage shouldn't fail CI); the job summary states
+`results_published`. No local equivalent (Scorecard scores the
+repository as hosted, not a checkout).
+
+### W8 — `network-nightly` (cron, nightly; workflow_dispatch)
+
+03:41 UTC. Runs the network-condition matrix (card #151,
+`e2e/net-matrix.spec.ts` — offline, slow 3G, flaky hops, reconnect
+and expired sessions over the core journeys; how to write one:
+[`guides/testing.md`](../guides/testing.md) → The network-condition
+matrix) against a production build served by Node on the local stack,
+the same shape the e2e job runs: `pnpm test:e2e:network` selects the
+matrix's own Playwright project (`chromium-network`, gated by
+`E2E_NETWORK` in `playwright.config.ts`). PRs run the matrix only when
+the diff touches its watch list (W1's `sync` classify output — the
+sync engine/outbox, offline verdict, retry policy, service worker,
+client cache and their surfaces); the nightly runs it regardless so a
+condition regression is caught within a day even when no such PR
+lands. Report, traces and videos upload as `playwright-report` on
+failure, same as the e2e job. **No PR trigger (ADR-15)** — scheduled
+and dispatched runs only; the job needs no credentials at all (the
+stack is local, sign-in links come from its Mailpit).
+Local equivalent: `pnpm test:e2e:network` (needs the local stack).
+
 ## Wrangler environments
 
 `wrangler.jsonc`: top level IS production (worker `orbit`, prod
@@ -253,19 +379,23 @@ Same name, different value per environment — the workflow declares
 `environment:` and GitHub injects the right set; no env-branching in
 workflow code.
 
-| Name                            | Type     | `preview` env                          | `production` env               |
-| ------------------------------- | -------- | -------------------------------------- | ------------------------------ |
-| `CLOUDFLARE_API_TOKEN`          | Secret   | preview CF token                       | prod CF token                  |
-| `SUPABASE_ACCESS_TOKEN`         | Secret   | same (both-project token)              | same                           |
-| `SUPABASE_DB_PASSWORD`          | Secret   | preview DB password                    | prod DB password               |
-| `CF_ACCESS_CLIENT_ID`           | Secret   | Access service token ID                | —                              |
-| `CF_ACCESS_CLIENT_SECRET`       | Secret   | Access service token secret            | —                              |
-| `CLOUDFLARE_ACCOUNT_ID`         | Variable | same                                   | same                           |
-| `SUPABASE_PROJECT_REF`          | Variable | preview ref                            | prod ref                       |
-| `SUPABASE_POOLER_HOST`          | Variable | preview pooler host                    | prod pooler host               |
-| `VITE_SUPABASE_URL`             | Variable | preview project URL                    | prod project URL               |
-| `VITE_SUPABASE_PUBLISHABLE_KEY` | Variable | preview publishable key                | prod publishable key           |
-| `VITE_CONTACT_EMAIL`            | Variable | `support@preview.orbit.tejusgupta.dev` | `support@orbit.tejusgupta.dev` |
+| Name                            | Type     | `preview` env                                       | `production` env               |
+| ------------------------------- | -------- | --------------------------------------------------- | ------------------------------ |
+| `CLOUDFLARE_API_TOKEN`          | Secret   | preview CF token                                    | prod CF token                  |
+| `SUPABASE_ACCESS_TOKEN`         | Secret   | same (both-project token)                           | same                           |
+| `SUPABASE_DB_PASSWORD`          | Secret   | preview DB password                                 | prod DB password               |
+| `CF_ACCESS_CLIENT_ID`           | Secret   | Access service token ID (also the perf journey, W6) | —                              |
+| `CF_ACCESS_CLIENT_SECRET`       | Secret   | Access service token secret (also W6)               | —                              |
+| `SUPABASE_SECRET_KEY`           | Secret   | perf-nightly sign-in (W6, #125)                     | —                              |
+| `E2E_PERF_EMAIL`                | Secret   | perf account email (W6)                             | —                              |
+| `E2E_PERF_NAME`                 | Secret   | perf account display name (W6)                      | —                              |
+| `CLOUDFLARE_ACCOUNT_ID`         | Variable | same                                                | same                           |
+| `SUPABASE_PROJECT_REF`          | Variable | preview ref                                         | prod ref                       |
+| `SUPABASE_POOLER_HOST`          | Variable | preview pooler host                                 | prod pooler host               |
+| `VITE_SUPABASE_URL`             | Variable | preview project URL                                 | prod project URL               |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | Variable | preview publishable key                             | prod publishable key           |
+| `VITE_APP_URL`                  | Variable | preview app URL (also W6's `BASE_URL`)              | prod app URL                   |
+| `VITE_CONTACT_EMAIL`            | Variable | `support@preview.orbit.tejusgupta.dev`              | `support@orbit.tejusgupta.dev` |
 
 `SUPABASE_ACCESS_TOKEN` is passed to **both** Supabase steps of each
 deploy workflow: "Push migrations" and "Deploy MCP edge function"
@@ -275,15 +405,17 @@ the `--remote` URL, but it also receives the access token. ADR-15 item 2
 says the access token is used only for `functions deploy`; that is not
 true today — see [ADR-0015 → Verification](../decisions/0015-ci-credentials-policy.md#verification).
 
-The CF Access pair is for the planned preview smoke run (#161) — a
-browser hitting the human-gated preview paths. The MCP surface itself is
+The CF Access pair is for the preview browser runs behind the human
+gate — the nightly perf journey (W6, #125) rides it today, and the
+planned preview smoke run (#161) will too. The MCP surface itself is
 Access-bypassed (see the preview access map below); MCP clients connect
 with Orbit's own OAuth, identical to prod.
 
 Repo-level **variables** (scheduled workflows run outside environments):
 `PREVIEW_SUPABASE_URL`, `PREVIEW_SUPABASE_PUBLISHABLE_KEY`,
 `PROD_SUPABASE_URL`, `PROD_SUPABASE_PUBLISHABLE_KEY` — public-by-design
-values for the keep-alive pings.
+values for the keep-alive pings; the quality `client` job's build also
+reads the `PREVIEW_*` pair (a PR run has no environment context).
 
 **PostHog (one project, both environments — [posthog.md](./posthog.md)):**
 `VITE_POSTHOG_KEY` + `VITE_APP_ENV` as environment variables on
@@ -304,13 +436,26 @@ Credentials policy: [ADR-15](../decisions/0015-ci-credentials-policy.md) — PR 
 credentials; deploy tokens are scoped, TTL'd, and rotated. Cloudflare
 does **not** support per-Worker token scoping — the two-token split buys
 independent rotation and audit trail, not access isolation. Wrangler
-runtime secrets (Supabase secret key, Resend, VAPID) live in Cloudflare,
-not GitHub.
+runtime secrets (the required server vars `SUPABASE_PUBLISHABLE_KEY`
+and `SUPABASE_SECRET_KEY`, plus `RESEND_*`, `VAPID_*` and `POSTHOG_KEY`)
+live in Cloudflare, not GitHub — `SUPABASE_URL` rides `wrangler.jsonc`
+`vars` per env, and CI's `server` job passes placeholder values for its
+tests (`quality.yml`); no GitHub secret or variable holds any of them.
 
 ## CI hardening checklist (enforced in every workflow)
 
-- `permissions:` block per workflow — `contents: read` only; deploy
-  workflows add nothing else.
+- `permissions:` block per workflow — top level `contents: read` only
+  (#164: Scorecard's Token-Permissions check). Every write lives on
+  the one job that uses it; a job-level block replaces the whole
+  default, so those jobs list their read scopes too. Deploy jobs
+  (W2/W3): `contents: write` + `deployments: write` for the release
+  tag/notes and the deployment record — the deploy legs themselves
+  authenticate with environment secrets, not the job token. pr-intel's
+  `classify` job (W1b): `pull-requests: write` + `issues: write` for
+  labels and the report comment. Scorecard's analysis job: the one
+  `id-token: write` — the minimum the OSSF publish API accepts (W7).
+  No PR-triggered job writes except `classify`, which runs for
+  same-repo PRs only.
 - Every `uses:` pinned to a **full commit SHA** (not tags).
 - `persist-credentials: false` on checkout steps.
 - No `pull_request_target` with PR-head checkout — ever.
@@ -327,22 +472,26 @@ Adding a CLI to any workflow means adding its row here in the same
 commit — the #84 merge shipped the first-ever `functions` deploy leg and
 it died on a missing `--yes` the migrations leg had already learned.
 
-| CLI          | Pin                                                         | Where invoked                                                 | CI-safety rule                                                                                                                            |
-| ------------ | ----------------------------------------------------------- | ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm`       | `packageManager: pnpm@11.14.0` + action                     | every job                                                     | `--frozen-lockfile` on install — never resolve deps live                                                                                  |
-| `node`       | `node-version: 24` (setup-node)                             | every job                                                     | major pinned; patch floats with the distro — acceptable                                                                                   |
-| `supabase`   | `version: 3.4.0` (setup-cli action)                         | quality (local stack), deploy-preview/prod (remote)           | **every remote-mutating command carries `--yes`** — `db push` and `functions deploy` both; CI has no terminal to answer prompts           |
-| `deno`       | `deno-version: v2.9.8` (setup-deno action)                  | quality `functions` job (`pnpm check:functions`)              | read-only typecheck — no flags needed                                                                                                     |
-| `playwright` | devDependency `@playwright/test`, lockfile-pinned (^1.65.1) | quality `e2e` job (`pnpm test:e2e:browsers`, `pnpm test:e2e`) | invoked via package scripts (`pnpm exec`), never `npx`; browsers come from the pinned version's own download, cached on the lockfile hash |
-| `wrangler`   | devDependency, lockfile-pinned (^4.165.0)                   | deploy-preview/prod (`pnpm exec wrangler deploy`)             | invoked via `pnpm exec`, **never `npx`** — npx silently downloads latest on resolution failure, floating the deploy version               |
-| `gh`         | preinstalled on ubuntu-latest (floats)                      | deploy-preview/prod release steps                             | `GH_TOKEN` set explicitly; every command fully-argued (no interactive paths) — floats are acceptable, gh's release/API surface is stable  |
-| `curl`/`git` | runner image                                                | keep-alive, pr-intel, quality `docs`, docs-staleness          | read-only usage — no pin needed                                                                                                           |
+| CLI          | Pin                                                         | Where invoked                                                                                                                | CI-safety rule                                                                                                                            |
+| ------------ | ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm`       | `packageManager: pnpm@11.14.0` + action                     | every job                                                                                                                    | `--frozen-lockfile` on install — never resolve deps live                                                                                  |
+| `node`       | `node-version: 24` (setup-node)                             | every job                                                                                                                    | major pinned; patch floats with the distro — acceptable                                                                                   |
+| `supabase`   | `version: 3.4.0` (setup-cli action)                         | quality (local stack), deploy-preview/prod (remote)                                                                          | **every remote-mutating command carries `--yes`** — `db push` and `functions deploy` both; CI has no terminal to answer prompts           |
+| `deno`       | `deno-version: v2.9.8` (setup-deno action)                  | quality `functions` job (`pnpm check:functions`, `pnpm test:mcp`)                                                            | typecheck is read-only; the contract suite talks only to the CLI-served local function — no remote, no credentials                        |
+| `playwright` | devDependency `@playwright/test`, lockfile-pinned (^1.65.1) | quality `e2e` job (`pnpm test:e2e:browsers`, `pnpm test:e2e`), perf-nightly (`pnpm test:e2e:browsers`, `pnpm test:e2e:perf`) | invoked via package scripts (`pnpm exec`), never `npx`; browsers come from the pinned version's own download, cached on the lockfile hash |
+| `wrangler`   | devDependency, lockfile-pinned (^4.169.1)                   | deploy-preview/prod (`pnpm exec wrangler deploy`)                                                                            | invoked via `pnpm exec`, **never `npx`** — npx silently downloads latest on resolution failure, floating the deploy version               |
+| `gh`         | preinstalled on ubuntu-latest (floats)                      | deploy-preview/prod release steps                                                                                            | `GH_TOKEN` set explicitly; every command fully-argued (no interactive paths) — floats are acceptable, gh's release/API surface is stable  |
+| `curl`/`git` | runner image                                                | keep-alive, pr-intel, quality `docs`, docs-staleness                                                                         | read-only usage — no pin needed                                                                                                           |
 
 ## Preview access setup (one-time)
 
 1. DNS: `preview.<domain>` CNAME → the preview worker (Cloudflare zone).
-2. Zero Trust → Access → self-hosted app for that hostname; policy: emails
-   in the allowlist. Free up to 50 users.
+2. Zero Trust → Access → self-hosted app for that hostname; policy:
+   emails in the allowlist. Free up to 50 users. Add a **Service Auth**
+   policy too: the perf nightly (W6) passes the gate with the
+   `CF_ACCESS_*` service token, and a service token only authenticates
+   under a Service Auth policy — the email allowlist alone would turn
+   the nightly's every request away.
 3. **Access bypass apps** (protocol plumbing — never app surfaces):
    - `/.well-known/*` — OAuth discovery, public by design. It must cover
      every path, not just one document: `oauth-authorization-server`
@@ -361,9 +510,10 @@ it died on a missing `--yes` the migrations leg had already learned.
      browser consent page — a UI surface, not a protocol endpoint).
 4. Preview Supabase: auth site URL + redirect URLs = preview domain;
    signups invite-only.
-5. Create one preview PAT (in the preview DB) for future MCP-surface
-   smoke against preview; store as a repo secret. Nothing reads it yet —
-   the Playwright J2 journey mints its own through the real consent flow.
+5. No preview PAT is stored. The planned MCP-surface smoke (#161) has
+   no workflow yet, and a repo secret nothing reads is inventory drift —
+   mint and store what it needs when it is built. The Playwright J2
+   journey mints its own through the real consent flow.
 
 ## Local development
 
@@ -385,6 +535,3 @@ and never the seed.
 - `.env.production` is deleted from the repo — builds read `VITE_*` from
   CI environment variables. Its old values (public URL + publishable key)
   live in git history; they're public-by-design, so no rotation needed.
-- The MCP edge function still reads the deprecated
-  `SUPABASE_SERVICE_ROLE_KEY` (`supabase/functions/mcp/index.ts`). The
-  move to the injected `SUPABASE_SECRET_KEYS` dictionary is card #113.

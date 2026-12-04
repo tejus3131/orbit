@@ -1,0 +1,323 @@
+// J10 — the perf journey (card #125): dashboard → board → card → chat →
+// back, plus a warm board revisit. Unlike J1–J6 this is a MEASUREMENT:
+// it writes no data, reads the app's own perf marks through the
+// ?perf=1 hook (window.__orbPerf, lib/perf.ts), harvests every
+// server-function Server-Timing header (src/server/server-timing.ts)
+// and emits one JSON artifact (attached to the report + written under
+// test-results/) — the local run's numbers are the "local stack"
+// column of docs/architecture/target.md; the nightly workflow's run
+// against preview (docs/runbooks/ci-cd.md) is the preview column.
+//
+// It runs in its own project (playwright.config.ts, chromium-perf):
+// timings want a quiet fabric, and it does not belong to the functional
+// gate. Locally: `pnpm exec playwright test --project=chromium-perf`.
+//
+// Wall-clock step times are orientation; the BUDGETS are the marks
+// (docs/architecture/performance.md): warm open ≤ 100 ms, cold panel
+// open ≤ 1.5 s p95. The journey asserts the instrumentation (marks and
+// headers recorded, warm/cold split correct) — never a wall-clock bound,
+// which would flake on CI noise. The dashboard's open is marked too
+// (dashboard-open — Part A gives every open path a mark), so the
+// journey pins its warm/cold pair as well.
+import { writeFileSync } from 'node:fs';
+
+import { expect, test, type Page } from '@playwright/test';
+
+import { gotoHydrated, liveBoard } from './support/board';
+import { passCloudflareAccess } from './support/perf-auth';
+
+test.use({ storageState: 'e2e/.auth/perf.json' });
+test.setTimeout(120_000);
+
+// The budget table (docs/architecture/performance.md), embedded so the
+// artifact carries its own reference — the dashboard and target.md
+// compare against these, not against a previous run.
+const BUDGETS = {
+  warm_open_ms: 100,
+  warm_interactive_ms: 200,
+  cold_open_ms: 1500,
+  echo_ms: 500,
+  revalidate_ms: 300,
+} as const;
+
+// The journey writes no data, so the signed-in account has to bring it.
+const NEEDS_DATA =
+  'the perf account needs a workspace with a board that has at least one card (docs/runbooks/ci-cd.md)';
+
+type JourneyMark = { label: string; duration: number; warm?: boolean };
+type ServerTimingEntry = {
+  fn: string;
+  auth_ms: number;
+  db_ms: number;
+  total_ms: number;
+  round_trips: number;
+};
+
+/** One /_server response's our-header parse: auth/db/total + trips.
+ *  Null when the header carries only the frame's own solid-* metrics. */
+function parseOurTiming(header: string): Omit<ServerTimingEntry, 'fn'> | null {
+  if (!header.includes('auth;dur=')) return null;
+  const metric = (name: string) => Number(header.match(new RegExp(`${name};dur=([\\d.]+)`))?.[1]);
+  const trips = Number(header.match(/supabase;desc="round-trips=(\d+)"/)?.[1]);
+  return {
+    auth_ms: metric('auth') || 0,
+    db_ms: metric('db') || 0,
+    total_ms: metric('total') || 0,
+    round_trips: Number.isFinite(trips) ? trips : 0,
+  };
+}
+
+/** The server function's export name from the /_server URL — the id
+ *  segment is the URL-encoded `module#export` (the module path is build
+ *  detail; the export is the stable identity the artifact groups by). */
+function fnNameOf(url: URL): string {
+  const id = decodeURIComponent(
+    url.pathname.replace(/^\/_server\/(?:data\/|live\/)?/, '').split('?')[0]!,
+  );
+  return id.includes('#') ? (id.split('#')[1] as string) : id;
+}
+
+/** Harvest our Server-Timing header from every server-function call. */
+function collectServerTiming(page: Page, into: ServerTimingEntry[]): void {
+  page.on('response', (res) => {
+    const url = new URL(res.url());
+    if (!url.pathname.startsWith('/_server/')) return;
+    // headers() joins repeated headers with ", " — the frame's own
+    // solid-* entries and ours both ride; parseOurTiming picks ours out.
+    const header = res.headers()['server-timing'];
+    if (header === undefined) return;
+    const ours = parseOurTiming(header);
+    if (!ours) return;
+    into.push({ fn: fnNameOf(url), ...ours });
+  });
+}
+
+/** The journey's read of the app's own marks (recent = in record order). */
+async function readMarks(page: Page): Promise<JourneyMark[]> {
+  return page.evaluate(
+    () => (window as { __orbPerf?: () => { recent: JourneyMark[] } }).__orbPerf?.().recent ?? [],
+  );
+}
+
+/** The most recent sample of a label (labels open at most twice here). */
+async function lastMark(page: Page, label: string): Promise<JourneyMark | undefined> {
+  const all = (await readMarks(page)).filter((m) => m.label === label);
+  return all.at(-1);
+}
+
+test('perf journey: dashboard → board → card → chat → back', async ({ page, baseURL }) => {
+  const appOrigin = new URL(baseURL!).origin;
+  await passCloudflareAccess(page.context(), appOrigin);
+  const serverTiming: ServerTimingEntry[] = [];
+  collectServerTiming(page, serverTiming);
+  // Credential hygiene: the service-token headers belong to the app's
+  // origin only (perf-auth.ts). This audit fails the run if a request to
+  // any other origin (Supabase, third parties) ever carries them.
+  const credentialed: string[] = [];
+  page.on('request', (req) => {
+    const headers = req.headers();
+    const origin = new URL(req.url()).origin;
+    if (
+      origin !== appOrigin &&
+      (headers['cf-access-client-id'] || headers['cf-access-client-secret'])
+    ) {
+      credentialed.push(origin);
+    }
+  });
+  const steps: Record<string, number> = {};
+  const timed = async (name: string, step: () => Promise<void>) => {
+    const startedAt = Date.now();
+    await step();
+    steps[name] = Date.now() - startedAt;
+  };
+
+  // First load carries ?perf=1: it turns on the debug panel and its
+  // hook (lib/perf.ts); localStorage persists the flag for the context.
+  // Polled, not instant: the hook installs with the client render, which
+  // can land a beat after hydration flags done on a warm server.
+  await timed('boot-and-flag', () => gotoHydrated(page, '/legal/terms?perf=1'));
+  await expect
+    .poll(() =>
+      page.evaluate(() => typeof (window as { __orbPerf?: unknown }).__orbPerf === 'function'),
+    )
+    .toBe(true);
+
+  // 1. Dashboard — enter home via the header logo (the #154 full-load
+  //    hydration workaround, support/board.ts openHome), then open the
+  //    first workspace when none is current yet (the same shape
+  //    openWorkspace uses in J3, target-agnostic: whatever workspace the
+  //    perf account owns — Seed Alpha locally, its own on preview).
+  await timed('dashboard', async () => {
+    await page.getByRole('navigation').getByRole('link', { name: /Orbit/ }).click();
+    const pick = page.getByRole('button', { name: /Open →$/ }).first();
+    const boardsSearch = page.getByPlaceholder('Search boards…');
+    const createWorkspace = page.getByRole('heading', { name: 'Create your workspace' });
+    await expect(pick.or(boardsSearch).or(createWorkspace).first()).toBeVisible();
+    // The workspace picker offers creation too, so the pick wins; the
+    // creation card alone means the account is in no workspace.
+    if (await pick.isVisible()) await pick.click();
+    else if (await createWorkspace.isVisible()) {
+      throw new Error(`perf journey: no workspace — ${NEEDS_DATA}`);
+    }
+    await expect(boardsSearch).toBeVisible();
+  });
+
+  // The dashboard's own open mark (dashboard-open, Part A's review): a
+  // fresh context starts with an empty cache, so this first boards open
+  // is COLD — the wire, not a seed. Polled, not instant: the view shell
+  // can paint before the first stream value ends the mark.
+  await expect.poll(async () => (await lastMark(page, 'dashboard-open')) !== undefined).toBe(true);
+  const dashboardCold = await lastMark(page, 'dashboard-open');
+  expect(dashboardCold!.warm, 'the first dashboard open is cold (empty cache)').toBe(false);
+
+  // 2. Board, COLD — the first board in the list that HAS cards. The
+  //    list shows only name/description (no card count), so probe: open
+  //    each link until one paints a card — leftover empty boards exist
+  //    on a shared local stack (other journeys' "E2E live" rows), and
+  //    the nightly's perf account must own at least one card-bearing
+  //    board for the card/chat legs. Every board has its own cache key,
+  //    so the chosen board's first open is still a genuinely COLD one
+  //    (the probe boards' board-open marks stay in the buffer too —
+  //    honest data, the artifact carries them).
+  let boardUrl = '';
+  await timed('board-cold', async () => {
+    const links = page.locator('a[href^="/b/"]');
+    const total = await links.count();
+    if (total === 0) throw new Error(`perf journey: no boards — ${NEEDS_DATA}`);
+    for (let i = 0; i < total; i++) {
+      await links.nth(i).click();
+      try {
+        await expect(page.locator('article[data-card]').first()).toBeVisible({
+          timeout: 5_000,
+        });
+        boardUrl = new URL(page.url()).pathname;
+        return;
+      } catch {
+        if (i === total - 1) {
+          throw new Error(`perf journey: no board has cards — ${NEEDS_DATA}`);
+        }
+        // Same-origin <a> clicks are client-side router navigations
+        // (the router intercepts anchors — no explicitLinks), so goBack
+        // pops history back to the grid and the next link is a fresh
+        // route mount with its own cache key.
+        await page.goBack();
+        await expect(links.nth(i + 1)).toBeVisible();
+      }
+    }
+  });
+  const coldBoard = await lastMark(page, 'board-open');
+  expect(coldBoard, 'board-open recorded on the cold open').toBeDefined();
+  expect(coldBoard!.warm).toBe(false);
+
+  // 3. Card drawer — the drawer's own open stream is the comments
+  //    thread (the default chat tab); the timeline is the settings
+  //    tab's stream and stays out of this journey.
+  await timed('card-drawer', async () => {
+    await page.locator('article[data-card]').first().click();
+    await expect(page.getByRole('complementary')).toBeVisible();
+  });
+  await expect
+    .poll(async () => (await lastMark(page, 'card-comments-open')) !== undefined)
+    .toBe(true);
+
+  // 4. Board chat — the drawer's overlay intercepts board-header clicks,
+  //    so close it first (its × button), then open the chat panel.
+  await timed('board-chat', async () => {
+    const drawer = page.getByRole('complementary');
+    if (await drawer.isVisible()) await drawer.getByRole('button', { name: '×' }).click();
+    await expect(drawer).toBeHidden();
+    await liveBoard(page).getByTitle('Board chat').click();
+    await expect(
+      page.locator('[data-placeholder="Message the board… @ to mention, # to cite a card or tag"]'),
+    ).toBeVisible();
+  });
+  await expect.poll(async () => (await lastMark(page, 'board-chat-open')) !== undefined).toBe(true);
+
+  // 5. Back — close the chat panel (its own × Close button — the panel's
+  //    backdrop covers the header's chat toggle) and return to the
+  //    dashboard.
+  await timed('back-to-dashboard', async () => {
+    await page.getByRole('complementary').getByTitle('Close').click();
+    await page.getByRole('navigation').getByRole('link', { name: /Orbit/ }).click();
+    await expect(page.getByPlaceholder('Search boards…')).toBeVisible();
+  });
+  // The return's dashboard-open is the WARM half of the pair: the boards
+  // cache was seeded by step 1's cold open, so this open paints from the
+  // seed (the ≤ 100 ms budget — the same contract the warm board reopen
+  // below shows). Polled: the mark lands with the first cached seed,
+  // which the boards-search render can outrun by a beat.
+  await expect.poll(async () => (await lastMark(page, 'dashboard-open'))?.warm).toBe(true);
+  // One buffer holds everything since the boot load (the router
+  // intercepts same-origin anchors, so only step 6's goto is a full
+  // load) — capture it now so the artifact carries the whole journey.
+  const marksBeforeReload = await readMarks(page);
+  expect(
+    marksBeforeReload.find((m) => m.label === 'dashboard-open')!.warm,
+    'the first dashboard open (step 1) was cold',
+  ).toBe(false);
+
+  // 6. Board, WARM — a full page load of the same board: the cached
+  //    seed paints first and ends board-open (warm: true) — the
+  //    ≤ 100 ms budget, the whole point of the cache. A full load
+  //    starts a fresh marks buffer (the panel's history is per load),
+  //    so the warm sample is the only one in the buffer — the cold
+  //    one was captured above, before the reload.
+  await timed('board-warm', async () => {
+    await gotoHydrated(page, boardUrl);
+    await expect(page.locator('article[data-card]').first()).toBeVisible();
+  });
+  const warmBoard = await lastMark(page, 'board-open');
+  expect(warmBoard, 'board-open recorded on the warm revisit').toBeDefined();
+  expect(warmBoard!.warm).toBe(true);
+  expect(coldBoard!.warm).toBe(false); // the pair, captured across the reload
+
+  // The Server-Timing contract held on every server-function call the
+  // journey made: each carries our header, and it parses. (A zero is a
+  // legal value — durations round to 0.1 ms and a trivial call can land
+  // at 0.0; the length check above is the "header present" half.)
+  expect(serverTiming.length, 'server-function calls carried Server-Timing').toBeGreaterThan(0);
+  for (const entry of serverTiming) {
+    expect(entry.round_trips).toBeGreaterThanOrEqual(0);
+    expect(entry.total_ms).toBeGreaterThanOrEqual(0);
+  }
+  // No request to another origin carried the Access headers.
+  expect(credentialed, 'no other origin receives the CF Access service-token headers').toEqual([]);
+
+  // The artifact: steps (wall), marks (the budgeted signal, warm/cold
+  // attributed, across every page load), Server-Timing per server
+  // function, and the budgets the numbers are judged against.
+  const artifact = {
+    meta: {
+      base: new URL(page.url()).origin,
+      at: new Date().toISOString(),
+      ua: page.context().browser()?.browserType().name() ?? 'chromium',
+    },
+    budgets: BUDGETS,
+    steps,
+    marks: [...marksBeforeReload, ...(await readMarks(page))],
+    server_timing: serverTiming,
+  };
+  const body = JSON.stringify(artifact, null, 2);
+  await test.info().attach('perf-journey', { body, contentType: 'application/json' });
+  writeFileSync(test.info().outputPath('perf-journey.json'), body);
+
+  // Compact lines for the run log (the workflow's summary reads them).
+  console.log('\nperf journey (ms):');
+  console.log('  steps:', JSON.stringify(steps));
+  console.log('  marks:', marksLine(artifact.marks));
+  console.log(
+    '  server:',
+    artifact.server_timing
+      .map((s) => `${s.fn} total=${s.total_ms} trips=${s.round_trips}`)
+      .join(', '),
+  );
+});
+
+function marksLine(marks: JourneyMark[]): string {
+  return marks
+    .map(
+      (m) =>
+        `${m.label}${m.warm === undefined ? '' : m.warm ? '(warm)' : '(cold)'}=${Math.round(m.duration)}`,
+    )
+    .join(' ');
+}

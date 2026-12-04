@@ -7,7 +7,7 @@
 import { Title } from '@solidjs/meta';
 import { Show, type ParentProps } from 'solid-js';
 
-import { NotFound } from '../../components/NotFound';
+import { StatusPage } from '../../components/StatusPage';
 import { playgroundEnabled } from './guard';
 import { brand } from '../../lib/brand';
 
@@ -36,7 +36,7 @@ export function LifecycleTag(props: { status: keyof typeof LIFECYCLE }) {
  *  production request renders the normal 404 on both sides. */
 export function PlaygroundShell(props: ParentProps) {
   return (
-    <Show when={playgroundEnabled()} fallback={<NotFound />}>
+    <Show when={playgroundEnabled()} fallback={<StatusPage variant="404" />}>
       <main class="mx-auto max-w-5xl px-4 py-8">
         <Title>Playground - {brand.name}</Title>
         <header class="mb-6">

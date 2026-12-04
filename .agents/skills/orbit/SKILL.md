@@ -20,6 +20,12 @@ timelines and notifications like it does for a human.
    your human to widen the connection's access on the connections page.
 3. `list_boards` → `get_board` (board + its lists) → `get_cards(list_id)`.
 
+A workspace you create with `create_workspace` joins THIS connection's
+scope with full workspace permissions — the result says so and carries
+`connection_url`, the page where your human can narrow that grant.
+Tell them about it; the auto-grant is broad, and they may want it
+tighter.
+
 ## Pagination — read this once
 
 Every list-shaped tool returns `{ items, next_cursor }`. `next_cursor` is an
@@ -109,23 +115,37 @@ messages with filters: `type`, `author_id`, `team_id` (the author's team),
 
 ## Errors and etiquette
 
-- `this connection does not have that permission in this workspace` — the
-  credential's per-workspace grant boundary, not your human's permissions.
-  Tell them; don't retry elsewhere.
-- `this connection does not have that permission` — an account-level action
-  (profile, notifications, workspace creation) the connection wasn't granted.
-- `not permitted to run <tool>` / permission errors — say what's missing;
-  **never try to widen your own permissions** — there is no tool that can,
-  by design. The human edits the grant on the connections page.
-- `workspace owners/admins only` — role-gated action; surface it to your
-  human instead of retrying.
-- `read-only — you only have VIEW access to this board` — your human can SEE
-  the board but not edit it (a view grant on `board_access`, not a missing
-  row). Don't retry writes there and don't "fix" it by deleting anything:
-  tell your human and, if the work needs edits, ask a workspace owner/admin
-  for edit access. `get_board` / `list_boards` carry `your_access` ('edit' or
-  'view') — check it BEFORE planning writes on a board. View boards still
+A refusal from Orbit's own checks is typed:
+`Error: ORB_<CODE> — the specific reason`. Key your logic on the code;
+the text after the dash says what actually happened
+(docs/standards/errors.md is the full contract). An error with no code is
+unexpected (a malformed id, for example): read it and don't retry blindly.
+
+- `ORB_OUT_OF_SCOPE` — the connection's grant boundary, not your human's
+  permissions: either a workspace the credential isn't scoped to, or an
+  op-level grant (profile, notifications, workspace creation) it doesn't
+  carry. Tell them; don't retry elsewhere.
+- `ORB_FORBIDDEN` — your human's role can't do this (an owners/admins
+  gate, a delegation refusal). Surface it to them instead of retrying;
+  **never try to widen your own permissions** — there is no tool that
+  can, by design. The human edits grants on the connections page.
+- `ORB_READ_ONLY` — your human can SEE the board but not edit it (a view
+  grant on `board_access`, not a missing row). Don't retry writes there
+  and don't "fix" it by deleting anything: tell your human and, if the
+  work needs edits, ask a workspace owner/admin for edit access.
+  `get_board` / `list_boards` carry `your_access` ('edit' or 'view') —
+  check it BEFORE planning writes on a board. View boards still
   allow reads and your own card comments; board chat needs edit access.
+- `ORB_NOT_FOUND` — the row doesn't exist for this caller: deleted
+  already, or never visible. Re-read the latest state instead of
+  retrying the same call.
+- `ORB_PRECONDITION` — a state to change first: a list or board that
+  still holds cards, a resolved card. Do what the reason describes,
+  then retry.
+- `ORB_RATE_LIMITED` — the one failure that clears on its own: wait a
+  moment, then retry.
+- `ORB_VALIDATION` — the request itself was malformed (a bad cursor, a
+  bad enum). Fix the arguments; retrying unchanged fails the same way.
 - Destructive tools (`delete_board`, `delete_list`) remove everything
   inside. Confirm with your human before using them. Cards are NEVER
   deleted — a board that still holds cards refuses unless you pass
@@ -145,7 +165,7 @@ messages with filters: `type`, `author_id`, `team_id` (the author's team),
 | list description          | 2000            |
 | card title                | 200             |
 | card description          | 8000            |
-| comment                   | 2000            |
+| comment                   | 4000            |
 | board message             | 4000            |
 | team name                 | 60              |
 | team description          | 500             |

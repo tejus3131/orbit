@@ -28,7 +28,7 @@ Done when no `cachePut` call uses a view-shaped key.
 
 State on 2026-12-01: **partial.** Tags write through as `tag:${id}`
 (`src/lib/entity-store.ts`). View-shaped keys remain: `board:`
-(`src/routes/b/[boardId].tsx:166`), `board-chat:`
-(`src/routes/b/[boardId].tsx:874`) and `ws-detail:` (`src/routes/index.tsx:132`
+(`src/components/board/route/create-board-sync.ts`), `board-chat:`
+(`src/components/board/route/create-board-ui.ts`) and `ws-detail:` (`src/routes/index.tsx:132`
 and five other routes). The LRU/TTL posture is in place (`src/lib/cache.ts`:
 300 entries, 7-day TTL). Follows ADR-0001; board card: #134.

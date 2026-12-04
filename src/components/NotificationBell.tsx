@@ -2,7 +2,7 @@
 // when something's unread, opening the inbox as a side panel — searchable,
 // unread-only (checked rows disappear), one-click mark-read everywhere
 // (optimistic, instant), and Grant/Deny right on access requests.
-import { For, Show, createMemo, createSignal, onSettled } from 'solid-js';
+import { For, Show, createMemo, createSignal, onCleanup, onSettled } from 'solid-js';
 import { liveQuery, useNavigate } from '@solidjs/router';
 
 import { Avatar } from './Avatar';
@@ -21,6 +21,7 @@ import {
 import { isRowSeen, markSeenOptimistic } from '../lib/inbox-seen';
 import { stampBoardChatSeen } from '../lib/board-chat-seen';
 import { markSeen } from '../lib/seen';
+import { cachedStream, type CancellableStream } from '../lib/cache';
 import { getMe } from '../lib/auth';
 import { AccessRequestActions, InviteActions, inviteTokenOf } from './AccessRequestActions';
 
@@ -28,6 +29,16 @@ export function NotificationBell() {
   const navigate = useNavigate();
   const me = createMemo(() => getMe());
   const inboxLive = liveQuery(notificationsStream, 'inbox');
+  // #241 — the shell owns this subscription for as long as it is signed
+  // in: sign-out unmounts the bell (a route change to /sign-in), and a
+  // raw for-await parks on the quiet inbox channel forever — the cancel
+  // releases the wire with the chrome instead of holding it to tab close.
+  let owned: CancellableStream<NotificationRow[]> | null = null;
+  let disposed = false;
+  onCleanup(() => {
+    disposed = true;
+    owned?.cancel();
+  });
   const [rows, setRows] = createSignal<NotificationRow[]>([]);
   const [open, setOpen] = createSignal(false);
   const [query, setQuery] = createSignal('');
@@ -45,7 +56,19 @@ export function NotificationBell() {
   onSettled(() => {
     void (async () => {
       try {
-        for await (const next of await inboxLive()) {
+        // The saved-copy wrap (#259): the seed paints the last saved
+        // inbox at once, every live value refreshes the copy, and a
+        // transport failure leaves the saved rows standing — offline
+        // the bell opens on what the predownload saved. The stream
+        // adopts its source lazily and cancels it cleanly (#241's
+        // lifetime contract is built into the wrapper).
+        const stream = cachedStream('inbox', () => inboxLive());
+        if (disposed) {
+          stream.cancel();
+          return;
+        }
+        owned = stream;
+        for await (const next of stream) {
           setRows(next);
         }
       } catch {

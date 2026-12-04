@@ -34,6 +34,19 @@ export type UpdateCardOp = {
   /** Linked tags as {id, name} — the id is the truth, the name displays. */
   tags?: { id: string; name: string }[];
   assignees?: string[];
+  /** The create's identity stamp, present when the target is still a
+   *  PROVISIONAL row (the drawer edits mid-create): the send resolves
+   *  the durable card by it server-side, the persisted queue replays it
+   *  after a reload, and the echo matches the durable row by it — the
+   *  temp id never matches one (#144). */
+  clientOp?: string;
+  /** #144 — the provisional row's TEMP id this edit waits on (present
+   *  with clientOp when the target is still provisional): the op parks
+   *  behind its create instead of SUPERSEDING it, so an offline
+   *  create+edit queue drains in order and both writes land. The
+   *  create's ACK/echo mints the durable id; the send resolves the row
+   *  by clientOp server-side, so the swap is bookkeeping here. */
+  awaitsCard?: string;
 };
 /** KEPT DELIBERATELY (0059 made cards undeletable — resolve instead): old
  *  clients may still relay in-flight 'delete-card' ops, and the engine
@@ -65,6 +78,11 @@ export type CommentCreatedOp = {
   createdAt: string;
   clientOp: string;
   countBefore: number;
+  /** #256 — the target card's create stamp when the card is still
+   *  provisional. The drawer's LIVE send carries it as an argument; the
+   *  queue record stores it here so a takeover (another tab's drain, the
+   *  app-wide drainer) resolves the card server-side the same way. */
+  cardClientOp?: string | null;
 };
 export type CreateListOp = {
   kind: 'create-list';
@@ -118,6 +136,111 @@ export const OPS_KNOWN: ReadonlySet<string> = new Set<BoardOpPayload['kind']>([
   'delete-list',
   'update-board',
 ]);
+
+// ── idempotency (#145): which writes a replay can never duplicate ─────────
+// The engine only auto-retries a retryable failure (a network blip, a
+// 5xx, a rate limit) when the write is SAFE TO REPEAT — an ambiguous
+// failure may have landed the write and lost only the answer, so a
+// replay must not be able to create a second durable row. The safe set:
+//   * the creates (card, list, comment) — the server dedupes through
+//     the client_op partial unique indexes (ADR-0023 point 6, ADR-0025):
+//     a re-sent create answers with the existing row.
+//   * delete-list — a replay of a delete that landed answers "already
+//     gone" (ADR-0025).
+//   * the field sets (update/move/resolve card, update-list,
+//     update-board) — a replay writes the same values again.
+// Deliberately NOT here: delete-card (the kept kind: no new writes).
+
+/** #145 — true when re-sending this op can never duplicate the write. */
+const IDEMPOTENT_KINDS: ReadonlySet<string> = new Set([
+  'create-card',
+  'create-list',
+  'comment-created',
+  'delete-list',
+  'move-card',
+  'update-card',
+  'resolve-card',
+  'update-list',
+  'update-board',
+]);
+
+/** Whether the engine may auto-retry this op after an ambiguous
+ *  failure (retry-policy.ts + the engine's idempotent gate). */
+export function isIdempotentBoardOp(payload: BoardOpPayload): boolean {
+  return IDEMPOTENT_KINDS.has(payload.kind);
+}
+
+// ── describe: the op's human summary (#121) ────────────────────────────────
+// A failed optimistic write must say exactly what didn't happen. The
+// summary is computed at ENQUEUE time — the view still holds the OLD
+// values, so a rename can name both halves ("rename card #12 “Fix
+// login” → “Fix sign-in”") — and rides on the PendingOp to the toast
+// and the failures tray. Two rules: name the entity (number + title,
+// not a bare id the user never saw) and read naturally after
+// "Couldn't …".
+
+/** `#12 “Fix login”` — the reference failure copy names. Falls back to
+ *  `that card` when the view doesn't know it (a temp id, a concurrent
+ *  delete by a peer). */
+function cardRef(board: BoardSnapshot, cardId: string): string {
+  const found = board.cards.find((c) => c.id === cardId);
+  if (!found) return 'that card';
+  return `${typeof found.number === 'number' ? `#${found.number} ` : ''}“${found.title}”`;
+}
+
+/** `“To do”` — same contract for lists. */
+function listRef(board: BoardSnapshot, listId: string): string {
+  const found = board.lists.find((l) => l.id === listId);
+  return found ? `“${found.name}”` : 'that list';
+}
+
+/** Per-kind summary builders, one per op kind. The record's type makes
+ *  a new kind without a describer a type error; op-describe.test walks
+ *  OPS_KNOWN against it so the same gap fails a test, not just tsc. */
+type BoardOpDescribers = {
+  [K in BoardOpPayload['kind']]: (
+    payload: Extract<BoardOpPayload, { kind: K }>,
+    board: BoardSnapshot,
+  ) => string;
+};
+
+export const DESCRIBE_BOARD_OP: BoardOpDescribers = {
+  'create-card': (p, board) => `add card “${p.title}” to ${listRef(board, p.listId)}`,
+  'move-card': (p, board) => `move card ${cardRef(board, p.cardId)}`,
+  'update-card': (p, board) => {
+    if (p.title === undefined) return `save card ${cardRef(board, p.cardId)}`;
+    const old = board.cards.find((c) => c.id === p.cardId)?.title;
+    // The rename names both halves when the old title is still in view.
+    return old && old !== p.title
+      ? `rename card ${cardRef(board, p.cardId)} → “${p.title}”`
+      : `rename card to “${p.title}”`;
+  },
+  // The kept kind (0059): only in-flight relays from old clients ever
+  // fail with it, but it still gets a name.
+  'delete-card': (p, board) => `delete card ${cardRef(board, p.cardId)}`,
+  'resolve-card': (p, board) =>
+    `${p.resolved ? 'resolve' : 'reopen'} card ${cardRef(board, p.cardId)}`,
+  'comment-created': (p, board) => `comment on card ${cardRef(board, p.cardId)}`,
+  'create-list': (p) => `add list “${p.name}”`,
+  'update-list': (p, board) =>
+    p.name === undefined
+      ? `save list ${listRef(board, p.listId)}`
+      : `rename list ${listRef(board, p.listId)} → “${p.name}”`,
+  'delete-list': (p, board) => `delete list ${listRef(board, p.listId)}`,
+  'update-board': (p, board) => {
+    if (p.name !== undefined) {
+      return board.board.name && board.board.name !== p.name
+        ? `rename board “${board.board.name}” → “${p.name}”`
+        : `rename board to “${p.name}”`;
+    }
+    return p.accessDelegation !== undefined ? 'save board access settings' : 'save board settings';
+  },
+};
+
+/** The enqueue-time human summary for a board op (#121). */
+export function describeBoardOp(payload: BoardOpPayload, board: BoardSnapshot): string {
+  return DESCRIBE_BOARD_OP[payload.kind](payload as never, board);
+}
 
 /** Entities the op must guard against intermediate durable snapshots. */
 export function guardsFor(payload: BoardOpPayload): string[] {
@@ -287,7 +410,15 @@ export function echoBoardOp(durable: BoardSnapshot, payload: BoardOpPayload): bo
       return !!card && card.list_id === payload.listId && card.position === payload.position;
     }
     case 'update-card': {
-      const card = durable.cards.find((c) => c.id === payload.cardId);
+      // A temp id never matches a durable row: when the edit targeted a
+      // provisional create (clientOp present), the durable row answers
+      // by its create's identity stamp instead (#144 — the persisted
+      // replay of an edit-behind-a-create retires like any other echo).
+      const card = durable.cards.find(
+        (c) =>
+          c.id === payload.cardId ||
+          (payload.clientOp !== undefined && c.client_op === payload.clientOp),
+      );
       if (!card) return false;
       if (payload.title !== undefined && card.title !== payload.title) return false;
       if (payload.description !== undefined && card.description !== payload.description)
@@ -316,7 +447,13 @@ export function echoBoardOp(durable: BoardSnapshot, payload: BoardOpPayload): bo
     case 'delete-card':
       return !durable.cards.some((c) => c.id === payload.cardId);
     case 'comment-created': {
-      const card = durable.cards.find((c) => c.id === payload.cardId);
+      // A card made offline is named by its temp id here; once it lands
+      // only its create stamp still finds it.
+      const card = durable.cards.find(
+        (c) =>
+          c.id === payload.cardId ||
+          Boolean(payload.cardClientOp && c.client_op === payload.cardClientOp),
+      );
       // The author's count is a lower bound: any durable count at or past
       // it means the comment landed (concurrent ones only raise it).
       return !!card && card.comment_count >= payload.countBefore + 1;

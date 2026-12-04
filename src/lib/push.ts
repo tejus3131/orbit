@@ -5,6 +5,8 @@
 import { env } from 'virtual:solid-env/server';
 
 import { createSupabaseRequestClient } from '../server/supabase';
+import { requireUser } from './require-user';
+import { orbitFromPostgrest } from './errors/catalogue';
 
 /** The VAPID public key (base64url) — null when push isn't configured. */
 export async function getVapidPublicKey(): Promise<string | null> {
@@ -21,8 +23,8 @@ export async function savePushSubscription(input: {
 }): Promise<boolean> {
   'use server';
   const supabase = createSupabaseRequestClient();
-  const { data: auth } = await supabase.auth.getUser();
-  if (!auth.user) return false;
+  const user = await requireUser(supabase);
+  if (!user) return false;
   if (!input.endpoint || !input.p256dh || !input.auth) return false;
   // An RPC, not an upsert: the endpoint may still belong to the account
   // that last signed in on this browser, and RLS hides that row (0087).
@@ -31,6 +33,8 @@ export async function savePushSubscription(input: {
     p_p256dh: input.p256dh,
     p_auth: input.auth,
   });
-  if (error) throw new Error(error.message);
+  // The catalogue raise (0097) carries its own text ("incomplete push
+  // subscription"); anything else stays generic.
+  if (error) throw orbitFromPostgrest(error) ?? new Error('Could not save that push subscription');
   return true;
 }

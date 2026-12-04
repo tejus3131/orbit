@@ -5,9 +5,13 @@
 // their owner's — the MCP edge function (service role) is the only other
 // reader. The connections page lists them by name, opens them to edit
 // name and permissions, and revokes with a warning.
-import { query } from '@solidjs/router';
 
+import { GET } from '@solidjs/web/server-functions';
+import type { Json } from '../types/database.generated';
 import { createSupabaseRequestClient, createSupabaseServiceClient } from '../server/supabase';
+import { requireFreshUser } from './require-user';
+import { AuthRequiredError } from './auth-required';
+import { offlineQuery } from './offline-query';
 
 import {
   capFromChoice,
@@ -26,15 +30,47 @@ export type ApiTokenSummary = {
   last_used_at: string | null;
 };
 
-export const getMyTokens = query(async (): Promise<ApiTokenSummary[]> => {
+/**
+ * api_tokens.workspace_ops is jsonb, so the generated type is Json —
+ * narrow it at runtime instead of trusting the old hand-maintained
+ * alias. Every write goes through `selectionToWorkspaceOps`, so a
+ * malformed row means a hand-edited database; it reads as null (the
+ * legacy-token path) rather than feeding the picker garbage.
+ */
+function parseWorkspaceOps(value: Json | null): Record<string, string[]> | null {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
+  const out: Record<string, string[]> = {};
+  for (const [wsId, ops] of Object.entries(value)) {
+    if (!Array.isArray(ops) || !ops.every((op): op is string => typeof op === 'string')) {
+      return null;
+    }
+    out[wsId] = ops;
+  }
+  return out;
+}
+
+const readMyTokens = GET(async (): Promise<ApiTokenSummary[]> => {
   'use server';
   const supabase = createSupabaseRequestClient();
   const { data } = await supabase
     .from('api_tokens')
     .select('id, name, created_at, last_used_at')
     .order('created_at', { ascending: false });
-  return data ?? [];
-}, 'my-tokens');
+  // Only the summary fields, by name: the offline wrapper saves this
+  // answer verbatim on the device (#261), so token material (hash or
+  // plaintext) must never be selectable into it. The select above is
+  // already narrow; this projection keeps the guarantee if it widens.
+  return (data ?? []).map((row) => ({
+    id: row.id,
+    name: row.name,
+    created_at: row.created_at,
+    last_used_at: row.last_used_at ?? null,
+  }));
+});
+
+/** The connections list, wrapped with the offline contract (#254): an
+ *  offline reload of /profile serves the saved copy. */
+export const getMyTokens = offlineQuery('my-tokens', () => 'my-tokens', readMyTokens, []);
 
 /** One connection as the detail page shows it. */
 export type ConnectionDetail = ApiTokenSummary & {
@@ -45,7 +81,7 @@ export type ConnectionDetail = ApiTokenSummary & {
   legacy_workspace_scope: string[] | null;
 };
 
-export const getConnection = query(async (tokenId: string): Promise<ConnectionDetail | null> => {
+const readConnection = GET(async (tokenId: string): Promise<ConnectionDetail | null> => {
   'use server';
   const supabase = createSupabaseRequestClient();
   const { data } = await supabase
@@ -54,16 +90,25 @@ export const getConnection = query(async (tokenId: string): Promise<ConnectionDe
     .eq('id', tokenId)
     .maybeSingle();
   if (!data) return null;
+  const workspaceOps = parseWorkspaceOps(data.workspace_ops);
   return {
     id: data.id,
     name: data.name,
     created_at: data.created_at,
     last_used_at: data.last_used_at,
-    workspace_ops: data.workspace_ops ?? null,
-    legacy_allowed_ops: data.workspace_ops ? null : (data.allowed_ops ?? null),
-    legacy_workspace_scope: data.workspace_ops ? null : (data.workspace_scope ?? null),
+    workspace_ops: workspaceOps,
+    legacy_allowed_ops: workspaceOps ? null : (data.allowed_ops ?? null),
+    legacy_workspace_scope: workspaceOps ? null : (data.workspace_scope ?? null),
   };
-}, 'connection');
+});
+
+/** One connection as the detail page shows it, offline-wrapped (#254). */
+export const getConnection = offlineQuery(
+  'connection',
+  (tokenId: string) => `connection:${tokenId}`,
+  readConnection,
+  null,
+);
 
 /** Rename a connection (own tokens only — RLS enforces it). */
 export async function renameConnection(tokenId: string, name: string): Promise<void> {
@@ -73,6 +118,9 @@ export async function renameConnection(tokenId: string, name: string): Promise<v
     .slice(0, 80);
   if (!clean) throw new Error('Connection name cannot be empty');
   const supabase = createSupabaseRequestClient();
+  // Sensitive (editing an agent connection): verified against Supabase
+  // Auth so a revoked session is refused at once.
+  if (!(await requireFreshUser(supabase))) throw new AuthRequiredError();
   const { error } = await supabase.from('api_tokens').update({ name: clean }).eq('id', tokenId);
   if (error) throw new Error(error.message);
 }
@@ -88,14 +136,14 @@ export async function updateConnectionPermissions(
 ): Promise<Record<string, string[]> | null> {
   'use server';
   const supabase = createSupabaseRequestClient();
+  // Sensitive (editing an agent connection's permissions): verified
+  // against Supabase Auth so a revoked session is refused at once.
+  const me = await requireFreshUser(supabase);
+  if (!me) throw new AuthRequiredError();
   const normalized = normalizeSelection(permissions);
   const wsIds = Object.keys(normalized.workspaces);
   const caps: Record<string, WorkspaceCap> = {};
   if (wsIds.length > 0) {
-    const {
-      data: { user: me },
-    } = await supabase.auth.getUser();
-    if (!me) throw new Error('You need to sign in first');
     const { data: mine } = await supabase
       .from('workspace_members')
       .select('workspace_id, role, workspaces(board_creation)')
@@ -106,14 +154,12 @@ export async function updateConnectionPermissions(
       role: string;
       workspaces: { board_creation: string | null } | null;
     }[];
-    const { data: adminSeats } = me
-      ? await supabase
-          .from('team_members')
-          .select('teams(workspace_id)')
-          .eq('user_id', me.id)
-          .eq('role', 'admin')
-          .in('teams.workspace_id', wsIds)
-      : { data: null };
+    const { data: adminSeats } = await supabase
+      .from('team_members')
+      .select('teams(workspace_id)')
+      .eq('user_id', me.id)
+      .eq('role', 'admin')
+      .in('teams.workspace_id', wsIds);
     const teamAdminOf = new Set(
       ((adminSeats ?? []) as { teams: { workspace_id: string | null } | null }[])
         .map((seat) => seat.teams?.workspace_id)
@@ -157,6 +203,9 @@ export async function updateConnectionPermissions(
 export async function revokeApiToken(tokenId: string): Promise<boolean> {
   'use server';
   const supabase = createSupabaseRequestClient();
+  // Sensitive (revoking an agent connection): verified against Supabase
+  // Auth so a revoked session is refused at once.
+  if (!(await requireFreshUser(supabase))) throw new AuthRequiredError();
   const { error } = await supabase.from('api_tokens').delete().eq('id', tokenId);
   if (error) throw new Error(error.message);
   return true;
@@ -239,6 +288,14 @@ export async function recapTokensForUsers(userIds: string[]): Promise<void> {
   if (ids.length === 0) return;
   try {
     const supabase = createSupabaseRequestClient();
+    // This writes through the service client (sensitive by the #127
+    // rule), so the caller's session is verified against Supabase Auth.
+    // Failure logs and skips — the never-throw contract stands; every
+    // in-app caller has already passed its own fresh gate.
+    if (!(await requireFreshUser(supabase))) {
+      console.error('[recapTokensForUsers] no valid session — skipping the recap');
+      return;
+    }
     const caps = await capsForUsers(supabase, ids);
     const service = createSupabaseServiceClient();
     const { data: tokens } = await service

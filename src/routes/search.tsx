@@ -1,10 +1,11 @@
 import { Title } from '@solidjs/meta';
 import { liveQuery, useSearchParams } from '@solidjs/router';
-import { For, Show, createEffect, createMemo, createSignal } from 'solid-js';
+import { For, Show, createEffect, createMemo, createSignal, onCleanup } from 'solid-js';
 
 import { Avatar } from '../components/Avatar';
 import { FilterDropdown } from '../components/FilterDropdown';
 import { MembershipWatch } from '../components/MembershipWatch';
+import { PanelBoundary } from '../components/PanelBoundary';
 import { searchCards, type SearchHit } from '../lib/boards';
 import { brand } from '../lib/brand';
 import { PriorityPill } from '../components/PriorityPill';
@@ -14,7 +15,9 @@ import {
   workspaceStream,
   type WorkspaceDetail,
 } from '../lib/workspaces';
-import { cacheGet, cachePut, cachedStream } from '../lib/cache';
+import { cacheGet, cachePut, cachedStream, type CancellableStream } from '../lib/cache';
+import { useOffline } from '../lib/use-offline';
+import { OfflineNote } from '../components/OfflineNote';
 
 const PRIORITIES = ['', 'urgent', 'high', 'medium', 'low'];
 
@@ -27,12 +30,29 @@ const PRIORITIES = ['', 'urgent', 'high', 'medium', 'low'];
 export default function SearchPage() {
   const workspaces = createMemo(() => getMyWorkspaces());
   const workspaceId = () => workspaces().find((w) => w.current)?.id ?? '';
+  // #255 — search runs on the server: offline the input disables and
+  // says why; a pending search fires on reconnect.
+  const offline = useOffline();
 
   // Members + tags for the filter bar — LIVE: access changes (grants,
   // revokes, invites) reshape the filter options and the results without
   // a refresh (the stream re-yields, the search re-runs).
   const [detail, setDetail] = createSignal<WorkspaceDetail | null>(null);
   const workspaceLive = liveQuery(workspaceStream, 'ws-search');
+  // #241 — this page owns one live roster subscription at a time: the
+  // effect run a workspace switch displaces, and the unmount itself, both
+  // cancel the stream they replace (a raw for-await parks on a quiet
+  // channel forever — the channel's wire would otherwise outlive the
+  // route that opened it).
+  // The roster loads before it subscribes, so each run also checks it is
+  // still the newest: a run overtaken by a switch or an unmount while it
+  // awaited must not subscribe at all.
+  let owned: CancellableStream<WorkspaceDetail> | null = null;
+  let latestRun = 0;
+  onCleanup(() => {
+    latestRun += 1;
+    owned?.cancel();
+  });
   createEffect(
     () => workspaceId(),
     (id, prev) => {
@@ -41,19 +61,25 @@ export default function SearchPage() {
         setDetail(null);
         setDirty(true);
       }
+      const run = ++latestRun;
       void (async () => {
+        owned?.cancel(); // the displaced run's subscription releases now
         // Roster cache first (any board/members/team/search visit warms
         // the same key): the filter bar paints its people instantly, the
         // fetches behind revalidate and write back.
         const cached = await cacheGet<WorkspaceDetail>(`ws-detail:${id}`);
+        if (run !== latestRun) return;
         if (cached) setDetail(cached);
         const first = await getWorkspaceSnapshot(id).catch(() => null);
+        if (run !== latestRun) return;
         if (first) {
           setDetail(first);
           cachePut(`ws-detail:${id}`, first);
         }
+        const stream = cachedStream(`ws-detail:${id}`, () => workspaceLive(id));
+        owned = stream;
         try {
-          for await (const next of cachedStream(`ws-detail:${id}`, () => workspaceLive(id))) {
+          for await (const next of stream) {
             setDetail(next);
             setDirty(true);
           }
@@ -162,6 +188,9 @@ export default function SearchPage() {
       // the very first search is swallowed while the query loads and never
       // re-runs.
       if (!filters.dirty || !filters.ws) return;
+      // #255 — search runs on the server; offline the input is disabled
+      // and a pending (still dirty) search fires on reconnect.
+      if (offline()) return;
       setDirty(false);
       setBusy(true);
       // Only set keys cross the wire — undefined values make the server
@@ -215,16 +244,20 @@ export default function SearchPage() {
 
       {/* ── filter bar ─────────────────────────────────────────────────── */}
       <div class="mt-6 flex flex-col gap-3">
-        <input
-          type="search"
-          placeholder="Search title, description, or #number…"
-          class="w-full"
-          value={query()}
-          onInput={(event) => {
-            setQuery(event.currentTarget.value);
-            setDirty(true);
-          }}
-        />
+        <div class="flex flex-col gap-1">
+          <input
+            type="search"
+            placeholder="Search title, description, or #number…"
+            disabled={offline()}
+            class="w-full"
+            value={query()}
+            onInput={(event) => {
+              setQuery(event.currentTarget.value);
+              setDirty(true);
+            }}
+          />
+          <OfflineNote label="Search needs a connection" />
+        </div>
         <div class="flex flex-wrap items-center gap-2">
           <FilterDropdown
             label="Tags"
@@ -325,77 +358,79 @@ export default function SearchPage() {
       {/* ── results ────────────────────────────────────────────────────── */}
       {/* No unmount-remount while re-searching: stale results stay on
           screen (the flash fix) — the loader only shows a cold start. */}
-      <Show
-        when={hits().length > 0 || !busy()}
-        fallback={<p class="mt-8 text-sm text-neutral-400">Searching…</p>}
-      >
-        <p class="mt-6 text-xs text-neutral-400">
-          {hits().length} card{hits().length === 1 ? '' : 's'}
-        </p>
-        <ul class="mt-3 flex flex-col gap-2">
-          <For each={hits()}>
-            {(hit) => (
-              <li>
-                <a
-                  href={`/b/${hit.board_id}?card=${hit.id}`}
-                  class="block rounded-xl border border-neutral-200 bg-white p-3.5 transition hover:border-indigo-300 hover:shadow-sm dark:border-neutral-800 dark:bg-neutral-900 dark:hover:border-indigo-700"
-                >
-                  <div class="flex items-start gap-2.5">
-                    <span class="mt-0.5 shrink-0 rounded-md bg-neutral-100 px-1.5 py-0.5 font-mono text-xs font-semibold text-neutral-500 dark:bg-neutral-800 dark:text-neutral-400">
-                      {hit.number !== null ? `#${hit.number}` : '—'}
-                    </span>
-                    <div class="min-w-0 flex-1">
-                      <p class="break-words text-sm font-semibold">{hit.title}</p>
-                      <p class="mt-0.5 text-xs text-neutral-400">
-                        on{' '}
-                        <span class="font-medium text-neutral-500 dark:text-neutral-300">
-                          {hit.board_name}
-                        </span>{' '}
-                        · by {memberName(hit.created_by) ?? 'a former member'} ·{' '}
-                        {new Date(hit.updated_at).toLocaleDateString(undefined, {
-                          month: 'short',
-                          day: 'numeric',
-                        })}
-                      </p>
-                      <div class="mt-1.5 flex flex-wrap items-center gap-1.5">
-                        <Show when={hit.resolved_at}>
-                          <span class="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300">
-                            Resolved
-                          </span>
-                        </Show>
-                        <Show when={hit.priority}>
-                          <PriorityPill priority={hit.priority!} />
-                        </Show>
-                        <For each={hit.tags}>
-                          {(tag) => (
-                            <span class="rounded-full bg-sky-50 px-1.5 py-0.5 text-[10px] font-medium text-sky-700 dark:bg-sky-500/15 dark:text-sky-300">
-                              #{tag.name}
+      <PanelBoundary name="search" route="search">
+        <Show
+          when={hits().length > 0 || !busy()}
+          fallback={<p class="mt-8 text-sm text-neutral-400">Searching…</p>}
+        >
+          <p class="mt-6 text-xs text-neutral-400">
+            {hits().length} card{hits().length === 1 ? '' : 's'}
+          </p>
+          <ul class="mt-3 flex flex-col gap-2">
+            <For each={hits()}>
+              {(hit) => (
+                <li>
+                  <a
+                    href={`/b/${hit.board_id}?card=${hit.id}`}
+                    class="block rounded-xl border border-neutral-200 bg-white p-3.5 transition hover:border-indigo-300 hover:shadow-sm dark:border-neutral-800 dark:bg-neutral-900 dark:hover:border-indigo-700"
+                  >
+                    <div class="flex items-start gap-2.5">
+                      <span class="mt-0.5 shrink-0 rounded-md bg-neutral-100 px-1.5 py-0.5 font-mono text-xs font-semibold text-neutral-500 dark:bg-neutral-800 dark:text-neutral-400">
+                        {hit.number !== null ? `#${hit.number}` : '—'}
+                      </span>
+                      <div class="min-w-0 flex-1">
+                        <p class="break-words text-sm font-semibold">{hit.title}</p>
+                        <p class="mt-0.5 text-xs text-neutral-400">
+                          on{' '}
+                          <span class="font-medium text-neutral-500 dark:text-neutral-300">
+                            {hit.board_name}
+                          </span>{' '}
+                          · by {memberName(hit.created_by) ?? 'a former member'} ·{' '}
+                          {new Date(hit.updated_at).toLocaleDateString(undefined, {
+                            month: 'short',
+                            day: 'numeric',
+                          })}
+                        </p>
+                        <div class="mt-1.5 flex flex-wrap items-center gap-1.5">
+                          <Show when={hit.resolved_at}>
+                            <span class="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300">
+                              Resolved
                             </span>
-                          )}
-                        </For>
-                        <For each={hit.assignees}>
-                          {(userId) => {
-                            const person = () =>
-                              detail()?.members.find((m) => m.user_id === userId);
-                            return (
-                              <Avatar
-                                src={person()?.avatar_url}
-                                name={person()?.display_name}
-                                email={person()?.email}
-                                size="sm"
-                              />
-                            );
-                          }}
-                        </For>
+                          </Show>
+                          <Show when={hit.priority}>
+                            <PriorityPill priority={hit.priority!} />
+                          </Show>
+                          <For each={hit.tags}>
+                            {(tag) => (
+                              <span class="rounded-full bg-sky-50 px-1.5 py-0.5 text-[10px] font-medium text-sky-700 dark:bg-sky-500/15 dark:text-sky-300">
+                                #{tag.name}
+                              </span>
+                            )}
+                          </For>
+                          <For each={hit.assignees}>
+                            {(userId) => {
+                              const person = () =>
+                                detail()?.members.find((m) => m.user_id === userId);
+                              return (
+                                <Avatar
+                                  src={person()?.avatar_url}
+                                  name={person()?.display_name}
+                                  email={person()?.email}
+                                  size="sm"
+                                />
+                              );
+                            }}
+                          </For>
+                        </div>
                       </div>
                     </div>
-                  </div>
-                </a>
-              </li>
-            )}
-          </For>
-        </ul>
-      </Show>
+                  </a>
+                </li>
+              )}
+            </For>
+          </ul>
+        </Show>
+      </PanelBoundary>
     </main>
   );
 }

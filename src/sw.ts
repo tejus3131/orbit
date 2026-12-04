@@ -9,9 +9,11 @@
  *     (no skipWaiting): the page decides when to apply an update, because
  *     the outbox may hold unsynced edits (see lib/sw-update.ts).
  *  3. `fetch`: navigations are network-first with a cached-shell fallback
- *     allowlisted to app routes only; hashed assets are cache-first; the
- *     image cache (board card #51) stays stale-while-revalidate. Responses
- *     marked `cache-control: no-store` are never cached.
+ *     allowlisted to app routes only — on a hanging network the fetch
+ *     carries a 3 s abort budget (#148), so lie-fi answers the shell
+ *     instead of waiting forever; hashed assets are cache-first; the
+ *     image cache (board card #51) stays stale-while-revalidate.
+ *     Responses marked `cache-control: no-store` are never cached.
  *  4. `push` / `notificationclick` / `pushsubscriptionchange`: carried
  *     over unchanged from the notification-only worker (push shipped
  *     first) — same payloads, same `orbit-navigate` / `orbit-resubscribe`
@@ -48,13 +50,26 @@ const EXPECTED_CACHES = [SHELL_CACHE, IMAGE_CACHE];
  *  else (sign-in, auth callbacks, invites, API, MCP) is network-only —
  *  the shell is user-agnostic markup, but serving it for an auth page
  *  would mask a real failure, and authed HTML is never cached.
+ *  /connection joins the app routes (#261): the page now has truthful
+ *  offline faces — the saved detail, or its own "isn't saved" gate —
+ *  so the shell answers better than the static offline page.
  *  Keep in step with src/lib/sw-update.ts's isAppRoute (the page half
  *  uses the same list for its update checks). */
-const APP_ROUTE_PREFIXES = ['/b/', '/w/', '/u/', '/profile', '/search'];
+const APP_ROUTE_PREFIXES = ['/b/', '/w/', '/u/', '/profile', '/connection', '/search'];
 const APP_ROUTE_EXACT = ['/'];
 
 /** The offline last resort — a static document in the precache. */
 const OFFLINE_URL = '/offline.html';
+
+/** #148 — the lie-fi navigation budget: an app-route navigation whose
+ *  network response has not STARTED within this long is answered with
+ *  the precached shell, exactly as an offline navigation — the browser
+ *  staying "online" over a dead hop must not hold the app hostage. The
+ *  same 3 s the heartbeat's probe (lib/offline-state.ts) and the read
+ *  wrapper (lib/offline-query.ts) allow the network, so a hanging
+ *  navigation lands on the shell about when the banner calls the
+ *  connection degraded. */
+const NAVIGATION_BUDGET_MS = 3_000;
 
 // ── install: precache the build ──────────────────────────────────────────
 self.addEventListener('install', (event) => {
@@ -64,7 +79,9 @@ self.addEventListener('install', (event) => {
       // addAll fails the whole install if one URL misses — the manifest
       // is generated from the build output, so a miss is a build bug we
       // want to see; the old worker keeps serving meanwhile.
-      await cache.addAll([...PRECACHE_URLS, OFFLINE_URL]);
+      // Deduplicated: addAll rejects a repeated URL, and the manifest
+      // already carries the offline page.
+      await cache.addAll([...new Set([...PRECACHE_URLS, OFFLINE_URL])]);
       // The offline fallback must answer navigations even when the
       // server rendered it with a redirect or a query — normalize.
       await cache.put(OFFLINE_URL, (await cache.match(OFFLINE_URL))!);
@@ -112,10 +129,22 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(handleNavigation(request));
     return;
   }
-  // Hashed build assets (JS/CSS/fonts under /assets/) are immutable —
-  // cache-first. Everything else non-image takes the network untouched.
   const url = new URL(request.url);
-  if (url.origin === self.location.origin && url.pathname.startsWith('/assets/')) {
+  // The connectivity heartbeat's probe (card #147): the network, never a
+  // cache — a cached 200 would hide lie-fi, the exact failure the
+  // heartbeat exists to catch. The route is no-store (the HTTP cache
+  // obeys it); this is the belt for any future fetch strategy here.
+  if (url.origin === self.location.origin && url.pathname === '/api/health') {
+    event.respondWith(networkOnly(request));
+    return;
+  }
+  // Hashed build assets (JS/CSS under /assets/) are immutable, and the
+  // font under /fonts/ is replaced only by a new deploy, which brings a new
+  // cache — cache-first. Everything else non-image takes the network.
+  if (
+    url.origin === self.location.origin &&
+    (url.pathname.startsWith('/assets/') || url.pathname.startsWith('/fonts/'))
+  ) {
     event.respondWith(cacheFirst(request, SHELL_CACHE));
     return;
   }
@@ -134,6 +163,11 @@ async function handleNavigation(request: Request): Promise<Response> {
   // answer here would mask a real failure (or leak a shell where the
   // server must decide).
   const url = new URL(request.url);
+  const isAppRoute =
+    request.method === 'GET' &&
+    url.origin === self.location.origin &&
+    (APP_ROUTE_EXACT.includes(url.pathname) ||
+      APP_ROUTE_PREFIXES.some((p) => url.pathname.startsWith(p)));
   if (url.origin === self.location.origin) {
     const path = url.pathname;
     if (
@@ -142,7 +176,6 @@ async function handleNavigation(request: Request): Promise<Response> {
       path.startsWith('/invite') ||
       path.startsWith('/api/') ||
       path.startsWith('/mcp') ||
-      path.startsWith('/connection') ||
       path.startsWith('/docs') ||
       path.startsWith('/playground') ||
       path.startsWith('/legal') ||
@@ -157,16 +190,18 @@ async function handleNavigation(request: Request): Promise<Response> {
     // fallback in play, the preload's parallel request would race the
     // cache answer we can already serve (Workbox's guidance for SWs
     // that can answer navigations themselves).
-    const response = await fetch(request);
+    //
+    // #148: the lie-fi budget rides ONLY app routes. Every other
+    // navigation waits on the network exactly as before — sign-in, the
+    // auth callbacks, invites and any server-decided page, where a
+    // late server answer is still the truth and the shell would mask
+    // the real result of a ceremony in flight.
+    const response = isAppRoute ? await fetchWithBudget(request) : await fetch(request);
     // Successful HTML navigations are NOT cached (SSR renders per user;
     // the shell fallback is the precached offline document instead).
     return response;
   } catch {
     const cache = await caches.open(SHELL_CACHE);
-    const path = url.pathname;
-    const isAppRoute =
-      url.origin === self.location.origin &&
-      (APP_ROUTE_EXACT.includes(path) || APP_ROUTE_PREFIXES.some((p) => path.startsWith(p)));
     if (isAppRoute) {
       // The precached shell: user-agnostic markup; the entity store
       // (IndexedDB) rehydrates the board, the outbox replays edits.
@@ -185,6 +220,18 @@ async function handleNavigation(request: Request): Promise<Response> {
     // network error — the browser's own offline page.
     throw new Error('offline and no cached shell');
   }
+}
+
+/** fetch() with the lie-fi budget (#148): the timer aborts the request
+ *  when no response has started, and the rejection flows into the
+ *  caller's existing offline fallback — one awaited fetch, so the
+ *  answer is applied exactly once and its rejection is the handled one
+ *  (never unhandled). The timer clears on settle, so a response that
+ *  started in time streams its body undisturbed. */
+function fetchWithBudget(request: Request): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), NAVIGATION_BUDGET_MS);
+  return fetch(request, { signal: controller.signal }).finally(() => clearTimeout(timer));
 }
 
 async function networkOnly(request: Request): Promise<Response> {

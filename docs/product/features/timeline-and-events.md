@@ -43,7 +43,7 @@ labelled, so I always know what an agent did and on whose behalf."
 ## Web surface
 
 The timeline in the card drawer (`CardDrawer.tsx`). It loads the newest
-100 events (`getCardEvents`, `src/lib/boards.ts`) and then takes live
+100 events (`getCardEvents`, `src/lib/boards/events.ts`) and then takes live
 rows from the board topic's `newEvents`. Description changes render as
 a collapsible GitHub-style diff (`DescriptionDiffEvent.tsx`, `diff.ts`).
 Backlink rows link to the exact message or comment. Agent rows carry an
@@ -60,6 +60,10 @@ transaction (MCP). The web path calls `log_event` after the write, so a
 failed log after a successful write leaves the change without its event
 (the write isn't rolled back). Live rows arrive through the `events`
 INSERT binding on the board topic.
+
+> **Offline target ([ADR-0022](../../decisions/0022-offline-model.md)):**
+> The card timeline will be disabled offline, with the reason shown. MCP
+> event reads are online-only.
 
 ## Telemetry
 

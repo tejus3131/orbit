@@ -18,7 +18,8 @@ are covered by the commands table in
 pnpm dev:stack && pnpm dev:reset   # stack up, migrations + seed
 pnpm test:db                       # pgTAP
 pnpm test:e2e:browsers             # once per Playwright version
-pnpm test:e2e                      # Playwright (pnpm test:e2e:smoke: J1 + J3)
+pnpm test:e2e                      # Playwright (pnpm test:e2e:smoke: J1 + J3 + J7)
+pnpm test:e2e:network              # the network-condition matrix (#151)
 ```
 
 ## The seed is the contract
@@ -73,26 +74,35 @@ The journeys drive a **production build** served by Node on :3000
 on :3000 locally). Port 3000 is load-bearing: the stack only sends magic
 links back to the origins allowed in `supabase/config.toml`.
 
-| File                    | Covers                                                                                      |
-| ----------------------- | ------------------------------------------------------------------------------------------- |
-| `auth.setup.ts`         | signs each role in once, saves `e2e/.auth/<role>.json`                                      |
-| `support/auth.ts`       | `signInWithMagicLink(page, email)`: the form + Mailpit                                      |
-| `support/stack.ts`      | the stack's URL and keys, from `supabase status -o env`                                     |
-| `support/seed.ts`       | the seed ids and names the journeys use                                                     |
-| `support/board.ts`      | `gotoHydrated`, `openHome`, `liveBoard`, `column`, `card` locators                          |
-| `support/mcp-client.ts` | a fake OAuth client (PKCE) that drives the real consent page and speaks the MCP wire format |
-| `j*.spec.ts`            | one file per journey — the full set is below                                                |
+| File                    | Covers                                                                                                                                                                     |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `auth.setup.ts`         | signs each role in once, saves `e2e/.auth/<role>.json`                                                                                                                     |
+| `support/auth.ts`       | `signInWithMagicLink(page, email)`: the form + Mailpit                                                                                                                     |
+| `support/stack.ts`      | the stack's URL and keys, from `supabase status -o env`                                                                                                                    |
+| `support/seed.ts`       | the seed ids and names the journeys use                                                                                                                                    |
+| `support/board.ts`      | `gotoHydrated`, `openHome`, `liveBoard`, `column`, `card` locators                                                                                                         |
+| `support/network.ts`    | the matrix's condition levers: `slow3G` (CDP throttling), `flakyWrites` (route-level fault injection), `expireSession`/`expiredStorageState` (the expired-session fixture) |
+| `support/perf-auth.ts`  | the perf journey's sign-in: a magic link minted via GoTrue's admin API — works against a deployed target too                                                               |
+| `support/mcp-client.ts` | a fake OAuth client (PKCE) that drives the real consent page and speaks the MCP wire format                                                                                |
+| `support/a11y.ts`       | `expectPageAccessible(page, key)`: the axe gate (serious/critical fail) and its shrink-only allow-list                                                                     |
+| `j*.spec.ts`            | one file per journey — the full set is below                                                                                                                               |
 
 The journeys, one file each:
 
-| File                       | Journey                                                                                                                                  |
-| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `j1-sign-in.spec.ts`       | J1 — magic-link sign-in, board deep link after sign-in                                                                                   |
-| `j2-mcp-consent.spec.ts`   | J2 — MCP consent → code → PAT exchange → RPC calls → revoke                                                                              |
-| `j3-board-crud.spec.ts`    | J3 — create board/list/card → edit → move → resolve                                                                                      |
-| `j4-chat-comments.spec.ts` | J4 — chat mention, comment citation, edit, two-step delete                                                                               |
-| `j5-invite-access.spec.ts` | J5 — invite accept joins live; blocked mention → access grant                                                                            |
-| `j6-tag-rename.spec.ts`    | J6 — one tag rename must reach the board chips and the tags hub with **zero** refetches; both journeys are known expected failures today |
+| File                              | Journey                                                                                                                                                             |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `j1-sign-in.spec.ts`              | J1 — magic-link sign-in, board deep link after sign-in                                                                                                              |
+| `j2-mcp-consent.spec.ts`          | J2 — MCP consent → code → PAT exchange → RPC calls → revoke                                                                                                         |
+| `j3-board-crud.spec.ts`           | J3 — create board/list/card → edit → move → resolve                                                                                                                 |
+| `j4-chat-comments.spec.ts`        | J4 — chat mention, comment citation, edit, two-step delete                                                                                                          |
+| `j5-invite-access.spec.ts`        | J5 — invite accept joins live; blocked mention → access grant                                                                                                       |
+| `j6-tag-rename.spec.ts`           | J6 — one tag rename must reach the board chips and the tags hub with **zero** refetches; both journeys are known expected failures today                            |
+| `j7-first-workspace.spec.ts`      | J7 — the first-run create: a brand-new user lands on the empty dashboard (#235); a failure keeps the form usable; no double submit                                  |
+| `j8-landmarks.spec.ts`            | J8 — one `<main>` on a full load of every route (#229); the board fits the viewport at 1440x900 and 390x844, on a full load and a client navigation (#236)          |
+| `j9-live-socket-lifetime.spec.ts` | J9 — only the current route's live requests stay open across dashboard and board navigation (#241)                                                                  |
+| `j10-perf-baseline.spec.ts`       | J10 — the perf journey: dashboard → board → card → chat → back + a warm reopen; emits `perf-journey.json` (marks, Server-Timing, budgets)                           |
+| `j11-a11y-axe.spec.ts`            | J11 — axe-core over every journey page, signed out and signed in; serious/critical violations fail unless allow-listed (#163)                                       |
+| `net-matrix.spec.ts`              | the network-condition matrix (#151): offline, slow 3G, flaky hops, reconnect and expired sessions over the core journeys — its own project, `pnpm test:e2e:network` |
 
 J6 is the canonical test from [`ui-data.md`](../architecture/ui-data.md):
 it asserts **zero** observer refetches, not just the end state — and per
@@ -118,6 +128,46 @@ a concurrently running journey's writes legitimately resync open
 observers — any `team_members` write anywhere resyncs every open
 board, and J4 writes chat on the very board J6 observes — and those
 fetches would read as propagation refetches that are not.
+
+J10 measures timings, so it gets the same treatment in reverse: it runs
+in its own project (`chromium-perf`, with its `perf-setup` sign-in) that
+exists only under `E2E_PERF=1` or `BASE_URL` — `pnpm test:e2e:perf` —
+and is never part of `pnpm test:e2e`. Its numbers land in
+[`architecture/target.md`](../architecture/target.md) and the nightly
+preview run ([`ci-cd.md`](../runbooks/ci-cd.md) → W6); locally it
+measures the production build + local stack, which is a **local**
+baseline, not a preview one.
+
+## The network-condition matrix (#151)
+
+`net-matrix.spec.ts` automates what was checked by hand: the core
+journeys (navigate, write, chat, sign in) under five network
+conditions. Each journey drives the browser's own seams — never an
+application seam — so the app meets the condition exactly as a real
+network presents it:
+
+| Condition       | How it is made                                                                                                                    | The journey asserts                                                                                                                                                       |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| offline         | `context.setOffline(true)` — the browser's own offline verdict (no probe needed)                                                  | edits park optimistically with their `Syncing` badges, the banner and board chip say `Offline · N pending`, nothing fails                                                 |
+| reconnect       | `setOffline(false)` — the connectivity flip kicks the drain                                                                       | the parked queue drains, badges clear, the chip stamps `Synced`, writes are durable in a fresh context, chat lands live                                                   |
+| slow 3G         | CDP `Network.emulateNetworkConditions` (DevTools' preset: 400 ms RTT, 400 kbps each way)                                          | dashboard → board navigation completes, create/rename/move all land; nothing is lost or silently failed on the slow hop                                                   |
+| flaky           | `flakyWrites` route injection: the journey's own writes get a connection reset, then a 503, then pass                             | an idempotent `create-card` auto-retries and lands **exactly once** (client_op dedup); a non-idempotent `create-list` fails into the failures tray and **Retry** lands it |
+| session expired | `expireSession`/`expiredStorageState` — the session cookies rewritten to an access token past its `exp` with a dead refresh token | a board deep link bounces to sign-in and the magic link returns to the board; a write on a page whose session died fails honestly (badge + tray), never silently          |
+
+Two rules keep the matrix trustworthy: every wait is an assertion on
+an app signal (a badge clearing, the tray opening — never a sleep),
+and every fault injection matches only the journey's own run id, so
+the page itself keeps working the way a flaky hop really behaves.
+
+The matrix is its own Playwright project (`chromium-network`, gated by
+`E2E_NETWORK` in [`playwright.config.ts`](../../playwright.config.ts)):
+`pnpm test:e2e:network` runs it (the setup project signs the roles in
+first). It is deliberately **not** part of `pnpm test:e2e` — the
+throttled and fault-injected journeys are slower and
+condition-sensitive — so a PR only runs it when the diff touches the
+paths it watches (the quality workflow's `sync` filter), and the
+nightly `network-nightly` run
+([`ci-cd.md`](../runbooks/ci-cd.md) → W7) runs it regardless.
 
 ### Signing in
 

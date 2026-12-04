@@ -2,9 +2,9 @@
 
 **Type:** Architecture  
 **Status:** Active  
-**Owner:** Tejus Gupta <hello@tejugupta.dev>  
+**Owner:** Tejus Gupta <hello@tejusgupta.dev>  
 **Created:** 2026-11-26  
-**Last verified:** 2026-12-01  
+**Last verified:** 2026-12-02  
 **Describes:** target (Owns, May not, Rules, worked example) + current (Known violations)  
 **Review trigger:** the L2 boundary or entity-store contract changes  
 **Purpose:** The L2 contract: the client's entity store and derivations.
@@ -51,6 +51,16 @@ The client's database: one reference per entity, views derived from it.
 6. **Cache is user-scoped** (the `cacheSetUser` rule: another account's
    entries are unreachable).
 7. **Never block user work for cache work** (performance-rules 13).
+8. **Ingest never throws.** The snapshot normalizers run inside the
+   engine's merge effect, where a throw is uncaught — it halts the whole
+   reactive system mid-merge: the view never lands, and nothing reports
+   it anywhere a person could act on (#231: a hydration race once fed
+   `ingestBoardSnapshot` a boardless snapshot and the throw froze the
+   board silently). The boundary tolerates every wire shape — full,
+   denied (the `EMPTY_BOARD` placeholder), empty — and for the shapes
+   the server never sends (null, a snapshot without its `board` or
+   `cards`) it skips the write and reports (`sync_ingest_malformed`): a
+   wire or hydration bug is a query away, not a halted page.
 
 ## Known violations
 
@@ -62,7 +72,7 @@ a row here. A PR that fixes one removes its row.
 | Violation | Path | Fixing card |
 | --- | --- | --- |
 | The entity store holds only tags and `card_tags` links. Cards, lists, members, teams, boards, `card_assignees` and counters still reach views as snapshot slices. | `src/lib/entity-store.ts:12` | #134 |
-| View-shaped cache keys remain ("May not: hold view-shaped blobs"; rule 5): `board:`, `board-chat:` and `ws-detail:`. Only tags are cached per entity (`tag:${id}`). | `src/routes/b/[boardId].tsx:166`, `src/routes/b/[boardId].tsx:874`, `src/routes/index.tsx:132` | #134 |
+| View-shaped cache keys remain ("May not: hold view-shaped blobs"; rule 5): `board:`, `board-chat:` and `ws-detail:`. Only tags are cached per entity (`tag:${id}`). | `src/components/board/route/create-board-sync.ts`, `src/components/board/route/create-board-ui.ts`, `src/routes/index.tsx:132` | #134 |
 
 ## Worked example — the tag rename (target: after Phase 1)
 

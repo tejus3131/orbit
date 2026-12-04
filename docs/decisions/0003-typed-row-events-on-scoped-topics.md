@@ -32,16 +32,15 @@ only for access changes and the drift bound.
 
 State on 2026-12-01: **partial.**
 
-- Done on the board topic: `boardStream` (`src/lib/boards.ts:367`) binds
+- Done on the board topic: `boardStream` (`src/lib/boards/stream.ts`) binds
   `tags` with a workspace filter, ships `card_tags` / `card_assignees`
   join rows and `card_counters` rows into the pure fold
   (`src/lib/board-fold.ts`), with no re-query on the hot path.
 - Not done: delivery is Supabase `postgres_changes` into a per-viewer
   server `live()` producer, which re-yields the whole folded snapshot to
   the browser — not typed events on a shared topic. `workspaceStream`
-  (`src/lib/workspaces.ts:364`) still re-fetches the whole workspace
-  detail on any bound change, a tag rename included. Several bindings are
-  unfiltered (`boardsStream` at `src/lib/boards.ts:164`; `team_members`
-  at `src/lib/boards.ts:447`; `workspaces` UPDATE at
-  `src/lib/workspaces.ts:549`). Board cards: #126 (filters), #133
-  (realtime RFC).
+  (`src/lib/workspaces/streams.ts:20`) still re-fetches the whole workspace
+  detail on any bound change, a tag rename included. (Every binding is
+  scoped to the viewer since #126 — `pnpm check:realtime` enforces it —
+  but the delivery shape is unchanged.) Board card: #133 (realtime
+  RFC).

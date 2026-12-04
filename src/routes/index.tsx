@@ -1,5 +1,6 @@
 import { liveQuery, revalidate } from '@solidjs/router';
-import { For, Show, createEffect, createMemo, onSettled, createSignal } from 'solid-js';
+import { isServer } from '@solidjs/web';
+import { For, Show, createEffect, createMemo, onSettled, onCleanup, createSignal } from 'solid-js';
 
 import { PasskeyPrompt } from '../components/PasskeyPrompt';
 import { Avatar } from '../components/Avatar';
@@ -15,9 +16,9 @@ import {
   type BoardsSnapshot,
   type BoardSummary,
 } from '../lib/boards';
-import { createEngine } from '../lib/sync';
+import { createEngine, type OpSpec } from '../lib/sync';
 import { warmRecentBoards } from '../lib/prefetch';
-import { cacheGet, cachePut } from '../lib/cache';
+import { cachedStream, cacheGet, cachePut } from '../lib/cache';
 import { SeoHead } from '../lib/seo';
 import { landingJsonLd } from '../lib/json-ld';
 import type { WorkspaceDetail } from '../lib/workspaces';
@@ -32,6 +33,7 @@ import { createWorkspaceRelay } from '../lib/workspace-relay';
 import { MembershipWatch } from '../components/MembershipWatch';
 import {
   applyBoardsOp,
+  describeWorkspaceOp,
   echoBoardsOp,
   guardsForBoardsOp,
   tempIdsForBoardsOp,
@@ -40,13 +42,23 @@ import {
   type WorkspaceOpPayload,
 } from '../lib/workspace-ops';
 import { errorMessage } from '../lib/error-message';
+import {
+  createQueueSurface,
+  parksQueued,
+  registerBoardsSurface,
+  releaseBoardsSurface,
+  WORKSPACE_QUEUE_KINDS,
+} from '../lib/outbox-authors';
+import type { OutboxRecord } from '../lib/outbox-store';
+import { captureDashboardEmptyShown } from '../lib/telemetry';
+import { useOpFailures } from '../lib/op-failures';
+import { FailureToasts } from '../components/board/FailureToasts';
+import { OfflineFallback } from '../components/OfflineFallback';
+import { OfflineNote } from '../components/OfflineNote';
+import { refusedOffline } from '../components/OfflineToast';
+import { useOffline } from '../lib/use-offline';
 
 type BoardOpBoards = BoardCreatedOp | BoardDeletedOp;
-
-const OP_LABELS: Record<string, string> = {
-  'create-board': "Couldn't create that board",
-  'delete-board': "Couldn't delete that board",
-};
 
 /**
  * The dashboard on the sync engine: board create/delete apply instantly
@@ -58,6 +70,9 @@ const OP_LABELS: Record<string, string> = {
 function BoardsDashboard(props: { profile: () => import('../lib/auth').MeProfile }) {
   const me = createMemo(() => getMe());
   const workspaces = createMemo(() => getMyWorkspaces());
+  // The failures tray (#121): unresolved board create/delete failures
+  // stay listed app-wide until retried or dismissed.
+  const failures = useOpFailures();
 
   // The dashboard journey (docs/architecture/performance.md, layer 3): warm the boards
   // the user actually re-opens, idle-time — a click through to a recent
@@ -69,8 +84,17 @@ function BoardsDashboard(props: { profile: () => import('../lib/auth').MeProfile
   // One shared channel for the board list, request-scoped under SSR.
   const boardsLive = liveQuery(boardsStream, 'boards');
 
+  // Warm opens paint from the cache first (the same contract the board
+  // route gives board snapshots): the seed yields instantly, the live
+  // channel revalidates behind it, and every durable emission writes
+  // back — the copy always has an update path.
   const engine = createEngine<BoardsSnapshot>({
-    streamSource: () => boardsLive(),
+    // The dashboard's open mark (card #125): the boards list is the
+    // first open path the app has — cachedStream stamps it warm when
+    // the seed paints and cold when the wire does, the same contract
+    // as every other open.
+    streamSource: () =>
+      cachedStream('boards', () => boardsLive(), 'boards-revalidate', 'dashboard-open'),
     key: () => 'boards',
     empty: EMPTY_BOARDS,
     clone: (snapshot) => ({ boards: snapshot.boards.slice(), access: snapshot.access }),
@@ -101,6 +125,7 @@ function BoardsDashboard(props: { profile: () => import('../lib/auth').MeProfile
     status: () => boardsLive.status(),
     refresh: async () => await getBoardsSnapshot(),
   });
+  failures.track(engine, 'the dashboard');
 
   const currentWorkspaceId = () => workspaces().find((w) => w.current)?.id;
   /** The current workspace's members — board cards resolve avatars. */
@@ -173,6 +198,84 @@ function BoardsDashboard(props: { profile: () => import('../lib/auth').MeProfile
     },
   );
 
+  // ── the durable queue for the dashboard's own writes (#256) ──────────
+  // A board create/delete survives the tab dying and the dashboard
+  // closing: the record enqueues before the dispatch, replays as a
+  // pending row on reopen, and drains under the shared per-user Web
+  // Lock — here while the dashboard lives, the app-wide drainer
+  // otherwise. The boards-surface registration tells that drainer
+  // these records have a live owner while this page is open.
+  const queue = createQueueSurface({
+    engine,
+    userId: () => me()?.id,
+    owns: (record) => WORKSPACE_QUEUE_KINDS.has(record.kind),
+  });
+  registerBoardsSurface();
+  /** Rebuild a replayed board create/delete's engine spec from its
+   *  stored record (the registry contract: closures are never
+   *  persisted). Records from another workspace are never adopted
+   *  here — their write belongs to their dashboard. */
+  const boardsSpecFromRecord = (record: OutboxRecord): OpSpec<BoardsSnapshot> | null => {
+    const payload = record.payload as WorkspaceOpPayload & { teamTarget?: string | null };
+    if (record.kind === 'board-created') {
+      const created = payload as BoardCreatedOp;
+      if (created.board.workspace_id !== currentWorkspaceId()) return null;
+      return {
+        kind: created.kind,
+        guards: guardsForBoardsOp(created),
+        tempIds: tempIdsForBoardsOp(created),
+        describe: () =>
+          describeWorkspaceOp(created, {
+            boardName: (id) => engine.view().boards.find((b) => b.id === id)?.name ?? null,
+          }),
+        apply: (draft) => applyBoardsOp(draft, created),
+        send: () =>
+          createBoard(
+            created.board.name,
+            created.board.client_op ?? null,
+            created.board.description ?? '',
+            payload.teamTarget ?? null,
+          ),
+        echo: (durable) => echoBoardsOp(durable, created),
+      };
+    }
+    if (record.kind === 'board-deleted') {
+      const removed = payload as BoardDeletedOp;
+      if (!engine.view().boards.some((board) => board.id === removed.boardId)) return null;
+      return {
+        kind: removed.kind,
+        guards: guardsForBoardsOp(removed),
+        describe: () =>
+          describeWorkspaceOp(removed, {
+            boardName: (id) => engine.view().boards.find((b) => b.id === id)?.name ?? null,
+          }),
+        apply: (draft) => applyBoardsOp(draft, removed),
+        send: () => deleteBoard(removed.boardId),
+        echo: (durable) => echoBoardsOp(durable, removed),
+      };
+    }
+    return null;
+  };
+  // The queue replays once the session resolves: `me()` is an async
+  // memo that throws outside a tracking scope until it lands, so the
+  // rehydrate fires from this effect (the board-outbox boot-effect
+  // pattern), never from the component body. The effect is created on
+  // the server too (hydration child ids); only its read is guarded.
+  createEffect(
+    () => {
+      if (isServer) return null;
+      return me()?.id ?? null;
+    },
+    (who) => {
+      if (who) void queue.rehydrate(boardsSpecFromRecord);
+    },
+  );
+  onCleanup(() => {
+    queue.dispose();
+    releaseBoardsSurface();
+  });
+
+  const offline = useOffline();
   const addBoard = (name: string, description: string, teamTarget?: string | null) => {
     const payload: BoardCreatedOp = {
       kind: 'board-created',
@@ -189,20 +292,47 @@ function BoardsDashboard(props: { profile: () => import('../lib/auth').MeProfile
       },
     };
     const opId = crypto.randomUUID();
-    engine.mutate({
+    // #256 — the durable record: the team target rides the payload (it
+    // is not part of the relay shape), and the plain sentence is
+    // captured at enqueue.
+    const record: OutboxRecord = {
+      id: opId,
+      userId: me()?.id ?? '',
+      boardId: payload.board.id,
       kind: payload.kind,
-      guards: guardsForBoardsOp(payload),
-      tempIds: tempIdsForBoardsOp(payload),
-      apply: (draft) => applyBoardsOp(draft, payload),
-      send: () =>
-        createBoard(name, payload.board.client_op ?? null, description, teamTarget ?? null).catch(
-          (error) => {
-            relay.broadcastOpFail(opId);
+      payload: { ...payload, teamTarget: teamTarget ?? null },
+      enqueuedAt: Date.now(),
+      attempts: 0,
+      summary: `Create board “${name}”`,
+    };
+    const tracked = queue.author(record, () =>
+      createBoard(name, payload.board.client_op ?? null, description, teamTarget ?? null),
+    );
+    engine.mutate(
+      {
+        kind: payload.kind,
+        guards: guardsForBoardsOp(payload),
+        tempIds: tempIdsForBoardsOp(payload),
+        // #121 — the summary names the board ("create board “Roadmap”").
+        describe: () =>
+          describeWorkspaceOp(payload, {
+            boardName: (boardId) =>
+              engine.view().boards.find((b) => b.id === boardId)?.name ?? null,
+          }),
+        apply: (draft) => applyBoardsOp(draft, payload),
+        // The queue-tracked send: an ACK deletes the record, a
+        // transport failure parks, a refusal fails the op and keeps the
+        // plain reason on the record.
+        send: () =>
+          tracked.send().catch((error) => {
+            if (!parksQueued(error)) relay.broadcastOpFail(opId);
             throw error;
-          },
-        ),
-      echo: (durable) => echoBoardsOp(durable, payload),
-    });
+          }),
+        parkOnTransport: tracked.parkOnTransport,
+        echo: (durable) => echoBoardsOp(durable, payload),
+      },
+      opId,
+    );
     relay.broadcastOp({ opId, payload });
   };
 
@@ -210,19 +340,51 @@ function BoardsDashboard(props: { profile: () => import('../lib/auth').MeProfile
 
   const removeBoard = (boardId: string) => {
     setConfirmingDelete(null);
-    const payload: WorkspaceOpPayload = { kind: 'board-deleted', boardId };
+    if (refusedOffline()) return;
+    // #256 — `awaits` holds this delete behind a queued create of the
+    // same (still-temporary) board: the drainer only sends it once the
+    // create lands and its durable id replaces the temp one.
+    const payload: WorkspaceOpPayload & { awaits: string[] } = {
+      kind: 'board-deleted',
+      boardId,
+      awaits: [boardId],
+    };
     const opId = crypto.randomUUID();
-    engine.mutate({
+    const record: OutboxRecord = {
+      id: opId,
+      userId: me()?.id ?? '',
+      boardId,
       kind: payload.kind,
-      guards: guardsForBoardsOp(payload),
-      apply: (draft) => applyBoardsOp(draft, payload),
-      send: () =>
-        deleteBoard(boardId).catch((error) => {
-          relay.broadcastOpFail(opId);
-          throw error;
-        }),
-      echo: (durable) => echoBoardsOp(durable, payload),
-    });
+      payload,
+      enqueuedAt: Date.now(),
+      attempts: 0,
+      // The view still holds the board row — the sentence names it.
+      summary: `Delete board “${
+        engine.view().boards.find((b) => b.id === boardId)?.name ?? 'that board'
+      }”`,
+    };
+    const tracked = queue.author(record, () => deleteBoard(boardId));
+    engine.mutate(
+      {
+        kind: payload.kind,
+        guards: guardsForBoardsOp(payload),
+        // #121 — the view still holds the board row, so the summary can
+        // name it before the optimistic removal.
+        describe: () =>
+          describeWorkspaceOp(payload, {
+            boardName: (id) => engine.view().boards.find((b) => b.id === id)?.name ?? null,
+          }),
+        apply: (draft) => applyBoardsOp(draft, payload),
+        send: () =>
+          tracked.send().catch((error) => {
+            if (!parksQueued(error)) relay.broadcastOpFail(opId);
+            throw error;
+          }),
+        parkOnTransport: tracked.parkOnTransport,
+        echo: (durable) => echoBoardsOp(durable, payload),
+      },
+      opId,
+    );
     relay.broadcastOp({ opId, payload });
   };
 
@@ -234,7 +396,8 @@ function BoardsDashboard(props: { profile: () => import('../lib/auth').MeProfile
 
   const createFromModal = () => {
     const name = newName().trim();
-    if (!name) return;
+    // Offline keeps the form as typed, for when the connection is back.
+    if (!name || refusedOffline()) return;
     const teamId = createTeamId() || null;
     addBoard(name, newDescription().trim(), teamId);
     setNewName('');
@@ -270,6 +433,19 @@ function BoardsDashboard(props: { profile: () => import('../lib/auth').MeProfile
   // Dev-only introspection hook (e2e suites + browser debugging).
   (globalThis as Record<string, unknown>).__orbit = { engine, boardsLive, boards };
 
+  // The empty state's telemetry (#234): the gate above means it can only
+  // paint on a resolved stream, so every capture marks a genuinely empty
+  // workspace — the create-first-board activation moment. The memo's
+  // equality holds the event to one capture per show (the effect's apply
+  // re-runs only when the boolean actually flips).
+  const emptyShown = createMemo(() => engine.resolved() && boards().length === 0);
+  createEffect(
+    () => emptyShown(),
+    (shown) => {
+      if (shown) captureDashboardEmptyShown();
+    },
+  );
+
   return (
     <div class="mt-8 space-y-10">
       <MembershipWatch />
@@ -294,13 +470,17 @@ function BoardsDashboard(props: { profile: () => import('../lib/auth').MeProfile
             <Show when={canCreateBoard()}>
               <button
                 type="button"
-                class="shrink-0 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-500"
+                class="shrink-0 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-500 disabled:opacity-40"
+                disabled={offline()}
+                title={offline() ? 'You’re offline: a new board needs a connection' : undefined}
                 onClick={() => setShowNewBoard(true)}
               >
                 + New board
               </button>
             </Show>
           </div>
+
+          <OfflineNote label="You’re offline: your boards are here to read" />
 
           <Show when={showNewBoard()}>
             <div
@@ -397,65 +577,57 @@ function BoardsDashboard(props: { profile: () => import('../lib/auth').MeProfile
               </Show>
             </div>
 
-            <Show
-              when={boards().length > 0}
-              fallback={
-                <p class="text-sm text-neutral-400">
-                  No boards in this workspace yet — create your first one above.
-                </p>
-              }
-            >
-              {/* Masonry: cards flow into columns, each as tall as its content. */}
-              <ul class="columns-1 gap-3 sm:columns-2 lg:columns-3">
-                <For each={boards()}>
-                  {(board) => (
-                    <BoardCard
-                      board={board}
-                      isTemp={engine.isTemp(board.id)}
-                      access={engine.view().access[board.id]}
-                      members={wsMembers()}
-                      canDelete={
-                        board.owner_id === (me()?.id ?? '') ||
-                        workspaces().find((w) => w.current)?.role === 'owner' ||
-                        workspaces().find((w) => w.current)?.role === 'admin'
-                      }
-                      confirming={confirmingDelete() === board.id}
-                      onAskDelete={() => setConfirmingDelete(board.id)}
-                      onDelete={() => removeBoard(board.id)}
-                    />
-                  )}
-                </For>
-              </ul>
+            {/* The loading contract (#234): the skeleton owns the
+                unresolved window — the empty state may only paint once
+                the boards stream has actually answered (live, or a
+                cache-seeded warm open), so "still loading" can never
+                read as "no boards". SSR renders the skeleton (the
+                engine never subscribes during a document render). */}
+            <Show when={engine.resolved()} fallback={<BoardsSkeleton />}>
+              <Show
+                when={boards().length > 0}
+                fallback={
+                  <p class="text-sm text-neutral-400">
+                    No boards in this workspace yet — create your first one above.
+                  </p>
+                }
+              >
+                {/* Masonry: cards flow into columns, each as tall as its content. */}
+                <ul class="columns-1 gap-3 sm:columns-2 lg:columns-3">
+                  <For each={boards()}>
+                    {(board) => (
+                      <BoardCard
+                        board={board}
+                        isTemp={engine.isTemp(board.id)}
+                        access={engine.view().access[board.id]}
+                        members={wsMembers()}
+                        canDelete={
+                          !offline() &&
+                          (board.owner_id === (me()?.id ?? '') ||
+                            workspaces().find((w) => w.current)?.role === 'owner' ||
+                            workspaces().find((w) => w.current)?.role === 'admin')
+                        }
+                        confirming={confirmingDelete() === board.id}
+                        onAskDelete={() => setConfirmingDelete(board.id)}
+                        onDelete={() => removeBoard(board.id)}
+                      />
+                    )}
+                  </For>
+                </ul>
+              </Show>
             </Show>
           </section>
 
-          {/* Retryable failure toasts — the engine's revert already ran. */}
-          <div class="fixed bottom-4 right-4 z-50 flex flex-col gap-2">
-            <For each={engine.failed()}>
-              {(op) => (
-                <div class="flex items-center gap-3 rounded-xl border border-red-200 bg-white px-4 py-3 text-sm shadow-lg dark:border-red-900 dark:bg-neutral-900">
-                  <span class="text-red-600 dark:text-red-400">
-                    {OP_LABELS[op.kind] ?? "Couldn't do that"} — {op.error}
-                  </span>
-                  <button
-                    type="button"
-                    class="rounded-lg bg-red-50 px-2 py-1 text-xs font-semibold text-red-600 hover:bg-red-100 dark:bg-red-950 dark:text-red-400"
-                    onClick={() => engine.retry(op.id)}
-                  >
-                    Retry
-                  </button>
-                  <button
-                    type="button"
-                    class="rounded-lg px-1 text-neutral-400 hover:text-neutral-600"
-                    onClick={() => engine.dismiss(op.id)}
-                    aria-label="Dismiss"
-                  >
-                    ×
-                  </button>
-                </div>
-              )}
-            </For>
-          </div>
+          {/* Failure toasts (#121) — the shared surface: each names what
+              didn't happen and offers Retry only when it can help (an
+              unknown failure or a retryable code; a refusal the server
+              will repeat only offers dismiss). The tray in the header
+              keeps them listed across navigation. */}
+          <FailureToasts
+            failures={engine.failed()}
+            onRetry={engine.retry}
+            onDismiss={engine.dismiss}
+          />
         </Show>
       </Show>
     </div>
@@ -592,6 +764,19 @@ function CreateWorkspaceCard() {
   );
 }
 
+/** The unresolved boards list: the shape the filled masonry takes (a
+ * few card shells), pulsing — honest "loading", never "empty". The
+ * empty state waits for a resolved stream (#234). */
+function BoardsSkeleton() {
+  return (
+    <ul class="columns-1 gap-3 sm:columns-2 lg:columns-3" aria-busy="true">
+      <li class="mb-3 h-32 animate-pulse break-inside-avoid rounded-2xl border border-neutral-200 bg-neutral-50 p-4 dark:border-neutral-800 dark:bg-neutral-800/50" />
+      <li class="mb-3 h-24 animate-pulse break-inside-avoid rounded-2xl border border-neutral-200 bg-neutral-50 p-4 dark:border-neutral-800 dark:bg-neutral-800/50" />
+      <li class="mb-3 h-28 animate-pulse break-inside-avoid rounded-2xl border border-neutral-200 bg-neutral-50 p-4 dark:border-neutral-800 dark:bg-neutral-800/50" />
+    </ul>
+  );
+}
+
 function BoardCard(props: {
   board: BoardSummary;
   isTemp: boolean;
@@ -723,12 +908,16 @@ export default function Home() {
       <Show
         when={me()}
         fallback={
-          <p class="mt-8 text-sm text-neutral-500 dark:text-neutral-400">
-            <a href="/sign-in" class="font-medium text-indigo-600 underline dark:text-indigo-400">
-              Sign in
-            </a>{' '}
-            with a passkey or a one-time email link to get started.
-          </p>
+          // Offline, "no session" may be the network's word, not the
+          // server's — the gate shows the offline page instead.
+          <OfflineFallback>
+            <p class="mt-8 text-sm text-neutral-500 dark:text-neutral-400">
+              <a href="/sign-in" class="font-medium text-indigo-600 underline dark:text-indigo-400">
+                Sign in
+              </a>{' '}
+              with a passkey or a one-time email link to get started.
+            </p>
+          </OfflineFallback>
         }
       >
         {(profile) => <BoardsDashboard profile={profile} />}

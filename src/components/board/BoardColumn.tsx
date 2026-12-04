@@ -3,6 +3,7 @@
 import { For, Show, createEffect, createSignal } from 'solid-js';
 
 import { CardFace } from './CardFace';
+import { PendingBadge } from '../PendingBadge';
 import { type RemoteDrag } from '../../lib/presence';
 import { type CardView, type ListRow } from '../../lib/boards';
 
@@ -32,6 +33,9 @@ export function BoardColumn(props: {
   canEdit: boolean;
   /** Cards with an in-flight outbox op (the pending badge resolves on ack). */
   isSaving: (cardId: string) => boolean;
+  /** Entities whose op just failed and reverted — the flash highlight
+   *  where they reappear (#121). Card ids and this list's id both count. */
+  wasReverted: (entityId: string) => boolean;
   adding: boolean;
   onDragStart: (cardId: string, height: number) => void;
   onDragEnd: () => void;
@@ -163,7 +167,7 @@ export function BoardColumn(props: {
       class={[
         'flex shrink-0 flex-col rounded-2xl border border-neutral-200/80 bg-neutral-100/60 dark:border-neutral-800 dark:bg-neutral-900/70',
         props.collapsed ? 'w-56' : 'w-72',
-        { 'animate-pulse': props.isTemp },
+        { 'animate-pulse': props.isTemp, 'flash-revert': props.wasReverted(props.list.id) },
       ]}
       onDragOver={(event) => {
         if (!props.dragging) return;
@@ -354,6 +358,9 @@ export function BoardColumn(props: {
                     // "at home" while the hover travels other lists.
                     {
                       hidden: props.dragging === card.id || props.remoteDrag?.cardId === card.id,
+                      // A failed op just reverted — flash where it
+                      // reappeared (#121).
+                      'flash-revert': props.wasReverted(card.id),
                     },
                   ]}
                 >
@@ -362,17 +369,9 @@ export function BoardColumn(props: {
                     members={props.members}
                     onOpenDetails={() => props.onOpenCard(card.id, card.client_op)}
                   />
-                  {/* The pending badge: this card has an outbox op in
+                  {/* The pending badge (#146): this card has an outbox op in
                       flight — it resolves (disappears) on the ack. */}
-                  <Show when={props.isSaving(card.id)}>
-                    <span
-                      title="Syncing — will save when you're back online"
-                      class="absolute left-2 top-2 flex items-center gap-1 rounded-full bg-neutral-100 px-1.5 py-0.5 text-[10px] font-medium text-neutral-500 dark:bg-neutral-800 dark:text-neutral-400"
-                    >
-                      <span class="h-1 w-1 animate-pulse rounded-full bg-indigo-500" />
-                      Syncing
-                    </span>
-                  </Show>
+                  <PendingBadge when={props.isSaving(card.id)} class="absolute -top-2 right-2" />
                   <Show when={props.canEdit}>
                     <button
                       type="button"

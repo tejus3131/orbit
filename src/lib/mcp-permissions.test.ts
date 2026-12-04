@@ -2,10 +2,13 @@
 // consent/connections UX. These tests pin the reactive behavior:
 // writes pull reads on, reads off cascade writes off, tri-state cycles,
 // caps strip what a role can't grant, and the stored op map round-trips.
+import { readdirSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 import {
   ACCOUNT_ENTITIES,
+  BASELINE_OPS,
   WORKSPACE_ENTITIES,
   capSelection,
   emptySelection,
@@ -374,5 +377,53 @@ describe('capWorkspaceOps', () => {
   it('baseline identity ops always survive, unknown ops fall away', () => {
     const capped = capWorkspaceOps(['get_me', 'list_workspaces', 'made_up_op'], memberCap);
     expect(capped).toEqual(['get_me', 'list_workspaces']);
+  });
+});
+
+// ── SQL parity: the full workspace grant (0100, ADR-21) ────────────────────
+// When a scoped connection creates a workspace, the database grants the
+// new bucket with public.orb_workspace_ops_all() (PostgreSQL cannot read
+// this taxonomy). That list must be EXACTLY what the consent page would
+// store for an owner with everything ticked — every workspace entity op
+// plus the baseline pair — so a taxonomy change that forgets the SQL
+// side fails here instead of shipping an auto-grant that lags behind.
+describe('SQL parity — orb_workspace_ops_all() ↔ the taxonomy', () => {
+  const expected = [
+    ...new Set([
+      ...WORKSPACE_ENTITIES.flatMap((entity) => entity.actions.flatMap((action) => action.ops)),
+      ...BASELINE_OPS,
+    ]),
+  ].sort();
+
+  /** The LATEST definition of orb_workspace_ops_all across the
+   * append-only migrations, as a sorted op list. */
+  const sqlOps = (() => {
+    const dir = fileURLToPath(new URL('../../supabase/migrations/', import.meta.url));
+    const blocks = readdirSync(dir)
+      .filter((name) => name.endsWith('.sql'))
+      .sort()
+      .flatMap((name) => {
+        const sql = readFileSync(`${dir}${name}`, 'utf8');
+        const matches = [
+          ...sql.matchAll(
+            /create\s+or\s+replace\s+function\s+public\.orb_workspace_ops_all\(\)[\s\S]*?array\[([\s\S]*?)\]/gi,
+          ),
+        ];
+        return matches.map((match) => match[1]!);
+      });
+    if (blocks.length === 0) return null;
+    return [
+      ...new Set(
+        blocks[blocks.length - 1]!.split(',').map((part) => part.trim().replace(/^'|'$/g, '')),
+      ),
+    ].sort();
+  })();
+
+  it('the SQL constant is the taxonomy full grant (same ops, same count)', () => {
+    expect(
+      sqlOps,
+      'public.orb_workspace_ops_all() is defined in supabase/migrations',
+    ).not.toBeNull();
+    expect(sqlOps).toEqual(expected);
   });
 });

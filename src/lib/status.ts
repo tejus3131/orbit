@@ -3,7 +3,10 @@
 // keeps a cache for gating toasts the instant a status changes.
 import { createSignal } from 'solid-js';
 import { createSupabaseRequestClient } from '../server/supabase';
+import { requireUser } from './require-user';
 import { AuthRequiredError } from './auth-required';
+import { orbitFromPostgrest } from './errors/catalogue';
+import { offlineRead } from './offline-query';
 
 export type StatusPreset = { emoji: string | null; label: string | null; dnd: boolean };
 
@@ -74,12 +77,10 @@ export function insideWorkHours(): boolean {
 
 // ── server functions ───────────────────────────────────────────────────────
 
-export async function getMyStatus(): Promise<MyStatus> {
+export async function readMyStatus(): Promise<MyStatus> {
   'use server';
   const supabase = createSupabaseRequestClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await requireUser(supabase);
   if (!user) return EMPTY;
   const { data } = await supabase
     .from('user_status')
@@ -99,6 +100,16 @@ export async function getMyStatus(): Promise<MyStatus> {
   };
 }
 
+/** My status, wrapped with the offline contract (#261): network first,
+ *  the saved copy on a transport failure — the profile page's work
+ *  hours paint from it offline. A server "no session" answers EMPTY
+ *  and wins; only an unanswered request falls back. Not a router
+ *  query — callers read it directly, so the plain `offlineRead` is the
+ *  documented wrapper for reads the router does not own. */
+export function getMyStatus(): Promise<MyStatus> {
+  return offlineRead('my-status', () => readMyStatus(), EMPTY);
+}
+
 /** Set (or clear) the status. `minutes` null = until removed. */
 export async function setStatus(input: {
   emoji?: string | null;
@@ -109,23 +120,24 @@ export async function setStatus(input: {
 }): Promise<MyStatus> {
   'use server';
   const supabase = createSupabaseRequestClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await requireUser(supabase);
   if (!user) throw new AuthRequiredError();
-  const row = {
-    user_id: user.id,
-    emoji: input.emoji ?? null,
-    label: input.label?.slice(0, 60) ?? null,
-    dnd: Boolean(input.dnd),
-    updated_at: new Date().toISOString(),
-    clear_at:
-      input.minutes && input.minutes > 0
-        ? new Date(Date.now() + input.minutes * 60_000).toISOString()
-        : null,
-  };
-  const { error } = await supabase.from('user_status').upsert(row, { onConflict: 'user_id' });
-  if (error) throw new Error(error.message);
+  // One write path (ADR-5): the same per-op function the MCP set_status
+  // tool runs, under the caller's own JWT. The 'minutes' key is the
+  // web's self-clearing window — the op sets clear_at from it (the tool
+  // schema does not declare it, so agent statuses keep their expiry).
+  const { error } = await supabase.rpc('mcp_set_status', {
+    p_user_id: user.id,
+    p_arg: {
+      emoji: input.emoji ?? null,
+      label: input.label ?? null,
+      dnd: Boolean(input.dnd),
+      minutes: input.minutes ?? null,
+    } as never,
+  });
+  if (error) {
+    throw orbitFromPostgrest(error) ?? new Error(error.message);
+  }
   const next = await getMyStatus();
   setMyStatus(next);
   return next;
@@ -135,26 +147,22 @@ export async function setStatus(input: {
 export async function saveStatusPreset(preset: StatusPreset): Promise<MyStatus> {
   'use server';
   const supabase = createSupabaseRequestClient();
-  const current = await getMyStatus();
-  const presets = [
-    ...current.presets.filter(
-      (entry) => !(entry.emoji === preset.emoji && entry.label === preset.label),
-    ),
-    {
+  const user = await requireUser(supabase);
+  if (!user) throw new AuthRequiredError();
+  // One write path (ADR-5): the read-modify-write the old TS writer did
+  // (read presets, replace the matching one, cap at 8) is the op's —
+  // atomic now, identical on both surfaces. No MCP tool calls it yet.
+  const { error } = await supabase.rpc('mcp_save_status_preset', {
+    p_user_id: user.id,
+    p_arg: {
       emoji: preset.emoji ?? null,
-      label: preset.label?.slice(0, 60) ?? null,
+      label: preset.label ?? null,
       dnd: Boolean(preset.dnd),
-    },
-  ].slice(0, 8);
-  const { error } = await supabase.from('user_status').upsert(
-    {
-      user_id: (await supabase.auth.getUser()).data.user!.id,
-      presets,
-      updated_at: new Date().toISOString(),
-    },
-    { onConflict: 'user_id' },
-  );
-  if (error) throw new Error(error.message);
+    } as never,
+  });
+  if (error) {
+    throw orbitFromPostgrest(error) ?? new Error(error.message);
+  }
   const next = await getMyStatus();
   setMyStatus(next);
   return next;
@@ -163,17 +171,17 @@ export async function saveStatusPreset(preset: StatusPreset): Promise<MyStatus> 
 export async function deleteStatusPreset(index: number): Promise<MyStatus> {
   'use server';
   const supabase = createSupabaseRequestClient();
-  const current = await getMyStatus();
-  const presets = current.presets.filter((_, i) => i !== index);
-  const { error } = await supabase.from('user_status').upsert(
-    {
-      user_id: (await supabase.auth.getUser()).data.user!.id,
-      presets,
-      updated_at: new Date().toISOString(),
-    },
-    { onConflict: 'user_id' },
-  );
-  if (error) throw new Error(error.message);
+  const user = await requireUser(supabase);
+  if (!user) throw new AuthRequiredError();
+  // One write path (ADR-5): the op drops the preset at the index and
+  // keeps the rest in order. No MCP tool calls it yet.
+  const { error } = await supabase.rpc('mcp_delete_status_preset', {
+    p_user_id: user.id,
+    p_arg: { index } as never,
+  });
+  if (error) {
+    throw orbitFromPostgrest(error) ?? new Error(error.message);
+  }
   const next = await getMyStatus();
   setMyStatus(next);
   return next;
@@ -187,21 +195,22 @@ export async function setWorkHours(input: {
 }): Promise<MyStatus> {
   'use server';
   const supabase = createSupabaseRequestClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await requireUser(supabase);
   if (!user) throw new AuthRequiredError();
-  const { error } = await supabase.from('user_status').upsert(
-    {
-      user_id: user.id,
-      work_start: input.start ?? null,
-      work_end: input.end ?? null,
-      workdays: input.workdays ?? [1, 2, 3, 4, 5],
-      updated_at: new Date().toISOString(),
-    },
-    { onConflict: 'user_id' },
-  );
-  if (error) throw new Error(error.message);
+  // One write path (ADR-5): the op writes all three fields in one go
+  // (absent workdays keeps the Mon–Fri default, like the app's writer).
+  // No MCP tool calls it yet.
+  const { error } = await supabase.rpc('mcp_set_work_hours', {
+    p_user_id: user.id,
+    p_arg: {
+      start: input.start ?? null,
+      end: input.end ?? null,
+      workdays: input.workdays ?? null,
+    } as never,
+  });
+  if (error) {
+    throw orbitFromPostgrest(error) ?? new Error(error.message);
+  }
   const next = await getMyStatus();
   setMyStatus(next);
   return next;

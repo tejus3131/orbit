@@ -1,0 +1,211 @@
+// Extracted from the board route (card #137): the engine-op author
+// closures — addCard, moveCard, resolve, and the list/board renames —
+// plus the card-update path and the edit gate. All plain functions (no
+// signal/effect/memo of their own): they enqueue through runOp, and the
+// engine owns the reactive life. A helper module so the route stays a
+// wiring file (L5 rule 6).
+import { type RouteProps } from '@solidjs/router';
+
+import {
+  createCard,
+  createList,
+  deleteList,
+  moveCard as moveCardServer,
+  resolveCard as resolveCardServer,
+  unresolveCard as unresolveCardServer,
+  updateBoard as updateBoardServer,
+  updateCard as updateCardServer,
+  updateList as updateListServer,
+} from '../../../lib/boards';
+import { planDrop } from '../../../lib/card-drop';
+import { captureCardCompleted, captureCardCreated } from '../../../lib/telemetry';
+import { useOffline } from '../../../lib/use-offline';
+import type { BoardSync } from './create-board-sync';
+
+export function createBoardOps(props: RouteProps<'/b/:boardId'>, sync: BoardSync) {
+  const { view, me, engine, runOp } = sync;
+
+  // ── engine ops: instant local apply, server ACK, echo retirement ──────
+  const addCard = (listId: string, title: string) => {
+    const position =
+      (view()
+        .cards.filter((c) => c.list_id === listId)
+        .reduce((max, c) => Math.max(max, c.position), 0) || 0) + 1;
+    const clientOp = crypto.randomUUID();
+    // Captured as a plain local: the telemetry closure fires at echo
+    // retirement (outside any tracked scope) and the board is stable
+    // for the life of the op.
+    const boardId = props.params.boardId;
+    runOp(
+      { kind: 'create-card', tempId: crypto.randomUUID(), listId, title, position, clientOp },
+      () => createCard(listId, title, clientOp),
+      // The cardCreated behavior event: quick-add creates bare cards —
+      // description and due date arrive later via update-card, so both
+      // ship false at creation today.
+      () => captureCardCreated({ boardId, hasDescription: false, hasDueDate: false }),
+    );
+  };
+
+  const moveCard = (cardId: string, toListId: string, toIndex: number) => {
+    // The planner never ties (lib/card-drop.ts): a healthy gap takes the
+    // midpoint; a degenerate zone — tied neighbours, or a gap halved to
+    // float precision — heals: the segment re-spreads across its gap
+    // and the displaced cards ride along as extra move ops. Without the
+    // heal, a drop inside a tie computed (1+1)/2 = 1: the card JOINED
+    // the tie and the fold's re-merge shuffled it seconds later.
+    const drop = planDrop(view().cards, toListId, toIndex, cardId);
+    for (const heal of drop.heals) {
+      // A provisional (relayed) card's write lives on its author's
+      // machine — healing it locally would fight the prediction.
+      if (engine.isTemp(heal.cardId)) continue;
+      runOp(
+        { kind: 'move-card', cardId: heal.cardId, listId: toListId, position: heal.position },
+        () => moveCardServer(heal.cardId, toListId, heal.position),
+        undefined,
+        // #256 — what the user saw: the card's list before the heal
+        // displaced it (conflict context for #257).
+        { list_id: view().cards.find((c) => c.id === heal.cardId)?.list_id },
+      );
+    }
+    runOp(
+      { kind: 'move-card', cardId, listId: toListId, position: drop.position },
+      () => moveCardServer(cardId, toListId, drop.position),
+      undefined,
+      // #256 — what the user saw when they dragged: the list the card
+      // came FROM. The queue stores it with the record and hands it to
+      // the send; #257's server-side conflict check consumes it.
+      { list_id: view().cards.find((c) => c.id === cardId)?.list_id },
+    );
+  };
+
+  /** The time capsule's hide/unhide (0059): resolve removes the card from
+   *  the board's lists; unresolve brings it back to its frozen list (the
+   *  RPC heals position and logs the trail). */
+  const toggleResolve = (cardId: string, resolved: boolean) => {
+    // Same capture rule as addCard above — the closure fires untracked.
+    const boardId = props.params.boardId;
+    runOp(
+      {
+        kind: 'resolve-card',
+        cardId,
+        resolved,
+        at: new Date().toISOString(),
+        by: me()?.id ?? null,
+      },
+      () => (resolved ? resolveCardServer(cardId) : unresolveCardServer(cardId)),
+      // Completion only — an unresolve is not a task success.
+      resolved ? () => captureCardCompleted({ boardId }) : undefined,
+    );
+  };
+
+  const addList = (name: string) => {
+    const position = (view().lists.reduce((max, l) => Math.max(max, l.position), 0) || 0) + 1;
+    const clientOp = crypto.randomUUID();
+    runOp({ kind: 'create-list', tempId: crypto.randomUUID(), name, position, clientOp }, () =>
+      createList(props.params.boardId, name, clientOp),
+    );
+  };
+
+  const removeList = (listId: string) => {
+    runOp({ kind: 'delete-list', listId }, () => deleteList(listId));
+  };
+
+  const renameList = (listId: string, name: string) => {
+    runOp({ kind: 'update-list', listId, name }, () => updateListServer(listId, { name }));
+  };
+
+  const renameBoard = (name: string) => {
+    runOp({ kind: 'update-board', name }, () => updateBoardServer(props.params.boardId, { name }));
+  };
+  const describeBoard = (description: string) => {
+    runOp({ kind: 'update-board', description }, () =>
+      updateBoardServer(props.params.boardId, { description }),
+    );
+  };
+  /** Owners/admins: may anyone with access grant others onto this board?
+   *  Drives the mention flow — ON lets mentioners grant directly, OFF
+   *  routes them through an ask-the-admins request. */
+  const toggleDelegation = (on: boolean) => {
+    runOp({ kind: 'update-board', accessDelegation: on }, () =>
+      updateBoardServer(props.params.boardId, { accessDelegation: on }),
+    );
+  };
+
+  const updateCard = (
+    cardId: string,
+    patch: {
+      title?: string;
+      description?: string;
+      priority?: string | null;
+      tags?: { id: string; name: string }[];
+      assignees?: string[];
+    },
+    clientOp?: string | null,
+  ) => {
+    // #256 — what the user saw when they edited: the previous values of
+    // exactly the fields this update changes (an untouched field is not
+    // conflict context). Captured BEFORE the optimistic apply, stored
+    // on the queue record, handed to the send — #257's server-side
+    // conflict check consumes it.
+    const prev = view().cards.find((c) => c.id === cardId);
+    const expected: Record<string, unknown> = {};
+    if (patch.title !== undefined && prev) expected.title = prev.title;
+    if (patch.description !== undefined && prev) expected.description = prev.description;
+    if (patch.priority !== undefined && prev) expected.priority = prev.priority;
+    if (patch.tags !== undefined && prev) expected.tags = prev.tags;
+    if (patch.assignees !== undefined && prev) expected.assignees = prev.assignees;
+    runOp(
+      {
+        kind: 'update-card',
+        cardId,
+        // The create's stamp when the target is still provisional: the
+        // send and the echo resolve the durable row by it (#144), and
+        // the edit parks BEHIND its create instead of superseding it,
+        // so an offline create+edit queue drains in order.
+        ...(clientOp ? { clientOp } : {}),
+        ...(engine.isTemp(cardId) ? { awaitsCard: cardId } : {}),
+        title: patch.title,
+        description: patch.description,
+        priority: patch.priority,
+        tags: patch.tags,
+        assignees: patch.assignees,
+      },
+      () =>
+        updateCardServer(
+          cardId,
+          {
+            ...(patch.title !== undefined ? { title: patch.title } : {}),
+            ...(patch.description !== undefined ? { description: patch.description } : {}),
+            ...(patch.priority !== undefined ? { priority: patch.priority } : {}),
+            ...(patch.tags !== undefined ? { tagIds: patch.tags.map((tag) => tag.id) } : {}),
+            ...(patch.assignees !== undefined ? { assignees: patch.assignees } : {}),
+          },
+          clientOp ?? null,
+        ),
+      undefined,
+      Object.keys(expected).length > 0 ? expected : undefined,
+    );
+  };
+
+  // Viewers see the board without the editing surface: no mutation UI, no
+  // drag; their effective access comes with every snapshot. Offline is
+  // the same surface for everyone: read-only.
+  const offline = useOffline();
+  const canEdit = () => view().myAccess === 'edit' && !offline();
+
+  return {
+    addCard,
+    moveCard,
+    toggleResolve,
+    addList,
+    removeList,
+    renameList,
+    renameBoard,
+    describeBoard,
+    toggleDelegation,
+    updateCard,
+    canEdit,
+  };
+}
+
+export type BoardOps = ReturnType<typeof createBoardOps>;

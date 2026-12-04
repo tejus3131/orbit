@@ -2,7 +2,7 @@
 
 **Type:** Decision  
 **Status:** Active  
-**Owner:** Tejus Gupta <hello@tejugupta.dev>  
+**Owner:** Tejus Gupta <hello@tejusgupta.dev>  
 **Created:** 2026-11-26  
 **Last verified:** 2026-12-01  
 **Describes:** target (decisions); the Implementation column describes current  
@@ -25,28 +25,34 @@ this column is a snapshot.
 Older docs cite decisions as "ADR-N" (for example ADR-5). ADR-N is the same
 decision as ADR-000N below.
 
-| ADR                                                  | Title                                                          | Status                                         | Implementation                       |
-| ---------------------------------------------------- | -------------------------------------------------------------- | ---------------------------------------------- | ------------------------------------ |
-| [0001](./0001-normalized-entity-store.md)            | Normalized entity store as client truth                        | Accepted                                       | partial                              |
-| [0002](./0002-per-entity-cache-keys.md)              | Per-entity cache keys                                          | Accepted                                       | partial                              |
-| [0003](./0003-typed-row-events-on-scoped-topics.md)  | Typed row events on scoped topics; resync is a fallback        | Accepted                                       | partial                              |
-| [0004](./0004-one-events-table.md)                   | One events table (Jira changegroup pattern)                    | Accepted                                       | done (verified 2026-12-01)           |
-| [0005](./0005-single-write-path.md)                  | Single write path — decompose `mcp_exec`                       | Accepted                                       | partial                              |
-| [0006](./0006-outbox-semantics-unchanged.md)         | Outbox engine semantics unchanged                              | Accepted                                       | done (verified 2026-12-01)           |
-| [0007](./0007-materialized-counters.md)              | Materialized counters                                          | Accepted                                       | done (verified 2026-12-01)           |
-| [0008](./0008-observability-posthog-workers-logs.md) | Observability = PostHog free + Workers Logs + perf counters    | Accepted                                       | done (verified 2026-12-01)           |
-| [0009](./0009-non-goals.md)                          | Non-goals (explicit)                                           | Accepted                                       | done (verified 2026-12-01)           |
-| [0010](./0010-durable-objects-escape-hatch.md)       | Escape hatch — Durable Objects hub at the connection ceiling   | Accepted                                       | not started (deliberately)           |
-| [0011](./0011-branch-model.md)                       | Branch model — `main` = prod, `preview` = integration          | Accepted                                       | done (verified 2026-12-01)           |
-| [0012](./0012-two-supabase-projects.md)              | Two Supabase projects; migrations are the only schema path     | Accepted                                       | done (verified 2026-12-01)           |
-| [0013](./0013-preview-behind-cloudflare-access.md)   | Preview is private — Cloudflare Access                         | Accepted                                       | done (dashboard config; not in code) |
-| [0014](./0014-path-based-ordered-deploys.md)         | Path-based deploys, ordered                                    | Accepted                                       | done (verified 2026-12-01)           |
-| [0015](./0015-ci-credentials-policy.md)              | CI credentials policy                                          | Accepted                                       | partial                              |
-| [0016](./0016-frozen-design-token-layer.md)          | Frozen design token layer                                      | Accepted; prefix superseded by 0018            | partial                              |
-| [0017](./0017-typed-flag-boundary-and-playground.md) | Typed flag boundary and server-gated developer playground      | Accepted; playground access superseded by 0019 | done (verified 2026-12-01)           |
-| [0018](./0018-orb-token-prefix.md)                   | Design token prefix `--fd-*` → `--orb-*`                       | Accepted                                       | done (verified 2026-12-01)           |
-| [0019](./0019-playground-access-env-gated.md)        | Developer playground access is environment-gated               | Accepted                                       | done (verified 2026-12-01)           |
-| [0020](./0020-source-available-issues-only.md)       | Source-available licence and an issues-only contribution model | Accepted                                       | done (verified 2026-12-01)           |
+| ADR                                                        | Title                                                                                                        | Status                                         | Implementation                       |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ | ---------------------------------------------- | ------------------------------------ |
+| [0001](./0001-normalized-entity-store.md)                  | Normalized entity store as client truth                                                                      | Accepted                                       | partial                              |
+| [0002](./0002-per-entity-cache-keys.md)                    | Per-entity cache keys                                                                                        | Accepted                                       | partial                              |
+| [0003](./0003-typed-row-events-on-scoped-topics.md)        | Typed row events on scoped topics; resync is a fallback                                                      | Accepted                                       | partial                              |
+| [0004](./0004-one-events-table.md)                         | One events table (Jira changegroup pattern)                                                                  | Accepted                                       | done (verified 2026-12-01)           |
+| [0005](./0005-single-write-path.md)                        | Single write path — decompose `mcp_exec`                                                                     | Accepted                                       | partial                              |
+| [0006](./0006-outbox-semantics-unchanged.md)               | Outbox engine semantics unchanged                                                                            | Accepted                                       | done (verified 2026-12-01)           |
+| [0007](./0007-materialized-counters.md)                    | Materialized counters                                                                                        | Accepted                                       | done (verified 2026-12-01)           |
+| [0008](./0008-observability-posthog-workers-logs.md)       | Observability = PostHog free + Workers Logs + perf counters                                                  | Accepted                                       | done (verified 2026-12-01)           |
+| [0009](./0009-non-goals.md)                                | Non-goals (explicit)                                                                                         | Accepted                                       | done (verified 2026-12-01)           |
+| [0010](./0010-durable-objects-escape-hatch.md)             | Escape hatch — Durable Objects hub at the connection ceiling                                                 | Accepted                                       | not started (deliberately)           |
+| [0011](./0011-branch-model.md)                             | Branch model — `main` = prod, `preview` = integration                                                        | Accepted                                       | done (verified 2026-12-01)           |
+| [0012](./0012-two-supabase-projects.md)                    | Two Supabase projects; migrations are the only schema path                                                   | Accepted                                       | done (verified 2026-12-01)           |
+| [0013](./0013-preview-behind-cloudflare-access.md)         | Preview is private — Cloudflare Access                                                                       | Accepted                                       | done (dashboard config; not in code) |
+| [0014](./0014-path-based-ordered-deploys.md)               | Path-based deploys, ordered                                                                                  | Accepted                                       | done (verified 2026-12-01)           |
+| [0015](./0015-ci-credentials-policy.md)                    | CI credentials policy                                                                                        | Accepted                                       | partial                              |
+| [0016](./0016-frozen-design-token-layer.md)                | Frozen design token layer                                                                                    | Accepted; prefix superseded by 0018            | partial                              |
+| [0017](./0017-typed-flag-boundary-and-playground.md)       | Typed flag boundary and server-gated developer playground                                                    | Accepted; playground access superseded by 0019 | done (verified 2026-12-01)           |
+| [0018](./0018-orb-token-prefix.md)                         | Design token prefix `--fd-*` → `--orb-*`                                                                     | Accepted                                       | done (verified 2026-12-01)           |
+| [0019](./0019-playground-access-env-gated.md)              | Developer playground access is environment-gated                                                             | Accepted                                       | done (verified 2026-12-01)           |
+| [0020](./0020-source-available-issues-only.md)             | Source-available licence and an issues-only contribution model                                               | Accepted                                       | done (verified 2026-12-01)           |
+| [0021](./0021-created-workspace-joins-connection-scope.md) | A workspace created through a scoped MCP connection joins that connection's scope                            | Accepted                                       | done (verified 2026-12-04)           |
+| [0022](./0022-offline-model.md)                            | The offline model: what queues, how conflicts resolve, how queued data is kept                               | Accepted                                       | in progress (#144 card-op slice)     |
+| [0023](./0023-persisted-card-outbox.md)                    | The persisted card outbox: durable queue, one drainer, idempotent creates (amends 0006/0022)                 | Accepted                                       | in progress (card #144)              |
+| [0024](./0024-workspace-owns-entities.md)                  | The workspace owns its entities: board access requires membership                                            | Accepted                                       | done (verified 2026-12-04)           |
+| [0025](./0025-offline-conflicts-and-signout.md)            | Offline conflicts and sign-out: expected guards, idempotent replay, offline cache (amends 0022 point 2)      | Accepted                                       | in progress (card #257, server side) |
+| [0026](./0026-offline-is-read-only.md)                     | Offline is read only: the queue keeps only what was already being sent (supersedes 0022's offline authoring) | Accepted                                       | done (verified 2026-12-04)           |
 
 ## Adding a decision
 

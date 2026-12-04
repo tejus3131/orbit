@@ -7,12 +7,14 @@
 // same query call on the client returns the value serialized with the
 // SSR render, so server output and hydration agree by construction (no
 // variant flash, no second evaluation).
-import { query } from '@solidjs/router';
+import { GET } from '@solidjs/web/server-functions';
 import { getRequestEvent } from '@solidjs/web';
 import { createMemo, type Accessor } from 'solid-js';
 import { env } from 'virtual:solid-env/server';
 
 import { createSupabaseRequestClient } from '../../server/supabase';
+import { requireUser } from '../require-user';
+import { offlineQuery, shellRenderHold } from '../offline-query';
 import { evaluateAllFlags, type FlagValues } from './evaluate';
 import { posthogEvaluateFlags } from './provider';
 import { FLAGS, type FlagDef, type FlagKey, type FlagValue } from './registry';
@@ -33,9 +35,9 @@ export function readWorkspaceCandidate(cookieHeader: string): string | null {
  *  UUID (the PostHog distinct ID) and the verified active workspace. */
 async function resolveIdentity(): Promise<{ userId: string | null; workspaceId: string | null }> {
   const supabase = createSupabaseRequestClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // requireUser throws when the ask never got an answer (#251). Flags are
+  // not worth failing a page over: treat that request as anonymous.
+  const user = await requireUser(supabase).catch(() => null);
   if (!user) return { userId: null, workspaceId: null };
 
   const candidate = readWorkspaceCandidate(getRequestEvent()?.request.headers.get('cookie') ?? '');
@@ -55,8 +57,12 @@ export type FlagSnapshot = {
   readonly values: FlagValues;
 };
 
-export const getFlagSnapshot = query(async (): Promise<FlagSnapshot> => {
+const readFlagSnapshot = GET(async (): Promise<FlagSnapshot> => {
   'use server';
+  // The offline shell's build render (#254): hold, never answer — the
+  // shell must bake in no evaluated flags either.
+  const hold = shellRenderHold();
+  if (hold) return hold;
   const identity = await resolveIdentity();
   // Anonymous requests never call PostHog (quota discipline — there is
   // no identity to evaluate against), and neither does a build without
@@ -81,7 +87,14 @@ export const getFlagSnapshot = query(async (): Promise<FlagSnapshot> => {
     console.error('[flags] evaluation failed — serving declared fallbacks:', error);
     return { values: evaluateAllFlags(null, { workspaceId: identity.workspaceId }) };
   }
-}, 'flags');
+});
+
+/** The request-scoped snapshot, wrapped with the offline contract
+ *  (#254): an offline reload serves the saved values; the signed-out
+ *  stand-in is the same anonymous evaluation the server answers with. */
+export const getFlagSnapshot = offlineQuery('flags', () => 'flags', readFlagSnapshot, {
+  values: evaluateAllFlags(null, { workspaceId: null }),
+} satisfies FlagSnapshot);
 
 /** The single typed accessor — the ONLY way application code reads a
  *  flag value. Takes the snapshot (observed via useFlags(), or awaited

@@ -12,6 +12,10 @@ export const AUTH_REQUIRED_MESSAGE = 'Sign in first';
 
 export class AuthRequiredError extends Error {
   readonly code = AUTH_REQUIRED_CODE;
+  /** A live stream reconnects on every error except a 4xx: without this
+   *  an expired session loops on "Reconnecting…" instead of reaching the
+   *  boundary that sends the visitor to sign-in (#251). */
+  readonly status = 401;
 
   constructor() {
     super(AUTH_REQUIRED_MESSAGE);

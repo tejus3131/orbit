@@ -2,7 +2,7 @@
 
 **Type:** Research  
 **Status:** Accepted (frozen evidence)  
-**Owner:** Tejus Gupta <hello@tejugupta.dev>  
+**Owner:** Tejus Gupta <hello@tejusgupta.dev>  
 **Created:** 2026-11-27  
 **Last reviewed:** 2026-11-29  
 **Last verified:** unverified  
@@ -19,7 +19,7 @@ implementation claim.
 
 **Repo baseline (verified):** `VITE_APP_NAME` exists in `env.ts` (default
 `Flowdeck`) but is consumed once (`App.tsx`); ~36 hardcoded "Flowdeck"
-strings live across routes, invite emails (`workspaces.ts`), the MCP server
+strings live across routes, invite emails (`workspaces/invites.ts`), the MCP server
 text (`supabase/functions/mcp/index.ts`), the SW notification title, and
 the manifest. `RESEND_FROM` defaults to a Flowdeck sender.
 

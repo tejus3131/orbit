@@ -2,9 +2,9 @@
 
 **Type:** Architecture  
 **Status:** Active  
-**Owner:** Tejus Gupta <hello@tejugupta.dev>  
+**Owner:** Tejus Gupta <hello@tejusgupta.dev>  
 **Created:** 2026-11-26  
-**Last verified:** 2026-12-01  
+**Last verified:** 2026-12-03  
 **Describes:** target (Owns, May not, Rules, worked example) + current (Known violations)  
 **Review trigger:** the L1 boundary or event shape changes  
 **Purpose:** The L1 contract: typed row events between server and store.
@@ -19,6 +19,15 @@ knows nothing about what the entities mean.
   the constraint (Supabase free: 200 concurrent connections).
 - Subscriptions, reconnection, the reconnect contract (first value
   current, never behind)
+- The app-wide connectivity signal's transport inputs (card #147): the
+  realtime socket's state is one of three signals combined in
+  `src/lib/offline-state.ts` (with the browser's online/offline events
+  and the `HEAD /api/health` heartbeat, public + no-store + no database
+  work) into online / degraded / offline. The heartbeat fires only when
+  browser and socket disagree, or after a failed probe — a healthy
+  socket means zero heartbeat traffic. The socket is observed from the
+  shared browser client (no per-surface wiring), and nothing above L1
+  needs to know how.
 - Event decode: realtime payloads → typed `ChangeEvent`s
 - The session-before-subscribe rule (the boardStream lesson: the session
   must be resident before the channel connects, or RLS silently filters
@@ -41,35 +50,93 @@ knows nothing about what the entities mean.
    bound only. A one-row change that emits `resync` is a bug (the canonical
    test).
 3. **Scope every subscription.** Unfiltered table subscriptions (the old
-   `tags` handler) are review blockers — with one named pattern: the
-   card-side join tables (`card_tags`, `card_assignees`, `card_comments`)
-   carry no `board_id` to filter by, so the board topic binds them
-   unfiltered and filters by the snapshot's card set at the fold (the
-   phase-4 digest). The cost is stated and accepted: the binding hears
-   comment activity on any visible card across the viewer's boards and
-   wakes the topic for an empty digest. A board column on those tables
-   (denormalized scope) would close it if the wake cost ever shows.
+   `tags` handler) are review blockers — with **no exceptions**: every
+   `postgres_changes` binding carries a server-side `filter`. Migration
+   0095 closed the last honest gap: the card-side join tables
+   (`card_tags`, `card_assignees`, `card_comments`, `card_counters`)
+   carried no column to filter by, so the board topic bound them
+   unfiltered and folded by the snapshot's card set — they now carry a
+   trigger-maintained `board_id` and bind `board_id=eq.<board>` like
+   the rest (workspace-shaped rows filter on their `workspace_id`,
+   personal rows on their `user_id`). The trigger recompute is the
+   integrity story: a writer cannot null or retarget the column, and
+   the parent scope keys (`boards.workspace_id`, `teams.workspace_id`,
+   `cards.board_id`) are immutable once set. `pnpm check:realtime`
+   enforces the rule (preflight): an unfiltered binding fails the
+   build, and there is no allow-list — a table that genuinely cannot
+   be scoped needs a migration first (0095 is the pattern), not an
+   exemption.
+   **DELETEs need the row's scope.** Realtime evaluates a binding's
+   filter server-side, but a DELETE's old record carries only the
+   primary key unless the table runs `REPLICA IDENTITY FULL` — a filter
+   on a non-key column (`workspace_id`, `user_id`, the join tables'
+   `board_id` …) then cannot evaluate and the event is dropped (the
+   #232 lesson: resolved access requests lingered in admins' bells).
+   Any table whose DELETEs must pass a non-key filter runs FULL
+   (migration 0095 set the set; pinned in
+   `supabase/tests/04_invariants.test.sql`). Key-only filters (the tag
+   page's `tag_id`, a PK column) evaluate out of the PK and stay
+   DEFAULT; `card_comments` and `card_counters` stay DEFAULT too —
+   their only DELETEs are purge cascades behind cards, which the cards
+   binding (FULL since 0001) already carries.
 4. **One connection per scope, reused** (performance-rules 4). Opening a
    panel subscribes to cached data; it never creates a channel.
 5. **Every topic carries the revision** so clients can ask "what changed
    since N".
-6. **The escape hatch is here** (ADR-10): when the connection ceiling
+6. **A live producer never mutates a previously yielded object** (#243).
+   The live wire serializes every yield of a connection through ONE refs
+   table and re-serves the first-walk clone for any object identity it
+   has already walked — an in-place mutation is invisible on the wire
+   while the fresh top-level revision still arrives, so a pure viewer
+   never repaints (or a refetch's paint reverts on the next push).
+   Changed content must land under a NEW identity (a touched card
+   becomes a new card object; a renamed chip a new chip in a new tags
+   array); untouched objects keep theirs — a content-equal ref is both
+   correct and the wire's cheapest payload. The board fold
+   (`src/lib/board-fold.ts`) is the worked example; its unit tests pin
+   the identity split.
+7. **The escape hatch is here** (ADR-10): when the connection ceiling
    bites, a Durable Objects hub replaces this layer's internals — nothing
    above L1 changes.
+8. **Browser channels are private and authorized by RLS** (migration
+   0102). The browser's broadcast/presence channels — board presence +
+   the drag/op relay (`src/lib/presence.ts`), the workspace op relay
+   (`src/lib/workspace-relay.ts`), the tag feed, the theme channel —
+   join with `config: { private: true }`, and two policies on
+   `realtime.messages` (select to receive, insert to send, both for
+   `extension in ('broadcast','presence')`) authorize the join by
+   topic: board topics need `user_board_access(<id>)`, workspace topics
+   `user_workspace_role(<id>)`, a user's own topic only that user, and
+   anything malformed or unknown is denied, never raised
+   (`public.realtime_topic_allows`). The realtime server evaluates the
+   policies when the channel joins — with a rolled-back query per
+   feature — so the access token must be on the socket BEFORE
+   `subscribe()` (the session-before-subscribe rule; see
+   `realtimeAuthToken` in `src/lib/supabase-client.ts`), and a refused
+   join degrades quietly: presence, ghosts and relay hints simply don't
+   light up, the page stays functional. `pnpm check:realtime` fails a
+   browser channel that isn't private. Two gaps remain by design:
+   **authorization is evaluated at join time** — a member removed
+   mid-session keeps their joined channel until their token expires or
+   is refreshed (the versioned-topic design that closes this window is
+   a later card, not this layer's problem today), and
+   `postgres_changes`-only channels need no `realtime.messages` policy —
+   their row events are authorized per-event by the underlying tables'
+   RLS, private and public alike. The server producers still join public
+   channels, so the project's "Allow public access" setting stays on until
+   they are private or gone.
 
 ## Known violations
 
-_Describes: current. Verified against the code on 2026-12-01._ The
+_Describes: current. Verified against the code on 2026-12-03._ The
 sections above are the **target** contract. This table lists where today's
 code breaks it, and the board card that fixes each one. A PR must not add
 a row here. A PR that fixes one removes its row.
 
 | Violation | Path | Fixing card |
 | --- | --- | --- |
-| Unfiltered bindings (rule 3), beyond the named card-side join-table exception: `boardsStream` binds six tables with no filter; `boardStream` binds `team_members` unfiltered; `workspaceStream` binds `board_access`, `team_members` and `board_team_access` unfiltered; `myMembershipWatch` binds `workspaces` UPDATE unfiltered; the tag page binds `board_messages`, `card_comments` and `card_tags` unfiltered. | `src/lib/boards.ts:164`, `src/lib/boards.ts:447`, `src/lib/workspaces.ts:364`, `src/lib/workspaces.ts:549`, `src/routes/w/[workspaceId]/tags/[tagId].tsx:241` | #126 |
-| More than one board + one workspace topic per viewer: a board viewer holds 3 server `live()` producers (`boardStream`, `workspaceStream`, `notificationsStream`) plus 3 browser channels (presence, workspace relay, theme). Each producer has its own Supabase socket. | `src/lib/boards.ts:367`, `src/lib/workspaces.ts:364`, `src/lib/notifications.ts:109`, `src/lib/presence.ts:49`, `src/lib/workspace-relay.ts:30`, `src/components/ThemeSync.tsx:53` | #133 |
-| Delivery is `postgres_changes` into per-viewer producers that re-yield whole snapshots, not typed row events on shared topics. `workspaceStream` and `boardsStream` re-fetch on every bound change (a tag rename included). | `src/lib/workspaces.ts:364`, `src/lib/boards.ts:153` | #133 |
-| A one-row change emits `resync` (rule 2): any `team_members` row change resyncs every open board. | `src/lib/boards.ts:447` | #126 |
+| More than one board + one workspace topic per viewer: a board viewer holds 3 server `live()` producers (`boardStream`, `workspaceStream`, `notificationsStream`) plus 3 browser channels (presence, workspace relay, theme). Each producer has its own Supabase socket. | `src/lib/boards/stream.ts`, `src/lib/workspaces/streams.ts:20`, `src/lib/notifications.ts:109`, `src/lib/presence.ts:49`, `src/lib/workspace-relay.ts:30`, `src/components/ThemeSync.tsx:53` | #133 |
+| Delivery is `postgres_changes` into per-viewer producers that re-yield whole snapshots, not typed row events on shared topics. `workspaceStream` and `boardsStream` re-fetch on every bound change (a tag rename included). | `src/lib/workspaces/streams.ts:20`, `src/lib/boards/stream.ts` | #133 |
 | A surface opens its own channel (rule 4): the tag page subscribes `tag-events:<workspace>` and re-fetches its feed window. | `src/routes/w/[workspaceId]/tags/[tagId].tsx:241` | #133 |
 
 ## Worked example — the tag rename (target: after Phase 4)

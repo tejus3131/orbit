@@ -3,6 +3,7 @@
 
 export const ROLES = {
   owner: { email: 'owner@example.test', name: 'Olivia Owner' },
+  admin: { email: 'admin@example.test', name: 'Adam Admin' },
   member: { email: 'member@example.test', name: 'Mia Member' },
   viewer: { email: 'viewer@example.test', name: 'Vic Viewer' },
   outsider: { email: 'outsider@example.test', name: 'Otto Outsider' },
@@ -25,6 +26,20 @@ export const USERS = {
 } as const;
 
 export const WORKSPACE_ALPHA = '5eed0000-0000-4000-8001-00000000000a';
+/** Workspace B (Seed Beta) — Bea's workspace; Mia is also a member.
+ *  The r126 isolation journey watches it while workspace A writes. */
+export const WORKSPACE_BETA = '5eed0000-0000-4000-8001-00000000000b';
+
+/** Bea Beta, owner of Seed Beta. Not in ROLES — no journey needs her
+ *  signed in at suite start (the setup project signs ROLES only); the
+ *  r126 isolation journey signs her in by email when it needs her. */
+export const BEA = { email: 'beta@example.test', name: 'Bea Beta' } as const;
+
+export const TEAMS = {
+  /** Seed Alpha's Platform team (owner + two members): J8's landmark
+   *  sweep and r126's role-flip fixture. */
+  platform: '5eed0000-0000-4000-8002-000000000001',
+} as const;
 
 export const BOARDS = {
   /** 200 cards; Mia edit, Vic view; tagged cards. */

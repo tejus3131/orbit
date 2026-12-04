@@ -5,14 +5,10 @@
 // + JSON-RPC calls against the app's own proxy endpoints — the same
 // URLs `/.well-known/oauth-authorization-server` advertises.
 //
-// KNOWN BUG (found by this journey, reported on #154): the Node proxy
-// (src/server/mcp-proxy.ts) forwards undici's AUTO-DECOMPRESSED body
-// while keeping the upstream `content-encoding: gzip` header, so any
-// client that negotiates compression (undici fetch, most HTTP stacks)
-// receives an undecodable response ("incorrect header check"). Until it
-// is fixed, the fake client sends `accept-encoding: identity` — legal
-// HTTP and enough for the journey, which tests the OAuth + MCP flow,
-// not the proxy's compression handling.
+// The calls negotiate compression exactly like real HTTP stacks do
+// (undici asks for `gzip, deflate` by default) — the proxy must hand
+// back a readable body under that contract (#227, the bug this journey
+// found on #154); J2 also pins the ask explicitly.
 import { createHash, randomBytes } from 'node:crypto';
 
 /** A fresh PKCE pair — the verifier never leaves this process (only its
@@ -54,7 +50,7 @@ export async function exchangeCode(
 ): Promise<TokenResponse> {
   const res = await fetch(new URL('/api/mcp/token', app), {
     method: 'POST',
-    headers: { 'content-type': 'application/x-www-form-urlencoded', 'accept-encoding': 'identity' },
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({
       grant_type: 'authorization_code',
       code: input.code,
@@ -88,19 +84,22 @@ export async function exchangeCode(
 }
 
 /** One MCP JSON-RPC call over streamable HTTP — the server is stateless,
- *  every POST carries its own Bearer token. */
+ *  every POST carries its own Bearer token. `acceptEncoding` pins the
+ *  compression ask (J2 exercises the exact negotiation that broke #227);
+ *  left out, undici negotiates its default like any real client. */
 export async function mcpCall<T = unknown>(
   app: string,
   accessToken: string,
   method: string,
   params: Record<string, unknown> = {},
+  acceptEncoding?: string,
 ): Promise<T> {
   const res = await fetch(new URL('/api/mcp', app), {
     method: 'POST',
     headers: {
       authorization: `Bearer ${accessToken}`,
       'content-type': 'application/json',
-      'accept-encoding': 'identity',
+      ...(acceptEncoding ? { 'accept-encoding': acceptEncoding } : {}),
     },
     body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
   });

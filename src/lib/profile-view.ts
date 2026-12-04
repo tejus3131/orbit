@@ -2,6 +2,8 @@
 // (scoped to MY workspaces — the page is reachable for people you can
 // already see). Also powers the hover card's richer, future home.
 import { createSupabaseRequestClient } from '../server/supabase';
+import { requireUser } from './require-user';
+import { offlineRead } from './offline-query';
 
 export type SharedTeam = {
   workspaceId: string;
@@ -25,13 +27,11 @@ export type PublicProfile = {
   teams: SharedTeam[];
 };
 
-export async function userProfile(userId: string): Promise<PublicProfile | null> {
+export async function readUserProfile(userId: string): Promise<PublicProfile | null> {
   'use server';
   const supabase = createSupabaseRequestClient();
   if (!/^[0-9a-f-]{36}$/i.test(userId)) return null;
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await requireUser(supabase);
   if (!user) return null;
   // RLS shows only peers (plus yourself) — a non-peer renders as null.
   const { data: profile } = await supabase
@@ -113,4 +113,15 @@ export async function userProfile(userId: string): Promise<PublicProfile | null>
     status,
     teams: teams.sort((a, b) => a.teamName.localeCompare(b.teamName)),
   };
+}
+
+/** A teammate's public profile, wrapped with the offline contract
+ *  (#261): network first, the saved copy on a transport failure. A
+ *  server "not visible" (null) is the truth and wins; only an
+ *  unanswered request falls back — so the page never mistakes a dead
+ *  connection for "you don't share a workspace". Not a router query:
+ *  the route reads it directly, so the plain `offlineRead` is the
+ *  documented wrapper for reads the router does not own. */
+export function userProfile(userId: string): Promise<PublicProfile | null> {
+  return offlineRead(`user-profile:${userId}`, () => readUserProfile(userId), null);
 }

@@ -8,6 +8,9 @@ import { type CardView, type ListRow } from '../../lib/boards';
 import { type Member, type WorkspaceDetail } from '../../lib/workspaces';
 import { setBoardTeamAccess } from '../../lib/teams';
 import { errorMessage } from '../../lib/error-message';
+import { useOffline } from '../../lib/use-offline';
+import { refusedOffline } from '../OfflineToast';
+import { OfflineNote } from '../OfflineNote';
 
 /**
  * Board settings drawer — the board's own management surface:
@@ -15,6 +18,8 @@ import { errorMessage } from '../../lib/error-message';
  *  * per-member access to THIS board (workspace admins): none / view /
  *    write. Grants flip the affected viewer's page instantly (relay) and
  *    are confirmed by the echo — the same pattern as every other op.
+ *  * the mention-access (delegation) switch: workspace admins only —
+ *    members get a read-only status line (#115).
  *  * delete (board owner or workspace owner/admin).
  * Members with the plain role start at "no access" and are granted per
  * board; owners/admins and the board owner always hold write (their
@@ -22,7 +27,7 @@ import { errorMessage } from '../../lib/error-message';
  */
 export function BoardSettings(props: {
   boardId: string;
-  board: { name: string; description: string; owner_id: string };
+  board: { name: string; description: string; owner_id: string | null };
   canEdit: boolean;
   isWsAdmin: boolean;
   canDelete: boolean;
@@ -61,6 +66,10 @@ export function BoardSettings(props: {
   const [resolvedShown, setResolvedShown] = createSignal(20);
   /** The purge confirm's typed board name (0061's deliberate path). */
   const [typedConfirm, setTypedConfirm] = createSignal('');
+  // #255 — access, delegation, team access and delete are server ops;
+  // offline they disable with the why. Name and description follow
+  // `canEdit`, which is false offline (ADR-0026).
+  const offline = useOffline();
 
   // Escape closes (same affordance as the card drawer).
   const onKey = (event: KeyboardEvent) => {
@@ -73,6 +82,8 @@ export function BoardSettings(props: {
   // means "not editing" (the rendered markdown shows instead).
   const description = () => descriptionDraft() ?? props.board.description;
   const saveDescription = () => {
+    // Offline the editor stays open with what was typed (ADR-0026).
+    if (refusedOffline()) return;
     if (descriptionDraft() !== null && descriptionDraft() !== props.board.description) {
       props.onDescribe(descriptionDraft()!);
     }
@@ -190,7 +201,10 @@ export function BoardSettings(props: {
       {/* ── per-member access to this board ──────────────────────────── */}
       <section class="mt-6">
         <h3 class="text-xs font-semibold uppercase tracking-wider text-neutral-400">
-          Access on this board
+          Access on this board{' '}
+          <Show when={props.isWsAdmin}>
+            <OfflineNote />
+          </Show>
         </h3>
         <Show
           when={props.isWsAdmin}
@@ -256,7 +270,8 @@ export function BoardSettings(props: {
                           <button
                             type="button"
                             title={option.hint}
-                            class={`rounded-md px-2.5 py-1 text-xs font-medium ${
+                            disabled={offline()}
+                            class={`rounded-md px-2.5 py-1 text-xs font-medium disabled:cursor-not-allowed ${
                               current() === option.value
                                 ? 'bg-indigo-600 text-white'
                                 : 'text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800'
@@ -279,43 +294,58 @@ export function BoardSettings(props: {
       {/* ── mention access: who may let people in ────────────────────── */}
       <section class="mt-6">
         <h3 class="text-xs font-semibold uppercase tracking-wider text-neutral-400">
-          Mention access
+          Mention access{' '}
+          <Show when={props.isWsAdmin}>
+            <OfflineNote />
+          </Show>
         </h3>
-        <div class="mt-2 flex items-start gap-3 rounded-xl border border-neutral-200 p-3 dark:border-neutral-800">
-          <button
-            type="button"
-            role="switch"
-            aria-checked={props.accessDelegation ? 'true' : 'false'}
-            disabled={!props.isWsAdmin}
-            title={
-              props.isWsAdmin
-                ? 'Toggle who may grant access when someone is mentioned without it'
-                : 'Only workspace owners and admins can change this'
-            }
-            class={`relative h-6 w-11 shrink-0 rounded-full transition ${
-              props.accessDelegation ? 'bg-indigo-600' : 'bg-neutral-300 dark:bg-neutral-700'
-            } ${props.isWsAdmin ? 'cursor-pointer' : 'cursor-not-allowed opacity-60'}`}
-            onClick={() => props.onToggleDelegation(!props.accessDelegation)}
-          >
-            <span
-              class={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${
-                props.accessDelegation ? 'left-[1.375rem]' : 'left-0.5'
-              }`}
-            />
-          </button>
-          <div class="min-w-0">
-            <p class="text-sm font-medium">Anyone with access can grant board access</p>
-            <p class="mt-0.5 text-xs leading-relaxed text-neutral-400">
-              When someone is mentioned but can’t see this board:{' '}
-              <span class={props.accessDelegation ? 'text-indigo-600 dark:text-indigo-400' : ''}>
-                {props.accessDelegation
-                  ? 'the author can let them in directly and notify them.'
-                  : 'the author can only ask the workspace owners/admins to grant access.'}
+        {/* The switch is owners/admins only (enforced server-side too).
+            Members get one status line and none of the switch's labelling,
+            which reads as a statement of fact without the switch (#115). */}
+        <Show
+          when={props.isWsAdmin}
+          fallback={
+            <p class="mt-2 rounded-xl border border-neutral-200 p-3 text-xs leading-relaxed text-neutral-400 dark:border-neutral-800">
+              Members can grant access:{' '}
+              <span class="font-medium text-neutral-600 dark:text-neutral-300">
+                {props.accessDelegation ? 'on' : 'off'}
               </span>{' '}
-              Owners and admins can always grant, either way.
+              — set by workspace owners and admins.
             </p>
+          }
+        >
+          <div class="mt-2 flex items-start gap-3 rounded-xl border border-neutral-200 p-3 dark:border-neutral-800">
+            <button
+              type="button"
+              role="switch"
+              aria-checked={props.accessDelegation ? 'true' : 'false'}
+              disabled={offline()}
+              title="Toggle who may grant access when someone is mentioned without it"
+              class={`relative h-6 w-11 shrink-0 cursor-pointer rounded-full transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                props.accessDelegation ? 'bg-indigo-600' : 'bg-neutral-300 dark:bg-neutral-700'
+              }`}
+              onClick={() => props.onToggleDelegation(!props.accessDelegation)}
+            >
+              <span
+                class={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${
+                  props.accessDelegation ? 'left-[1.375rem]' : 'left-0.5'
+                }`}
+              />
+            </button>
+            <div class="min-w-0">
+              <p class="text-sm font-medium">Anyone with access can grant board access</p>
+              <p class="mt-0.5 text-xs leading-relaxed text-neutral-400">
+                When someone is mentioned but can’t see this board:{' '}
+                <span class={props.accessDelegation ? 'text-indigo-600 dark:text-indigo-400' : ''}>
+                  {props.accessDelegation
+                    ? 'the author can let them in directly and notify them.'
+                    : 'the author can only ask the workspace owners/admins to grant access.'}
+                </span>{' '}
+                Owners and admins can always grant, either way.
+              </p>
+            </div>
           </div>
-        </div>
+        </Show>
       </section>
 
       {/* ── teams: grant the whole team access to this board ──────── */}
@@ -382,7 +412,8 @@ export function BoardSettings(props: {
                           {(option) => (
                             <button
                               type="button"
-                              class={`rounded-md px-2.5 py-1 text-xs font-medium ${
+                              disabled={offline()}
+                              class={`rounded-md px-2.5 py-1 text-xs font-medium disabled:cursor-not-allowed ${
                                 current() === option
                                   ? 'bg-indigo-600 text-white'
                                   : 'text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800'
@@ -480,7 +511,9 @@ export function BoardSettings(props: {
       {/* ── danger zone ──────────────────────────────────────────────── */}
       <Show when={props.canDelete}>
         <section class="mt-6 border-t border-neutral-200 pt-4 dark:border-neutral-800">
-          <h3 class="text-xs font-semibold uppercase tracking-wider text-red-500">Danger zone</h3>
+          <h3 class="text-xs font-semibold uppercase tracking-wider text-red-500">
+            Danger zone <OfflineNote />
+          </h3>
           <p class="mt-1 text-xs text-neutral-400">
             Deleting removes the board, its lists, cards, and comments for everyone.
             <Show when={props.cardCount > 0}>
@@ -494,7 +527,8 @@ export function BoardSettings(props: {
             fallback={
               <button
                 type="button"
-                class="mt-2 rounded-lg border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-50 dark:border-red-900 dark:hover:bg-red-950"
+                disabled={offline()}
+                class="mt-2 rounded-lg border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50 dark:border-red-900 dark:hover:bg-red-950"
                 onClick={() => {
                   setTypedConfirm('');
                   setConfirmingDelete(true);
@@ -517,13 +551,14 @@ export function BoardSettings(props: {
                   <input
                     class="max-w-xs"
                     value={typedConfirm()}
+                    disabled={offline()}
                     onInput={(event) => setTypedConfirm(event.currentTarget.value)}
                     placeholder={props.board.name}
                   />
                   <span class="flex items-center gap-2">
                     <button
                       type="button"
-                      disabled={props.deleting || typedConfirm() !== props.board.name}
+                      disabled={props.deleting || typedConfirm() !== props.board.name || offline()}
                       class="rounded-lg bg-red-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-500 disabled:opacity-50"
                       onClick={() => props.onDelete(true)}
                     >
@@ -543,7 +578,7 @@ export function BoardSettings(props: {
               <span class="mt-2 flex items-center gap-2">
                 <button
                   type="button"
-                  disabled={props.deleting}
+                  disabled={props.deleting || offline()}
                   class="rounded-lg bg-red-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-500 disabled:opacity-50"
                   onClick={() => props.onDelete(false)}
                 >

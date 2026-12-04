@@ -30,16 +30,24 @@ was last verified against the code. The rules are in
 - [Layer contracts](./architecture/layers/) — [L0 database](./architecture/layers/l0-database.md) · [L1 transport](./architecture/layers/l1-transport.md) · [L2 store](./architecture/layers/l2-store.md) · [L3 sync](./architecture/layers/l3-sync.md) · [L4 domain](./architecture/layers/l4-domain.md) · [L5 views](./architecture/layers/l5-views.md)
 - [UI data wiring](./architecture/ui-data.md) — how a view reads the store and stays live
 - [Performance architecture](./architecture/performance.md) — why the app was slow, what fixes it
+- [Performance baseline](./architecture/target.md) — the measured numbers, by environment (local stack vs preview)
 
 ## `decisions/` — architecture decision records
 
 - [ADR index](./decisions/README.md) — every locked decision, its status, and how far the code implements it
 
+## `rfcs/` — proposals and their outcomes
+
+- [Offline model](./rfcs/2026-12-offline-model.md) — the capability matrix, conflict policy, queue semantics, and queued-data security for offline edits (card #143, accepted as ADR-0022)
+- [Realtime transport v2](./rfcs/2026-12-realtime-transport-v2.md) — typed broadcast events on one board topic + one workspace topic per viewer (card #133); direction agreed, spike pending
+
 ## `standards/` — rules every change follows
 
 - [Documentation](./standards/documentation.md) — the doc tree, metadata header, and doc rules
+- [Accessibility](./standards/accessibility.md) — landmarks (one `<main>` per page), the a11y rules every route follows, and the automated axe gate
 - [Design system](./standards/design-system.md) — the frozen token layer (ADR-16)
 - [Design playground](./standards/design-playground.md) — how the open design axes resolve
+- [Error catalogue](./standards/errors.md) — the typed failure codes every domain raise carries (DB → UI → MCP)
 - [Feature flags & UI playground](./standards/feature-flags-and-ui-playground.md) — the flag and playground contract
 - [Performance rules](./standards/performance-rules.md) — the checklist before any new data stream or UI work
 - [Security headers](./standards/security.md) — every header, its value, and the CSP rollout plan
