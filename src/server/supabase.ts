@@ -63,20 +63,6 @@ export function createSupabaseRequestClient() {
 }
 
 /**
- * A client with NO session, for questions a signed-out visitor asks
- * (card #251). The request client would attach whatever cookies the
- * browser still holds, and a dead session there made the sign-in page
- * refuse the very visitor trying to sign in again.
- */
-export function createSupabaseAnonymousClient() {
-  const timing = getRequestEvent()?.locals.serverTiming;
-  return createServerClient<Database>(env.SUPABASE_URL, env.SUPABASE_PUBLISHABLE_KEY, {
-    ...(timing ? { global: { fetch: timedFetch(timing) } } : {}),
-    cookies: { getAll: () => [], setAll: () => {} },
-  });
-}
-
-/**
  * A client over a cookie header the caller kept aside, writing nothing
  * back — for ending a session the browser has already let go of (the
  * offline sign-out, #254). It can do only what those tokens allow.

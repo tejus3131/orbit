@@ -1,14 +1,16 @@
 # Feature: Sign-in and passkeys
 
-**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-03 · **Describes:** current · **Cards:** #104, #105, #234, #238
+**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-05 · **Describes:** current · **Cards:** #104, #105, #223, #234, #238
 **Purpose:** How people get in (passwordless: passkeys, one-time email links, Google or GitHub), how they come back to where they were, how they leave (per-device or everywhere), and how an account is deleted or exported.
 
 ## What it does (user's words)
 
-"There's no password. I enter my email: if I have a passkey, my device
-signs me in. If I'm new, I get a one-time link and Orbit offers to add a
-passkey. I can also continue with Google or GitHub. A link I was sent
-takes me through sign-in and back to that exact page. Signing out only
+"There's no password. I enter my email and Orbit sends me a one-time
+link — if I'm new, the link creates my account and Orbit offers to add a
+passkey. If my device already has a passkey for Orbit, the browser can
+offer it right in the email field, and there's a button to sign in with
+one. I can also continue with Google or GitHub. A link I was sent takes
+me through sign-in and back to that exact page. Signing out only
 ends the session on the device I'm on — there's a separate, clearly
 labelled control in settings for signing out everywhere."
 
@@ -24,9 +26,11 @@ labelled control in settings for signing out everywhere."
     sign-in.
   - **OAuth:** `google` and `github` only (`PROVIDERS`;
     `src/server/auth-provider.ts` rejects anything else).
-- **Email branch:** `checkEmail` → `auth_check_email` RPC
-  (`0005` / `0010`) returns `{exists, has_passkey}` to choose between
-  the passkey ceremony and a magic link.
+- **Both doors for everyone (#223):** the screen offers the passkey
+  ceremony and the email link to every visitor — same buttons, same
+  messages, same timing whatever address is typed, known or new. The
+  form posts the link request for the typed email; the passkey button
+  runs the ceremony with no email at all.
 - **Landing:** links and OAuth end at `/auth/confirm`
   (`src/routes/auth/confirm.ts`, PKCE code exchange), which sets the
   session cookies. Every landing path — a full load through
@@ -105,7 +109,9 @@ cover the profile.
 
 Sign-in needs the network. Errors from providers or WebAuthn are mapped
 to friendly text (`providerError`, `passkeyError`). Cancelling a passkey
-ceremony isn't treated as an error.
+ceremony isn't treated as an error. A refused link request (an invalid
+address, a provider failure) surfaces in the form's own error area
+through the router's submission record for the action.
 
 > **Offline target ([ADR-0022](../../decisions/0022-offline-model.md)):**
 > Signing in (any method) will stay online-only; sign-in is never
@@ -119,10 +125,6 @@ code.
 
 ## Known gaps
 
-- **Account enumeration.** `checkEmail` is callable signed-out and
-  reveals whether an email has an account and a passkey. That's the
-  price of the passkey-first branch. Rate-limit it or accept it
-  explicitly.
 - **Cross-device iCloud Keychain** isn't offered natively on iOS
   (audit A-24, Flowdeck #35).
 - **The auth guard checks cookie presence only.** Verifying the JWT

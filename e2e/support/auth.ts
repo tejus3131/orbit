@@ -37,7 +37,7 @@ export async function signInWithMagicLink(page: Page, email: string): Promise<vo
   // timestamp — the Mailpit container's clock is not ours.
   const before = await messageIds(email);
   await page.getByLabel('Email').fill(email);
-  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await page.getByRole('button', { name: 'Email me a sign-in link' }).click();
   await expect(page.getByText('Check your inbox')).toBeVisible();
 
   let fresh: string | undefined;

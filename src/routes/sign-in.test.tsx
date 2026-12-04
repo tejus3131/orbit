@@ -1,0 +1,196 @@
+// The signed-out sign-in screen (card #223): every visitor is offered
+// the same two doors — the one-time email link and the discoverable
+// passkey ceremony — with identical behaviour for every address typed
+// into the form. The auth module and the passkey helpers are stubbed at
+// the module boundary; the email-link form runs through the router's
+// real action delegation, so the submit path is the one the browser
+// takes.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, waitFor } from '@solidjs/testing-library';
+import { createRouter } from '@solidjs/router';
+
+import SignIn from './sign-in';
+
+const stubs = vi.hoisted(() => ({
+  me: null as { id: string } | null,
+  getMe: vi.fn(),
+  signIn: vi.fn(),
+  provider: vi.fn(),
+  passkey: vi.fn(),
+  passkeysSupported: true,
+}));
+
+vi.mock('../lib/auth', async () => {
+  const { formAction } = await import('@solidjs/router');
+  return {
+    getMe: stubs.getMe,
+    signIn: formAction((data: URLSearchParams) => stubs.signIn(data)),
+    signInWithProvider: formAction((data: URLSearchParams) => stubs.provider(data)),
+  };
+});
+
+vi.mock('../lib/passkey', () => ({
+  passkeysSupported: () => stubs.passkeysSupported,
+  signInWithPasskey: () => stubs.passkey(),
+}));
+
+vi.mock('../lib/supabase-client', () => ({
+  browserClient: () => ({}),
+}));
+
+// A minimal router: the screen's hooks (search params, navigation, the
+// action's submission records) need the context, and no route tree
+// loads here.
+const Router = createRouter({ routes: [] });
+
+const at = (path: string) => window.history.replaceState({}, '', path);
+
+function renderSignIn() {
+  return render(() => <Router>{() => <SignIn />}</Router>);
+}
+
+/** Hold the next link request open so its in-flight state is visible. */
+let releaseLink = (): void => {};
+function holdNextLinkRequest(): void {
+  stubs.signIn.mockImplementationOnce(
+    () =>
+      new Promise<void>((resolve) => {
+        releaseLink = resolve;
+      }),
+  );
+}
+
+beforeEach(() => {
+  stubs.me = null;
+  stubs.getMe.mockReset().mockImplementation(() => stubs.me);
+  stubs.signIn.mockReset();
+  stubs.provider.mockReset();
+  stubs.passkey.mockReset();
+  stubs.passkeysSupported = true;
+  releaseLink = () => {};
+  at('/sign-in');
+});
+
+afterEach(() => {
+  cleanup();
+});
+
+describe('the sign-in screen', () => {
+  it('requests the email link the same way for an existing account and a brand-new address', async () => {
+    // An address that already has an account.
+    holdNextLinkRequest();
+    const existing = renderSignIn();
+    const email = existing.getByLabelText('Email') as HTMLInputElement;
+    fireEvent.input(email, { target: { value: 'owner@example.test' } });
+    fireEvent.submit(email.form!);
+    // In flight: the router holds the form busy until the request settles.
+    await waitFor(() => expect(email.form).toHaveAttribute('aria-busy', 'true'));
+    expect(existing.queryByRole('alert')).toBeNull();
+    releaseLink();
+    await waitFor(() => expect(stubs.signIn).toHaveBeenCalledTimes(1));
+    expect(stubs.signIn.mock.calls[0]![0].get('email')).toBe('owner@example.test');
+
+    // A brand-new address, on a fresh visit: the same screen, the same
+    // request, the same words.
+    cleanup();
+    holdNextLinkRequest();
+    const fresh = renderSignIn();
+    const email2 = fresh.getByLabelText('Email') as HTMLInputElement;
+    fireEvent.input(email2, { target: { value: 'first-time-here@example.test' } });
+    fireEvent.submit(email2.form!);
+    await waitFor(() => expect(email2.form).toHaveAttribute('aria-busy', 'true'));
+    expect(fresh.queryByRole('alert')).toBeNull();
+    releaseLink();
+    await waitFor(() => expect(stubs.signIn).toHaveBeenCalledTimes(2));
+    expect(stubs.signIn.mock.calls[1]![0].get('email')).toBe('first-time-here@example.test');
+
+    // The passkey ceremony and the OAuth providers stayed untouched —
+    // nothing about the address picked a different door.
+    expect(stubs.passkey).not.toHaveBeenCalled();
+    expect(stubs.provider).not.toHaveBeenCalled();
+  });
+
+  it('carries the return path on the link request (?next=)', async () => {
+    at('/sign-in?next=%2Fb%2Froadmap-9');
+    const screen = renderSignIn();
+    const hidden = screen.container.querySelector('input[name="next"]') as HTMLInputElement;
+    expect(hidden.value).toBe('/b/roadmap-9');
+    const email = screen.getByLabelText('Email') as HTMLInputElement;
+    fireEvent.input(email, { target: { value: 'owner@example.test' } });
+    fireEvent.submit(email.form!);
+    await waitFor(() => expect(stubs.signIn).toHaveBeenCalledTimes(1));
+    expect(stubs.signIn.mock.calls[0]![0].get('next')).toBe('/b/roadmap-9');
+  });
+
+  it('shows the "check your inbox" panel once the link is requested (?sent=1)', () => {
+    at('/sign-in?sent=1');
+    const screen = renderSignIn();
+    expect(screen.getByText('Check your inbox')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Email')).toBeNull();
+  });
+
+  it('runs the discoverable passkey ceremony with no email involved', async () => {
+    let finishPasskey!: (result: { ok: boolean }) => void;
+    stubs.passkey.mockImplementationOnce(
+      () =>
+        new Promise<{ ok: boolean }>((resolve) => {
+          finishPasskey = resolve;
+        }),
+    );
+    const screen = renderSignIn();
+
+    // No email typed — the ceremony needs none.
+    fireEvent.click(screen.getByRole('button', { name: /Sign in with a passkey/ }));
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Waiting for your passkey…' })).toBeDisabled(),
+    );
+    finishPasskey({ ok: true });
+
+    expect(stubs.passkey).toHaveBeenCalledWith();
+    // The link form stays untouched — the doors are independent.
+    expect(stubs.signIn).not.toHaveBeenCalled();
+    await waitFor(() => expect(window.location.pathname).toBe('/'));
+  });
+
+  it('treats a dismissed passkey ceremony as a quiet non-event', async () => {
+    stubs.passkey.mockResolvedValueOnce({ ok: false, cancelled: true });
+    const screen = renderSignIn();
+    fireEvent.click(screen.getByRole('button', { name: /Sign in with a passkey/ }));
+    await waitFor(() =>
+      expect(screen.getByText(/Cancelled — nothing was signed in/)).toBeInTheDocument(),
+    );
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Email me a sign-in link' })).toBeEnabled();
+  });
+
+  it('offers the email link when this browser cannot run passkeys', async () => {
+    stubs.passkeysSupported = false;
+    const screen = renderSignIn();
+    fireEvent.click(screen.getByRole('button', { name: /Sign in with a passkey/ }));
+    await waitFor(() =>
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'Passkeys are unavailable in this browser — email a link instead.',
+      ),
+    );
+    expect(stubs.passkey).not.toHaveBeenCalled();
+  });
+
+  it('shows a refused link request in the shared error area and lets the visitor try again', async () => {
+    stubs.signIn.mockRejectedValueOnce(new Error('Enter a valid email address'));
+    const screen = renderSignIn();
+    const email = screen.getByLabelText('Email') as HTMLInputElement;
+    fireEvent.input(email, { target: { value: 'not-an-email' } });
+    fireEvent.submit(email.form!);
+    await waitFor(() =>
+      expect(screen.getByRole('alert')).toHaveTextContent('Enter a valid email address'),
+    );
+    expect(screen.getByRole('button', { name: 'Email me a sign-in link' })).toBeEnabled();
+  });
+
+  it('sends an already-signed-in visitor back where they came from', async () => {
+    at('/sign-in?next=%2Fb%2Froadmap-9');
+    stubs.me = { id: '5eed0000-0000-4000-8000-000000000001' };
+    renderSignIn();
+    await waitFor(() => expect(window.location.pathname).toBe('/b/roadmap-9'));
+  });
+});

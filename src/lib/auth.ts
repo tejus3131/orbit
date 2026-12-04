@@ -12,7 +12,6 @@ import { safeNext } from './next-path';
 import { friendlyError } from '../server/friendly';
 import { providerError, startProviderSignIn } from '../server/auth-provider';
 import {
-  createSupabaseAnonymousClient,
   createSupabaseDetachedClient,
   createSupabaseRequestClient,
   createSupabaseServiceClient,
@@ -279,26 +278,6 @@ export async function deleteAccount(): Promise<boolean> {
     );
   }
   return true;
-}
-
-/**
- * The sign-in branch: does this email belong to an existing account, and
- * does that account have a passkey? New users get a magic link; returning
- * users with a passkey get the passkey ceremony by default.
- */
-export async function checkEmail(email: string): Promise<{ exists: boolean; hasPasskey: boolean }> {
-  'use server';
-  const clean = String(email ?? '')
-    .trim()
-    .toLowerCase();
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean)) {
-    throw new Error('Enter a valid email address');
-  }
-  const supabase = createSupabaseAnonymousClient();
-  const { data, error } = await supabase.rpc('auth_check_email', { p_email: clean });
-  if (error) throw friendlyError(providerError(error));
-  const result = (data ?? {}) as { exists?: boolean; has_passkey?: boolean };
-  return { exists: !!result.exists, hasPasskey: !!result.has_passkey };
 }
 
 /**
