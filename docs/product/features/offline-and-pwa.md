@@ -76,6 +76,27 @@ How it behaves today, against the target network-state contract
 | Reconnecting    | Queued ops send. A rejected op reverts and shows a failure toast with Retry                                               |
 | Session expired | Server fns throw `AuthRequiredError`. Queued edits aren't preserved across the sign-in round trip                         |
 
+## Offline capability matrix (target, ADR-0022)
+
+What each action does offline once #144–#151 ship. It is not how the app
+behaves today; see the table above and Known gaps.
+
+| Action                                                        | Offline                   |
+| ------------------------------------------------------------- | ------------------------- |
+| Open a previously opened board                                | Local-only (cached)       |
+| Edit a card's title, description, priority, tags or assignees | Queued                    |
+| Create or rename a card, list or board                        | Queued                    |
+| Move, resolve or unresolve a card                             | Queued                    |
+| Comment on a card, post in board chat                         | Queued                    |
+| Delete a card or list                                         | Queued                    |
+| Search                                                        | Local-only (warmed data)  |
+| Card timeline                                                 | Disabled, with the reason |
+| Invites, roles, members, teams, access policy                 | Disabled, with the reason |
+| Create or revoke an MCP connection                            | Disabled, with the reason |
+| Sign in, accept an invite                                     | Online only               |
+
+A new feature adds its actions here with one of these classes.
+
 ## Telemetry
 
 `install_choice`, `cache_hit` / `cache_miss` (per entity type),

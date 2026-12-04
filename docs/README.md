@@ -36,6 +36,10 @@ was last verified against the code. The rules are in
 
 - [ADR index](./decisions/README.md) — every locked decision, its status, and how far the code implements it
 
+## `rfcs/` — proposals and their outcomes
+
+- [Offline model](./rfcs/2026-12-offline-model.md) — the capability matrix, conflict policy, queue semantics, and queued-data security for offline edits (card #143, accepted as ADR-0022)
+
 ## `standards/` — rules every change follows
 
 - [Documentation](./standards/documentation.md) — the doc tree, metadata header, and doc rules
