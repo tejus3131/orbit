@@ -4,7 +4,7 @@
 // to the recipient's browsers (best effort, prunes dead endpoints).
 import 'server-only';
 
-import { createSupabaseRequestClient, createSupabaseServiceClient } from './supabase';
+import { createSupabaseRequestClient } from './supabase';
 import { pushToUsers, type PushPayload } from './push';
 
 /** Parse mention targets from a markdown body ([Name](user:id) links). */
@@ -402,66 +402,6 @@ export async function notifyTeamMentions(
         body: input.body ?? null,
       })),
   );
-}
-
-// ── the access flow's cross-user bookkeeping (service client) ─────────────
-
-/**
- * Dismiss every pending access_request for (board, subject) from every
- * admin's list. The rows belong to several users, so this goes through
- * the service client — the one place the access flow touches other
- * people's rows, and only ever to remove a satisfied request.
- */
-export async function dismissAccessRequests(
-  boardId: string,
-  subject: { userId?: string | null; teamId?: string | null },
-): Promise<
-  | {
-      user_id: string;
-      actor_id: string | null;
-      card_id: string | null;
-      subject_id: string | null;
-      subject_team_id: string | null;
-    }[]
-  | null
-> {
-  const supabase = createSupabaseServiceClient();
-  let select = supabase
-    .from('notifications')
-    .select('user_id, actor_id, card_id, subject_id, subject_team_id')
-    .eq('kind', 'access_request')
-    .eq('board_id', boardId)
-    .is('seen_at', null);
-  if (subject.teamId) select = select.eq('subject_team_id', subject.teamId);
-  else select = select.eq('subject_id', subject.userId ?? '');
-  const { data: rows, error } = await select;
-  if (error) {
-    console.error('dismissAccessRequests failed:', error.message);
-    return null;
-  }
-  type Pending = {
-    user_id: string;
-    actor_id: string | null;
-    card_id: string | null;
-    subject_id: string | null;
-    subject_team_id: string | null;
-  };
-  const pending = (rows ?? []) as Pending[];
-  if (pending.length === 0) return null;
-  let remove = supabase
-    .from('notifications')
-    .delete()
-    .eq('kind', 'access_request')
-    .eq('board_id', boardId)
-    .in(
-      'user_id',
-      pending.map((row) => row.user_id),
-    );
-  if (subject.teamId) remove = remove.eq('subject_team_id', subject.teamId);
-  else remove = remove.eq('subject_id', subject.userId ?? '');
-  const { error: delError } = await remove;
-  if (delError) console.error('dismissAccessRequests delete failed:', delError.message);
-  return pending;
 }
 
 // ── Slack-style chat notification levels ───────────────────────────────────
