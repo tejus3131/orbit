@@ -408,7 +408,10 @@ export default function McpDocsPage() {
         <code>list_boards</code> → <code>get_board</code> (discovers ids) → <code>create_card</code>{' '}
         / <code>move_card</code> / <code>post_board_message</code>.
       </p>
-      <div class="mt-3 overflow-x-auto rounded-2xl border border-neutral-200 dark:border-neutral-800">
+      <div
+        tabindex="0"
+        class="mt-3 overflow-x-auto rounded-2xl border border-neutral-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orb-accent dark:border-neutral-800"
+      >
         <table class="w-full text-left text-xs">
           <thead class="bg-neutral-50 text-neutral-500 dark:bg-neutral-900 dark:text-neutral-400">
             <tr>
@@ -491,7 +494,10 @@ export default function McpDocsPage() {
         <code>ORB_OUT_OF_SCOPE</code> is the connection's boundary (your human can widen it),{' '}
         <code>ORB_FORBIDDEN</code> is their role (no connection can ever do it).
       </p>
-      <div class="mt-3 overflow-x-auto rounded-2xl border border-neutral-200 dark:border-neutral-800">
+      <div
+        tabindex="0"
+        class="mt-3 overflow-x-auto rounded-2xl border border-neutral-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orb-accent dark:border-neutral-800"
+      >
         <table class="w-full text-left text-xs">
           <thead class="bg-neutral-50 text-neutral-500 dark:bg-neutral-900 dark:text-neutral-400">
             <tr>

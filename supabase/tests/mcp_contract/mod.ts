@@ -24,6 +24,7 @@ import {
   teardownWorld,
   tokens,
   toolsList,
+  world,
   type ToolResult,
 } from './harness.ts';
 
@@ -210,6 +211,33 @@ async function toolCases(): Promise<void> {
     await runErrorCase(group, tool, 'invalid', cases.invalid);
     await runErrorCase(group, tool, 'scope', cases.scope);
   }
+
+  // #225: the comment body cap is the database's 4,000 (the schema used
+  // to cap agents at 2,000), and the boundary REFUSES what the SQL ops
+  // would silently cut — the same shape the catalogue raises.
+  await run(group, 'add_comment accepts a 4,000-character body', async () => {
+    const result = await callTool(tokens.all!, 'add_comment', {
+      card_id: world.card,
+      body: 'x'.repeat(4000),
+    });
+    if (result.isError) throw new Error(`4,000-char body refused: ${result.text.slice(0, 160)}`);
+  });
+  await run(group, 'add_comment invalid: over-cap body is refused, not truncated', async () => {
+    const result = await callTool(tokens.all!, 'add_comment', {
+      card_id: world.card,
+      body: 'x'.repeat(4001),
+    });
+    expectError(result, 'VALIDATION');
+  });
+
+  // The cap counts characters, not UTF-16 units: 4,000 emoji fit.
+  await run(group, 'add_comment accepts 4,000 emoji', async () => {
+    const result = await callTool(tokens.all!, 'add_comment', {
+      card_id: world.card,
+      body: '🚀'.repeat(4000),
+    });
+    if (result.isError) throw new Error(`4,000 emoji refused: ${result.text.slice(0, 160)}`);
+  });
 
   // Coverage acceptance (card #156 #1): every registry tool has happy +
   // scope cases; the table has no stale entries.

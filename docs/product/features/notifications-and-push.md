@@ -100,9 +100,13 @@ the cached inbox, and new rows arrive on reconnect.
 - **Agent-caused notifications don't push.** Rows inserted by
   `mcp_exec` (MCP mentions, access flow) never pass through the Worker's
   `insertNotifications`, so there's no web push. They're in-app only.
-- **VAPID key rotation would silently break push.** `PushSetup.tsx`
-  reuses an existing subscription without checking its key, and stale
-  rows are pruned only on 404/410.
+- **Stale push rows prune only on 404/410.** VAPID rotation itself is
+  handled (#225): `PushSetup.tsx` compares the subscription's
+  `applicationServerKey` against the current public key
+  (`src/lib/push-key.ts`) and unsubscribes + re-subscribes on a
+  mismatch — but the replaced subscription's row sits in
+  `push_subscriptions` until a send to its dead endpoint answers
+  404/410.
 - No retention or cleanup for old notification rows.
 - The inbox shows 50 rows. Older ones are reachable through MCP paging
   only.

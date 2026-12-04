@@ -105,6 +105,7 @@ function WorkHoursSection() {
         <div class="mt-3 flex flex-wrap items-center gap-2">
           <input
             type="time"
+            aria-label="Work hours start"
             class="rounded-lg border border-neutral-200 bg-transparent px-2 py-1 text-sm dark:border-neutral-700"
             value={start()}
             onInput={(event) => setStart(event.currentTarget.value)}
@@ -112,6 +113,7 @@ function WorkHoursSection() {
           <span class="text-xs text-neutral-400">to</span>
           <input
             type="time"
+            aria-label="Work hours end"
             class="rounded-lg border border-neutral-200 bg-transparent px-2 py-1 text-sm dark:border-neutral-700"
             value={end()}
             onInput={(event) => setEnd(event.currentTarget.value)}

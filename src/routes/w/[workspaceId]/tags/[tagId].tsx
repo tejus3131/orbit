@@ -520,6 +520,7 @@ export default function TagPage(props: RouteProps<'/w/:workspaceId/tags/:tagId'>
                     onInput={(event) => onQueryInput(event.currentTarget.value)}
                   />
                   <select
+                    aria-label="Time window"
                     class="rounded-lg border border-neutral-200 bg-white px-2 py-1 text-xs shadow-sm outline-none focus:border-indigo-300 dark:border-neutral-700 dark:bg-neutral-900"
                     value={windowDays() ?? 'any'}
                     onChange={(event) => {
