@@ -27,6 +27,7 @@ import { warmNotificationTarget } from '../lib/prefetch';
 import { dndActive, insideWorkHours, refreshMyStatus } from '../lib/status';
 import { appName } from '../lib/brand';
 import { cancellable, type CancellableStream } from '../lib/cache';
+import { PanelBoundary } from './PanelBoundary';
 
 /** A short Slack-style chime via WebAudio (no assets, no network). */
 function chime(): void {
@@ -240,48 +241,53 @@ export function NotificationFeed() {
   });
 
   return (
-    <div class="pointer-events-none fixed bottom-4 right-4 z-[70] flex w-80 flex-col gap-2">
-      <For each={toasts()}>
-        {(toast) => (
-          <div class="pointer-events-auto flex flex-col gap-0.5 rounded-xl border border-neutral-200 bg-white p-3 text-left shadow-2xl transition hover:border-indigo-300 dark:border-neutral-700 dark:bg-neutral-900 dark:hover:border-indigo-700">
-            <button type="button" class="text-left" onClick={() => open(toast)}>
-              <span class="text-sm font-semibold">{toast.text}</span>
-              <Show
-                when={
-                  notificationLine(toast, me()?.id ?? null).detail ||
-                  (toast.card_title ?? toast.board_name)
-                }
-              >
-                <span class="mt-0.5 block truncate text-xs text-neutral-400">
-                  {[toast.card_title, toast.board_name].filter(Boolean).join(' · ')}
-                </span>
-              </Show>
-            </button>
-            {/* Access requests are actionable right here — grant or deny
+    // The app-level panel boundary (card #118): the feed renders in the
+    // toast corner, so its failure face does too — one broken
+    // notification row must never take the page behind it down.
+    <PanelBoundary name="notifications" route="app">
+      <div class="pointer-events-none fixed bottom-4 right-4 z-[70] flex w-80 flex-col gap-2">
+        <For each={toasts()}>
+          {(toast) => (
+            <div class="pointer-events-auto flex flex-col gap-0.5 rounded-xl border border-neutral-200 bg-white p-3 text-left shadow-2xl transition hover:border-indigo-300 dark:border-neutral-700 dark:bg-neutral-900 dark:hover:border-indigo-700">
+              <button type="button" class="text-left" onClick={() => open(toast)}>
+                <span class="text-sm font-semibold">{toast.text}</span>
+                <Show
+                  when={
+                    notificationLine(toast, me()?.id ?? null).detail ||
+                    (toast.card_title ?? toast.board_name)
+                  }
+                >
+                  <span class="mt-0.5 block truncate text-xs text-neutral-400">
+                    {[toast.card_title, toast.board_name].filter(Boolean).join(' · ')}
+                  </span>
+                </Show>
+              </button>
+              {/* Access requests are actionable right here — grant or deny
                 without leaving the screen you're on. */}
-            <Show when={toast.kind === 'access_request'}>
-              <div class="mt-1.5 flex gap-2">
-                <button
-                  type="button"
-                  disabled={toast.busy}
-                  class="rounded-md bg-indigo-600 px-2 py-1 text-[11px] font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
-                  onClick={() => void resolve(toast, true)}
-                >
-                  {toast.busy ? '…' : 'Grant access'}
-                </button>
-                <button
-                  type="button"
-                  disabled={toast.busy}
-                  class="rounded-md border border-neutral-200 px-2 py-1 text-[11px] font-medium text-neutral-500 hover:bg-neutral-100 dark:border-neutral-700 dark:hover:bg-neutral-800 dark:text-neutral-300"
-                  onClick={() => void resolve(toast, false)}
-                >
-                  Deny
-                </button>
-              </div>
-            </Show>
-          </div>
-        )}
-      </For>
-    </div>
+              <Show when={toast.kind === 'access_request'}>
+                <div class="mt-1.5 flex gap-2">
+                  <button
+                    type="button"
+                    disabled={toast.busy}
+                    class="rounded-md bg-indigo-600 px-2 py-1 text-[11px] font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
+                    onClick={() => void resolve(toast, true)}
+                  >
+                    {toast.busy ? '…' : 'Grant access'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={toast.busy}
+                    class="rounded-md border border-neutral-200 px-2 py-1 text-[11px] font-medium text-neutral-500 hover:bg-neutral-100 dark:border-neutral-700 dark:hover:bg-neutral-800 dark:text-neutral-300"
+                    onClick={() => void resolve(toast, false)}
+                  >
+                    Deny
+                  </button>
+                </div>
+              </Show>
+            </div>
+          )}
+        </For>
+      </div>
+    </PanelBoundary>
   );
 }
