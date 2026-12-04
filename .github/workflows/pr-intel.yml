@@ -174,20 +174,26 @@ jobs:
             const base = '${{ github.event.pull_request.base.sha }}';
             // Tool names only: `name: 'tool_name',` on its own line at
             // tool-def indentation (4 spaces) — SERVER_INFO's inline
-            // `name: 'Orbit'` doesn't match the line shape. The registry
-            // lives in tools.ts (assembled from tools/ slices, #137);
-            // revisions before the split carry it in index.ts, so read
-            // tools.ts first and fall back.
+            // `name: 'Orbit'` doesn't match the line shape. Since the
+            // #137 split the registry across the tools/ domain slices,
+            // the names live in every module under the function
+            // directory — scan each .ts file the revision carries
+            // there (pre-split revisions hold them all in index.ts,
+            // so the same regex works before and after the split).
             const extract = (rev) => {
-              const show = (p) => execSync(
-                `git show ${rev}:${p}`,
+              const files = execSync(
+                `git ls-tree -r --name-only ${rev} -- supabase/functions/mcp/`,
                 { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 },
-              );
-              const registry = (() => {
-                try { return show('supabase/functions/mcp/tools.ts'); }
-                catch { return show('supabase/functions/mcp/index.ts'); }
-              })();
-              return registry.match(/^ {4}name:\s*'([a-z_]+)',\s*$/gm)?.map(m => m.match(/'([^']+)'/)[1]) ?? [];
+              ).split('\n').filter(p => p.endsWith('.ts'));
+              const names = [];
+              for (const p of files) {
+                const src = execSync(
+                  `git show ${rev}:${p}`,
+                  { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 },
+                );
+                names.push(...(src.match(/^ {4}name:\s*'([a-z_]+)',\s*$/gm)?.map(m => m.match(/'([^']+)'/)[1]) ?? []));
+              }
+              return names;
             };
             let baseTools = [], headTools = [];
             try { baseTools = extract(base); } catch { /* new file or base lacks it */ }
