@@ -39,6 +39,7 @@ was last verified against the code. The rules are in
 ## `rfcs/` — proposals and their outcomes
 
 - [Offline model](./rfcs/2026-12-offline-model.md) — the capability matrix, conflict policy, queue semantics, and queued-data security for offline edits (card #143, accepted as ADR-0022)
+- [Realtime transport v2](./rfcs/2026-12-realtime-transport-v2.md) — typed broadcast events on one board topic + one workspace topic per viewer (card #133); direction agreed, spike pending
 
 ## `standards/` — rules every change follows
 
