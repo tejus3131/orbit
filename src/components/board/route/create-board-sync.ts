@@ -5,13 +5,14 @@
 // component) so the route stays a wiring file (L5 rule 6); it is called
 // synchronously from the route's setup, so every signal/effect/memo
 // keeps the owner and creation order it always had.
-import { liveQuery, useNavigate, type RouteProps } from '@solidjs/router';
+import { liveQuery, useLocation, useNavigate, type RouteProps } from '@solidjs/router';
 import { createEffect, createMemo } from 'solid-js';
 
 import { noteEngagementEdit } from '../../InstallCard';
 import { useEntities } from '../../../lib/entity-store';
 import { perfTrack } from '../../../lib/perf';
 import { cachedStream, cacheGet, cachePut } from '../../../lib/cache';
+import { signInHref } from '../../../lib/next-path';
 import { trackRecentBoard, warmBoardActive } from '../../../lib/prefetch';
 import { markBoardSynced } from '../../../lib/offline-state';
 import { createBoardPresence } from '../../../lib/presence';
@@ -75,6 +76,7 @@ export type CommentBus = {
 };
 
 export function createBoardSync(props: RouteProps<'/b/:boardId'>) {
+  const location = useLocation();
   // liveQuery: one shared channel per board, request-scoped on the server
   // (SSR renders the first value and closes), reconnecting on the client.
   const boardLive = liveQuery(boardStream, 'board');
@@ -129,6 +131,14 @@ export function createBoardSync(props: RouteProps<'/b/:boardId'>) {
   const view = engine.view;
   const me = createMemo(() => getMe());
   const navigate = useNavigate();
+  // #251 — an expired session ends the board's live source: go to sign-in
+  // with this board as the return path. Queued card edits stay stored.
+  createEffect(
+    () => engine.sessionExpired(),
+    (expired) => {
+      if (expired) navigate(signInHref(location.pathname + location.search));
+    },
+  );
   // The persisted outbox (#144): card ops queue durably, rehydrate on
   // boot, and drain one-drainer-per-browser under a Web Lock. Other op
   // kinds keep the in-memory semantics (remaining work on the card).

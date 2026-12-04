@@ -63,6 +63,20 @@ export function createSupabaseRequestClient() {
 }
 
 /**
+ * A client with NO session, for questions a signed-out visitor asks
+ * (card #251). The request client would attach whatever cookies the
+ * browser still holds, and a dead session there made the sign-in page
+ * refuse the very visitor trying to sign in again.
+ */
+export function createSupabaseAnonymousClient() {
+  const timing = getRequestEvent()?.locals.serverTiming;
+  return createServerClient<Database>(env.SUPABASE_URL, env.SUPABASE_PUBLISHABLE_KEY, {
+    ...(timing ? { global: { fetch: timedFetch(timing) } } : {}),
+    cookies: { getAll: () => [], setAll: () => {} },
+  });
+}
+
+/**
  * The service-role client — RLS is OFF for this one. Administrative use
  * only (issuing signed storage URLs). Anything user-shaped goes through
  * createSupabaseRequestClient() so RLS applies. Its round trips count

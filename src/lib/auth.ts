@@ -10,7 +10,11 @@ import { parseCookie, stringifySetCookie } from 'cookie';
 import { safeNext } from './next-path';
 import { friendlyError } from '../server/friendly';
 import { providerError, startProviderSignIn } from '../server/auth-provider';
-import { createSupabaseRequestClient, createSupabaseServiceClient } from '../server/supabase';
+import {
+  createSupabaseAnonymousClient,
+  createSupabaseRequestClient,
+  createSupabaseServiceClient,
+} from '../server/supabase';
 import { requireFreshUser } from './require-user';
 import type { Database } from '../types/database.generated';
 
@@ -253,7 +257,7 @@ export async function checkEmail(email: string): Promise<{ exists: boolean; hasP
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean)) {
     throw new Error('Enter a valid email address');
   }
-  const supabase = createSupabaseRequestClient();
+  const supabase = createSupabaseAnonymousClient();
   const { data, error } = await supabase.rpc('auth_check_email', { p_email: clean });
   if (error) throw friendlyError(providerError(error));
   const result = (data ?? {}) as { exists?: boolean; has_passkey?: boolean };
