@@ -24,10 +24,13 @@ const STORE = 'entries';
 /** Bump to wipe every cached entry on upgrade (shapes change with it). */
 const VERSION = 1;
 
-/** Entries kept before the LRU sweep starts deleting the stalest. */
-const MAX_ENTRIES = 300;
-/** An entry older than this reads as a miss (and is deleted). */
-const TTL_MS = 7 * 24 * 60 * 60 * 1000;
+/** Entries kept before the LRU sweep starts deleting the stalest. The
+ *  offline contract (#254) raised this from 300: the cache is what an
+ *  offline reload paints from, so a month of boards stays warm. */
+const MAX_ENTRIES = 1000;
+/** An entry older than this reads as a miss (and is deleted). 30 days
+ *  (#254): the offline shell's data horizon. */
+const TTL_MS = 30 * 24 * 60 * 60 * 1000;
 /** LRU sweeps run every Nth write — cheap amortized, never per-write. */
 const SWEEP_EVERY = 25;
 
@@ -175,6 +178,16 @@ function backend(): Promise<Backend> {
  *  cannot leak the previous user's content into a warm seed). */
 let userId = '';
 
+/** Settles once the boot-time user scope is known. */
+let scopeKnown: Promise<unknown> = Promise.resolve();
+
+/** Hold reads and writes until `until` settles. A cold offline load
+ *  learns who is signed in from IndexedDB (lib/offline-identity.ts), and
+ *  a board list read before that lands would miss under no scope. */
+export function cacheHoldForScope(until: Promise<unknown>): void {
+  scopeKnown = until;
+}
+
 /** Scope the store to a user (App watches the session and calls this). */
 export function cacheSetUser(id: string): void {
   userId = id;
@@ -195,6 +208,7 @@ function scoped(key: string): string {
 /** Read a cached value. A miss (or an entry past its TTL) is null —
  *  the caller paints nothing and the live producer serves as before. */
 export async function cacheGet<T>(key: string): Promise<T | null> {
+  await scopeKnown;
   const store = await backend();
   const entry = await store.get(scoped(key));
   // The taxonomy's cache_hit/cache_miss counter — aggregated per
@@ -214,6 +228,7 @@ export async function cacheGet<T>(key: string): Promise<T | null> {
  *  MAX_ENTRIES (LRU by last write). */
 export function cachePut(key: string, value: unknown): void {
   void (async () => {
+    await scopeKnown;
     const store = await backend();
     await store.put(scoped(key), { at: Date.now(), value });
     writes++;

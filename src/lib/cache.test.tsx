@@ -46,20 +46,21 @@ describe('client cache', () => {
   it('expires entries past the TTL (the read deletes them)', async () => {
     cachePut('old', 'v');
     await settle();
-    await __testAge('old', 8 * 24 * 60 * 60 * 1000);
+    await __testAge('old', 31 * 24 * 60 * 60 * 1000);
     expect(await cacheGet('old')).toBeNull();
   });
 
   it('evicts the stalest entries past the cap (LRU)', async () => {
-    // 330 writes: the sweep at the 325th sees ≥325 entries and trims back
-    // to the 300 freshest. The oldest 25 always age out; the exact 26th–
-    // 30th depend on write interleaving, so the test pins the invariants.
-    for (let i = 1; i <= 330; i++) cachePut(`k${i}`, i);
+    // 1030 writes: the sweep at the 1025th sees ≥1025 entries and trims
+    // back to the 1000 freshest. The oldest 25 always age out; the exact
+    // 26th–30th depend on write interleaving, so the test pins the
+    // invariants.
+    for (let i = 1; i <= 1030; i++) cachePut(`k${i}`, i);
     await settle();
     expect(await cacheGet('k1')).toBeNull();
     expect(await cacheGet('k25')).toBeNull();
     expect(await cacheGet('k31')).toBe(31);
-    expect(await cacheGet('k330')).toBe(330);
+    expect(await cacheGet('k1030')).toBe(1030);
   });
 
   it('clear drops everything (sign-out)', async () => {

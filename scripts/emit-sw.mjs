@@ -37,26 +37,74 @@ walk(outDir);
 // The app shell document: the offline fallback for navigations is the app
 // itself (the entity store rehydrates the board), so the precache needs a
 // document for '/'. The build runs with SSR on — no static index.html is
-// emitted — so this renders one through the built handler (the same
-// markup a signed-out visit gets: nav + loading shell; hydration adopts
-// it on load).
+// emitted — so this renders one through the built handler. #254 made the
+// render SESSION-NEUTRAL: the x-orb-offline-shell header parks every
+// session-dependent read (lib/offline-query.ts's shellRenderHold), so the
+// streamed document carries the app chrome with loading placeholders and
+// no me/workspaces/flags values — hydration on load re-runs those reads
+// client-side, where the offline contract serves the saved copies.
 //
-// The handler validates server env at boot; the shell document is
-// user-agnostic markup (nav + loading shell), so the local stack's URL
-// with placeholder keys is exactly right — nothing in the shell document
-// reads Supabase.
+// The handler validates server env at boot; the held reads never touch
+// Supabase, so the local stack's URL with placeholder keys is exactly
+// right — nothing in the shell document reads it.
 process.env.SUPABASE_URL ??= 'http://127.0.0.1:54321';
 process.env.SUPABASE_PUBLISHABLE_KEY ??= 'local-shell-placeholder-key-0123456789';
 process.env.SUPABASE_SECRET_KEY ??= 'local-shell-placeholder-key-0123456789';
 const { handleRequest } = await import(serverEntry);
-const response = await handleRequest(new Request('http://localhost/'), {
-  renderMode: 'async',
-});
-const html = await response.text();
+const response = await handleRequest(
+  new Request('http://localhost/', { headers: { 'x-orb-offline-shell': '1' } }),
+  { renderMode: 'stream' },
+);
+// The holds never resolve, so the stream never ends: read it until it
+// falls idle, then cancel — what flushed is the document (the head with
+// the client entry, the nav skeleton, the loading placeholders).
+let html = '';
+{
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  await new Promise((resolve, reject) => {
+    let idle;
+    const finish = () => {
+      clearTimeout(idle);
+      reader.cancel().catch(() => {});
+      resolve();
+    };
+    const pump = () => {
+      reader.read().then(({ done, value }) => {
+        if (done) return finish();
+        html += decoder.decode(value, { stream: true });
+        clearTimeout(idle);
+        idle = setTimeout(finish, 300);
+        pump();
+      }, reject);
+    };
+    idle = setTimeout(finish, 300);
+    pump();
+  });
+  html += decoder.decode();
+}
 if (!html.includes('<html')) throw new Error('handler returned no HTML document');
+if (!html.includes('type="module"')) {
+  // The client entry rides the head's closing tag — losing it means a
+  // dead document (no hydration, no app).
+  throw new Error('shell lost the client entry script');
+}
+// The neutrality contract, checked at build time: a session read that
+// ANSWERED during the shell render would bake session state into the
+// offline document. If this fires, a read escaped the shell hold.
+for (const key of ['me', 'workspaces', 'flags']) {
+  if (html.includes(`_$HY.r[${JSON.stringify(key)}]=`)) {
+    throw new Error(`shell bakes the "${key}" read — it must hold under x-orb-offline-shell`);
+  }
+}
+// The client's half of the same fact (lib/offline-query.ts's
+// isShellDocument): this document holds no route, so hydration must not
+// expect one.
+if (!/<body[\s>]/.test(html)) throw new Error('shell has no <body> to mark');
+html = html.replace(/<body(?=[\s>])/, '<body data-orb-shell=""');
 // NOT index.html: the asset layer answers `/` with dist/client/index.html
 // before the Worker runs, so every full load of `/` would get this
-// signed-out snapshot instead of a real render.
+// neutral snapshot instead of a real render.
 writeFileSync(path.join(outDir, '_shell.html'), html);
 // Written after the walk — add it to the precache list directly, under
 // its extensionless URL. The URL must answer 200 or the precache's

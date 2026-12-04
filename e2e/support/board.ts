@@ -59,3 +59,31 @@ export async function openWorkspace(page: Page, name: string): Promise<void> {
   if (await pick.isVisible()) await pick.click();
   await expect(boardsSearch).toBeVisible();
 }
+
+/** Wait until the dashboard's board list is saved on the device. It is
+ * written when the live list first answers, a moment after hydration —
+ * a journey that goes offline sooner tests a device with no list.
+ * `expect.poll`, because `waitForFunction` takes an async predicate's
+ * promise itself as truthy. */
+export async function boardListSaved(page: Page): Promise<void> {
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          new Promise<boolean>((resolve) => {
+            const request = indexedDB.open('orbit-cache');
+            request.onerror = () => resolve(false);
+            request.onsuccess = () => {
+              const db = request.result;
+              if (!db.objectStoreNames.contains('entries')) return resolve(false);
+              const keys = db.transaction('entries').objectStore('entries').getAllKeys();
+              keys.onsuccess = () => {
+                db.close();
+                resolve(keys.result.some((key) => String(key).endsWith(':boards')));
+              };
+            };
+          }),
+      ),
+    )
+    .toBe(true);
+}

@@ -1,11 +1,22 @@
 import { Title } from '@solidjs/meta';
-import { useLocation } from '@solidjs/router';
+import { revalidate, useLocation } from '@solidjs/router';
 import { httpStatus } from '@solidjs/web';
-import { Errored, Loading, Show, createEffect, createMemo, onSettled } from 'solid-js';
+import {
+  Errored,
+  Loading,
+  Show,
+  createEffect,
+  createMemo,
+  createSignal,
+  onSettled,
+} from 'solid-js';
 import type { StatusVariant } from './lib/errors/status-variant';
 import { paths, Router } from './router';
-import { getMe } from './lib/auth';
-import { swNavigated } from './lib/sw-update';
+import { endServerSession, getMe } from './lib/auth';
+import { isShellDocument } from './lib/offline-query';
+import { connectivity, onConnectivityChange } from './lib/offline-state';
+import { flushPendingSignOut, pendingSignOut } from './lib/offline-identity';
+import { swNavigated, ensureServiceWorker } from './lib/sw-update';
 import { StatusPage } from './components/StatusPage';
 import { RouteBoundary } from './components/RouteBoundary';
 import { VARIANT_HTTP_STATUS, statusVariantForCause } from './lib/errors/status-variant';
@@ -72,6 +83,14 @@ function AppBoundaryError(props: {
   );
 }
 
+function RouteLoading() {
+  return (
+    <div role="status" class="p-6 text-sm text-neutral-400">
+      Loading…
+    </div>
+  );
+}
+
 export default function App() {
   return (
     <Router>
@@ -95,10 +114,42 @@ export default function App() {
         // (best-effort, client-only — see lib/cache.ts).
         onSettled(() => {
           cachePersist();
+          // #254 — the offline shell belongs to every visit: a
+          // never-signed-in device must find the worker registered, or
+          // its offline reloads can never be served at all (PushSetup,
+          // the push registrar, is session-gated).
+          void ensureServiceWorker();
           // #146 — warn on unload only when pending ops would be lost
           // (the durable outbox unavailable); returned so it uninstalls
           // with the app root.
           return installUnloadGuard();
+        });
+        // The offline shell holds no route (isShellDocument): render it
+        // client-side once the shell has hydrated. Every other document
+        // renders its route straight away.
+        const [routeReady, setRouteReady] = createSignal(!isShellDocument());
+        onSettled(() => {
+          setRouteReady(true);
+        });
+        // #254 — the offline sign-out's server half and the reconnect
+        // refresh: a pending sign-out ends the server session the
+        // moment the network answers (wrapped reads stay off the
+        // network while the flag is set, so nothing uses the session
+        // first), and every read revalidates itself when connectivity
+        // returns — no signed-out flash, no manual reload.
+        onSettled(() => {
+          let online = connectivity() !== 'offline';
+          const settle = async () => {
+            // Still unreachable: the flag keeps reads local.
+            if (!(await flushPendingSignOut(endServerSession))) return;
+            revalidate();
+          };
+          if (pendingSignOut()) void settle();
+          return onConnectivityChange(() => {
+            const next = connectivity() !== 'offline';
+            if (next && !online) void settle();
+            online = next;
+          });
         });
         // Scope the cache AND the entity store to the signed-in user: a
         // session that ends without the sign-out form (expiry, a 401
@@ -167,7 +218,14 @@ export default function App() {
                     </span>
                     <span class="text-sm font-semibold tracking-tight">{appName}</span>
                   </a>
-                  <WorkspaceSwitcher />
+                  {/* The switcher reads the workspaces query — a pending
+                    read, so it sits in its own hold like the auth area
+                    beside it (#254: the offline shell's build render
+                    streams a neutral placeholder here, and a normal
+                    request resolves it before the boundary shows). */}
+                  <Loading fallback={<span />}>
+                    <WorkspaceSwitcher />
+                  </Loading>
                   {/* The auth area reads getMe() — a pending read — so it sits
                   inside its own hold rather than the page-level one. */}
                   <Loading fallback={<span />}>
@@ -200,22 +258,25 @@ export default function App() {
                   navigation, a hydration-detached copy) — two landmarks,
                   #229. A plain div with role="status" announces the wait
                   without claiming one (docs/standards/accessibility.md). */}
-                <Loading
-                  fallback={
-                    <div role="status" class="p-6 text-sm text-neutral-400">
-                      Loading…
-                    </div>
-                  }
-                >
-                  {/* The route boundary (card #118's tier 2): a route error
-                    renders the branded page with Retry / Go back / Copy
-                    error ID, the nav header above stays interactive. */}
-                  <RouteBoundary>{props.children}</RouteBoundary>
+                <Loading fallback={<RouteLoading />}>
+                  <Show when={routeReady()} fallback={<RouteLoading />}>
+                    {/* The route boundary (card #118's tier 2): a route
+                      error renders the branded page with Retry / Go back /
+                      Copy error ID, the nav header above stays
+                      interactive. */}
+                    <RouteBoundary>{props.children}</RouteBoundary>
+                  </Show>
                 </Loading>
-                <Show when={me()}>
-                  <NotificationFeed />
-                  <PushSetup />
-                </Show>
+                {/* Session-gated mounts: me() is a pending read and this
+                  sits outside the route hold — its own boundary keeps a
+                  normal request identical and lets the offline shell's
+                  build render stream past it (#254). */}
+                <Loading fallback={null}>
+                  <Show when={me()}>
+                    <NotificationFeed />
+                    <PushSetup />
+                  </Show>
+                </Loading>
                 {/* The SW update chip — app-wide, not auth-gated (the update
                   applies whenever it's safe, signed in or not). */}
                 <SwUpdateChip />

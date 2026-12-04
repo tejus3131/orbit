@@ -5,12 +5,13 @@
 // their owner's — the MCP edge function (service role) is the only other
 // reader. The connections page lists them by name, opens them to edit
 // name and permissions, and revokes with a warning.
-import { query } from '@solidjs/router';
 
+import { GET } from '@solidjs/web/server-functions';
 import type { Json } from '../types/database.generated';
 import { createSupabaseRequestClient, createSupabaseServiceClient } from '../server/supabase';
 import { requireFreshUser } from './require-user';
 import { AuthRequiredError } from './auth-required';
+import { offlineQuery } from './offline-query';
 
 import {
   capFromChoice,
@@ -48,7 +49,7 @@ function parseWorkspaceOps(value: Json | null): Record<string, string[]> | null 
   return out;
 }
 
-export const getMyTokens = query(async (): Promise<ApiTokenSummary[]> => {
+const readMyTokens = GET(async (): Promise<ApiTokenSummary[]> => {
   'use server';
   const supabase = createSupabaseRequestClient();
   const { data } = await supabase
@@ -56,7 +57,11 @@ export const getMyTokens = query(async (): Promise<ApiTokenSummary[]> => {
     .select('id, name, created_at, last_used_at')
     .order('created_at', { ascending: false });
   return data ?? [];
-}, 'my-tokens');
+});
+
+/** The connections list, wrapped with the offline contract (#254): an
+ *  offline reload of /profile serves the saved copy. */
+export const getMyTokens = offlineQuery('my-tokens', () => 'my-tokens', readMyTokens, []);
 
 /** One connection as the detail page shows it. */
 export type ConnectionDetail = ApiTokenSummary & {
@@ -67,7 +72,7 @@ export type ConnectionDetail = ApiTokenSummary & {
   legacy_workspace_scope: string[] | null;
 };
 
-export const getConnection = query(async (tokenId: string): Promise<ConnectionDetail | null> => {
+const readConnection = GET(async (tokenId: string): Promise<ConnectionDetail | null> => {
   'use server';
   const supabase = createSupabaseRequestClient();
   const { data } = await supabase
@@ -86,7 +91,15 @@ export const getConnection = query(async (tokenId: string): Promise<ConnectionDe
     legacy_allowed_ops: workspaceOps ? null : (data.allowed_ops ?? null),
     legacy_workspace_scope: workspaceOps ? null : (data.workspace_scope ?? null),
   };
-}, 'connection');
+});
+
+/** One connection as the detail page shows it, offline-wrapped (#254). */
+export const getConnection = offlineQuery(
+  'connection',
+  (tokenId: string) => `connection:${tokenId}`,
+  readConnection,
+  null,
+);
 
 /** Rename a connection (own tokens only — RLS enforces it). */
 export async function renameConnection(tokenId: string, name: string): Promise<void> {

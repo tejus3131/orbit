@@ -77,6 +77,23 @@ export function createSupabaseAnonymousClient() {
 }
 
 /**
+ * A client over a cookie header the caller kept aside, writing nothing
+ * back — for ending a session the browser has already let go of (the
+ * offline sign-out, #254). It can do only what those tokens allow.
+ */
+export function createSupabaseDetachedClient(cookieHeader: string) {
+  const timing = getRequestEvent()?.locals.serverTiming;
+  const jar = parseCookie(cookieHeader);
+  return createServerClient<Database>(env.SUPABASE_URL, env.SUPABASE_PUBLISHABLE_KEY, {
+    ...(timing ? { global: { fetch: timedFetch(timing) } } : {}),
+    cookies: {
+      getAll: () => Object.entries(jar).map(([name, value]) => ({ name, value: value ?? '' })),
+      setAll: () => {},
+    },
+  });
+}
+
+/**
  * The service-role client — RLS is OFF for this one. Administrative use
  * only (issuing signed storage URLs). Anything user-shaped goes through
  * createSupabaseRequestClient() so RLS applies. Its round trips count

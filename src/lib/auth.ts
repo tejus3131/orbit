@@ -3,7 +3,8 @@
 // Identity is Supabase Auth (magic link) carried in Supabase cookies via
 // @supabase/ssr — RLS is the security layer, and getMe() reads through the
 // same request-scoped client so every row obeys the caller's policies.
-import { formAction, query } from '@solidjs/router';
+import { GET } from '@solidjs/web/server-functions';
+import { formAction } from '@solidjs/router';
 import { getRequestEvent, redirect } from '@solidjs/web';
 import { parseCookie, stringifySetCookie } from 'cookie';
 
@@ -12,10 +13,12 @@ import { friendlyError } from '../server/friendly';
 import { providerError, startProviderSignIn } from '../server/auth-provider';
 import {
   createSupabaseAnonymousClient,
+  createSupabaseDetachedClient,
   createSupabaseRequestClient,
   createSupabaseServiceClient,
 } from '../server/supabase';
 import { requireFreshUser } from './require-user';
+import { offlineQuery, shellRenderHold } from './offline-query';
 import type { Database } from '../types/database.generated';
 
 export type Profile = Database['public']['Tables']['profiles']['Row'];
@@ -31,9 +34,18 @@ export type MeProfile = Pick<
   | 'created_at'
 >;
 
-/** Who is signed in, from their profile row (RLS: own + peers). */
-export const getMe = query(async (): Promise<MeProfile | null> => {
+/** Who is signed in, from their profile row (RLS: own + peers). The
+ *  query wraps the server read with the offline contract (#254):
+ *  network first, the saved identity on a transport failure, and a
+ *  server "no session" always winning — so an offline reload still
+ *  knows who is signed in (and the user-scoped cache stays readable),
+ *  while a real sign-out is never mistaken for the network's silence. */
+const readMe = GET(async (): Promise<MeProfile | null> => {
   'use server';
+  // The offline shell's build render (#254): never answer — the shell
+  // document must carry no session state at all.
+  const hold = shellRenderHold();
+  if (hold) return hold;
   const supabase = createSupabaseRequestClient();
   // Profile surface: the fallback below synthesizes email and created_at
   // from the Auth user object — fields claims don't faithfully carry
@@ -60,7 +72,32 @@ export const getMe = query(async (): Promise<MeProfile | null> => {
       created_at: user.created_at ?? new Date().toISOString(),
     }
   );
-}, 'me');
+});
+
+export const getMe = offlineQuery('me', () => 'me', readMe, null);
+
+/**
+ * End the server session an offline sign-out left behind (#254), called
+ * the moment the network returns. The device cleared its own cookies
+ * when the user signed out, so the session to revoke arrives as the
+ * cookie header kept aside then; the request's own cookies are not
+ * touched, so a sign-in made since survives. `scope` mirrors
+ * `signOut`/`signOutAllDevices` (#238). Throws when Auth could not be
+ * reached, so the caller keeps the sign-out pending.
+ */
+export async function endServerSession(
+  scope: 'local' | 'global',
+  keptCookies: string,
+): Promise<boolean> {
+  'use server';
+  if (!keptCookies) return true;
+  const supabase = createSupabaseDetachedClient(String(keptCookies));
+  const { error } = await supabase.auth.signOut({ scope: scope === 'global' ? 'global' : 'local' });
+  // A 4xx is Auth saying the session is already gone: nothing to retry.
+  const status = error?.status;
+  if (error && (!status || status >= 500 || status === 429)) throw new Error('Sign-out pending');
+  return true;
+}
 
 /**
  * Send a magic-link email. Works as a plain form post before hydration;

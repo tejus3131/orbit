@@ -424,7 +424,7 @@ describe('entity store', () => {
     // Age the cached entry past the TTL. If the unchanged re-ingest below
     // rewrote it, the read would be fresh again — that's the
     // discriminator: a skipped write leaves the aged entry to expire.
-    await __testAge('tag:t1', 8 * 24 * 60 * 60 * 1000);
+    await __testAge('tag:t1', 31 * 24 * 60 * 60 * 1000);
     store.writeTags('ws1', [{ id: 't1', name: 'urgent' }]);
     await settle();
     expect(await cacheGet<TagEntity>('tag:t1')).toBeNull();
