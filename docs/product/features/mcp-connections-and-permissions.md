@@ -109,7 +109,8 @@ workspace snapshot in `detail`).
 
 ## MCP surface
 
-There are 52 tools in `TOOLS` (`supabase/functions/mcp/index.ts`). The
+There are 52 tools in `TOOLS` (`supabase/functions/mcp/tools.ts`,
+assembled from the per-domain slices in `supabase/functions/mcp/tools/`). The
 per-feature specs list them. Every mutating tool returns the result of
 the change, never a silent null. Errors come back as
 `isError: true` text, not protocol errors.

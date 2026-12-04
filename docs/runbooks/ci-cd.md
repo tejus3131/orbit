@@ -162,6 +162,11 @@ Deterministic review aids; read-only except labels + one report comment:
 - **MCP tool report**: when `supabase/functions/mcp` changes, diffs the
   TOOLS array against the base and posts ONE comment (upserted per
   push) listing added/removed tools or noting behavior-only changes.
+  Since the #137 split, the registry is spread across the `tools/`
+  domain slices, so the report scans every `.ts` file under the
+  function directory at each revision (pre-split revisions hold the
+  names in `index.ts` — same regex either way) and counts changed
+  lines across the whole function directory.
 
 Path-classification knowledge lives in quality.yml's filter and
 pr-intel.yml's label regexes — keep them in sync when paths move.

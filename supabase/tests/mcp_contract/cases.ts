@@ -12,8 +12,8 @@
 // gaps are reported to the maintainer, not fixed here). Each note also
 // says what SHOULD happen.
 //
-// ALL_TOOLS mirrors supabase/functions/mcp/index.ts's TOOLS registry
-// (name === op for every entry). The coverage check at the bottom of
+// ALL_TOOLS mirrors the TOOLS registry (supabase/functions/mcp/tools.ts,
+// assembled from the tools/ domain slices; name === op for every entry). The coverage check at the bottom of
 // mod.ts fails if a registry tool has no cases, and snapshots.ts fails
 // if the delivered tools/list surface changes without a matching edit
 // here — that is the review gate for permission-set changes.

@@ -31,7 +31,7 @@ State on 2026-12-01: **done** for everything the repo can show.
 - Perf marks feed a minute-bucketed sink: `setPerfSink` in
   `src/lib/perf.ts`, registered from `src/lib/telemetry.ts`.
 - MCP `tools/call` capture: `captureToolCall` in
-  `supabase/functions/mcp/index.ts:1114`, called from the `tools/call`
-  branch.
+  `supabase/functions/mcp/telemetry.ts`, called from the `tools/call`
+  branch of the HTTP entry (`supabase/functions/mcp/http.ts`).
 - Replay sampling (10%) and the free-tier caps live in the PostHog
   project's settings, not in the repo, so they can't be checked from code.

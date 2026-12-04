@@ -244,8 +244,9 @@ Rules:
 
 ## The MCP surface
 
-`supabase/functions/mcp/index.ts` cannot import `src/`, so it carries a
-tiny local parser (the brand.json rule) and formats a catalogue failure
+`supabase/functions/mcp/http.ts` cannot import `src/` (the bundle-wide
+rule, brand.json included), so it carries a
+tiny local parser and formats a catalogue failure
 for the agent as:
 
 ```

@@ -170,7 +170,10 @@ computes `v_scope`. Your op inherits all of that.
 
 ### 4. The tool entry
 
-Add a `ToolDef` to `TOOLS` in `supabase/functions/mcp/index.ts`:
+Add a `ToolDef` to the fitting domain module in
+`supabase/functions/mcp/tools/` (each is a contiguous run of the registry;
+`supabase/functions/mcp/tools.ts` assembles `TOOLS` from them in
+tools/list order):
 
 ```ts
 {
