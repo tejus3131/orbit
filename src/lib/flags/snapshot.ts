@@ -34,7 +34,9 @@ export function readWorkspaceCandidate(cookieHeader: string): string | null {
  *  UUID (the PostHog distinct ID) and the verified active workspace. */
 async function resolveIdentity(): Promise<{ userId: string | null; workspaceId: string | null }> {
   const supabase = createSupabaseRequestClient();
-  const user = await requireUser(supabase);
+  // requireUser throws when the ask never got an answer (#251). Flags are
+  // not worth failing a page over: treat that request as anonymous.
+  const user = await requireUser(supabase).catch(() => null);
   if (!user) return { userId: null, workspaceId: null };
 
   const candidate = readWorkspaceCandidate(getRequestEvent()?.request.headers.get('cookie') ?? '');
