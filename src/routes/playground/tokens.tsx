@@ -45,11 +45,11 @@ const ACCENTS = [
 ] as const;
 
 const TYPE_SCALE = [
-  ['?text-xs', 'text-orb-xs'],
-  ['?text-sm', 'text-orb-sm'],
-  ['?text-base', 'text-orb-base'],
-  ['?text-lg', 'text-orb-lg'],
-  ['?text-xl', 'text-orb-xl'],
+  ['orb-text-xs', 'text-orb-xs'],
+  ['orb-text-sm', 'text-orb-sm'],
+  ['orb-text-base', 'text-orb-base'],
+  ['orb-text-lg', 'text-orb-lg'],
+  ['orb-text-xl', 'text-orb-xl'],
 ] as const;
 
 const RADIUS = [

@@ -656,7 +656,7 @@ export function BoardChat(props: {
       // A backlink chip carries the citing message: land ON it, not just
       // on the board.
       const anchor = board.getAttribute('data-message-id');
-      navigate(`/b/${board.getAttribute('data-board-id') ?? ''}${anchor ? `chat=${anchor}` : ''}`);
+      navigate(`/b/${board.getAttribute('data-board-id') ?? ''}${anchor ? `?chat=${anchor}` : ''}`);
     }
   };
 
