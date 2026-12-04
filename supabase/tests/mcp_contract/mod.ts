@@ -230,6 +230,15 @@ async function toolCases(): Promise<void> {
     expectError(result, 'VALIDATION');
   });
 
+  // The cap counts characters, not UTF-16 units: 4,000 emoji fit.
+  await run(group, 'add_comment accepts 4,000 emoji', async () => {
+    const result = await callTool(tokens.all!, 'add_comment', {
+      card_id: world.card,
+      body: '🚀'.repeat(4000),
+    });
+    if (result.isError) throw new Error(`4,000 emoji refused: ${result.text.slice(0, 160)}`);
+  });
+
   // Coverage acceptance (card #156 #1): every registry tool has happy +
   // scope cases; the table has no stale entries.
   await run(group, 'coverage: every registry tool has happy + invalid + scope cases', () => {

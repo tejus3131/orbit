@@ -992,7 +992,9 @@ function schemaMaxLengthOver(
   for (const [key, prop] of Object.entries(properties)) {
     const max = typeof prop?.maxLength === 'number' ? prop.maxLength : null;
     const value = args[key];
-    if (max !== null && typeof value === 'string' && value.length > max) {
+    // Code points, as JSON Schema's maxLength and Postgres count them:
+    // `.length` would refuse a short run of emoji.
+    if (max !== null && typeof value === 'string' && [...value].length > max) {
       return `${key} is over the ${max}-character limit`;
     }
   }

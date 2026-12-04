@@ -110,8 +110,11 @@ function cleanText(value: unknown, what: string, max: number): string {
 const BODY_MAX = 4000;
 function cleanBody(value: unknown, what: string): string {
   const text = String(value ?? '').trim();
-  if (!text) throw new Error(`${what} cannot be empty`);
-  if (text.length > BODY_MAX) throw new Error(`${what} must be at most 4,000 characters`);
+  if (!text) throw new OrbitError('VALIDATION', `${what} cannot be empty`);
+  // Code points, as the database's char_length counts them.
+  if ([...text].length > BODY_MAX) {
+    throw new OrbitError('VALIDATION', `${what} must be at most 4,000 characters`);
+  }
   return text;
 }
 
