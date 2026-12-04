@@ -55,8 +55,26 @@ export type WorkspaceDetail = {
   teams: TeamView[];
   /** Decommissioned teams — kept so old mentions resolve; reinstatable. */
   deactivatedTeams: { id: string; name: string; deactivated_at: string }[];
+  /** Retired boards (#268) — read-only and off the dashboard; revivable. */
+  retiredBoards: { id: string; name: string; retired_at: string }[];
   /** `${boardId}` → the teams with access to that board (and what level). */
   teamAccess: Record<string, { teamId: string; access: 'edit' | 'view' }[]>;
+};
+
+/** The empty detail both workspace routes seed their engine with —
+ *  shared so a new WorkspaceDetail field can't drift between them. */
+export const EMPTY_DETAIL: WorkspaceDetail = {
+  workspace: { id: '', name: '', invite_domains: [], board_creation: 'team_admins' },
+  myRole: null,
+  members: [],
+  invites: [],
+  boards: [],
+  access: {},
+  tags: [],
+  teams: [],
+  deactivatedTeams: [],
+  retiredBoards: [],
+  teamAccess: {},
 };
 
 /** A team: who's on it (with their team role) and its identity. */

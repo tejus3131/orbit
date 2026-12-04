@@ -131,7 +131,11 @@ export async function loadWorkspaceDetail(
       .eq('workspace_id', workspaceId)
       .eq('status', 'pending')
       .order('created_at'),
-    supabase.from('boards').select('id, name').eq('workspace_id', workspaceId).order('name'),
+    supabase
+      .from('boards')
+      .select('id, name, retired_at')
+      .eq('workspace_id', workspaceId)
+      .order('name'),
     supabase
       .from('tags')
       .select('id, name, description')
@@ -221,11 +225,16 @@ export async function loadWorkspaceDetail(
       };
     }),
     invites: (invites ?? []) as Invite[],
-    boards: boards ?? [],
+    boards: (boards ?? [])
+      .filter((b) => b.retired_at === null)
+      .map(({ retired_at: _r, ...b }) => b),
     access: Object.fromEntries(overrides.map((o) => [`${o.board_id}:${o.user_id}`, o.access])),
     tags: (tags ?? []) as { id: string; name: string; description: string }[],
     teams: teamViews,
     deactivatedTeams,
+    retiredBoards: (boards ?? [])
+      .filter((b) => b.retired_at !== null)
+      .map((b) => ({ id: b.id, name: b.name, retired_at: b.retired_at as string })),
     teamAccess,
   };
 }

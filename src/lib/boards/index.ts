@@ -25,7 +25,14 @@ export {
 } from './read';
 export type { BoardTopicSnapshot } from './stream';
 export { boardsStream, boardStream, producerControls } from './stream';
-export { createBoard, updateBoard, deleteBoard } from './board';
+export {
+  createBoard,
+  updateBoard,
+  deleteBoard,
+  retireBoard,
+  reviveBoard,
+  provisionalBoard,
+} from './board';
 export { createList, updateList, deleteList } from './lists';
 export {
   createCard,

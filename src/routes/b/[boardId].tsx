@@ -234,7 +234,7 @@ function BoardPage(props: RouteProps<'/b/:boardId'> & { onSeeded: () => void }) 
         chatAnchor={ui.chatAnchor}
         canEdit={ops.canEdit}
         isWsAdmin={actions.isWsAdmin}
-        canDeleteBoard={actions.canDeleteBoard}
+        canRetireBoard={actions.canRetireBoard}
         myWsRole={actions.myWsRole}
         myTeamAdmin={actions.myTeamAdminOnBoard}
         relayMentionGrant={actions.relayMentionGrant}
@@ -252,7 +252,7 @@ function BoardPage(props: RouteProps<'/b/:boardId'> & { onSeeded: () => void }) 
         effectiveAccess={actions.effectiveAccess}
         isGrantable={actions.isGrantable}
         changeAccess={actions.changeAccess}
-        removeBoard={actions.removeBoard}
+        retireBoard={actions.retireBoard}
         toggleResolve={ops.toggleResolve}
       />
 

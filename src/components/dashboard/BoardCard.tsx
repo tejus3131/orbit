@@ -1,8 +1,9 @@
 // Extracted from the dashboard route (card #137): one board card in the
 // masonry list — a render-only panel (props in, events out). It resolves
 // the board's people from the workspace roster, shows teams then avatars,
-// and hands delete up through onAskDelete/onDelete; the confirm state and
-// the op itself stay in the route.
+// and hands retire up through onAskRetire/onRetire (#268: retire
+// replaces delete on the dashboard); the confirm state and the op
+// itself stay in the route.
 import { For, Show } from 'solid-js';
 
 import { Avatar } from '../Avatar';
@@ -20,10 +21,10 @@ export function BoardCard(props: {
     avatar_url: string | null;
   }[];
   /** The × only exists for the board's owner and workspace admins. */
-  canDelete: boolean;
+  canRetire: boolean;
   confirming: boolean;
-  onAskDelete: () => void;
-  onDelete: () => void;
+  onAskRetire: () => void;
+  onRetire: () => void;
 }) {
   const people = () =>
     (props.access?.users ?? [])
@@ -99,12 +100,12 @@ export function BoardCard(props: {
       <Show
         when={props.confirming}
         fallback={
-          <Show when={props.canDelete}>
+          <Show when={props.canRetire}>
             <button
               type="button"
-              title="Delete board"
-              class="absolute right-3 top-3 hidden rounded-md px-1.5 text-neutral-300 hover:text-red-500 group-hover:block dark:text-neutral-600"
-              onClick={() => props.onAskDelete()}
+              title="Retire board"
+              class="absolute right-3 top-3 hidden rounded-md px-1.5 text-neutral-300 hover:text-amber-500 group-hover:block dark:text-neutral-600"
+              onClick={() => props.onAskRetire()}
             >
               ×
             </button>
@@ -113,10 +114,10 @@ export function BoardCard(props: {
       >
         <button
           type="button"
-          class="absolute right-3 top-3 rounded-md bg-red-50 px-2 py-1 text-xs font-medium text-red-600 dark:bg-red-950 dark:text-red-400"
-          onClick={() => props.onDelete()}
+          class="absolute right-3 top-3 rounded-md bg-amber-50 px-2 py-1 text-xs font-medium text-amber-600 dark:bg-amber-950 dark:text-amber-400"
+          onClick={() => props.onRetire()}
         >
-          Delete?
+          Retire?
         </button>
       </Show>
     </li>

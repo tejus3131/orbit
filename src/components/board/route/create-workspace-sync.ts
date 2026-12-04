@@ -28,20 +28,7 @@ import {
 } from '../../../lib/workspaces';
 import { ACCESS_ENTITY, createEngine } from '../../../lib/sync';
 import type { BoardSync } from './create-board-sync';
-
-/** The workspace-detail engine's empty state (settings drawer). */
-const EMPTY_WORKSPACE: WorkspaceDetail = {
-  workspace: { id: '', name: '', invite_domains: [], board_creation: 'team_admins' },
-  myRole: null,
-  members: [],
-  invites: [],
-  boards: [],
-  access: {},
-  tags: [],
-  teams: [],
-  deactivatedTeams: [],
-  teamAccess: {},
-};
+import { EMPTY_DETAIL } from '../../../lib/workspaces/types';
 
 export function createWorkspaceSync(props: RouteProps<'/b/:boardId'>, sync: BoardSync) {
   const { view, me, engine, entities, failures, navigate } = sync;
@@ -68,7 +55,7 @@ export function createWorkspaceSync(props: RouteProps<'/b/:boardId'>, sync: Boar
         'ws-detail-open',
       ),
     key: () => view().board.workspace_id ?? '',
-    empty: EMPTY_WORKSPACE,
+    empty: EMPTY_DETAIL,
     clone: (snapshot) => ({
       workspace: { ...snapshot.workspace },
       myRole: snapshot.myRole,
@@ -79,6 +66,7 @@ export function createWorkspaceSync(props: RouteProps<'/b/:boardId'>, sync: Boar
       tags: snapshot.tags.slice(),
       teams: snapshot.teams.map((team) => ({ ...team, members: team.members.slice() })),
       deactivatedTeams: snapshot.deactivatedTeams.slice(),
+      retiredBoards: snapshot.retiredBoards.slice(),
       teamAccess: Object.fromEntries(
         Object.entries(snapshot.teamAccess).map(([key, value]) => [key, value.slice()]),
       ),
@@ -90,7 +78,7 @@ export function createWorkspaceSync(props: RouteProps<'/b/:boardId'>, sync: Boar
     status: () => workspaceLive.status(view().board.workspace_id ?? ''),
     refresh: async () => {
       const wsId = view().board.workspace_id;
-      return wsId ? ((await getWorkspaceSnapshot(wsId)) ?? EMPTY_WORKSPACE) : EMPTY_WORKSPACE;
+      return wsId ? ((await getWorkspaceSnapshot(wsId)) ?? EMPTY_DETAIL) : EMPTY_DETAIL;
     },
   });
   // The settings drawer's ops (access grants, invites) share the board

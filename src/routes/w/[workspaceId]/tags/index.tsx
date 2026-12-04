@@ -12,6 +12,7 @@ import { getTagCardCounts } from '../../../../lib/tags';
 import {
   getWorkspaceSnapshot,
   workspaceStream,
+  EMPTY_DETAIL,
   type WorkspaceDetail,
 } from '../../../../lib/workspaces';
 import { errorMessage } from '../../../../lib/error-message';
@@ -20,19 +21,6 @@ import { useEntities } from '../../../../lib/entity-store';
 import { brand } from '../../../../lib/brand';
 import { useOffline } from '../../../../lib/use-offline';
 import { OfflineNote } from '../../../../components/OfflineNote';
-
-const EMPTY_DETAIL: WorkspaceDetail = {
-  workspace: { id: '', name: '', invite_domains: [], board_creation: 'team_admins' },
-  myRole: null,
-  members: [],
-  invites: [],
-  boards: [],
-  access: {},
-  tags: [],
-  teams: [],
-  deactivatedTeams: [],
-  teamAccess: {},
-};
 
 export default function TagsPage(props: RouteProps<'/w/:workspaceId/tags'>) {
   const workspaceLive = liveQuery(workspaceStream, 'workspace');
@@ -54,6 +42,7 @@ export default function TagsPage(props: RouteProps<'/w/:workspaceId/tags'>) {
       members: snapshot.members.slice(),
       invites: snapshot.invites.slice(),
       boards: snapshot.boards.slice(),
+      retiredBoards: snapshot.retiredBoards.slice(),
       access: { ...snapshot.access },
       tags: snapshot.tags.slice(),
       teams: snapshot.teams.map((team) => ({ ...team, members: team.members.slice() })),

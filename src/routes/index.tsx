@@ -15,6 +15,7 @@ import {
   createBoard,
   deleteBoard,
   getBoardsSnapshot,
+  provisionalBoard,
   EMPTY_BOARDS,
   type BoardsSnapshot,
 } from '../lib/boards';
@@ -36,6 +37,7 @@ import {
   tempIdsForBoardsOp,
   type BoardCreatedOp,
   type BoardDeletedOp,
+  type BoardRetiredOp,
   type WorkspaceOpPayload,
 } from '../lib/workspace-ops';
 import {
@@ -55,7 +57,7 @@ import { OfflineNote } from '../components/OfflineNote';
 import { refusedOffline } from '../components/OfflineToast';
 import { useOffline } from '../lib/use-offline';
 
-type BoardOpBoards = BoardCreatedOp | BoardDeletedOp;
+type BoardOpBoards = BoardCreatedOp | BoardDeletedOp | BoardRetiredOp;
 
 /**
  * The dashboard on the sync engine: board create/delete apply instantly
@@ -196,25 +198,25 @@ function BoardsDashboard(props: { profile: () => import('../lib/auth').MeProfile
           revalidate('workspaces');
           return;
         }
-        if (raw.kind !== 'board-created' && raw.kind !== 'board-deleted') return;
         // board-created is deliberately NOT applied from the relay: the
         // receiver may have no access to the new board, and a provisional
         // ghost they can never see in the database would shimmer on their
         // list until the TTL. The durable stream (RLS-filtered) delivers it
         // to exactly the people who can see it, in a few hundred ms.
-        if (raw.kind === 'board-deleted') {
-          const payload: BoardOpBoards = raw;
-          engine.applyRemote(
-            {
-              kind: payload.kind,
-              guards: guardsForBoardsOp(payload),
-              tempIds: tempIdsForBoardsOp(payload),
-              apply: (draft) => applyBoardsOp(draft, payload),
-              echo: (durable) => echoBoardsOp(durable, payload),
-            },
-            op.opId,
-          );
-        }
+        // board-retired (#268) drops the row exactly like board-deleted —
+        // the receiver's list already holds it, so no data is invented.
+        if (raw.kind !== 'board-deleted' && raw.kind !== 'board-retired') return;
+        const payload: BoardOpBoards = raw;
+        engine.applyRemote(
+          {
+            kind: payload.kind,
+            guards: guardsForBoardsOp(payload),
+            tempIds: tempIdsForBoardsOp(payload),
+            apply: (draft) => applyBoardsOp(draft, payload),
+            echo: (durable) => echoBoardsOp(durable, payload),
+          },
+          op.opId,
+        );
       } else if ('opId' in op) {
         engine.failRemote(op.opId);
       }
@@ -302,17 +304,9 @@ function BoardsDashboard(props: { profile: () => import('../lib/auth').MeProfile
   const addBoard = (name: string, description: string, teamTarget?: string | null) => {
     const payload: BoardCreatedOp = {
       kind: 'board-created',
-      board: {
-        id: crypto.randomUUID(),
-        name,
-        owner_id: me()?.id ?? '',
-        workspace_id: currentWorkspaceId() ?? '',
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-        client_op: crypto.randomUUID(),
-        access_delegation: false,
-        description,
-      },
+      // The provisional row (#256): every column the fold needs, minted
+      // here — the record and the replay reuse its ids.
+      board: provisionalBoard(name, description, me()?.id ?? '', currentWorkspaceId() ?? ''),
     };
     const opId = crypto.randomUUID();
     // #256 — the durable record: the team target rides the payload (it
@@ -367,10 +361,10 @@ function BoardsDashboard(props: { profile: () => import('../lib/auth').MeProfile
 
   const [confirmingDelete, setConfirmingDelete] = createSignal<string | null>(null);
 
-  const removeBoard = (boardId: string) => {
+  const retireBoard = (boardId: string) => {
     setConfirmingDelete(null);
     if (refusedOffline()) return;
-    // #256 — `awaits` holds this delete behind a queued create of the
+    // #256 — `awaits` holds this retire behind a queued create of the
     // same (still-temporary) board: the drainer only sends it once the
     // create lands and its durable id replaces the temp one.
     const payload: WorkspaceOpPayload & { awaits: string[] } = {
@@ -388,7 +382,7 @@ function BoardsDashboard(props: { profile: () => import('../lib/auth').MeProfile
       enqueuedAt: Date.now(),
       attempts: 0,
       // The view still holds the board row — the sentence names it.
-      summary: `Delete board “${
+      summary: `Retire board “${
         engine.view().boards.find((b) => b.id === boardId)?.name ?? 'that board'
       }”`,
     };
@@ -571,15 +565,15 @@ function BoardsDashboard(props: { profile: () => import('../lib/auth').MeProfile
                         isTemp={engine.isTemp(board.id)}
                         access={engine.view().access[board.id]}
                         members={wsMembers()}
-                        canDelete={
+                        canRetire={
                           !offline() &&
                           (board.owner_id === (me()?.id ?? '') ||
                             workspaces().find((w) => w.current)?.role === 'owner' ||
                             workspaces().find((w) => w.current)?.role === 'admin')
                         }
                         confirming={confirmingDelete() === board.id}
-                        onAskDelete={() => setConfirmingDelete(board.id)}
-                        onDelete={() => removeBoard(board.id)}
+                        onAskRetire={() => setConfirmingDelete(board.id)}
+                        onRetire={() => retireBoard(board.id)}
                       />
                     )}
                   </For>

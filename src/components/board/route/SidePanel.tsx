@@ -29,7 +29,7 @@ export function SidePanel(props: {
   chatAnchor: BoardUi['chatAnchor'];
   canEdit: BoardOps['canEdit'];
   isWsAdmin: BoardActions['isWsAdmin'];
-  canDeleteBoard: BoardActions['canDeleteBoard'];
+  canRetireBoard: BoardActions['canRetireBoard'];
   myWsRole: BoardActions['myWsRole'];
   myTeamAdmin: BoardActions['myTeamAdminOnBoard'];
   relayMentionGrant: BoardActions['relayMentionGrant'];
@@ -47,7 +47,7 @@ export function SidePanel(props: {
   effectiveAccess: BoardActions['effectiveAccess'];
   isGrantable: BoardActions['isGrantable'];
   changeAccess: BoardActions['changeAccess'];
-  removeBoard: BoardActions['removeBoard'];
+  retireBoard: BoardActions['retireBoard'];
   toggleResolve: BoardOps['toggleResolve'];
 }) {
   return (
@@ -154,7 +154,7 @@ export function SidePanel(props: {
                 board={props.view().board}
                 canEdit={props.canEdit()}
                 isWsAdmin={props.isWsAdmin()}
-                canDelete={props.canDeleteBoard()}
+                canRetire={props.canRetireBoard()}
                 accessDelegation={props.view().board.access_delegation}
                 onToggleDelegation={props.toggleDelegation}
                 detail={props.detail()}
@@ -168,7 +168,7 @@ export function SidePanel(props: {
                 onEffectiveAccess={props.effectiveAccess}
                 onIsGrantable={props.isGrantable}
                 onChangeAccess={props.changeAccess}
-                onDelete={(purge) => void props.removeBoard(purge)}
+                onRetire={() => void props.retireBoard()}
                 onClose={() => props.setPanel(null)}
                 cardCount={props.view().cards.length}
                 resolvedCards={props.view().cards.filter((c) => c.resolved_at)}

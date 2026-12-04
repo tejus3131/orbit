@@ -24,6 +24,9 @@ export async function getCrossBoardCards(workspaceId: string): Promise<CrossCard
     .from('cards')
     .select('id, number, title, boards!inner(id, name, workspace_id)')
     .eq('boards.workspace_id', wsId)
+    // Retired boards leave the # dropdown (#268) — a picker, so only
+    // live boards are offered for new references.
+    .is('boards.retired_at', null)
     .not('number', 'is', null)
     .order('updated_at', { ascending: false })
     .limit(500);
@@ -167,6 +170,9 @@ export async function searchCards(
           ? query.not('resolved_at', 'is', null)
           : query.is('resolved_at', null);
     }
+    // Retired boards leave the default search (#268): their cards stay
+    // on the board (open any link), but never surface in these results.
+    query = query.is('boards.retired_at', null);
     if (filters.boardIds && filters.boardIds.length > 0) {
       query = query.in('board_id', filters.boardIds);
     }

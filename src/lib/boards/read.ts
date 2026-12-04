@@ -20,8 +20,11 @@ export const getBoards = query(async (): Promise<BoardSummary[]> => {
   const queryBuilder = supabase
     .from('boards')
     .select(
-      'id, name, description, owner_id, workspace_id, created_at, updated_at, client_op, access_delegation',
-    );
+      'id, name, description, owner_id, workspace_id, created_at, updated_at, client_op, access_delegation, retired_at, retired_by',
+    )
+    // Retired boards leave the dashboard (#268): they stay readable (a
+    // link or mention still opens them) but never headline the lists.
+    .is('retired_at', null);
   const { data, error } = workspaceId
     ? await queryBuilder.eq('workspace_id', workspaceId).order('updated_at', { ascending: false })
     : await queryBuilder.order('updated_at', { ascending: false });
@@ -73,6 +76,10 @@ export async function getWorkspaceBoardList(
     .from('boards')
     .select('id, name')
     .eq('workspace_id', assertId(workspaceId, 'workspace id'))
+    // Retired boards leave the picker (#268): the # menu offers only
+    // live boards for new backlinks. Existing links still open them —
+    // navigation goes by id, never through this list.
+    .is('retired_at', null)
     .order('name');
   if (error) throw new Error(error.message);
   return (data ?? []).map((row) => ({ id: row.id, name: row.name }));
@@ -118,8 +125,12 @@ export async function boardsSnapshot(
   const { data, error } = await supabase
     .from('boards')
     .select(
-      'id, name, description, owner_id, workspace_id, created_at, updated_at, client_op, access_delegation',
+      'id, name, description, owner_id, workspace_id, created_at, updated_at, client_op, access_delegation, retired_at, retired_by',
     )
+    // The dashboard's live unit excludes retired boards (#268): the fold
+    // re-snapshots on every boards change, so a retire (an UPDATE) drops
+    // the row here in one wake — no dedicated event kind needed.
+    .is('retired_at', null)
     .order('updated_at', { ascending: false });
   if (error) throw new Error(error.message);
   // Who's on each board (what RLS shows this viewer — admins see all
@@ -324,4 +335,6 @@ const EMPTY_BOARD: BoardSummary = {
   updated_at: '',
   client_op: null,
   description: '',
+  retired_at: null,
+  retired_by: null,
 };

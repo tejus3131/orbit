@@ -28,22 +28,10 @@ import { mergeWorkspaceDetail } from '../../../../lib/workspace-ops';
 import {
   getWorkspaceSnapshot,
   workspaceStream,
+  EMPTY_DETAIL,
   type WorkspaceDetail,
 } from '../../../../lib/workspaces';
 import { brand } from '../../../../lib/brand';
-
-const EMPTY_DETAIL: WorkspaceDetail = {
-  workspace: { id: '', name: '', invite_domains: [], board_creation: 'team_admins' },
-  myRole: null,
-  members: [],
-  invites: [],
-  boards: [],
-  access: {},
-  tags: [],
-  teams: [],
-  deactivatedTeams: [],
-  teamAccess: {},
-};
 
 export default function TagPage(props: RouteProps<'/w/:workspaceId/tags/:tagId'>) {
   const workspaceLive = liveQuery(workspaceStream, 'workspace');
@@ -65,6 +53,7 @@ export default function TagPage(props: RouteProps<'/w/:workspaceId/tags/:tagId'>
       members: snapshot.members.slice(),
       invites: snapshot.invites.slice(),
       boards: snapshot.boards.slice(),
+      retiredBoards: snapshot.retiredBoards.slice(),
       access: { ...snapshot.access },
       tags: snapshot.tags.slice(),
       teams: snapshot.teams.map((team) => ({ ...team, members: team.members.slice() })),

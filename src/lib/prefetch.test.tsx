@@ -108,6 +108,8 @@ describe('prefetch by journey', () => {
         updated_at: '',
         client_op: null,
         access_delegation: false,
+        retired_at: null,
+        retired_by: null,
       },
       lists: [],
       cards: [],

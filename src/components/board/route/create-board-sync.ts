@@ -59,6 +59,8 @@ const EMPTY: BoardSnapshot = {
     client_op: null,
     description: '',
     access_delegation: false,
+    retired_at: null,
+    retired_by: null,
   },
   lists: [],
   cards: [],
