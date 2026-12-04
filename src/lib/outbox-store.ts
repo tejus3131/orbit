@@ -162,13 +162,29 @@ function idbBackend(): Promise<Backend | null> {
 
 let backendPromise: Promise<Backend> | null = null;
 
+// #146 — flipped once the REAL IndexedDB backend answers: only then do
+// queued records survive a reload (the in-memory fallback dies with the
+// tab). The unload guard reads it to warn before work would be lost.
+let durable = false;
+
 function backend(): Promise<Backend> {
   // On the server there is no queue — every call no-ops.
   if (isServer) return Promise.resolve(memoryBackend());
   if (!backendPromise) {
-    backendPromise = idbBackend().then((real) => real ?? memoryBackend());
+    backendPromise = idbBackend().then((real) => {
+      durable = real !== null;
+      return real ?? memoryBackend();
+    });
   }
   return backendPromise;
+}
+
+/** True once the durable IndexedDB backend has answered — records
+ * written now survive a reload. False while it is still opening, and
+ * when storage is unavailable (private mode, blocked IDB) and the
+ * queue degraded to memory. */
+export function outboxIsDurable(): boolean {
+  return durable;
 }
 
 /** The count AFTER which a caller should warn (ADR-0022's 400). */

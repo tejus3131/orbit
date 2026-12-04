@@ -1,13 +1,14 @@
 // The failures tray (#121): the badge in the app header plus the panel
 // it opens. Mounted app-wide (App.tsx) so it survives navigation — a
-// failed write stays listed until retried, dismissed, or landed.
-import { For, Show, createSignal } from 'solid-js';
+// failed write stays listed until retried, dismissed, or landed. The
+// panel's open state lives in the shared API (#146): the sync status
+// chip's failed state opens this same panel.
+import { For, Show } from 'solid-js';
 
 import { useOpFailures } from '../lib/op-failures';
 
 export function OpFailuresTray() {
   const failures = useOpFailures();
-  const [open, setOpen] = createSignal(false);
   const list = () => failures.list();
   return (
     <>
@@ -17,7 +18,7 @@ export function OpFailuresTray() {
           title="Changes that didn’t save"
           aria-label={`Unsaved changes: ${list().length}`}
           class="relative flex h-7 w-7 items-center justify-center rounded-lg text-sm text-red-600 hover:bg-neutral-100 dark:text-red-400 dark:hover:bg-neutral-800"
-          onClick={() => setOpen((value) => !value)}
+          onClick={() => (failures.panelOpen() ? failures.close() : failures.open())}
         >
           ⚠
           <span class="absolute -right-1 -top-1 rounded-full bg-red-600 px-1 text-[10px] font-semibold leading-4 text-white">
@@ -25,7 +26,7 @@ export function OpFailuresTray() {
           </span>
         </button>
       </Show>
-      <Show when={open() && list().length > 0}>
+      <Show when={failures.panelOpen() && list().length > 0}>
         <div class="fixed right-4 top-14 z-50 max-h-[70vh] w-96 overflow-y-auto rounded-2xl border border-red-200 bg-white p-3 shadow-xl dark:border-red-900 dark:bg-neutral-900">
           <div class="mb-2 flex items-center justify-between px-1">
             <h2 class="text-xs font-semibold uppercase tracking-wider text-neutral-400">
@@ -35,7 +36,7 @@ export function OpFailuresTray() {
               type="button"
               class="rounded-md px-1.5 text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-200"
               aria-label="Close"
-              onClick={() => setOpen(false)}
+              onClick={() => failures.close()}
             >
               ×
             </button>

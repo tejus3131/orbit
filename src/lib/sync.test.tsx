@@ -4,7 +4,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createRoot, createSignal, flush } from 'solid-js';
 
-import { createBoardEngine, type OpSpec } from './sync';
+import { createBoardEngine, pendingOpCount, type OpSpec } from './sync';
 import type { CardView } from './boards';
 import { applyBoardOp, echoBoardOp, guardsFor, tempIdsFor, type BoardOpPayload } from './board-ops';
 import type { BoardSnapshot, CardRow, ListRow } from './boards';
@@ -1619,6 +1619,53 @@ describe('#144: persisted-outbox engine hooks', () => {
     } finally {
       dispose();
     }
+  });
+
+  it('the app-wide pending count tracks local in-flight ops and dies with the engine (#146)', async () => {
+    const before = pendingOpCount();
+    const h = makeHarness(snapshot([card('c1', 'l1', 1)]));
+    try {
+      await settle();
+      expect(pendingOpCount()).toBe(before);
+      h.engine.mutate({
+        kind: 'moveCard',
+        guards: ['c1'],
+        apply: (draft) => {
+          const target = draft.cards.find((c) => c.id === 'c1');
+          if (target) target.list_id = 'l2';
+        },
+        send: deferredSend(h.sent),
+        echo: (d) => d.cards.find((c) => c.id === 'c1')?.list_id === 'l2',
+      });
+      flush();
+      // In flight → counted (the offline banner's "N changes will sync").
+      expect(pendingOpCount()).toBe(before + 1);
+      // The echo retires it → the count falls with the op.
+      h.sent[0].resolve();
+      h.push(snapshot([card('c1', 'l2', 1)]));
+      await settle();
+      expect(pendingOpCount()).toBe(before);
+    } finally {
+      h.dispose();
+    }
+    // Disposal releases the registry entry even with an op still in
+    // flight: the banner must not count a dead route's memory ops.
+    const h2 = makeHarness(snapshot([]));
+    try {
+      await settle();
+      h2.engine.mutate({
+        kind: 'moveCard',
+        guards: ['c1'],
+        apply: () => {},
+        send: deferredSend(h2.sent),
+        echo: () => false,
+      });
+      flush();
+      expect(pendingOpCount()).toBe(before + 1);
+    } finally {
+      h2.dispose();
+    }
+    expect(pendingOpCount()).toBe(before);
   });
 });
 

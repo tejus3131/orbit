@@ -387,6 +387,31 @@ describe('the failures tray (#121)', () => {
     utils.unmount();
   });
 
+  it('the panel’s open state is shared API state — the sync chip opens the tray (#146)', async () => {
+    let api!: OpFailuresApi;
+    const utils = render(() => (
+      <OpFailuresProvider>
+        <TrayProbe onReady={(a) => (api = a)} initial={base()} failSend={() => false} />
+      </OpFailuresProvider>
+    ));
+    await settle();
+    expect(api.panelOpen()).toBe(false);
+    // Reads lag writes — flush between each flip, as on a frame.
+    api.open();
+    flush();
+    expect(api.panelOpen()).toBe(true);
+    api.close();
+    flush();
+    expect(api.panelOpen()).toBe(false);
+    // A cleared tray (the signed-in user changed) closes its panel too.
+    api.open();
+    flush();
+    api.clear();
+    flush();
+    expect(api.panelOpen()).toBe(false);
+    utils.unmount();
+  });
+
   it('survives navigation: entries go stale when the route unmounts, and stay until dismissed', async () => {
     const initial = base();
     let api!: OpFailuresApi;
