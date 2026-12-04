@@ -4,7 +4,7 @@
 **Status:** Active  
 **Owner:** Tejus Gupta <hello@tejusgupta.dev>  
 **Created:** 2026-11-26  
-**Last reviewed:** 2026-12-02  
+**Last reviewed:** 2026-12-04  
 **Last verified:** unverified  
 **Describes:** current  
 **Review trigger:** any workflow or deploy-matrix change (same-commit rule)  
@@ -127,6 +127,24 @@ Deterministic review aids; read-only except labels + one report comment:
 
 Path-classification knowledge lives in quality.yml's filter and
 pr-intel.yml's label regexes — keep them in sync when paths move.
+
+### W1c — `pr-title` (pull_request → preview, main)
+
+One job, seconds, zero secrets (event context only): the PR title must
+follow the commit grammar owned by
+[CONTRIBUTING.md → Commit and branch conventions](../../CONTRIBUTING.md#commit-and-branch-conventions)
+— `type(scope): summary (#card)`, cards required for `feat`/`fix`. A
+squash merge makes the title the commit subject, so this is what keeps
+`git log` able to answer "why" and the release notes assemblable per
+card. The grammar lives in `scripts/commit-conventions.mjs` (tested);
+the commit-msg hook (commitlint) enforces the same thing locally, and
+`edited` re-runs the check so a retitle re-checks. Exempt:
+`dependabot[bot]` PRs and the protected-branch plumbing PRs (the release
+PR `preview` → `main`, whose title is
+`release: ship preview to production (YYYY-MM-DD)`, and the
+history-absorption PR `main` → `preview`) — dependency bumps and branch
+plumbing are not card work. **Not a required check**; making it one is a
+branch-settings change the maintainer owns.
 
 ### W2 — `deploy-preview` (push → preview, workflow_dispatch)
 
