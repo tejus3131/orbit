@@ -21,6 +21,7 @@ import { InstallCard } from './components/InstallCard';
 import { PerfPanel } from './components/PerfPanel';
 import { perfActive } from './lib/perf';
 import { cachePersist, cacheSetUser } from './lib/cache';
+import { installUnloadGuard } from './lib/unload-guard';
 import { appName } from './lib/brand';
 import { EntityContext, createEntityStore } from './lib/entity-store';
 import { OpFailuresProvider, createOpFailures } from './lib/op-failures';
@@ -55,6 +56,10 @@ export default function App() {
         // (best-effort, client-only — see lib/cache.ts).
         onSettled(() => {
           cachePersist();
+          // #146 — warn on unload only when pending ops would be lost
+          // (the durable outbox unavailable); returned so it uninstalls
+          // with the app root.
+          return installUnloadGuard();
         });
         // Scope the cache AND the entity store to the signed-in user: a
         // session that ends without the sign-out form (expiry, a 401

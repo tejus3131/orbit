@@ -29,7 +29,7 @@ import { trackRecentBoard, warmBoardActive } from '../../lib/prefetch';
 import { brand } from '../../lib/brand';
 import { markBoardSynced } from '../../lib/offline-state';
 import { noteEngagementEdit } from '../../components/InstallCard';
-import { SyncWatermark } from '../../components/SyncWatermark';
+import { SyncStatusChip } from '../../components/SyncStatusChip';
 import { createBoardPresence, presenceColor } from '../../lib/presence';
 import { createWorkspaceRelay } from '../../lib/workspace-relay';
 import {
@@ -1252,7 +1252,6 @@ export default function Board(props: RouteProps<'/b/:boardId'>) {
     );
   };
 
-  const syncing = () => engine.saving();
   // Viewers see the board without the editing surface: no mutation UI, no
   // drag; their effective access comes with every snapshot.
   const canEdit = () => view().myAccess === 'edit';
@@ -1403,24 +1402,23 @@ export default function Board(props: RouteProps<'/b/:boardId'>) {
                   </For>
                 </span>
               </Show>
-              <Show when={syncing()}>
-                <span class="flex items-center gap-1.5 rounded-full bg-neutral-100 px-2 py-0.5 dark:bg-neutral-800">
-                  <span class="h-1.5 w-1.5 animate-pulse rounded-full bg-indigo-500" />
-                  Syncing
-                </span>
-              </Show>
               <Show when={engine.status() === 'reconnecting'}>
                 <span class="flex items-center gap-1.5 rounded-full bg-amber-50 px-2 py-0.5 text-amber-600 dark:bg-amber-950 dark:text-amber-400">
                   <span class="h-1.5 w-1.5 animate-pulse rounded-full bg-amber-500" />
                   Reconnecting…
                 </span>
               </Show>
-              <Show when={engine.status() === 'offline'}>
-                <span class="rounded-full bg-red-50 px-2 py-0.5 text-red-600 dark:bg-red-950 dark:text-red-400">
-                  Offline
-                </span>
-              </Show>
-              <SyncWatermark boardId={props.params.boardId} />
+              {/* The sync status chip (#146): the old Syncing pill, Offline
+                  pill and SyncWatermark merged into one honest chip —
+                  "N failed" opens the failures tray. */}
+              <SyncStatusChip
+                pending={() =>
+                  engine.ops().filter((op) => op.status === 'inFlight' && !op.remote).length
+                }
+                failed={() => failures.list().length}
+                onOpenFailures={() => failures.open()}
+                boardId={props.params.boardId}
+              />
               <Show when={view().lists.length > 0 || view().cards.length > 0}>
                 <span>
                   {view().lists.length} lists · {view().cards.filter((c) => !c.resolved_at).length}{' '}

@@ -4,6 +4,7 @@ import { liveQuery, useNavigate, useSearchParams } from '@solidjs/router';
 import { For, Show, createEffect, createMemo, createSignal, onCleanup, onSettled } from 'solid-js';
 
 import { Avatar } from '../Avatar';
+import { PendingBadge } from '../PendingBadge';
 import { PriorityPill } from '../PriorityPill';
 import { TagChip } from '../TagChip';
 import { ChatPrefMenu } from './ChatPrefMenu';
@@ -1831,6 +1832,10 @@ export function CardDrawer(props: {
                                 (edited)
                               </span>
                             </Show>
+                            {/* The pending marker (#146): this comment's
+                                op is still in flight — the engine's guard
+                                already knows, the badge just shows it. */}
+                            <PendingBadge when={commentsEngine.isSaving(comment.id)} />
                             <Show when={canEditComment(comment) || canDeleteComment(comment)}>
                               <span
                                 class={[

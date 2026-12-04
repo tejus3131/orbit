@@ -9,7 +9,15 @@
 // (docs/standards/errors.md): a catalogue failure shows its human text,
 // the engine's own timeout literal is kept, everything else degrades to
 // generic copy.
-import { createContext, createEffect, createStore, onCleanup, untrack, useContext } from 'solid-js';
+import {
+  createContext,
+  createEffect,
+  createSignal,
+  createStore,
+  onCleanup,
+  untrack,
+  useContext,
+} from 'solid-js';
 import type { JSX } from '@solidjs/web';
 
 import { isRetryableCode, type ErrorCode } from './errors/catalogue';
@@ -72,10 +80,19 @@ export type OpFailuresApi = {
   /** Forget every line — the signed-in user changed, and summaries carry
    *  that user's card and board names. */
   clear: () => void;
+  /** The panel's open state — shared, so the sync chip's failed state
+   *  can open the tray (#146) instead of a second surface existing. */
+  panelOpen: () => boolean;
+  /** Open the tray panel (the badge toggles, the chip opens). */
+  open: () => void;
+  close: () => void;
 };
 
 export function createOpFailures(): OpFailuresApi {
   const [store, setStore] = createStore<{ list: OpFailure[] }>({ list: [] });
+  // The panel's open state lives HERE, not in the tray component: the
+  // sync chip's failed state (#146) opens the same panel the badge does.
+  const [panelOpen, setPanelOpen] = createSignal(false);
   const handlers = new Map<string, { retry: () => void; dismiss: () => void }>();
 
   const remove = (id: string) => {
@@ -159,7 +176,11 @@ export function createOpFailures(): OpFailuresApi {
       setStore((draft) => {
         draft.list = [];
       });
+      setPanelOpen(false);
     },
+    panelOpen: () => panelOpen(),
+    open: () => setPanelOpen(true),
+    close: () => setPanelOpen(false),
   };
   return api;
 }
