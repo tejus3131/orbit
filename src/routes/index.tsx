@@ -18,6 +18,7 @@ import {
   type BoardSummary,
 } from '../lib/boards';
 import { createEngine, type OpSpec } from '../lib/sync';
+import { refreshOnJoin } from '../lib/join-refresh';
 import { warmRecentBoards } from '../lib/prefetch';
 import { cachedStream, cacheGet, cachePut } from '../lib/cache';
 import { SeoHead } from '../lib/seo';
@@ -127,6 +128,13 @@ function BoardsDashboard(props: { profile: () => import('../lib/auth').MeProfile
     status: () => boardsLive.status(),
     refresh: async () => await getBoardsSnapshot(),
   });
+  // #251 — the dashboard has the same missed-echo window the board route
+  // closes (see join-refresh.ts): one cheap refresh on every (re)join.
+  refreshOnJoin(
+    () => boardsLive.status(),
+    () => 'boards',
+    () => engine.refresh(),
+  );
   // #251 — the dashboard's writes (board create/delete) ride the
   // durable queue (#256), so a session refusal truthfully promises
   // the re-send after sign-in.
