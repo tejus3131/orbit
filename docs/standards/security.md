@@ -6,7 +6,7 @@
 **Created:** 2026-12-01
 **Last verified:** 2026-12-05
 **Describes:** current
-**Purpose:** Which security headers Orbit sends, their exact values, why, and how the full CSP moves from report-only to enforced.
+**Purpose:** Which security headers Orbit sends, their exact values, why, how the full CSP moves from report-only to enforced — and the database creation limits that cap abuse from any write path.
 
 ## Where the headers come from
 
@@ -126,3 +126,71 @@ message, a card description, the card's assignees, an access ask, an
 access grant. What each writer may deliver, and the tests that pin it,
 are listed in
 [notifications-and-push.md](../product/features/notifications-and-push.md).
+
+## Creation limits (card #116)
+
+Orbit caps how many rows one person can create per window — web and
+MCP counted together, per acting person. The enforcement is in the
+database (`0118`), because every write path ends at the same table:
+the web server functions (`supabase.rpc` under the caller's JWT), the
+MCP per-op functions (`mcp_exec` impersonates the PAT user), and a
+direct PostgREST insert wherever an RLS insert policy allows one. An
+`AFTER INSERT` trigger per limited table calls one accounting helper
+(`public.rate_limit_take`) that upserts a row into
+`public.rate_limit_counters` — the row lock makes concurrent creates
+serialise, so no increment is lost and the over-limit create raises
+the catalogue's `RATE_LIMITED` (with a `retry_after_ms` in the DETAIL
+that the retry machinery floors its backoff at — see
+[errors.md](errors.md#the-sql-contract)). `AFTER` (not `BEFORE`) is
+the load-bearing half: an `ON CONFLICT DO NOTHING` replay never fires
+it, so idempotent retries are neither counted nor refused.
+
+| Action                  | Ceiling                  | Counted per                   |
+| ----------------------- | ------------------------ | ----------------------------- |
+| Creating workspaces     | 3 per hour               | person                        |
+| Creating boards         | 5 per minute, 30 per day | person                        |
+| Creating teams          | 5 per minute             | person                        |
+| Creating lists          | 20 per minute            | person                        |
+| Creating tags           | 20 per minute            | person                        |
+| Creating cards          | 60 per minute            | person                        |
+| Creating comments       | 60 per minute            | person                        |
+| Creating board messages | 60 per minute            | person                        |
+| Sending invites         | 10 per minute            | person                        |
+| Sending invites         | 50 per day               | workspace (everyone together) |
+
+What never counts, each by construction and pinned in
+[`31_rate_limits.test.sql`](../../supabase/tests/31_rate_limits.test.sql):
+
+- **Nobody acting** — seed loads, migrations and service-role
+  maintenance have no `auth.uid()`, so they have no person to count.
+  Account and board purges run as the caller but only ever `DELETE`
+  (their one insert lands in `notifications`, which is not limited),
+  so no purge path can trip a limit.
+- **System side effects** — a new board's three default lists and the
+  mention backlinks (`log_board_mentions`) are rows the person never
+  asked for; those insert sites set the transaction-local
+  `orbit.rate_exempt` flag (the `orbit.purge` / `orbit.agent`
+  pattern) and the trigger skips them.
+- **Idempotent replays** — a retried create with the same `client_op`
+  (offline queue replay, a lost ACK) and a re-invite upsert resolve as
+  no-ops before an `AFTER INSERT` trigger can fire.
+
+### Changing a ceiling
+
+The ceilings live in `public.rate_limits` (migration `0118` seeds the
+table above). The table has RLS enabled, no policies, and no
+privileges for `anon`, `authenticated` or `service_role` — a
+signed-in person cannot read or change a ceiling on any project. Only
+the schema owner can: a migration, a maintainer's SQL console, or the
+local seed.
+
+**Local and CI relax the limits on purpose.** The e2e and perf
+journeys and the pgTAP suites create many rows quickly as the same
+person, which a hosted project must refuse. `supabase/seed.sql` (which
+the deploy workflows never apply — deploys push migrations without
+`--include-seed`) ends with
+`update public.rate_limits set max_count = 1000000;`, so every
+`supabase db reset` stack is relaxed while every hosted project keeps
+the real ceilings. The one suite that tests the real numbers
+(`31_rate_limits.test.sql`) pins them inside its own transaction and
+rolls back to the relaxed values afterwards.
