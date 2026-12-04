@@ -226,7 +226,7 @@ first second consumer tokenizes them here first:
 owner): raw hex values still live in `presence.ts` and `workspaces/invites.ts`'s
 email HTML (`Document.tsx` now reads `brand.themeColor` from
 `src/lib/brand.ts`); pre-redesign surfaces still carry `font-bold` (700)
-title/label weight — `src/App.tsx`, `src/routes/b/[boardId].tsx`,
+title/label weight — `src/App.tsx`, `src/components/board/route/BoardHeader.tsx`,
 `src/routes/docs/mcp.tsx`, `src/routes/mcp/authorize.tsx`,
 `src/routes/u/[userId].tsx`, `src/routes/connection/[tokenId].tsx`,
 `src/components/NotificationBell.tsx`, `src/components/PermissionPicker.tsx`;

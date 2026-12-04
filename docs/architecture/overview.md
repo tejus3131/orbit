@@ -47,13 +47,13 @@ _Describes: current. Verified against the code on 2026-12-01._
 | Write path            | The outbox engine, `src/lib/sync.ts`, with op registries `src/lib/board-ops.ts` and `src/lib/workspace-ops.ts`. The outbox is in memory only.                                                                                               |
 | Cache                 | `src/lib/cache.ts`: IndexedDB, 300 entries, 7-day TTL. View-shaped keys (`board:`, `board-chat:`, `ws-detail:`), except tags (`tag:${id}`).                                                                                                 |
 | MCP                   | `supabase/functions/mcp/index.ts` (Deno edge function, 1,377 lines) → `public.mcp_exec`, last defined in `supabase/migrations/0085_rebrand_orbit.sql:181`.                                                                                  |
-| Views                 | Routes in `src/routes/`, panels in `src/components/board/`. The board route is 1,699 lines; `CardDrawer.tsx` is 2,006.                                                                                                                      |
+| Views                 | Routes in `src/routes/`, panels in `src/components/board/`. The board route is a 195-line wiring file (card #137: helpers + panels in `src/components/board/route/`); `CardDrawer.tsx` is 2,006.                                            |
 | Observability         | `src/lib/perf.ts` (marks), `src/lib/telemetry.ts` (PostHog sink), `src/components/PerfPanel.tsx` (`?perf=1`), MCP capture in `supabase/functions/mcp/index.ts:1114`.                                                                        |
 
 ### Sequence: a page read (opening a board)
 
-1. `src/routes/b/[boardId].tsx` creates the board engine
-   (`createBoardEngine`). Its source is
+1. The board route (`src/routes/b/[boardId].tsx`) creates the board engine
+   (`createBoardEngine`, in `src/components/board/route/create-board-sync.ts`). Its source is
    `cachedStream('board:<id>', () => boardLive(id))` (`src/lib/cache.ts:274`):
    if IndexedDB holds the board, the view paints from it at once.
 2. `boardLive` is `liveQuery(boardStream, 'board')`, which starts the
@@ -75,7 +75,7 @@ _Describes: current. Verified against the code on 2026-12-01._
 4. Components render from the engine's view (snapshot slices) and resolve
    tag names through entity-store selectors.
 5. In the background, the route opens `workspaceStream` (the roster and
-   access for the settings drawer, `src/routes/b/[boardId].tsx:302`), the
+   access for the settings drawer, `src/components/board/route/create-workspace-sync.ts`), the
    board presence channel and the workspace relay. A 20s revision-gated
    poll (`POLL_MS`, `src/lib/sync.ts:112`) backs up realtime.
 
@@ -367,8 +367,10 @@ What each status rests on:
   web server function calls them.
 - **Phase 6 — partial.** Panels exist as modules (`src/components/board/`,
   `src/components/members/`), but these routes are over 300 lines:
-  `b/[boardId].tsx` (1,699), `index.tsx` (738),
-  `profile.tsx` (545), and six more between 300 and 565. `CardDrawer.tsx`
+  `index.tsx` (738), `profile.tsx` (545), and six more between 300 and 565.
+  (Card #137 has since turned `b/[boardId].tsx` into a 195-line wiring
+  file, helpers + panels in `src/components/board/route/`.)
+  `CardDrawer.tsx`
   (2,006) and `src/lib/boards.ts` (2,580) are over L4's 2,000-line limit.
 
 The flag foundation and the developer-playground access contract were a

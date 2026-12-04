@@ -124,7 +124,7 @@ create trigger board_revisions_widgets
 
 Without this, `getBoardRevision` (`src/lib/boards.ts`) reports "unchanged"
 and the board route's revision-gated poll re-serves its cached snapshot
-(`src/routes/b/[boardId].tsx`, `refresh`), so the change only appears
+(`src/components/board/route/create-board-sync.ts`, `refresh`), so the change only appears
 when realtime delivers it.
 
 ### Timeline events
@@ -225,7 +225,8 @@ If your entity is a shared vocabulary whose name shows on many surfaces
 3. **Ingest sites**: extend `ingestBoardSnapshot` and/or
    `ingestWorkspaceDetail`. Engines call these from their `ingest`
    option on every durable emission (`createEngine` in `src/lib/sync.ts`,
-   and the `ingest` closures in `src/routes/b/[boardId].tsx`). Nothing
+   and the `ingest` closures in `src/components/board/route/create-board-sync.ts`
+   and `create-workspace-sync.ts`). Nothing
    else writes the store (L2 rule 2).
 4. **Selectors**: `xById` and the scoped list, sorted at read time.
 5. **`clear()`**: reset your state. `App.tsx` clears the store when the

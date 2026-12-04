@@ -12,7 +12,8 @@
 //   since #243 the rename lands live under the fold's new card
 //   identities. But the board route ALSO opens
 //   workspaceStream (the ws-detail liveQuery that powers the settings
-//   drawer, keyed on the board's workspace — src/routes/b/[boardId].tsx),
+//   drawer, keyed on the board's workspace —
+//   src/components/board/route/create-workspace-sync.ts),
 //   and the rename wakes it: the server re-runs its full
 //   loadWorkspaceDetail read (src/lib/workspaces/queries.ts:76) and pushes the
 //   value over the ALREADY-OPEN stream. collectRefetches cannot see

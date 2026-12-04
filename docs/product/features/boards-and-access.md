@@ -74,7 +74,8 @@ board. I can let editors invite others themselves."
   sees the denied state.
 - Access changes flip an open board between edit and view in place (the
   `access-changed` relay op plus the guarded `myAccess`, in
-  `src/routes/b/[boardId].tsx`).
+  `src/components/board/route/create-workspace-sync.ts` and
+  `create-board-actions.ts`).
 
 ## MCP surface
 

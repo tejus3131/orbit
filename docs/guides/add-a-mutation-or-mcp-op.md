@@ -293,7 +293,7 @@ board list) go in `src/lib/workspace-ops.ts`. For a board op:
 ### 9. Run it through the engine
 
 From the route, call `runOp(payload, () => serverFn(...), telemetry?)`
-(`src/routes/b/[boardId].tsx`). It:
+(`src/components/board/route/create-board-sync.ts`). It:
 
 - `engine.mutate(...)`: instant local apply, guards, then `send` (the
   server fn, whose resolution is the ACK), then retirement when the live
