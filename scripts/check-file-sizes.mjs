@@ -44,10 +44,6 @@ const ALLOW = {
     lines: 303,
     why: 'the #137 fix landed it at 300; a later preview change grew it past the limit (another branch is editing this page)',
   },
-  'src/routes/profile.tsx': {
-    lines: 695,
-    why: '#137 remaining; #218 added the version footer line; #110 added the silent-cancel early return',
-  },
   'src/routes/search.tsx': { lines: 436, why: '#137 remaining' },
   'src/routes/mcp/authorize.tsx': { lines: 366, why: '#137 remaining' },
   'src/routes/playground/component-registry.tsx': {
