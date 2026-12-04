@@ -33,4 +33,4 @@ State on 2026-12-01: **done.** The table and writer cutover are
 (`0077_tag_capsule_from_log.sql`); `card_events` and `activity` are retired
 (`0078_retire_card_events_activity.sql`). The board topic binds `events`
 INSERTs (`src/lib/boards/stream.ts`, the `events` binding in `boardStream`), and
-the card timeline no longer polls (`src/components/board/CardDrawer.tsx:271`).
+the card timeline no longer polls (`src/components/board/card-drawer/timeline.ts`).

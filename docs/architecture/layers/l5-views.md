@@ -69,9 +69,8 @@ a row here. A PR that fixes one removes its row.
 
 | Violation | Path | Fixing card |
 | --- | --- | --- |
-| Components fetch ("May not: fetch"): `CardDrawer` calls `getCardComments` and `getCardEvents`; `BoardChat` calls `getBoardChatSnapshot`; `TagInput` calls `findOrCreateTag`. | `src/components/board/CardDrawer.tsx:245`, `:289`, `:324`, `:532`, `:576`; `src/components/board/BoardChat.tsx:133`; `src/components/board/TagInput.tsx:46` | #136 |
+| Components fetch ("May not: fetch"): `CardDrawer` calls `getCardComments` and `getCardEvents`; `BoardChat` calls `getBoardChatSnapshot`; `TagInput` calls `findOrCreateTag`. | `src/components/board/card-drawer/comments.ts:62`, `:89`, `:127`; `src/components/board/card-drawer/timeline.ts:38`, `:86`; `src/components/board/BoardChat.tsx:133`; `src/components/board/TagInput.tsx:46` | #136 |
 | Routes are not wiring files (rule 6, ~300 lines): `b/[boardId].tsx` 1,699, `index.tsx` 738, `w/[workspaceId]/t/[teamId].tsx` 565, `w/[workspaceId]/tags/[tagId].tsx` 565, `profile.tsx` 545, and four more between 308 and 432 lines. (Card #137 fixed the members route: 1,363 → 300, panels in `src/components/members/`.) | `src/routes/` | #137 |
-| A panel module far over size: `CardDrawer.tsx` is 2,006 lines. | `src/components/board/CardDrawer.tsx` | #137 |
 | Views hold server state ("May not"): the tag page keeps its feed in a component signal and re-fetches it on realtime pings. | `src/routes/w/[workspaceId]/tags/[tagId].tsx:195` | #136 |
 | Hardcoded Tailwind palette classes instead of `--orb-*` tokens (ADR-16) in most views, the app shell included. | `src/App.tsx`, `src/routes/**`, `src/components/**` (46 files) | none yet (audit A-55) |
 

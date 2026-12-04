@@ -103,5 +103,3 @@ the playbook but not in code.
   `has_due_date` is sent (always `false`).
 - The persistent outbox (#144) and per-panel error boundaries (#118)
   aren't shipped yet.
-- `CardDrawer.tsx` is about 2,000 lines, over the L5 size rule (audit
-  A-03).
