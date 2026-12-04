@@ -260,8 +260,9 @@ export async function archiveWidget(widgetId: string): Promise<void> {
   JWT: `supabase.rpc('mcp_archive_widget', { p_user_id: user.id, p_arg: { widget_id: id } })`.
   Leave `p_scope` / `p_ws_ops` at their defaults (unrestricted). The
   grant from step 2 is what makes this legal. No web code does this yet.
-  The first fn that does should add `mcp_*` to
-  `src/types/database.generated.ts` (hand-maintained, audit A-49).
+  The first fn that does must regenerate the types the RPC name comes
+  from: `src/types/database.generated.ts` is generated (`pnpm db:types`,
+  card #155 — never hand-edit it; CI fails the PR on drift).
 
 ### 8. The op registry
 

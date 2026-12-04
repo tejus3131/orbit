@@ -943,11 +943,10 @@ export const CASES: Record<string, ToolCases> = {
     },
     invalid: {
       args: () => ({ emoji: 'this-emoji-is-far-too-long' }),
+      // Enforced at the edge-function boundary (#225): the schema's
+      // maxLength is the contract, and an over-long value is refused
+      // with ORB_VALIDATION instead of round-tripping.
       code: 'VALIDATION',
-      // inputSchema caps emoji at 4 chars, but the op stores any
-      // length (probe-confirmed: the over-long value round-trips).
-      expectedFailure:
-        'set_status ignores the inputSchema emoji maxLength (4) — an over-long emoji round-trips',
     },
     scope: { args: () => ({ emoji: '🚀' }), token: 'none', code: 'OUT_OF_SCOPE' },
   },
