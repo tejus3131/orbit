@@ -388,6 +388,10 @@ describe('sync engine', () => {
     // sign in), not held on the backoff schedule…
     expect(h.engine.failed().length).toBe(1);
     expect(h.engine.failed()[0].error).toBe('Sign in first');
+    // …the refusal stays the WRITE's failure — the board does not
+    // bounce the user mid-edit over it; the tray tells, the record
+    // waits, and the sign-in round trip is the auth-guard's…
+    expect(h.engine.sessionExpired()).toBe(false);
     // …the card snapped back to the durable state…
     expect(h.engine.view().cards.find((c) => c.id === 'c1')?.title).toBe('c1');
     // …and nothing is in flight or waiting to re-send.
@@ -421,6 +425,9 @@ describe('sync engine', () => {
     await settle();
     expect(h.engine.view().cards.find((c) => c.id === 'c1')?.list_id).toBe('l1');
     expect(h.engine.failed().length).toBe(1);
+    // A plain refusal is the WRITE's failure, not the session's: the
+    // route must not leave for sign-in over it.
+    expect(h.engine.sessionExpired()).toBe(false);
     h.dispose();
   });
 

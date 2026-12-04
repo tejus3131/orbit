@@ -137,12 +137,18 @@ export function createBoardSync(props: RouteProps<'/b/:boardId'>) {
   const view = engine.view;
   const me = createMemo(() => getMe());
   const navigate = useNavigate();
-  // #251 — an expired session ends the board's live source: go to sign-in
-  // with this board as the return path. Queued card edits stay stored.
+  // #251 — a session the server refused (the live source ended on it)
+  // leaves for sign-in with this board as the return path; the persisted
+  // queue keeps any refused writes and the drain re-sends them once the
+  // ceremony returns. A DOCUMENT load, not a client navigation: the
+  // refused session leaves the router's query cache still answering
+  // getMe with the signed-in user, and a client navigation to /sign-in
+  // would bounce straight back here off its signed-in check — board and
+  // sign-in would ping-pong while the cache is stale.
   createEffect(
     () => engine.sessionExpired(),
     (expired) => {
-      if (expired) navigate(signInHref(location.pathname + location.search));
+      if (expired) window.location.assign(signInHref(location.pathname + location.search));
     },
   );
   // The persisted outbox (#144, #256): every queueable board op —
