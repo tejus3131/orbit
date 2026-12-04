@@ -23,7 +23,7 @@ op. Today:
 
 - **The web never calls `mcp_<op>()`.** There are zero `.rpc('mcp_…')`
   calls in `src/`. Web server fns write tables directly
-  (`src/lib/boards.ts`, `src/lib/workspaces/`). This is audit A-34.
+  (`src/lib/boards/`, `src/lib/workspaces/`). This is audit A-34.
 - **`mcp_exec` doesn't call them either since 0085.**
   `0083_mcp_read_ops_thin_dispatcher.sql` made `mcp_exec` a thin
   dispatcher (one `return public.mcp_<op>(…)` line per op).
@@ -229,7 +229,7 @@ Add the op to an entity/action in `src/lib/mcp-permissions.ts`:
 ### 7. The server function
 
 Today the web writes tables directly in a server fn. Follow the shape of
-`moveCard` in `src/lib/boards.ts`:
+`moveCard` in `src/lib/boards/cards.ts`:
 
 ```ts
 export async function archiveWidget(widgetId: string): Promise<void> {
@@ -311,7 +311,7 @@ queued while offline is lost on reload. A persistent outbox is card #144.
 ### 10. Make sure the echo arrives
 
 The echo only comes if the board stream sees the change. The table must
-be bound in `boardStream` (`src/lib/boards.ts`) and published to
+be bound in `boardStream` (`src/lib/boards/stream.ts`) and published to
 realtime, and its board revision must bump. See
 [add-a-realtime-event.md](./add-a-realtime-event.md) and
 [add-an-entity.md](./add-an-entity.md) §3–4. An MCP write produces the

@@ -21,6 +21,7 @@
     "test:mcp": "node scripts/run-mcp-contract.mjs",
     "test:e2e": "playwright test",
     "test:e2e:smoke": "playwright test --grep @smoke",
+    "test:e2e:network": "E2E_NETWORK=1 playwright test --project=chromium-network",
     "test:e2e:perf": "E2E_PERF=1 playwright test --project=chromium-perf",
     "test:e2e:browsers": "playwright install --with-deps --only-shell chromium",
     "lint": "oxlint src scripts && node scripts/check-realtime.mjs && node scripts/check-errors.mjs && node scripts/check-auth-guards.mjs && node scripts/check-write-path.mjs",

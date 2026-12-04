@@ -10,7 +10,7 @@
 **Purpose:** The fixed error-code set every domain failure raises with, and how it crosses DB → server fn → UI → MCP.
 
 Errors used to be free-text strings: the UI matched exact wording
-(`src/lib/boards.ts` checked `error.message === 'comment not found or no
+(`src/lib/boards/comments.ts` checked `error.message === 'comment not found or no
 access'`), agents read whatever sentence a migration happened to write,
 and renaming a message broke a client. Since 0097 the per-op and web-write
 functions raise a **stable machine handle** plus the human text, and each
