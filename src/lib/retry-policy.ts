@@ -14,6 +14,7 @@
 // carry the server's own window (Retry-After) in the raise's DETAIL
 // (`retry_after_ms`) — the engine floors the wait at it.
 import { isRetryableCode, readOrbitError } from './errors/catalogue';
+import { isAuthRequired } from './auth-required';
 
 /** The backoff schedule's first slot (attempt 1): 1s. */
 export const RETRY_BASE_MS = 1_000;
@@ -32,7 +33,8 @@ export type FailureVerdict = {
 };
 
 /** The transport signatures a rejected fetch leaves in the browser:
- *  no server answered, so no catalogue code exists either. */
+ *  no server answered (or the request was torn down mid-flight, the
+ *  answer unknowable — an abort), so no catalogue code exists either. */
 const NETWORK_MESSAGE = [
   'failed to fetch',
   'fetch failed',
@@ -40,6 +42,7 @@ const NETWORK_MESSAGE = [
   'network',
   'internet connection',
   'offline',
+  'aborted',
 ];
 
 /** A rejected send that never got a real server answer (the fetch
@@ -81,6 +84,15 @@ export function retryAfterMsOf(error: unknown): number | undefined {
  *  anything else (a raw DB error, a bug) is terminal — a deterministic
  *  failure must not spin on the backoff schedule. */
 export function classifyFailure(error: unknown): FailureVerdict {
+  // #251 — an expired session is terminal even though the wire wraps
+  // every thrown server error in a 500 envelope: without this branch,
+  // isServerError below called a session the server positively refused
+  // "retryable", and an idempotent write re-sent on the backoff schedule
+  // forever — "Syncing…" that never lands and never reaches the tray.
+  // isAuthRequired matches only the safe-marked class and its exact
+  // message, so the transient classes (network, timeout, abort, 5xx)
+  // never land here: being offline is not being signed out.
+  if (isAuthRequired(error)) return { retryable: false };
   const info = readOrbitError(error);
   if (info) {
     if (!info.retryable) return { retryable: false };

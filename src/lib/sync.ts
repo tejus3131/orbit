@@ -38,6 +38,7 @@ import { getRequestEvent, isServer } from '@solidjs/web';
 import type { BoardSnapshot } from './boards';
 import { errorMessage } from './error-message';
 import { errorCodeOf, type ErrorCode } from './errors/catalogue';
+import { isAuthRequired } from './auth-required';
 import { backoffDelayMs, classifyFailure } from './retry-policy';
 import { swOutboxChanged } from './sw-update';
 import { captureMutationEcho, captureOpFailed } from './telemetry';
@@ -215,6 +216,10 @@ const REMOTE_TTL_MS = 15_000;
 export type Engine<S> = {
   view: () => S;
   status: () => SyncStatus;
+  /** The live source ended because the server refused the session (#251):
+   *  the owning route sends the visitor to sign-in. A source error stops
+   *  inside the engine, so no error boundary would ever see this one. */
+  sessionExpired: () => boolean;
   ops: () => PendingOp[];
   /** LOCAL failures only — remote provisionals never surface. */
   failed: () => PendingOp[];
@@ -473,6 +478,8 @@ function createEngineBody<S extends object>(
     retrying.clear();
   });
 
+  const [sessionExpired, setSessionExpired] = createSignal(false);
+
   async function* replayable(): AsyncGenerator<S> {
     // live() sources arrive through an async wrapper (in-process or over
     // the wire) — the source itself resolves from a promise.
@@ -526,10 +533,16 @@ function createEngineBody<S extends object>(
       const gate = new Promise<void>((resolve) => {
         replayResolve = resolve;
       });
-      const winner = await Promise.race([
-        nextValue().then((result) => ({ result })),
-        gate.then(() => undefined),
-      ]);
+      let winner: { result: IteratorResult<S> } | undefined;
+      try {
+        winner = await Promise.race([
+          nextValue().then((result) => ({ result })),
+          gate.then(() => undefined),
+        ]);
+      } catch (error) {
+        if (isAuthRequired(error)) setSessionExpired(true);
+        throw error;
+      }
       replayResolve = undefined;
       if (winner === undefined) {
         // A feed woke the loop: back to the external check above, which
@@ -1320,6 +1333,7 @@ function createEngineBody<S extends object>(
   return {
     view: () => view,
     status,
+    sessionExpired,
     resolved: () => resolved(),
     ops: () => ops.list,
     failed: () => ops.list.filter((op) => op.status === 'failed' && !op.remote),

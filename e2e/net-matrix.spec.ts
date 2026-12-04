@@ -319,12 +319,10 @@ test('flaky: a 503 add-list fails honestly and Retry lands it', async ({ browser
 
 // ── session expired ────────────────────────────────────────────────────
 
-// APP GAP (expected failure): with dead session cookies PRESENT, the
-// board deep link renders an empty read-only board (View only chip,
-// Reconnecting…) instead of bouncing to sign-in — the signed-out
-// redirect only covers the no-cookie path (j1). A tab whose session
-// expired is indistinguishable from a broken board to the user.
-test.fail('session expired: a board deep link bounces to sign-in and back', async ({ browser }) => {
+// Null from the local gate is a POSITIVE refusal only (#251), so dead
+// session cookies bounce to sign-in the same way missing ones do —
+// offline keeps reconnecting instead.
+test('session expired: a board deep link bounces to sign-in and back', async ({ browser }) => {
   const context = await browser.newContext({
     storageState: expiredStorageState('member'),
     serviceWorkers: 'block',
@@ -348,35 +346,29 @@ test.fail('session expired: a board deep link bounces to sign-in and back', asyn
   }
 });
 
-// APP GAP (expected failure): a write sent after the session dies is
-// held as a RETRYABLE failure (the designed #145 backoff — a server
-// error never fails an idempotent op) and stays "Syncing…" forever;
-// it never reaches the failures tray, so nothing tells the user the
-// change isn't saving. Needs the 401/expiry class to be terminal, not
-// retried — a product decision this journey must not make for it.
-test.fail(
-  'session expired mid-use: a write fails honestly, never silently',
-  async ({ browser }) => {
-    const run = Date.now().toString(36);
-    const title = `E2E net ${run}`;
-    const context = await memberContext(browser);
-    const page = await context.newPage();
+// The expired-session write is terminal (#251): it reaches the
+// failures tray with "Sign in first" instead of spinning on the
+// backoff schedule as if the server were merely busy.
+test('session expired mid-use: a write fails honestly, never silently', async ({ browser }) => {
+  const run = Date.now().toString(36);
+  const title = `E2E net ${run}`;
+  const context = await memberContext(browser);
+  const page = await context.newPage();
 
-    try {
-      // The page opens with a live session and a durable card…
-      await openBoard(page, { title });
+  try {
+    // The page opens with a live session and a durable card…
+    await openBoard(page, { title });
 
-      // …then the session dies underneath it (the tab-outlived-its-
-      // session story: expired access token, dead refresh token).
-      await expireSession(context);
+    // …then the session dies underneath it (the tab-outlived-its-
+    // session story: expired access token, dead refresh token).
+    await expireSession(context);
 
-      // The next write must not pretend to succeed.
-      await renameCard(page, title, `${title} (expired)`);
-      await expect(failuresBadge(page)).toBeVisible({ timeout: 15_000 });
-      await failuresBadge(page).click();
-      await expect(trayPanel(page).getByText(/^Couldn’t/)).toBeVisible();
-    } finally {
-      await context.close();
-    }
-  },
-);
+    // The next write must not pretend to succeed.
+    await renameCard(page, title, `${title} (expired)`);
+    await expect(failuresBadge(page)).toBeVisible({ timeout: 15_000 });
+    await failuresBadge(page).click();
+    await expect(trayPanel(page).getByText(/^Couldn’t/)).toBeVisible();
+  } finally {
+    await context.close();
+  }
+});

@@ -355,6 +355,40 @@ describe('sync engine', () => {
     h.dispose();
   });
 
+  it('an expired session fails an idempotent op at once — no re-sending forever (#251)', async () => {
+    // The wire shape of a refused session: the RPC answers every thrown
+    // server error with a 500, so before #251 this classified as a 5xx
+    // blip and the idempotent rename re-sent on the backoff schedule
+    // forever — "Syncing…" that never lands and never reaches the tray.
+    const h = makeHarness(snapshot([card('c1', 'l1', 1)]));
+    await settle();
+
+    h.engine.mutate({
+      kind: 'updateCard',
+      idempotent: true,
+      guards: ['c1'],
+      apply: (draft) => {
+        const target = draft.cards.find((c) => c.id === 'c1');
+        if (target) target.title = 'Renamed';
+      },
+      send: () =>
+        Promise.reject({ name: 'AuthRequiredError', message: 'Sign in first', status: 500 }),
+      echo: (d) => d.cards.find((c) => c.id === 'c1')?.title === 'Renamed',
+    });
+    flush();
+    await settle();
+
+    // Terminal at once: the op is failed (the tray tells the user to
+    // sign in), not held on the backoff schedule…
+    expect(h.engine.failed().length).toBe(1);
+    expect(h.engine.failed()[0].error).toBe('Sign in first');
+    // …the card snapped back to the durable state…
+    expect(h.engine.view().cards.find((c) => c.id === 'c1')?.title).toBe('c1');
+    // …and nothing is in flight or waiting to re-send.
+    expect(h.engine.ops().some((op) => op.status === 'inFlight')).toBe(false);
+    h.dispose();
+  });
+
   it('a failed op reverts WITHOUT a follow-up wire emission', async () => {
     // Regression: the store used to share row objects with the wire
     // snapshot, so the in-place local edit poisoned the durable state and
