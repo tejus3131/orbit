@@ -64,9 +64,14 @@ function RouteError(props: { variant: StatusVariant; error: () => unknown; reset
     // Auth errors redirect instead of rendering — the panel boundary
     // does the same for its panel; here the whole route cannot work.
     // (SSR rendered the 401 page above; a mid-stream redirect would be
-    // a lie about what shipped.)
+    // a lie about what shipped.) A DOCUMENT load on the client, not a
+    // client navigation (#251): the refused session leaves the
+    // router's query cache still answering getMe with the signed-in
+    // user, and a client navigation to /sign-in would bounce straight
+    // back off its signed-in check — route and sign-in ping-ponging
+    // while the cache is stale.
     if (isAuthRequired(props.error()) && !import.meta.env.SSR) {
-      navigate(signInHref(location.pathname + location.search));
+      window.location.assign(signInHref(location.pathname + location.search));
     }
   });
   // Only the 500 page is a recoverable "try the route again": the

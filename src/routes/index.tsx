@@ -1,4 +1,4 @@
-import { liveQuery, revalidate } from '@solidjs/router';
+import { liveQuery, revalidate, useLocation } from '@solidjs/router';
 import { isServer } from '@solidjs/web';
 import { For, Show, createEffect, createMemo, onSettled, onCleanup, createSignal } from 'solid-js';
 
@@ -6,6 +6,7 @@ import { PasskeyPrompt } from '../components/PasskeyPrompt';
 import { Avatar } from '../components/Avatar';
 import { getMe } from '../lib/auth';
 import { brand } from '../lib/brand';
+import { signInHref } from '../lib/next-path';
 import {
   boardsStream,
   createBoard,
@@ -125,7 +126,26 @@ function BoardsDashboard(props: { profile: () => import('../lib/auth').MeProfile
     status: () => boardsLive.status(),
     refresh: async () => await getBoardsSnapshot(),
   });
-  failures.track(engine, 'the dashboard');
+  // #251 — the dashboard's writes (board create/delete) ride the
+  // durable queue (#256), so a session refusal truthfully promises
+  // the re-send after sign-in.
+  failures.track(engine, 'the dashboard', { kept: true });
+
+  // #251 — the session dying under the dashboard ends its live source the
+  // same way it ends a board's, and the death stops inside the engine: no
+  // boundary sees it, the workspace read answers [] for a gone session,
+  // and the screen keeps rendering a signed-in shell over a dead read —
+  // the "create workspace" emptiness. Leave for sign-in instead (the
+  // document load kills the stale getMe cache; the ceremony lands back
+  // here). A plain network failure never trips this: the source keeps
+  // reconnecting, offline keeps serving the saved list.
+  const location = useLocation();
+  createEffect(
+    () => engine.sessionExpired(),
+    (expired) => {
+      if (expired) window.location.assign(signInHref(location.pathname + location.search));
+    },
+  );
 
   const currentWorkspaceId = () => workspaces().find((w) => w.current)?.id;
   /** The current workspace's members — board cards resolve avatars. */
@@ -631,6 +651,7 @@ function BoardsDashboard(props: { profile: () => import('../lib/auth').MeProfile
               keeps them listed across navigation. */}
           <FailureToasts
             failures={engine.failed()}
+            kept={true}
             onRetry={engine.retry}
             onDismiss={engine.dismiss}
           />

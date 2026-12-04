@@ -401,6 +401,34 @@ describe('the persisted outbox (#144)', () => {
     }
   });
 
+  it('the wire shape of a session refusal keeps the record too (#251)', async () => {
+    // Over the RPC the error arrives reconstructed as a plain object —
+    // the NAME does not survive the round-trip; the safe-marked MESSAGE
+    // is the documented signal (auth-required.ts). The refusal must
+    // still read as "the session, not the change": the record waits for
+    // sign-in instead of surfacing as a failed change.
+    const wire = { message: 'Sign in first', status: 500 };
+    const h = makeHarness({
+      initial: snapshot([card('c1', 'l1', 1)]),
+      sends: { updateCard: () => Promise.reject(wire) },
+    });
+    try {
+      await settle();
+      const spec = h.outbox.spec(
+        { kind: 'update-card', cardId: 'c1', title: 'Renamed while away' },
+        () => h.sends.updateCard('c1', { title: 'Renamed while away' }, null),
+        'op-wire',
+      );
+      h.engine.mutate(spec, 'op-wire');
+      await settle();
+      const kept = await listRecords();
+      expect(kept.map((r) => r.id)).toEqual(['op-wire']);
+      expect(kept[0]?.state).toBeUndefined();
+    } finally {
+      h.dispose();
+    }
+  });
+
   it('a second offline change to the same card never drops the first', async () => {
     let online = false;
     const offline = async () => {

@@ -27,6 +27,7 @@ import {
   subscribeQueue,
   type QueuedAction,
 } from './offline-queue';
+import { claimAuthor, hasLiveAuthor, trackAuthorSend } from './outbox-authors';
 import {
   __setOutboxBackend,
   outboxEnqueue,
@@ -275,5 +276,56 @@ describe('the public offline queue API (#256)', () => {
       seen.every((action) => action.state === 'waiting'),
     );
     expect(queue.map((action) => action.id)).toEqual(['r-plain', 'r-force']);
+  });
+});
+
+// ── the author-send wrapper's refusal verdicts (#251 vs #256) ──────────────
+// Every queue-backed surface (the dashboard's board create/delete, the
+// chat panels, the drawer comments) wraps its dispatch in
+// trackAuthorSend: these pin which refusals mark the record failed and
+// which keep it waiting for the sign-in round trip.
+describe('trackAuthorSend (#251)', () => {
+  beforeEach(() => {
+    __setOutboxBackend(memoryBackend());
+  });
+
+  it('a session refusal keeps the record waiting — never marked failed', async () => {
+    await seed({ id: 'tas-auth', kind: 'board-created' });
+    // The wire shape of a refused session over a server function: only
+    // the error's properties survive the round-trip (#251).
+    const refusal = {
+      name: 'AuthRequiredError',
+      code: 'AUTH_REQUIRED',
+      message: 'Sign in first',
+      status: 401,
+    };
+    claimAuthor('tas-auth');
+    const send = trackAuthorSend({
+      userId: () => 'u1',
+      opId: 'tas-auth',
+      send: () => Promise.reject(refusal),
+    });
+    await expect(send()).rejects.toMatchObject({ message: 'Sign in first' });
+    // The record stays WAITING: no refusal state, no reason — the
+    // sign-in round trip re-sends it, exactly as the board outbox and
+    // the app drainer already keep theirs. The claim releases like any
+    // refusal's: a drain may re-adopt the record.
+    const [record] = await outboxListAll('u1');
+    expect(record?.state).toBeUndefined();
+    expect(record?.reason).toBeUndefined();
+    expect(hasLiveAuthor('tas-auth')).toBe(false);
+  });
+
+  it('a change refusal still marks the record failed with its plain reason', async () => {
+    await seed({ id: 'tas-refuse', kind: 'board-created' });
+    const send = trackAuthorSend({
+      userId: () => 'u1',
+      opId: 'tas-refuse',
+      send: () => Promise.reject(new Error('The workspace is full')),
+    });
+    await expect(send()).rejects.toThrow('The workspace is full');
+    const [record] = await outboxListAll('u1');
+    expect(record?.state).toBe('failed');
+    expect(record?.reason).toBe('The workspace is full');
   });
 });

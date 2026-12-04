@@ -7,16 +7,46 @@ import { revalidate } from '@solidjs/router';
 import { createEffect, createMemo, onSettled } from 'solid-js';
 
 import type { MeProfile } from '../lib/auth';
+import { isAuthRequired } from '../lib/auth-required';
 import { startUnhandledErrorReporting } from '../lib/errors/report';
 import { syncFlagClient, type FlagSyncState } from '../lib/flags/client';
 import { FLAGS } from '../lib/flags/registry';
 import { setAuthStateForTelemetry, startTelemetry } from '../lib/telemetry';
-import { getMyWorkspaces } from '../lib/workspaces';
+import { getMyWorkspaces, type MyWorkspace } from '../lib/workspaces';
 
 export function FlagSync(props: { me: () => MeProfile | null }) {
   // The same request-scoped query WorkspaceSwitcher reads — no extra
   // fetch, and the workspace list is already serialized for hydration.
-  const workspaces = createMemo(() => getMyWorkspaces());
+  // #251 — this is PUBLIC CHROME, mounted for the no-cookie visitor on
+  // /sign-in and every public page, and the query refuses that visitor
+  // positively now. The flag context for an anonymous visitor is
+  // honestly "no workspace" (the switcher renders its empty face the
+  // same way), so the refusal is swallowed HERE — an effect-phase
+  // throw is not caught by the app boundary, and letting it escape
+  // would log an AuthRequiredError on every public page load (and
+  // report it through the unhandled-error sink). A client that
+  // BELIEVES it is signed in never reaches this catch with a
+  // refusal... it revalidates through the same query its dashboard
+  // reads, whose refusal the dashboard's own boundary answers.
+  // Anything that is not the refusal still propagates.
+  const workspaces = createMemo<MyWorkspace[]>(() => {
+    // #251 — the anonymous visitor never reads the query at all. The
+    // gate, not the catch, is what keeps a public page's payload
+    // clean: an SSR read of the refused query would serialize the
+    // error into the page, and the browser logs the hydrated
+    // rejection on every public load. Flag context for the anonymous
+    // visitor is honestly "no workspace" — the same [] the switcher
+    // shows. A mid-use dead session (me() still truthy from the
+    // client's cache) falls through to the catch: quiet here, refused
+    // loudly by the dashboard's own read.
+    if (!props.me()) return [];
+    try {
+      return getMyWorkspaces();
+    } catch (error) {
+      if (isAuthRequired(error)) return [];
+      throw error;
+    }
+  });
 
   // The telemetry sinks (perf marks + cache counters → minute buckets)
   // start once per app load; FlagSync owns their teardown, and the

@@ -4,12 +4,26 @@
 // panel's open state lives in the shared API (#146): the sync status
 // chip's failed state opens this same panel.
 import { For, Show } from 'solid-js';
+import { useLocation } from '@solidjs/router';
 
 import { useOpFailures } from '../lib/op-failures';
+import { signInHref } from '../lib/next-path';
 
 export function OpFailuresTray() {
   const failures = useOpFailures();
+  const location = useLocation();
   const list = () => failures.list();
+  // #251 — the way out of a session refusal: sign in and come back to
+  // this exact place. A DOCUMENT load, not a client navigation — the
+  // refused session leaves the router's query cache answering getMe
+  // with the signed-in user, and a client navigation to /sign-in would
+  // bounce straight back. The document load also preserves every
+  // durably queued record: the drain re-sends the kept writes once the
+  // ceremony returns.
+  const signInHere = () => {
+    failures.close();
+    window.location.assign(signInHref(location.pathname + location.search));
+  };
   return (
     <>
       <Show when={list().length > 0}>
@@ -62,6 +76,19 @@ export function OpFailuresTray() {
                         onClick={() => failures.retry(failure.id)}
                       >
                         Retry
+                      </button>
+                    </Show>
+                    {/* #251 — a session refusal's way out. Offered even
+                        on a stale line: the durable record outlives
+                        its route, and signing back in is still the
+                        user's next move either way. */}
+                    <Show when={failure.signIn}>
+                      <button
+                        type="button"
+                        class="rounded-md bg-indigo-600 px-2 py-1 text-xs font-semibold text-white hover:bg-indigo-500"
+                        onClick={() => signInHere()}
+                      >
+                        Sign in
                       </button>
                     </Show>
                     <button

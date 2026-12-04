@@ -22,6 +22,7 @@ import type { JSX } from '@solidjs/web';
 
 import { isRetryableCode, type ErrorCode } from './errors/catalogue';
 import { OFFLINE_MESSAGE } from './errors/network';
+import { AUTH_REQUIRED_MESSAGE } from './auth-required';
 import type { PendingOp } from './sync';
 
 /** One unresolved failed write, as the tray lists it. */
@@ -38,6 +39,15 @@ export type OpFailure = {
   /** Whether retry can help: an unknown failure (network, timeout) or
    *  the one retryable code (#120). */
   retryable: boolean;
+  /** #251 — the failure is a session refusal: the tray offers Sign in
+   *  (a document load with this place as the return path) instead of
+   *  a dead-end Retry. */
+  signIn: boolean;
+  /** #251 — the op was queued durably (the board and dashboard
+   *  engines): the kept record re-sends itself after sign-in. False
+   *  for online-only ops (the settings drawer, the members page) —
+   *  their copy must not promise a re-send. */
+  kept: boolean;
   at: number;
   /** The owning engine is gone (its route unmounted): the change was
    *  reverted, and only Dismiss remains. */
@@ -56,11 +66,35 @@ export function opSummary(op: { summary?: string }): string {
  *  offline literal when the network failed (the engine's error text
  *  already carries the classifier's verdict — lib/errors/network.ts),
  *  or generic copy — never a raw provider/database message. */
-export function opReason(op: { error?: string; code?: ErrorCode }): string {
+export function opReason(op: { error?: string; code?: ErrorCode }, kept = false): string {
   if (op.code) return op.error || 'Something went wrong';
+  // #251 — a session refusal is not a generic failure, and what the
+  // tray may promise depends on what actually happens to the write:
+  // a durably queued record waits and re-sends after the sign-in
+  // round trip (the board and dashboard engines); an online-only op
+  // (the settings drawer's grants and invites, the members page) was
+  // never kept, and promising it would save would be a lie.
+  if (op.error === AUTH_REQUIRED_MESSAGE)
+    return kept
+      ? 'Sign in first — the change will save when you’re back'
+      : 'Sign in first — the change was not saved';
   if (op.error === 'Timed out') return 'Timed out — the change was not saved';
   if (op.error === OFFLINE_MESSAGE) return `${OFFLINE_MESSAGE} — the change was not saved`;
   return 'Something went wrong — the change was not saved';
+}
+
+/** #251 — the failure is a session refusal (the safe-marked message
+ *  survives the wire into the failed op's error text). */
+export function authRefused(op: { error?: string; code?: ErrorCode }): boolean {
+  return op.error === AUTH_REQUIRED_MESSAGE;
+}
+
+/** #251 — retry is for change failures a re-send can fix; a session
+ *  refusal can never succeed while signed out — the kept record
+ *  re-sends itself after the sign-in round trip, so the tray never
+ *  offers a dead-end Retry for one. */
+export function retryCanHelp(op: { error?: string; code?: ErrorCode }): boolean {
+  return op.error !== AUTH_REQUIRED_MESSAGE && (op.code === undefined || isRetryableCode(op.code));
 }
 
 /** The engine surface the tray needs — every engine matches. */
@@ -75,8 +109,11 @@ export type OpFailuresApi = {
   list: () => OpFailure[];
   /** Wire an engine's failures into the tray. Must run inside the
    *  route's reactive owner: unmounting marks its unresolved entries
-   *  stale (the tray persists; the Retry affordance does not). */
-  track: (engine: FailingEngine, scope: string) => void;
+   *  stale (the tray persists; the Retry affordance does not).
+   *  `kept` (#251) tells the truth about the write's fate on a
+   *  session refusal: true only when every op this engine authors is
+   *  durably queued and re-sent after sign-in. */
+  track: (engine: FailingEngine, scope: string, opts?: { kept?: boolean }) => void;
   /** Retry routes to the owning engine; a stale entry has none. */
   retry: (id: string) => void;
   /** Dismiss routes to the owning engine, or just clears a stale line. */
@@ -108,7 +145,10 @@ export function createOpFailures(): OpFailuresApi {
 
   const api: OpFailuresApi = {
     list: () => store.list,
-    track: (engine, scope) => {
+    track: (engine, scope, opts) => {
+      // The truth about this engine's writes on a session refusal
+      // (#251): only a durably queued op may be promised a re-send.
+      const kept = opts?.kept ?? false;
       const seen = new Set<string>();
       createEffect(
         () => engine.failed(),
@@ -121,7 +161,13 @@ export function createOpFailures(): OpFailuresApi {
               setStore((draft) => {
                 const entry = draft.list.find((f) => f.id === op.id);
                 if (entry) {
-                  entry.reason = opReason(op);
+                  entry.reason = opReason(op, kept);
+                  // A retry that fails differently changes what the tray
+                  // may offer (#251: a session refusal is not retryable,
+                  // and a refusal that began as something else must
+                  // grow the Sign in way out).
+                  entry.retryable = retryCanHelp(op);
+                  entry.signIn = authRefused(op);
                   if (op.code !== undefined) entry.code = op.code;
                   else delete entry.code;
                 }
@@ -136,9 +182,11 @@ export function createOpFailures(): OpFailuresApi {
               id: op.id,
               scope,
               summary: opSummary(op),
-              reason: opReason(op),
+              reason: opReason(op, kept),
               ...(op.code !== undefined ? { code: op.code } : {}),
-              retryable: op.code === undefined || isRetryableCode(op.code),
+              retryable: retryCanHelp(op),
+              signIn: authRefused(op),
+              kept,
               at: op.at,
               stale: false,
             };

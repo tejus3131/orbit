@@ -93,8 +93,11 @@ export default function MembersPage(props: RouteProps<'/w/:workspaceId/members'>
     },
   });
   const detail = createMemo(() => (engine.view().workspace.id ? engine.view() : null));
-  // The failures tray (#121): op failures stay listed app-wide until dismissed.
-  useOpFailures().track(engine, 'the members page');
+  // The failures tray (#121): op failures stay listed app-wide until
+  // dismissed. The members page's ops are never queued (ADR-0022:
+  // security-state ops fail loudly offline and never replay), so a
+  // session refusal must say the change was not saved (#251).
+  useOpFailures().track(engine, 'the members page', { kept: false });
 
   const isAdmin = () => detail()?.myRole === 'owner' || detail()?.myRole === 'admin';
   const isOwner = () => detail()?.myRole === 'owner';

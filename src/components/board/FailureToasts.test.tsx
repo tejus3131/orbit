@@ -21,11 +21,11 @@ const op = (over: Partial<PendingOp>): PendingOp => ({
   ...over,
 });
 
-const harness = (failures: PendingOp[]) => {
+const harness = (failures: PendingOp[], kept = true) => {
   const onRetry = vi.fn();
   const onDismiss = vi.fn();
   const utils = render(() => (
-    <FailureToasts failures={failures} onRetry={onRetry} onDismiss={onDismiss} />
+    <FailureToasts failures={failures} kept={kept} onRetry={onRetry} onDismiss={onDismiss} />
   ));
   return { ...utils, onRetry, onDismiss };
 };
@@ -87,5 +87,26 @@ describe('FailureToasts', () => {
     getByTitle('Dismiss').click();
     expect(onRetry).not.toHaveBeenCalled();
     expect(onDismiss).toHaveBeenCalledWith('op1');
+  });
+
+  // #251 — a session refusal on a queued engine (this toast serves the
+  // board and dashboard engines, whose records wait for the sign-in
+  // round trip): the copy promises the kept write, and no Retry — a
+  // re-send can never succeed signed out.
+  it('a session refusal promises the kept write and offers no retry (#251)', () => {
+    const { queryByText } = harness([
+      op({ kind: 'update-card', summary: 'rename card #12 “Fix login”', error: 'Sign in first' }),
+    ]);
+    expect(queryByText('Sign in first — the change will save when you’re back')).not.toBeNull();
+    expect(queryByText('Retry')).toBeNull();
+  });
+
+  it('an online-only engine’s session refusal says the change was not saved (#251)', () => {
+    const { queryByText } = harness(
+      [op({ kind: 'update-card', summary: 'rename card #12 “Fix login”', error: 'Sign in first' })],
+      false,
+    );
+    expect(queryByText('Sign in first — the change was not saved')).not.toBeNull();
+    expect(queryByText('Retry')).toBeNull();
   });
 });

@@ -5,6 +5,8 @@
 import { query } from '@solidjs/router';
 
 import { createSupabaseRequestClient } from '../../server/supabase';
+import { requireUser } from '../require-user';
+import { AuthRequiredError } from '../auth-required';
 import { assertId, currentWorkspaceId, warnSlow } from './helpers';
 import type { BoardSnapshot, BoardSummary, CardRow, CardView, ListRow } from './types';
 
@@ -48,6 +50,13 @@ export const EMPTY_BOARDS: BoardsSnapshot = { boards: [], access: {} };
 export async function getBoardsSnapshot(): Promise<BoardsSnapshot> {
   'use server';
   const supabase = createSupabaseRequestClient();
+  // #251 — a gone session is a POSITIVE refusal, not an empty list:
+  // RLS answers [] for the anonymous caller, and the dashboard's
+  // refresh poll would merge that into a fake "no boards" view. The
+  // poll's re-read is best-effort (its catch keeps the last good
+  // list); a live source dies on this the same way it dies on the
+  // board route, which is what ends the signed-in lie.
+  if (!(await requireUser(supabase))) throw new AuthRequiredError();
   return boardsSnapshot(supabase);
 }
 
@@ -73,6 +82,14 @@ export async function getWorkspaceBoardList(
 export async function getBoardSnapshot(boardId: string): Promise<BoardSnapshot> {
   'use server';
   const supabase = createSupabaseRequestClient();
+  // #251 — a gone session is a POSITIVE refusal, not "no access": RLS
+  // hides the board from the anonymous caller, so without this the
+  // cookieless re-read (the sync engine's refresh poll after a refused
+  // write, a warm re-open) rendered the fake "You don't have access to
+  // this board" over a session that simply died. requireUser returns
+  // null only when the refusal is positive — transient failures throw,
+  // and the caller retries as before (the poll re-read is best-effort).
+  if (!(await requireUser(supabase))) throw new AuthRequiredError();
   return snapshot(supabase, assertId(boardId, 'board id'));
 }
 

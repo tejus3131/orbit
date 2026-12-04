@@ -38,6 +38,7 @@
 import { isServer } from '@solidjs/web';
 
 import type { Engine, OpSpec } from './sync';
+import { isAuthRequired } from './auth-required';
 import { errorCodeOf } from './errors/catalogue';
 import { isTransportFailure } from './errors/network';
 import { connectivity, onConnectivityChange } from './offline-state';
@@ -120,9 +121,13 @@ export function refusalReason(error: unknown, fallback = 'The server refused tha
 
 /** A SESSION refusal, not a change refusal (#251 vs #256): the server
  *  refused the USER, not the write — the record stays waiting (never
- *  marked failed) so the sign-in round trip re-sends it. */
+ *  marked failed) so the sign-in round trip re-sends it. The NAME matches
+ *  in-process raises; over the RPC wire the error is reconstructed as a
+ *  plain object, so the safe-marked MESSAGE is the documented signal
+ *  (auth-required.ts) and must carry the verdict too. */
 export function isAuthRefusal(error: unknown): boolean {
-  return (error as { name?: string } | null)?.name === 'AuthRequiredError';
+  if ((error as { name?: string } | null)?.name === 'AuthRequiredError') return true;
+  return isAuthRequired(error);
 }
 
 // ── the queue kind vocabulary (#256) ───────────────────────────────────────
@@ -399,6 +404,17 @@ export function trackAuthorSend(options: {
       // A server refusal: the op fails on its surface; the record
       // stays with the plain reason (never silently dropped, never
       // retried forever — the queue's retry/cancel owns it now).
+      // A SESSION refusal is the exception (#251) — the same one the
+      // board outbox and the app drainer already make: the server
+      // refused the user, not the change, so the record stays
+      // WAITING (no state mark) and the sign-in round trip re-sends
+      // it. Without this the dashboard's kept create/delete would be
+      // marked failed and lost exactly when the tray promises they
+      // will save.
+      if (isAuthRefusal(error)) {
+        releaseAuthor(opId);
+        throw error;
+      }
       const who = userId();
       if (who) {
         const state = errorCodeOf(error) === 'CONFLICT' ? 'conflict' : 'failed';
