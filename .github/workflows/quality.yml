@@ -16,6 +16,8 @@
 #   deno typecheck + MCP contract tests — edge-function PRs (supabase/functions/)
 #   docs checks — Markdown changes, or any deleted/renamed file
 #   docker+Playwright journeys — UI, server or DB PRs (the e2e job)
+#     + the network-condition matrix (its own project, sync/SW/cache
+#     paths only — the e2e job's gated step, card #151)
 # A docs-only PR runs lint+typecheck only (~15s).
 #
 # Every job runs a package.json script, never an inline command, so CI
@@ -50,6 +52,7 @@ jobs:
       functions: ${{ steps.filter.outputs.functions }}
       docs: ${{ steps.filter.outputs.docs }}
       e2e: ${{ steps.filter.outputs.e2e }}
+      sync: ${{ steps.filter.outputs.sync }}
     steps:
       # No checkout: paths-filter lists changed files via the API on
       # pull_request events — the clone would be wasted on every PR.
@@ -114,6 +117,33 @@ jobs:
               - 'vite.config.ts'
               - 'package.json'
               - 'pnpm-lock.yaml'
+            # The network-condition matrix (#151) runs as its own project
+            # (`pnpm test:e2e:network`, the e2e job's gated step): the
+            # sync engine + outbox, the offline/connectivity verdict,
+            # the retry policy, the service worker, the client cache and
+            # the surfaces that render their state are what it watches.
+            # The matrix's own files, so a change to it re-runs it.
+            sync:
+              - 'src/lib/sync.ts'
+              - 'src/lib/sync-chip.ts'
+              - 'src/lib/board-outbox.ts'
+              - 'src/lib/board-ops.ts'
+              - 'src/lib/outbox-store.ts'
+              - 'src/lib/offline-state.ts'
+              - 'src/lib/retry-policy.ts'
+              - 'src/lib/op-failures.tsx'
+              - 'src/lib/cache.ts'
+              - 'src/lib/sw-update.ts'
+              - 'src/lib/unload-guard.ts'
+              - 'src/sw.ts'
+              - 'scripts/emit-sw.mjs'
+              - 'src/components/SyncStatusChip.tsx'
+              - 'src/components/ConnectionBanner.tsx'
+              - 'src/components/OpFailuresTray.tsx'
+              - 'src/components/PendingBadge.tsx'
+              - 'src/components/SwUpdateChip.tsx'
+              - 'e2e/net-matrix.spec.ts'
+              - 'e2e/support/network.ts'
 
   lint:
     runs-on: ubuntu-latest
@@ -365,6 +395,14 @@ jobs:
       # a flake shows as "flaky" instead of red.
       - name: E2E journeys (Playwright)
         run: pnpm test:e2e
+      # The network-condition matrix (#151): its own Playwright project,
+      # run only when the PR touches the paths it watches (the classify
+      # `sync` output) — the throttled and fault-injected journeys must
+      # not grow every PR's e2e job. The failure artifact step below
+      # covers this run too: same job, same playwright-report upload.
+      - name: E2E network matrix (sync/SW/cache paths)
+        if: needs.classify.outputs.sync == 'true'
+        run: pnpm test:e2e:network
       - name: Upload report, traces and videos
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

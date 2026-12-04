@@ -25,6 +25,12 @@ const stack = REMOTE ? null : localStack();
 // project definitions below.
 const CANONICAL = /(j6-tag-rename|r126-scoped-bindings)\.spec\.ts/;
 const PERF_JOURNEY = /j10-perf-baseline\.spec\.ts/;
+// The network-condition matrix (#151): offline, slow 3G, flaky hops,
+// reconnect and expired sessions over the core journeys. Its own
+// project (E2E_NETWORK, `pnpm test:e2e:network`) — the conditions are
+// slower and condition-sensitive, so it gates sync/SW/cache PRs and
+// the nightly run instead of every PR's e2e job.
+const NETWORK_JOURNEY = /net-matrix\.spec\.ts/;
 
 // The perf projects (J10) exist only under E2E_PERF/BASE_URL — and they
 // record nothing but their numbers: a trace, video or failure
@@ -84,8 +90,9 @@ export default defineConfig({
       name: 'chromium',
       use: { ...devices['Desktop Chrome'] },
       dependencies: ['setup'],
-      // J6 and J10 run in their own projects below.
-      testIgnore: [CANONICAL, PERF_JOURNEY],
+      // J6 and J10 run in their own projects below; so does the
+      // network matrix.
+      testIgnore: [CANONICAL, PERF_JOURNEY, NETWORK_JOURNEY],
     },
     // The measurement journeys (J6's fetch counts, r126's push counts)
     // assert ZERO — or exactly-one — observer activity during a write's
@@ -100,9 +107,30 @@ export default defineConfig({
     {
       name: 'chromium-canonical',
       use: { ...devices['Desktop Chrome'] },
-      dependencies: [...(process.env.E2E_WEBKIT ? ['webkit'] : []), 'chromium'],
+      dependencies: [
+        ...(process.env.E2E_WEBKIT ? ['webkit'] : []),
+        'chromium',
+        // The matrix writes to the shared boards too — it must be quiet
+        // before the canonical journeys measure.
+        ...(process.env.E2E_NETWORK ? ['chromium-network'] : []),
+      ],
       testMatch: CANONICAL,
     },
+    // The network matrix's own project (#151): exists only under
+    // E2E_NETWORK (`pnpm test:e2e:network`), so `pnpm test:e2e` — the
+    // PR job — never grows by the throttled and fault-injected
+    // journeys; sync/service-worker/cache PRs and the nightly run
+    // (docs/runbooks/ci-cd.md) are what run it.
+    ...(process.env.E2E_NETWORK
+      ? [
+          {
+            name: 'chromium-network',
+            use: { ...devices['Desktop Chrome'] },
+            dependencies: ['setup'],
+            testMatch: NETWORK_JOURNEY,
+          },
+        ]
+      : []),
     // The perf journey (J10, card #125) and its own sign-in: the journey
     // measures open timings and harvests Server-Timing, so it never
     // runs inside the functional gate (`pnpm test:e2e` — the projects
