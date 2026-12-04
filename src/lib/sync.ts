@@ -173,6 +173,32 @@ const RETRY_SWEEP_MS = 200;
 // "safe to update" moment is when NO engine holds edits.
 let engineSeq = 0;
 const enginePending = new Map<number, number>();
+
+// ── the app-wide pending count (the offline banner + unload guard, #146) ──
+// The same registry, read as one number: a parked card op and an
+// in-flight chat message are both the user's unsaved work, and the
+// banner's "N changes will sync" counts both.
+let pendingTotal = 0;
+const pendingListeners = new Set<() => void>();
+
+function setPendingTotal(total: number): void {
+  if (total === pendingTotal) return;
+  pendingTotal = total;
+  for (const listener of pendingListeners) listener();
+}
+
+/** Local in-flight ops across every live engine. Remote provisionals
+ * don't count — they are another viewer's work, not this device's. */
+export function pendingOpCount(): number {
+  return pendingTotal;
+}
+
+/** Subscribe to pending-count changes (a Solid signal wraps this in the UI). */
+export function onPendingOpCountChange(listener: () => void): () => void {
+  pendingListeners.add(listener);
+  return () => pendingListeners.delete(listener);
+}
+
 /** How long after an ACK to wait for the live echo before refreshing. */
 const ECHO_GRACE_MS = 2_500;
 /** Client-side durable poll interval — realtime's silent-death fallback. */
@@ -586,11 +612,17 @@ function createEngineBody<S extends object>(
     () => ops.list.filter((op) => op.status === 'inFlight' && !op.remote).length,
     (count) => {
       enginePending.set(engineId, count);
-      swOutboxChanged([...enginePending.values()].reduce((sum, n) => sum + n, 0));
+      const total = [...enginePending.values()].reduce((sum, n) => sum + n, 0);
+      swOutboxChanged(total);
+      setPendingTotal(total);
     },
   );
   onCleanup(() => {
     enginePending.delete(engineId);
+    // The banner's count must not outlive this engine: in-memory ops
+    // die with their route (the durable outbox replays card ops; the
+    // rest is the known ADR-0023 gap).
+    setPendingTotal([...enginePending.values()].reduce((sum, n) => sum + n, 0));
   });
   // Async continuations request a re-merge through this signal, carrying
   // the guard set to release (reads lag writes, so a re-merge can never

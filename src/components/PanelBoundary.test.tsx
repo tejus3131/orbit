@@ -12,6 +12,7 @@ import { createSignal } from 'solid-js';
 import { PanelBoundary } from './PanelBoundary';
 import { OrbitError } from '../lib/errors/catalogue';
 import { setTelemetryRuntimeForTests, type TelemetryRuntime } from '../lib/telemetry';
+import { __resetErrorReportingForTests } from '../lib/errors/report';
 
 type Captured = { event: string; properties: Record<string, unknown> };
 
@@ -43,6 +44,9 @@ function Clicky(props: { label: string }) {
 
 beforeEach(() => {
   vi.stubGlobal('location', { search: '?fault=chat', assign: vi.fn() });
+  // The reporter dedupes per (panel, route, name, code) — tests repeat
+  // those signatures, so each starts from a clean window.
+  __resetErrorReportingForTests();
 });
 
 afterEach(() => {

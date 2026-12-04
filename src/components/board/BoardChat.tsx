@@ -4,6 +4,7 @@ import { liveQuery, useNavigate } from '@solidjs/router';
 import { For, Show, createEffect, createSignal, onCleanup } from 'solid-js';
 
 import { Avatar } from '../Avatar';
+import { PendingBadge } from '../PendingBadge';
 import { SmartTextarea } from './SmartTextarea';
 import { tombstoneLine } from './lines';
 import { createEngine } from '../../lib/sync';
@@ -648,6 +649,11 @@ export function BoardChat(props: {
                             (edited)
                           </span>
                         </Show>
+                        {/* The pending marker (#146): this row's op (the
+                            send, an edit, a delete) is still in flight —
+                            the engine already knows, the badge just shows
+                            it. */}
+                        <PendingBadge when={engine.isSaving(message.id)} />
                         <Show when={canEditMsg(message) || canDeleteMsg(message)}>
                           <span
                             class={[

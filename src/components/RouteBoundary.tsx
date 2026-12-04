@@ -22,31 +22,19 @@ import { StatusPage } from './StatusPage';
 import type { StatusAction } from './StatusPage';
 import { isAuthRequired } from '../lib/auth-required';
 import { readOrbitError } from '../lib/errors/catalogue';
+import { reportClientError } from '../lib/errors/report';
 import {
   statusVariantForCause,
   VARIANT_HTTP_STATUS,
   type StatusVariant,
 } from '../lib/errors/status-variant';
 import { signInHref } from '../lib/next-path';
-import { captureUiError } from '../lib/telemetry';
+import { routeNameOf } from '../lib/route-name';
 
-/** A stable route name for telemetry — the same vocabulary the perf
- * marks use ('board', 'search', …), so a `ui_error` slices next to
- * `page_open`/`panel_open` without leaking ids from the raw path. */
-export function routeNameOf(pathname: string): string {
-  if (pathname === '/' || pathname === '') return 'dashboard';
-  if (pathname === '/search') return 'search';
-  if (pathname === '/profile') return 'profile';
-  if (pathname.startsWith('/b/')) return 'board';
-  if (pathname.startsWith('/w/') && pathname.endsWith('/members')) return 'members';
-  if (pathname.startsWith('/w/') && pathname.includes('/tags/')) return 'tags';
-  if (pathname.startsWith('/w/') && pathname.includes('/t/')) return 'team';
-  if (pathname.startsWith('/w/')) return 'ws-detail';
-  if (pathname.startsWith('/u/')) return 'profile-view';
-  if (pathname.startsWith('/connection/')) return 'connection';
-  if (pathname.startsWith('/invite/')) return 'invite';
-  return 'other';
-}
+// Kept as this module's export (the tests import it from here): the
+// stable route names live in src/lib/route-name.ts now that the client
+// reporter (card #122) and the server logger read them too.
+export { routeNameOf } from '../lib/route-name';
 
 /** The route-level fallback. Mounted once per caught error — the error
  * ID and its telemetry event are created exactly once per occurrence. */
@@ -55,13 +43,16 @@ function RouteError(props: { variant: StatusVariant; error: () => unknown; reset
   const location = useLocation();
   const errorId = crypto.randomUUID();
   onSettled(() => {
-    captureUiError({
-      panel: 'route',
+    // The sanitized report (card #122): name, code, route pattern,
+    // release and this ID — never the message.
+    reportClientError({
+      source: 'route',
+      error: props.error(),
       route: routeNameOf(location.pathname),
+      errorId,
       code:
         readOrbitError(props.error())?.code ??
         (isAuthRequired(props.error()) ? 'AUTH_REQUIRED' : 'UNKNOWN'),
-      errorId,
     });
     // Auth errors redirect instead of rendering — the panel boundary
     // does the same for its panel; here the whole route cannot work.
