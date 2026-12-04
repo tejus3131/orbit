@@ -49,7 +49,7 @@
 // pending, peers keep the prediction), and the drain additionally wakes
 // on focus/visibility (Background Sync is deliberately out of scope
 // here — a separate fix owns the service worker).
-import { createEffect, onCleanup } from 'solid-js';
+import { createEffect, flush, onCleanup } from 'solid-js';
 import { isServer } from '@solidjs/web';
 
 import type { BoardSnapshot } from './boards';
@@ -913,6 +913,10 @@ export function createBoardOutbox(options: {
         engine.replay(spec, record.id);
         heldHere.add(record.id);
         claim(record.id);
+        // The resume below reads the engine's op list, and a store write
+        // is not readable until it flushes: without this the op entered
+        // just now is not found, is never sent and never tried again.
+        flush();
       }
       outboxBumpAttempts(userId, record.id);
       // An earlier park's verdict must not answer for this attempt.

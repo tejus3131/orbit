@@ -38,13 +38,16 @@ export function CardDrawerLayer(props: {
   navigate: BoardSync['navigate'];
   panelWidth: BoardUi['panelWidth'];
 }) {
+  // Keyed: another card is another drawer. Its engines, drafts and
+  // queued rows must never carry over — offline, a card with nothing
+  // saved would keep showing the previous card's comments.
   return (
-    <Show when={props.openCardId()}>
+    <Show when={props.openCardId()} keyed>
       {(cardId) => (
         <PanelBoundary name="card-drawer" route="board">
           <CardDrawer
             boardId={props.view().board.id}
-            cardId={cardId()}
+            cardId={cardId}
             clientOp={props.openCardOp()}
             cards={props.view().cards}
             members={props.detail().members}

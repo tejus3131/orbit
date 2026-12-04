@@ -447,7 +447,13 @@ export function echoBoardOp(durable: BoardSnapshot, payload: BoardOpPayload): bo
     case 'delete-card':
       return !durable.cards.some((c) => c.id === payload.cardId);
     case 'comment-created': {
-      const card = durable.cards.find((c) => c.id === payload.cardId);
+      // A card made offline is named by its temp id here; once it lands
+      // only its create stamp still finds it.
+      const card = durable.cards.find(
+        (c) =>
+          c.id === payload.cardId ||
+          Boolean(payload.cardClientOp && c.client_op === payload.cardClientOp),
+      );
       // The author's count is a lower bound: any durable count at or past
       // it means the comment landed (concurrent ones only raise it).
       return !!card && card.comment_count >= payload.countBefore + 1;
