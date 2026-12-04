@@ -36,7 +36,7 @@
   },
   "simple-git-hooks": {
     "pre-commit": "pnpm lint-staged",
-    "commit-msg": "pnpm exec commitlint --edit $1"
+    "commit-msg": "[ ! -x node_modules/.bin/commitlint ] || [ ! -f commitlint.config.mjs ] || pnpm exec commitlint --edit \"$1\""
   },
   "lint-staged": {
     "*.{ts,tsx,css,json,jsonc}": [

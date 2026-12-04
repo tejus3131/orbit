@@ -88,7 +88,9 @@ implementation ([`scripts/commit-conventions.mjs`](scripts/commit-conventions.mj
 with tests in [`scripts/commit-conventions.test.mjs`](scripts/commit-conventions.test.mjs)):
 
 - **Commit header** — the `commit-msg` hook (commitlint, installed by
-  `pnpm install` via `simple-git-hooks`).
+  `pnpm install` via `simple-git-hooks`; it no-ops when commitlint or
+  its config is missing from the checkout, so a shared hooks directory
+  never breaks another checkout).
 - **PR title** — the `pr-title` CI workflow. A squash merge makes the PR
   title the commit subject on `preview`, so both must follow the same
   grammar.
