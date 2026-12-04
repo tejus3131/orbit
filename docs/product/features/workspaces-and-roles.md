@@ -121,8 +121,9 @@ generic server error, because unmarked server-fn errors are sanitised.
 > membership changes (including leaving), team changes, and the
 > board-creation policy and invite-domain allowlist will be disabled
 > with the reason shown — access changes and invites are never queued.
-> Deleting the workspace itself will queue (the ADR's deletes rule). MCP
-> workspace tools are online-only.
+> Deleting the workspace removes every member's access and isn't
+> classified by the matrix yet; it must not be queued without a new
+> decision. MCP workspace tools are online-only.
 
 ## Telemetry
 

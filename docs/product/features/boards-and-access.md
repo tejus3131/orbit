@@ -94,10 +94,11 @@ writes queue in memory.
 
 > **Offline target ([ADR-0022](../../decisions/0022-offline-model.md)):**
 > Opening a previously opened board will stay local-only (cached).
-> Creating, renaming, and deleting a board will queue. Granting or
-> revoking access, requesting access, and flipping the delegation flag
-> are access changes: they'll be disabled with the reason shown, never
-> queued. MCP board tools are online-only.
+> Creating and renaming a board will queue. Deleting a board isn't
+> classified by the matrix yet. Granting or revoking access, requesting
+> access, and flipping the delegation flag are access changes: they'll be
+> disabled with the reason shown, never queued. MCP board tools are
+> online-only.
 
 ## Telemetry
 
