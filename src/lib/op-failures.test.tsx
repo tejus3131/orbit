@@ -152,9 +152,7 @@ const WS_SAMPLES: Record<WorkspaceOpPayload['kind'], WorkspaceOpPayload> = {
   'invite-created': {
     kind: 'invite-created',
     id: 'i1',
-    email: 'priya@example.com',
     role: 'member',
-    token: 'tok',
     createdAt: '',
     expiresAt: '',
   },
@@ -164,7 +162,6 @@ const WS_SAMPLES: Record<WorkspaceOpPayload['kind'], WorkspaceOpPayload> = {
     userId: 'u2',
     role: 'member',
     displayName: 'Priya',
-    email: 'priya@example.com',
     avatarUrl: null,
   },
   'member-role': { kind: 'member-role', userId: 'u2', role: 'admin' },
