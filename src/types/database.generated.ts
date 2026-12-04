@@ -866,6 +866,9 @@ isOneToOne: false
 "auth_check_email":
 { Args: { "p_email": string }; Returns: Json
                            },
+"chat_audience_level":
+{ Args: { "p_board_id": string,"p_card_id": string,"p_user_id": string }; Returns: string
+                           },
 "delete_board_message":
 { Args: { "p_id": string }; Returns: Json
                            },
