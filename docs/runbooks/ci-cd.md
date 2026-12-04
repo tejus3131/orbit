@@ -449,7 +449,7 @@ tests (`quality.yml`); no GitHub secret or variable holds any of them.
   (W2/W3): `contents: write` + `deployments: write` for the release
   tag/notes and the deployment record — the deploy legs themselves
   authenticate with environment secrets, not the job token. pr-intel's
-  `classify` job (W1b): `pull-requests: read` + `issues: write` for
+  `classify` job (W1b): `pull-requests: write` + `issues: write` for
   labels and the report comment. Scorecard's analysis job: the one
   `id-token: write` — the minimum the OSSF publish API accepts (W7).
   No PR-triggered job writes except `classify`, which runs for
