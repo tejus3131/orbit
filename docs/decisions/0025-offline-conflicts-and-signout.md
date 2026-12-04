@@ -34,9 +34,9 @@ teammate had already removed wedged the queue with NOT_FOUND. Card
    takes effect immediately on the device; the user is warned about
    unsent changes before the local queue is discarded; the server
    session is ended on the next reconnect.
-3. **Offline data is downloaded in advance and kept 30 days.** All
-   workspaces' screens plus the 20 most recent boards per visible
-   board list are cached ahead of use and retained for 30 days, so a
+3. **Offline data is downloaded in advance and kept 30 days.** The
+   screens of all the user's workspaces and their 20 most recent
+   boards are cached ahead of use and retained for 30 days, so a
    returning offline user lands on fresh-enough data.
 
 Replayed creates under the same `client_op` produce exactly one row
