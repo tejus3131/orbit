@@ -930,7 +930,9 @@ function createEngineBody<S extends object>(
         if (remote && retrying.has(entryId)) return true;
         const older = specs.get(entryId)?.writes;
         if (!older) return false;
-        if (remote) return held.has(entryId);
+        // Nor one that has not been sent at all: held for the drain, or
+        // parked behind the create it waits on.
+        if (remote) return held.has(entryId) || parked.has(entryId);
         return !older.every((field) => spec.writes?.includes(field));
       };
       const survivors = draft.list.filter(

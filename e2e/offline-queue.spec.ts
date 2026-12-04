@@ -119,6 +119,10 @@ test('offline changes queue, and a dashboard page drains them exactly once', asy
     await expect(page.locator('[data-msg-id]').filter({ hasText: chatBody })).toBeVisible();
   });
 
+  // All five changes are on the device before the page goes away: the
+  // write is asynchronous, and a script closes faster than a person.
+  await expect.poll(() => queuedCount(page)).toBe(5);
+
   await test.step('close the board page; a DASHBOARD page comes back online', async () => {
     await page.close();
     await context.setOffline(false);
@@ -158,7 +162,8 @@ test('offline changes queue, and a dashboard page drains them exactly once', asy
       { timeout: 15_000 },
     );
 
-    // The chat message landed once.
+    // The chat message landed once. The drawer covers the board header.
+    await drawer.getByRole('button', { name: '×' }).click();
     await liveBoard(other).getByTitle('Board chat').click();
     await expect(other.locator('[data-msg-id]').filter({ hasText: chatBody })).toHaveCount(1, {
       timeout: 15_000,
