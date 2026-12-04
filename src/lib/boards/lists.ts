@@ -52,8 +52,11 @@ export async function deleteList(listId: string): Promise<{ alreadyGone: boolean
   const id = assertId(listId, 'list id');
   const user = await requireUser(supabase);
   // One write path (ADR-5): the same per-op function the MCP delete_list
-  // tool runs — the time capsule's refusal (a list never takes its cards
-  // with it, 0059) lives only in SQL now, identical for web and MCP.
+  // tool runs. #268: the delete is a mark (deleted_at/deleted_by) — the
+  // row stays because cards.list_id cascades, so a list holding only
+  // resolved cards can finally be deleted without erasing them. Only
+  // OPEN cards refuse, and that rule lives only in SQL now, identical
+  // for web and MCP.
   // #257: a list that is already gone (the replay of an offline-queued
   // delete) is a SUCCESS that says so, not an error.
   const { data, error } = await supabase.rpc('mcp_delete_list', {

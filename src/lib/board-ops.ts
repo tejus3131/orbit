@@ -366,6 +366,8 @@ export function applyBoardOp(draft: BoardSnapshot, payload: BoardOpPayload, now:
         created_at: now,
         client_op: payload.clientOp,
         description: '',
+        deleted_at: null,
+        deleted_by: null,
       };
       draft.lists.push(row);
       break;
@@ -378,8 +380,12 @@ export function applyBoardOp(draft: BoardSnapshot, payload: BoardOpPayload, now:
       break;
     }
     case 'delete-list':
+      // #268: the delete is a mark — the list leaves the board but its
+      // resolved cards stay (they were the reason the delete was
+      // allowed). They render wherever resolved cards are shown (the
+      // side panel's resolved section), with the list name falling back
+      // to "a deleted list" where a name was asked for.
       draft.lists = draft.lists.filter((l) => l.id !== payload.listId);
-      draft.cards = draft.cards.filter((c) => c.list_id !== payload.listId);
       break;
     case 'update-board':
       draft.board = {

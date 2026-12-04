@@ -145,8 +145,8 @@ select is(pg_temp.orb($q$select public.mcp_delete_list(
                  '5eed0000-0000-4000-8000-000000000003'::uuid,
                  jsonb_build_object('list_id','5eed0000-0000-4000-8004-000000000011'),
                  null, null)$q$)->'detail'->>'message',
-          'this list still holds cards — move or resolve them first',
-          'deleting a list that still holds cards: the detail keeps the 0053 message');
+          'this list still has open cards — move or resolve them first',
+          'deleting a list that still has open cards: the detail keeps the 0053 message');
 
 select is(pg_temp.orb($q$select public.mcp_delete_board(
                  '5eed0000-0000-4000-8000-000000000003'::uuid,

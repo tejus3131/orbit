@@ -539,14 +539,14 @@ isOneToOne: true
                   ]
                 },"lists": {
                   Row: {
-                    "board_id": string,"client_op": string | null,"created_at": string,"description": string,"id": string,"name": string,"position": number
+                    "board_id": string,"client_op": string | null,"created_at": string,"deleted_at": string | null,"deleted_by": string | null,"description": string,"id": string,"name": string,"position": number
                   }
                   ComputedFields: never
                   Insert: {
-                    "board_id": string,"client_op"?: string | null,"created_at"?: string,"description"?: string,"id"?: string,"name": string,"position"?: number
+                    "board_id": string,"client_op"?: string | null,"created_at"?: string,"deleted_at"?: string | null,"deleted_by"?: string | null,"description"?: string,"id"?: string,"name": string,"position"?: number
                   }
                   Update: {
-                    "board_id"?: string,"client_op"?: string | null,"created_at"?: string,"description"?: string,"id"?: string,"name"?: string,"position"?: number
+                    "board_id"?: string,"client_op"?: string | null,"created_at"?: string,"deleted_at"?: string | null,"deleted_by"?: string | null,"description"?: string,"id"?: string,"name"?: string,"position"?: number
                   }
                   Relationships: [
                     {
@@ -554,6 +554,12 @@ isOneToOne: true
       columns: ["board_id"]
 isOneToOne: false
       referencedRelation: "boards"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "lists_deleted_by_fkey"
+      columns: ["deleted_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
       referencedColumns: ["id"]
     }
                   ]
@@ -878,6 +884,9 @@ isOneToOne: false
 "get_chat_seen":
 { Args: { "p_scope_id": string,"p_scope_type": string }; Returns: string
                            },
+"list_id_by_client_op":
+{ Args: { "p_board_id": string,"p_client_op": string }; Returns: string
+                           },
 "log_board_mentions":
 { Args: { "p_board_id": string,"p_body": string,"p_card_id"?: string,"p_source_id"?: string,"p_where": string }; Returns: number
                            },
@@ -889,6 +898,9 @@ isOneToOne: false
                            },
 "mark_chat_seen":
 { Args: { "p_scope_id": string,"p_scope_type": string,"p_seen_at"?: string }; Returns: string
+                           },
+"mark_list_deleted":
+{ Args: { "p_list_id": string }; Returns: boolean
                            },
 "mcp_add_comment":
 { Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json

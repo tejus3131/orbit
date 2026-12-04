@@ -65,6 +65,8 @@ const base = (): BoardSnapshot => ({
       created_at: '',
       client_op: null,
       description: '',
+      deleted_at: null,
+      deleted_by: null,
     },
     {
       id: 'l2',
@@ -74,6 +76,8 @@ const base = (): BoardSnapshot => ({
       created_at: '',
       client_op: null,
       description: '',
+      deleted_at: null,
+      deleted_by: null,
     },
   ],
   cards: [

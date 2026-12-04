@@ -58,7 +58,7 @@ const ERROR_CODES: { code: string; meaning: string; action: string }[] = [
   },
   {
     code: 'ORB_PRECONDITION',
-    meaning: 'A state to change first — a list that still holds cards, a resolved card.',
+    meaning: 'A state to change first — a list that still has open cards, a resolved card.',
     action: 'Do what the reason describes, then retry.',
   },
 ];
@@ -117,7 +117,7 @@ const TOOLS: { name: string; args: string; returns: string; note?: string }[] = 
     name: 'delete_list',
     args: 'list_id',
     returns: '—',
-    note: 'destructive: removes the list and its cards',
+    note: 'refuses while the list has open cards; resolved cards are kept',
   },
   {
     name: 'create_card',
