@@ -227,9 +227,9 @@ test('offline workspace create surfaces the offline message, never the raw fetch
   await ctx.close();
 });
 
-// ── case 5: an offline settings change says offline, not the fetch text ────
+// ── case 5: an offline settings change is disabled with the reason ────────
 
-test('offline members setting change surfaces the offline message, never the raw fetch error', async ({
+test('offline members setting is disabled with the reason, never a failed click', async ({
   browser,
 }) => {
   const ctx = await context(browser, 'owner', false);
@@ -237,12 +237,12 @@ test('offline members setting change surfaces the offline message, never the raw
   await page.goto(`/w/${WORKSPACE_ALPHA}/members`);
   await expect(page.getByRole('heading', { name: 'Members' })).toBeVisible();
   await ctx.setOffline(true);
-  // The board-creation policy: an owners-only setting whose save can
-  // never queue (ADR-0022) — it must fail immediately with the one
-  // honest sentence.
-  await page.getByRole('button', { name: '+ Team admins' }).click();
-
-  await expect(page.getByRole('alert')).toContainText(OFFLINE);
+  // #255 — the board-creation policy (an owners-only setting whose save
+  // can never queue, ADR-0022) now states its condition BEFORE the
+  // click: disabled, with the shared reason beside it — instead of
+  // failing after a click it could never serve.
+  await expect(page.getByRole('button', { name: '+ Team admins' })).toBeDisabled();
+  await expect(page.getByText('Offline — needs a connection').first()).toBeVisible();
   await expectNoTransportLeakage(page);
   await ctx.close();
 });
