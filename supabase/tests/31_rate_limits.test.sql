@@ -207,7 +207,10 @@ select is(pg_temp.as_user((select olivia from ids),
 
 -- This suite runs against the seeded (relaxed) stack: pin the REAL
 -- ceilings for its own transaction — the rollback restores the
--- relaxation for every other suite.
+-- relaxation for every other suite. The CASE keeps every other row
+-- (0120's request limits) as it is: this suite pins the creation
+-- ceilings only, and a NULL branch would abort the run on the
+-- not-null constraint.
 update public.rate_limits set max_count = case limit_name || ':' || window_kind
   when 'workspace_create:hour' then 3
   when 'board_create:minute' then 5
@@ -220,9 +223,12 @@ update public.rate_limits set max_count = case limit_name || ':' || window_kind
   when 'message_create:minute' then 60
   when 'invite_create:minute' then 10
   when 'invite_create_workspace:day' then 50
+  else max_count
 end;
-select is((select count(*) from public.rate_limits where max_count = 1000000), 0::bigint,
-          'the real ceilings are pinned for this transaction');
+select is(
+  (select count(*) from public.rate_limits
+   where max_count = 1000000 and subject_kind in ('person', 'workspace')), 0::bigint,
+  'the real creation ceilings are pinned for this transaction');
 
 -- ── 2. workspaces: 3 per hour per person ──────────────────────────────────
 select lives_ok($w$
