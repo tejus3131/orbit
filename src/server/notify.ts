@@ -404,14 +404,6 @@ export async function notifyTeamMentions(
   );
 }
 
-// ── the access flow's cross-user bookkeeping (service client) ─────────────
-
-/**
- * Dismiss every pending access_request for (board, subject) from every
- * admin's list. The rows belong to several users, so this goes through
- * the service client — the one place the access flow touches other
- * people's rows, and only ever to remove a satisfied request.
- */
 // ── Slack-style chat notification levels ───────────────────────────────────
 // Per user, per scope (a board's chat or a card's comments):
 //   all            — every message (as a quiet 'chat' row) + mentions
