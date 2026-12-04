@@ -14,9 +14,15 @@ import type { CardDrawerProps } from './types';
 // LIVE (phase 3, ADR-4): the events log streams its own rows and the
 // 10s poll is gone. The engine rides only the settings tab — the key
 // empties when it closes and the source idles without a channel.
-// The open mark keeps its old contract (ends at the first paint —
-// the cached page on a warm open, the live page cold).
 type TimelineSnapshot = { list: CardEventRow[] };
+
+/** The engine's empty seed, hoisted so the IDLE key's source can yield
+ *  the SAME object (#260): the merge effect resolves the engine only on
+ *  a snapshot that isn't `empty` by reference, so an idle (chat-tab)
+ *  key must not mark the timeline loaded — offline, the drawer's
+ *  activity placeholder reads `resolved()` to say "needs a connection"
+ *  instead of the untrue "nothing has happened yet". */
+const EMPTY: TimelineSnapshot = { list: [] };
 
 export function createCardTimeline(
   props: CardDrawerProps,
@@ -57,7 +63,7 @@ export function createCardTimeline(
       return cancellable<TimelineSnapshot>(
         (async function* (): AsyncGenerator<TimelineSnapshot> {
           if (!key) {
-            yield { list: [] };
+            yield EMPTY;
             return;
           }
           for await (const list of stream) yield { list };
@@ -69,7 +75,7 @@ export function createCardTimeline(
       );
     },
     key: () => (tab() === 'settings' ? cardIdNow() : ''),
-    empty: { list: [] },
+    empty: EMPTY,
     clone: (snapshot) => ({ list: snapshot.list.slice() }),
     merge: (draft, snapshot) => {
       // Read-only trail: the durable list wins outright; the rows are
@@ -95,5 +101,5 @@ export function createCardTimeline(
     void props.workspaceTags.length;
     return events().slice();
   });
-  return { events, timelineRows };
+  return { events, timelineRows, timelineEngine };
 }

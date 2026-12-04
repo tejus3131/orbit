@@ -492,12 +492,16 @@ function createEngineBody<S extends object>(
 
   // A source that failed while the network was down stays failed: the
   // live wire retries a connection it had, not one it never got. When
-  // connectivity returns, pull a fresh source (#254).
+  // connectivity returns, pull a fresh source (#254). #260 widens the
+  // re-pull to a source that never delivered anything (a surface opened
+  // offline with nothing saved): its engine is unresolved and just as
+  // dead, so reconnect is the moment it finally loads — without it the
+  // "needs a connection" state would persist until a manual reload.
   const [generation, setGeneration] = createSignal(0);
   if (!isServer) {
     onCleanup(
       onConnectivityChange(() => {
-        if (connectivity() === 'online' && untrack(status) === 'offline') {
+        if (connectivity() === 'online' && (untrack(status) === 'offline' || !untrack(resolved))) {
           setGeneration((n) => n + 1);
         }
       }),
