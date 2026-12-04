@@ -151,7 +151,7 @@ export const boardsTools: ToolDef[] = [
   },
   {
     name: 'delete_list',
-    description: 'Delete a list. Refuses while the list holds cards — move or resolve them first (cards are never deleted). Boards where you only have view access (get_board shows your_access: \'view\') fail with a read-only error instead of editing.',
+    description: 'Delete a list. Refuses while the list has OPEN cards — move or resolve them first. Resolved cards do not count: they are kept (with their history) and the list just disappears from the board. Boards where you only have view access (get_board shows your_access: \'view\') fail with a read-only error instead of editing.',
     inputSchema: {
       type: 'object',
       properties: { list_id: { type: 'string', format: 'uuid' } },

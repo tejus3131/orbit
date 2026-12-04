@@ -150,7 +150,7 @@ export function DetailHoverCard(props: {
                           <p class="mt-1 text-xs text-neutral-400">
                             in{' '}
                             <span class="font-medium text-neutral-500 dark:text-neutral-300">
-                              {list()?.name ?? '…'}
+                              {list()?.name ?? 'a deleted list'}
                             </span>
                             <Show when={target().priority}> · {target().priority}</Show>
                           </p>

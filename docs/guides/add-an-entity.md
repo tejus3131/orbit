@@ -50,11 +50,14 @@ Rules this codebase follows:
   (`card_tags`, `card_assignees`, `card_comments`, `card_counters` in
   `src/lib/boards/stream.ts`), and that costs every viewer.
 - **Deletion policy.** Decide whether rows can be deleted. Orbit keeps a
-  "time capsule": cards, tags, and lists that still hold cards can't be
-  deleted except through `orbit.purge`-gated paths (`guard_card_delete`,
-  `guard_tag_delete`, `guard_list_delete`, latest definitions in
-  `0085_rebrand_orbit.sql`). If history will reference the entity by id,
-  copy that pattern.
+  "time capsule": cards and tags can't be deleted except through
+  `orbit.purge`-gated paths (`guard_card_delete`, `guard_tag_delete`,
+  latest definitions in `0085_rebrand_orbit.sql`). Lists are the one
+  soft-delete (`0115`, card #268): a list with no open cards is marked
+  (`deleted_at`/`deleted_by`) and hidden by the SELECT policy — its
+  resolved cards keep the row, so `cards.list_id`'s cascade never fires —
+  and the hard row-delete stays purge-gated (`guard_list_delete`). If
+  history will reference the entity by id, copy one of those patterns.
 - **Expand only.** The table, and any columns you add to existing tables,
   must be additive so a code revert stays safe. See
   `docs/runbooks/rollback.md` §4 on PR #114 (open on `preview`).

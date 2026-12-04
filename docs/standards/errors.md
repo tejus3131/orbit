@@ -32,7 +32,7 @@ fix.
 | `CONFLICT`     | The change collides with existing state (reserved; no SQL site yet).                                                 | Re-fetch, then decide.                                  |
 | `VALIDATION`   | The request itself is malformed (bad cursor, bad enum, empty name, unknown op).                                      | Fix the request; retrying it unchanged fails again.     |
 | `RATE_LIMITED` | Too many requests, too fast.                                                                                         | Retry after a pause — the only retryable code.          |
-| `PRECONDITION` | A state the caller must change first (a list that still holds cards, an unresolved card).                            | Explain what to change; no retry.                       |
+| `PRECONDITION` | A state the caller must change first (a list that still has open cards, an unresolved card).                         | Explain what to change; no retry.                       |
 
 **`OUT_OF_SCOPE` and `FORBIDDEN` are distinct on purpose** — the first is
 the _connection's_ boundary (the fix is widening the connection's
@@ -47,7 +47,7 @@ One raise site for everything — `public.orb_raise` (0097):
 ```sql
 perform public.orb_raise(
   'PRECONDITION',                              -- the catalogue code
-  'this list still holds cards — move or resolve them first',  -- the human text
+  'this list still has open cards — move or resolve them first',  -- the human text
   jsonb_build_object('entity', 'list'));       -- optional context
 ```
 
