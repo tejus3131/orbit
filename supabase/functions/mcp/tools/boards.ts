@@ -76,21 +76,29 @@ export const boardsTools: ToolDef[] = [
   },
   {
     name: 'delete_board',
-    description: `Delete a board and everything in it. Destructive. Boards where you only have view access (get_board shows your_access: 'view') fail with a read-only error instead of editing. Cards can never be deleted on their own — a board that still holds cards refuses unless force is true, the deliberate purge that removes them permanently.`,
+    description: `Retire a board (#268): it leaves the dashboard, pickers and search, becomes read-only for everyone, and everything inside it — lists, cards, chat, history — is kept. Reversible with revive_board. Nothing is deleted: a board that still holds OPEN cards refuses (resolve them first), and a board that holds resolved work retires but keeps it. Fails on boards where you only have view access (get_board shows your_access: 'view').`,
     inputSchema: {
       type: 'object',
       properties: {
         board_id: { type: 'string', format: 'uuid' },
-        force: {
-          type: 'boolean',
-          description:
-            'Required to delete a board that still holds cards — a deliberate, fully destructive purge (cards included).',
-        },
       },
       required: ['board_id'],
       additionalProperties: false,
     },
     op: 'delete_board',
+  },
+  {
+    name: 'revive_board',
+    description: `Bring a retired board back: it returns to the dashboard, pickers and search, editable again, with everything it kept while retired. The same right as retiring (board owner or workspace owner/admin). A board that was never retired answers { revived: false, already_live: true }.`,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        board_id: { type: 'string', format: 'uuid' },
+      },
+      required: ['board_id'],
+      additionalProperties: false,
+    },
+    op: 'revive_board',
   },
   {
     name: 'update_board',

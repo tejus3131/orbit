@@ -89,9 +89,10 @@ export const WORKSPACE_ENTITIES: PermissionEntity[] = [
         requires: 'boards.read',
         role: 'member',
       }),
-      write('delete', 'Delete boards', ['delete_board'], {
+      write('delete', 'Retire & revive boards', ['delete_board', 'revive_board'], {
         requires: 'boards.read',
         role: 'admin',
+        hint: 'Retiring is reversible — nothing is deleted',
       }),
     ],
   },
