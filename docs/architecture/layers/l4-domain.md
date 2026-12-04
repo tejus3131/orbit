@@ -33,7 +33,10 @@ domain functions.
 - Contain mutation logic: validation + orchestration only; the write and
   its event logging live in L0's per-op functions (ADR-5).
 - Grow unbounded files: domain reads and mutations split by concern as
-  they grow. A 2,000-line module is a review blocker.
+  they grow. A module over 1,000 lines is a review blocker — enforced
+  by CI (`scripts/check-file-sizes.mjs`, part of `pnpm lint`, card
+  #137): routes ≤ 300, modules ≤ 1,000, today's offenders in a shrinking
+  allow-list.
 
 ## Rules
 

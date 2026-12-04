@@ -370,7 +370,8 @@ What each status rests on:
   `index.tsx` (738), `profile.tsx` (545), and six more between 300 and 565.
   Card #137 has turned `b/[boardId].tsx` into a 195-line wiring file (helpers
   and panels in `src/components/board/route/`). The boards module and the
-  card drawer (#137) are split under L4's 2,000-line limit.
+  card drawer (#137) are split under L4's module size limit — 1,000
+  lines, CI-enforced (`scripts/check-file-sizes.mjs`) since card #137.
 
 The flag foundation and the developer-playground access contract were a
 prerequisite for the first redesign surface. Both are done: ADR-0017 and
