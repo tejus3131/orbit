@@ -22,7 +22,7 @@ import { perfActive } from './lib/perf';
 import { cachePersist, cacheSetUser } from './lib/cache';
 import { appName } from './lib/brand';
 import { EntityContext, createEntityStore } from './lib/entity-store';
-import { OpFailuresProvider } from './lib/op-failures';
+import { OpFailuresProvider, createOpFailures } from './lib/op-failures';
 import { OpFailuresTray } from './components/OpFailuresTray';
 // The frozen type token's face (docs/standards/design-system.md — one family).
 // The self-hosted @font-face in app.css serves the latin subset from
@@ -44,6 +44,8 @@ export default function App() {
         // client, once per request on the server (module state would leak
         // across requests).
         const entities = createEntityStore();
+        // The failed-writes tray (#121), created here for the same reasons.
+        const failures = createOpFailures();
         // The perf flag's ACCESSOR, created once (reads ?perf=1/0 and
         // localStorage); Show reads it below so the panel reacts to the
         // URL param and its own Close button.
@@ -61,7 +63,10 @@ export default function App() {
         createEffect(
           () => me()?.id ?? '',
           (id) => {
-            if (lastUserId !== undefined && lastUserId !== id) entities.clear();
+            if (lastUserId !== undefined && lastUserId !== id) {
+              entities.clear();
+              failures.clear();
+            }
             lastUserId = id;
             cacheSetUser(id);
           },
@@ -76,7 +81,7 @@ export default function App() {
         );
         return (
           <EntityContext value={entities}>
-            <OpFailuresProvider>
+            <OpFailuresProvider api={failures}>
               <>
                 <Title>{appName}</Title>
                 <ThemeSync me={me} />

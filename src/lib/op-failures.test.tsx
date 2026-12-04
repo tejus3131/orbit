@@ -439,6 +439,41 @@ describe('the failures tray (#121)', () => {
   });
 });
 
+describe('the failures tray across users (#121)', () => {
+  it('forgets every line when cleared, as on a change of signed-in user', async () => {
+    let api!: OpFailuresApi;
+    let engine!: ReturnType<typeof createBoardEngine>;
+    const utils = render(() => (
+      <OpFailuresProvider>
+        <TrayProbe
+          onReady={(a, e) => ((api = a), (engine = e))}
+          initial={base()}
+          failSend={() => true}
+        />
+      </OpFailuresProvider>
+    ));
+    await settle();
+
+    engine.mutate({
+      kind: 'update-board',
+      guards: ['board'],
+      describe: () => 'rename board “Roadmap”',
+      apply: (draft) => {
+        draft.board = { ...draft.board, name: 'Roadmap 2027' };
+      },
+      send: () => Promise.reject(new OrbitError('READ_ONLY', 'you only have VIEW access')),
+      echo: (durable) => durable.board.name === 'Roadmap 2027',
+    });
+    await settle();
+    expect(api.list()).toHaveLength(1);
+
+    api.clear();
+    await settle();
+    expect(api.list()).toHaveLength(0);
+    utils.unmount();
+  });
+});
+
 /** A fake route: creates an engine and wires it into the tray, the way
  * the real routes do (the probe's disposal is the route unmounting). */
 function TrayProbe(props: {

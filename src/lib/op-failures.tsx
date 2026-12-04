@@ -9,7 +9,7 @@
 // (docs/standards/errors.md): a catalogue failure shows its human text,
 // the engine's own timeout literal is kept, everything else degrades to
 // generic copy.
-import { createContext, createEffect, createStore, onCleanup, useContext } from 'solid-js';
+import { createContext, createEffect, createStore, onCleanup, untrack, useContext } from 'solid-js';
 import type { JSX } from '@solidjs/web';
 
 import { isRetryableCode, type ErrorCode } from './errors/catalogue';
@@ -69,9 +69,12 @@ export type OpFailuresApi = {
   retry: (id: string) => void;
   /** Dismiss routes to the owning engine, or just clears a stale line. */
   dismiss: (id: string) => void;
+  /** Forget every line — the signed-in user changed, and summaries carry
+   *  that user's card and board names. */
+  clear: () => void;
 };
 
-function createOpFailures(): OpFailuresApi {
+export function createOpFailures(): OpFailuresApi {
   const [store, setStore] = createStore<{ list: OpFailure[] }>({ list: [] });
   const handlers = new Map<string, { retry: () => void; dismiss: () => void }>();
 
@@ -151,6 +154,12 @@ function createOpFailures(): OpFailuresApi {
       if (handler) handler.dismiss();
       else remove(id); // stale — nothing to tell, just clear the line
     },
+    clear: () => {
+      handlers.clear();
+      setStore((draft) => {
+        draft.list = [];
+      });
+    },
   };
   return api;
 }
@@ -159,11 +168,15 @@ const OpFailuresContext = createContext<OpFailuresApi>();
 
 /** The tray's provider — app chrome. Created per app on the client and
  *  per request on the server, like the entity store (module state
- *  would leak across requests). */
-export function OpFailuresProvider(props: { children?: JSX.Element }): JSX.Element {
-  // Solid 2 contexts take their value as a prop; the provider owns the
-  // store, created once here.
-  const api = createOpFailures();
+ *  would leak across requests). The app passes its own `api` so it can
+ *  clear it when the signed-in user changes. */
+export function OpFailuresProvider(props: {
+  api?: OpFailuresApi;
+  children?: JSX.Element;
+}): JSX.Element {
+  // Solid 2 contexts take their value as a prop; the store is created
+  // once, here when the caller brought none.
+  const api = untrack(() => props.api) ?? createOpFailures();
   return <OpFailuresContext value={api}>{props.children}</OpFailuresContext>;
 }
 
