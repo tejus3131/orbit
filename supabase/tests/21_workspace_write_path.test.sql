@@ -11,7 +11,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(34);
+select plan(65);
 
 -- The session's base role, restored after every impersonated call.
 create temp table base on commit drop as select current_user as role_name;
@@ -225,6 +225,179 @@ select throws_like(
                                  'name', '   '))$$,
   'ORB_VALIDATION',
   'web: the empty-name refusal survives the move');
+
+-- ── teams: the web path vs the MCP path ────────────────────────────────────
+-- owner creates a team through mcp_create_team; the MCP twin (the
+-- tool the agent runs) must land the same row.
+select is((pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_create_team',
+              jsonb_build_object('workspace_id', '5eed0000-0000-4000-8001-00000000000a'::uuid,
+                                 'name', ' Testflight ', 'description', 'The test crew'))
+            -> 'data' ->> 'team_id') is not null, true,
+          'web: createTeam lands through the op');
+select is((select t.name from public.teams t
+            where t.name = 'Testflight'), 'Testflight',
+          'web: the name landed trimmed');
+-- The workspace OWNER is not auto-added; the MCP twin by an ADMIN is.
+select is((select count(*)::int from public.team_members tm
+            join public.teams t on t.id = tm.team_id
+            where t.name = 'Testflight'), 0,
+          'web: the ws owner did not become a member (the GitHub org-owner model)');
+select is((pg_temp.mcp('5eed0000-0000-4000-8000-000000000002'::uuid, 'create_team',
+              jsonb_build_object('workspace_id', '5eed0000-0000-4000-8001-00000000000a'::uuid,
+                                 'name', 'Design'))
+            -> 'data' ->> 'team_id') is not null, true,
+          'mcp: the agent path creates the same way');
+select is((select tm.role from public.team_members tm
+            join public.teams t on t.id = tm.team_id
+            where t.name = 'Design' and tm.user_id = '5eed0000-0000-4000-8000-000000000002'::uuid), 'admin',
+          'mcp: a non-owner founder became the team admin');
+select throws_like(
+  $$select pg_temp.web('5eed0000-0000-4000-8000-000000000002'::uuid, 'mcp_create_team',
+              jsonb_build_object('workspace_id', '5eed0000-0000-4000-8001-00000000000a'::uuid,
+                                 'name', '  '))$$,
+  'ORB_VALIDATION',
+  'web: a whitespace-only team name is refused (the app rule, both paths)');
+
+-- add_team_member: the workspace-membership gate + the notification.
+select throws_like(
+  $$select pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_add_team_member',
+              jsonb_build_object('team_id', (select id from public.teams where name = 'Testflight'),
+                                 'user_id', '5eed0000-0000-4000-8000-000000000005'::uuid))$$,
+  'ORB_VALIDATION',
+  'web: adding a non-workspace-member is refused (the app rule)');
+select is((pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_add_team_member',
+              jsonb_build_object('team_id', (select id from public.teams where name = 'Testflight'),
+                                 'user_id', '5eed0000-0000-4000-8000-000000000003'::uuid,
+                                 'role', 'admin'))
+            ->> 'ok'), 'true',
+          'web: addTeamMember lands through the op');
+select is((select count(*)::int from public.notifications n
+            where n.kind = 'team_added'
+              and n.subject_team_id = (select id from public.teams where name = 'Testflight')
+              and n.user_id = '5eed0000-0000-4000-8000-000000000003'::uuid), 1,
+          'web: the team_added notification landed in the same transaction');
+select is((pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_add_team_member',
+              jsonb_build_object('team_id', (select id from public.teams where name = 'Testflight'),
+                                 'user_id', '5eed0000-0000-4000-8000-000000000003'::uuid,
+                                 'role', 'member'))
+            -> 'notifications' -> 0 ->> 'kind'), 'team_added',
+          'web: the op result carries the row for the push fan-out');
+select is((select tm.role from public.team_members tm
+            where tm.team_id = (select id from public.teams where name = 'Testflight')
+              and tm.user_id = '5eed0000-0000-4000-8000-000000000003'::uuid), 'member',
+          'web: a re-add updated the role (upsert, like the app)');
+
+-- set_team_member_role: update-only, no-op on a missing row.
+select is((pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_set_team_member_role',
+              jsonb_build_object('team_id', (select id from public.teams where name = 'Testflight'),
+                                 'user_id', '5eed0000-0000-4000-8000-000000000003'::uuid,
+                                 'role', 'admin'))
+            -> 'data' ->> 'updated'), 'true',
+          'web: the role change landed');
+select is((pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_set_team_member_role',
+              jsonb_build_object('team_id', (select id from public.teams where name = 'Testflight'),
+                                 'user_id', '5eed0000-0000-4000-8000-000000000004'::uuid,
+                                 'role', 'admin'))
+            -> 'data' ->> 'updated'), 'false',
+          'web: a missing member is a no-op, not an error (the app behaviour)');
+
+-- The remaining members for the board-grant tests: Vic (004, a plain
+-- member with no access to the Private board) and the ws admin (002).
+select is((pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_add_team_member',
+              jsonb_build_object('team_id', (select id from public.teams where name = 'Testflight'),
+                                 'user_id', '5eed0000-0000-4000-8000-000000000004'::uuid))
+            ->> 'ok'), 'true',
+          'web: Vic joined the team');
+select is((pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_add_team_member',
+              jsonb_build_object('team_id', (select id from public.teams where name = 'Testflight'),
+                                 'user_id', '5eed0000-0000-4000-8000-000000000002'::uuid))
+            ->> 'ok'), 'true',
+          'web: the ws admin joined the team');
+
+-- set_board_team_access on the Private board (…8003-…-0003): only
+-- Mia (003) has explicit access — Vic (004) gains through the team,
+-- the ws admin (002) never needed it.
+select is((pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_set_board_team_access',
+              jsonb_build_object('board_id', '5eed0000-0000-4000-8003-000000000003'::uuid,
+                                 'team_id', (select id from public.teams where name = 'Testflight'),
+                                 'access', 'edit'))
+            ->> 'ok'), 'true',
+          'web: setBoardTeamAccess grants through the op');
+select is((select count(*)::int from public.notifications n
+            where n.kind = 'access_granted'
+              and n.board_id = '5eed0000-0000-4000-8003-000000000003'::uuid
+              and n.user_id = '5eed0000-0000-4000-8000-000000000004'::uuid), 1,
+          'web: the gaining member was notified (the only-way-in rule)');
+select is((select count(*)::int from public.notifications n
+            where n.kind = 'access_granted'
+              and n.board_id = '5eed0000-0000-4000-8003-000000000003'::uuid
+              and n.user_id = '5eed0000-0000-4000-8000-000000000002'::uuid), 0,
+          'web: the ws admin was NOT notified (role powers, never blocked)');
+-- A re-grant (edit -> view) notifies nobody: the members already had
+-- their way in — the blocked set is computed BEFORE the upsert, with
+-- the team's current grant counted, exactly like the app's writer.
+select is((pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_set_board_team_access',
+              jsonb_build_object('board_id', '5eed0000-0000-4000-8003-000000000003'::uuid,
+                                 'team_id', (select id from public.teams where name = 'Testflight'),
+                                 'access', 'view'))
+            -> 'notifications'), '[]'::jsonb,
+          'web: a re-grant notifies nobody (they could already see it)');
+select is((pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_set_board_team_access',
+              jsonb_build_object('board_id', '5eed0000-0000-4000-8003-000000000003'::uuid,
+                                 'team_id', (select id from public.teams where name = 'Testflight'),
+                                 'access', null))
+            -> 'notifications' -> 0 ->> 'kind'), 'access_revoked',
+          'web: the clear carries the losing notifications');
+select is((select count(*)::int from public.board_team_access bta
+            where bta.team_id = (select id from public.teams where name = 'Testflight')), 0,
+          'web: the clear removed the grant');
+
+-- delete_team: the member-count precondition, then the decommission.
+select throws_like(
+  $$select pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_delete_team',
+              jsonb_build_object('team_id', (select id from public.teams where name = 'Testflight')))$$,
+  'ORB_PRECONDITION',
+  'web: a team holding members refuses (0068, one rule for both paths)');
+select is((pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_remove_team_member',
+              jsonb_build_object('team_id', (select id from public.teams where name = 'Testflight'),
+                                 'user_id', '5eed0000-0000-4000-8000-000000000003'::uuid))
+            -> 'notifications' -> 0 ->> 'kind'), 'team_removed',
+          'web: removeTeamMember carries the notification for the push fan-out');
+select is((select count(*)::int from public.notifications n
+            where n.kind = 'team_removed'
+              and n.subject_team_id = (select id from public.teams where name = 'Testflight')
+              and n.user_id = '5eed0000-0000-4000-8000-000000000003'::uuid), 1,
+          'web: the team_removed notification landed in the same transaction');
+-- Empty the team, then decommission + reinstate.
+select is((pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_remove_team_member',
+              jsonb_build_object('team_id', (select id from public.teams where name = 'Testflight'),
+                                 'user_id', '5eed0000-0000-4000-8000-000000000004'::uuid))
+            ->> 'ok'), 'true',
+          'web: Vic left the team');
+select is((pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_remove_team_member',
+              jsonb_build_object('team_id', (select id from public.teams where name = 'Testflight'),
+                                 'user_id', '5eed0000-0000-4000-8000-000000000002'::uuid))
+            ->> 'ok'), 'true',
+          'web: the ws admin left the team');
+select is((pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_delete_team',
+              jsonb_build_object('team_id', (select id from public.teams where name = 'Testflight')))
+            -> 'data' ->> 'deactivated'), 'true',
+          'web: the empty team decommissioned');
+select is((select deactivated_at is not null from public.teams
+            where name = 'Testflight'), true,
+          'web: deactivated_at landed (the row STAYS)');
+select is((pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_reinstate_team',
+              jsonb_build_object('team_id', (select id from public.teams where name = 'Testflight')))
+            -> 'data' ->> 'reinstated'), 'true',
+          'web: reinstateTeam clears the stamp');
+select is((select deactivated_at is null from public.teams
+            where name = 'Testflight'), true,
+          'web: the team is active again');
+select throws_like(
+  $$select pg_temp.web('5eed0000-0000-4000-8000-000000000003'::uuid, 'mcp_delete_team',
+              jsonb_build_object('team_id', (select id from public.teams where name = 'Testflight')))$$,
+  'ORB_FORBIDDEN',
+  'web: a plain member cannot decommission (the app gate, both paths)');
 
 select * from finish();
 rollback;
