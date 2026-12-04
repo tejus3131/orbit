@@ -1408,6 +1408,13 @@ export default function Board(props: RouteProps<'/b/:boardId'>) {
                   Reconnecting…
                 </span>
               </Show>
+              {/* A dead live stream with nothing queued: the chip below
+                  only speaks about changes, so say it here. */}
+              <Show when={engine.status() === 'offline' && !engine.saving()}>
+                <span class="rounded-full bg-red-50 px-2 py-0.5 text-red-600 dark:bg-red-950 dark:text-red-400">
+                  Offline
+                </span>
+              </Show>
               {/* The sync status chip (#146): the old Syncing pill, Offline
                   pill and SyncWatermark merged into one honest chip —
                   "N failed" opens the failures tray. */}

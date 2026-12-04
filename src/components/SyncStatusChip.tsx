@@ -91,7 +91,10 @@ export function SyncStatusChip(props: {
     () => state().kind,
     (kind) => {
       if (announced === kind) return;
+      // A board that opens already synced has nothing to announce.
+      const opening = announced === undefined;
       announced = kind;
+      if (opening && kind === 'synced') return;
       setAnnouncement(announceFor(state()));
     },
   );
