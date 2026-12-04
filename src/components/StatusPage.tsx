@@ -46,6 +46,11 @@ export type StatusPageProps = {
    *  Empty by default: fabricated IDs without server correlation would
    *  be noise (server correlation is #118's boundaries' job). */
   errorId?: string | null;
+  /** #118's route boundary: render a "Copy error ID" button beside the
+   *  error ID (the support flow — the person pastes the handle, and it
+   *  matches the boundary's ui_error event). Client-only affordance:
+   *  the button hides where the clipboard API is missing. */
+  copyErrorId?: boolean;
   /** 403 only: renders "Request access" as the primary action. Left
    *  unwired until the access-request flow can serve a self-request —
    *  the existing one reads the board row under board RLS, which hides
@@ -172,6 +177,61 @@ function RetryAction(props: { seconds?: number; onClick?: () => void }) {
   );
 }
 
+/** The secondary action: href renders a link, onClick a quiet button
+ *  (#118's "Go back" is a history step, not a page). */
+function SecondaryAction(props: { action: StatusAction }) {
+  return (
+    <Show
+      when={props.action.href}
+      fallback={
+        props.action.onClick ? (
+          <button
+            type="button"
+            class="text-orb-sm font-medium text-orb-text-2 hover:text-orb-text hover:underline"
+            onClick={() => props.action.onClick?.()}
+          >
+            {props.action.label}
+          </button>
+        ) : null
+      }
+    >
+      {(href) => (
+        <a
+          href={href()}
+          class="text-orb-sm font-medium text-orb-text-2 hover:text-orb-text hover:underline"
+        >
+          {props.action.label}
+        </a>
+      )}
+    </Show>
+  );
+}
+
+/** The copy-error-ID affordance (route boundary): writes the handle to
+ *  the clipboard and swaps to a quiet confirmation. */
+function CopyErrorId(props: { errorId: string }) {
+  const [copied, setCopied] = createSignal(false);
+  const [able, setAble] = createSignal(false);
+  onSettled(() => {
+    // A missing clipboard (older browsers, insecure contexts) hides the
+    // button instead of rendering a dead control.
+    setAble(typeof navigator !== 'undefined' && !!navigator.clipboard);
+  });
+  return (
+    <Show when={able()}>
+      <button
+        type="button"
+        class="font-mono text-orb-xs text-orb-text-3 underline hover:text-orb-text-2"
+        onClick={() => {
+          void navigator.clipboard?.writeText(props.errorId).then(() => setCopied(true));
+        }}
+      >
+        {copied() ? 'Copied ✓' : 'Copy error ID'}
+      </button>
+    </Show>
+  );
+}
+
 export function StatusPage(props: StatusPageProps) {
   // The preset is read per render site (a static prop per mount), so the
   // plain reads below never go stale.
@@ -231,23 +291,18 @@ export function StatusPage(props: StatusPageProps) {
             </Show>
           )}
         </Show>
-        <Show when={secondary()}>
-          {(action) => (
-            <Show when={action().href} fallback={null}>
-              {(href) => (
-                <a
-                  href={href()}
-                  class="text-orb-sm font-medium text-orb-text-2 hover:text-orb-text hover:underline"
-                >
-                  {action().label}
-                </a>
-              )}
-            </Show>
-          )}
-        </Show>
+        <Show when={secondary()}>{(action) => <SecondaryAction action={action()} />}</Show>
       </div>
       <Show when={props.errorId}>
-        {(id) => <p class="mt-orb-3 font-mono text-orb-xs text-orb-text-3">Error ID: {id()}</p>}
+        {(id) => (
+          <p class="mt-orb-3 font-mono text-orb-xs text-orb-text-3">
+            Error ID: {id()}
+            <Show when={props.copyErrorId}>
+              <span> · </span>
+              <CopyErrorId errorId={id()} />
+            </Show>
+          </p>
+        )}
       </Show>
     </main>
   );

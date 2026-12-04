@@ -6,7 +6,7 @@
 import { createEffect, createSignal, onCleanup } from 'solid-js';
 import type { RealtimeChannel } from '@supabase/supabase-js';
 
-import { browserClient } from './supabase-client';
+import { browserClient, realtimeAuthToken } from './supabase-client';
 import type { MeProfile } from './auth';
 import type { BoardOp, BoardOpFail } from './board-ops';
 export interface PresenceUser {
@@ -35,10 +35,17 @@ export function createBoardPresence(
 
   let channel: RealtimeChannel | null = null;
   let client: ReturnType<typeof browserClient> = null;
+  /** Set by onCleanup — the async join continuation checks it so a
+   *  fast unmount never subscribes a channel that was just removed. */
+  let disposed = false;
   /** The renewable drag-ghost expiry — re-armed by every drag broadcast. */
   let dragExpiry: ReturnType<typeof setTimeout> | null = null;
   // Subscribe once the signed-in profile resolves (the async model holds
-  // the effect until then; signed-out boards never subscribe).
+  // the effect until then; signed-out boards never subscribe). The join is
+  // PRIVATE: channel membership is authorized against realtime.messages
+  // RLS at join (migration 0102) — a board member joins, anyone else is
+  // refused and the page simply runs without presence. The token must be
+  // on the socket before subscribe (realtimeAuthToken).
   createEffect(
     () => ({ profile: me(), enabled: !!browserClient() }),
     ({ profile, enabled }) => {
@@ -47,7 +54,7 @@ export function createBoardPresence(
       const self =
         channel ??
         client!.channel(`presence-board-${boardId}`, {
-          config: { presence: { key: profile.id } },
+          config: { private: true, presence: { key: profile.id } },
         });
       channel = self;
 
@@ -94,13 +101,22 @@ export function createBoardPresence(
           const fail = payload as BoardOpFail | null;
           if (fail?.opId) onOp?.(fail);
         });
-      void self.subscribe((status) => {
-        if (status === 'SUBSCRIBED') {
-          void self.track({
-            name: profile.display_name || profile.email.split('@')[0],
-            avatarUrl: profile.avatar_url,
-          });
-        }
+      // Session before subscribe (L1): the private join carries the
+      // access token, so the socket must hold it first. A refused join
+      // (not a member, token gone) degrades quietly — presence and ghosts
+      // just don't light up.
+      void realtimeAuthToken(client!).then((token) => {
+        if (!token || disposed) return;
+        void self.subscribe((status, err) => {
+          if (status === 'SUBSCRIBED') {
+            void self.track({
+              name: profile.display_name || profile.email.split('@')[0],
+              avatarUrl: profile.avatar_url,
+            });
+          } else if (status === 'CHANNEL_ERROR') {
+            console.warn('[board presence] channel refused:', err?.message);
+          }
+        });
       });
     },
   );
@@ -148,6 +164,7 @@ export function createBoardPresence(
   };
 
   onCleanup(() => {
+    disposed = true;
     if (dragExpiry) clearTimeout(dragExpiry);
     if (client && channel) void client.removeChannel(channel);
   });

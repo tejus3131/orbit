@@ -484,7 +484,9 @@ Answered by the maintainer on 2026-12-04:
 5. **Inbox and theme channels:** a follow-up.
 6. **Spike environment:** the preview project.
 7. **"Allow public access":** turned off on both projects only after every
-   browser channel is private. Making them private comes before card 2.
+   channel is private. Making the browser channels private comes before
+   card 2. The server producers also join public channels, so the setting
+   stays on until they are private or removed (card 9).
 
 ## Decision (filled when accepted → becomes ADR-NNNN)
 

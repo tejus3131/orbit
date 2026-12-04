@@ -39,9 +39,14 @@ without losing what I'm doing."
   durable poll keeps boards converging even if realtime dies silently.
   The board poll is revision-gated: one tiny read, then a full snapshot
   only if the board changed.
-- **Connectivity UI:** `ConnectionBanner.tsx` (a passive chip based on
-  `navigator.onLine`) and `SyncWatermark.tsx` (the per-board "Synced
-  HH:MM" stamp from the last merged revision). Neither blocks editing.
+- **Connectivity UI:** `ConnectionBanner.tsx` reads the combined
+  connectivity signal (`lib/offline-state.ts`, card #147): browser
+  events + the realtime socket's state + a `HEAD /api/health` heartbeat
+  (3 s timeout) that runs only when the other two disagree or after a
+  failed probe. It shows nothing (online), a weak-connection chip
+  (degraded — lie-fi caught within ~5 s) or the offline chip.
+  `SyncWatermark.tsx` stays the per-board "Synced HH:MM" stamp from
+  the last merged revision. Neither blocks editing.
 - **Updates** (`src/lib/sw-update.ts`): a new worker installs and
   **waits**. It's applied on the next navigation when the outbox is
   empty, or right away if the user clicks "Update now"
@@ -68,13 +73,14 @@ None. Agents are online clients.
 How it behaves today, against the target network-state contract
 (`docs/process/README.md` §7):
 
-| State           | Today                                                                                                                     |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| Online, fast    | Optimistic, no spinner on a warm open                                                                                     |
-| Online, slow    | Paints from cache, but **navigations wait for the network with no timeout** before falling back to the shell (audit A-43) |
-| Offline         | Cached boards are readable, and edits apply locally and queue **in memory**. The banner shows offline                     |
-| Reconnecting    | Queued ops send. A rejected op reverts and shows a failure toast with Retry                                               |
-| Session expired | Server fns throw `AuthRequiredError`. Queued edits aren't preserved across the sign-in round trip                         |
+| State           | Today                                                                                                                                              |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Online, fast    | Optimistic, no spinner on a warm open                                                                                                              |
+| Online, slow    | Paints from cache, but **navigations wait for the network with no timeout** before falling back to the shell (audit A-43)                          |
+| Lie-fi          | The banner flips to **degraded** within ~5 s (the heartbeat's 3 s probe catches the browser's false "online", #147); navigations still hang (A-43) |
+| Offline         | Cached boards are readable, and edits apply locally and queue **in memory**. The banner shows offline                                              |
+| Reconnecting    | Queued ops send. A rejected op reverts and shows a failure toast with Retry                                                                        |
+| Session expired | Server fns throw `AuthRequiredError`. Queued edits aren't preserved across the sign-in round trip                                                  |
 
 ## Offline capability matrix (target, ADR-0022)
 
@@ -109,8 +115,10 @@ A new feature adds its actions here with one of these classes.
   reload or tab close (audit A-41). There's no backoff or Background
   Sync, and no "N changes pending" count (A-42). Don't claim offline
   editing is safe until #144 ships.
-- **Lie-fi:** no navigation timeout (A-43). Connectivity comes from
-  `navigator.onLine` only (A-44).
+- **Lie-fi:** navigations still hang — no navigation timeout (A-43).
+  Connectivity itself no longer trusts `navigator.onLine` alone (#147):
+  browser events + the realtime socket + the heartbeat land on
+  "degraded" within ~5 s when requests hang.
 - **Only some surfaces are cached.** Search results and anything never
   opened aren't. "Offline-friendly reads" holds only for warmed views
   (audit A-16).

@@ -15,12 +15,11 @@ import { live } from '@solidjs/web/server-functions';
 import { applyFold, planFold, type FoldEvent, type TagRow } from './board-fold';
 import { dashboardBindings, scopeAfterWake } from './realtime-scopes';
 import { createSupabaseRequestClient } from '../server/supabase';
-import { friendlyError } from '../server/friendly';
 import { captureSyncResync } from './telemetry';
 import { pushNotifications, type NewNotification, type WithheldMentions } from '../server/notify';
 import type { Database } from '../types/database.generated';
 import { AuthRequiredError } from './auth-required';
-import { orbitFromPostgrest } from './errors/catalogue';
+import { OrbitError, orbitFromPostgrest } from './errors/catalogue';
 import { NotFoundError } from './not-found';
 import { requireFreshUser, requireUser as requireLocalUser } from './require-user';
 import { exactFirst, parseCardQuery } from './search-query';
@@ -1045,8 +1044,6 @@ const EMPTY_BOARD: BoardSummary = {
 
 // ── board mutations ───────────────────────────────────────────────────────
 
-const DEFAULT_LISTS = ['To do', 'In progress', 'Done'];
-
 /** Create a board with default lists. Returns the new board id.
  *  The workspace's board_creation policy gates who may call this
  *  (owners/admins always; team admins and members per the setting), and
@@ -1088,72 +1085,60 @@ export async function createBoard(
     }
   }
 
-  // Who may create boards here? (The GitHub org setting.)
-  const [{ data: me }, { data: myAdminTeams }] = await Promise.all([
-    supabase
-      .from('workspace_members')
-      .select('role')
-      .eq('workspace_id', workspaceTarget)
-      .eq('user_id', user.id)
-      .maybeSingle(),
-    supabase
-      .from('team_members')
-      .select('team_id, teams!inner(id, workspace_id)')
-      .eq('user_id', user.id)
-      .eq('role', 'admin')
-      .eq('teams.workspace_id', workspaceTarget),
-  ]);
-  const isWsAdmin = me?.role === 'owner' || me?.role === 'admin';
-  const adminTeamIds = (myAdminTeams ?? []).map((row) => row.team_id as string);
-  if (!isWsAdmin) {
-    const { data: workspace } = await supabase
-      .from('workspaces')
-      .select('board_creation')
-      .eq('id', workspaceTarget)
-      .maybeSingle();
-    const policy = (workspace?.board_creation as string | undefined) ?? 'team_admins';
-    const allowed = policy === 'everyone' || (policy === 'team_admins' && adminTeamIds.length > 0);
-    if (!allowed) {
-      throw new Error('You need the owner or an admin to create boards in this workspace');
+  // A team-targeted creation: must be one of MY teams (or I'm a ws
+  // admin) — validation only; the grant itself is setBoardTeamAccess's.
+  const targetTeam = teamId && UUID.test(teamId) ? teamId : null;
+  if (targetTeam) {
+    const [{ data: me }, { data: myAdminTeams }] = await Promise.all([
+      supabase
+        .from('workspace_members')
+        .select('role')
+        .eq('workspace_id', workspaceTarget)
+        .eq('user_id', user.id)
+        .maybeSingle(),
+      supabase
+        .from('team_members')
+        .select('team_id, teams!inner(id, workspace_id)')
+        .eq('user_id', user.id)
+        .eq('role', 'admin')
+        .eq('teams.workspace_id', workspaceTarget),
+    ]);
+    const isWsAdmin = me?.role === 'owner' || me?.role === 'admin';
+    const adminTeamIds = (myAdminTeams ?? []).map((row) => row.team_id as string);
+    if (!isWsAdmin && !adminTeamIds.includes(targetTeam)) {
+      throw new Error('You can only create boards for teams you administer');
     }
   }
-  // A team-targeted creation: must be one of MY teams (or I'm a ws admin).
-  const targetTeam = teamId && UUID.test(teamId) ? teamId : null;
-  if (targetTeam && !isWsAdmin && !adminTeamIds.includes(targetTeam)) {
-    throw new Error('You can only create boards for teams you administer');
-  }
 
-  const { data: board, error } = await supabase
-    .from('boards')
-    .insert({
-      name: boardName,
+  // One write path (ADR-5): the same per-op function the MCP create_board
+  // tool runs, under the caller's own JWT — the board_creation policy,
+  // the insert, the default lists and the 'created' event land in ONE
+  // transaction.
+  const { data, error } = await supabase.rpc('mcp_create_board', {
+    p_user_id: user.id,
+    p_arg: {
       workspace_id: workspaceTarget,
-      owner_id: user.id,
+      name: boardName,
       description: String(description ?? '').slice(0, 4000),
+      // The provisional-create identity stamp (0012): the sync engine's
+      // echo retires the op by it.
       ...(clientOp ? { client_op: clientOp } : {}),
-    })
-    .select('id')
-    .single();
-  if (error) throw new Error(error.message);
-  await supabase.from('lists').insert(
-    DEFAULT_LISTS.map((listName, index) => ({
-      board_id: board!.id,
-      name: listName,
-      position: index + 1,
-    })),
-  );
-  await logBoardEvent(supabase, user.id, board!.id, 'board.created', { name: boardName });
+    } as never,
+  });
+  if (error) throw orbitFromPostgrest(error) ?? new Error('Could not create that board');
+  const boardId = (data as { data?: { board_id?: string } } | null)?.data?.board_id;
+  if (!boardId) throw new Error('Could not create that board');
   // Team-scoped creation: the team gets access immediately (and each
   // member hears about it — the setBoardTeamAccess grant path notifies).
   if (targetTeam) {
     try {
       const { setBoardTeamAccess } = await import('./teams');
-      await setBoardTeamAccess({ boardId: board!.id, teamId: targetTeam, access: 'edit' });
+      await setBoardTeamAccess({ boardId, teamId: targetTeam, access: 'edit' });
     } catch (grantError) {
       console.error('team board grant failed:', grantError);
     }
   }
-  return board!.id;
+  return boardId;
 }
 
 /** Board settings: rename and/or set the description (editors only).
@@ -1167,7 +1152,7 @@ export async function updateBoard(
   const supabase = createSupabaseRequestClient();
   const id = assertId(boardId, 'board id');
   const user = await requireUser(supabase);
-  const update: Partial<Pick<BoardSummary, 'name' | 'description' | 'access_delegation'>> = {};
+  const update: Record<string, unknown> = { board_id: id };
   if (patch.name !== undefined) update.name = cleanText(patch.name, 'Board name', 80);
   if (patch.description !== undefined)
     update.description = String(patch.description).slice(0, 4000);
@@ -1177,28 +1162,18 @@ export async function updateBoard(
     // and refuses a revoked session at once (card #127). The rename /
     // description path above stays on the local gate.
     if (!(await requireFreshUser(supabase))) throw new AuthRequiredError();
-    const { data: boardRow } = await supabase
-      .from('boards')
-      .select('workspace_id')
-      .eq('id', id)
-      .maybeSingle();
-    const { data: me } = await supabase
-      .from('workspace_members')
-      .select('role')
-      .eq('workspace_id', boardRow?.workspace_id ?? '')
-      .eq('user_id', user.id)
-      .maybeSingle();
-    if (me?.role !== 'owner' && me?.role !== 'admin') {
-      throw new Error('Only owners and admins can change who may grant board access');
-    }
     update.access_delegation = patch.accessDelegation;
   }
-  if (Object.keys(update).length === 0) return;
-  const { error } = await supabase.from('boards').update(update).eq('id', id);
-  if (error) throw new Error(error.message);
-  if (update.name) {
-    await logBoardEvent(supabase, user.id, id, 'board.renamed', { name: update.name });
-  }
+  // One write path (ADR-5): the same per-op function the MCP update_board
+  // tool runs, under the caller's own JWT — the field updates, the rename
+  // event and the delegation gate (workspace owners/admins only) all ride
+  // the op's single transaction.
+  if (Object.keys(update).length === 1) return;
+  const { error } = await supabase.rpc('mcp_update_board', {
+    p_user_id: user.id,
+    p_arg: update as never,
+  });
+  if (error) throw orbitFromPostgrest(error) ?? new Error('Could not update that board');
 }
 
 /**
@@ -1215,29 +1190,28 @@ export async function deleteBoard(boardId: string, purge?: boolean): Promise<voi
   const id = assertId(boardId, 'board id');
   // A purge destroys the board's cards for good: fresh. Deleting an
   // empty board stays everyday.
-  if (purge) {
-    if (!(await requireFreshUser(supabase))) throw new AuthRequiredError();
-    const { error } = await supabase.rpc('purge_board', { p_board_id: id });
-    // The catalogue (0097) carries the refusal's human text ("this board
-    // still holds cards — delete it with force: true…"); non-catalogue
-    // failures stay generic instead of leaking provider text.
-    if (error) throw orbitFromPostgrest(error) ?? new Error('Could not delete that board');
-    return;
-  }
-  // The friendly pre-check — the DB trigger (0060) is the guarantee.
-  await requireUser(supabase);
-  const { count, error: countError } = await supabase
-    .from('cards')
-    .select('id', { count: 'exact', head: true })
-    .eq('board_id', id);
-  if (countError) throw new Error(countError.message);
-  if ((count ?? 0) > 0) {
-    throw friendlyError(
-      `This board still holds ${count} card${count === 1 ? '' : 's'} — deleting it would remove them permanently. Confirm the delete to proceed.`,
+  if (purge && !(await requireFreshUser(supabase))) throw new AuthRequiredError();
+  const user = await requireUser(supabase);
+  // One write path (ADR-5): the same per-op function the MCP delete_board
+  // tool runs — the safe-deletion precondition (a board with cards
+  // refuses without force) and the sanctioned purge (0061's purge_board)
+  // both live in the op, identical for web and MCP. Non-catalogue
+  // failures stay generic instead of leaking provider text.
+  const { error } = await supabase.rpc('mcp_delete_board', {
+    p_user_id: user.id,
+    p_arg: { board_id: id, ...(purge ? { force: true } : {}) } as never,
+  });
+  if (!error) return;
+  const refusal = orbitFromPostgrest(error);
+  // The op words its precondition for agents ("force: true"); a person
+  // needs to hear where the confirmation lives instead.
+  if (refusal?.code === 'PRECONDITION') {
+    throw new OrbitError(
+      'PRECONDITION',
+      'This board still holds cards — deleting it would remove them permanently. Confirm the delete in board settings.',
     );
   }
-  const { error } = await supabase.from('boards').delete().eq('id', id);
-  if (error) throw new Error(error.message);
+  throw refusal ?? new Error('Could not delete that board');
 }
 
 // ── list mutations ────────────────────────────────────────────────────────
@@ -1247,28 +1221,20 @@ export async function createList(boardId: string, name: string, clientOp?: strin
   const supabase = createSupabaseRequestClient();
   const id = assertId(boardId, 'board id');
   const user = await requireUser(supabase);
-  const listName = cleanText(name, 'List name', 80);
-  // Atomic append (same allocator pattern as cards): the per-board
-  // counter row serializes concurrent list creations.
-  const { data: position, error: allocError } = await supabase.rpc('allocate_list_position', {
-    p_board_id: id,
-  });
-  if (allocError || position == null)
-    throw new Error(allocError?.message ?? 'position allocation failed');
-  const { data: list, error } = await supabase
-    .from('lists')
-    .insert({
+  // One write path (ADR-5): the same per-op function the MCP create_list
+  // tool runs — the atomic position allocation (the per-board counter
+  // row serializes concurrent creations), the insert and the 'created'
+  // event land in ONE transaction.
+  const { error } = await supabase.rpc('mcp_create_list', {
+    p_user_id: user.id,
+    p_arg: {
       board_id: id,
-      name: listName,
-      position,
+      name: cleanText(name, 'List name', 80),
+      // The provisional-create identity stamp (0012).
       ...(clientOp ? { client_op: clientOp } : {}),
-    })
-    .select('id')
-    .single();
-  if (error) throw new Error(error.message);
-  await logEntityEvent(supabase, user.id, 'list.created', 'list', list!.id, id, {
-    name: listName,
+    } as never,
   });
+  if (error) throw orbitFromPostgrest(error) ?? new Error('Could not create that list');
 }
 
 /** List settings: rename and/or set the description (editors only). */
@@ -1276,35 +1242,34 @@ export async function updateList(listId: string, patch: { name?: string; descrip
   'use server';
   const supabase = createSupabaseRequestClient();
   const id = assertId(listId, 'list id');
-  await requireUser(supabase);
-  const update: Partial<Pick<ListRow, 'name' | 'description'>> = {};
-  if (patch.name !== undefined) update.name = cleanText(patch.name, 'List name', 80);
-  if (patch.description !== undefined)
-    update.description = String(patch.description).slice(0, 2000);
-  if (Object.keys(update).length === 0) return;
-  const { error } = await supabase.from('lists').update(update).eq('id', id);
-  if (error) throw new Error(error.message);
+  const user = await requireUser(supabase);
+  // Shape validation stays at the edge; the op owns the rest (ADR-5's
+  // single write path — the same function the MCP update_list tool
+  // runs), so a rename can never drift from the agent path.
+  const arg: Record<string, unknown> = { list_id: id };
+  if (patch.name !== undefined) arg.name = cleanText(patch.name, 'List name', 80);
+  if (patch.description !== undefined) arg.description = String(patch.description).slice(0, 2000);
+  if (Object.keys(arg).length === 1) return;
+  const { error } = await supabase.rpc('mcp_update_list', {
+    p_user_id: user.id,
+    p_arg: arg as never,
+  });
+  if (error) throw orbitFromPostgrest(error) ?? new Error('Could not update that list');
 }
 
 export async function deleteList(listId: string) {
   'use server';
   const supabase = createSupabaseRequestClient();
   const id = assertId(listId, 'list id');
-  await requireUser(supabase);
-  // The time capsule (0059): a list never takes its cards with it —
-  // refuse while it holds ANY card (resolved or not).
-  const { count, error: countError } = await supabase
-    .from('cards')
-    .select('id', { count: 'exact', head: true })
-    .eq('list_id', id);
-  if (countError) throw new Error(countError.message);
-  if ((count ?? 0) > 0) {
-    throw friendlyError(
-      `This list still holds ${count} card${count === 1 ? '' : 's'} — move or resolve them first`,
-    );
-  }
-  const { error } = await supabase.from('lists').delete().eq('id', id);
-  if (error) throw new Error(error.message);
+  const user = await requireUser(supabase);
+  // One write path (ADR-5): the same per-op function the MCP delete_list
+  // tool runs — the time capsule's refusal (a list never takes its cards
+  // with it, 0059) lives only in SQL now, identical for web and MCP.
+  const { error } = await supabase.rpc('mcp_delete_list', {
+    p_user_id: user.id,
+    p_arg: { list_id: id } as never,
+  });
+  if (error) throw orbitFromPostgrest(error) ?? new Error('Could not delete that list');
 }
 
 // ── card mutations ────────────────────────────────────────────────────────
@@ -2016,17 +1981,6 @@ async function currentWorkspaceId(
     .eq('user_id', user.id)
     .maybeSingle();
   return data?.workspace_id ?? null;
-}
-
-/** Board-level events (ADR-4): the log's entity for a board IS the board. */
-async function logBoardEvent(
-  supabase: ReturnType<typeof createSupabaseRequestClient>,
-  userId: string,
-  boardId: string,
-  kind: string,
-  detail: Record<string, unknown>,
-): Promise<void> {
-  await logEntityEvent(supabase, userId, kind, 'board', boardId, boardId, detail);
 }
 
 /** Best-effort like logCardEvent: an audit row never blocks the mutation.

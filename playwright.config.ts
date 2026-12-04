@@ -139,6 +139,8 @@ export default defineConfig({
           stderr: 'pipe',
           env: {
             PORT: String(PORT),
+            // Compiles in the panel fault seam (card #118), off in deploys.
+            E2E_FAULTS: '1',
             // Client vars are baked at build time; server vars are read at boot.
             VITE_SUPABASE_URL: stack!.apiUrl,
             VITE_SUPABASE_PUBLISHABLE_KEY: stack!.publishableKey,
