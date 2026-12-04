@@ -9,6 +9,7 @@
 // with everything on disk.
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { runInNewContext } from 'node:vm';
 import { transformWithOxc } from 'vite';
 
 const root = process.cwd();
@@ -80,13 +81,25 @@ const precache = assets.filter(
 // single-file transform is the whole compile.
 const source = readFileSync(swSource, 'utf8')
   .replace('__FD_SW_VERSION__', version)
-  .replace("'__FD_PRECACHE_MANIFEST__'", JSON.stringify(precache));
+  // The source JSON.parses this literal, so it must stay a string.
+  .replace("'__FD_PRECACHE_MANIFEST__'", JSON.stringify(JSON.stringify(precache)));
 const result = await transformWithOxc(source, swSource, { target: 'es2020' });
 // Served as /sw.js?v=<version>: the version query makes the controller's
 // scriptURL self-identifying — the page's reload guard
 // (src/lib/sw-update.ts) stores it and only skips a reload for a version
 // it has already applied. The asset layer serves /sw.js regardless of
 // query (max-age=0 via _headers).
-writeFileSync(path.join(outDir, 'sw.js'), result.code);
+// The page registers a CLASSIC worker, where any module syntax fails the
+// whole script. The source ends with `export {}` so TypeScript scopes it
+// as a module; drop that.
+const code = result.code.replace(/^export \{\s*\};?[ \t]*$/m, '');
+// Run its top level once, as the browser does at registration: a syntax
+// or startup error fails the build instead of shipping a dead worker.
+runInNewContext(
+  code,
+  { self: { addEventListener() {}, location: { origin: 'http://localhost' } }, URL },
+  { filename: 'sw.js' },
+);
+writeFileSync(path.join(outDir, 'sw.js'), code);
 writeFileSync(path.join(outDir, 'sw-version.txt'), version);
 console.log(`[emit-sw] sw.js emitted — ${precache.length} precached URLs, version ${version}`);
