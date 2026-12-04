@@ -23,6 +23,7 @@ import { stampBoardChatSeen } from '../lib/board-chat-seen';
 import { markSeen } from '../lib/seen';
 import { cachedStream, type CancellableStream } from '../lib/cache';
 import { getMe } from '../lib/auth';
+import { captureNotificationClicked } from '../lib/telemetry';
 import { AccessRequestActions, InviteActions, inviteTokenOf } from './AccessRequestActions';
 
 export function NotificationBell() {
@@ -102,6 +103,10 @@ export function NotificationBell() {
   const chatCount = () => chatRows().length;
 
   const openRow = (row: NotificationRow) => {
+    // The notification_clicked behavior event — same shape as the toast
+    // click; both inbox surfaces (the main list and the chat section)
+    // route through here.
+    captureNotificationClicked({ kind: row.kind, createdAt: row.created_at });
     markSeenOptimistic(row.id);
     clearIndicators(row);
     void markNotificationSeen(row.id).catch(() => {});

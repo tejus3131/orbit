@@ -50,7 +50,7 @@ import {
   WORKSPACE_QUEUE_KINDS,
 } from '../lib/outbox-authors';
 import type { OutboxRecord } from '../lib/outbox-store';
-import { captureDashboardEmptyShown } from '../lib/telemetry';
+import { captureBoardCreated, captureDashboardEmptyShown } from '../lib/telemetry';
 import { useOpFailures } from '../lib/op-failures';
 import { FailureToasts } from '../components/board/FailureToasts';
 import { OfflineFallback } from '../components/OfflineFallback';
@@ -330,6 +330,12 @@ function BoardsDashboard(props: { profile: () => import('../lib/auth').MeProfile
           }),
         parkOnTransport: tracked.parkOnTransport,
         echo: (durable) => echoBoardsOp(durable, payload),
+        // The board_created behavior event: fires once at this author
+        // op's echo retirement (the offline replay path builds its spec
+        // without telemetry, matching card_created's contract). No
+        // templates exist — is_from_template is false today, and the
+        // slot ships so the schema stays stable.
+        telemetry: () => captureBoardCreated({ boardId: payload.board.id, isFromTemplate: false }),
       },
       opId,
     );

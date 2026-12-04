@@ -111,7 +111,8 @@ itself is optimistic (see [board-chat](./board-chat.md)).
 
 ## Telemetry
 
-`notification_clicked` is in the playbook but not in code.
+`notification_clicked` is captured on the toast and bell surfaces (see
+[notifications-and-push](./notifications-and-push.md)).
 
 ## Known gaps
 

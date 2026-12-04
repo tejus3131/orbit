@@ -23,6 +23,7 @@ import {
 import { isScopeOpen } from '../lib/open-scopes';
 import { resolveAccessRequest } from '../lib/access';
 import { getMe } from '../lib/auth';
+import { captureNotificationClicked } from '../lib/telemetry';
 import { warmNotificationTarget } from '../lib/prefetch';
 import { dndActive, insideWorkHours, refreshMyStatus } from '../lib/status';
 import { appName } from '../lib/brand';
@@ -113,6 +114,9 @@ export function NotificationFeed() {
 
   /** Click a toast: mark the row read and go where it points. */
   const open = (toast: Toast) => {
+    // The notification_clicked behavior event — kind plus the wait since
+    // the row was minted (the toast's own copy carries the same shape).
+    captureNotificationClicked({ kind: toast.kind, createdAt: toast.created_at });
     void markNotificationSeen(toast.id).catch(() => {});
     navigate(hrefToPath(notificationHref(toast)));
     dismiss(toast.key);

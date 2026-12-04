@@ -116,7 +116,9 @@ read only.
 ## Telemetry
 
 Open time is the `board-open` perf mark, reported as `page_open`.
-`board_created` is in the playbook taxonomy but **not in code**.
+`board_created` fires on the create op's echo retirement
+(`src/routes/index.tsx`); `is_from_template` is always `false` — no
+templates exist yet.
 
 ## Known gaps
 

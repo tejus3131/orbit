@@ -73,8 +73,10 @@ part of the optimistic `update-card` op.
 
 ## Telemetry
 
-`tag_applied` is in the playbook taxonomy but not in code. The cache
-counters report `entity_type: tag` (`cache_hit` / `cache_miss`).
+`tag_applied` fires when a card edit applies a tag the card didn't
+have (`kind: card` — the drawer's tag input, the only surface today;
+`src/components/board/route/create-board-ops.ts`). The cache counters
+report `entity_type: tag` (`cache_hit` / `cache_miss`).
 
 ## Known gaps
 
