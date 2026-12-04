@@ -2,12 +2,15 @@ import { Title } from '@solidjs/meta';
 import { useLocation } from '@solidjs/router';
 import { httpStatus } from '@solidjs/web';
 import { Errored, Loading, Show, createEffect, createMemo, onSettled } from 'solid-js';
+import type { StatusVariant } from './lib/errors/status-variant';
 import { paths, Router } from './router';
 import { getMe } from './lib/auth';
 import { swNavigated } from './lib/sw-update';
 import { StatusPage } from './components/StatusPage';
 import { RouteBoundary } from './components/RouteBoundary';
 import { VARIANT_HTTP_STATUS, statusVariantForCause } from './lib/errors/status-variant';
+import { reportClientError } from './lib/errors/report';
+import { routeNameOf } from './lib/route-name';
 import { ThemeSync } from './components/ThemeSync';
 import { FlagSync } from './components/FlagSync';
 import { UserMenu } from './components/UserMenu';
@@ -31,6 +34,42 @@ import { OpFailuresTray } from './components/OpFailuresTray';
 // other subsets (cyrillic, greek) available for non-latin content.
 import '@fontsource-variable/inter';
 import './app.css';
+
+/** The app boundary's fallback face (card #118 tier 3, reported since
+ * #122): the matching status page with the SAME error ID the ui_error
+ * event carries — the tier-1/2 pattern, so a user report and the
+ * telemetry line up at every level. Mounted once per caught error. */
+function AppBoundaryError(props: {
+  variant: StatusVariant;
+  error: () => unknown;
+  reset: () => void;
+}) {
+  const location = useLocation();
+  const errorId = crypto.randomUUID();
+  onSettled(() => {
+    // The sanitized report (card #122): name, code, route pattern,
+    // release and this ID — never the message.
+    reportClientError({
+      source: 'app',
+      error: props.error(),
+      route: routeNameOf(location.pathname),
+      errorId,
+    });
+  });
+  return (
+    <Show
+      when={props.variant === '500'}
+      fallback={<StatusPage variant={props.variant} errorId={errorId} copyErrorId />}
+    >
+      <StatusPage
+        variant="500"
+        primary={{ label: 'Retry', onClick: () => props.reset() }}
+        errorId={errorId}
+        copyErrorId
+      />
+    </Show>
+  );
+}
 
 export default function App() {
   return (
@@ -138,19 +177,17 @@ export default function App() {
                   ones, so this only sees app chrome (flags, feeds,
                   banners) and renders the matching status page with
                   Reload. The status write is best-effort SSR (a no-op in
-                  the browser; late after the head has flushed). */}
+                  the browser; late after the head has flushed). Since
+                  #122 it reports like the other tiers, and the ID it
+                  shows is the event's. */}
                 <Errored
                   fallback={(err, reset) => {
+                    // Same pattern as the route boundary: the variant
+                    // pick and the best-effort SSR status write happen in
+                    // the fallback itself.
                     const variant = statusVariantForCause(err()) ?? '500';
                     httpStatus(VARIANT_HTTP_STATUS[variant] ?? 500);
-                    return variant === '500' ? (
-                      <StatusPage
-                        variant="500"
-                        primary={{ label: 'Retry', onClick: () => reset() }}
-                      />
-                    ) : (
-                      <StatusPage variant={variant} />
-                    );
+                    return <AppBoundaryError variant={variant} error={err} reset={reset} />;
                   }}
                 >
                   <Loading

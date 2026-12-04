@@ -22,8 +22,8 @@ import type { ParentProps } from 'solid-js';
 import { isAuthRequired } from '../lib/auth-required';
 import { injectedFault } from '../lib/errors/dev-fault';
 import { readOrbitError } from '../lib/errors/catalogue';
+import { reportClientError } from '../lib/errors/report';
 import { signInHref } from '../lib/next-path';
-import { captureUiError } from '../lib/telemetry';
 
 /** The human label per panel name — the error sentence's noun. A name
  * without an entry falls back to itself (already-human names like
@@ -82,10 +82,13 @@ function PanelError(props: {
   // Client-only side effects (telemetry, the sign-in redirect) belong
   // after settle: SSR renders the same compact face without a runtime.
   onSettled(() => {
-    captureUiError({
+    // The sanitized report (card #122): name, code, route pattern,
+    // release and this ID — never the message.
+    reportClientError({
+      source: 'panel',
       panel: props.name,
+      error: props.error(),
       route: props.route,
-      code: info()?.code ?? 'UNKNOWN',
       errorId,
     });
     // AuthRequired at panel level means the session died mid-screen —
