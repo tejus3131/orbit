@@ -44,6 +44,6 @@ infrastructure, response times depend on my availability.
 - Dependency vulnerabilities are gated in CI: every pull request runs
   `pnpm audit --prod --audit-level=high`, so a PR that introduces a
   high-or-critical advisory in a production dependency fails (run
-  `pnpm audit` locally). The OSSF Scorecard runs weekly and on pushes
+  `pnpm run audit` locally). The OSSF Scorecard runs weekly and on pushes
   to `preview` (badge in the README). GitHub's secret scanning and
   push protection are enabled.
