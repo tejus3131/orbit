@@ -90,9 +90,7 @@ test('offline changes queue, and a dashboard page drains them exactly once', asy
     await dash.goto('/');
     // The boards list renders — the app is up, the board is NOT open,
     // and the app-wide drainer owns the queue from here.
-    await expect(dash.getByRole('link', { name: new RegExp(BOARDS.roadmap, 'i') })).toBeVisible({
-      timeout: 15_000,
-    });
+    await expect(dash.getByRole('link', { name: /roadmap/i })).toBeVisible({ timeout: 15_000 });
     await dash.close();
   });
 
