@@ -6,8 +6,9 @@
 # cannot satisfy the publish workflow restrictions anyway.
 #
 # Read-only by design: no repository secret is read anywhere (the job
-# token's OIDC identity is all publishing needs), the SARIF lands as a
-# short-lived artifact only, and the code-scanning upload is skipped —
+# token's OIDC identity is all publishing needs), the results land as a
+# short-lived artifact and a table on the run's summary page (the
+# `summary` job), and the code-scanning upload is skipped —
 # it would need `security-events: write`, and this workflow grants the
 # single write the OSSF publish API requires (`id-token: write`).
 name: scorecard
@@ -44,18 +45,49 @@ jobs:
       - name: Run Scorecard analysis
         uses: ossf/scorecard-action@23f22cd43608bae7a1f1fa2603d7314dee9538a5 # v2.6.0
         with:
-          results_file: results.sarif
-          results_format: sarif
+          # JSON, not SARIF: it carries every check's score, which the
+          # summary table needs, and nothing here uploads SARIF.
+          results_file: results.json
+          results_format: json
           # Replaces the OSSF weekly crawl's result with ours and feeds
           # the badge. A publish failure is a warning, not a red run —
           # an API outage shouldn't fail the workflow.
           publish_results: true
       # Written before publishing, so upload on every outcome; the
       # artifact is the debug copy for anyone without the publish API.
-      - name: Upload SARIF artifact
+      - name: Upload results artifact
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: scorecard-results
-          path: results.sarif
+          path: results.json
           retention-days: 5
+
+  # A separate job: the publish restrictions above forbid `run` steps in
+  # the analysis job.
+  summary:
+    needs: analysis
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read # download this run's artifact
+    steps:
+      - name: Download results
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh run download "$GITHUB_RUN_ID" --name scorecard-results
+      - name: Write the score table
+        run: |
+          jq -r '
+            def cell: tostring | gsub("[\r\n]+"; " ") | gsub("\\|"; "\\|");
+            "## OpenSSF Scorecard: \(.score) / 10",
+            "",
+            "Commit `\(.repo.commit[0:7])`. Lowest scores first; n/a means the check could not be scored.",
+            "",
+            "| Score | Check | Finding |",
+            "| ---: | --- | --- |",
+            (.checks
+              | sort_by([(.score < 0), .score, .name])[]
+              | "| \(if .score < 0 then "n/a" else .score end) | [\(.name)](\(.documentation.url)) | \(.reason | cell) |")
+          ' results.json >> "$GITHUB_STEP_SUMMARY"

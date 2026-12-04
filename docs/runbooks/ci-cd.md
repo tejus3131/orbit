@@ -325,7 +325,9 @@ restrictions (steps limited to the OSSF-approved actions, no
 `env:`/`defaults:` anywhere, `id-token: write` on the analysis job
 alone). Read-only apart from that one write: no repository secret is
 read anywhere (the OIDC token is the runner's GitHub identity), the
-SARIF lands as a 5-day `scorecard-results` artifact, and the
+results (JSON) land as a 5-day `scorecard-results` artifact, the
+`summary` job (`actions: read`) prints every check's score as a table
+on the run's summary page, and the
 code-scanning upload is skipped because it would need
 `security-events: write` — more write surface than publishing
 requires. A rejected publish is a warning annotation, not a red run
