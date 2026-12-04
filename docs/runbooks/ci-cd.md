@@ -66,6 +66,7 @@ server/DB code moved):
 | `lint`      | always                                                                                                                                                   | `pnpm lint` (oxlint) + `pnpm typecheck` (tsc) (drafts included)                                                                                                                                                                                                                                                                                                                                   | `preflight`      |
 | `format`    | always                                                                                                                                                   | `pnpm format:check` (prettier --check) (drafts included) — the commit hooks' backstop: a `--no-verify` commit still cannot merge                                                                                                                                                                                                                                                                  | `preflight`      |
 | `knip`      | always                                                                                                                                                   | `pnpm knip` (drafts included) — unused files/dependencies fail the PR; export-level findings are scoped out for now (cleanup follow-up)                                                                                                                                                                                                                                                           | `preflight`      |
+| `audit`     | always                                                                                                                                                   | `pnpm audit` (script: `pnpm audit --prod --audit-level=high`) — a high-or-critical advisory in a **production** dependency fails the PR; reads `pnpm-lock.yaml` only, no install, no live resolution (#164)                                                                                                                                                                                       | `pnpm audit`     |
 | `client`    | UI paths, non-draft                                                                                                                                      | `pnpm build` (repo-level public `PREVIEW_*` vars — PR runs have no environment context) + `pnpm test:unit` (jsdom)                                                                                                                                                                                                                                                                                | `preflight`      |
 | `server`    | server/DB paths (incl. `supabase/seed.sql`, `supabase/tests/**`), non-draft                                                                              | `pnpm dev:stack && pnpm dev:reset` (local Supabase: migrations + `seed.sql` fixtures) + `pnpm test:server` (node; db-guards also self-seeds) + `pnpm test:db` (pgTAP)                                                                                                                                                                                                                             | `preflight:full` |
 | `functions` | `supabase/functions/**`, `supabase/migrations/**`, `supabase/tests/mcp_contract/**`, `scripts/run-mcp-contract.mjs`, non-draft                           | `pnpm check:functions` (`deno check` on the MCP function) + local stack (`pnpm dev:stack && pnpm dev:reset`) + `pnpm test:mcp` (the contract suite: serves the function, then calls every registry tool — happy output shape, invalid input → typed `ORB_` error, out-of-scope → `ORB_OUT_OF_SCOPE`, and `tools/list` snapshots per permission set; PATs are minted at run time)                  | `preflight:full` |
@@ -103,6 +104,11 @@ removing a source file breaks every doc that cites it without touching
 any Markdown. The rules it enforces are in
 [`standards/documentation.md`](../standards/documentation.md) §3 and §8.
 
+The `audit` job is **not** part of `preflight` on purpose: it queries
+the npm registry (a network dependency `preflight` doesn't otherwise
+have), so it stays a standalone script — run `pnpm audit` by hand when
+touching dependencies; CI runs it on every PR regardless.
+
 `pnpm test:db` (= `supabase test db`) runs the pgTAP suites in
 `supabase/tests/` against the seeded stack: function grants, the RLS
 matrix (every public table), MCP per-op workspace isolation through
@@ -113,8 +119,8 @@ passes and its `todo()` line is deleted.
 
 **Zero provider credentials in this workflow** (ADR-15). A docs-only
 PR runs the always-on jobs — `classify`, `lint` (lint + typecheck),
-`format` and `knip` — plus `docs`, and skips `client`, `server`,
-`functions` and `e2e`.
+`format`, `knip` and `audit` — plus `docs`, and skips `client`,
+`server`, `functions` and `e2e`.
 (The header comment in `quality.yml` still says "lint+typecheck only";
 that comment is stale, the jobs above are what runs.)
 
@@ -297,6 +303,27 @@ with that account and create them.
 Local equivalent: `pnpm test:e2e:perf` (the local build + stack; its
 numbers are target.md's "local stack" column).
 
+### W7 — `scorecard` (push → preview, weekly cron)
+
+Mondays 06:53 UTC, and on every push to `preview` (the default
+branch) — card #164. OSSF Scorecard analyzes this repository's
+supply-chain posture (SHA pinning, token permissions, CI hardening,
+branch protection) and publishes the result to the Scorecard API; the
+README badge (`api.scorecard.dev`) shows the latest published run.
+**Never on pull requests**: the action supports `push`/`schedule`
+triggers only, and `publish_results: true` imposes its own workflow
+restrictions (steps limited to the OSSF-approved actions, no
+`env:`/`defaults:` anywhere, `id-token: write` on the analysis job
+alone). Read-only apart from that one write: no repository secret is
+read anywhere (the OIDC token is the runner's GitHub identity), the
+SARIF lands as a 5-day `scorecard-results` artifact, and the
+code-scanning upload is skipped because it would need
+`security-events: write` — more write surface than publishing
+requires. A rejected publish is a warning annotation, not a red run
+(an API outage shouldn't fail CI); the job summary states
+`results_published`. No local equivalent (Scorecard scores the
+repository as hosted, not a checkout).
+
 ## Wrangler environments
 
 `wrangler.jsonc`: top level IS production (worker `orbit`, prod
@@ -382,7 +409,9 @@ not GitHub.
 ## CI hardening checklist (enforced in every workflow)
 
 - `permissions:` block per workflow — `contents: read` only; deploy
-  workflows add nothing else.
+  workflows add nothing else. (The one exception: scorecard's analysis
+  job holds `id-token: write` — the minimum the OSSF publish API
+  accepts; W7. Nothing else in that workflow can, and no PR run can.)
 - Every `uses:` pinned to a **full commit SHA** (not tags).
 - `persist-credentials: false` on checkout steps.
 - No `pull_request_target` with PR-head checkout — ever.

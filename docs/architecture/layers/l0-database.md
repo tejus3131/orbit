@@ -91,6 +91,18 @@ a row here. A PR that fixes one removes its row.
 | Mutation logic lives in TypeScript, not in per-op functions: web server fns validate and write tables directly ("May not: contain business logic duplicated elsewhere"). | `src/lib/boards.ts:1306` (`updateCard`), `src/lib/workspaces.ts` | #129–#132 |
 | Web mutations log their events in a separate request (`log_event` RPC after the write), not in the same transaction as the change (rule 4). | `src/lib/boards.ts` (`logCardEvent`, called from `updateCard`) | #129–#132 |
 
+## Schema awaiting a decision
+
+_Describes: current._ `card_attachments` (migration 0001, RLS re-cut in
+0004) and its private `card-attachments` storage bucket exist in the
+schema but no code uses them (audit A-53). Decision (card #164): **kept
+until the P8 files RFC decides between reuse and removal.** Dropping the
+table first would force that RFC to re-create the table, its policies
+and the bucket if it chooses reuse, so removal waits for the decision.
+In the meantime nothing builds on it, and it is not a Known violation —
+dead schema breaks no rule above; the RFC closes the question either
+way.
+
 ## Worked example — adding a mutation (target: after Phase 5)
 
 `update_tag` becomes a domain function: validate (name ≤ 24, lowercased),

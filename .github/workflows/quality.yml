@@ -7,6 +7,7 @@
 #   lint+typecheck — always
 #   format+knip — always (the local hooks' backstop: a --no-verify commit
 #     still cannot merge — CI gates, hooks are a courtesy)
+#   audit — always (production-dependency vulnerability gate, #164)
 #   build+client tests — UI PRs (src/, public/)
 #   docker+server tests — server PRs (supabase/, src/server/, src/lib/)
 #   deno typecheck + MCP contract tests — edge-function PRs (supabase/functions/)
@@ -156,6 +157,30 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm format:check
+
+  # Production-dependency vulnerability gate (#164). Runs the package
+  # script (like every job here), NOT the bare `pnpm audit`: the script
+  # owns the flags, so CI and local cannot drift. audit reads
+  # pnpm-lock.yaml only — no install, no live resolution — so the job
+  # costs seconds and stays always-on like the other cheap gates; an
+  # advisory published after a branch was cut fails the next PR instead
+  # of waiting for a dependency bump. Drafts included, same as
+  # lint/format/knip: a security gate shouldn't wait for "ready".
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24
+      # No install (audit needs no node_modules); the flag stops pnpm 11
+      # from auto-installing before the run.
+      - name: Audit production dependencies
+        run: pnpm --config.verify-deps-before-run=false run audit
 
   client:
     needs: classify
