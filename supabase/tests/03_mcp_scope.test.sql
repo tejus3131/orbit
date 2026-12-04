@@ -6,7 +6,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(49);
+select plan(54);
 
 -- Tokens from supabase/seed.sql, resolved the way the edge function's
 -- scopeOf() does since 0089: workspace_ops keys minus '*' (always a list,
@@ -234,6 +234,21 @@ select is((select count(*)::int from public.tags where id = '5eed0000-0000-4000-
 -- VALIDATION, unchanged — the op check passes on both workspaces.
 select throws_ok($$select pg_temp.mcp('legacy', 'merge_tags', '{"source_tag_id":"5eed0000-0000-4000-8006-0000000000a9","target_tag_id":"5eed0000-0000-4000-8006-0000000000b1"}')$$,
                  'P0001', 'ORB_VALIDATION', 'legacy: a cross-workspace merge still reads VALIDATION');
+
+-- 0123: the single-notification marks carry the same connection-scope
+-- predicate as list_notifications and mark_all_notifications_read — a
+-- scoped connection cannot reach a notification its scope never
+-- granted (a1 lives on board A, b1 on board B; both are Mia's).
+select throws_ok($$select pg_temp.mcp('ws_a', 'mark_notification_read', '{"notification_id":"5eed0000-0000-4000-800a-0000000000b1"}')$$,
+                 'P0001', 'ORB_NOT_FOUND', 'A-scoped: marking the workspace-B notification read refuses');
+select ok((pg_temp.mcp('ws_a', 'mark_notification_read', '{"notification_id":"5eed0000-0000-4000-800a-0000000000a1"}')->>'ok')::boolean,
+          'A-scoped: marking the workspace-A notification read works');
+select is((select seen_at is null from public.notifications where id = '5eed0000-0000-4000-800a-0000000000b1'), true,
+          'A-scoped: the out-of-scope notification is untouched');
+select throws_ok($$select pg_temp.mcp('account', 'mark_notification_unread', '{"notification_id":"5eed0000-0000-4000-800a-0000000000a1"}')$$,
+                 'P0001', 'ORB_NOT_FOUND', 'account-only: every workspace-bound notification is out of reach');
+select ok((pg_temp.mcp('legacy', 'mark_notification_unread', '{"notification_id":"5eed0000-0000-4000-800a-0000000000b1"}')->>'ok')::boolean,
+          'legacy: the unscoped connection keeps its unrestricted reach');
 
 select * from finish();
 rollback;
