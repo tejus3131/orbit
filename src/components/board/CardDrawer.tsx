@@ -142,7 +142,14 @@ export function CardDrawer(props: {
       props.cards.find((c) => c.id === props.cardId) ??
       (props.clientOp ? props.cards.find((c) => c.client_op === props.clientOp) : undefined),
   );
-  const cardIdNow = () => card()?.id ?? props.cardId;
+  // The RESOLVED id, as a memo (#244): the card object's identity churns
+  // on every cards-store write (the fold lands fresh identities for the
+  // same row), but the drawer's re-arm points — the two slices' engine
+  // keys (whose stream memo re-runs on any tracked read) and the
+  // mark-seen POST (Solid 2's split effects never compare values) — must
+  // react only to a REAL id change: a card switch or the provisional→
+  // durable swap. The memo's === holds the id stable through that churn.
+  const cardIdNow = createMemo(() => card()?.id ?? props.cardId);
 
   /** What counts as REAL in this card's markdown: board members (mentions)
    *  and the card numbers that exist (#citations). */
@@ -944,6 +951,14 @@ export function CardDrawer(props: {
       kind: payload.kind,
       guards: [payload.tempId],
       tempIds: [payload.tempId],
+      // #121 — literal copy (the comment engines' kinds aren't registry
+      // kinds); the card is in view behind the drawer, so name it.
+      describe: () => {
+        const c = card();
+        return c
+          ? `comment on card ${c.number != null ? `#${c.number} ` : ''}“${c.title}”`
+          : 'post your comment';
+      },
       apply: (draft) => {
         draft.list.push({
           id: payload.tempId,
@@ -1061,6 +1076,7 @@ export function CardDrawer(props: {
       kind: 'comment-edited',
       guards: [id],
       awaits: [id],
+      describe: () => 'save that edit',
       apply: (draft) => {
         // The row may have swapped to its durable id while the editor
         // was open — client_op is the stable address across the swap.
@@ -1114,6 +1130,7 @@ export function CardDrawer(props: {
       kind: 'comment-deleted',
       guards: [comment.id],
       awaits: [comment.id],
+      describe: () => 'delete that comment',
       apply: (draft) => {
         const row = draft.list.find(
           (entry) =>

@@ -48,6 +48,8 @@ is its operating manual.
    The card's _Dependencies_ and _Docs impact_ are your reading list.
 3. **Cite `#N` everywhere:** branch `feat|fix|chore|docs/<N>-<slug>`,
    conventional commits (`fix(auth): … (#N)`), and `Card: #N` in the PR.
+   The full grammar is owned by
+   [CONTRIBUTING.md → Commit and branch conventions](CONTRIBUTING.md#commit-and-branch-conventions).
 4. **Close the loop:** link the PR on the card; the PR meets the
    Definition of Done (§3) before the card moves on.
 

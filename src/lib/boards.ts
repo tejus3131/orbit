@@ -23,7 +23,8 @@ import {
   mentionedUsers,
   mentionsAll,
   notifyChatActivity,
-  notifyUsers,
+  pushNotifications,
+  type NewNotification,
 } from '../server/notify';
 import type { Database } from '../types/database.generated';
 import { AuthRequiredError } from './auth-required';
@@ -1327,41 +1328,24 @@ export async function createCard(
   const id = assertId(listId, 'list id');
   const user = await requireUser(supabase);
   const cardTitle = cleanText(title, 'Card title', 200);
-
-  const { data: list } = await supabase.from('lists').select('board_id').eq('id', id).maybeSingle();
-  if (!list) throw new Error('List not found');
-
-  // Atomic append: the allocator serializes concurrent creators on a
-  // per-list counter row, so parallel creates can't land on the same
-  // position (agents and humans alike).
-  const { data: position, error: allocError } = await supabase.rpc('allocate_card_position', {
-    p_list_id: id,
-  });
-  if (allocError || position == null)
-    throw new Error(allocError?.message ?? 'position allocation failed');
-
-  const { data: card, error } = await supabase
-    .from('cards')
-    .insert({
-      board_id: list.board_id,
+  // One write path (ADR-5): the same per-op function the MCP create_card
+  // tool runs, under the caller's own JWT. The position allocation, the
+  // insert and the 'created' event land in ONE transaction (the
+  // allocator's sequence bumps roll back with a failed insert).
+  const { data, error } = await supabase.rpc('mcp_create_card', {
+    p_user_id: user.id,
+    p_arg: {
       list_id: id,
       title: cardTitle,
-      position,
-      created_by: user.id,
+      // The provisional-create identity stamp (0012): the sync engine's
+      // echo retires the op by it.
       ...(clientOp ? { client_op: clientOp } : {}),
-    })
-    .select('id')
-    .single();
-  if (error) throw new Error(error.message);
-  // (the 'created' card event below IS the log row — activity's duplicate is gone)
-  await logCardEvent(supabase, {
-    cardId: card.id,
-    boardId: list.board_id,
-    actorId: user.id,
-    kind: 'created',
-    detail: { title: cardTitle },
+    } as never,
   });
-  return card!.id;
+  if (error) throw orbitFromPostgrest(error) ?? new Error('Could not create that card');
+  const cardId = (data as { data?: { card_id?: string } } | null)?.data?.card_id;
+  if (!cardId) throw new Error('Could not create that card');
+  return cardId;
 }
 
 export async function updateCard(
@@ -1380,234 +1364,56 @@ export async function updateCard(
   const supabase = createSupabaseRequestClient();
   const id = assertId(cardId, 'card id');
   const user = await requireUser(supabase);
-  const update: Partial<Pick<CardRow, 'title' | 'description' | 'priority'>> = {};
-  if (patch.title !== undefined) update.title = cleanText(patch.title, 'Card title', 200);
-  if (patch.description !== undefined)
-    update.description = String(patch.description).slice(0, 8000);
+  // Shape validation stays at the edge; the op owns the rest (ADR-5's
+  // single write path — the same function the MCP update_card tool runs,
+  // under the caller's own JWT): the field updates, the tag/assignee
+  // replaces, the timeline events and the notification rows all land
+  // in ONE transaction.
+  const arg: Record<string, unknown> = { card_id: id };
+  if (patch.title !== undefined) arg.title = cleanText(patch.title, 'Card title', 200);
+  if (patch.description !== undefined) arg.description = String(patch.description).slice(0, 8000);
   if (patch.priority !== undefined) {
     if (patch.priority !== null && !['low', 'medium', 'high', 'urgent'].includes(patch.priority)) {
       throw new Error('Unknown priority');
     }
-    update.priority = patch.priority;
+    arg.priority = patch.priority;
   }
-  // A card opened mid-provisional still carries its temp id — the durable
-  // row (same client_op) is already in the database; resolve to it.
-  const resolved = await resolveCardId(supabase, id, clientOp);
-  // The timeline needs the BEFORE state (diffs read "from → to").
-  const { data: card } = await supabase
-    .from('cards')
-    .select('board_id, title, priority, description')
-    .eq('id', resolved)
-    .maybeSingle();
-  if (Object.keys(update).length > 0) {
-    const { error } = await supabase.from('cards').update(update).eq('id', resolved);
-    if (error) throw new Error(error.message);
-  }
-  // Timeline: renames and priority changes (after the write above — the
-  // "from" side was captured in `card`).
-  if (card?.board_id) {
-    if (update.title !== undefined && update.title !== card.title) {
-      await logCardEvent(supabase, {
-        cardId: resolved,
-        boardId: card.board_id,
-        actorId: user.id,
-        kind: 'renamed',
-        detail: { from: card.title, to: update.title },
-      });
-    }
-    if (update.priority !== undefined && update.priority !== card.priority) {
-      await logCardEvent(supabase, {
-        cardId: resolved,
-        boardId: card.board_id,
-        actorId: user.id,
-        kind: 'priority',
-        detail: { from: card.priority, to: update.priority },
-      });
-    }
-    if (update.description !== undefined && update.description !== card.description) {
-      await logCardEvent(supabase, {
-        cardId: resolved,
-        boardId: card.board_id,
-        actorId: user.id,
-        kind: 'description',
-        // Snapshots: the trail renders a collapsed from/to diff — the
-        // text must survive even after the card changes again.
-        detail: { from: card.description ?? '', to: update.description },
-      });
-      // Mention backlinks: cards cited in the new description get a
-      // 'mentioned' row in their own trail (best-effort, idempotent on
-      // the host card pair). rpc() reports failures in the result — it
-      // never throws — so the error is read, not caught.
-      const { error: cardBacklinkError } = await supabase.rpc('log_card_mentions', {
-        p_body: update.description,
-        p_where: 'description',
-        p_board_id: card.board_id,
-        p_card_id: resolved,
-        p_source_id: resolved,
-      });
-      if (cardBacklinkError) {
-        console.error('description mention backlinks failed:', cardBacklinkError.message);
-      }
-      // Board backlinks: boards cited in the description get a message
-      // in their own chat (same best-effort contract).
-      const { error: boardBacklinkError } = await supabase.rpc('log_board_mentions', {
-        p_body: update.description,
-        p_where: 'description',
-        p_board_id: card.board_id,
-        p_card_id: resolved,
-        p_source_id: resolved,
-      });
-      if (boardBacklinkError) {
-        console.error('description board backlinks failed:', boardBacklinkError.message);
-      }
-    }
-  }
-  // Assignments: replace the set (the assignees live in a join table).
-  if (patch.assignees !== undefined) {
-    const next = [...new Set(patch.assignees)].filter((userId) => /^[0-9a-f-]{36}$/i.test(userId));
-    const { data: previous } = await supabase
-      .from('card_assignees')
-      .select('user_id')
-      .eq('card_id', resolved);
-    const { error: delError } = await supabase
-      .from('card_assignees')
-      .delete()
-      .eq('card_id', resolved);
-    if (delError) throw new Error(delError.message);
-    if (next.length > 0) {
-      const { error: insError } = await supabase
-        .from('card_assignees')
-        .insert(next.map((userId) => ({ card_id: resolved, user_id: userId })));
-      if (insError) throw new Error(insError.message);
-    }
-    // Notify the people newly assigned to this card.
-    const before = new Set((previous ?? []).map((row) => row.user_id as string));
-    const added = next.filter((userId) => !before.has(userId));
-    if (added.length > 0 && card?.board_id) {
-      try {
-        await notifyUsers({
-          recipients: added,
-          kind: 'assignment',
-          cardId: resolved,
-          boardId: card.board_id,
-          actorId: user.id,
-        });
-      } catch (notifyError) {
-        console.error('assignment notifications failed:', notifyError);
-      }
-    }
-    // Timeline: who got assigned / unassigned — ids + name snapshots
-    // (0058: chips resolve the CURRENT name by id; the snapshot is the
-    // fallback when the person is gone).
-    if (card?.board_id) {
-      const removed = [...before].filter((userId) => !next.includes(userId));
-      if (added.length > 0 || removed.length > 0) {
-        const ids = [...new Set([...added, ...removed])];
-        const { data: people } = await supabase
-          .from('profiles')
-          .select('id, display_name, email')
-          .in('id', ids);
-        const nameOf = (personId: string) => {
-          const person = (people ?? []).find((entry) => entry.id === personId);
-          return person?.display_name ?? person?.email?.split('@')[0] ?? 'someone';
-        };
-        await logCardEvent(supabase, {
-          cardId: resolved,
-          boardId: card.board_id,
-          actorId: user.id,
-          kind: 'assignees',
-          detail: {
-            added: added.map((userId) => ({ id: userId, name: nameOf(userId) })),
-            removed: removed.map((userId) => ({ id: userId, name: nameOf(userId) })),
-          },
-        });
-      }
-    }
-  }
-  // Description mentions: everyone @referenced in a NEW description.
-  if (patch.description !== undefined && card?.board_id) {
-    try {
-      const mentioned = mentionedUsers(patch.description);
-      const teams = mentionedTeams(patch.description);
-      if (mentioned.length > 0 || teams.length > 0) {
-        const invisible = new Set(await filterInaccessible(supabase, card.board_id, mentioned));
-        const direct = mentioned.filter((userId) => !invisible.has(userId));
-        let teamMentions: string[] = [];
-        if (teams.length > 0) {
-          const { data: teamRows } = await supabase
-            .from('team_members')
-            .select('user_id')
-            .in('team_id', teams);
-          teamMentions = [...new Set((teamRows ?? []).map((row) => row.user_id as string))].filter(
-            (userId) => !invisible.has(userId),
-          );
-        }
-        // Description mentions respect each person's card level; the
-        // audience is just the mention targets (no quiet rows for edits).
-        await notifyChatActivity(supabase, {
-          scopeType: 'card',
-          boardId: card.board_id,
-          cardId: resolved,
-          actorId: user.id,
-          body: patch.description.slice(0, 200),
-          audience: [...new Set([...direct, ...teamMentions])],
-          directMentions: direct,
-          teamMentions,
-          mentionsAll: mentionsAll(patch.description),
-        });
-      }
-    } catch (notifyError) {
-      console.error('mention notifications failed:', notifyError);
-    }
-  }
-  // Tags: replace the linked set (tags themselves are shared rows).
-  if (patch.tagIds !== undefined) {
-    const next = [...new Set(patch.tagIds)].filter((tagId) => /^[0-9a-f-]{36}$/i.test(tagId));
-    // Timeline: the BEFORE set must be read before the replace lands.
-    const { data: beforeRows } = await supabase
-      .from('card_tags')
-      .select('tag_id')
-      .eq('card_id', resolved);
-    const beforeIds = new Set(
-      ((beforeRows ?? []) as { tag_id: string }[]).map((row) => row.tag_id),
+  if (patch.tagIds !== undefined)
+    arg.tag_ids = [...new Set(patch.tagIds)].filter((tagId) => /^[0-9a-f-]{36}$/i.test(tagId));
+  if (patch.assignees !== undefined)
+    arg.assignees = [...new Set(patch.assignees)].filter((userId) =>
+      /^[0-9a-f-]{36}$/i.test(userId),
     );
-    const { error: delError } = await supabase.from('card_tags').delete().eq('card_id', resolved);
-    if (delError) throw new Error(delError.message);
-    if (next.length > 0) {
-      const { error: insError } = await supabase
-        .from('card_tags')
-        .insert(next.map((tagId) => ({ card_id: resolved, tag_id: tagId })));
-      if (insError) throw new Error(insError.message);
-    }
-    // Timeline: tags added / removed — ids + name snapshots (0058: chips
-    // resolve the CURRENT name by id; the snapshot is the fallback).
-    if (card?.board_id) {
-      try {
-        const addedIds = next.filter((tagId) => !beforeIds.has(tagId));
-        const removedIds = [...beforeIds].filter((tagId) => !next.includes(tagId));
-        if (addedIds.length > 0 || removedIds.length > 0) {
-          const { data: tagRows } = await supabase
-            .from('tags')
-            .select('id, name')
-            .in('id', [...new Set([...addedIds, ...removedIds])]);
-          const nameOf = (tagId: string) =>
-            (tagRows ?? []).find((row) => row.id === tagId)?.name ?? 'a tag';
-          await logCardEvent(supabase, {
-            cardId: resolved,
-            boardId: card.board_id,
-            actorId: user.id,
-            kind: 'tags',
-            detail: {
-              added: addedIds.map((tagId) => ({ id: tagId, name: nameOf(tagId) })),
-              removed: removedIds.map((tagId) => ({ id: tagId, name: nameOf(tagId) })),
-            },
-          });
-        }
-      } catch (cause) {
-        console.error('tag timeline failed:', cause);
-      }
-    }
-  }
+  // A card opened mid-provisional still carries its temp id — the op
+  // resolves it to the durable row (same client_op) inside the call.
+  if (clientOp) arg.client_op = clientOp;
+  const { data, error } = await supabase.rpc('mcp_update_card', {
+    p_user_id: user.id,
+    p_arg: arg as never,
+  });
+  if (error) throw orbitFromPostgrest(error) ?? new Error('Could not update that card');
+  // The op returns the loud notification rows it just inserted (new
+  // assignments, description mentions); the push fan-out delivers the
+  // OS-level push the app always sent. The edge function serialises
+  // only "data", so agents never see the key.
+  const rows = ((data as { notifications?: unknown } | null)?.notifications ?? []) as {
+    user_id: string;
+    kind: string;
+    card_id: string | null;
+    board_id: string | null;
+    actor_id: string | null;
+    body: string | null;
+  }[];
+  await pushNotifications(
+    rows.map((row) => ({
+      userId: row.user_id,
+      kind: row.kind as NewNotification['kind'],
+      cardId: row.card_id,
+      boardId: row.board_id,
+      actorId: row.actor_id,
+      body: row.body,
+    })),
+  );
 }
 
 /** Find or create a workspace tag by name — the shared vocabulary: the
@@ -1621,33 +1427,25 @@ export async function findOrCreateTag(
   'use server';
   const supabase = createSupabaseRequestClient();
   const wsId = assertId(workspaceId, 'workspace id');
+  const user = await requireUser(supabase);
   const name = cleanText(rawName, 'Tag', 24).trim().toLowerCase();
   if (!name) throw new Error('Tag name is empty');
-  const { data: existing } = await supabase
-    .from('tags')
-    .select('id, name, description')
-    .eq('workspace_id', wsId)
-    .eq('name', name)
-    .maybeSingle();
-  if (existing)
-    return { id: existing.id, name: existing.name, description: existing.description ?? '' };
-  const { data, error } = await supabase
-    .from('tags')
-    .insert({ workspace_id: wsId, name, description: String(description ?? '').slice(0, 500) })
-    .select('id, name, description')
-    .single();
-  if (error || !data) {
-    // A teammate created the same name in the same instant — re-read it.
-    const { data: raced } = await supabase
-      .from('tags')
-      .select('id, name, description')
-      .eq('workspace_id', wsId)
-      .eq('name', name)
-      .maybeSingle();
-    if (raced) return { id: raced.id, name: raced.name, description: raced.description ?? '' };
-    throw new Error(error?.message ?? 'Could not save the tag');
-  }
-  return { id: data.id, name: data.name, description: data.description ?? '' };
+  // One write path (ADR-5): the same per-op function the MCP create_tag
+  // tool runs — find-or-create in one transaction, so the race the TS
+  // writer had to re-read after is gone.
+  const { data, error } = await supabase.rpc('mcp_create_tag', {
+    p_user_id: user.id,
+    p_arg: {
+      workspace_id: wsId,
+      name,
+      description: String(description ?? '').slice(0, 500),
+    } as never,
+  });
+  if (error) throw orbitFromPostgrest(error) ?? new Error('Could not save the tag');
+  const tag = (data as { data?: { tag_id?: string; name?: string; description?: string } } | null)
+    ?.data;
+  if (!tag?.tag_id) throw new Error('Could not save the tag');
+  return { id: tag.tag_id, name: tag.name ?? name, description: tag.description ?? '' };
 }
 
 /** One entry in the card's activity timeline (the Settings tab streams
@@ -1704,35 +1502,6 @@ async function fetchCardEvents(cardId: string): Promise<CardEventRow[]> {
     }));
 }
 
-/** Best-effort event write — an audit row never blocks the mutation.
- *  One write path (ADR-4): the same log_event the MCP ops call, so the
- *  web and agent trails cannot drift. */
-async function logCardEvent(
-  supabase: ReturnType<typeof createSupabaseRequestClient>,
-  input: {
-    cardId: string;
-    boardId: string;
-    actorId: string;
-    kind: string;
-    detail?: Record<string, unknown>;
-  },
-): Promise<void> {
-  try {
-    const { error } = await supabase.rpc('log_event', {
-      p_actor_id: input.actorId,
-      p_kind: input.kind,
-      p_entity_type: 'card',
-      p_entity_id: input.cardId,
-      p_board_id: input.boardId,
-      p_card_id: input.cardId,
-      p_detail: (input.detail ?? {}) as never,
-    });
-    if (error) console.error('card event failed:', error.message);
-  } catch (cause) {
-    console.error('card event failed:', cause);
-  }
-}
-
 /** The card's durable id: the given id, or — when the caller opened the
  *  card while its provisional (relayed) row was still in view — the row
  *  carrying the same client_op. RLS gates the fallback to visible cards. */ async function resolveCardId(
@@ -1762,8 +1531,13 @@ export async function resolveCard(cardId: string): Promise<void> {
   'use server';
   const supabase = createSupabaseRequestClient();
   const id = assertId(cardId, 'card id');
-  await requireUser(supabase);
-  const { error } = await supabase.rpc('resolve_card', { p_card_id: id });
+  const user = await requireUser(supabase);
+  // One write path (ADR-5): the same per-op function the MCP resolve_card
+  // tool runs (it also pins the acting user to the JWT subject).
+  const { error } = await supabase.rpc('mcp_resolve_card', {
+    p_user_id: user.id,
+    p_arg: { card_id: id } as never,
+  });
   // Catalogue raises (0097) arrive with their human text ("this card is
   // resolved — unresolve it first"); anything else stays generic.
   if (error) throw orbitFromPostgrest(error) ?? new Error('Could not resolve that card');
@@ -1779,8 +1553,14 @@ export async function unresolveCard(cardId: string): Promise<void> {
   'use server';
   const supabase = createSupabaseRequestClient();
   const id = assertId(cardId, 'card id');
-  await requireUser(supabase);
-  const { error } = await supabase.rpc('unresolve_card', { p_card_id: id });
+  const user = await requireUser(supabase);
+  // One write path (ADR-5): the same per-op function the MCP
+  // unresolve_card tool runs (it also pins the acting user to the JWT
+  // subject).
+  const { error } = await supabase.rpc('mcp_unresolve_card', {
+    p_user_id: user.id,
+    p_arg: { card_id: id } as never,
+  });
   // Catalogue raises (0097) arrive with their human text ("the board has
   // no lists to restore this card to"); anything else stays generic.
   if (error) throw orbitFromPostgrest(error) ?? new Error('Could not restore that card');
@@ -1801,42 +1581,16 @@ export async function moveCard(cardId: string, toListId: string, position: numbe
   if (!Number.isFinite(position) || position <= 0 || position >= 1e15) {
     throw new Error('Invalid position');
   }
-  // Timeline: read the source list BEFORE the write flips it.
-  const [{ data: target }, { data: cardBefore }] = await Promise.all([
-    supabase.from('lists').select('board_id, name').eq('id', listId).maybeSingle(),
-    supabase.from('cards').select('board_id, lists(name)').eq('id', id).maybeSingle(),
-  ]);
-  if (!target) throw new Error('List not found');
-  // A card's list must stay on the card's board — a cross-board list_id
-  // would orphan the card between boards (the DB trigger double-checks).
-  if (cardBefore && target.board_id !== cardBefore.board_id) {
-    throw new Error('That list belongs to a different board');
-  }
-  // The time capsule (0059): resolved cards are hidden from the board —
-  // they come back through unresolveCard, not by being moved in place.
-  const { data: resolved } = await supabase
-    .from('cards')
-    .select('resolved_at')
-    .eq('id', id)
-    .maybeSingle();
-  if (resolved?.resolved_at) throw friendlyError('This card is resolved — unresolve it first');
-  const fromName =
-    ((cardBefore?.lists as { name: string | null } | null | undefined)?.name as
-      string | undefined) ?? null;
-  const { error } = await supabase.from('cards').update({ list_id: listId, position }).eq('id', id);
-  if (error) throw new Error(error.message);
-  // (the 'moved' card event below IS the log row)
-  // Only real list changes enter the timeline — same-list reorders are
-  // noise (they'd drown the trail during a sort).
-  if (fromName !== null && fromName !== target.name) {
-    await logCardEvent(supabase, {
-      cardId: id,
-      boardId: target.board_id,
-      actorId: user.id,
-      kind: 'moved',
-      detail: { from: fromName, to: target.name },
-    });
-  }
+  // One write path (ADR-5): the same per-op function the MCP move_card
+  // tool runs, under the caller's own JWT — the not-found guard, the
+  // cross-board guard, the resolved-card guard and the 'moved' event
+  // (same-list reorders stay out of the timeline) all ride the op's
+  // single transaction.
+  const { error } = await supabase.rpc('mcp_move_card', {
+    p_user_id: user.id,
+    p_arg: { card_id: id, list_id: listId, position } as never,
+  });
+  if (error) throw orbitFromPostgrest(error) ?? new Error('Could not move that card');
 }
 
 // ── comments ─────────────────────────────────────────────────────────────

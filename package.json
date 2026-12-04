@@ -16,6 +16,7 @@
     "test:unit": "vitest run --project client",
     "test:server": "vitest run --project server",
     "test:db": "supabase test db",
+    "test:mcp": "node scripts/run-mcp-contract.mjs",
     "test:e2e": "playwright test",
     "test:e2e:smoke": "playwright test --grep @smoke",
     "test:e2e:perf": "E2E_PERF=1 playwright test --project=chromium-perf",
@@ -29,12 +30,14 @@
     "check:realtime": "node scripts/check-realtime.mjs",
     "docs:check": "node scripts/check-docs.mjs",
     "docs:stale": "node scripts/check-docs.mjs --stale",
+    "check:pr-title": "node scripts/check-pr-title.mjs",
     "preflight": "pnpm format:check && pnpm docs:check && pnpm lint && pnpm typecheck && pnpm knip && pnpm test:unit && pnpm build",
-    "preflight:full": "pnpm preflight && pnpm test:server && pnpm test:db && pnpm check:functions && pnpm test:e2e",
+    "preflight:full": "pnpm preflight && pnpm test:server && pnpm test:db && pnpm check:functions && pnpm test:mcp && pnpm test:e2e",
     "prepare": "simple-git-hooks"
   },
   "simple-git-hooks": {
-    "pre-commit": "pnpm lint-staged"
+    "pre-commit": "pnpm lint-staged",
+    "commit-msg": "[ ! -x node_modules/.bin/commitlint ] || [ ! -f commitlint.config.mjs ] || pnpm exec commitlint --edit \"$1\""
   },
   "lint-staged": {
     "*.{ts,tsx,css,json,jsonc}": [
@@ -50,6 +53,7 @@
   "license": "PolyForm-Noncommercial-1.0.0",
   "devDependencies": {
     "@cloudflare/vite-plugin": "^1.70.2",
+    "@commitlint/cli": "^21.3.0",
     "@fontsource/inter": "^5.3.0",
     "@playwright/test": "^1.65.1",
     "@resvg/resvg-js": "^2.6.2",

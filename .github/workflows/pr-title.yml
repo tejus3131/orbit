@@ -1,0 +1,47 @@
+# PR title check (card #162). Squash merges make the PR title the commit
+# subject on preview, so the title must follow the same grammar the
+# commit-msg hook enforces. The grammar lives in
+# scripts/commit-conventions.mjs (single owner, with tests); the rules
+# are documented in CONTRIBUTING.md ("Commit and branch conventions").
+# Dependabot PRs and the protected-branch plumbing PRs (release
+# preview→main, history-absorption main→preview) are exempt — the
+# exemptions live in scripts/check-pr-title.mjs next to the grammar.
+#
+# Zero secrets by construction (ADR-15): the job reads event context
+# only. Not a required check — enabling that is a branch-settings change
+# the maintainer owns.
+name: pr-title
+
+on:
+  pull_request:
+    branches: [main, preview]
+    # edited: a retitle changes the future squash subject — re-check it.
+    types: [opened, edited, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-title-${{ github.event.pull_request.head.ref }}
+  cancel-in-progress: true
+
+jobs:
+  title:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24
+      - name: Check the PR title
+        # The title crosses as env vars, never inside a run: script.
+        run: pnpm --config.verify-deps-before-run=false check:pr-title
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          PR_BASE_REF: ${{ github.event.pull_request.base.ref }}
+          PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}

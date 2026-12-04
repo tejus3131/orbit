@@ -1,0 +1,82 @@
+// The failures tray (#121): the badge in the app header plus the panel
+// it opens. Mounted app-wide (App.tsx) so it survives navigation — a
+// failed write stays listed until retried, dismissed, or landed.
+import { For, Show, createSignal } from 'solid-js';
+
+import { useOpFailures } from '../lib/op-failures';
+
+export function OpFailuresTray() {
+  const failures = useOpFailures();
+  const [open, setOpen] = createSignal(false);
+  const list = () => failures.list();
+  return (
+    <>
+      <Show when={list().length > 0}>
+        <button
+          type="button"
+          title="Changes that didn’t save"
+          aria-label={`Unsaved changes: ${list().length}`}
+          class="relative flex h-7 w-7 items-center justify-center rounded-lg text-sm text-red-600 hover:bg-neutral-100 dark:text-red-400 dark:hover:bg-neutral-800"
+          onClick={() => setOpen((value) => !value)}
+        >
+          ⚠
+          <span class="absolute -right-1 -top-1 rounded-full bg-red-600 px-1 text-[10px] font-semibold leading-4 text-white">
+            {list().length}
+          </span>
+        </button>
+      </Show>
+      <Show when={open() && list().length > 0}>
+        <div class="fixed right-4 top-14 z-50 max-h-[70vh] w-96 overflow-y-auto rounded-2xl border border-red-200 bg-white p-3 shadow-xl dark:border-red-900 dark:bg-neutral-900">
+          <div class="mb-2 flex items-center justify-between px-1">
+            <h2 class="text-xs font-semibold uppercase tracking-wider text-neutral-400">
+              Didn’t save
+            </h2>
+            <button
+              type="button"
+              class="rounded-md px-1.5 text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-200"
+              aria-label="Close"
+              onClick={() => setOpen(false)}
+            >
+              ×
+            </button>
+          </div>
+          <ul class="flex flex-col gap-2">
+            <For each={list()}>
+              {(failure) => (
+                <li class="rounded-xl border border-red-100 bg-red-50/60 p-3 dark:border-red-900/60 dark:bg-red-950/30">
+                  <p class="text-sm font-medium text-neutral-900 dark:text-neutral-100">
+                    Couldn’t {failure.summary}
+                  </p>
+                  <p class="mt-0.5 text-xs text-neutral-500 dark:text-neutral-400">
+                    {failure.reason}
+                  </p>
+                  <p class="mt-1 text-[10px] font-medium uppercase tracking-wide text-neutral-400">
+                    {failure.stale ? `${failure.scope} · reverted when you left` : failure.scope}
+                  </p>
+                  <div class="mt-2 flex items-center gap-2">
+                    <Show when={!failure.stale && failure.retryable}>
+                      <button
+                        type="button"
+                        class="rounded-md bg-indigo-600 px-2 py-1 text-xs font-semibold text-white hover:bg-indigo-500"
+                        onClick={() => failures.retry(failure.id)}
+                      >
+                        Retry
+                      </button>
+                    </Show>
+                    <button
+                      type="button"
+                      class="rounded-md px-2 py-1 text-xs font-medium text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200"
+                      onClick={() => failures.dismiss(failure.id)}
+                    >
+                      Dismiss
+                    </button>
+                  </div>
+                </li>
+              )}
+            </For>
+          </ul>
+        </div>
+      </Show>
+    </>
+  );
+}

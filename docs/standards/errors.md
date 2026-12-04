@@ -101,6 +101,32 @@ message).
   Error". Use it only where the user seeing the generic text is
   acceptable.
 
+### The failed-write surface (#121)
+
+Every optimistic write that fails renders through two surfaces: the
+page's toast stack (`FailureToasts`) and the app-header failures tray
+(`op-failures.tsx` + `OpFailuresTray.tsx`), which lists unresolved
+failures until they are retried, dismissed, or land, and survives
+navigation (its owning route gone, the entry shows as reverted with
+only Dismiss left). Both follow the same copy rules:
+
+- **The title is the op's enqueue-time summary** — the registry's
+  `describe()` (`describeBoardOp` / `describeWorkspaceOp`) names the
+  entity and the action ("Couldn't rename card #12 'Fix login' → 'Fix
+  sign-in'"), computed before the local apply while the view still
+  holds the old values. A new op kind without a describer fails
+  `op-failures.test.tsx`.
+- **The reason line is the catalogue, or literal copy** — a catalogue
+  failure shows its human text; an unknown failure (no code) shows
+  generic copy, never the raw provider/DB message (`opReason`).
+- **Retry is offered only when it can help** — an unknown failure
+  (network, timeout) or `RATE_LIMITED`; a refusal the server will
+  repeat shows only Dismiss (the reverted state stays).
+- Offline-queued ops are pending, not failed: the outbox counts them as
+  in-flight, and they never reach the failure surfaces.
+- Telemetry for a failed write is `op_failed {op_kind, error_code}` —
+  the summary and the reason are user content and never travel.
+
 ## The status pages
 
 Full-page failures render `StatusPage` (`src/components/StatusPage.tsx`,

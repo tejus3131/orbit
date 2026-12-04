@@ -22,6 +22,7 @@ import { isServer } from '@solidjs/web';
 import { env } from 'virtual:solid-env/client';
 
 import type { FlagClient } from './flags/client';
+import type { ErrorCode } from './errors/catalogue';
 import { setPerfSink } from './perf';
 
 /** The posthog-js surface this app uses (flags lifecycle + capture). */
@@ -165,6 +166,16 @@ export function captureMutationEcho(input: {
     ms: Math.round(input.ms),
     ok: input.ok,
     remote: input.remote,
+  });
+}
+
+/** op_failed — a local op failed and reverted (#121). Properties are the
+ *  op KIND and the catalogue CODE only: the summary and the server's
+ *  message are user content (card titles, text) and never travel. */
+export function captureOpFailed(input: { kind: string; code: ErrorCode | null }): void {
+  telemetryRuntime()?.capture('op_failed', {
+    op_kind: input.kind,
+    error_code: input.code,
   });
 }
 

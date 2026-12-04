@@ -281,6 +281,9 @@ export function BoardChat(props: {
       kind: payload.kind,
       guards: [payload.tempId],
       tempIds: [payload.tempId],
+      // #121 — the chat engines' kinds aren't registry kinds; literal
+      // copy keeps the toast specific without a describer record.
+      describe: () => 'send your message',
       apply: (current) => {
         current.list.push({
           id: payload.tempId,
@@ -391,6 +394,7 @@ export function BoardChat(props: {
       kind: 'message-edited',
       guards: [id],
       awaits: [id],
+      describe: () => 'save that edit',
       apply: (draft) => {
         // The row may have swapped to its durable id while the editor
         // was open — client_op is the stable address across the swap.
@@ -421,6 +425,7 @@ export function BoardChat(props: {
       kind: 'message-deleted',
       guards: [message.id],
       awaits: [message.id],
+      describe: () => 'delete that message',
       apply: (draft) => {
         const row = draft.list.find(
           (entry) =>

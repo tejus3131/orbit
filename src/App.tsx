@@ -23,6 +23,8 @@ import { perfActive } from './lib/perf';
 import { cachePersist, cacheSetUser } from './lib/cache';
 import { appName } from './lib/brand';
 import { EntityContext, createEntityStore } from './lib/entity-store';
+import { OpFailuresProvider, createOpFailures } from './lib/op-failures';
+import { OpFailuresTray } from './components/OpFailuresTray';
 // The frozen type token's face (docs/standards/design-system.md — one family).
 // The self-hosted @font-face in app.css serves the latin subset from
 // /fonts (preloaded in Document.tsx); the fontsource import keeps the
@@ -43,6 +45,8 @@ export default function App() {
         // client, once per request on the server (module state would leak
         // across requests).
         const entities = createEntityStore();
+        // The failed-writes tray (#121), created here for the same reasons.
+        const failures = createOpFailures();
         // The perf flag's ACCESSOR, created once (reads ?perf=1/0 and
         // localStorage); Show reads it below so the panel reacts to the
         // URL param and its own Close button.
@@ -60,7 +64,10 @@ export default function App() {
         createEffect(
           () => me()?.id ?? '',
           (id) => {
-            if (lastUserId !== undefined && lastUserId !== id) entities.clear();
+            if (lastUserId !== undefined && lastUserId !== id) {
+              entities.clear();
+              failures.clear();
+            }
             lastUserId = id;
             cacheSetUser(id);
           },
@@ -75,51 +82,55 @@ export default function App() {
         );
         return (
           <EntityContext value={entities}>
-            <>
-              <Title>{appName}</Title>
-              <ThemeSync me={me} />
-              {/* The flag runtime's client half: posthog-js identity +
+            <OpFailuresProvider api={failures}>
+              <>
+                <Title>{appName}</Title>
+                <ThemeSync me={me} />
+                {/* The flag runtime's client half: posthog-js identity +
                   workspace override lifecycle, and snapshot refresh on
                   context changes (ADR-17). */}
-              <FlagSync me={me} />
-              <nav class="sticky top-0 z-40 flex h-12 items-center justify-between border-b border-neutral-200 bg-white/80 px-4 backdrop-blur dark:border-neutral-800 dark:bg-neutral-950/80">
-                <a href={paths()} class="flex items-center gap-2">
-                  <span class="flex h-5 w-5 items-center justify-center rounded bg-indigo-600 text-[11px] font-bold text-white">
-                    F
-                  </span>
-                  <span class="text-sm font-semibold tracking-tight">{appName}</span>
-                </a>
-                <WorkspaceSwitcher />
-                {/* The auth area reads getMe() — a pending read — so it sits
+                <FlagSync me={me} />
+                <nav class="sticky top-0 z-40 flex h-12 items-center justify-between border-b border-neutral-200 bg-white/80 px-4 backdrop-blur dark:border-neutral-800 dark:bg-neutral-950/80">
+                  <a href={paths()} class="flex items-center gap-2">
+                    <span class="flex h-5 w-5 items-center justify-center rounded bg-indigo-600 text-[11px] font-bold text-white">
+                      F
+                    </span>
+                    <span class="text-sm font-semibold tracking-tight">{appName}</span>
+                  </a>
+                  <WorkspaceSwitcher />
+                  {/* The auth area reads getMe() — a pending read — so it sits
                   inside its own hold rather than the page-level one. */}
-                <Loading fallback={<span />}>
-                  <Show
-                    when={me()}
-                    fallback={
-                      <a
-                        href={paths['sign-in']()}
-                        class="rounded-lg px-3 py-1.5 text-sm font-medium text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900 dark:text-neutral-400 dark:hover:bg-neutral-800 dark:hover:text-white"
-                      >
-                        Sign in
-                      </a>
-                    }
-                  >
-                    {(profile) => (
-                      <span class="flex items-center gap-2">
-                        <NotificationBell />
-                        <UserMenu profile={profile} />
-                      </span>
-                    )}
-                  </Show>
-                </Loading>
-              </nav>
-              {/* A loading state is app chrome, not page content. A <main>
+                  <Loading fallback={<span />}>
+                    <Show
+                      when={me()}
+                      fallback={
+                        <a
+                          href={paths['sign-in']()}
+                          class="rounded-lg px-3 py-1.5 text-sm font-medium text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900 dark:text-neutral-400 dark:hover:bg-neutral-800 dark:hover:text-white"
+                        >
+                          Sign in
+                        </a>
+                      }
+                    >
+                      {(profile) => (
+                        <span class="flex items-center gap-2">
+                          {/* The failures tray's badge (#121): unresolved
+                            failed writes, app-wide. */}
+                          <OpFailuresTray />
+                          <NotificationBell />
+                          <UserMenu profile={profile} />
+                        </span>
+                      )}
+                    </Show>
+                  </Loading>
+                </nav>
+                {/* A loading state is app chrome, not page content. A <main>
                   here sits beside the mounted route's own <main> whenever
                   both are on screen (a streamed SSR shell, a slow client
                   navigation, a hydration-detached copy) — two landmarks,
                   #229. A plain div with role="status" announces the wait
                   without claiming one (docs/standards/accessibility.md). */}
-              {/* The app-level failure face (card #119): ONE boundary
+                {/* The app-level failure face (card #119): ONE boundary
                   over the route outlet that picks the page from the thrown
                   cause via the error catalogue — the LAST resort (card
                   #118's tier 3). Panel boundaries catch panel failures
@@ -128,50 +139,51 @@ export default function App() {
                   banners) and renders the matching status page with
                   Reload. The status write is best-effort SSR (a no-op in
                   the browser; late after the head has flushed). */}
-              <Errored
-                fallback={(err, reset) => {
-                  const variant = statusVariantForCause(err()) ?? '500';
-                  httpStatus(VARIANT_HTTP_STATUS[variant] ?? 500);
-                  return variant === '500' ? (
-                    <StatusPage
-                      variant="500"
-                      primary={{ label: 'Retry', onClick: () => reset() }}
-                    />
-                  ) : (
-                    <StatusPage variant={variant} />
-                  );
-                }}
-              >
-                <Loading
-                  fallback={
-                    <div role="status" class="p-6 text-sm text-neutral-400">
-                      Loading…
-                    </div>
-                  }
+                <Errored
+                  fallback={(err, reset) => {
+                    const variant = statusVariantForCause(err()) ?? '500';
+                    httpStatus(VARIANT_HTTP_STATUS[variant] ?? 500);
+                    return variant === '500' ? (
+                      <StatusPage
+                        variant="500"
+                        primary={{ label: 'Retry', onClick: () => reset() }}
+                      />
+                    ) : (
+                      <StatusPage variant={variant} />
+                    );
+                  }}
                 >
-                  {/* The route boundary (card #118's tier 2): a route
+                  <Loading
+                    fallback={
+                      <div role="status" class="p-6 text-sm text-neutral-400">
+                        Loading…
+                      </div>
+                    }
+                  >
+                    {/* The route boundary (card #118's tier 2): a route
                       error renders the branded page with Retry / Go
                       back / Copy error ID, the nav header above stays
                       interactive. */}
-                  <RouteBoundary>{props.children}</RouteBoundary>
-                </Loading>
-              </Errored>
-              <Show when={me()}>
-                <NotificationFeed />
-                <PushSetup />
-              </Show>
-              {/* The SW update chip — app-wide, not auth-gated (the update
+                    <RouteBoundary>{props.children}</RouteBoundary>
+                  </Loading>
+                </Errored>
+                <Show when={me()}>
+                  <NotificationFeed />
+                  <PushSetup />
+                </Show>
+                {/* The SW update chip — app-wide, not auth-gated (the update
                   applies whenever it's safe, signed in or not). */}
-              <SwUpdateChip />
-              {/* The offline banner — passive, never blocks editing. */}
-              <ConnectionBanner />
-              {/* The install affordance — engagement-gated, dismissible. */}
-              <InstallCard />
-              {/* The perf debug panel (?perf=1) — a devtool, mounted app-wide. */}
-              <Show when={perfOn()}>
-                <PerfPanel />
-              </Show>
-            </>
+                <SwUpdateChip />
+                {/* The offline banner — passive, never blocks editing. */}
+                <ConnectionBanner />
+                {/* The install affordance — engagement-gated, dismissible. */}
+                <InstallCard />
+                {/* The perf debug panel (?perf=1) — a devtool, mounted app-wide. */}
+                <Show when={perfOn()}>
+                  <PerfPanel />
+                </Show>
+              </>
+            </OpFailuresProvider>
           </EntityContext>
         );
       }}

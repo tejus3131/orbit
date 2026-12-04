@@ -119,6 +119,78 @@ export const OPS_KNOWN: ReadonlySet<string> = new Set<BoardOpPayload['kind']>([
   'update-board',
 ]);
 
+// ── describe: the op's human summary (#121) ────────────────────────────────
+// A failed optimistic write must say exactly what didn't happen. The
+// summary is computed at ENQUEUE time — the view still holds the OLD
+// values, so a rename can name both halves ("rename card #12 “Fix
+// login” → “Fix sign-in”") — and rides on the PendingOp to the toast
+// and the failures tray. Two rules: name the entity (number + title,
+// not a bare id the user never saw) and read naturally after
+// "Couldn't …".
+
+/** `#12 “Fix login”` — the reference failure copy names. Falls back to
+ *  `that card` when the view doesn't know it (a temp id, a concurrent
+ *  delete by a peer). */
+function cardRef(board: BoardSnapshot, cardId: string): string {
+  const found = board.cards.find((c) => c.id === cardId);
+  if (!found) return 'that card';
+  return `${typeof found.number === 'number' ? `#${found.number} ` : ''}“${found.title}”`;
+}
+
+/** `“To do”` — same contract for lists. */
+function listRef(board: BoardSnapshot, listId: string): string {
+  const found = board.lists.find((l) => l.id === listId);
+  return found ? `“${found.name}”` : 'that list';
+}
+
+/** Per-kind summary builders, one per op kind. The record's type makes
+ *  a new kind without a describer a type error; op-describe.test walks
+ *  OPS_KNOWN against it so the same gap fails a test, not just tsc. */
+type BoardOpDescribers = {
+  [K in BoardOpPayload['kind']]: (
+    payload: Extract<BoardOpPayload, { kind: K }>,
+    board: BoardSnapshot,
+  ) => string;
+};
+
+export const DESCRIBE_BOARD_OP: BoardOpDescribers = {
+  'create-card': (p, board) => `add card “${p.title}” to ${listRef(board, p.listId)}`,
+  'move-card': (p, board) => `move card ${cardRef(board, p.cardId)}`,
+  'update-card': (p, board) => {
+    if (p.title === undefined) return `save card ${cardRef(board, p.cardId)}`;
+    const old = board.cards.find((c) => c.id === p.cardId)?.title;
+    // The rename names both halves when the old title is still in view.
+    return old && old !== p.title
+      ? `rename card ${cardRef(board, p.cardId)} → “${p.title}”`
+      : `rename card to “${p.title}”`;
+  },
+  // The kept kind (0059): only in-flight relays from old clients ever
+  // fail with it, but it still gets a name.
+  'delete-card': (p, board) => `delete card ${cardRef(board, p.cardId)}`,
+  'resolve-card': (p, board) =>
+    `${p.resolved ? 'resolve' : 'reopen'} card ${cardRef(board, p.cardId)}`,
+  'comment-created': (p, board) => `comment on card ${cardRef(board, p.cardId)}`,
+  'create-list': (p) => `add list “${p.name}”`,
+  'update-list': (p, board) =>
+    p.name === undefined
+      ? `save list ${listRef(board, p.listId)}`
+      : `rename list ${listRef(board, p.listId)} → “${p.name}”`,
+  'delete-list': (p, board) => `delete list ${listRef(board, p.listId)}`,
+  'update-board': (p, board) => {
+    if (p.name !== undefined) {
+      return board.board.name && board.board.name !== p.name
+        ? `rename board “${board.board.name}” → “${p.name}”`
+        : `rename board to “${p.name}”`;
+    }
+    return p.accessDelegation !== undefined ? 'save board access settings' : 'save board settings';
+  },
+};
+
+/** The enqueue-time human summary for a board op (#121). */
+export function describeBoardOp(payload: BoardOpPayload, board: BoardSnapshot): string {
+  return DESCRIBE_BOARD_OP[payload.kind](payload as never, board);
+}
+
 /** Entities the op must guard against intermediate durable snapshots. */
 export function guardsFor(payload: BoardOpPayload): string[] {
   switch (payload.kind) {

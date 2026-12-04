@@ -16,7 +16,6 @@ import {
   type BoardSummary,
 } from '../lib/boards';
 import { createEngine } from '../lib/sync';
-import { isRetryableCode } from '../lib/errors/catalogue';
 import { warmRecentBoards } from '../lib/prefetch';
 import { cachedStream, cacheGet, cachePut } from '../lib/cache';
 import { SeoHead } from '../lib/seo';
@@ -33,6 +32,7 @@ import { createWorkspaceRelay } from '../lib/workspace-relay';
 import { MembershipWatch } from '../components/MembershipWatch';
 import {
   applyBoardsOp,
+  describeWorkspaceOp,
   echoBoardsOp,
   guardsForBoardsOp,
   tempIdsForBoardsOp,
@@ -42,13 +42,10 @@ import {
 } from '../lib/workspace-ops';
 import { errorMessage } from '../lib/error-message';
 import { captureDashboardEmptyShown } from '../lib/telemetry';
+import { useOpFailures } from '../lib/op-failures';
+import { FailureToasts } from '../components/board/FailureToasts';
 
 type BoardOpBoards = BoardCreatedOp | BoardDeletedOp;
-
-const OP_LABELS: Record<string, string> = {
-  'create-board': "Couldn't create that board",
-  'delete-board': "Couldn't delete that board",
-};
 
 /**
  * The dashboard on the sync engine: board create/delete apply instantly
@@ -60,6 +57,9 @@ const OP_LABELS: Record<string, string> = {
 function BoardsDashboard(props: { profile: () => import('../lib/auth').MeProfile }) {
   const me = createMemo(() => getMe());
   const workspaces = createMemo(() => getMyWorkspaces());
+  // The failures tray (#121): unresolved board create/delete failures
+  // stay listed app-wide until retried or dismissed.
+  const failures = useOpFailures();
 
   // The dashboard journey (docs/architecture/performance.md, layer 3): warm the boards
   // the user actually re-opens, idle-time — a click through to a recent
@@ -112,6 +112,7 @@ function BoardsDashboard(props: { profile: () => import('../lib/auth').MeProfile
     status: () => boardsLive.status(),
     refresh: async () => await getBoardsSnapshot(),
   });
+  failures.track(engine, 'the dashboard');
 
   const currentWorkspaceId = () => workspaces().find((w) => w.current)?.id;
   /** The current workspace's members — board cards resolve avatars. */
@@ -204,6 +205,11 @@ function BoardsDashboard(props: { profile: () => import('../lib/auth').MeProfile
       kind: payload.kind,
       guards: guardsForBoardsOp(payload),
       tempIds: tempIdsForBoardsOp(payload),
+      // #121 — the summary names the board ("create board “Roadmap”").
+      describe: () =>
+        describeWorkspaceOp(payload, {
+          boardName: (boardId) => engine.view().boards.find((b) => b.id === boardId)?.name ?? null,
+        }),
       apply: (draft) => applyBoardsOp(draft, payload),
       send: () =>
         createBoard(name, payload.board.client_op ?? null, description, teamTarget ?? null).catch(
@@ -226,6 +232,12 @@ function BoardsDashboard(props: { profile: () => import('../lib/auth').MeProfile
     engine.mutate({
       kind: payload.kind,
       guards: guardsForBoardsOp(payload),
+      // #121 — the view still holds the board row, so the summary can
+      // name it before the optimistic removal.
+      describe: () =>
+        describeWorkspaceOp(payload, {
+          boardName: (id) => engine.view().boards.find((b) => b.id === id)?.name ?? null,
+        }),
       apply: (draft) => applyBoardsOp(draft, payload),
       send: () =>
         deleteBoard(boardId).catch((error) => {
@@ -461,38 +473,16 @@ function BoardsDashboard(props: { profile: () => import('../lib/auth').MeProfile
             </Show>
           </section>
 
-          {/* Failure toasts — the engine's revert already ran. Retry shows
-              only when it can help: an unknown failure (network, timeout)
-              or a retryable catalogue code (#120); a refusal the server
-              will repeat (FORBIDDEN, READ_ONLY, …) only offers dismiss. */}
-          <div class="fixed bottom-4 right-4 z-50 flex flex-col gap-2">
-            <For each={engine.failed()}>
-              {(op) => (
-                <div class="flex items-center gap-3 rounded-xl border border-red-200 bg-white px-4 py-3 text-sm shadow-lg dark:border-red-900 dark:bg-neutral-900">
-                  <span class="text-red-600 dark:text-red-400">
-                    {OP_LABELS[op.kind] ?? "Couldn't do that"} — {op.error}
-                  </span>
-                  <Show when={op.code === undefined || isRetryableCode(op.code)}>
-                    <button
-                      type="button"
-                      class="rounded-lg bg-red-50 px-2 py-1 text-xs font-semibold text-red-600 hover:bg-red-100 dark:bg-red-950 dark:text-red-400"
-                      onClick={() => engine.retry(op.id)}
-                    >
-                      Retry
-                    </button>
-                  </Show>
-                  <button
-                    type="button"
-                    class="rounded-lg px-1 text-neutral-400 hover:text-neutral-600"
-                    onClick={() => engine.dismiss(op.id)}
-                    aria-label="Dismiss"
-                  >
-                    ×
-                  </button>
-                </div>
-              )}
-            </For>
-          </div>
+          {/* Failure toasts (#121) — the shared surface: each names what
+              didn't happen and offers Retry only when it can help (an
+              unknown failure or a retryable code; a refusal the server
+              will repeat only offers dismiss). The tray in the header
+              keeps them listed across navigation. */}
+          <FailureToasts
+            failures={engine.failed()}
+            onRetry={engine.retry}
+            onDismiss={engine.dismiss}
+          />
         </Show>
       </Show>
     </div>

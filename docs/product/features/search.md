@@ -62,6 +62,10 @@ workspace stream (members, tags, boards). Results deep-link to
 Online only. The results list isn't cached. The filter options paint
 from the `ws-detail:<id>` cache.
 
+> **Offline target ([ADR-0022](../../decisions/0022-offline-model.md)):**
+> Search will be local-only on the web, over warmed (cached) data. MCP
+> search is online-only.
+
 ## Telemetry
 
 `search_used` is in the playbook taxonomy but not in code.
