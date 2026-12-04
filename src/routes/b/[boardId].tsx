@@ -33,22 +33,26 @@ import { createWorkspaceRelay } from '../../lib/workspace-relay';
 import {
   accessKey,
   applyDetailOp,
+  describeWorkspaceOp,
   echoDetailOp,
   guardsForDetailOp,
   mergeWorkspaceDetail,
   tempIdsForDetailOp,
+  wsDescribeContext,
   WS_OPS_KNOWN,
   type AccessChangedOp,
   type WorkspaceOpPayload,
 } from '../../lib/workspace-ops';
 import {
   applyBoardOp,
+  describeBoardOp,
   echoBoardOp,
   guardsFor,
   OPS_KNOWN,
   tempIdsFor,
   type BoardOpPayload,
 } from '../../lib/board-ops';
+import { useOpFailures } from '../../lib/op-failures';
 import { getMe } from '../../lib/auth';
 import { captureCardCompleted, captureCardCreated } from '../../lib/telemetry';
 import {
@@ -180,6 +184,11 @@ export default function Board(props: RouteProps<'/b/:boardId'>) {
   const view = engine.view;
   const me = createMemo(() => getMe());
   const navigate = useNavigate();
+  // The failures tray (#121): this page's unresolved failed writes stay
+  // listed app-wide until retried or dismissed. Tracking dies with the
+  // route (unresolved entries go stale — the change was reverted).
+  const failures = useOpFailures();
+  failures.track(engine, 'this board');
 
   // The per-board last-synced watermark (offline UX): every durable
   // snapshot the engine merges stamps the board's freshness. Reads the
@@ -248,13 +257,16 @@ export default function Board(props: RouteProps<'/b/:boardId'>) {
 
   /** Author path: outbox op + relay to the other viewers. The optional
    *  telemetry closure is the behavior event for the op — the engine
-   *  fires it when the echo retires (the write is durable). */
+   *  fires it when the echo retires (the write is durable). The describe
+   *  closure runs at ENQUEUE, before the local apply — the view still
+   *  holds the old values, so a failed rename names both halves (#121). */
   const runOp = (payload: BoardOpPayload, send: () => Promise<unknown>, telemetry?: () => void) => {
     const opId = crypto.randomUUID();
     engine.mutate({
       kind: payload.kind,
       guards: guardsFor(payload),
       tempIds: tempIdsFor(payload),
+      describe: () => describeBoardOp(payload, view()),
       apply: (draft) => applyBoardOp(draft, payload, new Date().toISOString()),
       send: () =>
         send().catch((error) => {
@@ -347,6 +359,9 @@ export default function Board(props: RouteProps<'/b/:boardId'>) {
       return wsId ? ((await getWorkspaceSnapshot(wsId)) ?? EMPTY_WORKSPACE) : EMPTY_WORKSPACE;
     },
   });
+  // The settings drawer's ops (access grants, invites) share the board
+  // page's tray scope (#121).
+  failures.track(wsEngine, 'this board');
 
   // Direct visits (link, bookmark, notification) can land on a board whose
   // workspace isn't the active one — the switcher, dashboard, and every
@@ -986,6 +1001,7 @@ export default function Board(props: RouteProps<'/b/:boardId'>) {
       kind: payload.kind,
       guards: guardsForDetailOp(payload, meId),
       tempIds: tempIdsForDetailOp(payload),
+      describe: () => describeWorkspaceOp(payload, wsDescribeContext(detail())),
       apply: (draft) => applyDetailOp(draft, payload, meId, new Date().toISOString()),
       send: () =>
         send().catch((error) => {
@@ -1421,6 +1437,7 @@ export default function Board(props: RouteProps<'/b/:boardId'>) {
                   isTemp={engine.isTemp(list.id)}
                   canEdit={canEdit()}
                   isSaving={(cardId) => engine.isSaving(cardId)}
+                  wasReverted={(entityId) => engine.reverted(entityId)}
                   onDragStart={(cardId, height) => {
                     setDragHeight(height);
                     // Broadcast the card's home slot immediately — peers see

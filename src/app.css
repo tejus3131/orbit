@@ -334,3 +334,20 @@ orb-chip-card {
 orb-chip-tag {
   @apply bg-sky-100 text-sky-800 dark:bg-sky-500/20 dark:text-sky-200;
 }
+
+/* ── Reverted-write flash (#121) ─────────────────────────────────────
+   A failed optimistic write reverts to the durable state; the entity
+   flashes where it reappears so the revert is seen, not silently
+   undone. Danger token (ADR-16), a ring that blooms and fades — plays
+   once per revert (the engine clears the class after the window). */
+@keyframes orb-flash-revert {
+  from {
+    box-shadow: 0 0 0 0 var(--orb-danger);
+  }
+  to {
+    box-shadow: 0 0 0 8px transparent;
+  }
+}
+.flash-revert {
+  animation: orb-flash-revert 1.2s ease-out 2;
+}

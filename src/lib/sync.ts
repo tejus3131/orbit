@@ -39,7 +39,7 @@ import type { BoardSnapshot } from './boards';
 import { errorMessage } from './error-message';
 import { errorCodeOf, type ErrorCode } from './errors/catalogue';
 import { swOutboxChanged } from './sw-update';
-import { captureMutationEcho } from './telemetry';
+import { captureMutationEcho, captureOpFailed } from './telemetry';
 
 export type SyncStatus = 'connecting' | 'live' | 'reconnecting' | 'offline';
 
@@ -62,6 +62,12 @@ export interface PendingOp {
    *  server raised one — drives the toast's per-code hint and whether
    *  retry can help (#120). Cleared on retry with `error`. */
   code?: ErrorCode;
+  /** The op's human summary, captured at ENQUEUE time (#121): what the
+   *  op was trying to do, in the user's words ("rename card #12 “Fix
+   *  login” → “Fix sign-in”"). Absent for ops enqueued without a
+   *  `describe` (tests, chat engines) — the toast falls back to generic
+   *  copy. */
+  summary?: string;
   at: number;
   /**
    * A PROVISIONAL op relayed from another viewer (never sent by this
@@ -91,6 +97,10 @@ export interface OpSpec<S = unknown> {
    *  Receives the durable ids of the awaited temp ids, keyed by those
    *  temp ids (empty when the op awaits nothing). */
   send?: (resolved: Record<string, string>) => Promise<unknown>;
+  /** The op's human summary, evaluated ONCE at enqueue (#121) — before
+   *  the local apply, while the view still holds the old values. The
+   *  registries build it (`describeBoardOp` / `describeWorkspaceOp`). */
+  describe?: () => string;
   /** True when the durable snapshot contains this op's change. */
   echo: (durable: S) => boolean;
   /** A create op's id resolution (#230): given the durable snapshot
@@ -178,6 +188,10 @@ export type Engine<S> = {
   isSaving: (entityId: string) => boolean;
   /** A locally created entity whose real id hasn't been echoed yet. */
   isTemp: (entityId: string) => boolean;
+  /** An entity whose op just failed and reverted (#121) — true for a
+   *  short flash window after the revert, so the surface can highlight
+   *  it where it reappeared. Guards and temp ids both count. */
+  reverted: (entityId: string) => boolean;
   /** True once the first durable snapshot (live or cache-seeded) has
    *  merged — the difference between "still resolving" and "genuinely
    *  empty". SSR renders unresolved; surfaces gate their empty states
@@ -496,6 +510,24 @@ function createEngineBody<S extends object>(
   // into the next (stale board flash before the first merge).
   const [view, setView] = createStore<S>(clone(empty) as never);
   const [ops, setOps] = createStore<{ list: PendingOp[] }>({ list: [] });
+  // Entities whose op just failed and reverted — the flash window the
+  // board surface highlights (#121). Written from the same async
+  // continuations that mark ops failed; cleared by a timer so the CSS
+  // animation plays exactly once per revert.
+  const [reverted, setReverted] = createStore<{ ids: Record<string, true> }>({ ids: {} });
+  const REVERT_FLASH_MS = 2_500;
+  const markReverted = (ids: string[]) => {
+    const fresh = ids.filter((id) => id !== '' && !reverted.ids[id]);
+    if (fresh.length === 0) return;
+    setReverted((draft) => {
+      for (const id of fresh) draft.ids[id] = true;
+    });
+    setTimeout(() => {
+      setReverted((draft) => {
+        for (const id of fresh) delete draft.ids[id];
+      });
+    }, REVERT_FLASH_MS);
+  };
   // The SW update flow watches the outbox: while an update waits, the
   // moment this count hits 0 (every queued edit acked) is the safe moment
   // to apply it. The count is GLOBAL (a module-level registry across engines):
@@ -727,6 +759,8 @@ function createEngineBody<S extends object>(
           op.code = code;
         }
       });
+      // The follow-up's own prediction reverts with the create (#121).
+      markReverted([...(spec.guards ?? []), ...(spec.tempIds ?? [])]);
       reverted = true;
     }
     // The view converges on the next emission pass (guards are gone).
@@ -737,6 +771,9 @@ function createEngineBody<S extends object>(
   /** The apply+guards half of mutate, shared with provisional remote ops. */
   function enter(spec: OpSpec<S>, id: string, remote: boolean): void {
     specs.set(id, spec);
+    // #121 — the human summary is evaluated BEFORE the local apply: the
+    // view still holds the old values, so a rename summary can name them.
+    const summary = spec.describe?.();
     // 1. Instant local apply — nothing waits on this.
     setView((draft) => {
       spec.apply(draft);
@@ -767,6 +804,7 @@ function createEngineBody<S extends object>(
         tempIds: spec.tempIds ?? [],
         status: 'inFlight',
         at: Date.now(),
+        ...(summary !== undefined ? { summary } : {}),
         ...(remote ? { remote: true } : {}),
       });
     });
@@ -847,6 +885,12 @@ function createEngineBody<S extends object>(
           ok: false,
           remote: false,
         });
+        // The failure itself (#121): the op KIND and its catalogue code
+        // only — never the summary or the message, both carry user text.
+        captureOpFailed({ kind: failed.kind, code: code ?? null });
+        // The revert is about to restore the durable state — flash the
+        // entities where they reappear (#121).
+        markReverted([...failed.guards, ...failed.tempIds]);
       }
       // Mark failed (guards drop via status) and re-merge: the durable
       // state wins again for this op's entities — that IS the revert.
@@ -996,6 +1040,8 @@ function createEngineBody<S extends object>(
               ok: false,
               remote: false,
             });
+            captureOpFailed({ kind: op.kind, code: op.code ?? null });
+            markReverted([...op.guards, ...op.tempIds]);
           }
         }
         // A create stuck this long will never mint — release its parked
@@ -1082,5 +1128,6 @@ function createEngineBody<S extends object>(
      *  local or provisional (the shimmer marks not-yet-durable rows). */
     isTemp: (entityId: string) =>
       ops.list.some((op) => op.status === 'inFlight' && op.tempIds.includes(entityId)),
+    reverted: (entityId: string) => Boolean(reverted.ids[entityId]),
   };
 }
