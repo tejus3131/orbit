@@ -92,7 +92,9 @@ function QueueRow(props: {
             <Show
               when={refused()}
               fallback={
+                // A change on the wire can no longer be taken back.
                 <button
+                  hidden={props.action.state === 'sending'}
                   type="button"
                   class="rounded-md px-2 py-1 text-xs font-medium text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950"
                   onClick={() => props.onAskCancel(props.action.id)}

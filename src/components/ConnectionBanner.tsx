@@ -57,7 +57,11 @@ export function ConnectionBanner() {
   // The queued work, in the user's words: "changes" alone when the queue
   // is empty, the count the moment it isn't.
   const message = () => {
-    const n = pending();
+    // The durable queue also holds changes from pages that are closed.
+    const queued = queue().filter(
+      (action) => action.state === 'waiting' || action.state === 'sending',
+    );
+    const n = Math.max(pending(), queued.length);
     const work = n === 0 ? 'changes' : `${n} ${n === 1 ? 'change' : 'changes'}`;
     return degraded()
       ? `Weak connection — ${work} will sync when it improves`

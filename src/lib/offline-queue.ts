@@ -24,6 +24,7 @@ import { isServer } from '@solidjs/web';
 import {
   killHeld,
   pokeQueues,
+  requestRetry,
   tempIdsAwaitedBy,
   tempIdsMintedBy,
   isSending,
@@ -200,5 +201,6 @@ export async function retryQueued(id: string, options?: { applyAnyway?: boolean 
   if (options?.applyAnyway) patch.expected = undefined;
   await outboxUpdate(who, id, patch).catch(() => {});
   await refresh();
+  requestRetry(id);
   pokeQueues();
 }
