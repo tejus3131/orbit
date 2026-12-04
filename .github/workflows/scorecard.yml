@@ -1,0 +1,61 @@
+# W7 — OSSF Scorecard (card #164): supply-chain posture of this repo
+# itself, published to the Scorecard API so the README badge (and
+# api.scorecard.dev) shows the latest run. Runs on pushes to the
+# default branch (preview) and weekly — never on pull requests: the
+# action's supported triggers are push/schedule only, and PR runs
+# cannot satisfy the publish workflow restrictions anyway.
+#
+# Read-only by design: no repository secret is read anywhere (the job
+# token's OIDC identity is all publishing needs), the SARIF lands as a
+# short-lived artifact only, and the code-scanning upload is skipped —
+# it would need `security-events: write`, and this workflow grants the
+# single write the OSSF publish API requires (`id-token: write`).
+name: scorecard
+
+on:
+  push:
+    branches: [preview] # the default branch
+  schedule:
+    - cron: '53 6 * * 1' # Mondays 06:53 UTC — off the hour, after W4/W5
+
+permissions:
+  contents: read
+
+# A push while the weekly run is going supersedes it — same branch,
+# newer commit; the older scan's publish is pointless.
+concurrency:
+  group: scorecard-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  analysis:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Publish workflow restrictions (scorecard-action v2): only this
+    # job may hold id-token, no env/defaults at workflow or job level,
+    # and every step must be an action from the OSSF-approved list.
+    permissions:
+      contents: read
+      id-token: write # OIDC token — proves the run's authenticity to the publish API
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run Scorecard analysis
+        uses: ossf/scorecard-action@23f22cd43608bae7a1f1fa2603d7314dee9538a5 # v2.6.0
+        with:
+          results_file: results.sarif
+          results_format: sarif
+          # Replaces the OSSF weekly crawl's result with ours and feeds
+          # the badge. A publish failure is a warning, not a red run —
+          # an API outage shouldn't fail the workflow.
+          publish_results: true
+      # Written before publishing, so upload on every outcome; the
+      # artifact is the debug copy for anyone without the publish API.
+      - name: Upload SARIF artifact
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: scorecard-results
+          path: results.sarif
+          retention-days: 5
