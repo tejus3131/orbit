@@ -78,6 +78,12 @@ timeout is 10 s and peers' predictions expire after 15 s
 (`src/lib/sync.ts`). Offline edits queue **in memory**: closing the tab
 loses them (#144).
 
+> **Offline target ([ADR-0022](../../decisions/0022-offline-model.md)):**
+> Creating a card and editing its title, description, priority, tags, or
+> assignees will queue, as will moving, resolving, and unresolving one.
+> Cards are never deleted, so there is no delete action. MCP card tools
+> are online-only.
+
 ## Telemetry
 
 `card_created` (on the echo of `create-card`) and `card_completed`

@@ -48,6 +48,7 @@ decision as ADR-000N below.
 | [0019](./0019-playground-access-env-gated.md)              | Developer playground access is environment-gated                                  | Accepted                                       | done (verified 2026-12-01)           |
 | [0020](./0020-source-available-issues-only.md)             | Source-available licence and an issues-only contribution model                    | Accepted                                       | done (verified 2026-12-01)           |
 | [0021](./0021-created-workspace-joins-connection-scope.md) | A workspace created through a scoped MCP connection joins that connection's scope | Accepted                                       | done (verified 2026-12-04)           |
+| [0022](./0022-offline-model.md)                            | The offline model: what queues, how conflicts resolve, how queued data is kept    | Accepted                                       | not started                          |
 
 ## Adding a decision
 

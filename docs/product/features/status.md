@@ -55,6 +55,10 @@ Presence reconnects with the realtime socket. If the browser client
 isn't configured (`VITE_SUPABASE_*` absent), presence is off and nothing
 breaks.
 
+> **Offline target ([ADR-0022](../../decisions/0022-offline-model.md)):**
+> No action of this feature is classified by the capability matrix or the
+> ADR yet; it will gain offline classes when they are extended.
+
 ## Telemetry
 
 None.
