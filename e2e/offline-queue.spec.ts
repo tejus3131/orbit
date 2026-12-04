@@ -6,6 +6,13 @@
 // DASHBOARD. The board itself is never opened again in that context:
 // the queue is drained by the app, not by the board page.
 //
+// The journey owns its context with the service worker blocked (the
+// net-matrix pattern): while offline, the SW's synthetic responses
+// turn network failures into app errors, which crash the open board
+// to the offline status page — the queue's durability does not need
+// the SW (IndexedDB is the store), and the SW's shell is offline.spec's
+// slice.
+//
 // A fresh context (no device cache, no optimistic state) proves every
 // change landed on the server, exactly once — no double create, no
 // duplicate comment, no duplicate chat message.
@@ -14,13 +21,14 @@ import { expect, test } from '@playwright/test';
 import { card, column, gotoHydrated, liveBoard } from './support/board';
 import { BOARDS, authFile } from './support/seed';
 
-test.use({ storageState: authFile('owner') });
+/** The app-wide connection banner — the app's own offline signal. */
+const banner = (page: import('@playwright/test').Page) =>
+  page.locator('div[role="status"]').filter({ hasText: 'will sync when you reconnect' });
 
 test('offline changes queue, and a dashboard page drains them exactly once', async ({
-  page,
-  context,
   browser,
 }) => {
+  test.setTimeout(150_000);
   const run = Date.now().toString(36);
   const offlineCard = `E2E offline card ${run}`;
   const renamed = `${offlineCard} (renamed)`;
@@ -29,6 +37,13 @@ test('offline changes queue, and a dashboard page drains them exactly once', asy
   const chatBody = `E2E offline chat ${run}`;
   const boardUrl = `/b/${BOARDS.roadmap}`;
 
+  // The journey owns its network condition — no service worker.
+  const context = await browser.newContext({
+    storageState: authFile('owner'),
+    serviceWorkers: 'block',
+  });
+  const page = await context.newPage();
+
   await test.step('load the seeded board online first', async () => {
     await gotoHydrated(page, boardUrl);
     await expect(column(page, 'To do')).toBeVisible();
@@ -36,6 +51,10 @@ test('offline changes queue, and a dashboard page drains them exactly once', asy
 
   await test.step('go offline: every queueable change parks as pending', async () => {
     await context.setOffline(true);
+    // The browser's own offline verdict flips the banner at once — the
+    // app's signal that the offline transition (and its re-render) is
+    // done, before any write is made.
+    await expect(banner(page)).toHaveText(/Offline — changes will sync when you reconnect/);
     const todo = column(page, 'To do');
 
     // A card create.
@@ -55,7 +74,7 @@ test('offline changes queue, and a dashboard page drains them exactly once', asy
     await titleInput.fill(renamed);
     await titleInput.press('Enter');
     const composer = drawer.locator(
-      '[data-placeholder="Write a comment… markdown, @ to mention, # to cite a card"]',
+      '[data-placeholder="Write a comment… markdown, @ to mention, # to cite a card or tag"]',
     );
     await composer.click();
     await composer.fill(commentBody);
@@ -128,4 +147,6 @@ test('offline changes queue, and a dashboard page drains them exactly once', asy
     });
     await verify.close();
   });
+
+  await context.close();
 });

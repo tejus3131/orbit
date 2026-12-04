@@ -56,6 +56,7 @@ export type QueuedAction = {
 let snapshot: QueuedAction[] = [];
 let records: OutboxRecord[] = [];
 let refreshing = false;
+let poked = false;
 const listeners = new Set<(queue: QueuedAction[]) => void>();
 
 // The session user accessor, registered once by App.tsx's mount (the
@@ -116,17 +117,31 @@ async function refresh(): Promise<void> {
   for (const listener of listeners) listener(snapshot);
 }
 
-/** Watch the store: every enqueue, ACK deletion, refusal patch, purge
- *  or cancel pokes one coalesced refresh. */
-onOutboxChanged(() => {
-  if (refreshing) return;
+/** One coalesced refresh serves a burst of store changes — but a poke
+ *  that lands MID-refresh is never dropped: the trailing refresh
+ *  carries it. Dropping pokes would leave the snapshot stale until the
+ *  next store change, and a burst of enqueues is exactly when a panel
+ *  must catch up. */
+function scheduleRefresh(): void {
+  if (refreshing) {
+    poked = true;
+    return;
+  }
   refreshing = true;
   void refresh()
     .catch(() => {})
     .finally(() => {
       refreshing = false;
+      if (poked) {
+        poked = false;
+        scheduleRefresh();
+      }
     });
-});
+}
+
+/** Watch the store: every enqueue, ACK deletion, refusal patch, purge
+ *  or cancel pokes one coalesced refresh. */
+onOutboxChanged(scheduleRefresh);
 
 /** The user's whole queued queue (every board), in enqueue order. */
 export function listQueue(): QueuedAction[] {
@@ -139,7 +154,7 @@ export function subscribeQueue(listener: (queue: QueuedAction[]) => void): () =>
   // A new subscriber sees the latest snapshot immediately, and a fresh
   // read covers the window before this module's first change arrived.
   listener(snapshot);
-  void refresh().catch(() => {});
+  scheduleRefresh();
   return () => listeners.delete(listener);
 }
 
