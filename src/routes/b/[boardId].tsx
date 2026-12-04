@@ -53,6 +53,7 @@ import {
   type BoardOpPayload,
 } from '../../lib/board-ops';
 import { useOpFailures } from '../../lib/op-failures';
+import { createBoardOutbox } from '../../lib/board-outbox';
 import { getMe } from '../../lib/auth';
 import { captureCardCompleted, captureCardCreated } from '../../lib/telemetry';
 import {
@@ -184,6 +185,25 @@ export default function Board(props: RouteProps<'/b/:boardId'>) {
   const view = engine.view;
   const me = createMemo(() => getMe());
   const navigate = useNavigate();
+  // The persisted outbox (#144): card ops queue durably, rehydrate on
+  // boot, and drain one-drainer-per-browser under a Web Lock. Other op
+  // kinds keep the in-memory semantics (remaining work on the card).
+  const outbox = createBoardOutbox({
+    engine,
+    view,
+    boardId: () => props.params.boardId,
+    userId: () => me()?.id,
+    sends: {
+      createCard: (listId, title, clientOp) => createCard(listId, title, clientOp),
+      moveCard: (cardId, listId, position) => moveCardServer(cardId, listId, position),
+      updateCard: (cardId, patch, clientOp) => updateCardServer(cardId, patch, clientOp),
+      resolveCard: (cardId) => resolveCardServer(cardId),
+      unresolveCard: (cardId) => unresolveCardServer(cardId),
+    },
+    // A true write failure drops the prediction on peers (a transport
+    // park keeps it — the edit is still queued, #144).
+    failRelay: (opId) => presence.broadcastOpFail(opId),
+  });
   // The failures tray (#121): this page's unresolved failed writes stay
   // listed app-wide until retried or dismissed. Tracking dies with the
   // route (unresolved entries go stale — the change was reverted).
@@ -259,24 +279,15 @@ export default function Board(props: RouteProps<'/b/:boardId'>) {
    *  telemetry closure is the behavior event for the op — the engine
    *  fires it when the echo retires (the write is durable). The describe
    *  closure runs at ENQUEUE, before the local apply — the view still
-   *  holds the old values, so a failed rename names both halves (#121). */
+   *  holds the old values, so a failed rename names both halves (#121).
+   *  Card ops ride the persisted outbox (#144): the op id is fixed
+   *  BEFORE dispatch so the record and the engine op share it, and it
+   *  is the relay id too — one identity for the write everywhere. */
   const runOp = (payload: BoardOpPayload, send: () => Promise<unknown>, telemetry?: () => void) => {
     const opId = crypto.randomUUID();
-    engine.mutate({
-      kind: payload.kind,
-      guards: guardsFor(payload),
-      tempIds: tempIdsFor(payload),
-      describe: () => describeBoardOp(payload, view()),
-      apply: (draft) => applyBoardOp(draft, payload, new Date().toISOString()),
-      send: () =>
-        send().catch((error) => {
-          // The write failed on OUR side: let peers drop the prediction.
-          presence.broadcastOpFail(opId);
-          throw error;
-        }),
-      echo: (durable) => echoBoardOp(durable, payload),
-      telemetry,
-    });
+    const spec = outbox.spec(payload, send, opId);
+    if (telemetry) spec.telemetry = telemetry;
+    engine.mutate(spec, opId);
     presence.broadcastOp({ opId, payload });
   };
 
@@ -1212,6 +1223,12 @@ export default function Board(props: RouteProps<'/b/:boardId'>) {
       {
         kind: 'update-card',
         cardId,
+        // The create's stamp when the target is still provisional: the
+        // send and the echo resolve the durable row by it (#144), and
+        // the edit parks BEHIND its create instead of superseding it,
+        // so an offline create+edit queue drains in order.
+        ...(clientOp ? { clientOp } : {}),
+        ...(engine.isTemp(cardId) ? { awaitsCard: cardId } : {}),
         title: patch.title,
         description: patch.description,
         priority: patch.priority,

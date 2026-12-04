@@ -4,7 +4,7 @@
 **Status:** Active  
 **Owner:** Tejus Gupta <hello@tejusgupta.dev>  
 **Created:** 2026-11-26  
-**Last verified:** 2026-12-03  
+**Last verified:** 2026-12-04  
 **Describes:** target (Owns, May not, Rules, worked example) + current (Known violations)  
 **Review trigger:** the write path or outbox semantics change  
 **Purpose:** The L3 contract: the outbox engine, the fold, and the durable source's lifetime.
@@ -35,6 +35,16 @@ ADR-6; only payload shapes move to entity keys (ADR-1).
 - The durable source's lifetime (#241): the engine cancels its source
   at owner disposal and at a key recompute — the only two abandonment
   paths there are
+- The persisted outbox (#144, ADR-0023): card ops queue durably in
+  IndexedDB (user-scoped, 7-day expiry, 500 cap), a transport-level
+  send failure parks the op instead of failing it (local apply kept,
+  guard held, sweep-exempt), and a Web Lock elects one drainer per
+  (user, board) across tabs that re-dispatches held ops in enqueue
+  order. The engine contributes the mechanism (`parkOnTransport` on
+  the spec, `replay` under a stored id, `resume`); the controller
+  (`src/lib/board-outbox.ts`) owns the policy. Records are deleted on
+  the op's ACK (the write is durable then), never replayed under
+  another user, and purged on explicit sign-out.
 
 ## May not
 
@@ -92,6 +102,15 @@ ADR-6; only payload shapes move to entity keys (ADR-1).
    consumers the same way (`cancellable` + an owner-scoped cancel) —
    the wire drops only when the last subscriber does. J9 pins the
    wire-level truth.
+9. **A parked op is still in flight (#144)**: a transport-level failure
+   (no catalogue code — the server never answered) on a durably-queued
+   op parks it: the local apply stays, the guard holds, the ACK sweep
+   skips it, and nothing reverts. A catalogue raise is the server
+   SAYING no — that fails the op exactly as before, surfaced through
+   the failures tray; the queue never retries a server rejection. The
+   drain owns all re-dispatch of held ops, in enqueue order, one
+   drainer per browser (Web Lock). A superseded op never parks — the
+   newest intent owns the write.
 
 ## Known violations
 

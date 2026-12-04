@@ -19,6 +19,7 @@ import { getMyStatus, setWorkHours } from '../lib/status';
 import { errorMessage } from '../lib/error-message';
 import { brand } from '../lib/brand';
 import { cacheClear } from '../lib/cache';
+import { outboxPurgeUser } from '../lib/outbox-store';
 import { signInHref } from '../lib/next-path';
 import { StatusPage } from '../components/StatusPage';
 
@@ -478,6 +479,10 @@ export default function ProfilePage() {
                       // outlives the session on a shared device.
                       onSubmit={() => {
                         cacheClear();
+                        // Same rule as the menu's sign-out: the queued
+                        // edits are user content, but they must never
+                        // replay under another account (ADR-0022).
+                        outboxPurgeUser(me()?.id ?? '');
                         setSigningOutEverywhere(true);
                       }}
                     >
