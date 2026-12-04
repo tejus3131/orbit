@@ -1,4 +1,4 @@
--- 28: the sign-in flow (card #223). The screen offers a passkey and an
+-- 29: the sign-in flow (card #223). The screen offers a passkey and an
 -- email link to every visitor, and the database is out of the
 -- pre-sign-in business entirely: the email-status RPC is gone, so no
 -- caller — signed-out or signed-in — can reach it. The passkey flag the

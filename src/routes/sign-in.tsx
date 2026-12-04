@@ -11,11 +11,8 @@ import { browserClient } from '../lib/supabase-client';
 
 /**
  * The sign-in screen: every visitor is offered the same two doors (#223).
- *   - "Email me a sign-in link" submits the form. The email field also
- *     carries WebAuthn Conditional UI, so a browser that supports it
- *     offers saved passkeys as autofill on the same field. The account
- *     is created on first sign-in, and the app then prompts to add a
- *     passkey.
+ *   - "Email me a sign-in link" submits the form. The account is created
+ *     on first sign-in, and the app then prompts to add a passkey.
  *   - "Sign in with a passkey" runs the DISCOVERABLE ceremony: the
  *     browser offers only passkeys enrolled for THIS site and the
  *     account resolves from the credential — no email is involved.
@@ -141,8 +138,9 @@ export default function SignIn() {
               Email
             </label>
             <input
-              // WebAuthn Conditional UI: the browser offers saved passkeys
-              // as autofill on this field.
+              // The `webauthn` hint token readies this field for passkey
+              // autofill (card #110); until that lands, the browser offers
+              // nothing here and the passkey door is the button below.
               autocomplete="username webauthn"
               id="email"
               name="email"

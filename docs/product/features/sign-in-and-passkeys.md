@@ -7,10 +7,9 @@
 
 "There's no password. I enter my email and Orbit sends me a one-time
 link — if I'm new, the link creates my account and Orbit offers to add a
-passkey. If my device already has a passkey for Orbit, the browser can
-offer it right in the email field, and there's a button to sign in with
-one. I can also continue with Google or GitHub. A link I was sent takes
-me through sign-in and back to that exact page. Signing out only
+passkey. There's also a button to sign in with a passkey my device
+remembers. I can also continue with Google or GitHub. A link I was sent
+takes me through sign-in and back to that exact page. Signing out only
 ends the session on the device I'm on — there's a separate, clearly
 labelled control in settings for signing out everywhere."
 
@@ -19,9 +18,8 @@ labelled control in settings for signing out everywhere."
 - **Methods** (`src/routes/sign-in.tsx`, `src/lib/auth.ts`):
   - **Passkey:** Supabase Auth WebAuthn (`client.auth.signInWithPasskey`
     / `registerPasskey`, `src/lib/passkey.ts`). The ceremony is
-    discoverable, so no email is needed, and Conditional UI offers saved
-    passkeys as autofill. Raw WebAuthn errors are mapped to readable
-    text (`passkeyError`).
+    discoverable, so no email is needed. Raw WebAuthn errors are mapped
+    to readable text (`passkeyError`).
   - **Email link:** `signInWithOtp`. The account is created on first
     sign-in.
   - **OAuth:** `google` and `github` only (`PROVIDERS`;
@@ -127,6 +125,10 @@ code.
 
 - **Cross-device iCloud Keychain** isn't offered natively on iOS
   (audit A-24, Flowdeck #35).
+- **Passkey autofill (Conditional UI)** isn't wired: the email field
+  carries the `webauthn` hint token, but no conditional-mediation
+  request runs, so the browser offers nothing in the field — passkey
+  sign-in is the button (card #110).
 - **The auth guard checks cookie presence only.** Verifying the JWT
   (`getClaims`) is a separate card. 58 `auth.getUser()` calls each make
   a network round trip (audit A-33).
