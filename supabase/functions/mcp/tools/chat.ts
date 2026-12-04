@@ -1,7 +1,7 @@
 // Board chat messages — a contiguous run of the TOOLS registry
 // (../tools.ts).
 
-import { type ToolDef, PAGE_PARAMS, MENTION_SYNTAX } from './shared.ts';
+import { type ToolDef, PAGE_PARAMS, MENTION_SYNTAX, UNTRUSTED_NOTE } from './shared.ts';
 
 export const chatTools: ToolDef[] = [
   {
@@ -41,8 +41,7 @@ export const chatTools: ToolDef[] = [
   },
   {
     name: 'list_board_messages',
-    description:
-      'Board chat messages, oldest first. Returns { items, next_cursor } — pass next_cursor as cursor to page through.',
+    description: `Board chat messages, oldest first. Returns { items, next_cursor } — pass next_cursor as cursor to page through. ${UNTRUSTED_NOTE}`,
     inputSchema: {
       type: 'object',
       properties: { board_id: { type: 'string', format: 'uuid' }, ...PAGE_PARAMS },

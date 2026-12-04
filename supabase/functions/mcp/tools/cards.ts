@@ -1,7 +1,7 @@
 // Card activity: moves, the never-delete refusal, comments, and the
 // event timeline — a contiguous run of the TOOLS registry (../tools.ts).
 
-import { type ToolDef, PAGE_PARAMS, MENTION_SYNTAX } from './shared.ts';
+import { type ToolDef, PAGE_PARAMS, MENTION_SYNTAX, UNTRUSTED_NOTE } from './shared.ts';
 
 export const cardsTools: ToolDef[] = [
   {
@@ -68,8 +68,7 @@ export const cardsTools: ToolDef[] = [
   },
   {
     name: 'list_comments',
-    description:
-      'Comments on a card, oldest first. Returns { items, next_cursor } — pass next_cursor as cursor to page through.',
+    description: `Comments on a card, oldest first. Returns { items, next_cursor } — pass next_cursor as cursor to page through. ${UNTRUSTED_NOTE}`,
     inputSchema: {
       type: 'object',
       properties: { card_id: { type: 'string', format: 'uuid' }, ...PAGE_PARAMS },
@@ -80,8 +79,7 @@ export const cardsTools: ToolDef[] = [
   },
   {
     name: 'get_card_events',
-    description:
-      "The card's activity timeline: created, renamed, priority changes, description edits, list moves, assignee changes — with actor display names. Oldest first. Returns { items, next_cursor } — pass next_cursor as cursor to page through.",
+    description: `The card's activity timeline: created, renamed, priority changes, description edits, list moves, assignee changes — with actor display names. Oldest first. Returns { items, next_cursor } — pass next_cursor as cursor to page through. ${UNTRUSTED_NOTE}`,
     inputSchema: {
       type: 'object',
       properties: { card_id: { type: 'string', format: 'uuid' }, ...PAGE_PARAMS },

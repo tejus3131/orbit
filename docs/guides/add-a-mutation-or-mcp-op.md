@@ -191,7 +191,13 @@ tools/list order):
 
 - The description is the one context every agent is guaranteed to see.
   State the view-access behaviour and any refusal, and use
-  `MENTION_SYNTAX` if the op takes rich text.
+  `MENTION_SYNTAX` if the op takes rich text. If the op **returns
+  user-authored text**, the marking is automatic (the result choke
+  point, [ADR-29](../decisions/0029-untrusted-content-marking.md)) —
+  but a user-text field under a name not yet in the registries in
+  `supabase/functions/mcp/untrusted.ts` must be added there in the same
+  PR, plus a case in the contract suite's untrusted-content group
+  (`supabase/tests/mcp_contract/mod.ts`). When unsure, mark.
 - `tools/list` only delivers tools the token may run (`opAllowed`), and
   `tools/call` re-checks before calling `mcp_exec`.
 - An op with **no** TOOLS entry can't be reached by agents. Today
@@ -328,6 +334,7 @@ same echo, so the web shows agent changes live with no extra work.
 - [ ] `revoke … from public, anon` + `grant … to authenticated, service_role` in the same migration
 - [ ] Dispatch line added to the **latest** `mcp_exec` body
 - [ ] `TOOLS` entry (`name`, description with view-access behaviour, strict `inputSchema`, `op`)
+- [ ] New user-text result fields added to `supabase/functions/mcp/untrusted.ts` (+ contract case)
 - [ ] Op added to an action in `src/lib/mcp-permissions.ts` (+ test)
 - [ ] `src/routes/docs/mcp.tsx` tool table updated; skill updated if behaviour changed
 - [ ] Web server fn (`'use server'`, request client, `assertId`, `requireUser`, `friendlyError`)

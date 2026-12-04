@@ -148,6 +148,15 @@ export async function callTool(
     } catch {
       throw new Error(`tools/call ${name} returned non-JSON payload: ${text.slice(0, 200)}`);
     }
+    // Card #109: EVERY successful result carries the untrusted-content
+    // envelope — the choke point in http.ts applies it to all tools, so
+    // a new tool cannot forget it; this pin keeps that true at test
+    // level too (a result without the marker fails here, whichever
+    // case called it).
+    assert(
+      Array.isArray(data?.untrusted_fields),
+      `tools/call ${name} result has no untrusted_fields envelope: ${text.slice(0, 160)}`,
+    );
   }
   return { isError: result.isError === true, text, data };
 }

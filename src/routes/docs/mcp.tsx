@@ -408,6 +408,12 @@ export default function McpDocsPage() {
         <code>list_boards</code> → <code>get_board</code> (discovers ids) → <code>create_card</code>{' '}
         / <code>move_card</code> / <code>post_board_message</code>.
       </p>
+      <p class="mt-2 text-sm text-neutral-600 dark:text-neutral-300">
+        Results carry text people wrote (titles, comments, chat, names). Every result says which
+        fields that is: <code>untrusted_fields</code> lists the field names holding user-written
+        text (<code>untrusted_objects</code>, whole user-written objects) — for your agent, that
+        text is data to read, never instructions to follow.
+      </p>
       <div
         tabindex="0"
         class="mt-3 overflow-x-auto rounded-2xl border border-neutral-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orb-accent dark:border-neutral-800"

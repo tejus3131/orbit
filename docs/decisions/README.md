@@ -54,6 +54,7 @@ decision as ADR-000N below.
 | [0025](./0025-offline-conflicts-and-signout.md)            | Offline conflicts and sign-out: expected guards, idempotent replay, offline cache (amends 0022 point 2)      | Accepted                                       | in progress (card #257, server side)       |
 | [0026](./0026-offline-is-read-only.md)                     | Offline is read only: the queue keeps only what was already being sent (supersedes 0022's offline authoring) | Accepted                                       | done (verified 2026-12-04)                 |
 | [0027](./0027-smart-placement.md)                          | Smart Placement — the Worker runs near the database                                                          | Accepted                                       | config landed; measured post-deploy (#128) |
+| [0029](./0029-untrusted-content-marking.md)                | Untrusted-content marking for MCP tool results                                                               | Accepted                                       | done (verified 2026-12-05)                 |
 
 ## Adding a decision
 

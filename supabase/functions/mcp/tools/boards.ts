@@ -2,7 +2,7 @@
 // contiguous run of the TOOLS registry (../tools.ts assembles the
 // runs; order here is tools/list order).
 
-import { type ToolDef, PAGE_PARAMS } from './shared.ts';
+import { type ToolDef, PAGE_PARAMS, UNTRUSTED_NOTE } from './shared.ts';
 
 export const boardsTools: ToolDef[] = [
   {
@@ -18,8 +18,7 @@ export const boardsTools: ToolDef[] = [
   },
   {
     name: 'get_board',
-    description:
-      'One board with its lists (no cards or messages). Use this to discover list ids, then get_cards(list_id) for cards and list_board_messages(board_id) for the board chat. The board carries your_access: \'edit\' or \'view\' — on a view board, writes fail with a read-only error.',
+    description: `One board with its lists (no cards or messages). Use this to discover list ids, then get_cards(list_id) for cards and list_board_messages(board_id) for the board chat. The board carries your_access: 'edit' or 'view' — on a view board, writes fail with a read-only error. ${UNTRUSTED_NOTE}`,
     inputSchema: {
       type: 'object',
       properties: { board_id: { type: 'string', format: 'uuid' } },
@@ -30,8 +29,7 @@ export const boardsTools: ToolDef[] = [
   },
   {
     name: 'get_board_full',
-    description:
-      'Legacy one-call payload: board + lists + ALL cards + ALL chat messages, unpaged. Flooding risk on active boards — prefer get_board + get_cards + list_board_messages.',
+    description: `Legacy one-call payload: board + lists + ALL cards + ALL chat messages, unpaged. Flooding risk on active boards — prefer get_board + get_cards + list_board_messages. ${UNTRUSTED_NOTE}`,
     inputSchema: {
       type: 'object',
       properties: { board_id: { type: 'string', format: 'uuid' } },
@@ -42,8 +40,7 @@ export const boardsTools: ToolDef[] = [
   },
   {
     name: 'get_cards',
-    description:
-      'Cards in one list, in board order, each with its tags (id + name). Returns { items, next_cursor } — pass next_cursor as cursor to page through.',
+    description: `Cards in one list, in board order, each with its tags (id + name). Returns { items, next_cursor } — pass next_cursor as cursor to page through. ${UNTRUSTED_NOTE}`,
     inputSchema: {
       type: 'object',
       properties: { list_id: { type: 'string', format: 'uuid' }, ...PAGE_PARAMS },
