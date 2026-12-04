@@ -38,6 +38,7 @@ import { getRequestEvent, isServer } from '@solidjs/web';
 import type { BoardSnapshot } from './boards';
 import { errorMessage } from './error-message';
 import { errorCodeOf, type ErrorCode } from './errors/catalogue';
+import { backoffDelayMs, classifyFailure } from './retry-policy';
 import { swOutboxChanged } from './sw-update';
 import { captureMutationEcho, captureOpFailed } from './telemetry';
 
@@ -130,6 +131,14 @@ export interface OpSpec<S = unknown> {
    *  may do it; a held one also survives a relayed op. Absent → the op is
    *  superseded by any op sharing its guards, as before. */
   writes?: string[];
+  /** #145 — safe to repeat after an AMBIGUOUS failure (the request may
+   *  have landed; only the answer was lost). True only for writes a
+   *  replay can never duplicate: the registries set it from the
+   *  idempotency of the op kind (a card create dedupes through its
+   *  client_op server-side; pure sets are naturally safe). Absent/false
+   *  → a retryable failure fails the op exactly as before, never
+   *  auto-retries. */
+  idempotent?: boolean;
 }
 
 /** Guard id for the board's own row (name etc.). */
@@ -431,6 +440,11 @@ function createEngineBody<S extends object>(
     disposed = true;
     activeSource?.cancel?.();
     activeSource = null;
+    // #145 — a pending backoff timer must never re-dispatch into a
+    // dead engine (its send would fire a network call after the
+    // route left).
+    for (const entry of retrying.values()) clearTimeout(entry.timer);
+    retrying.clear();
   });
 
   async function* replayable(): AsyncGenerator<S> {
@@ -612,6 +626,21 @@ function createEngineBody<S extends object>(
   // sweep (nothing of their own can time out: they never sent) and from
   // resume (only the drain dispatches them, in queue order).
   const held = new Set<string>();
+  // #145 — ops waiting out a retry backoff (or a RATE_LIMITED window):
+  // the send failed RETRYABLY and the write is idempotent, so instead
+  // of failing (revert + failures tray) the engine re-sends on the
+  // backoff schedule. The op stays in flight the whole time — visibly
+  // pending, never failed. The sweep must not stale a scheduled op (it
+  // is waiting, not wedged), and the timer dies when the op leaves the
+  // list (retired, dismissed, superseded) or the owner disposes.
+  const retrying = new Map<string, { attempts: number; timer: ReturnType<typeof setTimeout> }>();
+  const cancelRetry = (id: string) => {
+    const entry = retrying.get(id);
+    if (entry) {
+      clearTimeout(entry.timer);
+      retrying.delete(id);
+    }
+  };
 
   /**
    * Re-merge the last durable snapshot under the CURRENT guard set —
@@ -710,6 +739,7 @@ function createEngineBody<S extends object>(
           remote: !!op.remote,
         });
         if (!op.remote) specs.get(op.id)?.telemetry?.();
+        cancelRetry(op.id);
       }
       resolveRetired(retired, snapshot);
     }
@@ -841,7 +871,12 @@ function createEngineBody<S extends object>(
       for (const entry of draft.list) if (!survivors.includes(entry)) superseded.push(entry.id);
       // A superseded held op (#144) never dispatches — the newest intent
       // owns the write; its persisted record is the controller's to drop.
-      for (const id of superseded) held.delete(id);
+      // Same for an op waiting out a retry backoff (#145): its pending
+      // re-send belongs to the dropped intent, not the new one.
+      for (const id of superseded) {
+        held.delete(id);
+        cancelRetry(id);
+      }
       draft.list = survivors;
       survivors.push({
         id,
@@ -952,6 +987,38 @@ function createEngineBody<S extends object>(
         clearTimeout(timeout);
         held.add(id);
         return;
+      }
+      // #145 — classify before failing. A retryable failure (a network
+      // blip, a 5xx, a rate limit) of an idempotent write does not
+      // fail: the op stays in flight (visibly pending, guard held,
+      // local apply kept — no toast, no revert) and re-sends on the
+      // backoff schedule, floored at the server's own window when a
+      // RATE_LIMITED raise carried one. Everything else — and any
+      // failure of a write that is NOT safe to repeat — is terminal
+      // and fails the op at once below.
+      const verdict = classifyFailure(error);
+      if (verdict.retryable && spec.idempotent) {
+        const op = ops.list.find((entry) => entry.id === id);
+        if (op && op.status === 'inFlight') {
+          settled = true;
+          clearTimeout(timeout);
+          cancelRetry(id);
+          const attempts = (retrying.get(id)?.attempts ?? 0) + 1;
+          const delay = Math.max(backoffDelayMs(attempts), verdict.retryAfterMs ?? 0);
+          retrying.set(id, {
+            attempts,
+            timer: setTimeout(() => {
+              // The op may have left the list while the timer ran
+              // (echo retired it, or a newer intent superseded it) —
+              // its cleanup already cancelled this timer, but a
+              // retired-then-reused id is still guarded here.
+              const still = ops.list.find((entry) => entry.id === id);
+              if (!still || still.status !== 'inFlight' || !specs.get(id)) return;
+              dispatchOp(id, spec, RETRY_SWEEP_MS);
+            }, delay),
+          });
+          return;
+        }
       }
       settled = true;
       const message = errorMessage(error);
@@ -1072,6 +1139,7 @@ function createEngineBody<S extends object>(
       } else if (
         !parked.has(op.id) &&
         !held.has(op.id) &&
+        !retrying.has(op.id) &&
         Date.now() - op.at > ACK_TIMEOUT_MS * 4
       ) {
         // Stale = ACK'd (or wedged) but the echo never landed. A PARKED
@@ -1104,6 +1172,7 @@ function createEngineBody<S extends object>(
             remote: !!op.remote,
           });
           if (!op.remote) specs.get(op.id)?.telemetry?.();
+          cancelRetry(op.id);
         }
         // A create that retired off-stream still minted its ids — its
         // parked follow-ups dispatch against them (#230).
@@ -1119,6 +1188,7 @@ function createEngineBody<S extends object>(
         });
         for (const id of stale) {
           const op = current.find((entry) => entry.id === id);
+          cancelRetry(id);
           if (op) {
             captureMutationEcho({
               kind: op.kind,
@@ -1163,6 +1233,10 @@ function createEngineBody<S extends object>(
     const spec = specs.get(opId);
     if (!spec) return;
     if (!spec.send) return; // provisional relay — nothing to re-send here
+    // #145 — an op already waiting out a backoff is in flight with its
+    // change applied; re-entering it would double-apply (a create would
+    // push a second temp row). Nothing to do.
+    if (retrying.has(opId)) return;
     setOps((draft) => {
       const op = draft.list.find((entry) => entry.id === opId);
       if (op) {
@@ -1190,6 +1264,7 @@ function createEngineBody<S extends object>(
     });
     specs.delete(opId);
     held.delete(opId);
+    cancelRetry(opId);
     // Defensive: a live create dismissed out from under a parked
     // follow-up leaves it queued behind an op that no longer exists.
     failAwaiting(tempIds, 'Timed out');

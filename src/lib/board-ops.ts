@@ -132,6 +132,38 @@ export const OPS_KNOWN: ReadonlySet<string> = new Set<BoardOpPayload['kind']>([
   'update-board',
 ]);
 
+// ── idempotency (#145): which writes a replay can never duplicate ─────────
+// The engine only auto-retries a retryable failure (a network blip, a
+// 5xx, a rate limit) when the write is SAFE TO REPEAT — an ambiguous
+// failure may have landed the write and lost only the answer, so a
+// replay must not be able to create a second durable row. The safe set:
+//   * create-card — the server dedupes through the cards.client_op
+//     partial unique index (ADR-0023 point 6): a re-sent create answers
+//     with the existing row.
+//   * the field sets (update/move/resolve card, update-list,
+//     update-board) — a replay writes the same values again.
+// Deliberately NOT here: create-list and comment-created (their
+// client_op columns have plain indexes only — no server dedup — so a
+// replay CAN double-write them), delete-card (the kept kind: no new
+// writes) and delete-list (a replay of a delete that landed surfaces a
+// NOT_FOUND failure; it keeps today's fail-at-once semantics).
+
+/** #145 — true when re-sending this op can never duplicate the write. */
+const IDEMPOTENT_KINDS: ReadonlySet<string> = new Set([
+  'create-card',
+  'move-card',
+  'update-card',
+  'resolve-card',
+  'update-list',
+  'update-board',
+]);
+
+/** Whether the engine may auto-retry this op after an ambiguous
+ *  failure (retry-policy.ts + the engine's idempotent gate). */
+export function isIdempotentBoardOp(payload: BoardOpPayload): boolean {
+  return IDEMPOTENT_KINDS.has(payload.kind);
+}
+
 // ── describe: the op's human summary (#121) ────────────────────────────────
 // A failed optimistic write must say exactly what didn't happen. The
 // summary is computed at ENQUEUE time — the view still holds the OLD

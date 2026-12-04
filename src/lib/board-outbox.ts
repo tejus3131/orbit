@@ -27,6 +27,13 @@
 // The ops are serialisable by construction — the payloads already
 // travel the realtime relay — and the closures are REBUILT through the
 // registry (board-ops.ts), never stored.
+//
+// #145 adds the retry policy on top: a RETRYABLE failure (network, 5xx,
+// RATE_LIMITED — retry-policy.ts) of an IDEMPOTENT op never fails — the
+// engine re-sends it on an exponential backoff with jitter (the op stays
+// pending, peers keep the prediction), and the drain additionally wakes
+// on focus/visibility (Background Sync is deliberately out of scope
+// here — a separate fix owns the service worker).
 import { createEffect, onCleanup } from 'solid-js';
 import { isServer } from '@solidjs/web';
 
@@ -36,11 +43,13 @@ import {
   describeBoardOp,
   echoBoardOp,
   guardsFor,
+  isIdempotentBoardOp,
   tempIdsFor,
   type BoardOpPayload,
 } from './board-ops';
 import type { Engine, OpSpec } from './sync';
 import { errorCodeOf } from './errors/catalogue';
+import { classifyFailure } from './retry-policy';
 import { connectivity, onConnectivityChange } from './offline-state';
 import {
   outboxBumpAttempts,
@@ -224,6 +233,8 @@ export function cardOpSpec(
     apply: (draft) => applyBoardOp(draft, payload, new Date().toISOString()),
     ...(send ? { send } : {}),
     echo: (durable) => echoBoardOp(durable, payload),
+    // #145 — only a write a replay can never duplicate auto-retries.
+    idempotent: isIdempotentBoardOp(payload),
   };
 }
 
@@ -310,46 +321,57 @@ export function createBoardOutbox(options: {
     return true;
   };
 
+  /** #145 — will the engine HOLD this op on this failure (schedule its
+   *  backoff) instead of failing it? The engine's gate and the fail
+   *  relay's decision must agree: peers drop the prediction only when
+   *  the op actually fails — a blip-backed-off op is still pending and
+   *  its write will land, so the prediction must survive on peers. */
+  const engineHolds = (payload: BoardOpPayload) => (error: unknown) =>
+    classifyFailure(error).retryable && isIdempotentBoardOp(payload);
+
   /** Wrap a send so the drain can await its settle: 'ack' (the record
    *  is deleted DURABLY before the settle fires — the next tab's pass
    *  must not see an ACKed record), 'park' for a transport failure (the
    *  queue holds it for the next pass), 'fail' for a server rejection
    *  (surfaced by the engine, not retried). The author's fail relay
    *  fires only on a true failure — a parked op's prediction on peers
-   *  must survive until the write finally lands. */
-  const trackSend = (opId: string, send: () => Promise<unknown>) => async () => {
-    try {
-      const ack = await send();
-      const userId = currentUser;
-      if (userId && records.delete(opId)) {
-        // The write landed: a failing cleanup must not fail the op. A
-        // leftover record is dropped or deduplicated on the next boot.
-        await outboxRemoveAsync(userId, opId).catch(() => {});
+   *  must survive until the write finally lands, and a backed-off one
+   *  (#145) is not a failure at all. */
+  const trackSend =
+    (opId: string, send: () => Promise<unknown>, willRetry?: (error: unknown) => boolean) =>
+    async () => {
+      try {
+        const ack = await send();
+        const userId = currentUser;
+        if (userId && records.delete(opId)) {
+          // The write landed: a failing cleanup must not fail the op. A
+          // leftover record is dropped or deduplicated on the next boot.
+          await outboxRemoveAsync(userId, opId).catch(() => {});
+        }
+        notifySettled(opId, 'ack');
+        return ack;
+      } catch (error) {
+        // The park candidate: a durably-queued card op hit a TRANSPORT
+        // failure — the engine parks it (parkOnTransport runs the same
+        // predicate), so the queue holds it and peers keep the
+        // prediction. Everything else is a true failure (a server
+        // rejection, or an unpersistable kind's transport loss): the op
+        // fails, and the author's peers must drop the prediction.
+        const park = records.has(opId) && isTransportError(error);
+        notifySettled(opId, park ? 'park' : 'fail');
+        if (park) {
+          // The connectivity flip is the main wake-up, but a flaky hop
+          // can park a send while the tracker still says online — re-arm
+          // the drain so the queue cannot wedge between verdicts.
+          setTimeout(() => {
+            if (!disposed) kick();
+          }, PARK_RETRY_MS);
+        } else if (!willRetry?.(error)) {
+          options.failRelay?.(opId);
+        }
+        throw error;
       }
-      notifySettled(opId, 'ack');
-      return ack;
-    } catch (error) {
-      // The park candidate: a durably-queued card op hit a TRANSPORT
-      // failure — the engine parks it (parkOnTransport runs the same
-      // predicate), so the queue holds it and peers keep the
-      // prediction. Everything else is a true failure (a server
-      // rejection, or an unpersistable kind's transport loss): the op
-      // fails, and the author's peers must drop the prediction.
-      const park = records.has(opId) && isTransportError(error);
-      notifySettled(opId, park ? 'park' : 'fail');
-      if (park) {
-        // The connectivity flip is the main wake-up, but a flaky hop
-        // can park a send while the tracker still says online — re-arm
-        // the drain so the queue cannot wedge between verdicts.
-        setTimeout(() => {
-          if (!disposed) kick();
-        }, PARK_RETRY_MS);
-      } else {
-        options.failRelay?.(opId);
-      }
-      throw error;
-    }
-  };
+    };
 
   // ── enqueue (fresh ops) ──────────────────────────────────────────────
   function persistFresh(opId: string, payload: BoardOpPayload): void {
@@ -415,7 +437,7 @@ export function createBoardOutbox(options: {
       if (engine.ops().some((op) => op.id === record.id)) continue;
       const send = sendFor(payload, sends, view);
       if (!send) continue;
-      const spec = replaySpec(payload, view, trackSend(record.id, send));
+      const spec = replaySpec(payload, view, trackSend(record.id, send, engineHolds(payload)));
       spec.parkOnTransport = parkIfQueued(record.id);
       engine.replay(spec, record.id);
       heldHere.add(record.id);
@@ -481,7 +503,7 @@ export function createBoardOutbox(options: {
         if (busy) continue;
         const send = sendFor(payload, sends, view);
         if (!send) continue;
-        const spec = replaySpec(payload, view, trackSend(record.id, send));
+        const spec = replaySpec(payload, view, trackSend(record.id, send, engineHolds(payload)));
         spec.parkOnTransport = parkIfQueued(record.id);
         engine.replay(spec, record.id);
         heldHere.add(record.id);
@@ -540,6 +562,27 @@ export function createBoardOutbox(options: {
         if (!disposed) kick();
       });
 
+  // #145 — the other wake-ups: a tab the user comes back to (focus, or
+  // visible again) drains what quietly parked while it was hidden. The
+  // service-worker Background Sync tag is deliberately NOT here (a
+  // separate fix owns the worker); these cover the page-alive case.
+  const wake = () => {
+    if (!disposed) kick();
+  };
+  const stopFocusWake = isServer
+    ? () => {}
+    : (() => {
+        const onVisible = () => {
+          if (document.visibilityState === 'visible') wake();
+        };
+        addEventListener('focus', wake);
+        document.addEventListener('visibilitychange', onVisible);
+        return () => {
+          removeEventListener('focus', wake);
+          document.removeEventListener('visibilitychange', onVisible);
+        };
+      })();
+
   // ── reconcile: records whose op left the list are resolved ───────────
   // Dismissed or superseded — the ACK path already deleted its own
   // records. Records are only deleted once SEEN as local engine ops,
@@ -580,6 +623,7 @@ export function createBoardOutbox(options: {
   onCleanup(() => {
     disposed = true;
     stopListening();
+    stopFocusWake();
   });
 
   return {
@@ -588,7 +632,7 @@ export function createBoardOutbox(options: {
       // Every kind's send carries the settle tracking (the drain only
       // awaits records, so non-card settles are write-only) and the
       // fail relay; only durably-queued card kinds park.
-      spec.send = trackSend(opId, send);
+      spec.send = trackSend(opId, send, engineHolds(payload));
       if (PERSISTED_KINDS.has(payload.kind)) {
         persistFresh(opId, payload);
         // Park only what is durably queued; the same call tells the

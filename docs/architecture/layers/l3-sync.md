@@ -45,6 +45,25 @@ ADR-6; only payload shapes move to entity keys (ADR-1).
   (`src/lib/board-outbox.ts`) owns the policy. Records are deleted on
   the op's ACK (the write is durable then), never replayed under
   another user, and purged on explicit sign-out.
+- The retry policy (#145, `src/lib/retry-policy.ts`): every send
+  failure is classified before it surfaces. Retryable — a transport
+  blip (no catalogue code, the fetch failed), a 5xx, or the catalogue's
+  retryable code (`RATE_LIMITED`) — re-sends on an exponential backoff
+  (1s, 2s, 4s … capped at 60s, equal jitter), floored at the server's
+  own window when a `RATE_LIMITED` raise carried `retry_after_ms` in
+  its DETAIL. The op stays in flight the whole time — visibly pending,
+  never in the failures tray, no revert. Terminal — every other
+  catalogue code (403, validation, conflict …) and any deterministic
+  non-catalogue error — fails the op at once, exactly as before. The
+  engine only auto-retries a write declared idempotent by the registry
+  (`isIdempotentBoardOp`: `create-card` dedupes through its
+  `client_op` unique index server-side, the field sets are naturally
+  safe); a replay of `create-list` or `comment-created` could
+  duplicate a durable row, so those never auto-retry. The ACK timeout
+  stays terminal (the 40s sweep owns a wedged ACK; a re-send while the
+  first still hangs would double-send). The drain additionally wakes
+  on focus/visibility; the service-worker Background Sync tag is
+  deliberately not in this slice (a separate fix owns the worker).
 
 ## May not
 
@@ -113,6 +132,18 @@ ADR-6; only payload shapes move to entity keys (ADR-1).
    a newer local write that covers everything it writes (`writes`), and
    a relayed op never supersedes a held one. A superseded op never parks —
    the newest intent owns the write.
+10. **A retryable failure of an idempotent write backs off, it does
+    not fail (#145)**: classification (`src/lib/retry-policy.ts`)
+    decides before the failure UX — network blips, 5xx answers and
+    `RATE_LIMITED` re-send on the jittered exponential schedule
+    (1s → 60s cap, the server's `retry_after_ms` as a floor) while the
+    op stays pending; everything else fails at once. Only
+    registry-declared idempotent ops auto-retry: an ambiguous failure
+    may have landed the write, so a replay must never be able to
+    duplicate it (`create-list` and `comment-created` have no
+    server-side dedup — they fail as before). The sweep must not stale
+    an op waiting out its backoff, and the backoff timer dies with the
+    op (retired, dismissed, superseded) and with its owner.
 
 ## Known violations
 
