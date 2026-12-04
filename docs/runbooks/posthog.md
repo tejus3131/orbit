@@ -50,8 +50,11 @@ fallback served in that state ([`feature-flags-and-ui-playground.md`](../standar
   `person_properties` overrides evaluate as documented.
 - The browser SDK (`posthog-js`) runs the telemetry sink's config
   (`src/lib/telemetry.ts`): pageview (`history_change`) + pageleave
-  capture, dead-click autocapture, `$exception` capture, and session
-  recording — all under the masking posture above. The privacy review
+  capture, dead-click autocapture, and session recording — with the
+  SDK's `$exception` autocapture OFF since #122 (it would send the raw
+  exception message; errors travel only through the sanitized
+  `ui_error`/`client_error` path, canonical in
+  [`observability.md`](./observability.md)). The privacy review
   lives with the observability taxonomy ([`observability.md`](./observability.md)), not here.
 
 ## Environments: one project, one property
