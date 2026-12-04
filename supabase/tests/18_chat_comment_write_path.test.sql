@@ -227,10 +227,10 @@ select is((pg_temp.web('5eed0000-0000-4000-8000-000000000003'::uuid, 'mcp_add_co
           'a team whose members cannot see the board is reported withheld');
 
 -- ── per-person levels (the app's rule, both halves) ──────────────────────
--- chat_prefs is readable by any signed-in user (0025, levels only), so a
--- saved pref wins over the follower default — the app's chatLevelFor read
--- the target's row under the author's JWT and honored it. Pinned in both
--- directions: the follower default first, then the mute.
+-- The fan-out resolves each person's level through chat_audience_level
+-- (0110), so a saved pref wins over the follower default — the app's
+-- chatLevelFor honored the same rule. Pinned in both directions: the
+-- follower default first, then the mute.
 select is((select count(*)::int from public.notifications n
             where n.card_id = '5eed0000-0000-4000-8005-000000001014'::uuid
               and n.user_id = '5eed0000-0000-4000-8000-000000000003'::uuid

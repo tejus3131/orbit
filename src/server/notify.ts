@@ -401,7 +401,7 @@ export async function notifyTeamMentions(
 //   direct         — direct mentions only
 //   none           — nothing at all
 // The level resolution itself moved into the per-op SQL functions
-// (card #131, migration 0104): notify_chat_mentions reads each person's
-// chat_prefs row under the caller's RLS — exactly what the TS writer
-// did — and inserts the loud 'mention' and quiet 'chat' rows in the
-// write's own transaction.
+// (card #131, migration 0104): notify_chat_mentions resolves each
+// person's level through the audience-scoped helper
+// (chat_audience_level, migration 0110) and inserts the loud 'mention'
+// and quiet 'chat' rows in the write's own transaction.
