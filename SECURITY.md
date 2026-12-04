@@ -41,3 +41,9 @@ infrastructure, response times depend on my availability.
 - Secrets must never be committed. Publishable values (`VITE_*`,
   Supabase URL/anon key) are configuration, not secrets — see
   [`docs/runbooks/ci-cd.md`](docs/runbooks/ci-cd.md) for the split.
+- Dependency vulnerabilities are gated in CI: every pull request runs
+  `pnpm audit --prod --audit-level=high`, so a PR that introduces a
+  high-or-critical advisory in a production dependency fails (run
+  `pnpm run audit` locally). The OSSF Scorecard runs weekly and on pushes
+  to `preview` (badge in the README). GitHub's secret scanning and
+  push protection are enabled.
