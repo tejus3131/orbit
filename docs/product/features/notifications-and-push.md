@@ -1,6 +1,6 @@
 # Feature: Notifications and push
 
-**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-02 · **Describes:** current · **Cards:** #106, #232
+**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-05 · **Describes:** current · **Cards:** #106, #140, #232
 **Purpose:** The inbox, in-app toasts, and web push: what notifies whom, how loudly, and how it's silenced.
 
 ## What it does (user's words)
@@ -68,6 +68,12 @@ quiet, and each chat can be set to as loud or quiet as I like."
   filtered by `user_id`). Deletes arrive live too — the table runs
   REPLICA IDENTITY FULL (`0091`), so a resolved access request leaves
   every admin's bell in-session, no reload (#232).
+- Invite rows show their durable state (#140): the stream also binds
+  `workspace_invites` (filtered by the invitee's email) and resolves
+  each invite row's live status from it, so an accept away from this
+  device — the email's accept link, another tab — flips an open panel
+  to "Accepted ✓" without a refresh. Declines stay local (Deny only
+  declines the notification).
 - Toasts with a WebAudio chime (`NotificationFeed.tsx`), mounted
   app-wide when signed in.
 - The push permission chip, offered once (`PushSetup.tsx`). Push clicks
