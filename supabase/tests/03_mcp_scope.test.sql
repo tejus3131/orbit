@@ -6,7 +6,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(44);
+select plan(49);
 
 -- Tokens from supabase/seed.sql, resolved the way the edge function's
 -- scopeOf() does since 0089: workspace_ops keys minus '*' (always a list,
@@ -198,6 +198,42 @@ select ok((public.mcp_exec('5eed0000-0000-4000-8000-000000000001', 'merge_tags',
           'owner: merge_tags through mcp_exec deletes the source tag past the capsule guard');
 reset role;
 select is((select count(*)::int from public.tags where id = '5eed0000-0000-4000-8006-0000000000a3'), 0, 'the merged source tag is gone');
+
+-- 0122: both ENDS of a merge carry the scope AND the op grant, and a
+-- source-tag delete the RLS refuses is the NOT_FOUND the old (dead)
+-- branch promised — not a silent ok with the tag left standing.
+-- Mia (member of BOTH workspaces, so both tags are visible to her)
+-- with merge_tags granted on A only:
+insert into tok (k, user_id, scope, ws_ops)
+values ('ab_member', '5eed0000-0000-4000-8000-000000000003',
+        array['5eed0000-0000-4000-8001-00000000000a'::uuid, '5eed0000-0000-4000-8001-00000000000b'::uuid],
+        jsonb_build_object('5eed0000-0000-4000-8001-00000000000a', jsonb_build_array('merge_tags'),
+                           '5eed0000-0000-4000-8001-00000000000b', jsonb_build_array()));
+select throws_ok($$select pg_temp.mcp('ab_member', 'merge_tags', '{"source_tag_id":"5eed0000-0000-4000-8006-0000000000a2","target_tag_id":"5eed0000-0000-4000-8006-0000000000b1"}')$$,
+                 'P0001', 'ORB_OUT_OF_SCOPE',
+                 'merge_tags granted on A only: an A→B merge refuses before naming workspace B');
+-- The same grant set, held by the workspace-A owner, merges within A.
+insert into tok (k, user_id, scope, ws_ops)
+values ('ab_owner', '5eed0000-0000-4000-8000-000000000001',
+        array['5eed0000-0000-4000-8001-00000000000a'::uuid, '5eed0000-0000-4000-8001-00000000000b'::uuid],
+        jsonb_build_object('5eed0000-0000-4000-8001-00000000000a', jsonb_build_array('merge_tags'),
+                           '5eed0000-0000-4000-8001-00000000000b', jsonb_build_array()));
+select ok((pg_temp.mcp('ab_owner', 'merge_tags', '{"source_tag_id":"5eed0000-0000-4000-8006-0000000000a2","target_tag_id":"5eed0000-0000-4000-8006-0000000000a1"}')->>'ok')::boolean,
+          'the same grant shape merges within its granted workspace');
+-- A spare tag for the refused-delete case (the owner merge above took a2).
+insert into public.tags (id, workspace_id, name, description)
+values ('5eed0000-0000-4000-8006-0000000000a9', '5eed0000-0000-4000-8001-00000000000a', 'spare', 'for the 0122 member test');
+-- A member (legacy token: scope NULL, op NULL) passes every connection
+-- guard, but tags_delete_admin is owners/admins: the delete matches no
+-- rows, and the op must say NOT_FOUND instead of answering ok.
+select throws_ok($$select pg_temp.mcp('legacy', 'merge_tags', '{"source_tag_id":"5eed0000-0000-4000-8006-0000000000a9","target_tag_id":"5eed0000-0000-4000-8006-0000000000a1"}')$$,
+                 'P0001', 'ORB_NOT_FOUND', 'member: a refused source-tag delete raises instead of answering ok');
+select is((select count(*)::int from public.tags where id = '5eed0000-0000-4000-8006-0000000000a9'), 1,
+          'the refused member merge left the source tag standing');
+-- A fully-granted (legacy) connection still gets the cross-workspace
+-- VALIDATION, unchanged — the op check passes on both workspaces.
+select throws_ok($$select pg_temp.mcp('legacy', 'merge_tags', '{"source_tag_id":"5eed0000-0000-4000-8006-0000000000a9","target_tag_id":"5eed0000-0000-4000-8006-0000000000b1"}')$$,
+                 'P0001', 'ORB_VALIDATION', 'legacy: a cross-workspace merge still reads VALIDATION');
 
 select * from finish();
 rollback;
