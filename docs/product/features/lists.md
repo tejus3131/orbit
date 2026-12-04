@@ -82,9 +82,6 @@ None specific to lists.
 
 ## Known gaps
 
-- **Role mismatch for agents:** the MCP permission picker offers "Delete
-  lists" only to workspace admins (`role: 'admin'`), but RLS lets any
-  editor delete a list on the web.
 - No list reordering op in the registry. Drag-reorder of columns isn't a
   shipped feature (verify in UI).
 - The account data export reads `lists` through the same RLS gate, so a
