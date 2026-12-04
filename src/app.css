@@ -118,9 +118,17 @@ body {
 /* Inputs share a baseline so dark mode never renders invisible text. */
 input,
 textarea,
-select,
-button {
+select {
   @apply text-neutral-900 dark:text-neutral-100;
+}
+
+/* Buttons get the same default from the BASE layer: unlayered it beat
+   every text-colour utility, so a white-on-indigo button rendered dark
+   on indigo. */
+@layer base {
+  button {
+    @apply text-neutral-900 dark:text-neutral-100;
+  }
 }
 
 input,

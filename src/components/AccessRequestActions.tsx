@@ -9,6 +9,7 @@ import { acceptInvite } from '../lib/workspaces';
 import { resolveAccessRequest } from '../lib/access';
 import type { NotificationRow } from '../lib/notifications';
 import { errorMessage } from '../lib/error-message';
+import { refusedOffline } from './OfflineToast';
 
 /** Pull the invite token out of the notification's accept href. */
 export function inviteTokenOf(row: Pick<NotificationRow, 'href'>): string | null {
@@ -30,7 +31,7 @@ export function InviteActions(props: {
 
   const accept = async () => {
     const token = inviteTokenOf(props.row);
-    if (!token || busy()) return;
+    if (!token || busy() || refusedOffline()) return;
     setBusy(true);
     setError(null);
     try {
@@ -102,7 +103,7 @@ export function AccessRequestActions(props: { row: NotificationRow }) {
   const [error, setError] = createSignal<string | null>(null);
 
   const act = async (grant: boolean) => {
-    if (busy()) return;
+    if (busy() || refusedOffline()) return;
     setBusy(true);
     setError(null);
     try {

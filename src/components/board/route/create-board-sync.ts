@@ -18,6 +18,7 @@ import { markBoardSynced } from '../../../lib/offline-state';
 import { createBoardPresence } from '../../../lib/presence';
 import { createBoardOutbox } from '../../../lib/board-outbox';
 import { useOpFailures } from '../../../lib/op-failures';
+import { refusedOffline } from '../../OfflineToast';
 import { getMe } from '../../../lib/auth';
 import {
   addComment,
@@ -274,6 +275,9 @@ export function createBoardSync(props: RouteProps<'/b/:boardId'>) {
     telemetry?: () => void,
     expected?: unknown,
   ) => {
+    // Offline is read-only. The editing surface is gone by then; this
+    // catches an editor that was already open when the connection dropped.
+    if (refusedOffline()) return;
     const opId = crypto.randomUUID();
     const spec = outbox.spec(payload, send, opId, expected);
     if (telemetry) spec.telemetry = telemetry;

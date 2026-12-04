@@ -9,12 +9,24 @@
 appear instantly, even on a bad connection, and stay readable offline
 with a 'Synced 14:32' stamp. My edits apply immediately and sync when
 the connection allows. If the network drops entirely, a reload still
-shows me my boards — I stay signed in on my own device. Signing out
-works even with no network. When a new version ships, Orbit offers to
-update without losing what I'm doing."
+shows me my boards — I stay signed in on my own device — and I can read
+but not change anything until I'm back. Signing out works even with no
+network. When a new version ships, Orbit offers to update without
+losing what I'm doing."
 
 ## Rules & limits
 
+- **Offline is read only (ADR-0026):** with no connection, nothing new
+  can be started — no add, edit, move, resolve, delete, comment, chat,
+  or board create/delete. The board drops its editing controls and
+  drag, the header reads "Offline · read only", composers are replaced
+  by a note saying why, and an action from a dialog that was already
+  open is refused with a toast (`refusedOffline`). A comment, chat
+  message or description typed before the drop is there on reconnect
+  (a half-typed quick-add card or list name is not), and editing
+  returns without a reload.
+  A weak connection keeps editing on. A change already being sent when
+  the connection drops is kept in the queue below and sent later.
 - **Installable:** a web app manifest (`/manifest.webmanifest`, served
   by `vite-manifest-plugin.ts`, linked from `src/Document.tsx`) and a
   service worker (`src/sw.ts`, emitted by `scripts/emit-sw.mjs`).
@@ -55,7 +67,8 @@ update without losing what I'm doing."
     has none, so `src/server/shell.ts` serves the build's document
     there (the gap that left local production builds with no service
     worker until it was closed).
-  - **Build assets** (`/assets/*`) are cache-first (immutable).
+  - **Build assets** (`/assets/*`) are cache-first (immutable), and so is
+    the app font (`/fonts/*`, replaced with each deploy's new cache).
   - **Images** are stale-while-revalidate (`orbit-images-v1`).
   - It also handles push, notification clicks, and endpoint rotation.
 - **Data cache** (`src/lib/cache.ts`): IndexedDB `orbit-cache`, at most
@@ -110,10 +123,10 @@ update without losing what I'm doing."
   wrap every surface uses, so viewed history paints again offline —
   including after a full reload. Offline with nothing saved, each says
   "… needs a connection — isn't saved on this device yet" instead of an
-  untrue "no comments / no messages / no history", the composer still
-  queues (its reconnect note stays), and the controls that need the
-  server ("Load earlier", editing or deleting an existing comment or
-  message) are hidden with the shared reason.
+  untrue "no comments / no messages / no history", the composer gives
+  way to the read-only note, and the controls that need the server
+  ("Load earlier", editing or deleting an existing comment or message)
+  are hidden with the shared reason.
 - **Reopened board, offline (#262):** a card's drawer restores only that
   card's queued comments, and another card is a fresh drawer. After
   reconnect a landed create is one row (matched by its create stamp),
@@ -168,8 +181,8 @@ update without losing what I'm doing."
   events + the realtime socket's state + a `HEAD /api/health` heartbeat
   (3 s timeout) that runs only when the other two disagree or after a
   failed probe. It shows nothing (online), a weak-connection chip
-  (degraded — lie-fi caught within ~5 s) or the offline chip. Neither
-  blocks editing.
+  (degraded — lie-fi caught within ~5 s) or the offline chip. Only the
+  offline state makes the app read only.
 - **Offline screens (#255):** offline, nothing looks broken, and what
   can't be done says so BEFORE the user starts. One reactive primitive
   (`useOffline` in `src/lib/use-offline.ts` — the combined verdict's
@@ -178,8 +191,8 @@ update without losing what I'm doing."
   gate every server-bound control on the members, board-settings,
   profile, connection, team and tag surfaces: disabled, with the why
   beside it — never tooltip-only, never a click that fails after.
-  Board, card, list, comment and chat writing stay enabled (the outbox
-  owns those). An uncached board open offline is gated
+  Board, card, list, comment and chat writing are unavailable too
+  (ADR-0026). An uncached board open offline is gated
   (`src/routes/b/[boardId].tsx`): the gate swaps in within a frame of
   its cache read — before the engine's empty seed can paint a
   nameless board — and shows the offline status page with the
@@ -192,7 +205,8 @@ update without losing what I'm doing."
   query fires on reconnect. Panels with saved data keep rendering it —
   offline never replaces a working panel with an error.
 - **Pending-changes UI (#146):** the banner names the work, not just the
-  verdict — "Offline — N changes will sync when you reconnect", with N
+  verdict — "Offline — read only · N changes will send when you
+  reconnect" ("read only until you reconnect" with none), with N
   the app-wide count of in-flight ops (`lib/sync.ts`'s engine registry,
   the same number the SW update flow reads). The board header carries
   one sync status chip (`SyncStatusChip.tsx`) where the old Syncing
@@ -250,14 +264,14 @@ None. Agents are online clients.
 How it behaves today, against the target network-state contract
 (`docs/process/README.md` §7):
 
-| State           | Today                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Online, fast    | Optimistic, no spinner on a warm open                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| Online, slow    | Paints from cache; app-route navigations and wrapped reads wait at most the 3 s lie-fi budget (#148) before answering from the shell/saved copies — a later server answer is saved and shown when it differs. Network-only surfaces (sign-in, `/auth/confirm`, OAuth/connect, invites) carry no budget: a slow network still gets the server's real answer, never a fallback that masks it                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| Lie-fi          | The banner flips to **degraded** within ~5 s (the heartbeat's 3 s probe catches the browser's false "online", #147); app-route navigations answer with the precached shell within 3 s (#148), and the saved data paints from the wrapped reads' own budget — no hang (A-43 closed)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| Offline         | Cached boards are readable, and edits apply locally and queue. Every queueable op queues **durably** (#144, #256) — cards, lists, board settings, card comments, board chat, dashboard board create/delete — and survives reload, tab close and crash. A reload paints **signed-in saved data** (#254): the identity, workspace, token and flag reads answer from the saved copies and the boards list from the cache — only a device with nothing saved gets the offline page, never a sign-in face. Signing out works offline too (device-local at once, server half pending, #254). The banner shows offline **with the queued count** (#146), and the board chip reads "Offline · N pending". Controls that hit the server directly (access, invites, account, connections, teams, tags, search) disable with a visible reason before the click (#255); opening a board never saved on this device keeps you where you are and says why |
-| Reconnecting    | Queued ops send in enqueue order, per entity, one drainer per browser under a Web Lock (#256). The **app-wide drainer** (mounted at the app root) wakes on app start and every reconnect from **any** screen — the board does not need to be open. A rate limit — or a 5xx on a write the server dedupes — leaves the record waiting and re-sends with backoff. A server refusal keeps the record in the queue as `failed`/`conflict` with a plain reason (retry or cancel there) — never silently dropped, never retried forever; dependents are held. A pending offline sign-out ends the server session first (#254), then every read revalidates itself in place — no signed-out flash, no manual reload                                                                                                                                                                                                                                |
-| Session expired | Server fns throw `AuthRequiredError` — for a session the Auth server (or a local proof) positively refused, never for an unanswered ask: offline, timeouts, aborts and 5xx stay transient, so a dead network can never bounce a live visitor to sign-in (#251). Card-op queues survive the sign-in round trip (same user); an explicit sign-out purges the queue                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| State           | Today                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Online, fast    | Optimistic, no spinner on a warm open                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| Online, slow    | Paints from cache; app-route navigations and wrapped reads wait at most the 3 s lie-fi budget (#148) before answering from the shell/saved copies — a later server answer is saved and shown when it differs. Network-only surfaces (sign-in, `/auth/confirm`, OAuth/connect, invites) carry no budget: a slow network still gets the server's real answer, never a fallback that masks it                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| Lie-fi          | The banner flips to **degraded** within ~5 s (the heartbeat's 3 s probe catches the browser's false "online", #147); app-route navigations answer with the precached shell within 3 s (#148), and the saved data paints from the wrapped reads' own budget — no hang (A-43 closed)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| Offline         | Read only (ADR-0026): cached boards are readable and nothing new can be started; each place says why. A change already being sent when the connection dropped stays in the durable queue (#144, #256) and survives reload, tab close and crash; the banner counts it and opens the queue panel. A reload paints **signed-in saved data** (#254): the identity, workspace, token and flag reads answer from the saved copies and the boards list from the cache — only a device with nothing saved gets the offline page, never a sign-in face. Signing out works offline too (device-local at once, server half pending, #254). Controls that hit the server directly (access, invites, account, connections, teams, tags, search) disable with a visible reason before the click (#255); opening a board never saved on this device keeps you where you are and says why |
+| Reconnecting    | Queued ops send in enqueue order, per entity, one drainer per browser under a Web Lock (#256). The **app-wide drainer** (mounted at the app root) wakes on app start and every reconnect from **any** screen — the board does not need to be open. A rate limit — or a 5xx on a write the server dedupes — leaves the record waiting and re-sends with backoff. A server refusal keeps the record in the queue as `failed`/`conflict` with a plain reason (retry or cancel there) — never silently dropped, never retried forever; dependents are held. A pending offline sign-out ends the server session first (#254), then every read revalidates itself in place — no signed-out flash, no manual reload                                                                                                                                                              |
+| Session expired | Server fns throw `AuthRequiredError` — for a session the Auth server (or a local proof) positively refused, never for an unanswered ask: offline, timeouts, aborts and 5xx stay transient, so a dead network can never bounce a live visitor to sign-in (#251). Card-op queues survive the sign-in round trip (same user); an explicit sign-out purges the queue                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 
 Offline failures read as offline, everywhere: one classifier
 (`src/lib/errors/network.ts`) decides "this failure is the network's"
@@ -273,20 +287,20 @@ network failure never surfaces as the sign-in face, a crash, a generic
 `e2e/offline.spec.ts`, and #254's journeys in
 `e2e/offline-foundation.spec.ts`).
 
-## Offline capability matrix (target, ADR-0022)
+## Offline capability matrix (ADR-0026)
 
-What each action does offline once #144–#151 ship. It is not how the app
-behaves today; see the table above and Known gaps.
+What each action does with no connection.
 
 | Action                                                         | Offline                                                                                                                               |
 | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
 | Open a previously opened board                                 | Local-only (cached)                                                                                                                   |
-| Edit a card's title, description, priority, tags or assignees  | Queued (**shipped**, #144/#256, with expected-state conflict guard #257)                                                              |
-| Create or rename a card, list or board                         | Queued (**shipped**, #144/#256)                                                                                                       |
-| Move, resolve or unresolve a card                              | Queued (**shipped**, #144/#256)                                                                                                       |
-| Comment on a card, post in board chat                          | Queued (**shipped**, #256)                                                                                                            |
-| Delete a list; create or delete a board (dashboard)            | Queued (**shipped**, #256)                                                                                                            |
-| Delete a card                                                  | Not queueable — cards are undeletable (0059); resolve instead                                                                         |
+| Read cards, comments, board chat and activity saved here       | Local-only (cached, #260)                                                                                                             |
+| Edit a card's title, description, priority, tags or assignees  | Disabled, with the reason                                                                                                             |
+| Create or rename a card, list or board                         | Disabled, with the reason                                                                                                             |
+| Move, resolve or unresolve a card                              | Disabled, with the reason                                                                                                             |
+| Comment on a card, post in board chat                          | Disabled, with the reason                                                                                                             |
+| Delete a list; create or delete a board (dashboard)            | Disabled, with the reason                                                                                                             |
+| Delete a card                                                  | Never — cards are undeletable (0059); resolve instead                                                                                 |
 | Search                                                         | Local-only (warmed data); today: disabled with the reason (**shipped**, #255)                                                         |
 | Card timeline                                                  | Disabled, with the reason                                                                                                             |
 | Invites, roles, members, teams, access policy                  | Disabled, with the reason (**shipped**, #255)                                                                                         |
@@ -302,6 +316,10 @@ behaves today; see the table above and Known gaps.
 A new feature adds its actions here with one of these classes.
 
 ## The offline queue (#256)
+
+Offline is read only (ADR-0026), so the queue holds only writes that
+were already being sent when the connection failed them, or that a weak
+connection could not deliver.
 
 Every queueable write enqueues a durable record in IndexedDB **before**
 its dispatch (7-day TTL, 500-record cap with a warning at 400, purged on
@@ -352,8 +370,8 @@ followers that would go with it — and refused work decides: Try again
 is a non-modal dialog: focus lands inside it on open, Escape and the ×
 close it, it closes itself when the queue empties, and it works at
 phone width and in dark mode. Its states are pinned in
-`QueuePanel.test.tsx`; the banner-entry journey is
-`e2e/offline-queue-panel.spec.ts`.
+`QueuePanel.test.tsx`; the banner-entry journey is in
+`e2e/offline-read-only.spec.ts`.
 
 ## Telemetry
 

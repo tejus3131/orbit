@@ -50,9 +50,9 @@ failure toast with the server's message. Lists fold from realtime
 payloads without re-reading (`list-upsert` / `list-delete` in
 `src/lib/board-fold.ts`).
 
-> **Offline target ([ADR-0022](../../decisions/0022-offline-model.md)):**
-> Creating, renaming, and deleting a list will queue. MCP list tools are
-> online-only.
+> **Offline ([ADR-0026](../../decisions/0026-offline-is-read-only.md)):**
+> Lists are readable; creating, renaming and deleting them are
+> unavailable. MCP list tools are online-only.
 
 ## Telemetry
 

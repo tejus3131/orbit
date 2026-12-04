@@ -71,13 +71,14 @@ client id only until the durable echo; an edit or delete inside that
 window queues behind the create and sends the durable id, and the
 guarded row swaps to its durable identity in place (`mergeChatRows`,
 `src/lib/chat-rows.ts`) — no reload, no duplicate (#230). A failure shows
-Retry. Offline posts queue **in memory only** and are lost on reload. A
+Retry. A post already being sent when the connection drops stays queued
+on the device and is sent on reconnect. A
 missing or inaccessible message answers a typed `NotFoundError`
 (`src/lib/not-found.ts`), not a sanitized 500.
 
-> **Offline target ([ADR-0022](../../decisions/0022-offline-model.md)):**
-> Posting in board chat will queue, and deleting a message (its
-> tombstone) will queue with it. MCP chat tools are online-only.
+> **Offline ([ADR-0026](../../decisions/0026-offline-is-read-only.md)):**
+> Saved messages are readable; posting, editing and deleting are
+> unavailable, and the composer says why. MCP chat tools are online-only.
 
 ## Telemetry
 

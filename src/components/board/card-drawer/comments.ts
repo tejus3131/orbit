@@ -27,6 +27,7 @@ import type { OutboxRecord } from '../../../lib/outbox-store';
 import type { BoardOpPayload, CommentCreatedOp } from '../../../lib/board-ops';
 import type { CommentBusEvent, CommentOp } from '../comment-bus';
 import type { CardDrawerProps } from './types';
+import { refusedOffline } from '../../OfflineToast';
 
 export type CommentsSnapshot = { list: CommentRow[] };
 
@@ -244,7 +245,7 @@ export function createCardComments(
 
   const post = () => {
     const body = commentDraft().trim();
-    if (!body) return;
+    if (!body || refusedOffline()) return;
     setCommentDraft('');
     // ONE relay op id everywhere: the drawer's engine owns the WRITE (the
     // only insert), the board page applies the stats bump under the same
@@ -429,6 +430,7 @@ export function createCardComments(
       setCommentEditKey(null);
       return;
     }
+    if (refusedOffline()) return;
     const clientOp = commentEditClientOp;
     const editedAt = new Date().toISOString();
     const prev = older().find((row) => row.id === id) ?? null;
@@ -478,6 +480,7 @@ export function createCardComments(
    *  behind the create (awaits) and sends the durable id the create
    *  resolved (#230). */
   const removeComment = (comment: CommentRow) => {
+    if (refusedOffline()) return;
     const as = deleteAsFor(comment);
     const at = new Date().toISOString();
     const prevOlder = older();

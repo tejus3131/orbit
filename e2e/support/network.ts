@@ -71,6 +71,27 @@ export async function flakyWrites(
   };
 }
 
+// ── the connection dies mid-send ───────────────────────────────────────
+
+/**
+ * The connection dies while a write is being sent: the first server-function
+ * POST carrying `marker` never reaches the server, and the browser is offline
+ * from then on. Offline is read-only (ADR-0026), so this is the one way a
+ * change ends up waiting on the device.
+ */
+export async function dropMidSend(context: BrowserContext, marker: string): Promise<void> {
+  let dropped = false;
+  await context.route('**/_server/**', async (route) => {
+    const request = route.request();
+    if (dropped || request.method() !== 'POST' || !request.postData()?.includes(marker)) {
+      return route.fallback();
+    }
+    dropped = true;
+    await context.setOffline(true);
+    await route.abort('connectionfailed');
+  });
+}
+
 // ── the expired-session fixture ────────────────────────────────────────
 
 /** The Supabase session cookies (chunked names included:

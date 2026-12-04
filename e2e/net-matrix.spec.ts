@@ -21,7 +21,13 @@ import { expect, test, type Browser, type BrowserContext, type Page } from '@pla
 
 import { card, column, gotoHydrated, liveBoard } from './support/board';
 import { signInWithMagicLink } from './support/auth';
-import { expireSession, expiredStorageState, flakyWrites, slow3G } from './support/network';
+import {
+  dropMidSend,
+  expireSession,
+  expiredStorageState,
+  flakyWrites,
+  slow3G,
+} from './support/network';
 import { authFile, BOARDS, ROLES } from './support/seed';
 
 /** A fresh signed-in context — the journey owns its network condition. */
@@ -57,8 +63,8 @@ async function renameCard(page: Page, from: string, to: string): Promise<void> {
 
 const banner = (page: Page) =>
   // The app-wide connection banner — a div; the sync chip's live region
-  // is a span and says "will sync" without the reconnect half.
-  page.locator('div[role="status"]').filter({ hasText: 'will sync when you reconnect' });
+  // is a span.
+  page.locator('div[role="status"]').filter({ hasText: 'Offline — read only' });
 const failuresBadge = (page: Page) => page.getByLabel(/^Unsaved changes: \d+$/);
 /** The failures tray's panel (the header badge opens it). The board's
  *  failure TOASTS say "Couldn't …" too, so every tray assertion is
@@ -68,45 +74,22 @@ const trayPanel = (page: Page) => page.locator('div.fixed.right-4.top-14');
 
 // ── offline ────────────────────────────────────────────────────────────
 
-test('offline: edits park visibly and nothing is called a failure', async ({ browser }) => {
+test('offline: the board is read only and nothing is called a failure', async ({ browser }) => {
   test.setTimeout(120_000);
   const run = Date.now().toString(36);
   const title = `E2E net ${run}`;
-  const renamed = `${title} (offline)`;
-  const queued = `${title} (queued)`;
   const context = await memberContext(browser);
   const page = await context.newPage();
 
   try {
-    // A durable card first: the offline rename edits an acked row, and
-    // the offline quick-add parks behind nothing (#154's race).
     await openBoard(page, { title });
 
     await context.setOffline(true);
     // The browser's own offline verdict flips the banner at once — no
     // probe, no waiting for a socket to time out.
-    await expect(banner(page)).toHaveText(/Offline — changes will sync when you reconnect/);
-
-    // The rename parks: applied locally, honestly pending.
-    await renameCard(page, title, renamed);
-    await expect(card(page, renamed)).toBeVisible();
-    await expect(card(page, renamed).getByText('Syncing')).toBeVisible();
-
-    // The quick-add parks the same way — in In progress, away from the
-    // banner's bottom-left corner (the passive banner overlays the
-    // leftmost columns while it is up).
-    const wip = column(page, 'In progress');
-    await wip.getByRole('button', { name: '+ Add card' }).click();
-    await wip.getByPlaceholder('Card title…').fill(queued);
-    await wip.getByRole('button', { name: 'Add', exact: true }).click();
-    await expect(card(page, queued)).toBeVisible();
-    await expect(card(page, queued).getByText('Syncing')).toBeVisible();
-
-    // The board chip counts the parked work; the banner counts it too.
-    await expect(page.getByText(/^Offline · 2 pending$/)).toBeVisible();
-    await expect(banner(page)).toHaveText(/Offline — 2 changes will sync when you reconnect/);
-
-    // Offline is a queue, not a failure: nothing entered the tray.
+    await expect(banner(page)).toHaveText(/Offline — read only until you reconnect/);
+    await expect(card(page, title)).toBeVisible();
+    await expect(page.getByRole('button', { name: '+ Add card' })).toHaveCount(0);
     await expect(failuresBadge(page)).toHaveCount(0);
   } finally {
     await context.close();
@@ -115,33 +98,36 @@ test('offline: edits park visibly and nothing is called a failure', async ({ bro
 
 // ── reconnect ──────────────────────────────────────────────────────────
 
-test('reconnect: the parked queue drains and lands exactly once', async ({ browser }) => {
+test('reconnect: a write the connection died under lands exactly once', async ({ browser }) => {
   test.setTimeout(120_000);
   const run = Date.now().toString(36);
   const title = `E2E net ${run}`;
-  const renamed = `${title} (reconnected)`;
   const queued = `${title} (queued)`;
   const context = await memberContext(browser);
   const page = await context.newPage();
 
   try {
     await openBoard(page, { title });
-    await context.setOffline(true);
-    await expect(banner(page)).toBeVisible();
+    await dropMidSend(context, queued);
 
-    await renameCard(page, title, renamed);
     // In progress, away from the banner's bottom-left corner.
     const wip = column(page, 'In progress');
     await wip.getByRole('button', { name: '+ Add card' }).click();
     await wip.getByPlaceholder('Card title…').fill(queued);
     await wip.getByRole('button', { name: 'Add', exact: true }).click();
-    await expect(page.getByText(/^Offline · 2 pending$/)).toBeVisible();
+
+    // The change is kept, counted, and not called a failure.
+    await expect(card(page, queued).getByText('Syncing')).toBeVisible();
+    await expect(page.getByText(/^Offline · 1 pending$/)).toBeVisible();
+    await expect(banner(page)).toHaveText(
+      /Offline — read only · 1 change will send when you reconnect/,
+    );
+    await expect(failuresBadge(page)).toHaveCount(0);
 
     // Back online: the drain kicks on the connectivity flip.
     await context.setOffline(false);
 
-    // The pending badges clear when the writes are durable.
-    await expect(card(page, renamed).getByText('Syncing')).toHaveCount(0, { timeout: 25_000 });
+    // The pending badge clears when the write is durable.
     await expect(card(page, queued).getByText('Syncing')).toHaveCount(0, { timeout: 25_000 });
 
     // The chip and banner stop talking about offline work.
@@ -150,11 +136,10 @@ test('reconnect: the parked queue drains and lands exactly once', async ({ brows
     await expect(page.locator('span[title="Last synced with the server"]')).toBeVisible();
 
     // Durable, not just optimistic: a fresh context (no device cache,
-    // no optimistic state) renders both writes from the server.
+    // no optimistic state) renders the write from the server.
     const fresh = await memberContext(browser);
     const other = await fresh.newPage();
     await other.goto(`/b/${BOARDS.roadmap}`);
-    await expect(card(column(other, 'To do'), renamed)).toBeVisible();
     await expect(card(column(other, 'In progress'), queued)).toBeVisible();
     await fresh.close();
 

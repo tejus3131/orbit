@@ -105,10 +105,9 @@ themselves are written by the database op in the message's own
 transaction, `0104`/`0113`). The message
 itself is optimistic (see [board-chat](./board-chat.md)).
 
-> **Offline target ([ADR-0022](../../decisions/0022-offline-model.md)):**
-> Mentions are part of the queued post or comment. Granting, requesting,
-> and resolving access are access changes: they'll be disabled with the
-> reason shown, never queued.
+> **Offline ([ADR-0026](../../decisions/0026-offline-is-read-only.md)):**
+> Nothing can be posted, so nothing is mentioned. Granting, requesting
+> and resolving access are unavailable, with the reason shown.
 
 ## Telemetry
 

@@ -1,6 +1,6 @@
-// The app-wide connection banner — a passive chip, never a modal, never
-// blocking editing (the offline UX contract: the outbox makes offline
-// edits safe, so the banner says "changes will sync", not "you can't").
+// The app-wide connection banner — a passive chip, never a modal. Offline
+// is read-only (ADR-0026) and the chip says so; on a weak connection
+// editing stays on and the outbox keeps the changes.
 // Reads the COMBINED connectivity signal (lib/offline-state, card #147):
 // browser events + realtime socket state + the on-demand heartbeat. The
 // browser's "online" alone lies on captive portals; `degraded` is that
@@ -56,6 +56,8 @@ export function ConnectionBanner() {
 
   // The queued work, in the user's words: "changes" alone when the queue
   // is empty, the count the moment it isn't.
+  // Offline is read-only, so the only work waiting is what was already on
+  // its way when the connection dropped.
   const message = () => {
     // The durable queue also holds changes from pages that are closed.
     const queued = queue().filter(
@@ -63,9 +65,10 @@ export function ConnectionBanner() {
     );
     const n = Math.max(pending(), queued.length);
     const work = n === 0 ? 'changes' : `${n} ${n === 1 ? 'change' : 'changes'}`;
-    return degraded()
-      ? `Weak connection — ${work} will sync when it improves`
-      : `Offline — ${work} will sync when you reconnect`;
+    if (degraded()) return `Weak connection — ${work} will sync when it improves`;
+    return n === 0
+      ? 'Offline — read only until you reconnect'
+      : `Offline — read only · ${work} will send when you reconnect`;
   };
 
   return (
@@ -86,7 +89,7 @@ export function ConnectionBanner() {
           <button
             type="button"
             title="Open the queued changes"
-            class="flex items-center gap-2 rounded-full px-3 py-1.5 hover:bg-white/10 dark:hover:bg-black/10"
+            class="flex items-center gap-2 rounded-full px-3 py-1.5 text-inherit hover:bg-white/10 dark:text-inherit dark:hover:bg-black/10"
             onClick={() => openQueuePanel()}
           >
             <BannerDot degraded={degraded()} />

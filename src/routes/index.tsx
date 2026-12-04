@@ -54,6 +54,9 @@ import { captureDashboardEmptyShown } from '../lib/telemetry';
 import { useOpFailures } from '../lib/op-failures';
 import { FailureToasts } from '../components/board/FailureToasts';
 import { OfflineFallback } from '../components/OfflineFallback';
+import { OfflineNote } from '../components/OfflineNote';
+import { refusedOffline } from '../components/OfflineToast';
+import { useOffline } from '../lib/use-offline';
 
 type BoardOpBoards = BoardCreatedOp | BoardDeletedOp;
 
@@ -272,6 +275,7 @@ function BoardsDashboard(props: { profile: () => import('../lib/auth').MeProfile
     releaseBoardsSurface();
   });
 
+  const offline = useOffline();
   const addBoard = (name: string, description: string, teamTarget?: string | null) => {
     const payload: BoardCreatedOp = {
       kind: 'board-created',
@@ -336,6 +340,7 @@ function BoardsDashboard(props: { profile: () => import('../lib/auth').MeProfile
 
   const removeBoard = (boardId: string) => {
     setConfirmingDelete(null);
+    if (refusedOffline()) return;
     // #256 — `awaits` holds this delete behind a queued create of the
     // same (still-temporary) board: the drainer only sends it once the
     // create lands and its durable id replaces the temp one.
@@ -391,7 +396,8 @@ function BoardsDashboard(props: { profile: () => import('../lib/auth').MeProfile
 
   const createFromModal = () => {
     const name = newName().trim();
-    if (!name) return;
+    // Offline keeps the form as typed, for when the connection is back.
+    if (!name || refusedOffline()) return;
     const teamId = createTeamId() || null;
     addBoard(name, newDescription().trim(), teamId);
     setNewName('');
@@ -464,13 +470,17 @@ function BoardsDashboard(props: { profile: () => import('../lib/auth').MeProfile
             <Show when={canCreateBoard()}>
               <button
                 type="button"
-                class="shrink-0 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-500"
+                class="shrink-0 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-500 disabled:opacity-40"
+                disabled={offline()}
+                title={offline() ? 'You’re offline: a new board needs a connection' : undefined}
                 onClick={() => setShowNewBoard(true)}
               >
                 + New board
               </button>
             </Show>
           </div>
+
+          <OfflineNote label="You’re offline: your boards are here to read" />
 
           <Show when={showNewBoard()}>
             <div
@@ -592,9 +602,10 @@ function BoardsDashboard(props: { profile: () => import('../lib/auth').MeProfile
                         access={engine.view().access[board.id]}
                         members={wsMembers()}
                         canDelete={
-                          board.owner_id === (me()?.id ?? '') ||
-                          workspaces().find((w) => w.current)?.role === 'owner' ||
-                          workspaces().find((w) => w.current)?.role === 'admin'
+                          !offline() &&
+                          (board.owner_id === (me()?.id ?? '') ||
+                            workspaces().find((w) => w.current)?.role === 'owner' ||
+                            workspaces().find((w) => w.current)?.role === 'admin')
                         }
                         confirming={confirmingDelete() === board.id}
                         onAskDelete={() => setConfirmingDelete(board.id)}

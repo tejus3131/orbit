@@ -138,9 +138,13 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(networkOnly(request));
     return;
   }
-  // Hashed build assets (JS/CSS/fonts under /assets/) are immutable —
-  // cache-first. Everything else non-image takes the network untouched.
-  if (url.origin === self.location.origin && url.pathname.startsWith('/assets/')) {
+  // Hashed build assets (JS/CSS under /assets/) are immutable, and the
+  // font under /fonts/ is replaced only by a new deploy, which brings a new
+  // cache — cache-first. Everything else non-image takes the network.
+  if (
+    url.origin === self.location.origin &&
+    (url.pathname.startsWith('/assets/') || url.pathname.startsWith('/fonts/'))
+  ) {
     event.respondWith(cacheFirst(request, SHELL_CACHE));
     return;
   }

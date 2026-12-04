@@ -130,7 +130,7 @@ const PRESETS: Record<
     code: 'Offline',
     title: "You're offline",
     message:
-      'This page needs the network. Boards you\u2019ve already opened keep working \u2014 your edits will sync when you\u2019re back online.',
+      'This page needs the network. Boards you\u2019ve already opened stay readable until you\u2019re back online.',
     primary: { label: 'Try again', onClick: RELOAD },
   },
 };

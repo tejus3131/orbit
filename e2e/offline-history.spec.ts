@@ -33,8 +33,8 @@ const ACTIVITY_OFFLINE = 'Activity needs a connection';
 /** The untrue faces these must replace offline. */
 const NO_COMMENTS = 'No comments yet';
 const NO_MESSAGES = 'No messages yet';
-/** The queueing note the comments composer keeps (#260: still there offline). */
-const COMMENT_NOTE = 'Offline — your comment will send when you reconnect';
+/** What stands where the comments composer was (ADR-0026). */
+const COMMENT_NOTE = /You’re offline\. You can read/;
 
 /** Nothing a network failure could legitimately print. */
 const LEAKAGE = /TypeError|Failed to fetch|Load failed|Uncaught Client Exception/i;
@@ -183,7 +183,7 @@ test('conversation history: viewed stays readable offline, unsaved says why, rec
   await card(page, 'Seed card 1').click();
   await expect(page.getByText('What is the scope here?')).toBeVisible({ timeout: 15_000 });
   await expect(page.getByText(COMMENTS_OFFLINE)).toBeHidden();
-  // The composer still queues while offline (#260: the note stays).
+  // No composer offline: the note says why.
   await expect(page.getByText(COMMENT_NOTE)).toBeVisible();
   // The server-bound controls wait for a connection: no "Load
   // earlier", no editing or deleting a saved row.

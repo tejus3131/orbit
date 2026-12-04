@@ -119,7 +119,7 @@ test('offline click on a never-opened board stays put and says why', async ({ br
   const page = await ctx.newPage();
   await openHome(page);
   await ctx.setOffline(true);
-  await expect(page.getByText('Offline — changes will sync when you reconnect')).toBeVisible();
+  await expect(page.getByText('Offline — read only until you reconnect')).toBeVisible();
   await page.locator(`a[href="/b/${BOARDS.roadmap}"]`).first().click();
 
   // #255 — nothing of this board is saved, so it does not open.
@@ -243,9 +243,11 @@ test('offline members setting is disabled with the reason, never a failed click'
   await ctx.close();
 });
 
-// ── case 6: an offline board create queues, and says so ─────────────
+// ── case 6: an offline board create is refused, and says so ─────────
 
-test('offline board create queues instead of failing', async ({ browser }) => {
+test('offline board create is refused with the reason, and nothing is queued', async ({
+  browser,
+}) => {
   const ctx = await context(browser, 'member', false);
   const page = await ctx.newPage();
   await openHome(page);
@@ -254,9 +256,11 @@ test('offline board create queues instead of failing', async ({ browser }) => {
   await ctx.setOffline(true);
   await page.getByRole('button', { name: 'Create board' }).click();
 
-  // #256 — the create is queued: painted as pending, no failure toast.
-  await expect(page.getByText('Offline board', { exact: true })).toBeVisible();
-  await expect(page.getByText(/will sync when you reconnect/)).toBeVisible();
+  // The dialog was already open when the connection went (ADR-0026).
+  await expect(
+    page.getByText("You're offline — you can read, but not change anything yet"),
+  ).toBeVisible();
+  await expect(page.getByText('Offline board', { exact: true })).toHaveCount(0);
   await expect(page.getByText(/the change was not saved/)).toBeHidden();
   await expectNoTransportLeakage(page);
   await ctx.close();

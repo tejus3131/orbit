@@ -7,6 +7,8 @@
 // App.tsx wiring one line.
 import { Show, createSignal, onCleanup } from 'solid-js';
 
+import { connectivity } from '../lib/offline-state';
+
 const [toast, setToast] = createSignal<string | null>(null);
 let dismissTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -15,6 +17,15 @@ export function showOfflineToast(message: string): void {
   setToast(message);
   clearTimeout(dismissTimer);
   dismissTimer = setTimeout(() => setToast(null), 5_000);
+}
+
+/** Offline is read-only: true, with the reason on screen, when a change
+ *  must not be started. A change already on its way when the connection
+ *  dropped is not asked: the outbox keeps it. */
+export function refusedOffline(): boolean {
+  if (connectivity() !== 'offline') return false;
+  showOfflineToast("You're offline — you can read, but not change anything yet");
+  return true;
 }
 
 export function OfflineToast() {

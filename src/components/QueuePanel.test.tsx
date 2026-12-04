@@ -4,7 +4,7 @@
 // dependentsOf, retryQueued); the panel state (lib/queue-panel) and
 // the connectivity verdict (lib/offline-state) are real, because the
 // banner opens this same panel through them (the banner's half is
-// e2e's, offline-queue-panel.spec.ts).
+// e2e's, offline-read-only.spec.ts).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, within } from '@solidjs/testing-library';
 import { flush } from 'solid-js';

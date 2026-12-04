@@ -10,6 +10,8 @@ import { ChatPrefMenu } from './ChatPrefMenu';
 import { markSeen } from '../../lib/seen';
 import { openCardScope } from '../../lib/open-scopes';
 import { useOffline } from '../../lib/use-offline';
+import { OfflineNote } from '../OfflineNote';
+import { refusedOffline } from '../OfflineToast';
 import { markCardNotificationsSeen } from '../../lib/notifications';
 import type { CardDrawerProps } from './card-drawer/types';
 import { createCardTimeline } from './card-drawer/timeline';
@@ -135,6 +137,8 @@ export function CardDrawer(props: CardDrawerProps) {
     setEditingBody(true);
   };
   const saveBody = () => {
+    // Offline the editor stays open with what was typed (ADR-0026).
+    if (refusedOffline()) return;
     const description = bodyDraft();
     if (description !== card()?.description) {
       props.onUpdate({ description });
@@ -194,6 +198,8 @@ export function CardDrawer(props: CardDrawerProps) {
   );
 
   const saveTitle = () => {
+    // Silent: this also runs on blur when the field goes read only.
+    if (offline()) return;
     const title = titleDraft().trim();
     if (title && title !== card()?.title) props.onUpdate({ title });
   };
@@ -386,6 +392,9 @@ export function CardDrawer(props: CardDrawerProps) {
           </div>
           <Show when={tab() === 'chat'}>
             <ChatPrefMenu scopeType="card" scopeId={cardIdNow()} />
+          </Show>
+          <Show when={tab() === 'settings'}>
+            <OfflineNote label="Offline · read only" />
           </Show>
           <Show when={props.canEdit}>
             <button

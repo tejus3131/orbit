@@ -2,7 +2,7 @@
 // list and the composer. Render-only: every signal/engine stays with
 // the drawer (props in, events out) so a tab switch never resets a
 // draft, an open editor, or an armed delete.
-import { OfflineNote } from '../../OfflineNote';
+import { OfflineComposer, OfflineNote } from '../../OfflineNote';
 import { For, Show } from 'solid-js';
 
 import { useOffline } from '../../../lib/use-offline';
@@ -309,7 +309,7 @@ export function ChatPanel(props: {
                           <div
                             class={`prose-card mt-0.5 rounded-xl px-3 py-2 text-left text-sm leading-relaxed ${
                               mine()
-                                ? 'bg-indigo-600 text-white dark:bg-indigo-500'
+                                ? 'bg-indigo-600 text-white! dark:bg-indigo-500'
                                 : 'bg-neutral-100 dark:bg-neutral-800/60'
                             }`}
                             onClick={props.onBodyClick}
@@ -416,9 +416,16 @@ export function ChatPanel(props: {
         <Show
           when={props.canEdit}
           fallback={
-            <p class="text-center text-xs text-neutral-400">
-              View only — ask an admin for write access to comment.
-            </p>
+            <Show
+              when={offline()}
+              fallback={
+                <p class="text-center text-xs text-neutral-400">
+                  View only — ask an admin for write access to comment.
+                </p>
+              }
+            >
+              <OfflineComposer what="commenting" />
+            </Show>
           }
         >
           <form
@@ -428,7 +435,6 @@ export function ChatPanel(props: {
               props.post();
             }}
           >
-            <OfflineNote label="Offline — your comment will send when you reconnect" />
             <SmartTextarea
               value={props.commentDraft}
               onInput={props.setCommentDraft}
