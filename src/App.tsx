@@ -30,6 +30,7 @@ import { WorkspaceSwitcher } from './components/WorkspaceSwitcher';
 import { NotificationFeed } from './components/NotificationFeed';
 import { NotificationBell } from './components/NotificationBell';
 import { PushSetup } from './components/PushSetup';
+import { OfflinePredownload } from './components/OfflinePredownload';
 import { SwUpdateChip } from './components/SwUpdateChip';
 import { ConnectionBanner } from './components/ConnectionBanner';
 import { OfflineToast, showOfflineToast } from './components/OfflineToast';
@@ -290,6 +291,10 @@ export default function App() {
                   <Show when={me()}>
                     <NotificationFeed />
                     <PushSetup />
+                    {/* The offline predownload (#259): quiet save-ahead,
+                      mounted with its session-gated siblings. The session
+                      is read inside its own effect compute, never here. */}
+                    <OfflinePredownload me={me} />
                   </Show>
                 </Loading>
                 {/* The SW update chip — app-wide, not auth-gated (the update
