@@ -5,13 +5,20 @@
 **Owner:** Tejus Gupta <hello@tejusgupta.dev>  
 **Created:** 2026-11-26  
 **Last reviewed:** 2026-12-04  
-**Last verified:** unverified  
+**Last verified:** 2026-12-05  
 **Describes:** current  
 **Review trigger:** any workflow or deploy-matrix change (same-commit rule)  
 **Purpose:** The branch model, environments, workflows, and deploy matrix.
 
 The pipeline that enforces the architecture. Branch model and environments
 are locked in [ADR-11..14](../decisions/README.md); this is the operating manual.
+
+The 2026-12-05 verification pass checked every claim here against
+`.github/workflows/*`, `package.json`, `wrangler.jsonc`, `env.ts` and the
+source the workflows invoke. Provider-side facts (Cloudflare Access plan
+limits and service-auth behavior, GitHub settings, the dashboard-only
+configuration) are recorded from the providers and are not
+repo-verifiable.
 
 ## Environments
 
@@ -80,9 +87,10 @@ with no Docker;
 `pnpm preflight:full` adds `test:server`, `test:db`, `check:functions`,
 `test:mcp` and `test:e2e` and so covers the whole workflow (needs the
 local stack running, deno v2.9.8, and the Playwright browser from
-`pnpm test:e2e:browsers`). The `functions` and `docs` jobs run their scripts with
-`--config.verify-deps-before-run=false` so pnpm 11 doesn't install deps
-they never use.
+`pnpm test:e2e:browsers`). The `audit`, `functions` and `docs` jobs run
+their scripts with `--config.verify-deps-before-run=false` so pnpm 11
+doesn't install deps they never use (audit and the `functions` job
+install nothing at all).
 
 The MCP contract suite (`pnpm test:mcp`, card #156) lives in
 `supabase/tests/mcp_contract/` and is the only test that exercises the
@@ -319,8 +327,9 @@ branch) — card #164. OSSF Scorecard analyzes this repository's
 supply-chain posture (SHA pinning, token permissions, CI hardening,
 branch protection) and publishes the result to the Scorecard API; the
 README badge (`api.scorecard.dev`) shows the latest published run.
-**Never on pull requests**: the action supports `push`/`schedule`
-triggers only, and `publish_results: true` imposes its own workflow
+**Never on pull requests**: the action's supported triggers are
+`push`/`schedule` (`pull_request`/`workflow_dispatch` are upstream
+experimental), and `publish_results: true` imposes its own workflow
 restrictions (steps limited to the OSSF-approved actions, no
 `env:`/`defaults:` anywhere, `id-token: write` on the analysis job
 alone). Read-only apart from that one write: no repository secret is
@@ -331,8 +340,9 @@ on the run's summary page, and the
 code-scanning upload is skipped because it would need
 `security-events: write` — more write surface than publishing
 requires. A rejected publish is a warning annotation, not a red run
-(an API outage shouldn't fail CI); the job summary states
-`results_published`. No local equivalent (Scorecard scores the
+(the action's default — an API outage shouldn't fail CI); the action's
+own job summary reports whether the results were published (its
+`results_published` output). No local equivalent (Scorecard scores the
 repository as hosted, not a checkout).
 
 ### W8 — `network-nightly` (cron, nightly; workflow_dispatch)
@@ -444,8 +454,11 @@ tests (`quality.yml`); no GitHub secret or variable holds any of them.
 
 ## CI hardening checklist (enforced in every workflow)
 
-- `permissions:` block per workflow — top level `contents: read` only
-  (#164: Scorecard's Token-Permissions check). Every write lives on
+- `permissions:` block per workflow — top level read-only:
+  `contents: read` everywhere, plus `pull-requests: read` on `quality`
+  (its paths-filter lists changed files via the API) (#164:
+  Scorecard's Token-Permissions check requires the top level to stay
+  non-write). Every write lives on
   the one job that uses it; a job-level block replaces the whole
   default, so those jobs list their read scopes too. Deploy jobs
   (W2/W3): `contents: write` + `deployments: write` for the release
@@ -480,8 +493,9 @@ it died on a missing `--yes` the migrations leg had already learned.
 | `deno`       | `deno-version: v2.9.8` (setup-deno action)                  | quality `functions` job (`pnpm check:functions`, `pnpm test:mcp`)                                                            | typecheck is read-only; the contract suite talks only to the CLI-served local function — no remote, no credentials                        |
 | `playwright` | devDependency `@playwright/test`, lockfile-pinned (^1.65.1) | quality `e2e` job (`pnpm test:e2e:browsers`, `pnpm test:e2e`), perf-nightly (`pnpm test:e2e:browsers`, `pnpm test:e2e:perf`) | invoked via package scripts (`pnpm exec`), never `npx`; browsers come from the pinned version's own download, cached on the lockfile hash |
 | `wrangler`   | devDependency, lockfile-pinned (^4.169.1)                   | deploy-preview/prod (`pnpm exec wrangler deploy`)                                                                            | invoked via `pnpm exec`, **never `npx`** — npx silently downloads latest on resolution failure, floating the deploy version               |
-| `gh`         | preinstalled on ubuntu-latest (floats)                      | deploy-preview/prod release steps                                                                                            | `GH_TOKEN` set explicitly; every command fully-argued (no interactive paths) — floats are acceptable, gh's release/API surface is stable  |
-| `curl`/`git` | runner image                                                | keep-alive, pr-intel, quality `docs`, docs-staleness                                                                         | read-only usage — no pin needed                                                                                                           |
+| `gh`         | preinstalled on ubuntu-latest (floats)                      | deploy-preview/prod release steps, scorecard `summary` job                                                                   | `GH_TOKEN` set explicitly; every command fully-argued (no interactive paths) — floats are acceptable, gh's release/API surface is stable  |
+| `jq`         | preinstalled on ubuntu-latest (floats)                      | scorecard `summary` job (results JSON → summary table)                                                                       | read-only formatting of the run's own artifact — no pin needed                                                                            |
+| `curl`/`git` | runner image                                                | keep-alive (curl), pr-intel + deploy-preview/prod `changes` (git), quality `docs`, docs-staleness                            | read-only usage — no pin needed                                                                                                           |
 
 ## Preview access setup (one-time)
 
