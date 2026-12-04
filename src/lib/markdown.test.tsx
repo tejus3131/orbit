@@ -86,11 +86,16 @@ describe('backlink forms render as chips with their anchors', () => {
 // The landing half of the contract lives in the click handlers: a board
 // chip must deep-link with `?chat=` so create-board-ui's chat anchor can
 // parse it (5bdc2c0 ate the `?` here too — the link silently broke).
+// BoardChat's handler moved to chat/chips.ts (#137's split); the pin
+// moved with it.
 describe('board chips deep-link with ?chat=', () => {
-  const navigateSources = ['BoardChat.tsx', 'CardDrawer.tsx'] as const;
+  const navigateSources = [
+    { name: 'BoardChat', path: 'chat/chips.ts' },
+    { name: 'CardDrawer', path: 'CardDrawer.tsx' },
+  ] as const;
 
-  it.each(navigateSources)('%s builds the chat anchor URL', (file) => {
-    const text = readFileSync(resolve(moduleDir, `../components/board/${file}`), 'utf8');
-    expect(text, `${file} must deep-link board chips with ?chat=`).toContain('?chat=${anchor}');
+  it.each(navigateSources)('$name builds the chat anchor URL', ({ path }) => {
+    const text = readFileSync(resolve(moduleDir, `../components/board/${path}`), 'utf8');
+    expect(text, `${path} must deep-link board chips with ?chat=`).toContain('?chat=${anchor}');
   });
 });

@@ -36,10 +36,6 @@ const ALLOW = {
     lines: 1112,
     why: 'the persisted-outbox controller (#144/#145 semantics); deliberately frozen, not in #137 scope',
   },
-  'src/components/board/BoardChat.tsx': {
-    lines: 1042,
-    why: 'the chat surface; #137 remaining',
-  },
   'src/routes/index.tsx': {
     lines: 954,
     why: 'the dashboard; #137 remaining (split in flight on another branch)',
