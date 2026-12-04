@@ -19,6 +19,7 @@ import { getMyStatus, setWorkHours } from '../lib/status';
 import { errorMessage } from '../lib/error-message';
 import { brand } from '../lib/brand';
 import { cacheClear } from '../lib/cache';
+import { outboxPurgeUser } from '../lib/outbox-store';
 import { signInHref } from '../lib/next-path';
 import { StatusPage } from '../components/StatusPage';
 import { PanelBoundary } from '../components/PanelBoundary';
@@ -248,8 +249,10 @@ export default function ProfilePage() {
   const deleteAccountNow = async () => {
     setDeleting(true);
     setDeleteError(null);
+    const userId = me()?.id;
     try {
       await deleteAccount();
+      if (userId) outboxPurgeUser(userId);
       // The server cleared the (now invalid) session cookies; make sure no
       // cached view of the account lingers, then land signed-out.
       revalidate('me');
@@ -482,6 +485,9 @@ export default function ProfilePage() {
                         // outlives the session on a shared device.
                         onSubmit={() => {
                           cacheClear();
+                          // Queued edits must never replay under another
+                          // account (ADR-0022): purged like the menu's sign-out.
+                          outboxPurgeUser(me()?.id ?? '');
                           setSigningOutEverywhere(true);
                         }}
                       >

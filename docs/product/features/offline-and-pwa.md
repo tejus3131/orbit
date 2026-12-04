@@ -39,6 +39,17 @@ without losing what I'm doing."
   durable poll keeps boards converging even if realtime dies silently.
   The board poll is revision-gated: one tiny read, then a full snapshot
   only if the board changed.
+- **Persistent card outbox (#144, ADR-0023):** card ops (create,
+  update, move, resolve) are also written to IndexedDB
+  (`orbit-outbox`, `src/lib/outbox-store.ts`) before dispatch —
+  user-scoped, 7-day expiry, 500-op cap. A transport-level send
+  failure parks the op (still pending, nothing reverted) instead of
+  failing it; one drainer per browser (a Web Lock across tabs)
+  re-sends parked ops in queue order when connectivity returns, and a
+  reloaded board replays its queue after the first snapshot. Server
+  creates are idempotent on `client_op` (a retried create answers with
+  the existing card). Other op kinds queue in memory only — the
+  follow-up cards extend persistence to them.
 - **Connectivity UI:** `ConnectionBanner.tsx` reads the combined
   connectivity signal (`lib/offline-state.ts`, card #147): browser
   events + the realtime socket's state + a `HEAD /api/health` heartbeat
@@ -73,33 +84,33 @@ None. Agents are online clients.
 How it behaves today, against the target network-state contract
 (`docs/process/README.md` §7):
 
-| State           | Today                                                                                                                                              |
-| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Online, fast    | Optimistic, no spinner on a warm open                                                                                                              |
-| Online, slow    | Paints from cache, but **navigations wait for the network with no timeout** before falling back to the shell (audit A-43)                          |
-| Lie-fi          | The banner flips to **degraded** within ~5 s (the heartbeat's 3 s probe catches the browser's false "online", #147); navigations still hang (A-43) |
-| Offline         | Cached boards are readable, and edits apply locally and queue **in memory**. The banner shows offline                                              |
-| Reconnecting    | Queued ops send. A rejected op reverts and shows a failure toast with Retry                                                                        |
-| Session expired | Server fns throw `AuthRequiredError`. Queued edits aren't preserved across the sign-in round trip                                                  |
+| State           | Today                                                                                                                                                                                            |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Online, fast    | Optimistic, no spinner on a warm open                                                                                                                                                            |
+| Online, slow    | Paints from cache, but **navigations wait for the network with no timeout** before falling back to the shell (audit A-43)                                                                        |
+| Lie-fi          | The banner flips to **degraded** within ~5 s (the heartbeat's 3 s probe catches the browser's false "online", #147); navigations still hang (A-43)                                               |
+| Offline         | Cached boards are readable, and edits apply locally and queue. Card ops queue **durably** (#144) — they survive reload, tab close and crash; other ops queue in memory. The banner shows offline |
+| Reconnecting    | Queued ops send (card ops drain in order, one drainer per browser). A rejected op reverts and shows a failure toast with Retry — the queue never retries a server rejection                      |
+| Session expired | Server fns throw `AuthRequiredError`. Card-op queues survive the sign-in round trip (same user); an explicit sign-out purges the queue                                                           |
 
 ## Offline capability matrix (target, ADR-0022)
 
 What each action does offline once #144–#151 ship. It is not how the app
 behaves today; see the table above and Known gaps.
 
-| Action                                                        | Offline                   |
-| ------------------------------------------------------------- | ------------------------- |
-| Open a previously opened board                                | Local-only (cached)       |
-| Edit a card's title, description, priority, tags or assignees | Queued                    |
-| Create or rename a card, list or board                        | Queued                    |
-| Move, resolve or unresolve a card                             | Queued                    |
-| Comment on a card, post in board chat                         | Queued                    |
-| Delete a card or list                                         | Queued                    |
-| Search                                                        | Local-only (warmed data)  |
-| Card timeline                                                 | Disabled, with the reason |
-| Invites, roles, members, teams, access policy                 | Disabled, with the reason |
-| Create or revoke an MCP connection                            | Disabled, with the reason |
-| Sign in, accept an invite                                     | Online only               |
+| Action                                                        | Offline                                                       |
+| ------------------------------------------------------------- | ------------------------------------------------------------- |
+| Open a previously opened board                                | Local-only (cached)                                           |
+| Edit a card's title, description, priority, tags or assignees | Queued (**shipped**, #144)                                    |
+| Create or rename a card, list or board                        | Card: Queued (**shipped**, #144); list/board: Queued (target) |
+| Move, resolve or unresolve a card                             | Queued (**shipped**, #144)                                    |
+| Comment on a card, post in board chat                         | Queued                                                        |
+| Delete a card or list                                         | Queued                                                        |
+| Search                                                        | Local-only (warmed data)                                      |
+| Card timeline                                                 | Disabled, with the reason                                     |
+| Invites, roles, members, teams, access policy                 | Disabled, with the reason                                     |
+| Create or revoke an MCP connection                            | Disabled, with the reason                                     |
+| Sign in, accept an invite                                     | Online only                                                   |
 
 A new feature adds its actions here with one of these classes.
 
@@ -111,10 +122,12 @@ A new feature adds its actions here with one of these classes.
 
 ## Known gaps
 
-- **The outbox isn't persistent (#144).** Offline edits are lost on
-  reload or tab close (audit A-41). There's no backoff or Background
-  Sync, and no "N changes pending" count (A-42). Don't claim offline
-  editing is safe until #144 ships.
+- **Card ops persist; the rest don't (ADR-0023's slice).** Card ops
+  (create, update, move, resolve) survive reload, tab close and crash
+  (#144, ADR-0023). List, board, comment, chat and workspace ops still
+  queue **in memory only** (audit A-41) — follow-up cards extend the
+  durable queue to them. There's no backoff or Background Sync, and no
+  "N changes pending" count (A-42).
 - **Lie-fi:** navigations still hang — no navigation timeout (A-43).
   Connectivity itself no longer trusts `navigator.onLine` alone (#147):
   browser events + the realtime socket + the heartbeat land on
