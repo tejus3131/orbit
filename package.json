@@ -1,6 +1,6 @@
 {
   "name": "orbit",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Team workspace: boards, cards, chats, and an MCP server for AI agents",
   "type": "module",
   "packageManager": "pnpm@11.14.0",
