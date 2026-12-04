@@ -50,9 +50,12 @@ const EXPECTED_CACHES = [SHELL_CACHE, IMAGE_CACHE];
  *  else (sign-in, auth callbacks, invites, API, MCP) is network-only —
  *  the shell is user-agnostic markup, but serving it for an auth page
  *  would mask a real failure, and authed HTML is never cached.
+ *  /connection joins the app routes (#261): the page now has truthful
+ *  offline faces — the saved detail, or its own "isn't saved" gate —
+ *  so the shell answers better than the static offline page.
  *  Keep in step with src/lib/sw-update.ts's isAppRoute (the page half
  *  uses the same list for its update checks). */
-const APP_ROUTE_PREFIXES = ['/b/', '/w/', '/u/', '/profile', '/search'];
+const APP_ROUTE_PREFIXES = ['/b/', '/w/', '/u/', '/profile', '/connection', '/search'];
 const APP_ROUTE_EXACT = ['/'];
 
 /** The offline last resort — a static document in the precache. */
@@ -169,7 +172,6 @@ async function handleNavigation(request: Request): Promise<Response> {
       path.startsWith('/invite') ||
       path.startsWith('/api/') ||
       path.startsWith('/mcp') ||
-      path.startsWith('/connection') ||
       path.startsWith('/docs') ||
       path.startsWith('/playground') ||
       path.startsWith('/legal') ||

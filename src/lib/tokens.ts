@@ -56,7 +56,16 @@ const readMyTokens = GET(async (): Promise<ApiTokenSummary[]> => {
     .from('api_tokens')
     .select('id, name, created_at, last_used_at')
     .order('created_at', { ascending: false });
-  return data ?? [];
+  // Only the summary fields, by name: the offline wrapper saves this
+  // answer verbatim on the device (#261), so token material (hash or
+  // plaintext) must never be selectable into it. The select above is
+  // already narrow; this projection keeps the guarantee if it widens.
+  return (data ?? []).map((row) => ({
+    id: row.id,
+    name: row.name,
+    created_at: row.created_at,
+    last_used_at: row.last_used_at ?? null,
+  }));
 });
 
 /** The connections list, wrapped with the offline contract (#254): an

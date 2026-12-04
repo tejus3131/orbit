@@ -3,7 +3,7 @@ import { revalidate, useNavigate, useLocation } from '@solidjs/router';
 import { httpStatus } from '@solidjs/web';
 import type { RouteDefinition } from '@solidjs/router';
 import type { JSX } from '@solidjs/web';
-import { For, Show, createMemo, createSignal, onSettled } from 'solid-js';
+import { For, Show, createEffect, createMemo, createSignal } from 'solid-js';
 
 import { Avatar } from '../components/Avatar';
 import { PasskeyPrompt } from '../components/PasskeyPrompt';
@@ -69,14 +69,24 @@ function WorkHoursSection() {
     { value: 7, label: 'Sun' },
   ];
 
-  onSettled(() => {
-    void getMyStatus().then((status) => {
-      setStart(status.workStart ?? '');
-      setEnd(status.workEnd ?? '');
-      setDays(status.workdays);
-      setLoaded(true);
-    });
-  });
+  // #261 — the status read is offline-wrapped (status.ts): offline it
+  // serves the saved copy (the predownload keeps one), so the window
+  // still paints. The verdict rides the compute so the read re-runs by
+  // itself when the connection returns; a device with nothing saved
+  // keeps the section quiet — never an unhandled rejection.
+  createEffect(
+    () => offline(),
+    () => {
+      void getMyStatus()
+        .then((status) => {
+          setStart(status.workStart ?? '');
+          setEnd(status.workEnd ?? '');
+          setDays(status.workdays);
+          setLoaded(true);
+        })
+        .catch(() => undefined);
+    },
+  );
 
   const toggleDay = (day: number) => {
     setDays((current) =>

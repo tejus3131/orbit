@@ -14,6 +14,7 @@ import { getRequestEvent } from '@solidjs/web';
 
 import { createSupabaseRequestClient } from '../server/supabase';
 import { requireUser, requireFreshUser } from './require-user';
+import { offlineRead } from './offline-query';
 
 import {
   capSelection,
@@ -49,59 +50,67 @@ export async function mcpAuthSignedIn(): Promise<boolean> {
  * this workspace allows THEM to create boards (role + board_creation
  * policy + team-admin).
  */
-export const listMyWorkspaceChoices = query(
-  async (): Promise<
-    {
-      id: string;
-      name: string;
-      role: 'member' | 'admin' | 'owner';
-      board_creation: string;
-      is_team_admin: boolean;
-    }[]
-  > => {
-    'use server';
-    const supabase = createSupabaseRequestClient();
-    const user = await requireUser(supabase);
-    if (!user) return [];
-    // ONLY MY OWN membership rows. RLS deliberately exposes every peer's
-    // membership row (the roster needs it) — without this filter the
-    // picker rendered one dropdown per MEMBER (a 3-member workspace showed
-    // 3 dropdowns), and the cap could take another member's role.
-    const { data } = await supabase
-      .from('workspace_members')
-      .select('workspace_id, role, workspaces(name, board_creation)')
-      .eq('user_id', user.id)
-      .order('created_at');
-    const rows = (data ?? []) as {
-      workspace_id: string;
-      role: string;
-      workspaces: { name: string | null; board_creation: string | null } | null;
-    }[];
-    // Team-admin per workspace: my admin seats on teams of those workspaces
-    // (workspace_members has no relation to team_members — a second query).
-    const { data: adminSeats } = user
-      ? await supabase
-          .from('team_members')
-          .select('teams(workspace_id)')
-          .eq('user_id', user.id)
-          .eq('role', 'admin')
-      : { data: null };
-    const teamAdminOf = new Set(
-      ((adminSeats ?? []) as { teams: { workspace_id: string | null } | null }[])
-        .map((seat) => seat.teams?.workspace_id)
-        .filter((id): id is string => Boolean(id)),
-    );
-    return rows.map((row) => ({
-      id: row.workspace_id,
-      name: (row.workspaces?.name ?? 'Workspace') as string,
-      role: (row.role === 'owner' || row.role === 'admin' ? row.role : 'member') as
-        'member' | 'admin' | 'owner',
-      board_creation: (row.workspaces?.board_creation ?? 'team_admins') as string,
-      is_team_admin: teamAdminOf.has(row.workspace_id),
-    }));
-  },
-  'my-ws-choices',
-);
+export type WorkspaceChoice = {
+  id: string;
+  name: string;
+  role: 'member' | 'admin' | 'owner';
+  board_creation: string;
+  is_team_admin: boolean;
+};
+
+export const readMyWorkspaceChoices = query(async (): Promise<WorkspaceChoice[]> => {
+  'use server';
+  const supabase = createSupabaseRequestClient();
+  const user = await requireUser(supabase);
+  if (!user) return [];
+  // ONLY MY OWN membership rows. RLS deliberately exposes every peer's
+  // membership row (the roster needs it) — without this filter the
+  // picker rendered one dropdown per MEMBER (a 3-member workspace showed
+  // 3 dropdowns), and the cap could take another member's role.
+  const { data } = await supabase
+    .from('workspace_members')
+    .select('workspace_id, role, workspaces(name, board_creation)')
+    .eq('user_id', user.id)
+    .order('created_at');
+  const rows = (data ?? []) as {
+    workspace_id: string;
+    role: string;
+    workspaces: { name: string | null; board_creation: string | null } | null;
+  }[];
+  // Team-admin per workspace: my admin seats on teams of those workspaces
+  // (workspace_members has no relation to team_members — a second query).
+  const { data: adminSeats } = user
+    ? await supabase
+        .from('team_members')
+        .select('teams(workspace_id)')
+        .eq('user_id', user.id)
+        .eq('role', 'admin')
+    : { data: null };
+  const teamAdminOf = new Set(
+    ((adminSeats ?? []) as { teams: { workspace_id: string | null } | null }[])
+      .map((seat) => seat.teams?.workspace_id)
+      .filter((id): id is string => Boolean(id)),
+  );
+  return rows.map((row) => ({
+    id: row.workspace_id,
+    name: (row.workspaces?.name ?? 'Workspace') as string,
+    role: (row.role === 'owner' || row.role === 'admin' ? row.role : 'member') as
+      'member' | 'admin' | 'owner',
+    board_creation: (row.workspaces?.board_creation ?? 'team_admins') as string,
+    is_team_admin: teamAdminOf.has(row.workspace_id),
+  }));
+}, 'my-ws-choices');
+
+/**
+ * The choices read, wrapped with the offline contract (#261): network
+ * first, the saved copy on a transport failure — the connection page's
+ * permission picker paints from it offline. No secrets ride the answer
+ * (ids, names, roles and policies only), so the saved copy is safe to
+ * keep on the device.
+ */
+export function listMyWorkspaceChoices(): Promise<WorkspaceChoice[]> {
+  return offlineRead('my-ws-choices', () => readMyWorkspaceChoices(), []);
+}
 
 /** Consent granted: mint a single-use authorization code and hand back
  * the redirect that carries it (with the caller's state, if any). */
