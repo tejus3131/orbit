@@ -12,7 +12,9 @@
 // `ALTER TABLE … RENAME col TO …` form) · `ALTER TABLE … RENAME TO` ·
 // `ALTER COLUMN … TYPE` (incl. `SET DATA TYPE`) · TRUNCATE.
 // Not destructive: DROP FUNCTION/POLICY/TRIGGER/INDEX/VIEW, DROP
-// CONSTRAINT, RENAME CONSTRAINT/INDEX — re-creatable, data-free.
+// CONSTRAINT, RENAME CONSTRAINT/INDEX — re-creatable, data-free — nor
+// are the `truncate` privilege and trigger event, or removing a table
+// from a publication.
 //
 // Matches inside `--` comments, `/* */` comments and 'string literals'
 // are ignored (the scanner blanks them); statements inside
@@ -94,7 +96,8 @@ export function scanSql(sql) {
 // forms anchor on ALTER TABLE, so `ALTER INDEX/DOMAIN … RENAME TO`
 // never matches.
 const DESTRUCTIVE = [
-  { kind: 'DROP TABLE', re: /\bdrop\s+table\b/gi },
+  // `ALTER PUBLICATION … DROP TABLE` only stops replicating the table.
+  { kind: 'DROP TABLE', re: /(?<!\balter\s+publication\s+[\w."]+\s+)\bdrop\s+table\b/gi },
   { kind: 'DROP COLUMN', re: /\bdrop\s+column\b/gi },
   {
     kind: 'DROP COLUMN (bare `ALTER TABLE … DROP col`)',
@@ -113,7 +116,9 @@ const DESTRUCTIVE = [
     kind: 'ALTER COLUMN … TYPE',
     re: /\balter\s+column\s+(?:"[^"]*"|[\w.]+)\s+(?:set\s+data\s+)?type\b/gi,
   },
-  { kind: 'TRUNCATE', re: /\btruncate\b(?!\s*\()/gi },
+  // The statement, not the word: a privilege list (`revoke truncate on …`)
+  // or a trigger event (`before truncate on …`) removes no data.
+  { kind: 'TRUNCATE', re: /\btruncate\b(?!\s*[(,]|\s+(?:on|or|from|to)\b)/gi },
 ];
 
 /** Every destructive statement in one migration's SQL, with its line. */

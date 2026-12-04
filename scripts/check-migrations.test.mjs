@@ -152,3 +152,15 @@ describe('scanSql', () => {
     expect(code).toContain('as x;');
   });
 });
+
+it('ignores the truncate privilege, the trigger event and publication membership', () => {
+  for (const sql of [
+    'revoke truncate on public.cards from anon;',
+    'revoke insert, truncate, references on table public.cards from anon;',
+    'create trigger t before truncate on public.cards execute function f();',
+    'alter publication supabase_realtime drop table public.cards;',
+  ]) {
+    expect(destructiveStatements(sql)).toEqual([]);
+  }
+  expect(destructiveStatements('truncate public.a, public.b;')).toHaveLength(1);
+});
