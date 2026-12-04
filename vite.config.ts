@@ -93,7 +93,7 @@ export default defineConfig({
         test: {
           name: 'client',
           environment: 'jsdom',
-          include: ['src/**/*.test.tsx'],
+          include: ['src/**/*.test.tsx', 'scripts/commit-conventions.test.mjs'],
           alias: [
             // The plugin's env modules validate the WHOLE schema at module
             // load — including the required server vars, which a PR CI run
@@ -124,6 +124,7 @@ export default defineConfig({
             'src/lib/brand.test.ts',
             'src/lib/next-path.test.ts',
             'src/lib/mcp-redirect.test.ts',
+            'src/lib/offline-state.test.ts',
             'src/lib/search-query.test.ts',
             'src/lib/require-user.test.ts',
             'src/lib/errors/status-variant.test.ts',

@@ -112,9 +112,17 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(handleNavigation(request));
     return;
   }
+  const url = new URL(request.url);
+  // The connectivity heartbeat's probe (card #147): the network, never a
+  // cache — a cached 200 would hide lie-fi, the exact failure the
+  // heartbeat exists to catch. The route is no-store (the HTTP cache
+  // obeys it); this is the belt for any future fetch strategy here.
+  if (url.origin === self.location.origin && url.pathname === '/api/health') {
+    event.respondWith(networkOnly(request));
+    return;
+  }
   // Hashed build assets (JS/CSS/fonts under /assets/) are immutable —
   // cache-first. Everything else non-image takes the network untouched.
-  const url = new URL(request.url);
   if (url.origin === self.location.origin && url.pathname.startsWith('/assets/')) {
     event.respondWith(cacheFirst(request, SHELL_CACHE));
     return;

@@ -1324,6 +1324,30 @@ export type Database = {
         Args: { p_arg?: Json; p_op: string; p_user_id: string }
         Returns: Json
       }
+      mcp_create_card: {
+        Args: { p_user_id: string; p_arg?: Json; p_scope?: string[]; p_ws_ops?: Json }
+        Returns: Json
+      }
+      mcp_update_card: {
+        Args: { p_user_id: string; p_arg?: Json; p_scope?: string[]; p_ws_ops?: Json }
+        Returns: Json
+      }
+      mcp_move_card: {
+        Args: { p_user_id: string; p_arg?: Json; p_scope?: string[]; p_ws_ops?: Json }
+        Returns: Json
+      }
+      mcp_create_tag: {
+        Args: { p_user_id: string; p_arg?: Json; p_scope?: string[]; p_ws_ops?: Json }
+        Returns: Json
+      }
+      mcp_resolve_card: {
+        Args: { p_user_id: string; p_arg?: Json; p_scope?: string[]; p_ws_ops?: Json }
+        Returns: Json
+      }
+      mcp_unresolve_card: {
+        Args: { p_user_id: string; p_arg?: Json; p_scope?: string[]; p_ws_ops?: Json }
+        Returns: Json
+      }
       user_board_access: { Args: { p_board_id: string }; Returns: string }
       user_board_role: { Args: { p_board_id: string }; Returns: string }
       user_is_team_admin_on_board: {

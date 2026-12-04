@@ -70,6 +70,10 @@ re-snapshot). Offline comments queue in memory only (#144). A missing or
 inaccessible comment answers a typed `NotFoundError`
 (`src/lib/not-found.ts`), not a sanitized 500.
 
+> **Offline target ([ADR-0022](../../decisions/0022-offline-model.md)):**
+> Posting a comment will queue, and deleting one (its tombstone) will
+> queue with it. MCP comment tools are online-only.
+
 ## Telemetry
 
 `comment_created` is in the playbook taxonomy but not in code. The
