@@ -229,3 +229,29 @@ test('offline, clicking a board that was never opened says so and stays put', as
   await expect(page.locator('section[data-column]').first()).toBeVisible();
   await ctx.close();
 });
+
+// ── tags: an unknown count is not zero ───────────────────────────────────
+
+test('offline tags page hides card counts it cannot know, and loads them on reconnect', async ({
+  browser,
+}) => {
+  const ctx = await context(browser, 'owner');
+  const page = await ctx.newPage();
+  const counts = page.getByText(/^\d+ cards?$/);
+  // Online first: the counts show, and both route chunks are loaded.
+  await gotoHydrated(page, `/w/${WORKSPACE_ALPHA}/tags`);
+  await expect(counts.first()).toBeVisible();
+  await page.getByRole('link', { name: 'Members →' }).click();
+  await expect(page.getByRole('heading', { name: 'Members' })).toBeVisible();
+
+  await ctx.setOffline(true);
+  await page.goBack();
+  await expect(page.getByRole('heading', { name: 'Tags' })).toBeVisible();
+  await expect(page.getByText('#perf')).toBeVisible();
+  await expect(counts).toHaveCount(0);
+  await expectNoLeakage(page);
+
+  await ctx.setOffline(false);
+  await expect(counts.first()).toBeVisible({ timeout: 30_000 });
+  await ctx.close();
+});

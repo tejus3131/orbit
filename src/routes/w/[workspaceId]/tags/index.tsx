@@ -83,25 +83,31 @@ export default function TagsPage(props: RouteProps<'/w/:workspaceId/tags'>) {
   // name, description — resolves from the one store reference.
   const tags = createMemo(() => entities.tagsOfWorkspace(props.params.workspaceId));
 
-  // Card counts per tag — visible cards only (RLS on card_tags).
-  const [counts, setCounts] = createSignal<Record<string, number>>({});
+  // ── create ────────────────────────────────────────────────────────────
+  // #255 — creating a tag is a server call: offline the form says why,
+  // disabled; the vocabulary itself renders from the cached detail.
+  const offline = useOffline();
+
+  // Card counts per tag — visible cards only (RLS on card_tags). null
+  // until the server answers: offline they are unknown, and "0 cards"
+  // would be untrue. The verdict rides the compute, so they load on
+  // their own when the connection returns.
+  const [counts, setCounts] = createSignal<Record<string, number> | null>(null);
   createEffect(
     () =>
-      tags()
-        .map((tag) => tag.id)
-        .join(','),
-    (ids) => {
+      [
+        tags()
+          .map((tag) => tag.id)
+          .join(','),
+        offline(),
+      ] as const,
+    ([ids]) => {
       if (!ids) return;
       getTagCardCounts(ids.split(',').filter(Boolean))
         .then(setCounts)
         .catch(() => {});
     },
   );
-
-  // ── create ────────────────────────────────────────────────────────────
-  // #255 — creating a tag is a server call: offline the form says why,
-  // disabled; the vocabulary itself renders from the cached detail.
-  const offline = useOffline();
   const [newName, setNewName] = createSignal('');
   const [creating, setCreating] = createSignal(false);
   const [createError, setCreateError] = createSignal<string | null>(null);
@@ -190,9 +196,13 @@ export default function TagsPage(props: RouteProps<'/w/:workspaceId/tags'>) {
                         <span class="rounded-md bg-sky-100 px-1.5 py-0.5 text-xs font-semibold text-sky-700 dark:bg-sky-500/20 dark:text-sky-300">
                           #{tag.name}
                         </span>
-                        <span class="text-xs text-neutral-400">
-                          {counts()[tag.id] ?? 0} card{(counts()[tag.id] ?? 0) === 1 ? '' : 's'}
-                        </span>
+                        <Show when={counts()}>
+                          {(loaded) => (
+                            <span class="text-xs text-neutral-400">
+                              {loaded()[tag.id] ?? 0} card{loaded()[tag.id] === 1 ? '' : 's'}
+                            </span>
+                          )}
+                        </Show>
                         <Show when={tag.description}>
                           <span class="truncate text-xs text-neutral-400">{tag.description}</span>
                         </Show>
