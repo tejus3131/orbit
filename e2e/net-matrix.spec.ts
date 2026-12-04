@@ -281,7 +281,7 @@ test('flaky: a dropped then 503 create-card auto-retries and lands once', async 
   }
 });
 
-test('flaky: a 503 add-list fails honestly and Retry lands it', async ({ browser }) => {
+test('flaky: a 503 add-list auto-retries and lands once', async ({ browser }) => {
   test.setTimeout(120_000);
   const run = Date.now().toString(36);
   const listName = `Review ${run}`;
@@ -290,28 +290,29 @@ test('flaky: a 503 add-list fails honestly and Retry lands it', async ({ browser
 
   try {
     await openBoard(page);
-    // create-list is NOT idempotent (no client_op dedup), so the
-    // engine must not blind-replay it: the 503 fails the op into the
-    // failures tray, where the user decides to retry.
+    // create-list dedupes on client_op (#257), so a 503 is held and
+    // re-sent like a card create instead of failing into the tray.
     const flaky = await flakyWrites(page, run, ['503']);
+    const saved = page.waitForResponse(
+      (response) => response.url().includes('createList') && response.ok(),
+      { timeout: 30_000 },
+    );
 
     await page.getByRole('button', { name: '+ Add list' }).click();
     await page.getByPlaceholder('List name…').fill(listName);
     await page.getByRole('button', { name: 'Add list', exact: true }).click();
+    await expect(column(page, listName)).toBeVisible();
+    await saved;
 
-    // The failure is surfaced, not swallowed: the badge counts it…
-    const badge = page.getByLabel('Unsaved changes: 1');
-    await expect(badge).toBeVisible({ timeout: 15_000 });
-    // …the tray says what didn't happen.
-    await badge.click();
-    await expect(trayPanel(page).getByText(/^Couldn’t/)).toBeVisible();
-
-    // The fault window ends; the user's Retry lands the list.
     await flaky.clear();
-    await trayPanel(page).getByRole('button', { name: 'Retry' }).click();
-    await expect(column(page, listName)).toBeVisible({ timeout: 15_000 });
-    await expect(trayPanel(page).getByText(/^Couldn’t/)).toHaveCount(0);
     await expect(failuresBadge(page)).toHaveCount(0);
+
+    // Exactly once on the server.
+    const fresh = await memberContext(browser);
+    const other = await fresh.newPage();
+    await other.goto(`/b/${BOARDS.roadmap}`);
+    await expect(column(other, listName)).toHaveCount(1, { timeout: 25_000 });
+    await fresh.close();
   } finally {
     await context.close();
   }
