@@ -442,10 +442,18 @@ tests (`quality.yml`); no GitHub secret or variable holds any of them.
 
 ## CI hardening checklist (enforced in every workflow)
 
-- `permissions:` block per workflow — `contents: read` only; deploy
-  workflows add nothing else. (The one exception: scorecard's analysis
-  job holds `id-token: write` — the minimum the OSSF publish API
-  accepts; W7. Nothing else in that workflow can, and no PR run can.)
+- `permissions:` block per workflow — top level `contents: read` only
+  (#164: Scorecard's Token-Permissions check). Every write lives on
+  the one job that uses it; a job-level block replaces the whole
+  default, so those jobs list their read scopes too. Deploy jobs
+  (W2/W3): `contents: write` + `deployments: write` for the release
+  tag/notes and the deployment record — the deploy legs themselves
+  authenticate with environment secrets, not the job token. pr-intel's
+  `classify` job (W1b): `pull-requests: read` + `issues: write` for
+  labels and the report comment. Scorecard's analysis job: the one
+  `id-token: write` — the minimum the OSSF publish API accepts (W7).
+  No PR-triggered job writes except `classify`, which runs for
+  same-repo PRs only.
 - Every `uses:` pinned to a **full commit SHA** (not tags).
 - `persist-credentials: false` on checkout steps.
 - No `pull_request_target` with PR-head checkout — ever.

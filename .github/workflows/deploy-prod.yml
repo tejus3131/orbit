@@ -22,8 +22,11 @@ on:
         default: false
 
 permissions:
-  contents: write # the release step tags + creates the GitHub Release (contents API)
-  deployments: write # ...and records a Deployment per deploy
+  # Least-privilege default: every job starts read-only; the one job
+  # that records the deploy (release tag + deployment) adds its own
+  # grants below. Scorecard's Token-Permissions check requires the
+  # top level to stay non-write (#164).
+  contents: read
 
 concurrency:
   group: deploy-prod
@@ -146,6 +149,16 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: production
+    # The only job that writes to GitHub. A job-level block REPLACES the
+    # whole default, so each scope the job uses is listed (write covers
+    # the reads): contents for the checkout and the release step's tag +
+    # GitHub Release (gh release create/edit); deployments for the
+    # deployment record and its success status (gh api deployments +
+    # statuses). No other step touches the GitHub API — the supabase and
+    # wrangler legs authenticate with their own environment secrets.
+    permissions:
+      contents: write # release step tags + creates the GitHub Release (contents API)
+      deployments: write # ...and records a Deployment + its status per deploy
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
