@@ -80,9 +80,9 @@ async function expectNoTransportLeakage(page: Page): Promise<void> {
   expect(body, 'no framework crash face').not.toContain(CRASH);
 }
 
-// ── case 1: an offline refresh is offline, never signed-out ──────────────
+// ── case 1: an offline reload paints saved data, never a signed-out face ───
 
-test('offline reload of the dashboard shows the offline page, not the sign-in face', async ({
+test('offline reload of the dashboard paints saved data, not the offline page', async ({
   browser,
 }) => {
   const ctx = await context(browser, 'member', true);
@@ -95,10 +95,15 @@ test('offline reload of the dashboard shows the offline page, not the sign-in fa
     // shell fallback failed and the assertions below must fail.
   });
 
-  // The offline page's own copy — with its Retry — not the hero's
-  // signed-out invitation, and not the old generic faces.
-  await expect(page.getByText(OFFLINE, { exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
+  // #254's offline contract: the identity and workspace reads answer
+  // from the saved copies, the boards list from the cache — signed-in
+  // saved content, never the offline page (that is the nothing-saved
+  // face now) and never the hero's signed-out invitation.
+  await expect(
+    page.locator(`a[href="/b/${BOARDS.roadmap}"]`).first(),
+    'the saved boards list paints',
+  ).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText(OFFLINE, { exact: true })).toBeHidden();
   await expect(page.getByText('Sign in with a passkey or a one-time email link')).toBeHidden();
   await expectNoTransportLeakage(page);
   await ctx.close();
@@ -124,7 +129,7 @@ test('offline board open (cold route chunk, no SW) shows the offline page, not 5
   await ctx.close();
 });
 
-test('offline board open (full load, SW shell) shows the offline page, not the browser error', async ({
+test('offline board open (full load, SW shell) stays signed-in and names the condition', async ({
   browser,
 }) => {
   const ctx = await context(browser, 'member', true);
@@ -132,12 +137,21 @@ test('offline board open (full load, SW shell) shows the offline page, not the b
   await openHome(page);
   await warmServiceWorker(page);
   await ctx.setOffline(true);
-  // A board this device never opened: the shell hydrates, the session
-  // and board fetches fail — every read must say offline.
+  // A board this device never opened: the shell hydrates, the identity
+  // and session reads answer from the saved copies (#254 — the page
+  // stays signed-in), and only the board's own channel is silent: the
+  // empty board with its Offline chip is the honest face for a board
+  // with nothing saved — the offline status page belongs to the
+  // nothing-saved-AT-ALL device now.
   await page.goto(`/b/${BOARDS.roadmap}`).catch(() => {});
 
   expect(page.url(), 'the SW answered, not the browser error page').toContain('localhost:3000');
-  await expect(page.getByText(OFFLINE, { exact: true })).toBeVisible();
+  // The board's own Offline chip — not the offline STATUS page (that
+  // belongs to a device with nothing saved at all), and the nav's
+  // signed-in face stays (the saved identity answered).
+  await expect(page.getByText('Offline', { exact: true })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText(OFFLINE, { exact: true })).toBeHidden();
+  await expect(page.getByTitle('Mia Member')).toBeVisible();
   await expectNoTransportLeakage(page);
   await ctx.close();
 });
@@ -168,7 +182,9 @@ test('offline board open (SW + warm session) paints the board from cache', async
 
 // ── case 3: the profile, offline ───────────────────────────────────────────
 
-test('offline reload of the profile says offline, not a generic failure', async ({ browser }) => {
+test('offline reload of the profile paints the saved profile, not a failure', async ({
+  browser,
+}) => {
   const ctx = await context(browser, 'member', true);
   const page = await ctx.newPage();
   // Warm the route and the worker while online.
@@ -178,7 +194,11 @@ test('offline reload of the profile says offline, not a generic failure', async 
   await ctx.setOffline(true);
   await page.goto('/profile').catch(() => {});
 
-  await expect(page.getByText(OFFLINE, { exact: true })).toBeVisible();
+  // #254: the identity and tokens reads answer from the saved copies —
+  // the profile paints signed-in, not as the offline page.
+  await expect(page.getByRole('heading', { name: 'Profile' })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText('member@example.test')).toBeVisible();
+  await expect(page.getByText(OFFLINE, { exact: true })).toBeHidden();
   await expectNoTransportLeakage(page);
   await ctx.close();
 });

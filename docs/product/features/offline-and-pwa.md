@@ -1,6 +1,6 @@
 # Feature: Offline and PWA
 
-**Type:** Feature spec · **Status:** Live (partial; see Known gaps) · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-04 · **Describes:** current · **Cards:** #144, #146, #118
+**Type:** Feature spec · **Status:** Live (partial; see Known gaps) · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-04 · **Describes:** current · **Cards:** #144, #146, #118, #254
 **Purpose:** Installing Orbit as an app, what works without a network today, how changes sync back, and how updates roll out to installed clients.
 
 ## What it does (user's words)
@@ -8,8 +8,10 @@
 "I can install Orbit on my laptop or phone. Boards I've opened before
 appear instantly, even on a bad connection, and stay readable offline
 with a 'Synced 14:32' stamp. My edits apply immediately and sync when
-the connection allows. When a new version ships, Orbit offers to update
-without losing what I'm doing."
+the connection allows. If the network drops entirely, a reload still
+shows me my boards — I stay signed in on my own device. Signing out
+works even with no network. When a new version ships, Orbit offers to
+update without losing what I'm doing."
 
 ## Rules & limits
 
@@ -22,7 +24,14 @@ without losing what I'm doing."
   - **Navigations** to app routes (`/`, `/b/`, `/w/`, `/u/`, `/profile`,
     `/search`) are network-first and fall back to the precached app
     shell (`/_shell`) when offline. Other routes fall back to
-    `offline.html`. Authed HTML is never cached.
+    `offline.html`. Authed HTML is never cached. The shell itself is
+    **session-neutral** (#254): the build renders it with every
+    session-dependent read parked (`x-orb-offline-shell` +
+    `shellRenderHold`, `src/lib/offline-query.ts`), so the precached
+    document holds the app chrome with loading placeholders and no
+    identity, workspace or flag values — the client hydrates it and the
+    wrapped reads answer from the saved copies. The build fails if a
+    session read leaks into the document.
   - **The shell's URL must answer 200 for the worker to install**: its
     precache `addAll` fetches `/_shell`, and one miss discards the
     worker — no offline navigation at all. Cloudflare's asset layer
@@ -34,10 +43,34 @@ without losing what I'm doing."
   - **Images** are stale-while-revalidate (`orbit-images-v1`).
   - It also handles push, notification clicks, and endpoint rotation.
 - **Data cache** (`src/lib/cache.ts`): IndexedDB `orbit-cache`, at most
-  300 entries, 7-day TTL, LRU, scoped to the user (`cacheSetUser`).
+  1000 entries, 30-day TTL, LRU, scoped to the user (`cacheSetUser`).
   Keys are view-shaped (`board:<id>`, `ws-detail:<id>`, …) plus
   `tag:<id>`. Every open paints from cache first and revalidates behind
   it. A cache failure degrades to "no cache" and never breaks the app.
+- **Persisted identity + saved reads (#254):** the last-known profile
+  and a saved copy of every core read (`me`, `workspaces`,
+  `workspace-detail`, `my-tokens`, `connection`, `flags`) live in
+  IndexedDB `orbit-offline` (`src/lib/offline-identity.ts`). The
+  read-through wrapper (`offlineRead`, `src/lib/offline-query.ts`) is
+  **network-first**: a transport failure serves the saved copy, while
+  any real server answer — including a positive "no session" — wins and
+  updates (or clears) the copy. Saved copies are namespaced by the
+  identity's id, so a different account on the same device sees none of
+  the previous user's data, and the identity seeds the data cache's
+  user scope at boot (before the first cache read computes its key).
+  A device with nothing saved keeps the old behaviour: the offline
+  page, never a sign-in invitation.
+- **Offline sign-out (#254):** the sign-out form can never reach the
+  server offline, so the menu's and profile's sign-out paths sign the
+  **device** out locally at once — identity, saved copies, cache and
+  queued edits all go (`signOutLocally`), with a confirm dialog when
+  queued edits would be lost ("N changes will be lost: sign out
+  anyway?"). A `localStorage` pending flag (`orbit-pending-signout`,
+  with the sign-out's scope) makes the next online moment end the
+  server session (`endServerSession`) **before** anything else uses
+  it: while it is set, no wrapped read touches the network — each
+  answers with its signed-out stand-in. The online sign-out path is
+  unchanged.
 - **Prefetch** (`src/lib/prefetch.ts`): at idle time, warms the boards
   you opened recently and the targets of incoming notifications.
 - **Writes:** every edit goes through the sync engine's outbox
@@ -93,9 +126,11 @@ without losing what I'm doing."
 
 ## Data
 
-Browser only: IndexedDB `orbit-cache`, Cache Storage
+Browser only: IndexedDB `orbit-cache`, `orbit-outbox`, and `orbit-offline`
+(the last-known identity + the saved read copies, #254), Cache Storage
 (`orbit-shell-<version>`, `orbit-images-v1`), and `localStorage`
-conveniences (panel width, chat-seen cache, prompts).
+conveniences (panel width, chat-seen cache, prompts, and the
+`orbit-pending-signout` flag, #254).
 
 ## Web surface
 
@@ -114,43 +149,49 @@ None. Agents are online clients.
 How it behaves today, against the target network-state contract
 (`docs/process/README.md` §7):
 
-| State           | Today                                                                                                                                                                                                                                                                                                                                                            |
-| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Online, fast    | Optimistic, no spinner on a warm open                                                                                                                                                                                                                                                                                                                            |
-| Online, slow    | Paints from cache, but **navigations wait for the network with no timeout** before falling back to the shell (audit A-43)                                                                                                                                                                                                                                        |
-| Lie-fi          | The banner flips to **degraded** within ~5 s (the heartbeat's 3 s probe catches the browser's false "online", #147); navigations still hang (A-43)                                                                                                                                                                                                               |
-| Offline         | Cached boards are readable, and edits apply locally and queue. Card ops queue **durably** (#144) — they survive reload, tab close and crash; other ops queue in memory. The banner shows offline **with the queued count** (#146), and the board chip reads "Offline · N pending"                                                                                |
-| Reconnecting    | Queued ops send (card ops drain in order, one drainer per browser). A rejected op reverts and shows a failure toast with Retry — the queue never retries a server rejection                                                                                                                                                                                      |
-| Session expired | Server fns throw `AuthRequiredError` — for a session the Auth server (or a local proof) positively refused, never for an unanswered ask: offline, timeouts, aborts and 5xx stay transient, so a dead network can never bounce a live visitor to sign-in (#251). Card-op queues survive the sign-in round trip (same user); an explicit sign-out purges the queue |
+| State           | Today                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Online, fast    | Optimistic, no spinner on a warm open                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| Online, slow    | Paints from cache, but **navigations wait for the network with no timeout** before falling back to the shell (audit A-43)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| Lie-fi          | The banner flips to **degraded** within ~5 s (the heartbeat's 3 s probe catches the browser's false "online", #147); navigations still hang (A-43)                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| Offline         | Cached boards are readable, and edits apply locally and queue. Card ops queue **durably** (#144) — they survive reload, tab close and crash; other ops queue in memory. A reload paints **signed-in saved data** (#254): the identity, workspace, token and flag reads answer from the saved copies and the boards list from the cache — only a device with nothing saved gets the offline page, never a sign-in face. Signing out works offline too (device-local at once, server half pending, #254). The banner shows offline **with the queued count** (#146), and the board chip reads "Offline · N pending" |
+| Reconnecting    | Queued ops send (card ops drain in order, one drainer per browser). A rejected op reverts and shows a failure toast with Retry — the queue never retries a server rejection. A pending offline sign-out ends the server session first (#254), then every read revalidates itself in place — no signed-out flash, no manual reload                                                                                                                                                                                                                                                                                 |
+| Session expired | Server fns throw `AuthRequiredError` — for a session the Auth server (or a local proof) positively refused, never for an unanswered ask: offline, timeouts, aborts and 5xx stay transient, so a dead network can never bounce a live visitor to sign-in (#251). Card-op queues survive the sign-in round trip (same user); an explicit sign-out purges the queue                                                                                                                                                                                                                                                  |
 
 Offline failures read as offline, everywhere: one classifier
 (`src/lib/errors/network.ts`) decides "this failure is the network's"
 (the device's combined verdict, a rejected fetch, a failed route-chunk
-import, a timeout — never a server answer), and what it says is the
-offline page (StatusPage `offline` with Retry) on every surface: a
-route load, a panel read, the nav's session reads, and any write
-outside the outbox queues. A network failure never surfaces as the
-sign-in face, a crash, a generic 500, or the fetch layer's raw text
-(the six reported journeys hold it: `e2e/offline.spec.ts`).
+import, a timeout — never a server answer). Since #254, what a warm
+device shows for a session read's transport failure is its **saved
+copy** (the user stays signed in on their own device); the offline page
+(StatusPage `offline` with Retry) is the face for a read with nothing
+saved — and it remains the face for a route load, a panel read, and any
+write outside the outbox queues, whatever the device has cached. A
+network failure never surfaces as the sign-in face, a crash, a generic
+500, or the fetch layer's raw text (the reported journeys hold it:
+`e2e/offline.spec.ts`, and #254's journeys in
+`e2e/offline-foundation.spec.ts`).
 
 ## Offline capability matrix (target, ADR-0022)
 
 What each action does offline once #144–#151 ship. It is not how the app
 behaves today; see the table above and Known gaps.
 
-| Action                                                        | Offline                                                       |
-| ------------------------------------------------------------- | ------------------------------------------------------------- |
-| Open a previously opened board                                | Local-only (cached)                                           |
-| Edit a card's title, description, priority, tags or assignees | Queued (**shipped**, #144)                                    |
-| Create or rename a card, list or board                        | Card: Queued (**shipped**, #144); list/board: Queued (target) |
-| Move, resolve or unresolve a card                             | Queued (**shipped**, #144)                                    |
-| Comment on a card, post in board chat                         | Queued                                                        |
-| Delete a card or list                                         | Queued                                                        |
-| Search                                                        | Local-only (warmed data)                                      |
-| Card timeline                                                 | Disabled, with the reason                                     |
-| Invites, roles, members, teams, access policy                 | Disabled, with the reason                                     |
-| Create or revoke an MCP connection                            | Disabled, with the reason                                     |
-| Sign in, accept an invite                                     | Online only                                                   |
+| Action                                                        | Offline                                                                                                                               |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Open a previously opened board                                | Local-only (cached)                                                                                                                   |
+| Edit a card's title, description, priority, tags or assignees | Queued (**shipped**, #144)                                                                                                            |
+| Create or rename a card, list or board                        | Card: Queued (**shipped**, #144); list/board: Queued (target)                                                                         |
+| Move, resolve or unresolve a card                             | Queued (**shipped**, #144)                                                                                                            |
+| Comment on a card, post in board chat                         | Queued                                                                                                                                |
+| Delete a card or list                                         | Queued                                                                                                                                |
+| Search                                                        | Local-only (warmed data)                                                                                                              |
+| Card timeline                                                 | Disabled, with the reason                                                                                                             |
+| Invites, roles, members, teams, access policy                 | Disabled, with the reason                                                                                                             |
+| Create or revoke an MCP connection                            | Disabled, with the reason                                                                                                             |
+| Sign in, accept an invite                                     | Online only                                                                                                                           |
+| Reload the app (`/`, `/b/`, `/profile`)                       | Saved data paints (**shipped**, #254); offline page only when nothing is saved                                                        |
+| Sign out                                                      | Works (**shipped**, #254): device-local at once, with a warning when queued edits would be lost; the server session ends on reconnect |
 
 A new feature adds its actions here with one of these classes.
 
@@ -175,6 +216,9 @@ A new feature adds its actions here with one of these classes.
   "degraded" within ~5 s when requests hang.
 - **Only some surfaces are cached.** Search results and anything never
   opened aren't. "Offline-friendly reads" holds only for warmed views
-  (audit A-16). What IS guaranteed: a network failure surfaces as the
+  (audit A-16) — #254 extended the warmed set to the session reads
+  (identity, workspaces, tokens, flags), so a warm reload paints
+  signed-in, but a board never opened still has nothing to paint. What
+  IS guaranteed: a network failure surfaces as saved data or the
   offline page, never as a crash or a generic 500 — the boundary tiers
   (#118) route it through the shared classifier.

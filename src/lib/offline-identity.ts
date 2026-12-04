@@ -337,7 +337,9 @@ function clearSupabaseSession(): void {
     // Storage blocked — the server half owns the truth.
   }
   // Tell the live client too (it re-reads its storage on next use).
+  // Scope matters: the DEFAULT is 'global', which would end every
+  // device's session — this is the LOCAL sign-out's client half.
   browserClient()
-    ?.auth.signOut()
+    ?.auth.signOut({ scope: 'local' })
     .catch(() => {});
 }

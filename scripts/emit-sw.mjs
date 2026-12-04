@@ -70,16 +70,13 @@ let html = '';
       resolve();
     };
     const pump = () => {
-      reader.read().then(
-        ({ done, value }) => {
-          if (done) return finish();
-          html += decoder.decode(value, { stream: true });
-          clearTimeout(idle);
-          idle = setTimeout(finish, 300);
-          pump();
-        },
-        reject,
-      );
+      reader.read().then(({ done, value }) => {
+        if (done) return finish();
+        html += decoder.decode(value, { stream: true });
+        clearTimeout(idle);
+        idle = setTimeout(finish, 300);
+        pump();
+      }, reject);
     };
     idle = setTimeout(finish, 300);
     pump();
