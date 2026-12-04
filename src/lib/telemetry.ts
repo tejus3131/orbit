@@ -190,6 +190,27 @@ export function captureSyncIngestMalformed(input: {
   telemetryRuntime()?.capture('sync_ingest_malformed', { shape: input.shape });
 }
 
+/** ui_error — an error boundary caught something (card #118): one event
+ * per caught error, from the panel/route boundary that rendered the
+ * fallback. The `error_id` is the SAME id the fallback shows the user
+ * (the support handle), so a user report and the telemetry line up. The
+ * catalogue code is all the taxonomy ever learns about the failure —
+ * never the message, a title, or an email. */
+export function captureUiError(input: {
+  panel: string;
+  route: string;
+  code: string;
+  errorId: string;
+}): void {
+  telemetryRuntime()?.capture('ui_error', {
+    panel: input.panel,
+    route: input.route,
+    code: input.code,
+    error_id: input.errorId,
+    release: env.VITE_RELEASE ?? null,
+  });
+}
+
 // ── the auth state (a page_open property) ──────────────────────────────
 
 let authState: (() => boolean) | null = null;

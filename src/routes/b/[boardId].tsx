@@ -12,6 +12,7 @@ import { BoardChat } from '../../components/board/BoardChat';
 import { CardDrawer } from '../../components/board/CardDrawer';
 import { BoardColumn } from '../../components/board/BoardColumn';
 import { StatusPage } from '../../components/StatusPage';
+import { PanelBoundary } from '../../components/PanelBoundary';
 import { ACCESS_ENTITY, createBoardEngine, createEngine } from '../../lib/sync';
 import { perfTrack } from '../../lib/perf';
 import {
@@ -1384,196 +1385,203 @@ export default function Board(props: RouteProps<'/b/:boardId'>) {
             </span>
           </header>
 
-          <div data-board-scroll class="flex flex-1 gap-4 overflow-x-auto p-4">
-            <For each={view().lists}>
-              {(list) => (
-                <BoardColumn
-                  list={list}
-                  cards={view().cards.filter(
-                    (card) => card.list_id === list.id && !card.resolved_at,
-                  )}
-                  members={detail().members}
-                  dragging={dragging()}
-                  remoteDrag={
-                    presence.remoteDrag()?.cardId === undefined ? null : presence.remoteDrag()
-                  }
-                  dropHint={dropHint()?.listId === list.id ? dropHint()!.index : null}
-                  dragHeight={dragHeight()}
-                  // The peer ghost: another viewer's hover slot in THIS
-                  // column, in the same full-list index space every column
-                  // renders (the mover broadcasts the slot their own column
-                  // measured — both sides count the same cards).
-                  remoteDropHint={
-                    presence.remoteDrag()?.listId === list.id
-                      ? (presence.remoteDrag()!.index ?? null)
-                      : null
-                  }
-                  // The preview renders the actual card data — the ghost is
-                  // the card, not a placeholder shape.
-                  draggedCard={
-                    dragging() ? (view().cards.find((c) => c.id === dragging()) ?? null) : null
-                  }
-                  remoteDragCard={
-                    presence.remoteDrag()?.cardId
-                      ? (view().cards.find((c) => c.id === presence.remoteDrag()!.cardId) ?? null)
-                      : null
-                  }
-                  isTemp={engine.isTemp(list.id)}
-                  canEdit={canEdit()}
-                  isSaving={(cardId) => engine.isSaving(cardId)}
-                  onDragStart={(cardId, height) => {
-                    setDragHeight(height);
-                    // Broadcast the card's home slot immediately — peers see
-                    // the preview at the card's original spot from the first
-                    // message, so the source can hide for the entire drag
-                    // without a vanish gap.
-                    const source = view().cards.find((c) => c.id === cardId);
-                    const homeIndex = source
-                      ? view()
-                          .cards.filter((c) => c.list_id === source.list_id)
-                          .findIndex((c) => c.id === cardId)
-                      : -1;
-                    dragHomeSlot =
-                      source && homeIndex >= 0
-                        ? { listId: source.list_id, index: homeIndex }
-                        : null;
-                    const name = me()?.display_name || 'Someone';
-                    if (dragHomeSlot) {
-                      presence.broadcastDragHover(
-                        cardId,
-                        name,
-                        height,
-                        dragHomeSlot.listId,
-                        dragHomeSlot.index,
-                      );
-                    } else {
-                      presence.broadcastDrag(cardId, name, height);
+          {/* The board's panel boundary (card #118): a failure in the
+              columns takes the scroll area alone — the header (rename,
+              chat, settings, presence) stays interactive. */}
+          <PanelBoundary name="board" route="board">
+            <div data-board-scroll class="flex flex-1 gap-4 overflow-x-auto p-4">
+              <For each={view().lists}>
+                {(list) => (
+                  <BoardColumn
+                    list={list}
+                    cards={view().cards.filter(
+                      (card) => card.list_id === list.id && !card.resolved_at,
+                    )}
+                    members={detail().members}
+                    dragging={dragging()}
+                    remoteDrag={
+                      presence.remoteDrag()?.cardId === undefined ? null : presence.remoteDrag()
                     }
-                    // The browser snapshots the drag image as dragstart
-                    // completes — hiding the source in the same tick yields
-                    // a blank preview, so the hide lands one frame late.
-                    pendingDragCard = cardId;
-                    setTimeout(() => {
-                      if (pendingDragCard === cardId) setDragging(cardId);
-                    }, 0);
-                    startHeartbeat();
-                  }}
-                  onDragEnd={() => {
-                    stopHeartbeat();
-                    pendingDragCard = null;
-                    dragHomeSlot = null;
-                    setDragging(null);
-                    setDropHint(null);
-                    setDragHeight(null);
-                    presence.broadcastDrag(null, '', null);
-                  }}
-                  onDrop={(index, cardId) => {
-                    // No end broadcast here by design: the spec guarantees a
-                    // dragend on the source right after drop, and onDragEnd
-                    // is the single place that clears peers' ghost state.
-                    stopHeartbeat();
-                    pendingDragCard = null;
-                    dragHomeSlot = null;
-                    setDragging(null);
-                    setDropHint(null);
-                    setDragHeight(null);
-                    // Cards still materializing can't be dragged yet (their
-                    // real id hasn't been echoed) — the drop is a no-op.
-                    if (cardId && canEdit() && !engine.isTemp(cardId))
-                      moveCard(cardId, list.id, index);
-                  }}
-                  onHover={(index) =>
-                    // Identical index → identical value: dragover fires per
-                    // mouse-move, and a fresh object per event re-renders and
-                    // re-runs the FLIP pass constantly (the glitch storm).
-                    setDropHint((prev) =>
-                      prev?.listId === list.id && prev.index === index
-                        ? prev
-                        : { listId: list.id, index },
-                    )
-                  }
-                  adding={addingIn() === list.id}
-                  onAdd={() => setAddingIn(list.id)}
-                  onCancelAdd={() => setAddingIn(null)}
-                  onSubmitAdd={(title) => {
-                    setAddingIn(null);
-                    addCard(list.id, title);
-                  }}
-                  onAddAnother={() => setAddingIn(list.id)}
-                  onRemove={() => removeList(list.id)}
-                  onRename={(name) => renameList(list.id, name)}
-                  onOpenCard={(cardId, clientOp) => openCard(cardId, clientOp)}
-                  onResolveCard={(cardId) => toggleResolve(cardId, true)}
-                  collapsed={collapsedLists().has(list.id)}
-                  onToggleCollapse={() => toggleListCollapse(list.id)}
-                />
-              )}
-            </For>
+                    dropHint={dropHint()?.listId === list.id ? dropHint()!.index : null}
+                    dragHeight={dragHeight()}
+                    // The peer ghost: another viewer's hover slot in THIS
+                    // column, in the same full-list index space every column
+                    // renders (the mover broadcasts the slot their own column
+                    // measured — both sides count the same cards).
+                    remoteDropHint={
+                      presence.remoteDrag()?.listId === list.id
+                        ? (presence.remoteDrag()!.index ?? null)
+                        : null
+                    }
+                    // The preview renders the actual card data — the ghost is
+                    // the card, not a placeholder shape.
+                    draggedCard={
+                      dragging() ? (view().cards.find((c) => c.id === dragging()) ?? null) : null
+                    }
+                    remoteDragCard={
+                      presence.remoteDrag()?.cardId
+                        ? (view().cards.find((c) => c.id === presence.remoteDrag()!.cardId) ?? null)
+                        : null
+                    }
+                    isTemp={engine.isTemp(list.id)}
+                    canEdit={canEdit()}
+                    isSaving={(cardId) => engine.isSaving(cardId)}
+                    onDragStart={(cardId, height) => {
+                      setDragHeight(height);
+                      // Broadcast the card's home slot immediately — peers see
+                      // the preview at the card's original spot from the first
+                      // message, so the source can hide for the entire drag
+                      // without a vanish gap.
+                      const source = view().cards.find((c) => c.id === cardId);
+                      const homeIndex = source
+                        ? view()
+                            .cards.filter((c) => c.list_id === source.list_id)
+                            .findIndex((c) => c.id === cardId)
+                        : -1;
+                      dragHomeSlot =
+                        source && homeIndex >= 0
+                          ? { listId: source.list_id, index: homeIndex }
+                          : null;
+                      const name = me()?.display_name || 'Someone';
+                      if (dragHomeSlot) {
+                        presence.broadcastDragHover(
+                          cardId,
+                          name,
+                          height,
+                          dragHomeSlot.listId,
+                          dragHomeSlot.index,
+                        );
+                      } else {
+                        presence.broadcastDrag(cardId, name, height);
+                      }
+                      // The browser snapshots the drag image as dragstart
+                      // completes — hiding the source in the same tick yields
+                      // a blank preview, so the hide lands one frame late.
+                      pendingDragCard = cardId;
+                      setTimeout(() => {
+                        if (pendingDragCard === cardId) setDragging(cardId);
+                      }, 0);
+                      startHeartbeat();
+                    }}
+                    onDragEnd={() => {
+                      stopHeartbeat();
+                      pendingDragCard = null;
+                      dragHomeSlot = null;
+                      setDragging(null);
+                      setDropHint(null);
+                      setDragHeight(null);
+                      presence.broadcastDrag(null, '', null);
+                    }}
+                    onDrop={(index, cardId) => {
+                      // No end broadcast here by design: the spec guarantees a
+                      // dragend on the source right after drop, and onDragEnd
+                      // is the single place that clears peers' ghost state.
+                      stopHeartbeat();
+                      pendingDragCard = null;
+                      dragHomeSlot = null;
+                      setDragging(null);
+                      setDropHint(null);
+                      setDragHeight(null);
+                      // Cards still materializing can't be dragged yet (their
+                      // real id hasn't been echoed) — the drop is a no-op.
+                      if (cardId && canEdit() && !engine.isTemp(cardId))
+                        moveCard(cardId, list.id, index);
+                    }}
+                    onHover={(index) =>
+                      // Identical index → identical value: dragover fires per
+                      // mouse-move, and a fresh object per event re-renders and
+                      // re-runs the FLIP pass constantly (the glitch storm).
+                      setDropHint((prev) =>
+                        prev?.listId === list.id && prev.index === index
+                          ? prev
+                          : { listId: list.id, index },
+                      )
+                    }
+                    adding={addingIn() === list.id}
+                    onAdd={() => setAddingIn(list.id)}
+                    onCancelAdd={() => setAddingIn(null)}
+                    onSubmitAdd={(title) => {
+                      setAddingIn(null);
+                      addCard(list.id, title);
+                    }}
+                    onAddAnother={() => setAddingIn(list.id)}
+                    onRemove={() => removeList(list.id)}
+                    onRename={(name) => renameList(list.id, name)}
+                    onOpenCard={(cardId, clientOp) => openCard(cardId, clientOp)}
+                    onResolveCard={(cardId) => toggleResolve(cardId, true)}
+                    collapsed={collapsedLists().has(list.id)}
+                    onToggleCollapse={() => toggleListCollapse(list.id)}
+                  />
+                )}
+              </For>
 
-            <Show when={canEdit()}>
-              <AddList onAdd={addList} />
-            </Show>
-          </div>
+              <Show when={canEdit()}>
+                <AddList onAdd={addList} />
+              </Show>
+            </div>
+          </PanelBoundary>
         </main>
       </Show>
 
       <Show when={openCardId()}>
         {(cardId) => (
-          <CardDrawer
-            boardId={view().board.id}
-            cardId={cardId()}
-            clientOp={openCardOp()}
-            cards={view().cards}
-            members={detail().members}
-            workspaceId={view().board.workspace_id ?? ''}
-            workspaceTags={detail().tags}
-            crossCards={crossCards()}
-            workspaceBoards={workspaceBoards()}
-            canEdit={canEdit()}
-            boardName={view().board.name}
-            accessDelegation={view().board.access_delegation}
-            isWsAdmin={isWsAdmin()}
-            myWsRole={myWsRole()}
-            myTeamAdmin={myTeamAdminOnBoard()}
-            onAccessGranted={relayMentionGrant}
-            onTeamAccessGranted={relayTeamMentionGrant}
-            myId={me()?.id ?? null}
-            myAvatar={me()?.avatar_url ?? null}
-            teams={detail().teams}
-            myName={me()?.display_name ?? me()?.email?.split('@')[0] ?? 'You'}
-            onClose={() => {
-              setOpenCardId(null);
-              setHover(null);
-            }}
-            onResolve={(cardIdNow, resolved) => toggleResolve(cardIdNow, resolved)}
-            onUpdate={(patch) => updateCard(openCardResolvedId(), patch, openCardOp())}
-            onPostComment={postComment}
-            onCommentFail={commentFailed}
-            onCommentArrived={commentBus.on}
-            onOpenCardRef={(num) => {
-              const target = view().cards.find((c) => c.number === num);
-              if (target) openCard(target.id, target.client_op);
-            }}
-            onHover={setHover}
-            panelWidth={panelWidth}
-            onOpenCrossCard={(cardId, anchor) => {
-              const target = crossCards().find((c) => c.id === cardId);
-              setHover(null);
-              // Land on the citing comment / description event when the
-              // chip carried its anchor (board backlinks).
-              const extra = anchor?.commentId
-                ? `&comment=${anchor.commentId}`
-                : anchor?.event
-                  ? `&event=${anchor.event}`
-                  : '';
-              if (target) navigate(`/b/${target.board_id}?card=${target.id}${extra}`);
-            }}
-            onOpenTag={(tagId) => {
-              setHover(null);
-              const wsId = view().board.workspace_id;
-              if (wsId) navigate(`/w/${wsId}/tags/${tagId}`);
-            }}
-          />
+          <PanelBoundary name="card-drawer" route="board">
+            <CardDrawer
+              boardId={view().board.id}
+              cardId={cardId()}
+              clientOp={openCardOp()}
+              cards={view().cards}
+              members={detail().members}
+              workspaceId={view().board.workspace_id ?? ''}
+              workspaceTags={detail().tags}
+              crossCards={crossCards()}
+              workspaceBoards={workspaceBoards()}
+              canEdit={canEdit()}
+              boardName={view().board.name}
+              accessDelegation={view().board.access_delegation}
+              isWsAdmin={isWsAdmin()}
+              myWsRole={myWsRole()}
+              myTeamAdmin={myTeamAdminOnBoard()}
+              onAccessGranted={relayMentionGrant}
+              onTeamAccessGranted={relayTeamMentionGrant}
+              myId={me()?.id ?? null}
+              myAvatar={me()?.avatar_url ?? null}
+              teams={detail().teams}
+              myName={me()?.display_name ?? me()?.email?.split('@')[0] ?? 'You'}
+              onClose={() => {
+                setOpenCardId(null);
+                setHover(null);
+              }}
+              onResolve={(cardIdNow, resolved) => toggleResolve(cardIdNow, resolved)}
+              onUpdate={(patch) => updateCard(openCardResolvedId(), patch, openCardOp())}
+              onPostComment={postComment}
+              onCommentFail={commentFailed}
+              onCommentArrived={commentBus.on}
+              onOpenCardRef={(num) => {
+                const target = view().cards.find((c) => c.number === num);
+                if (target) openCard(target.id, target.client_op);
+              }}
+              onHover={setHover}
+              panelWidth={panelWidth}
+              onOpenCrossCard={(cardId, anchor) => {
+                const target = crossCards().find((c) => c.id === cardId);
+                setHover(null);
+                // Land on the citing comment / description event when the
+                // chip carried its anchor (board backlinks).
+                const extra = anchor?.commentId
+                  ? `&comment=${anchor.commentId}`
+                  : anchor?.event
+                    ? `&event=${anchor.event}`
+                    : '';
+                if (target) navigate(`/b/${target.board_id}?card=${target.id}${extra}`);
+              }}
+              onOpenTag={(tagId) => {
+                setHover(null);
+                const wsId = view().board.workspace_id;
+                if (wsId) navigate(`/w/${wsId}/tags/${tagId}`);
+              }}
+            />
+          </PanelBoundary>
         )}
       </Show>
 
@@ -1647,72 +1655,76 @@ export default function Board(props: RouteProps<'/b/:boardId'>) {
               </div>
             </header>
             <Show when={panel() === 'chat'}>
-              <BoardChat
-                boardId={props.params.boardId}
-                workspaceId={view().board.workspace_id ?? ''}
-                members={detail().members}
-                teams={detail().teams}
-                cards={view().cards}
-                crossCards={crossCards()}
-                workspaceBoards={workspaceBoards()}
-                workspaceTags={detail().tags}
-                boardName={view().board.name}
-                canEdit={canEdit()}
-                myId={me()?.id ?? null}
-                myAvatar={me()?.avatar_url ?? null}
-                myName={me()?.display_name ?? me()?.email?.split('@')[0] ?? 'You'}
-                accessDelegation={view().board.access_delegation}
-                isWsAdmin={isWsAdmin()}
-                myWsRole={myWsRole()}
-                myTeamAdmin={myTeamAdminOnBoard()}
-                onAccessGranted={relayMentionGrant}
-                onTeamAccessGranted={relayTeamMentionGrant}
-                onHover={setHover}
-                onOpenCardRef={(num) => {
-                  const target = view().cards.find((c) => c.number === num);
-                  if (target) openCard(target.id, target.client_op);
-                }}
-                onOpenCrossCard={(cardId, anchor) => {
-                  const target = crossCards().find((c) => c.id === cardId);
-                  // Land on the citing comment / description event when the
-                  // chip carried its anchor (board backlinks).
-                  const extra = anchor?.commentId
-                    ? `&comment=${anchor.commentId}`
-                    : anchor?.event
-                      ? `&event=${anchor.event}`
-                      : '';
-                  if (target) navigate(`/b/${target.board_id}?card=${target.id}${extra}`);
-                }}
-                anchorMessageId={chatAnchor}
-              />
+              <PanelBoundary name="chat" route="board">
+                <BoardChat
+                  boardId={props.params.boardId}
+                  workspaceId={view().board.workspace_id ?? ''}
+                  members={detail().members}
+                  teams={detail().teams}
+                  cards={view().cards}
+                  crossCards={crossCards()}
+                  workspaceBoards={workspaceBoards()}
+                  workspaceTags={detail().tags}
+                  boardName={view().board.name}
+                  canEdit={canEdit()}
+                  myId={me()?.id ?? null}
+                  myAvatar={me()?.avatar_url ?? null}
+                  myName={me()?.display_name ?? me()?.email?.split('@')[0] ?? 'You'}
+                  accessDelegation={view().board.access_delegation}
+                  isWsAdmin={isWsAdmin()}
+                  myWsRole={myWsRole()}
+                  myTeamAdmin={myTeamAdminOnBoard()}
+                  onAccessGranted={relayMentionGrant}
+                  onTeamAccessGranted={relayTeamMentionGrant}
+                  onHover={setHover}
+                  onOpenCardRef={(num) => {
+                    const target = view().cards.find((c) => c.number === num);
+                    if (target) openCard(target.id, target.client_op);
+                  }}
+                  onOpenCrossCard={(cardId, anchor) => {
+                    const target = crossCards().find((c) => c.id === cardId);
+                    // Land on the citing comment / description event when the
+                    // chip carried its anchor (board backlinks).
+                    const extra = anchor?.commentId
+                      ? `&comment=${anchor.commentId}`
+                      : anchor?.event
+                        ? `&event=${anchor.event}`
+                        : '';
+                    if (target) navigate(`/b/${target.board_id}?card=${target.id}${extra}`);
+                  }}
+                  anchorMessageId={chatAnchor}
+                />
+              </PanelBoundary>
             </Show>
             <Show when={panel() === 'settings'}>
-              <BoardSettings
-                boardId={props.params.boardId}
-                board={view().board}
-                canEdit={canEdit()}
-                isWsAdmin={isWsAdmin()}
-                canDelete={canDeleteBoard()}
-                accessDelegation={view().board.access_delegation}
-                onToggleDelegation={toggleDelegation}
-                detail={detail()}
-                meId={me()?.id ?? null}
-                deleting={deleting()}
-                error={settingsError()}
-                onError={setSettingsError}
-                onTeamAccessChanged={relayTeamAccess}
-                onRename={renameBoard}
-                onDescribe={describeBoard}
-                onEffectiveAccess={effectiveAccess}
-                onIsGrantable={isGrantable}
-                onChangeAccess={changeAccess}
-                onDelete={(purge) => void removeBoard(purge)}
-                onClose={() => setPanel(null)}
-                cardCount={view().cards.length}
-                resolvedCards={view().cards.filter((c) => c.resolved_at)}
-                lists={view().lists}
-                onUnresolve={(cardId) => toggleResolve(cardId, false)}
-              />
+              <PanelBoundary name="settings" route="board">
+                <BoardSettings
+                  boardId={props.params.boardId}
+                  board={view().board}
+                  canEdit={canEdit()}
+                  isWsAdmin={isWsAdmin()}
+                  canDelete={canDeleteBoard()}
+                  accessDelegation={view().board.access_delegation}
+                  onToggleDelegation={toggleDelegation}
+                  detail={detail()}
+                  meId={me()?.id ?? null}
+                  deleting={deleting()}
+                  error={settingsError()}
+                  onError={setSettingsError}
+                  onTeamAccessChanged={relayTeamAccess}
+                  onRename={renameBoard}
+                  onDescribe={describeBoard}
+                  onEffectiveAccess={effectiveAccess}
+                  onIsGrantable={isGrantable}
+                  onChangeAccess={changeAccess}
+                  onDelete={(purge) => void removeBoard(purge)}
+                  onClose={() => setPanel(null)}
+                  cardCount={view().cards.length}
+                  resolvedCards={view().cards.filter((c) => c.resolved_at)}
+                  lists={view().lists}
+                  onUnresolve={(cardId) => toggleResolve(cardId, false)}
+                />
+              </PanelBoundary>
             </Show>
           </aside>
         </div>
