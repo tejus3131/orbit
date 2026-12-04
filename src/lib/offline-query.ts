@@ -2,10 +2,13 @@
 // saved copy on a transport failure, and the server's answer — including
 // a positive "no session" — always wins and updates (or clears) the
 // saved copy. Only an unanswered request falls back; an answered
-// refusal is the truth. This is the ONE place that decides, so later
-// work wraps more reads by routing them through here (the documented
-// API is offlineQuery — the query-declaring wrapper — plus offlineRead
-// for reads the router does not own, and the shell hold).
+// refusal is the truth. A request still unanswered after the lie-fi
+// budget (#148, 3 s) counts as unanswered too — a hanging network
+// paints the saved copy instead of the loading shell. This is the ONE
+// place that decides, so later work wraps more reads by routing them
+// through here (the documented API is offlineQuery — the
+// query-declaring wrapper — plus offlineRead for reads the router
+// does not own, and the shell hold).
 //
 // The offline contract this implements (docs/product/features/offline-
 // and-pwa.md): offline, the whole app stays usable on saved data; an
@@ -88,7 +91,7 @@ export function offlineRead<T>(key: string, fetcher: () => Promise<T>, signedOut
     if (pendingSignOut()) return signedOut;
     let value: T;
     try {
-      value = await fetcher();
+      value = await readWithBudget(key, fetcher);
     } catch (error) {
       // Only an unanswered request falls back — a server answer (a
       // catalogue raise, a status, "no session") is never "offline".
@@ -100,6 +103,38 @@ export function offlineRead<T>(key: string, fetcher: () => Promise<T>, signedOut
     await save(key, value);
     return value;
   })();
+}
+
+/** #148 — the lie-fi read budget: a request still unanswered after
+ *  this long gives way to the saved copy, the same 3 s the service
+ *  worker's navigation budget (src/sw.ts) and the heartbeat's probe
+ *  (lib/offline-state.ts) allow the network. Without it a hanging
+ *  fetch never rejects, so the offline contract's fallback never arms
+ *  and a lie-fi reload paints the loading shell forever — the exact
+ *  gap the navigation budget closes one layer up. */
+const READ_BUDGET_MS = 3_000;
+
+/**
+ * The read with its lie-fi budget (#148). The network keeps its
+ * first-word rights — any answer inside the budget wins, is returned,
+ * and is saved, exactly as before. A request still unanswered after
+ * READ_BUDGET_MS resolves the race with the saved copy instead; the
+ * late network answer is dropped (the race has settled, and its
+ * settlement is absorbed there — no unhandled rejection, no second
+ * answer). Only when a copy exists: with nothing saved the race stays
+ * pending on the network exactly as before, so a cold device on a slow
+ * network never trades its server answer for the offline page.
+ */
+function readWithBudget<T>(key: string, fetcher: () => Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const savedCopy = new Promise<T>((resolve) => {
+    timer = setTimeout(() => {
+      void savedGet<T>(key).then((saved) => {
+        if (saved !== null) resolve(saved);
+      });
+    }, READ_BUDGET_MS);
+  });
+  return Promise.race([fetcher(), savedCopy]).finally(() => clearTimeout(timer));
 }
 
 /** The identity read maintains the identity record itself (it IS the

@@ -1,6 +1,6 @@
 # Feature: Offline and PWA
 
-**Type:** Feature spec · **Status:** Live (partial; see Known gaps) · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-04 · **Describes:** current · **Cards:** #144, #146, #118, #254, #255, #258, #259
+**Type:** Feature spec · **Status:** Live (partial; see Known gaps) · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-04 · **Describes:** current · **Cards:** #144, #146, #148, #118, #254, #255, #258, #259
 **Purpose:** Installing Orbit as an app, what works without a network today, how changes sync back, and how updates roll out to installed clients.
 
 ## What it does (user's words)
@@ -28,10 +28,21 @@ update without losing what I'm doing."
     `PushSetup.tsx` (session-gated) remains the push-facing registrar.
   - **Navigations** to app routes (`/`, `/b/`, `/w/`, `/u/`, `/profile`,
     `/search`) are network-first and fall back to the precached app
-    shell (`/_shell`) when offline. Other routes fall back to
-    `offline.html`. Authed HTML is never cached. The shell itself is
-    **session-neutral** (#254): the build renders it with every
-    session-dependent read parked (`x-orb-offline-shell` +
+    shell (`/_shell`) when offline. **A hanging network gets the shell
+    too (#148):** an app-route navigation whose network response has
+    not started within 3 s is answered with the shell, exactly as an
+    offline navigation, and a response that arrives in time is used as
+    is — server answers (404, 500, redirects) keep their own behaviour.
+    The budget rides ONLY app routes: every network-only path
+    (`/sign-in`, `/auth` — magic-link confirm and OAuth callbacks —
+    `/invite`, `/api/`, `/mcp`, `/connection`, `/docs`, `/playground`,
+    `/legal`, `/contact`, `/.well-known`) and any other non-app route
+    never gets the timeout, because there a late server answer is still
+    the truth and the shell would mask the real result of a ceremony in
+    flight. Other routes fall back to `offline.html` only when the
+    network actually fails. Authed HTML is never cached. The shell
+    itself is **session-neutral** (#254): the build renders it with
+    every session-dependent read parked (`x-orb-offline-shell` +
     `shellRenderHold`, `src/lib/offline-query.ts`), so the precached
     document holds the app chrome with loading placeholders and no
     identity, workspace or flag values — the client hydrates it and the
@@ -59,15 +70,19 @@ update without losing what I'm doing."
   read-through wrapper (`offlineQuery`, `src/lib/offline-query.ts`) is
   **network-first**: a transport failure serves the saved copy, while
   any real server answer — including a positive "no session" — wins and
-  updates (or clears) the copy. Because a normal page load answers
-  from the server render, the wrapper persists the hydrated answer too
-  (the saved copy exists from the very first online visit, not just
-  after a refresh). Saved copies are namespaced by the
-  identity's id, so a different account on the same device sees none of
-  the previous user's data, and the identity seeds the data cache's
-  user scope at boot (before the first cache read computes its key).
-  A device with nothing saved keeps the old behaviour: the offline
-  page, never a sign-in invitation.
+  updates (or clears) the copy. A request still unanswered after the
+  same 3 s lie-fi budget (#148) serves the saved copy too, so a
+  hanging network paints saved data instead of the loading shell; with
+  nothing saved the read keeps waiting on the network exactly as
+  before, and the late network answer is dropped once the budget has
+  answered. Because a normal page load answers from the server render,
+  the wrapper persists the hydrated answer too (the saved copy exists
+  from the very first online visit, not just after a refresh). Saved
+  copies are namespaced by the identity's id, so a different account on
+  the same device sees none of the previous user's data, and the
+  identity seeds the data cache's user scope at boot (before the first
+  cache read computes its key). A device with nothing saved keeps the
+  old behaviour: the offline page, never a sign-in invitation.
 - **Offline sign-out (#254):** the sign-out form can never reach the
   server offline, so the menu's and profile's sign-out paths sign the
   **device** out locally at once — identity, saved copies, cache and
@@ -220,8 +235,8 @@ How it behaves today, against the target network-state contract
 | State           | Today                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Online, fast    | Optimistic, no spinner on a warm open                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| Online, slow    | Paints from cache, but **navigations wait for the network with no timeout** before falling back to the shell (audit A-43)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| Lie-fi          | The banner flips to **degraded** within ~5 s (the heartbeat's 3 s probe catches the browser's false "online", #147); navigations still hang (A-43)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| Online, slow    | Paints from cache; app-route navigations and wrapped reads wait at most the 3 s lie-fi budget (#148) before answering from the shell/saved copies — a late server answer is dropped for that view. Network-only surfaces (sign-in, `/auth/confirm`, OAuth/connect, invites) carry no budget: a slow network still gets the server's real answer, never a fallback that masks it                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| Lie-fi          | The banner flips to **degraded** within ~5 s (the heartbeat's 3 s probe catches the browser's false "online", #147); app-route navigations answer with the precached shell within 3 s (#148), and the saved data paints from the wrapped reads' own budget — no hang (A-43 closed)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | Offline         | Cached boards are readable, and edits apply locally and queue. Every queueable op queues **durably** (#144, #256) — cards, lists, board settings, card comments, board chat, dashboard board create/delete — and survives reload, tab close and crash. A reload paints **signed-in saved data** (#254): the identity, workspace, token and flag reads answer from the saved copies and the boards list from the cache — only a device with nothing saved gets the offline page, never a sign-in face. Signing out works offline too (device-local at once, server half pending, #254). The banner shows offline **with the queued count** (#146), and the board chip reads "Offline · N pending". Controls that hit the server directly (access, invites, account, connections, teams, tags, search) disable with a visible reason before the click (#255); opening a board never saved on this device keeps you where you are and says why |
 | Reconnecting    | Queued ops send in enqueue order, per entity, one drainer per browser under a Web Lock (#256). The **app-wide drainer** (mounted at the app root) wakes on app start and every reconnect from **any** screen — the board does not need to be open. A rate limit — or a 5xx on a write the server dedupes — leaves the record waiting and re-sends with backoff. A server refusal keeps the record in the queue as `failed`/`conflict` with a plain reason (retry or cancel there) — never silently dropped, never retried forever; dependents are held. A pending offline sign-out ends the server session first (#254), then every read revalidates itself in place — no signed-out flash, no manual reload                                                                                                                                                                                                                                |
 | Session expired | Server fns throw `AuthRequiredError` — for a session the Auth server (or a local proof) positively refused, never for an unanswered ask: offline, timeouts, aborts and 5xx stay transient, so a dead network can never bounce a live visitor to sign-in (#251). Card-op queues survive the sign-in round trip (same user); an explicit sign-out purges the queue                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
@@ -329,10 +344,6 @@ phone width and in dark mode. Its states are pinned in
   durable queue to them. There's no Background Sync. The pending-count
   half of A-42 shipped with #146 (the banner and chip); the
   capability-matrix tooltips (its other half) remain open.
-- **Lie-fi:** navigations still hang — no navigation timeout (A-43).
-  Connectivity itself no longer trusts `navigator.onLine` alone (#147):
-  browser events + the realtime socket + the heartbeat land on
-  "degraded" within ~5 s when requests hang.
 - **Only some surfaces are cached.** Search results and anything never
   opened aren't. "Offline-friendly reads" holds only for warmed views
   (audit A-16) — #254 extended the warmed set to the session reads

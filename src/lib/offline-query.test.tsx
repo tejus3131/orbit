@@ -86,6 +86,75 @@ describe('offline read-through (#254)', () => {
   });
 });
 
+describe('the lie-fi read budget (#148)', () => {
+  afterEach(async () => {
+    vi.useRealTimers();
+    clearPendingSignOut();
+    await savedClear();
+    await settle();
+  });
+
+  it('serves the saved copy when the network hangs past the budget', async () => {
+    vi.useFakeTimers();
+    await savedPut('workspaces', [{ id: 'w1', name: 'Alpha' }]);
+    // A fetcher that never settles — lie-fi: the request left, nothing
+    // ever answers, so the transport-failure arm never fires.
+    const fetcher = vi.fn(() => new Promise<unknown[]>((resolve) => void resolve)) as () => Promise<
+      unknown[]
+    >;
+    const read = offlineRead('workspaces', fetcher, []);
+    const asserted = expect(read).resolves.toEqual([{ id: 'w1', name: 'Alpha' }]);
+    await vi.advanceTimersByTimeAsync(3_000);
+    await asserted;
+  });
+
+  it('keeps waiting on the network when nothing is saved (a cold device)', async () => {
+    vi.useFakeTimers();
+    let answer: ((value: unknown[]) => void) | undefined;
+    const fetcher = () => new Promise<unknown[]>((resolve) => (answer = resolve));
+    const read = offlineRead('workspaces', fetcher, []);
+    let settled = false;
+    void read.then(() => (settled = true));
+    // Way past the budget: the read is still pending — no saved copy
+    // exists to answer with, so it waits for the server like before.
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(settled).toBe(false);
+    // And the server's own answer, whenever it lands, is the value.
+    answer!([{ id: 'w1', name: 'Alpha' }]);
+    expect(await read).toEqual([{ id: 'w1', name: 'Alpha' }]);
+    expect(await savedGet('workspaces')).toEqual([{ id: 'w1', name: 'Alpha' }]);
+  });
+
+  it('a late network rejection after the budget is absorbed, not unhandled', async () => {
+    vi.useFakeTimers();
+    await savedPut('workspaces', [{ id: 'w1', name: 'Alpha' }]);
+    let rejectFetcher: ((error: Error) => void) | undefined;
+    const fetcher = () => new Promise<unknown[]>((_, reject) => (rejectFetcher = reject));
+    const read = offlineRead('workspaces', fetcher, []);
+    const asserted = expect(read).resolves.toEqual([{ id: 'w1', name: 'Alpha' }]);
+    await vi.advanceTimersByTimeAsync(3_000);
+    await asserted;
+    // The network dies long after the saved copy answered. The race has
+    // settled; the losing promise's rejection is absorbed by it. Vitest
+    // fails the file on an unhandled rejection — reaching the end of
+    // this test clean IS the assertion.
+    rejectFetcher!(offlineError());
+    vi.useRealTimers();
+    await settle();
+  });
+
+  it('a network answer inside the budget wins and is saved, as before', async () => {
+    vi.useFakeTimers();
+    await savedPut('workspaces', [{ id: 'w1', name: 'Stale' }]);
+    const fetcher = vi.fn(() => Promise.resolve([{ id: 'w1', name: 'Fresh' }]));
+    const read = offlineRead('workspaces', fetcher, []);
+    const asserted = expect(read).resolves.toEqual([{ id: 'w1', name: 'Fresh' }]);
+    await vi.advanceTimersByTimeAsync(1_000);
+    await asserted;
+    expect(await savedGet('workspaces')).toEqual([{ id: 'w1', name: 'Fresh' }]);
+  });
+});
+
 describe('the offline identity store (#254)', () => {
   afterEach(async () => {
     clearPendingSignOut();
