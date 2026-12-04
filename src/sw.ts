@@ -64,7 +64,9 @@ self.addEventListener('install', (event) => {
       // addAll fails the whole install if one URL misses — the manifest
       // is generated from the build output, so a miss is a build bug we
       // want to see; the old worker keeps serving meanwhile.
-      await cache.addAll([...PRECACHE_URLS, OFFLINE_URL]);
+      // Deduplicated: addAll rejects a repeated URL, and the manifest
+      // already carries the offline page.
+      await cache.addAll([...new Set([...PRECACHE_URLS, OFFLINE_URL])]);
       // The offline fallback must answer navigations even when the
       // server rendered it with a redirect or a query — normalize.
       await cache.put(OFFLINE_URL, (await cache.match(OFFLINE_URL))!);
