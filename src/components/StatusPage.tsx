@@ -51,11 +51,13 @@ export type StatusPageProps = {
    *  matches the boundary's ui_error event). Client-only affordance:
    *  the button hides where the clipboard API is missing. */
   copyErrorId?: boolean;
-  /** 403 only: renders "Request access" as the primary action. Left
-   *  unwired until the access-request flow can serve a self-request —
-   *  the existing one reads the board row under board RLS, which hides
-   *  the board from exactly the person a 403 is for. */
-  onRequestAccess?: () => void;
+  /** 403 only: renders "Request access" as the primary action. The
+   *  component owns the button's states around the call (pending while
+   *  in flight, sent once it lands, retryable on error) — the wiring
+   *  site passes the server action and never learns more than the
+   *  button shows: the self-request op is deliberately non-committal
+   *  (0109), so "sent" is the honest ceiling of what it can say. */
+  onRequestAccess?: () => void | Promise<void>;
   /** 429 only: seconds until the retry button unlocks (the countdown). */
   retryAfterSeconds?: number;
 };
@@ -177,6 +179,37 @@ function RetryAction(props: { seconds?: number; onClick?: () => void }) {
   );
 }
 
+/** The 403's primary action: the self-request button and its states —
+ * idle, pending (disabled while the call is in flight), sent (done,
+ * disabled), error (retryable). The op replies identically whether the
+ * request was recorded, the board is gone or the caller has nothing to
+ * do with it (0109's neutrality), so success is reported as "sent" and
+ * nothing more; a rejection just re-arms the button. */
+function RequestAccessAction(props: { onClick: () => void | Promise<void> }) {
+  const [state, setState] = createSignal<'idle' | 'pending' | 'sent' | 'error'>('idle');
+  const labels = {
+    idle: 'Request access',
+    pending: 'Requesting…',
+    sent: 'Request sent ✓',
+    error: "Couldn't send — try again",
+  } as const;
+  return (
+    <Button
+      disabled={state() === 'pending' || state() === 'sent'}
+      onClick={() => {
+        if (state() === 'pending' || state() === 'sent') return;
+        setState('pending');
+        void Promise.resolve(props.onClick()).then(
+          () => setState('sent'),
+          () => setState('error'),
+        );
+      }}
+    >
+      {labels[state()]}
+    </Button>
+  );
+}
+
 /** The secondary action: href renders a link, onClick a quiet button
  *  (#118's "Go back" is a history step, not a page). */
 function SecondaryAction(props: { action: StatusAction }) {
@@ -273,12 +306,22 @@ export function StatusPage(props: StatusPageProps) {
             <Show
               when={action().href}
               fallback={
-                // 429 always retries through the countdown button; other
-                // click actions are immediate (the preset carries the
-                // reload default, wiring sites may pass a smarter one).
+                // 429 always retries through the countdown button; 403's
+                // request action owns its own states; other click
+                // actions are immediate (the preset carries the reload
+                // default, wiring sites may pass a smarter one).
                 <Show
                   when={props.variant === '429'}
-                  fallback={<Button onClick={() => action().onClick?.()}>{action().label}</Button>}
+                  fallback={
+                    <Show
+                      when={props.variant === '403' && props.onRequestAccess}
+                      fallback={
+                        <Button onClick={() => action().onClick?.()}>{action().label}</Button>
+                      }
+                    >
+                      {(request) => <RequestAccessAction onClick={request()} />}
+                    </Show>
+                  }
                 >
                   <RetryAction
                     seconds={props.retryAfterSeconds}

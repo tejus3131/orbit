@@ -148,14 +148,16 @@ this catalogue lives in `src/lib/errors/status-variant.ts`:
 
 Wired: the 404 catch-all route (SSR 404), signed-out `/profile` (SSR
 401, sign-in carries `next` via `src/lib/next-path.ts`), the denied
-board (403), and the app-level `<Errored>` in `App.tsx`, which picks the
-variant from the thrown cause and 500s with a Retry otherwise. Not
-wired yet: 410 (the denied snapshot doesn't distinguish a removed board
-from no access), 429 at page level (rate limits surface in toasts
-today), 503 (no maintenance gate exists). The board 403 has no live
-"Request access" action yet: the existing access-request flow reads the
-board row under board RLS, which hides it from exactly the person a 403
-is for — a self-request needs a small security-definer RPC first.
+board (403 — with its live "Request access" action:
+`requestSelfBoardAccess`, `src/lib/access.ts`, over the neutral
+`self_request_board_access` SECURITY DEFINER op, migration `0109` — the
+op replies identically whether the board is missing, the caller is
+outside its workspace or the request was recorded, so the button's
+"sent" state is all it can ever claim), and the app-level `<Errored>`
+in `App.tsx`, which picks the variant from the thrown cause and 500s
+with a Retry otherwise. Not wired yet: 410 (the denied snapshot doesn't
+distinguish a removed board from no access), 429 at page level (rate
+limits surface in toasts today), 503 (no maintenance gate exists).
 
 ## UI boundaries
 

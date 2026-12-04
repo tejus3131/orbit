@@ -224,7 +224,7 @@ export const PAGES: Record<string, PlaygroundPage> = {
               <StatusPage
                 variant="403"
                 onRequestAccess={() => {}}
-                message="Display-only here: the live request needs the access-request flow to serve self-requests first."
+                message="Display-only here: the live action self-requests on the denied board page (0109) — but the states are real: click me."
               />
             </div>
             <div class="rounded-orb-md border border-orb-line">

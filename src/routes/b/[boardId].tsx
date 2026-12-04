@@ -14,6 +14,7 @@ import { BoardColumn } from '../../components/board/BoardColumn';
 import { StatusPage } from '../../components/StatusPage';
 import { PanelBoundary } from '../../components/PanelBoundary';
 import { ACCESS_ENTITY, createBoardEngine, createEngine } from '../../lib/sync';
+import { requestSelfBoardAccess } from '../../lib/access';
 import { perfTrack } from '../../lib/perf';
 import {
   cachedStream,
@@ -1244,14 +1245,25 @@ export default function Board(props: RouteProps<'/b/:boardId'>) {
       <Title>
         {view().board.name || 'Board'} - {brand.name}
       </Title>
-      {/* The 403 face (card #119). "Request access" stays unwired: the
-          existing access-request flow reads the board row under board RLS
-          (boards_select_member needs user_board_access), which hides the
-          board from exactly the person this page is for — a self-request
-          needs a small security-definer RPC first. The page still updates
-          on its own once an admin grants access (the snapshot flips
-          denied). */}
-      <Show when={!view().denied} fallback={<StatusPage variant="403" />}>
+      {/* The 403 face (card #119), with its "Request access" action
+          (0109): the self-request op is SECURITY DEFINER precisely so
+          this page's person — who cannot see the board row under RLS —
+          can ask for it. The op replies identically whether the board
+          is gone, the caller is outside its workspace or the request
+          was recorded, so the button's "sent" state is all it can ever
+          say. The page still updates on its own once an admin grants
+          access (the snapshot flips denied). */}
+      <Show
+        when={!view().denied}
+        fallback={
+          <StatusPage
+            variant="403"
+            onRequestAccess={async () => {
+              await requestSelfBoardAccess(props.params.boardId);
+            }}
+          />
+        }
+      >
         {/* dvh, not vh (#236): the mobile browser's collapsing URL bar
             shrinks the visual viewport below 100vh, and the board's bottom
             edge must stay inside it — with vh the last sliver of the shell
