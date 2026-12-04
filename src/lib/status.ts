@@ -124,8 +124,9 @@ export async function setStatus(input: {
   if (!user) throw new AuthRequiredError();
   // One write path (ADR-5): the same per-op function the MCP set_status
   // tool runs, under the caller's own JWT. The 'minutes' key is the
-  // web's self-clearing window — the op sets clear_at from it (the tool
-  // schema does not declare it, so agent statuses keep their expiry).
+  // web's self-clearing window — the op settles clear_at on every write
+  // (now + minutes when positive, no limit otherwise), and the tool
+  // schema declares the same key (0121), so both surfaces arm it.
   const { error } = await supabase.rpc('mcp_set_status', {
     p_user_id: user.id,
     p_arg: {

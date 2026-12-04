@@ -74,6 +74,13 @@ export const notificationsTools: ToolDef[] = [
         emoji: { type: 'string', maxLength: 4 },
         label: { type: 'string', maxLength: 60 },
         dnd: { type: 'boolean' },
+        minutes: {
+          type: 'integer',
+          minimum: 1,
+          maximum: 10080,
+          description:
+            'Minutes until the status clears itself (the web picker: 30 min … 4 hours). Omit for no limit.',
+        },
       },
       additionalProperties: false,
     },
