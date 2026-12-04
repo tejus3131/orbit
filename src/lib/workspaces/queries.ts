@@ -6,6 +6,7 @@ import { query } from '@solidjs/router';
 
 import { createSupabaseRequestClient } from '../../server/supabase';
 import { requireUser } from '../require-user';
+import { offlineRead, shellRenderHold } from '../offline-query';
 import type {
   Invite,
   Member,
@@ -16,9 +17,14 @@ import type {
 } from './types';
 import { myRoleIn, readWorkspaceCookie } from './current';
 
-/** Every workspace I'm in, with the cookie-marked current choice. */
-export const getMyWorkspaces = query(async (): Promise<MyWorkspace[]> => {
+/** Every workspace I'm in, with the cookie-marked current choice. The
+ *  query wraps the server read with the offline contract (#254): an
+ *  offline reload serves the saved list, a real answer always wins. */
+async function readMyWorkspaces(): Promise<MyWorkspace[]> {
   'use server';
+  // The offline shell's build render (#254): hold, never answer.
+  const hold = shellRenderHold();
+  if (hold) return hold;
   const supabase = createSupabaseRequestClient();
   const user = await requireUser(supabase);
   if (!user) return [];
@@ -65,7 +71,12 @@ export const getMyWorkspaces = query(async (): Promise<MyWorkspace[]> => {
   // Only the cookie choice is "current" — a stale/absent cookie means
   // NO workspace is selected, and the dashboard shows the picker.
   return list.map((w) => ({ ...w, current: w.id === current }));
-}, 'workspaces');
+}
+
+export const getMyWorkspaces = query(
+  () => offlineRead('workspaces', readMyWorkspaces, []),
+  'workspaces',
+);
 
 /**
  * The workspace page's data, fetched under the caller's session: members,
@@ -207,13 +218,18 @@ export async function loadWorkspaceDetail(
   };
 }
 
-/** The members/settings page data (SSR + the engine's refresh). */
+/** The members/settings page data (SSR + the engine's refresh). The
+ *  offline wrapper (#254) serves the saved bundle on a transport
+ *  failure, so an offline reload of the workspace pages paints. */
+async function readWorkspaceDetail(workspaceId: string): Promise<WorkspaceDetail | null> {
+  'use server';
+  const supabase = createSupabaseRequestClient();
+  return loadWorkspaceDetail(supabase, workspaceId);
+}
+
 export const getWorkspaceDetail = query(
-  async (workspaceId: string): Promise<WorkspaceDetail | null> => {
-    'use server';
-    const supabase = createSupabaseRequestClient();
-    return loadWorkspaceDetail(supabase, workspaceId);
-  },
+  (workspaceId: string) =>
+    offlineRead(`workspace-detail:${workspaceId}`, () => readWorkspaceDetail(workspaceId), null),
   'workspace-detail',
 );
 

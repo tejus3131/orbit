@@ -24,10 +24,13 @@ const STORE = 'entries';
 /** Bump to wipe every cached entry on upgrade (shapes change with it). */
 const VERSION = 1;
 
-/** Entries kept before the LRU sweep starts deleting the stalest. */
-const MAX_ENTRIES = 300;
-/** An entry older than this reads as a miss (and is deleted). */
-const TTL_MS = 7 * 24 * 60 * 60 * 1000;
+/** Entries kept before the LRU sweep starts deleting the stalest. The
+ *  offline contract (#254) raised this from 300: the cache is what an
+ *  offline reload paints from, so a month of boards stays warm. */
+const MAX_ENTRIES = 1000;
+/** An entry older than this reads as a miss (and is deleted). 30 days
+ *  (#254): the offline shell's data horizon. */
+const TTL_MS = 30 * 24 * 60 * 60 * 1000;
 /** LRU sweeps run every Nth write — cheap amortized, never per-write. */
 const SWEEP_EVERY = 25;
 

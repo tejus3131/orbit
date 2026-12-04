@@ -1,10 +1,12 @@
 import { Title } from '@solidjs/meta';
-import { useLocation } from '@solidjs/router';
+import { revalidate, useLocation } from '@solidjs/router';
 import { httpStatus } from '@solidjs/web';
 import { Errored, Loading, Show, createEffect, createMemo, onSettled } from 'solid-js';
 import type { StatusVariant } from './lib/errors/status-variant';
 import { paths, Router } from './router';
-import { getMe } from './lib/auth';
+import { endServerSession, getMe } from './lib/auth';
+import { connectivity, onConnectivityChange } from './lib/offline-state';
+import { clearPendingSignOut, pendingSignOut } from './lib/offline-identity';
 import { swNavigated } from './lib/sw-update';
 import { StatusPage } from './components/StatusPage';
 import { RouteBoundary } from './components/RouteBoundary';
@@ -99,6 +101,32 @@ export default function App() {
           // (the durable outbox unavailable); returned so it uninstalls
           // with the app root.
           return installUnloadGuard();
+        });
+        // #254 — the offline sign-out's server half and the reconnect
+        // refresh: a pending sign-out ends the server session the
+        // moment the network answers (wrapped reads stay off the
+        // network while the flag is set, so nothing uses the session
+        // first), and every read revalidates itself when connectivity
+        // returns — no signed-out flash, no manual reload.
+        onSettled(() => {
+          let online = connectivity() !== 'offline';
+          const settle = async () => {
+            if (pendingSignOut()) {
+              try {
+                await endServerSession();
+                clearPendingSignOut();
+              } catch {
+                return; // still unreachable — the flag keeps reads local
+              }
+            }
+            revalidate();
+          };
+          if (pendingSignOut()) void settle();
+          return onConnectivityChange(() => {
+            const next = connectivity() !== 'offline';
+            if (next && !online) void settle();
+            online = next;
+          });
         });
         // Scope the cache AND the entity store to the signed-in user: a
         // session that ends without the sign-out form (expiry, a 401

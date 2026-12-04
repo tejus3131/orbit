@@ -14,6 +14,7 @@ import { env } from 'virtual:solid-env/server';
 
 import { createSupabaseRequestClient } from '../../server/supabase';
 import { requireUser } from '../require-user';
+import { offlineRead, shellRenderHold } from '../offline-query';
 import { evaluateAllFlags, type FlagValues } from './evaluate';
 import { posthogEvaluateFlags } from './provider';
 import { FLAGS, type FlagDef, type FlagKey, type FlagValue } from './registry';
@@ -56,8 +57,12 @@ export type FlagSnapshot = {
   readonly values: FlagValues;
 };
 
-export const getFlagSnapshot = query(async (): Promise<FlagSnapshot> => {
+async function readFlagSnapshot(): Promise<FlagSnapshot> {
   'use server';
+  // The offline shell's build render (#254): hold, never answer — the
+  // shell must bake in no evaluated flags either.
+  const hold = shellRenderHold();
+  if (hold) return hold;
   const identity = await resolveIdentity();
   // Anonymous requests never call PostHog (quota discipline — there is
   // no identity to evaluate against), and neither does a build without
@@ -82,7 +87,18 @@ export const getFlagSnapshot = query(async (): Promise<FlagSnapshot> => {
     console.error('[flags] evaluation failed — serving declared fallbacks:', error);
     return { values: evaluateAllFlags(null, { workspaceId: identity.workspaceId }) };
   }
-}, 'flags');
+}
+
+/** The request-scoped snapshot, wrapped with the offline contract
+ *  (#254): an offline reload serves the saved values; the signed-out
+ *  stand-in is the same anonymous evaluation the server answers with. */
+export const getFlagSnapshot = query(
+  () =>
+    offlineRead('flags', readFlagSnapshot, {
+      values: evaluateAllFlags(null, { workspaceId: null }),
+    } satisfies FlagSnapshot),
+  'flags',
+);
 
 /** The single typed accessor — the ONLY way application code reads a
  *  flag value. Takes the snapshot (observed via useFlags(), or awaited

@@ -16,6 +16,7 @@ import {
   createSupabaseServiceClient,
 } from '../server/supabase';
 import { requireFreshUser } from './require-user';
+import { offlineRead, shellRenderHold } from './offline-query';
 import type { Database } from '../types/database.generated';
 
 export type Profile = Database['public']['Tables']['profiles']['Row'];
@@ -31,9 +32,18 @@ export type MeProfile = Pick<
   | 'created_at'
 >;
 
-/** Who is signed in, from their profile row (RLS: own + peers). */
-export const getMe = query(async (): Promise<MeProfile | null> => {
+/** Who is signed in, from their profile row (RLS: own + peers). The
+ *  query wraps the server read with the offline contract (#254):
+ *  network first, the saved identity on a transport failure, and a
+ *  server "no session" always winning — so an offline reload still
+ *  knows who is signed in (and the user-scoped cache stays readable),
+ *  while a real sign-out is never mistaken for the network's silence. */
+async function readMe(): Promise<MeProfile | null> {
   'use server';
+  // The offline shell's build render (#254): never answer — the shell
+  // document must carry no session state at all.
+  const hold = shellRenderHold();
+  if (hold) return hold;
   const supabase = createSupabaseRequestClient();
   // Profile surface: the fallback below synthesizes email and created_at
   // from the Auth user object — fields claims don't faithfully carry
@@ -60,7 +70,23 @@ export const getMe = query(async (): Promise<MeProfile | null> => {
       created_at: user.created_at ?? new Date().toISOString(),
     }
   );
-}, 'me');
+}
+
+export const getMe = query(() => offlineRead('me', readMe, null), 'me');
+
+/**
+ * End this device's server session without the form action's redirect —
+ * the offline sign-out's pending flush (#254) calls it the moment the
+ * network returns, before any wrapped read uses the session again. Same
+ * scope as `signOut` (local, #238); the cookie-clearing response is the
+ * half of the local sign-out a client can never do itself.
+ */
+export async function endServerSession(): Promise<boolean> {
+  'use server';
+  const supabase = createSupabaseRequestClient();
+  await supabase.auth.signOut({ scope: 'local' });
+  return true;
+}
 
 /**
  * Send a magic-link email. Works as a plain form post before hydration;
