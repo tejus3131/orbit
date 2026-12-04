@@ -46,7 +46,7 @@ export async function updateList(listId: string, patch: { name?: string; descrip
   if (error) throw orbitFromPostgrest(error) ?? new Error('Could not update that list');
 }
 
-export async function deleteList(listId: string) {
+export async function deleteList(listId: string): Promise<{ alreadyGone: boolean }> {
   'use server';
   const supabase = createSupabaseRequestClient();
   const id = assertId(listId, 'list id');
@@ -54,9 +54,15 @@ export async function deleteList(listId: string) {
   // One write path (ADR-5): the same per-op function the MCP delete_list
   // tool runs — the time capsule's refusal (a list never takes its cards
   // with it, 0059) lives only in SQL now, identical for web and MCP.
-  const { error } = await supabase.rpc('mcp_delete_list', {
+  // #257: a list that is already gone (the replay of an offline-queued
+  // delete) is a SUCCESS that says so, not an error.
+  const { data, error } = await supabase.rpc('mcp_delete_list', {
     p_user_id: user.id,
     p_arg: { list_id: id } as never,
   });
   if (error) throw orbitFromPostgrest(error) ?? new Error('Could not delete that list');
+  return {
+    alreadyGone:
+      (data as { data?: { already_gone?: boolean } } | null)?.data?.already_gone ?? false,
+  };
 }
