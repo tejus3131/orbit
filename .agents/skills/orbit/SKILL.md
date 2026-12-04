@@ -22,7 +22,7 @@ timelines and notifications like it does for a human.
 
 A workspace you create with `create_workspace` joins THIS connection's
 scope with full workspace permissions — the result says so and carries
-`connection_path`, the page where your human can narrow that grant.
+`connection_url`, the page where your human can narrow that grant.
 Tell them about it; the auto-grant is broad, and they may want it
 tighter.
 

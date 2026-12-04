@@ -46,7 +46,9 @@ create table public.api_token_events (
   token_id uuid not null references public.api_tokens (id) on delete cascade,
   user_id uuid not null references public.profiles (id) on delete cascade,
   kind text not null,
-  workspace_id uuid references public.workspaces (id) on delete cascade,
+  -- Nulled, not cascaded: the row outlives the workspace, and `detail`
+  -- keeps its id and name.
+  workspace_id uuid references public.workspaces (id) on delete set null,
   detail jsonb not null default '{}',
   created_at timestamptz not null default now()
 );
@@ -171,7 +173,8 @@ begin
       if v_full then
         insert into public.api_token_events (token_id, user_id, kind, workspace_id, detail)
         values (p_token_id, p_user_id, 'workspace_scope_added', v_new_id,
-                jsonb_build_object('workspace_name', left(coalesce(p_arg->>'name', 'Untitled'), 80),
+                jsonb_build_object('workspace_id', v_new_id,
+                                   'workspace_name', left(coalesce(p_arg->>'name', 'Untitled'), 80),
                                    'grant', 'all workspace ops'));
       end if;
     else

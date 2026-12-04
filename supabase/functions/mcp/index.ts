@@ -1412,6 +1412,12 @@ Deno.serve(async (request) => {
           isError: true,
         });
       }
+      // create_workspace names the connection page (0100); the database has
+      // no origin, so the full link the agent hands its human is built here.
+      const payload = result.data as { connection_path?: string; connection_url?: string } | null;
+      if (payload?.connection_path) {
+        payload.connection_url = `${APP_ORIGIN}${payload.connection_path}`;
+      }
       return reply({
         content: [{ type: 'text', text: JSON.stringify(result.data ?? null, null, 2) }],
         isError: false,

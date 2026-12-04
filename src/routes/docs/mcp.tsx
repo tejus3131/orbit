@@ -252,8 +252,8 @@ const TOOLS: { name: string; args: string; returns: string; note?: string }[] = 
   {
     name: 'create_workspace',
     args: 'name',
-    returns: 'workspace_id, connection_id, connection_path, scope_note',
-    note: 'you become its owner; the workspace joins this connection with full workspace permissions — the user can restrict it at connection_path',
+    returns: 'workspace_id, connection_id, connection_path, connection_url, scope_note',
+    note: 'you become its owner; the workspace joins this connection with full workspace permissions — the user can restrict it at connection_url',
   },
   {
     name: 'invite_member',
