@@ -87,6 +87,10 @@ update without losing what I'm doing."
   the requested route after hydrating it (`isShellDocument`).
 - **Reconnect (#254):** a live source that failed while offline is
   pulled again when connectivity returns (`src/lib/sync.ts`).
+- **Unsaved boards, offline (#255):** clicking a link to a board with
+  no saved snapshot stays on the page and says so
+  (`src/lib/offline-board-guard.ts`); reaching one by URL shows the
+  board route's offline page.
 - **Prefetch** (`src/lib/prefetch.ts`): at idle time, warms the boards
   you opened recently and the targets of incoming notifications.
 - **Writes:** every edit goes through the sync engine's outbox

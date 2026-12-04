@@ -112,21 +112,19 @@ test('offline reload of the dashboard paints saved data, not the offline page', 
   await ctx.close();
 });
 
-// ── case 2: an offline board open never crashes ───────────────────────────
+// ── case 2: an unsaved board does not open offline ───────────────────────────
 
-test('offline board open (cold route chunk, no SW) shows the offline page, not 500', async ({
-  browser,
-}) => {
+test('offline click on a never-opened board stays put and says why', async ({ browser }) => {
   const ctx = await context(browser, 'member', false);
   const page = await ctx.newPage();
   await openHome(page);
   await ctx.setOffline(true);
-  // The board route's chunk was never fetched: the import fails — the
-  // route boundary must read that as the network's word.
+  await expect(page.getByText('Offline — changes will sync when you reconnect')).toBeVisible();
   await page.locator(`a[href="/b/${BOARDS.roadmap}"]`).first().click();
 
-  await expect(page.getByText(OFFLINE, { exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
+  // #255 — nothing of this board is saved, so it does not open.
+  await expect(page.getByText("You're offline — can't open this board")).toBeVisible();
+  expect(new URL(page.url()).pathname).toBe('/');
   await expect(page.getByText(GENERIC_500)).toBeHidden();
   await expectNoTransportLeakage(page);
   await ctx.close();
@@ -140,20 +138,14 @@ test('offline board open (full load, SW shell) stays signed-in and names the con
   await openHome(page);
   await warmServiceWorker(page);
   await ctx.setOffline(true);
-  // A board this device never opened: the shell hydrates, the identity
-  // and session reads answer from the saved copies (#254 — the page
-  // stays signed-in), and only the board's own channel is silent: the
-  // empty board with its Offline chip is the honest face for a board
-  // with nothing saved — the offline status page belongs to the
-  // nothing-saved-AT-ALL device now.
+  // A board this device never opened, reached by its URL: the shell
+  // hydrates, the identity answers from the saved copy (#254), and the
+  // board route says why it cannot show this one (#255).
   await page.goto(`/b/${BOARDS.roadmap}`).catch(() => {});
 
   expect(page.url(), 'the SW answered, not the browser error page').toContain('localhost:3000');
-  // The board's own Offline chip — not the offline STATUS page (that
-  // belongs to a device with nothing saved at all), and the nav's
-  // signed-in face stays (the saved identity answered).
-  await expect(page.getByText('Offline', { exact: true })).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByText(OFFLINE, { exact: true })).toBeHidden();
+  await expect(page.getByText(OFFLINE, { exact: true })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole('link', { name: 'Back to your boards' })).toBeVisible();
   await expect(page.getByRole('navigation').first().getByTitle('Mia Member')).toBeVisible();
   await expectNoTransportLeakage(page);
   await ctx.close();

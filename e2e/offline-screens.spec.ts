@@ -3,10 +3,9 @@
 // says so BEFORE the user starts — controls disable with a visible
 // reason (never tooltip-only), an uncached board open says why with a
 // way back (plus the quiet toast), and everything re-enables the moment
-// the connection returns. Every journey loads online first (identity
-// work pending: an offline reload forgets the session), then drives the
-// browser's own offline via context.setOffline — the app sees exactly
-// what a dropped connection presents.
+// the connection returns. Every journey loads online first, then drives
+// the browser's own offline via context.setOffline — the app sees
+// exactly what a dropped connection presents.
 import {
   expect,
   test,
@@ -16,7 +15,7 @@ import {
   type Page,
 } from '@playwright/test';
 
-import { gotoHydrated, openHome } from './support/board';
+import { card, gotoHydrated, openHome } from './support/board';
 import { authFile, BOARDS, WORKSPACE_ALPHA } from './support/seed';
 
 /** The shared "disabled, and why" note (src/components/OfflineNote). */
@@ -129,38 +128,6 @@ test('offline profile disables account controls with the reason, and re-enables'
   await ctx.close();
 });
 
-// ── an uncached board open: the calm page, the toast, the way back ────────
-
-test('offline open of an unopened board shows the why + toast, and loads on reconnect', async ({
-  browser,
-}) => {
-  const ctx = await context(browser, 'member');
-  const page = await ctx.newPage();
-  await openHome(page);
-  // Open one board online: the route chunk is warm, this board cached.
-  await page.locator(`a[href="/b/${BOARDS.roadmap}"]`).first().click();
-  await page.locator('section[data-column]').first().waitFor({ state: 'visible', timeout: 15_000 });
-  await page.getByTitle('All boards').click();
-  await expect(page.getByRole('button', { name: '+ New board' })).toBeVisible();
-
-  // Offline, a board this device never opened can't load — the app
-  // says so before the engine starts, and stays calm.
-  await ctx.setOffline(true);
-  await page.locator(`a[href="/b/${BOARDS.announcements}"]`).first().click();
-
-  await expect(page.getByText(BOARD_TOAST)).toBeVisible();
-  await expect(page.getByText("You're offline", { exact: true })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Back to your boards' })).toBeVisible();
-  await expectNoLeakage(page);
-
-  // The moment the connection returns, the gate lifts and the board
-  // loads on its own — no manual retry. (The toast dismisses on its own
-  // five-second timer, so its visibility ends is not asserted here.)
-  await ctx.setOffline(false);
-  await page.locator('section[data-column]').first().waitFor({ state: 'visible', timeout: 25_000 });
-  await ctx.close();
-});
-
 // ── an uncached connection open: nothing of it is ever cached ────────────
 
 test('offline open of a connection shows the why + toast, and loads on reconnect', async ({
@@ -225,5 +192,40 @@ test('offline board settings disable access controls but keep board writing enab
 
   await ctx.setOffline(false);
   await expectReenabled(page.getByRole('button', { name: 'None', exact: true }).first());
+  await ctx.close();
+});
+
+// ── a board link, offline: unsaved boards stay closed ─────────────────────
+
+test('offline, clicking a board that was never opened says so and stays put', async ({
+  browser,
+}) => {
+  const ctx = await context(browser, 'member');
+  const page = await ctx.newPage();
+  const link = (id: string) => page.locator(`a[href="/b/${id}"]`).first();
+  // Roadmap is opened (saved on the device), Announcements only listed.
+  await gotoHydrated(page, `/b/${BOARDS.roadmap}`);
+  await expect(card(page, 'Seed card 1')).toBeVisible();
+  await openHome(page);
+  await expect(link(BOARDS.announcements)).toBeVisible();
+  await ctx.setOffline(true);
+  await expect(page.getByText('Offline — changes will sync when you reconnect')).toBeVisible();
+
+  await link(BOARDS.announcements).click();
+  await expect(page.getByText(BOARD_TOAST)).toBeVisible();
+  expect(new URL(page.url()).pathname).toBe('/');
+
+  await link(BOARDS.roadmap).click();
+  await expect(card(page, 'Seed card 1')).toBeVisible();
+  await expectNoLeakage(page);
+
+  // Back online, the other board opens like any other.
+  await ctx.setOffline(false);
+  await expect(page.getByText('Offline — changes will sync when you reconnect')).toBeHidden({
+    timeout: 20_000,
+  });
+  await page.getByTitle('All boards').click();
+  await link(BOARDS.announcements).click();
+  await expect(page.locator('section[data-column]').first()).toBeVisible();
   await ctx.close();
 });
