@@ -213,7 +213,7 @@ begin
   -- The withheld report: mentioned people who cannot see the board,
   -- and mentioned teams with no accessible member at all.
   select coalesce(jsonb_agg(jsonb_build_object('id', x.ref, 'name',
-             coalesce(nullif(pr.display_name, ''), split_part(pr.email, '@', 1)))
+             coalesce(nullif(pr.display_name, ''), split_part(pr.email, '@', 1), 'someone'))
            order by x.ref), '[]'::jsonb)
   into v_rows
   from (select distinct ref from public.parse_mentions(p_body) pm
@@ -244,7 +244,7 @@ begin
       from unnest(v_targets) as t), '[]'::jsonb),
     'withheld_users', v_rows,
     'withheld_teams', coalesce((
-      select jsonb_agg(jsonb_build_object('id', x.ref, 'name', te.name) order by x.ref)
+      select jsonb_agg(jsonb_build_object('id', x.ref, 'name', coalesce(te.name, 'a team')) order by x.ref)
       from (select distinct ref from public.parse_mentions(p_body) pm
             where pm.kind = 'team') x
       left join public.teams te on te.id = x.ref
