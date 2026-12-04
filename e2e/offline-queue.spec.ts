@@ -1,0 +1,133 @@
+// O2: the offline queue (card #256): every queueable action — a card
+// create, its rename, a list create, a card comment, a board chat
+// message — parks durably when the browser goes offline, and the
+// APP-WIDE drainer (mounted at the app root, not the board route)
+// sends them exactly once when a new page comes back online on the
+// DASHBOARD. The board itself is never opened again in that context:
+// the queue is drained by the app, not by the board page.
+//
+// A fresh context (no device cache, no optimistic state) proves every
+// change landed on the server, exactly once — no double create, no
+// duplicate comment, no duplicate chat message.
+import { expect, test } from '@playwright/test';
+
+import { card, column, gotoHydrated, liveBoard } from './support/board';
+import { BOARDS, authFile } from './support/seed';
+
+test.use({ storageState: authFile('owner') });
+
+test('offline changes queue, and a dashboard page drains them exactly once', async ({
+  page,
+  context,
+  browser,
+}) => {
+  const run = Date.now().toString(36);
+  const offlineCard = `E2E offline card ${run}`;
+  const renamed = `${offlineCard} (renamed)`;
+  const listName = `E2E offline list ${run}`;
+  const commentBody = `E2E offline comment ${run}`;
+  const chatBody = `E2E offline chat ${run}`;
+  const boardUrl = `/b/${BOARDS.roadmap}`;
+
+  await test.step('load the seeded board online first', async () => {
+    await gotoHydrated(page, boardUrl);
+    await expect(column(page, 'To do')).toBeVisible();
+  });
+
+  await test.step('go offline: every queueable change parks as pending', async () => {
+    await context.setOffline(true);
+    const todo = column(page, 'To do');
+
+    // A card create.
+    await todo.getByRole('button', { name: '+ Add card' }).click();
+    await todo.getByPlaceholder('Card title…').fill(offlineCard);
+    await todo.getByRole('button', { name: 'Add', exact: true }).click();
+    await expect(card(page, offlineCard).getByText('Syncing')).toBeVisible();
+
+    // Its rename, a comment on it (the card drawer).
+    const drawer = page.getByRole('complementary');
+    await card(page, offlineCard).click();
+    await drawer.getByRole('button', { name: '⚙ Settings' }).click();
+    const titleInput = drawer
+      .getByText('Title', { exact: true })
+      .locator('..')
+      .getByRole('textbox');
+    await titleInput.fill(renamed);
+    await titleInput.press('Enter');
+    const composer = drawer.locator(
+      '[data-placeholder="Write a comment… markdown, @ to mention, # to cite a card"]',
+    );
+    await composer.click();
+    await composer.fill(commentBody);
+    await drawer.getByRole('button', { name: 'Send', exact: true }).click();
+    await expect(
+      drawer.locator('[data-comment-id]').filter({ hasText: commentBody }),
+    ).toBeVisible();
+    await drawer.getByRole('button', { name: '×' }).click();
+    await expect(card(page, renamed).getByText('Syncing')).toBeVisible();
+
+    // A list create.
+    await page.getByRole('button', { name: '+ Add list' }).click();
+    await page.getByPlaceholder('List name…').fill(listName);
+    await page.getByRole('button', { name: 'Add list', exact: true }).click();
+    await expect(column(page, listName)).toBeVisible();
+
+    // A board chat message.
+    await liveBoard(page).getByTitle('Board chat').click();
+    const chatComposer = page.locator(
+      '[data-placeholder="Message the board… @ to mention, # to cite a card or tag"]',
+    );
+    await chatComposer.click();
+    await chatComposer.fill(chatBody);
+    await page.getByRole('button', { name: 'Send', exact: true }).click();
+    await expect(page.locator('[data-msg-id]').filter({ hasText: chatBody })).toBeVisible();
+  });
+
+  await test.step('close the board page; a DASHBOARD page comes back online', async () => {
+    await page.close();
+    await context.setOffline(false);
+    const dash = await context.newPage();
+    await dash.goto('/');
+    // The boards list renders — the app is up, the board is NOT open,
+    // and the app-wide drainer owns the queue from here.
+    await expect(dash.getByRole('link', { name: new RegExp(BOARDS.roadmap, 'i') })).toBeVisible({
+      timeout: 15_000,
+    });
+    await dash.close();
+  });
+
+  // The writes are durable server-side: a FRESH context (no device
+  // cache, no service worker, no optimistic state) renders the board
+  // from the server — every offline change is there, exactly once.
+  await test.step('every change landed exactly once', async () => {
+    const verify = await browser.newContext({
+      storageState: authFile('owner'),
+      serviceWorkers: 'block',
+    });
+    const other = await verify.newPage();
+    await other.goto(boardUrl);
+    const todo = column(other, 'To do');
+    await expect(card(todo, renamed)).toBeVisible({ timeout: 25_000 });
+    // The create landed once (the original title is gone — the rename
+    // won), and the card is not duplicated.
+    await expect(other.getByText(offlineCard, { exact: true })).toHaveCount(0);
+    await expect(other.getByText(renamed, { exact: true })).toHaveCount(1);
+    // The list create landed once.
+    await expect(column(other, listName)).toBeVisible();
+
+    // The comment landed once.
+    const drawer = other.getByRole('complementary');
+    await card(other, renamed).click();
+    await expect(drawer.locator('[data-comment-id]').filter({ hasText: commentBody })).toHaveCount(
+      1,
+      { timeout: 15_000 },
+    );
+
+    // The chat message landed once.
+    await liveBoard(other).getByTitle('Board chat').click();
+    await expect(other.locator('[data-msg-id]').filter({ hasText: chatBody })).toHaveCount(1, {
+      timeout: 15_000,
+    });
+    await verify.close();
+  });
+});

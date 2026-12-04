@@ -1,5 +1,5 @@
 import { liveQuery, revalidate } from '@solidjs/router';
-import { For, Show, createEffect, createMemo, onSettled, createSignal } from 'solid-js';
+import { For, Show, createEffect, createMemo, onSettled, onCleanup, createSignal } from 'solid-js';
 
 import { PasskeyPrompt } from '../components/PasskeyPrompt';
 import { Avatar } from '../components/Avatar';
@@ -15,7 +15,7 @@ import {
   type BoardsSnapshot,
   type BoardSummary,
 } from '../lib/boards';
-import { createEngine } from '../lib/sync';
+import { createEngine, type OpSpec } from '../lib/sync';
 import { warmRecentBoards } from '../lib/prefetch';
 import { cachedStream, cacheGet, cachePut } from '../lib/cache';
 import { SeoHead } from '../lib/seo';
@@ -41,6 +41,14 @@ import {
   type WorkspaceOpPayload,
 } from '../lib/workspace-ops';
 import { errorMessage } from '../lib/error-message';
+import {
+  createQueueSurface,
+  parksQueued,
+  registerBoardsSurface,
+  releaseBoardsSurface,
+  WORKSPACE_QUEUE_KINDS,
+} from '../lib/outbox-authors';
+import type { OutboxRecord } from '../lib/outbox-store';
 import { captureDashboardEmptyShown } from '../lib/telemetry';
 import { useOpFailures } from '../lib/op-failures';
 import { FailureToasts } from '../components/board/FailureToasts';
@@ -186,6 +194,70 @@ function BoardsDashboard(props: { profile: () => import('../lib/auth').MeProfile
     },
   );
 
+  // ── the durable queue for the dashboard's own writes (#256) ──────────
+  // A board create/delete survives the tab dying and the dashboard
+  // closing: the record enqueues before the dispatch, replays as a
+  // pending row on reopen, and drains under the shared per-user Web
+  // Lock — here while the dashboard lives, the app-wide drainer
+  // otherwise. The boards-surface registration tells that drainer
+  // these records have a live owner while this page is open.
+  const queue = createQueueSurface({
+    engine,
+    userId: () => me()?.id,
+    owns: (record) => WORKSPACE_QUEUE_KINDS.has(record.kind),
+  });
+  registerBoardsSurface();
+  /** Rebuild a replayed board create/delete's engine spec from its
+   *  stored record (the registry contract: closures are never
+   *  persisted). Records from another workspace are never adopted
+   *  here — their write belongs to their dashboard. */
+  const boardsSpecFromRecord = (record: OutboxRecord): OpSpec<BoardsSnapshot> | null => {
+    const payload = record.payload as WorkspaceOpPayload & { teamTarget?: string | null };
+    if (record.kind === 'board-created') {
+      const created = payload as BoardCreatedOp;
+      if (created.board.workspace_id !== currentWorkspaceId()) return null;
+      return {
+        kind: created.kind,
+        guards: guardsForBoardsOp(created),
+        tempIds: tempIdsForBoardsOp(created),
+        describe: () =>
+          describeWorkspaceOp(created, {
+            boardName: (id) => engine.view().boards.find((b) => b.id === id)?.name ?? null,
+          }),
+        apply: (draft) => applyBoardsOp(draft, created),
+        send: () =>
+          createBoard(
+            created.board.name,
+            created.board.client_op ?? null,
+            created.board.description ?? '',
+            payload.teamTarget ?? null,
+          ),
+        echo: (durable) => echoBoardsOp(durable, created),
+      };
+    }
+    if (record.kind === 'board-deleted') {
+      const removed = payload as BoardDeletedOp;
+      if (!engine.view().boards.some((board) => board.id === removed.boardId)) return null;
+      return {
+        kind: removed.kind,
+        guards: guardsForBoardsOp(removed),
+        describe: () =>
+          describeWorkspaceOp(removed, {
+            boardName: (id) => engine.view().boards.find((b) => b.id === id)?.name ?? null,
+          }),
+        apply: (draft) => applyBoardsOp(draft, removed),
+        send: () => deleteBoard(removed.boardId),
+        echo: (durable) => echoBoardsOp(durable, removed),
+      };
+    }
+    return null;
+  };
+  void queue.rehydrate(boardsSpecFromRecord);
+  onCleanup(() => {
+    queue.dispose();
+    releaseBoardsSurface();
+  });
+
   const addBoard = (name: string, description: string, teamTarget?: string | null) => {
     const payload: BoardCreatedOp = {
       kind: 'board-created',
@@ -202,25 +274,47 @@ function BoardsDashboard(props: { profile: () => import('../lib/auth').MeProfile
       },
     };
     const opId = crypto.randomUUID();
-    engine.mutate({
+    // #256 — the durable record: the team target rides the payload (it
+    // is not part of the relay shape), and the plain sentence is
+    // captured at enqueue.
+    const record: OutboxRecord = {
+      id: opId,
+      userId: me()?.id ?? '',
+      boardId: payload.board.id,
       kind: payload.kind,
-      guards: guardsForBoardsOp(payload),
-      tempIds: tempIdsForBoardsOp(payload),
-      // #121 — the summary names the board ("create board “Roadmap”").
-      describe: () =>
-        describeWorkspaceOp(payload, {
-          boardName: (boardId) => engine.view().boards.find((b) => b.id === boardId)?.name ?? null,
-        }),
-      apply: (draft) => applyBoardsOp(draft, payload),
-      send: () =>
-        createBoard(name, payload.board.client_op ?? null, description, teamTarget ?? null).catch(
-          (error) => {
-            relay.broadcastOpFail(opId);
+      payload: { ...payload, teamTarget: teamTarget ?? null },
+      enqueuedAt: Date.now(),
+      attempts: 0,
+      summary: `Create board “${name}”`,
+    };
+    const tracked = queue.author(record, () =>
+      createBoard(name, payload.board.client_op ?? null, description, teamTarget ?? null),
+    );
+    engine.mutate(
+      {
+        kind: payload.kind,
+        guards: guardsForBoardsOp(payload),
+        tempIds: tempIdsForBoardsOp(payload),
+        // #121 — the summary names the board ("create board “Roadmap”").
+        describe: () =>
+          describeWorkspaceOp(payload, {
+            boardName: (boardId) =>
+              engine.view().boards.find((b) => b.id === boardId)?.name ?? null,
+          }),
+        apply: (draft) => applyBoardsOp(draft, payload),
+        // The queue-tracked send: an ACK deletes the record, a
+        // transport failure parks, a refusal fails the op and keeps the
+        // plain reason on the record.
+        send: () =>
+          tracked.send().catch((error) => {
+            if (!parksQueued(error)) relay.broadcastOpFail(opId);
             throw error;
-          },
-        ),
-      echo: (durable) => echoBoardsOp(durable, payload),
-    });
+          }),
+        parkOnTransport: tracked.parkOnTransport,
+        echo: (durable) => echoBoardsOp(durable, payload),
+      },
+      opId,
+    );
     relay.broadcastOp({ opId, payload });
   };
 
@@ -228,25 +322,50 @@ function BoardsDashboard(props: { profile: () => import('../lib/auth').MeProfile
 
   const removeBoard = (boardId: string) => {
     setConfirmingDelete(null);
-    const payload: WorkspaceOpPayload = { kind: 'board-deleted', boardId };
+    // #256 — `awaits` holds this delete behind a queued create of the
+    // same (still-temporary) board: the drainer only sends it once the
+    // create lands and its durable id replaces the temp one.
+    const payload: WorkspaceOpPayload & { awaits: string[] } = {
+      kind: 'board-deleted',
+      boardId,
+      awaits: [boardId],
+    };
     const opId = crypto.randomUUID();
-    engine.mutate({
+    const record: OutboxRecord = {
+      id: opId,
+      userId: me()?.id ?? '',
+      boardId,
       kind: payload.kind,
-      guards: guardsForBoardsOp(payload),
-      // #121 — the view still holds the board row, so the summary can
-      // name it before the optimistic removal.
-      describe: () =>
-        describeWorkspaceOp(payload, {
-          boardName: (id) => engine.view().boards.find((b) => b.id === id)?.name ?? null,
-        }),
-      apply: (draft) => applyBoardsOp(draft, payload),
-      send: () =>
-        deleteBoard(boardId).catch((error) => {
-          relay.broadcastOpFail(opId);
-          throw error;
-        }),
-      echo: (durable) => echoBoardsOp(durable, payload),
-    });
+      payload,
+      enqueuedAt: Date.now(),
+      attempts: 0,
+      // The view still holds the board row — the sentence names it.
+      summary: `Delete board “${
+        engine.view().boards.find((b) => b.id === boardId)?.name ?? 'that board'
+      }”`,
+    };
+    const tracked = queue.author(record, () => deleteBoard(boardId));
+    engine.mutate(
+      {
+        kind: payload.kind,
+        guards: guardsForBoardsOp(payload),
+        // #121 — the view still holds the board row, so the summary can
+        // name it before the optimistic removal.
+        describe: () =>
+          describeWorkspaceOp(payload, {
+            boardName: (id) => engine.view().boards.find((b) => b.id === id)?.name ?? null,
+          }),
+        apply: (draft) => applyBoardsOp(draft, payload),
+        send: () =>
+          tracked.send().catch((error) => {
+            if (!parksQueued(error)) relay.broadcastOpFail(opId);
+            throw error;
+          }),
+        parkOnTransport: tracked.parkOnTransport,
+        echo: (durable) => echoBoardsOp(durable, payload),
+      },
+      opId,
+    );
     relay.broadcastOp({ opId, payload });
   };
 

@@ -393,8 +393,10 @@ export function trackAuthorSend(options: {
 // Which payload fields may carry a minted temp id. A follower record
 // is rewritten by substitution: every field equal to the temp id
 // becomes the durable id, and a satisfied awaits field is dropped (its
-// create landed).
-const TEMP_ID_FIELDS = ['cardId', 'listId', 'commentId', 'messageId'] as const;
+// create landed). `boardId` is included for the dashboard's
+// delete-behind-create (#256): a delete queued under a board's temp id
+// sends the durable id once the create lands.
+const TEMP_ID_FIELDS = ['cardId', 'listId', 'boardId', 'commentId', 'messageId'] as const;
 
 /** Rewrite the follower records that reference `tempId` so they carry
  *  `durableId` instead — the "temp-id resolution into later ops" of the

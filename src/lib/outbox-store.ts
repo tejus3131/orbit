@@ -316,9 +316,12 @@ export async function outboxListAll(userId: string): Promise<OutboxRecord[]> {
 }
 
 /** #256 — patch a record in place (a refusal's state + reason, a retry
- *  clearing them, a temp-id rewrite into a follower). Returns the
- *  merged record, or null when it no longer exists (ACKed or canceled
- *  while the patch was in flight — the caller treats that as done). */
+ *  clearing them, a temp-id rewrite into a follower). Keys whose value
+ *  is `undefined` are REMOVED (a retry clears state/reason/expected;
+ *  a stored `undefined` would resurface in structured clone). Returns
+ *  the merged record, or null when it no longer exists (ACKed or
+ *  canceled while the patch was in flight — the caller treats that as
+ *  done). */
 export async function outboxUpdate(
   userId: string,
   id: string,
@@ -328,7 +331,11 @@ export async function outboxUpdate(
   const mine = await store.all(userId);
   const row = mine.find((entry) => entry.id === id);
   if (!row) return null;
-  const merged: OutboxRecord = { ...row, ...patch };
+  const merged: OutboxRecord = { ...row };
+  for (const [key, value] of Object.entries(patch)) {
+    if (value === undefined) delete (merged as Record<string, unknown>)[key];
+    else (merged as Record<string, unknown>)[key] = value;
+  }
   await store.add(merged);
   notifyOutboxChanged();
   return merged;

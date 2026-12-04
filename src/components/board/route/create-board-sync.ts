@@ -156,21 +156,29 @@ export function createBoardSync(props: RouteProps<'/b/:boardId'>) {
     userId: () => me()?.id,
     sends: {
       createCard: (listId, title, clientOp) => createCard(listId, title, clientOp),
-      moveCard: (cardId, listId, position, expected) => {
-        // #257 TODO(server): this is the hand-off spot — pass `expected`
-        // (the list the user saw the card in when they dragged it) to
-        // moveCard's server call for its conflict check. The queue
-        // captured it at enqueue and the send interface carries it here;
-        // the server API has no parameter for it yet (that is #257).
-        void expected;
-        return moveCardServer(cardId, listId, position);
-      },
+      moveCard: (cardId, listId, position, expected) =>
+        moveCardServer(
+          cardId,
+          listId,
+          position,
+          expected?.list_id ? { list_id: expected.list_id } : undefined,
+        ),
       updateCard: (cardId, patch, clientOp, expected) => {
-        // #257 TODO(server): same hand-off — `expected` holds the
-        // previous values of exactly the fields this update changes;
-        // updateCard's server call takes it for its conflict check.
-        void expected;
-        return updateCardServer(cardId, patch, clientOp);
+        // #257 (ADR-0025): only the fields the server compares ride the
+        // guard — tags/assignees have no expected-value check yet.
+        const guard =
+          expected && ('title' in expected || 'description' in expected || 'priority' in expected)
+            ? {
+                ...(expected.title !== undefined ? { title: expected.title as string } : {}),
+                ...(expected.description !== undefined
+                  ? { description: expected.description as string }
+                  : {}),
+                ...(expected.priority !== undefined
+                  ? { priority: expected.priority as string | null }
+                  : {}),
+              }
+            : undefined;
+        return updateCardServer(cardId, patch, clientOp, guard);
       },
       resolveCard: (cardId) => resolveCardServer(cardId),
       unresolveCard: (cardId) => unresolveCardServer(cardId),

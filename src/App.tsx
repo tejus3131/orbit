@@ -16,6 +16,7 @@ import { endServerSession, getMe } from './lib/auth';
 import { isShellDocument } from './lib/offline-query';
 import { connectivity, onConnectivityChange } from './lib/offline-state';
 import { flushPendingSignOut, pendingSignOut } from './lib/offline-identity';
+import { mountOfflineQueue } from './lib/offline-queue';
 import { swNavigated, ensureServiceWorker } from './lib/sw-update';
 import { StatusPage } from './components/StatusPage';
 import { RouteBoundary } from './components/RouteBoundary';
@@ -108,6 +109,11 @@ export default function App() {
         const entities = createEntityStore();
         // The failed-writes tray (#121), created here for the same reasons.
         const failures = createOpFailures();
+        // The offline queue (#256): the public queue API + the app-wide
+        // drainer, one per browser. Mounted here (not on a route) so it
+        // wakes on app start and every reconnect from any screen; the
+        // session memo is its user gate — never another account's queue.
+        mountOfflineQueue(() => me()?.id);
         // The perf flag's ACCESSOR, created once (reads ?perf=1/0 and
         // localStorage); Show reads it below so the panel reacts to the
         // URL param and its own Close button.

@@ -209,10 +209,10 @@ export function sendFor(
       // still sort around it, moved ones took new positions elsewhere,
       // and a rare tie heals on the next drag (ADR-0022's rebase rule).
       return () =>
-        // #257 TODO(server): pass `expected` (the list the user saw the
-        // card in) into moveCard's server call for its conflict check —
-        // the record captured it at enqueue; the send interface carries
-        // it end to end already.
+        // #257 (ADR-0025): `expected` — the list the user saw the card in
+        // when they dragged it — rides the send; the server's
+        // compare-and-move refuses with CONFLICT when a teammate moved
+        // the card elsewhere first, keeping their placement.
         sends.moveCard(payload.cardId, payload.listId, payload.position, expected);
     }
     case 'update-card':
@@ -232,9 +232,10 @@ export function sendFor(
             ...(payload.assignees !== undefined ? { assignees: payload.assignees } : {}),
           },
           clientOp,
-          // #257 TODO(server): pass `expected` (the previous values of
-          // the changed fields) into updateCard's server call for its
-          // conflict check.
+          // #257 (ADR-0025): `expected` — the previous values of the
+          // changed fields — rides the send; the server compares and
+          // refuses with CONFLICT when a teammate changed one first,
+          // keeping their change.
           expected,
         );
       };
@@ -425,6 +426,25 @@ export function cardOpSpec(
     // #145 — only a write a replay can never duplicate auto-retries.
     idempotent: isIdempotentBoardOp(payload),
   };
+}
+
+/** #257 (ADR-0025) — the server compares only these fields; the guard a
+ *  record's `expected` is narrowed to before it rides a send. Tags and
+ *  assignees have no expected-value comparison yet (the server op
+ *  takes none) — their captured values stay on the record for the
+ *  day they do. */
+export function expectedGuard(
+  expected: unknown,
+): { title?: string; description?: string; priority?: string | null } | undefined {
+  if (!expected || typeof expected !== 'object') return undefined;
+  const source = expected as Record<string, unknown>;
+  const guard: { title?: string; description?: string; priority?: string | null } = {};
+  if (typeof source.title === 'string') guard.title = source.title;
+  if (typeof source.description === 'string') guard.description = source.description;
+  if (source.priority === null || typeof source.priority === 'string') {
+    guard.priority = source.priority as string | null;
+  }
+  return Object.keys(guard).length > 0 ? guard : undefined;
 }
 
 /** The rehydrate wrapper: a REPLAYED op may re-enter after its local

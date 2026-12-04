@@ -8,7 +8,7 @@
 import { createSignal, onCleanup } from 'solid-js';
 import { liveQuery } from '@solidjs/router';
 
-import { createEngine } from '../../../lib/sync';
+import { createEngine, type OpSpec } from '../../../lib/sync';
 import {
   addComment,
   boardStream,
@@ -22,7 +22,9 @@ import {
 import { chatRowKey, mergeChatRows } from '../../../lib/chat-rows';
 import { commentsSlice as commentsSliceOver } from '../../../lib/board-slices';
 import { cachedStream, cancellable, cancelSignal, type CancelSignal } from '../../../lib/cache';
-import type { BoardOpPayload } from '../../../lib/board-ops';
+import { createQueueSurface, parksQueued } from '../../../lib/outbox-authors';
+import type { OutboxRecord } from '../../../lib/outbox-store';
+import type { BoardOpPayload, CommentCreatedOp } from '../../../lib/board-ops';
 import type { CommentBusEvent, CommentOp } from '../comment-bus';
 import type { CardDrawerProps } from './types';
 
@@ -127,6 +129,55 @@ export function createCardComments(
     refresh: async () => ({ list: await getCardComments(cardIdNow(), props.clientOp ?? null) }),
   });
 
+  // ── the durable queue for this panel's posts (#256) ──────────────────
+  // A comment survives the drawer closing (and the tab dying): the
+  // record enqueues before the dispatch, replays as a pending row when
+  // the drawer reopens, and drains under the shared per-user Web Lock —
+  // here while the drawer lives, the app-wide drainer otherwise.
+  const queue = createQueueSurface({
+    engine: commentsEngine,
+    userId: () => props.myId,
+    owns: (record) => record.kind === 'comment-created' && record.boardId === props.boardId,
+  });
+  /** Rebuild a replayed comment's engine spec from its stored record
+   *  (the registry contract: closures are never persisted). */
+  const commentSpecFromRecord = (record: OutboxRecord): OpSpec<CommentsSnapshot> | null => {
+    const payload = record.payload as CommentCreatedOp | null;
+    if (!payload || payload.kind !== 'comment-created') return null;
+    return {
+      kind: payload.kind,
+      guards: [payload.tempId],
+      tempIds: [payload.tempId],
+      describe: () => 'post your comment',
+      apply: (draft) => {
+        if (!draft.list.some((row) => row.id === payload.tempId)) {
+          draft.list.push({
+            id: payload.tempId,
+            body: payload.body,
+            author: payload.author,
+            author_id: payload.authorId,
+            avatar_url: payload.avatarUrl,
+            created_at: payload.createdAt,
+            edited_at: null,
+            client_op: payload.clientOp,
+          });
+          draft.list = [...draft.list].sort(
+            (a, b) => chatSeq(a) - chatSeq(b) || +new Date(a.created_at) - +new Date(b.created_at),
+          );
+        }
+      },
+      send: () =>
+        addComment(payload.cardId, payload.body, payload.clientOp, payload.cardClientOp ?? null),
+      resolveIds: (durable) => {
+        const row = durable.list.find((entry) => entry.client_op === payload.clientOp);
+        return row ? { [payload.tempId]: row.id } : {};
+      },
+      echo: (durable) => durable.list.some((row) => row.client_op === payload.clientOp),
+    };
+  };
+  void queue.rehydrate(commentSpecFromRecord);
+  onCleanup(() => queue.dispose());
+
   const comments = () => dedup([...older(), ...commentsEngine.view().list]);
 
   // Relayed comments for THIS card append to the drawer's engine; a
@@ -198,68 +249,100 @@ export function createCardComments(
       clientOp: crypto.randomUUID(),
       countBefore: card()?.comment_count ?? 0,
     };
-    // The comment's row applies through THIS engine (guarded until the
-    // echo retires it); the card's stats + relay go through the board's.
-    commentsEngine.mutate({
+    // #256 — the durable record: the same write, queued before the
+    // dispatch so a transport failure parks (never loses the comment).
+    // The card's create stamp rides the record so any takeover resolves
+    // the card server-side the same way the live send does.
+    const record: OutboxRecord = {
+      id: crypto.randomUUID(),
+      userId: props.myId ?? '',
+      boardId: props.boardId,
       kind: payload.kind,
-      guards: [payload.tempId],
-      tempIds: [payload.tempId],
-      // #121 — literal copy (the comment engines' kinds aren't registry
-      // kinds); the card is in view behind the drawer, so name it.
-      describe: () => {
+      payload: { ...payload, cardClientOp: props.clientOp ?? null },
+      enqueuedAt: Date.now(),
+      attempts: 0,
+      // The plain sentence for the queue panel, captured while the card
+      // is in view behind the composer.
+      summary: (() => {
         const c = card();
         return c
-          ? `comment on card ${c.number != null ? `#${c.number} ` : ''}“${c.title}”`
-          : 'post your comment';
-      },
-      apply: (draft) => {
-        draft.list.push({
-          id: payload.tempId,
-          body: payload.body,
-          author: payload.author,
-          author_id: payload.authorId,
-          avatar_url: payload.avatarUrl,
-          created_at: payload.createdAt,
-          edited_at: null,
-          client_op: payload.clientOp,
-        });
-        draft.list = [...draft.list].sort(
-          (a, b) => chatSeq(a) - chatSeq(b) || +new Date(a.created_at) - +new Date(b.created_at),
-        );
-      },
-      send: () =>
-        addComment(cardIdNow(), body, payload.clientOp, props.clientOp ?? null)
-          .then((ack) => {
-            // The op reports mentions it could not deliver (0104) — the
-            // server truth behind the composer's pre-flight guess.
-            const withheld = ack.withheld;
-            if (withheld.users.length > 0 || withheld.teams.length > 0) {
-              const names = [
-                ...withheld.users.map((person) => person.name),
-                ...withheld.teams.map((team) => `@${team.name}`),
-              ].join(', ');
-              showAccessNote(`Not delivered to ${names} — they can't see this board.`);
-            }
-            return ack;
-          })
-          .catch((error) => {
-            props.onCommentFail(relayOpId);
+          ? `Comment on card ${c.number != null ? `#${c.number} ` : ''}“${c.title}”`
+          : 'Post your comment';
+      })(),
+    };
+    const tracked = queue.author(record, () =>
+      addComment(cardIdNow(), body, payload.clientOp, props.clientOp ?? null).then((ack) => {
+        // The op reports mentions it could not deliver (0104) — the
+        // server truth behind the composer's pre-flight guess.
+        const withheld = ack.withheld;
+        if (withheld.users.length > 0 || withheld.teams.length > 0) {
+          const names = [
+            ...withheld.users.map((person) => person.name),
+            ...withheld.teams.map((team) => `@${team.name}`),
+          ].join(', ');
+          showAccessNote(`Not delivered to ${names} — they can't see this board.`);
+        }
+        return ack;
+      }),
+    );
+    // The comment's row applies through THIS engine (guarded until the
+    // echo retires it); the card's stats + relay go through the board's.
+    commentsEngine.mutate(
+      {
+        kind: payload.kind,
+        guards: [payload.tempId],
+        tempIds: [payload.tempId],
+        // #121 — literal copy (the comment engines' kinds aren't registry
+        // kinds); the card is in view behind the drawer, so name it.
+        describe: () => {
+          const c = card();
+          return c
+            ? `comment on card ${c.number != null ? `#${c.number} ` : ''}“${c.title}”`
+            : 'post your comment';
+        },
+        apply: (draft) => {
+          draft.list.push({
+            id: payload.tempId,
+            body: payload.body,
+            author: payload.author,
+            author_id: payload.authorId,
+            avatar_url: payload.avatarUrl,
+            created_at: payload.createdAt,
+            edited_at: null,
+            client_op: payload.clientOp,
+          });
+          draft.list = [...draft.list].sort(
+            (a, b) => chatSeq(a) - chatSeq(b) || +new Date(a.created_at) - +new Date(b.created_at),
+          );
+        },
+        // The queue-tracked send: an ACK deletes the record, a transport
+        // failure parks (the row stays pending), a refusal fails the op
+        // with the record keeping the plain reason.
+        send: () =>
+          tracked.send().catch((error) => {
+            // A park keeps the prediction (the comment is still queued);
+            // only a true failure reverts the stats bump on author and
+            // peers.
+            if (!parksQueued(error)) props.onCommentFail(relayOpId);
             throw error;
           }),
-      // #230 — the create mints the durable id its follow-ups (an edit
-      // or delete inside the provisional window) send: straight off the
-      // ACK when the server returns the row, and off the retiring echo
-      // otherwise. Keyed by the temp id the follow-ups await on.
-      resolveAck: (ack) => {
-        const id = (ack as { id?: string } | null | undefined)?.id;
-        return id ? { [payload.tempId]: id } : {};
+        parkOnTransport: tracked.parkOnTransport,
+        // #230 — the create mints the durable id its follow-ups (an edit
+        // or delete inside the provisional window) send: straight off the
+        // ACK when the server returns the row, and off the retiring echo
+        // otherwise. Keyed by the temp id the follow-ups await on.
+        resolveAck: (ack) => {
+          const id = (ack as { id?: string } | null | undefined)?.id;
+          return id ? { [payload.tempId]: id } : {};
+        },
+        resolveIds: (durable) => {
+          const row = durable.list.find((entry) => entry.client_op === payload.clientOp);
+          return row ? { [payload.tempId]: row.id } : {};
+        },
+        echo: (durable) => durable.list.some((row) => row.client_op === payload.clientOp),
       },
-      resolveIds: (durable) => {
-        const row = durable.list.find((entry) => entry.client_op === payload.clientOp);
-        return row ? { [payload.tempId]: row.id } : {};
-      },
-      echo: (durable) => durable.list.some((row) => row.client_op === payload.clientOp),
-    });
+      record.id,
+    );
     props.onPostComment(payload, relayOpId);
     checkBlocked(body);
   };
