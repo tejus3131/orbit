@@ -32,6 +32,29 @@ The newest PR merged into `main` is the previous release (e.g. #52).
 Everything merged into `preview` **after its merge date** is this
 release's cargo.
 
+## 1b. Bump the version and date the changelog (card #218)
+
+Every release PR ships a version bump. Draft the next version's
+changelog section from the conventional commits since the last `vX.Y.Z`
+tag, edit it for people (no card or PR numbers), and write the bump:
+
+```bash
+pnpm release                 # draft the section; paste + edit it into
+                             # CHANGELOG.md above the last released one,
+                             # replacing its "- Unreleased" if it was first
+pnpm release --apply         # write package.json + the MCP version file
+```
+
+For the **first** release there is nothing to draft: CHANGELOG.md's
+hand-written 0.1.0 section just gets its date (replace `- Unreleased`
+with `- YYYY-MM-DD`) — `pnpm release` refuses until a `vX.Y.Z` tag
+exists. Commit `chore(release): bump version to X.Y.Z (#218)` (plus the
+changelog) and merge it to **`preview`** through a small chore PR —
+the branch is PR-only, and the release PR tracks `preview` live, so it
+picks the bump up without new commits. The deploy then tags `vX.Y.Z`
+and publishes CHANGELOG.md's section as the GitHub Release notes
+automatically (`docs/runbooks/ci-cd.md` → Releases).
+
 ## 2. Open the release PR — base `main`, head `preview`
 
 ```bash

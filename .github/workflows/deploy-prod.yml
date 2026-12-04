@@ -291,3 +291,32 @@ jobs:
           fi
           gh api -X POST "repos/$GH_REPO/deployments/$DEPLOY_ID/statuses" \
             -f state="success" -f environment="production"
+
+      # Versioned releases (card #218): on top of the release-rN record, a
+      # production deploy that ships a NEW package.json version also tags
+      # vX.Y.Z and publishes a GitHub Release with the user-facing notes
+      # from CHANGELOG.md's section for that version (the release PR's bump
+      # landed on preview through its own chore PR — preview is PR-only —
+      # so this checkout of main already carries version + changelog).
+      # Re-run safe: the tag's existence is the guard — a re-run, or a push
+      # that did not bump the version, finds the release already there and
+      # skips. A missing CHANGELOG section falls back to GitHub's generated
+      # notes: never fail a deploy whose legs already shipped.
+      - name: Version release — vX.Y.Z tag + user-facing notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          TAG="v${VERSION}"
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            echo "release $TAG already exists — version already released (re-run safe), nothing to do"
+            exit 0
+          fi
+          NOTES=$(node scripts/release.mjs notes)
+          if [ -n "$NOTES" ]; then
+            gh release create "$TAG" --target "$GITHUB_SHA" --title "$TAG" --notes "$NOTES"
+          else
+            echo "no CHANGELOG.md section for $TAG — publishing with generated notes instead"
+            gh release create "$TAG" --target "$GITHUB_SHA" --title "$TAG" --generate-notes
+          fi
