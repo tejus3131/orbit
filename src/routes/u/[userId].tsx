@@ -34,31 +34,33 @@ export default function UserProfilePage(props: RouteProps<'/u/:userId'>) {
   const offline = useOffline();
   const [load, setLoad] = createSignal<Load>({ kind: 'loading' });
 
+  // Only the newest read may paint: an older one can answer after the
+  // page moved to another person.
+  let latest = 0;
+  const read = (userId: string) => {
+    const turn = ++latest;
+    setLoad({ kind: 'loading' });
+    void userProfile(userId)
+      .then((profile) => {
+        if (turn === latest) setLoad({ kind: 'loaded', profile });
+      })
+      .catch((error: unknown) => {
+        // A transport failure is the network's word — "needs a
+        // connection", never a claim about sharing. Any other failure
+        // is a read that didn't answer, which Try again owns.
+        if (turn !== latest) return;
+        setLoad(isNetworkFailure(error) ? { kind: 'unreachable' } : { kind: 'failed' });
+      });
+  };
+
   // The offline verdict rides the compute: the load re-runs by itself
   // the moment the connection returns (the connection page's pattern).
   createEffect(
     () => [props.params.userId, offline()] as const,
-    ([userId]) => {
-      setLoad({ kind: 'loading' });
-      void userProfile(userId)
-        .then((profile) => setLoad({ kind: 'loaded', profile }))
-        .catch((error: unknown) => {
-          // A transport failure is the network's word — saved data or
-          // "needs a connection", never a claim about sharing. Any other
-          // failure is a read that didn't answer, which the retry owns.
-          setLoad(isNetworkFailure(error) ? { kind: 'unreachable' } : { kind: 'failed' });
-        });
-    },
+    ([userId]) => read(userId),
   );
 
-  const retry = () => {
-    // The effect's own re-run (a param or connectivity flip) is the
-    // normal path; Retry is the manual arm for a read that failed while
-    // online.
-    void userProfile(props.params.userId)
-      .then((profile) => setLoad({ kind: 'loaded', profile }))
-      .catch(() => setLoad({ kind: 'failed' }));
-  };
+  const retry = () => read(props.params.userId);
 
   /** The profile once the read answered — null is the server's honest
    *  "not visible"; undefined means it hasn't answered yet. */

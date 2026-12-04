@@ -27,7 +27,7 @@ update without losing what I'm doing."
     network drops, or its offline reloads can never be served.
     `PushSetup.tsx` (session-gated) remains the push-facing registrar.
   - **Navigations** to app routes (`/`, `/b/`, `/w/`, `/u/`, `/profile`,
-    `/search`) are network-first and fall back to the precached app
+    `/connection`, `/search`) are network-first and fall back to the precached app
     shell (`/_shell`) when offline. **A hanging network gets the shell
     too (#148):** an app-route navigation whose network response has
     not started within 3 s is answered with the shell, exactly as an
@@ -35,7 +35,7 @@ update without losing what I'm doing."
     is — server answers (404, 500, redirects) keep their own behaviour.
     The budget rides ONLY app routes: every network-only path
     (`/sign-in`, `/auth` — magic-link confirm and OAuth callbacks —
-    `/invite`, `/api/`, `/mcp`, `/connection`, `/docs`, `/playground`,
+    `/invite`, `/api/`, `/mcp`, `/docs`, `/playground`,
     `/legal`, `/contact`, `/.well-known`) and any other non-app route
     never gets the timeout, because there a late server answer is still
     the truth and the shell would mask the real result of a ceremony in
