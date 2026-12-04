@@ -49,6 +49,7 @@ import {
 } from './board-ops';
 import type { Engine, OpSpec } from './sync';
 import { errorCodeOf } from './errors/catalogue';
+import { isTransportFailure } from './errors/network';
 import { classifyFailure } from './retry-policy';
 import { connectivity, onConnectivityChange } from './offline-state';
 import {
@@ -84,18 +85,13 @@ const PARK_RETRY_MS = 10_000;
  *  (ADR-0022's conflict policy). A verdict below "online" parks
  *  anything else; the tracker (offline-state.ts, #147) already fused
  *  the browser's claim, the socket and the heartbeat, so lie-fi is
- *  caught here too. */
+ *  caught here too. The shape half is the shared classifier
+ *  (lib/errors/network.ts, isTransportFailure) — one needle list across
+ *  the retry policy, this drain and every user-facing surface. */
 export function isTransportError(error: unknown): boolean {
   if (errorCodeOf(error)) return false;
   if (connectivity() !== 'online') return true;
-  const message = `${(error as { message?: unknown })?.message ?? ''}`.toLowerCase();
-  return (
-    message.includes('failed to fetch') ||
-    message.includes('fetch failed') ||
-    message.includes('load failed') ||
-    message.includes('network') ||
-    message.includes('internet connection')
-  );
+  return isTransportFailure(error);
 }
 
 /** The server calls, injected so tests drive the drain without a

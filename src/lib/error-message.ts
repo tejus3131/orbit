@@ -11,10 +11,17 @@
  *
  * Catalogue-aware (card #120): a domain failure travels as the raw
  * 'ORB_<CODE>' handle with the human text in its detail — the handle is
- * for machines, never for the toasts. */
+ * for machines, never for the toasts.
+ *
+ * Offline-aware: a network failure (the shared classifier,
+ * lib/errors/network.ts) says so BEFORE anything else — never the fetch
+ * layer's raw text, never the caller's generic fallback. A failure the
+ * server actually answered keeps its catalogue message. */
 import { readOrbitError } from './errors/catalogue';
+import { isNetworkFailure, OFFLINE_MESSAGE } from './errors/network';
 
 export function errorMessage(cause: unknown, fallback = 'Something went wrong'): string {
+  if (isNetworkFailure(cause)) return OFFLINE_MESSAGE;
   const orbit = readOrbitError(cause);
   if (orbit && orbit.message) return orbit.message;
   if (cause instanceof Error) return cause.message || fallback;

@@ -59,8 +59,12 @@ if (!html.includes('<html')) throw new Error('handler returned no HTML document'
 // signed-out snapshot instead of a real render.
 writeFileSync(path.join(outDir, '_shell.html'), html);
 // Written after the walk — add it to the precache list directly, under
-// its extensionless URL: the asset layer 307s `/_shell.html` to `/_shell`,
-// and a redirected response cannot answer a navigation.
+// its extensionless URL. The URL must answer 200 or the precache's
+// addAll fails and the worker is discarded (no offline navigation at
+// all): Cloudflare's asset layer serves `_shell.html` at `/_shell` (and
+// 307s the `.html` form; a redirected response cannot answer a
+// navigation), and the Node server has no such convention, so
+// src/server/shell.ts serves the document there instead.
 assets.push('/_shell');
 const version = `assets-${Date.now().toString(36)}`;
 const precache = assets.filter(

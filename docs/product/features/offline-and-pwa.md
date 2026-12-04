@@ -23,6 +23,13 @@ without losing what I'm doing."
     `/search`) are network-first and fall back to the precached app
     shell (`/_shell`) when offline. Other routes fall back to
     `offline.html`. Authed HTML is never cached.
+  - **The shell's URL must answer 200 for the worker to install**: its
+    precache `addAll` fetches `/_shell`, and one miss discards the
+    worker — no offline navigation at all. Cloudflare's asset layer
+    serves `_shell.html` at that path by convention; the Node server
+    has none, so `src/server/shell.ts` serves the build's document
+    there (the gap that left local production builds with no service
+    worker until it was closed).
   - **Build assets** (`/assets/*`) are cache-first (immutable).
   - **Images** are stale-while-revalidate (`orbit-images-v1`).
   - It also handles push, notification clicks, and endpoint rotation.
@@ -116,6 +123,16 @@ How it behaves today, against the target network-state contract
 | Reconnecting    | Queued ops send (card ops drain in order, one drainer per browser). A rejected op reverts and shows a failure toast with Retry — the queue never retries a server rejection                                                                                                                                                                                      |
 | Session expired | Server fns throw `AuthRequiredError` — for a session the Auth server (or a local proof) positively refused, never for an unanswered ask: offline, timeouts, aborts and 5xx stay transient, so a dead network can never bounce a live visitor to sign-in (#251). Card-op queues survive the sign-in round trip (same user); an explicit sign-out purges the queue |
 
+Offline failures read as offline, everywhere: one classifier
+(`src/lib/errors/network.ts`) decides "this failure is the network's"
+(the device's combined verdict, a rejected fetch, a failed route-chunk
+import, a timeout — never a server answer), and what it says is the
+offline page (StatusPage `offline` with Retry) on every surface: a
+route load, a panel read, the nav's session reads, and any write
+outside the outbox queues. A network failure never surfaces as the
+sign-in face, a crash, a generic 500, or the fetch layer's raw text
+(the six reported journeys hold it: `e2e/offline.spec.ts`).
+
 ## Offline capability matrix (target, ADR-0022)
 
 What each action does offline once #144–#151 ship. It is not how the app
@@ -158,6 +175,6 @@ A new feature adds its actions here with one of these classes.
   "degraded" within ~5 s when requests hang.
 - **Only some surfaces are cached.** Search results and anything never
   opened aren't. "Offline-friendly reads" holds only for warmed views
-  (audit A-16).
-- No per-panel error boundaries (#118), so one failed read can blank a
-  route even offline.
+  (audit A-16). What IS guaranteed: a network failure surfaces as the
+  offline page, never as a crash or a generic 500 — the boundary tiers
+  (#118) route it through the shared classifier.

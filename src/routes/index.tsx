@@ -44,6 +44,7 @@ import { errorMessage } from '../lib/error-message';
 import { captureDashboardEmptyShown } from '../lib/telemetry';
 import { useOpFailures } from '../lib/op-failures';
 import { FailureToasts } from '../components/board/FailureToasts';
+import { OfflineFallback } from '../components/OfflineFallback';
 
 type BoardOpBoards = BoardCreatedOp | BoardDeletedOp;
 
@@ -763,12 +764,16 @@ export default function Home() {
       <Show
         when={me()}
         fallback={
-          <p class="mt-8 text-sm text-neutral-500 dark:text-neutral-400">
-            <a href="/sign-in" class="font-medium text-indigo-600 underline dark:text-indigo-400">
-              Sign in
-            </a>{' '}
-            with a passkey or a one-time email link to get started.
-          </p>
+          // Offline, "no session" may be the network's word, not the
+          // server's — the gate shows the offline page instead.
+          <OfflineFallback>
+            <p class="mt-8 text-sm text-neutral-500 dark:text-neutral-400">
+              <a href="/sign-in" class="font-medium text-indigo-600 underline dark:text-indigo-400">
+                Sign in
+              </a>{' '}
+              with a passkey or a one-time email link to get started.
+            </p>
+          </OfflineFallback>
         }
       >
         {(profile) => <BoardsDashboard profile={profile} />}

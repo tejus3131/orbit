@@ -22,6 +22,7 @@ import type { ParentProps } from 'solid-js';
 import { isAuthRequired } from '../lib/auth-required';
 import { injectedFault } from '../lib/errors/dev-fault';
 import { readOrbitError } from '../lib/errors/catalogue';
+import { isNetworkFailure, OFFLINE_MESSAGE } from '../lib/errors/network';
 import { reportClientError } from '../lib/errors/report';
 import { signInHref } from '../lib/next-path';
 
@@ -75,8 +76,13 @@ function PanelError(props: {
   const errorId = crypto.randomUUID();
   // The catalogue view of the failure: code + human message, or null for
   // a non-catalogue error (the boundary never shows a raw error.message
-  // that the sanitiser would have stripped anyway).
+  // that the sanitiser would have stripped anyway). A network failure
+  // says the one honest sentence instead (the shared classifier).
   const info = () => readOrbitError(props.error());
+  const reason = () =>
+    isNetworkFailure(props.error())
+      ? OFFLINE_MESSAGE
+      : (info()?.message ?? 'Something went wrong.');
   // NOT_FOUND never clears on retry — the row is gone; hide the affordance.
   const retryable = () => info()?.code !== 'NOT_FOUND';
   // Client-only side effects (telemetry, the sign-in redirect) belong
@@ -105,7 +111,7 @@ function PanelError(props: {
     >
       <p class="text-orb-sm">
         <span class="font-medium text-orb-danger">Couldn’t load {label()}.</span>{' '}
-        <span class="text-orb-text-2">{info()?.message ?? 'Something went wrong.'}</span>
+        <span class="text-orb-text-2">{reason()}</span>
       </p>
       <div class="flex items-center gap-orb-4 text-orb-xs">
         <Show when={retryable()}>

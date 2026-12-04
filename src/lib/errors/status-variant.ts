@@ -10,6 +10,7 @@
 // working page — mapping them to a full-page status would pretend the
 // whole app failed. Callers keep their inline handling for those (null).
 import { isAuthRequired } from '../auth-required';
+import { isNetworkFailure } from './network';
 import { readOrbitError, type ErrorCode } from './catalogue';
 
 /** The fixed variant set — one source for the type and the playground's
@@ -56,10 +57,13 @@ export function statusVariantForCode(code: ErrorCode): StatusVariant | null {
 }
 
 /** The variant for ANY thrown value: the no-session failure (#105) reads
- *  as 401, a catalogue raise as its code's page, everything else null
- *  (the caller's existing handling — never a fabricated status page). */
+ *  as 401, a network failure (the shared classifier, lib/errors/network.ts)
+ *  as the offline page, a catalogue raise as its code's page, everything
+ *  else null (the caller's existing handling — never a fabricated status
+ *  page). */
 export function statusVariantForCause(cause: unknown): StatusVariant | null {
   if (isAuthRequired(cause)) return '401';
+  if (isNetworkFailure(cause)) return 'offline';
   const info = readOrbitError(cause);
   return info ? statusVariantForCode(info.code) : null;
 }

@@ -49,6 +49,12 @@ describe('statusVariantForCause — any thrown value', () => {
     expect(statusVariantForCause({ name: 'ORB_RATE_LIMITED', message: 'Too many' })).toBe('429');
   });
 
+  // This file runs as the server: "offline" is a browser verdict (the
+  // client-side mapping is covered in network.test.tsx).
+  it('never calls a server-side fetch failure offline', () => {
+    expect(statusVariantForCause(new TypeError('Failed to fetch'))).toBeNull();
+  });
+
   it('returns null for anything that is not a catalogue failure', () => {
     expect(statusVariantForCause(new Error('boom'))).toBeNull();
     expect(statusVariantForCause(null)).toBeNull();

@@ -17,6 +17,7 @@ import { authGuard } from './server/auth-guard';
 import { securityHeaders } from './server/security-headers';
 import { serverTiming } from './server/server-timing';
 import { requestLogger } from './server/logger';
+import { shellRoute } from './server/shell';
 
 // The first-party PostHog proxy (docs/runbooks/posthog.md): the browser SDK points
 // at OUR origin, and this leg forwards ONLY the SDK's known endpoint
@@ -160,6 +161,10 @@ export default [
   securityHeaders,
   posthogProxy,
   noindexAppRoutes,
+  // Before authGuard: /_shell is not an app route (the guard's own test
+  // lists it under unknown paths — it must never bounce to sign-in), and
+  // the signed-out shell is exactly what the service worker precaches.
+  shellRoute,
   authGuard,
   createAPIHandler(routes),
 ] satisfies StartMiddleware[];

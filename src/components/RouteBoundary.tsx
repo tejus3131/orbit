@@ -22,6 +22,7 @@ import { StatusPage } from './StatusPage';
 import type { StatusAction } from './StatusPage';
 import { isAuthRequired } from '../lib/auth-required';
 import { readOrbitError } from '../lib/errors/catalogue';
+import { isNetworkFailure } from '../lib/errors/network';
 import { reportClientError } from '../lib/errors/report';
 import {
   statusVariantForCause,
@@ -52,7 +53,13 @@ function RouteError(props: { variant: StatusVariant; error: () => unknown; reset
       errorId,
       code:
         readOrbitError(props.error())?.code ??
-        (isAuthRequired(props.error()) ? 'AUTH_REQUIRED' : 'UNKNOWN'),
+        (isAuthRequired(props.error())
+          ? 'AUTH_REQUIRED'
+          : // The offline verdict is a class of its own, not UNKNOWN —
+            // the shared classifier (lib/errors/network.ts) decides it.
+            isNetworkFailure(props.error())
+            ? 'OFFLINE'
+            : 'UNKNOWN'),
     });
     // Auth errors redirect instead of rendering — the panel boundary
     // does the same for its panel; here the whole route cannot work.
@@ -85,8 +92,11 @@ export function RouteBoundary(props: ParentProps) {
       fallback={(error, reset) => {
         // Same pattern as the app boundary: the variant pick and the
         // best-effort SSR status write happen in the fallback itself.
+        // `offline` declares no SSR status (client-only variant) — the
+        // write is skipped, not faked as 500.
         const variant = statusVariantForCause(error()) ?? '500';
-        httpStatus(VARIANT_HTTP_STATUS[variant] ?? 500);
+        const status = VARIANT_HTTP_STATUS[variant];
+        if (status !== null) httpStatus(status);
         return <RouteError variant={variant} error={error} reset={reset} />;
       }}
     >
