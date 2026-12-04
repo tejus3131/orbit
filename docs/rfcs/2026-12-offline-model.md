@@ -1,6 +1,6 @@
 # RFC: The offline model — capabilities, conflicts, queue, and security
 
-**Type:** Plan · **Status:** Proposed · **Card:** #143 · **Author:** ASI1 Ultra (research sub-agent) · **Date:** 2026-12-04
+**Type:** Plan · **Status:** Accepted (2026-12-04) · **Card:** #143 · **Author:** ASI1 Ultra (research sub-agent) · **Date:** 2026-12-04
 **Owner:** Tejus Gupta <hello@tejusgupta.dev> · **Created:** 2026-12-04 · **Last verified:** 2026-12-04
 **Describes:** target (the proposal; the "Current state" section is current)
 **Review trigger:** the offline queue, the conflict policy, or the scope of cards #144–#151 changes
@@ -448,7 +448,7 @@ conflict policy row.
 
 ## Open questions
 
-Each with one recommendation; the maintainer decides.
+All answered: the maintainer accepted each recommendation on 2026-12-04.
 
 1. **Queue max age?** → **7 days**, matching the cache TTL and invite
    windows; older ops fail with an actionable message.
@@ -471,8 +471,7 @@ Each with one recommendation; the maintainer decides.
 
 ## Decision (filled when accepted → becomes ADR-NNNN)
 
-Not accepted. Status stays **Proposed**; on acceptance this becomes the
-offline-model ADR superseding the durability gap note in ADR-6
-(`docs/decisions/0006-outbox-semantics-unchanged.md:36`), and the
-capability matrix moves into the feature spec
-(`docs/product/features/offline-and-pwa.md`) in the same PR.
+Accepted by the maintainer on 2026-12-04 with the recommended answer to
+every open question. Recorded as
+[ADR-0022](../decisions/0022-offline-model.md); the capability matrix is
+in the [offline and PWA feature spec](../product/features/offline-and-pwa.md).
