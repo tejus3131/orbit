@@ -124,6 +124,7 @@ export default defineConfig({
             'src/lib/brand.test.ts',
             'src/lib/next-path.test.ts',
             'src/lib/mcp-redirect.test.ts',
+            'src/lib/offline-state.test.ts',
             'src/lib/search-query.test.ts',
             'src/lib/require-user.test.ts',
             'src/lib/errors/status-variant.test.ts',

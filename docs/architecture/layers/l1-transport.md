@@ -19,6 +19,15 @@ knows nothing about what the entities mean.
   the constraint (Supabase free: 200 concurrent connections).
 - Subscriptions, reconnection, the reconnect contract (first value
   current, never behind)
+- The app-wide connectivity signal's transport inputs (card #147): the
+  realtime socket's state is one of three signals combined in
+  `src/lib/offline-state.ts` (with the browser's online/offline events
+  and the `HEAD /api/health` heartbeat, public + no-store + no database
+  work) into online / degraded / offline. The heartbeat fires only when
+  browser and socket disagree, or after a failed probe — a healthy
+  socket means zero heartbeat traffic. The socket is observed from the
+  shared browser client (no per-surface wiring), and nothing above L1
+  needs to know how.
 - Event decode: realtime payloads → typed `ChangeEvent`s
 - The session-before-subscribe rule (the boardStream lesson: the session
   must be resident before the channel connects, or RLS silently filters

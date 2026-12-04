@@ -16,7 +16,7 @@ import {
   workspaceOpsToSelection,
   type PermissionSelection,
 } from '../../lib/mcp-permissions';
-import { isOnline, onConnectivityChange } from '../../lib/offline-state';
+import { isOnline, onBrowserOnlineChange } from '../../lib/offline-state';
 import { cancellable, type CancellableStream } from '../../lib/cache';
 import { myMembershipWatch } from '../../lib/workspaces';
 import { brand } from '../../lib/brand';
@@ -53,10 +53,12 @@ export default function ConnectionPage(props: RouteProps<'/connection/:tokenId'>
   const [confirmRevoke, setConfirmRevoke] = createSignal(false);
   // Revoke has no offline path (api_tokens isn't part of the sync
   // engine's outbox), so offline the button explains itself instead of
-  // failing after the click. Reads the device's network like the banner.
+  // failing after the click. Reads the device's network like the banner
+  // reads the combined signal: the device claim is what blocks a revoke
+  // retry, the heartbeat's verdict is about the app's own sync.
   const [online, setOnline] = createSignal(isOnline());
   onSettled(() => {
-    const off = onConnectivityChange(() => setOnline(isOnline()));
+    const off = onBrowserOnlineChange(() => setOnline(isOnline()));
     return off;
   });
 
