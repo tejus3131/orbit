@@ -12,7 +12,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(40);
+select plan(41);
 
 -- The session's base role, restored after every impersonated call.
 create temp table base on commit drop as select current_user as role_name;
@@ -321,6 +321,32 @@ select throws_ok($q$select pg_temp.web('5eed0000-0000-4000-8000-000000000001'::u
                                       'title', 'x'))$q$,
                  'P0001', 'ORB_NOT_FOUND',
                  'a missing card reads as not-found');
+
+-- ── the mention helper cannot be driven under another user's name ────────
+create function pg_temp.mention_as(p_caller uuid, p_actor uuid) returns jsonb
+language plpgsql as $$
+declare
+  v_role text := (select role_name from base);
+  r jsonb;
+begin
+  perform set_config('request.jwt.claims',
+                     jsonb_build_object('sub', p_caller, 'role', 'authenticated')::text, true);
+  perform set_config('role', 'authenticated', true);
+  begin
+    select public.notify_card_description_mentions(
+      p_actor, '00000000-0000-0000-0000-000000000099'::uuid,
+      '00000000-0000-0000-0000-000000000099'::uuid, 'x') into r;
+  exception when others then
+    perform set_config('role', v_role, true);
+    raise;
+  end;
+  perform set_config('role', v_role, true);
+  return r;
+end $$;
+select throws_ok($q$select pg_temp.mention_as('5eed0000-0000-4000-8000-000000000003'::uuid,
+                                              '5eed0000-0000-4000-8000-000000000001'::uuid)$q$,
+                 'P0001', 'ORB_FORBIDDEN',
+                 'the mention helper refuses an actor who is not the caller');
 
 select * from finish();
 rollback;

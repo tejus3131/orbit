@@ -54,6 +54,12 @@ declare
   v_targets uuid[];
   v_rows jsonb;
 begin
+  -- Callable through PostgREST like the ops that use it, so it pins the
+  -- actor to the JWT subject the same way (ADR-5).
+  if not public.mcp_caller_ok(p_actor_id) then
+    perform public.orb_raise('FORBIDDEN', 'unknown user', jsonb_build_object('entity', 'user'));
+  end if;
+
   -- The audience (a pure read — WITH is safe on the read side).
   with
     direct as (
