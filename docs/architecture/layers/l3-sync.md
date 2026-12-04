@@ -56,10 +56,10 @@ ADR-6; only payload shapes move to entity keys (ADR-1).
   catalogue code (403, validation, conflict …) and any deterministic
   non-catalogue error — fails the op at once, exactly as before. The
   engine only auto-retries a write declared idempotent by the registry
-  (`isIdempotentBoardOp`: `create-card` dedupes through its
-  `client_op` unique index server-side, the field sets are naturally
-  safe); a replay of `create-list` or `comment-created` could
-  duplicate a durable row, so those never auto-retry. The ACK timeout
+  (`isIdempotentBoardOp`: the creates dedupe through their
+  `client_op` unique indexes server-side (ADR-0025), a list delete
+  answers "already gone", and the field sets are naturally safe). A
+  board delete is the one write still left to the user. The ACK timeout
   stays terminal (the 40s sweep owns a wedged ACK; a re-send while the
   first still hangs would double-send). The drain additionally wakes
   on focus/visibility; the service-worker Background Sync tag is
@@ -140,8 +140,7 @@ ADR-6; only payload shapes move to entity keys (ADR-1).
     op stays pending; everything else fails at once. Only
     registry-declared idempotent ops auto-retry: an ambiguous failure
     may have landed the write, so a replay must never be able to
-    duplicate it (`create-list` and `comment-created` have no
-    server-side dedup — they fail as before). The sweep must not stale
+    duplicate it. The sweep must not stale
     an op waiting out its backoff, and the backoff timer dies with the
     op (retired, dismissed, superseded) and with its owner. An op
     waiting to retry is the only copy of that intent: only a newer
