@@ -16,6 +16,7 @@
     "test:unit": "vitest run --project client",
     "test:server": "vitest run --project server",
     "test:db": "supabase test db",
+    "test:mcp": "node scripts/run-mcp-contract.mjs",
     "test:e2e": "playwright test",
     "test:e2e:smoke": "playwright test --grep @smoke",
     "test:e2e:perf": "E2E_PERF=1 playwright test --project=chromium-perf",
@@ -30,7 +31,7 @@
     "docs:check": "node scripts/check-docs.mjs",
     "docs:stale": "node scripts/check-docs.mjs --stale",
     "preflight": "pnpm format:check && pnpm docs:check && pnpm lint && pnpm typecheck && pnpm knip && pnpm test:unit && pnpm build",
-    "preflight:full": "pnpm preflight && pnpm test:server && pnpm test:db && pnpm check:functions && pnpm test:e2e",
+    "preflight:full": "pnpm preflight && pnpm test:server && pnpm test:db && pnpm check:functions && pnpm test:mcp && pnpm test:e2e",
     "prepare": "simple-git-hooks"
   },
   "simple-git-hooks": {
