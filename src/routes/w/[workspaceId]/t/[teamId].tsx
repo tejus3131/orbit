@@ -2,11 +2,12 @@
 // who's on it (and who administers it), which boards it can reach, its
 // description, and its lifecycle (decommissioned teams explain themselves
 // and can be reinstated by workspace admins).
+// A wiring route (card #137): the engine, the missing-team verification
+// and the op plumbing live here; panels render from components/team/.
 import { Title } from '@solidjs/meta';
 import { liveQuery, useNavigate, type RouteProps } from '@solidjs/router';
-import { For, Show, createEffect, createMemo, createSignal, onCleanup, onSettled } from 'solid-js';
+import { Show, createEffect, createMemo, createSignal, onCleanup, onSettled } from 'solid-js';
 
-import { Avatar } from '../../../../components/Avatar';
 import { getMe } from '../../../../lib/auth';
 import { createEngine } from '../../../../lib/sync';
 import {
@@ -15,18 +16,15 @@ import {
   type WorkspaceDetail,
 } from '../../../../lib/workspaces';
 import { mergeWorkspaceDetail } from '../../../../lib/workspace-ops';
-import {
-  addTeamMember,
-  reinstateTeam,
-  removeTeamMember,
-  setTeamMemberRole,
-  updateTeam,
-} from '../../../../lib/teams';
+import { reinstateTeam, updateTeam } from '../../../../lib/teams';
 import { errorMessage } from '../../../../lib/error-message';
 import { cachedStream, cachePut } from '../../../../lib/cache';
 import { brand } from '../../../../lib/brand';
 import { useOffline } from '../../../../lib/use-offline';
-import { OfflineNote } from '../../../../components/OfflineNote';
+import { TeamHeader } from '../../../../components/team/TeamHeader';
+import { DecommissionedBanner } from '../../../../components/team/DecommissionedBanner';
+import { TeamMembers } from '../../../../components/team/TeamMembers';
+import { TeamBoardAccess } from '../../../../components/team/TeamBoardAccess';
 
 const EMPTY_DETAIL: WorkspaceDetail = {
   workspace: { id: '', name: '', invite_domains: [], board_creation: 'team_admins' },
@@ -181,6 +179,12 @@ export default function TeamPage(props: RouteProps<'/w/:workspaceId/t/:teamId'>)
     }
   };
 
+  const reinstate = () =>
+    void action(
+      () => reinstateTeam(props.params.teamId),
+      'Team reinstated — add its members fresh',
+    );
+
   // ── name / description editing (team admins + ws admins) ──────────────
   const [renaming, setRenaming] = createSignal(false);
   const [nameDraft, setNameDraft] = createSignal('');
@@ -225,133 +229,32 @@ export default function TeamPage(props: RouteProps<'/w/:workspaceId/t/:teamId'>)
           </Show>
         }
       >
-        <div class="flex items-start justify-between gap-3">
-          <div class="min-w-0">
-            <Show
-              when={!renaming()}
-              fallback={
-                <form
-                  class="flex items-center gap-2"
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    saveName();
-                  }}
-                >
-                  <input
-                    class="text-2xl font-semibold tracking-tight"
-                    value={nameDraft()}
-                    disabled={offline()}
-                    onInput={(event) => setNameDraft(event.currentTarget.value)}
-                    autofocus
-                  />
-                  <button
-                    type="submit"
-                    disabled={offline()}
-                    class="text-xs font-semibold text-indigo-600 disabled:opacity-50 dark:text-indigo-400"
-                  >
-                    Save
-                  </button>
-                </form>
-              }
-            >
-              <h1 class="flex items-center gap-2 text-2xl font-semibold tracking-tight">
-                @{team()?.name ?? deactivated()?.name}
-                <Show when={canManage() && team()}>
-                  <button
-                    type="button"
-                    title="Rename team"
-                    disabled={offline()}
-                    class="rounded-md px-1.5 py-0.5 text-sm text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700 disabled:opacity-50 dark:hover:bg-neutral-800 dark:hover:text-neutral-200"
-                    onClick={() => {
-                      setNameDraft(team()?.name ?? '');
-                      setRenaming(true);
-                    }}
-                  >
-                    ✎
-                  </button>
-                </Show>
-              </h1>
-            </Show>
-            <Show
-              when={!describing()}
-              fallback={
-                <form
-                  class="mt-2 flex items-start gap-2"
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    saveDescription();
-                  }}
-                >
-                  <textarea
-                    class="mt-0 w-full max-w-md text-sm"
-                    rows={2}
-                    value={descriptionDraft()}
-                    disabled={offline()}
-                    onInput={(event) => setDescriptionDraft(event.currentTarget.value)}
-                  />
-                  <button
-                    type="submit"
-                    disabled={offline()}
-                    class="shrink-0 text-xs font-semibold text-indigo-600 disabled:opacity-50 dark:text-indigo-400"
-                  >
-                    Save
-                  </button>
-                </form>
-              }
-            >
-              <p class="mt-1 flex items-center gap-2 text-sm text-neutral-500 dark:text-neutral-400">
-                {team()?.description || 'No description yet.'}
-                <Show when={canManage() && team()}>
-                  <button
-                    type="button"
-                    title="Edit description"
-                    disabled={offline()}
-                    class="text-xs text-neutral-400 hover:text-indigo-600 disabled:opacity-50 dark:hover:text-indigo-400"
-                    onClick={() => {
-                      setDescriptionDraft(team()?.description ?? '');
-                      setDescribing(true);
-                    }}
-                  >
-                    ✎
-                  </button>
-                </Show>
-              </p>
-            </Show>
-          </div>
-          <a
-            href={`/w/${props.params.workspaceId}/members`}
-            class="shrink-0 rounded-lg border border-neutral-300 px-3 py-1.5 text-sm font-medium hover:bg-neutral-50 dark:border-neutral-700 dark:hover:bg-neutral-800"
-          >
-            ← Members
-          </a>
-        </div>
+        <TeamHeader
+          workspaceId={props.params.workspaceId}
+          name={team()?.name ?? deactivated()?.name}
+          description={team()?.description}
+          canEdit={!!team() && canManage()}
+          renaming={renaming()}
+          nameDraft={nameDraft()}
+          describing={describing()}
+          descriptionDraft={descriptionDraft()}
+          onStartRename={() => {
+            setNameDraft(team()?.name ?? '');
+            setRenaming(true);
+          }}
+          onNameInput={setNameDraft}
+          onSaveName={saveName}
+          onStartDescribe={() => {
+            setDescriptionDraft(team()?.description ?? '');
+            setDescribing(true);
+          }}
+          onDescriptionInput={setDescriptionDraft}
+          onSaveDescription={saveDescription}
+        />
 
         {/* Decommissioned banner: mentions still resolve, nothing works. */}
         <Show when={deactivated()}>
-          <div class="mt-6 rounded-2xl border border-dashed border-neutral-300 p-4 dark:border-neutral-700">
-            <p class="text-sm font-semibold text-neutral-500 dark:text-neutral-400">
-              🗄️ This team is decommissioned
-            </p>
-            <p class="mt-1 text-xs text-neutral-400">
-              Old @mentions keep naming it, but it has no members and no board access. Reinstating
-              brings the name back — people and access are granted fresh.
-            </p>
-            <Show when={isAdmin()}>
-              <button
-                type="button"
-                disabled={offline()}
-                class="mt-3 rounded-lg border border-neutral-300 px-3 py-1.5 text-xs font-medium text-neutral-600 hover:border-indigo-400 hover:text-indigo-600 disabled:opacity-50 dark:border-neutral-700 dark:text-neutral-400"
-                onClick={() =>
-                  void action(
-                    () => reinstateTeam(props.params.teamId),
-                    'Team reinstated — add its members fresh',
-                  )
-                }
-              >
-                Reinstate team
-              </button>
-            </Show>
-          </div>
+          <DecommissionedBanner isAdmin={isAdmin} onReinstate={reinstate} />
         </Show>
 
         <Show when={error()}>
@@ -369,214 +272,18 @@ export default function TeamPage(props: RouteProps<'/w/:workspaceId/t/:teamId'>)
         </Show>
 
         {/* Members */}
-        <section class="mt-8">
-          <h2 class="text-sm font-semibold uppercase tracking-wider text-neutral-400">
-            Members · {team()?.members.length ?? 0} <OfflineNote />
-          </h2>
-          <Show when={team()}>
-            <p class="mb-3 mt-1 text-xs text-neutral-400">
-              @mentioning the team notifies every member — each with their own notification.
-            </p>
-            <Show when={isAdmin()}>
-              <p class="mb-3 -mt-2 text-xs font-medium text-violet-600 dark:text-violet-400">
-                You're a workspace {detail()?.myRole === 'owner' ? 'owner' : 'admin'} — you can
-                manage every team, its people, and its board access.
-              </p>
-            </Show>
-            <ul class="divide-y divide-neutral-200 rounded-2xl border border-neutral-200 bg-white dark:divide-neutral-800 dark:border-neutral-800 dark:bg-neutral-900">
-              <For each={team()?.members}>
-                {(member) => {
-                  const person = () => detail()?.members.find((m) => m.user_id === member.user_id);
-                  return (
-                    <li class="flex items-center gap-3 px-4 py-3">
-                      <Avatar
-                        src={person()?.avatar_url}
-                        name={person()?.display_name}
-                        email={person()?.email}
-                        size="sm"
-                      />
-                      <span class="min-w-0 flex-1">
-                        <span class="block truncate text-sm font-medium">
-                          {person()?.display_name ?? person()?.email ?? 'Former member'}
-                        </span>
-                        <span class="block truncate text-xs text-neutral-400">
-                          {person()?.email ?? ''}
-                        </span>
-                      </span>
-                      <Show when={person()?.role === 'owner'}>
-                        <span
-                          title="Workspace owner — can manage every team"
-                          class="rounded-full bg-violet-100 px-2 py-0.5 text-[11px] font-medium text-violet-700 dark:bg-violet-950 dark:text-violet-300"
-                        >
-                          ws owner
-                        </span>
-                      </Show>
-                      <Show when={person()?.role === 'admin'}>
-                        <span
-                          title="Workspace admin — can manage every team"
-                          class="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:bg-amber-950 dark:text-amber-300"
-                        >
-                          ws admin
-                        </span>
-                      </Show>
-                      <Show
-                        when={member.role === 'admin'}
-                        fallback={
-                          <Show when={canManage()}>
-                            <button
-                              type="button"
-                              title="Make a team admin"
-                              disabled={offline()}
-                              class="rounded-lg px-2 py-0.5 text-[11px] font-medium text-neutral-400 hover:bg-neutral-100 hover:text-indigo-600 disabled:opacity-50 dark:hover:bg-neutral-800 dark:hover:text-indigo-400"
-                              onClick={() =>
-                                void action(
-                                  () =>
-                                    setTeamMemberRole({
-                                      teamId: props.params.teamId,
-                                      userId: member.user_id,
-                                      role: 'admin',
-                                    }),
-                                  'Promoted to team admin ✓',
-                                )
-                              }
-                            >
-                              ↑ admin
-                            </button>
-                          </Show>
-                        }
-                      >
-                        <span class="flex items-center gap-1">
-                          <span class="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:bg-amber-950 dark:text-amber-300">
-                            team admin
-                          </span>
-                          {/* Workspace admins can demote team admins back to
-                              member (the policy allows exactly them). */}
-                          <Show when={isAdmin()}>
-                            <button
-                              type="button"
-                              title="Make a normal member"
-                              disabled={offline()}
-                              class="rounded-lg px-2 py-0.5 text-[11px] font-medium text-neutral-400 hover:bg-neutral-100 hover:text-indigo-600 disabled:opacity-50 dark:hover:bg-neutral-800 dark:hover:text-indigo-400"
-                              onClick={() =>
-                                void action(
-                                  () =>
-                                    setTeamMemberRole({
-                                      teamId: props.params.teamId,
-                                      userId: member.user_id,
-                                      role: 'member',
-                                    }),
-                                  'Demoted to member ✓',
-                                )
-                              }
-                            >
-                              ↓ member
-                            </button>
-                          </Show>
-                        </span>
-                      </Show>
-                      <Show when={canManage()}>
-                        <button
-                          type="button"
-                          title="Remove from team"
-                          disabled={offline()}
-                          class="rounded-lg px-1.5 py-0.5 text-xs text-neutral-400 hover:bg-red-50 hover:text-red-500 disabled:opacity-50 dark:hover:bg-red-950"
-                          onClick={() =>
-                            void action(
-                              () =>
-                                removeTeamMember({
-                                  teamId: props.params.teamId,
-                                  userId: member.user_id,
-                                }),
-                              'Removed from the team',
-                            )
-                          }
-                        >
-                          ×
-                        </button>
-                      </Show>
-                    </li>
-                  );
-                }}
-              </For>
-            </ul>
-
-            {/* Add a member (ws members not already on the team). */}
-            <Show when={canManage()}>
-              <form
-                class="mt-3 flex gap-2"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  const select = event.currentTarget.querySelector<HTMLSelectElement>('select');
-                  const userId = select?.value ?? '';
-                  if (!userId || !select) return;
-                  select.value = '';
-                  void action(
-                    () => addTeamMember({ teamId: props.params.teamId, userId }),
-                    'Added to the team ✓',
-                  );
-                }}
-              >
-                <select class="flex-1 text-sm" aria-label="Add a member" disabled={offline()}>
-                  <option value="">Add someone to the team…</option>
-                  <For
-                    each={detail()?.members.filter(
-                      (m) => !team()?.members.some((t) => t.user_id === m.user_id),
-                    )}
-                  >
-                    {(member) => (
-                      <option value={member.user_id}>{member.display_name ?? member.email}</option>
-                    )}
-                  </For>
-                </select>
-                <button
-                  type="submit"
-                  disabled={offline()}
-                  class="shrink-0 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
-                >
-                  Add
-                </button>
-              </form>
-            </Show>
-          </Show>
-        </section>
+        <TeamMembers
+          teamId={props.params.teamId}
+          team={team()}
+          workspaceMembers={detail()?.members ?? []}
+          isAdmin={isAdmin}
+          canManage={canManage}
+          wsRole={detail()?.myRole === 'owner' ? 'owner' : 'admin'}
+          onAction={action}
+        />
 
         {/* Boards the team can reach */}
-        <section class="mt-8">
-          <h2 class="text-sm font-semibold uppercase tracking-wider text-neutral-400">
-            Board access · {boards().length}
-          </h2>
-          <p class="mb-3 mt-1 text-xs text-neutral-400">
-            Managed from each board's settings (⚙ → Team access).
-          </p>
-          <Show
-            when={boards().length > 0}
-            fallback={<p class="text-sm text-neutral-400">No boards yet.</p>}
-          >
-            <ul class="flex flex-col gap-1.5">
-              <For each={boards()}>
-                {(grant) => (
-                  <li class="flex items-center justify-between gap-3 rounded-xl border border-neutral-200 px-4 py-2.5 text-sm dark:border-neutral-800">
-                    <a
-                      href={`/b/${grant.boardId}`}
-                      class="min-w-0 flex-1 truncate font-medium hover:text-indigo-600 dark:hover:text-indigo-400"
-                    >
-                      {grant.boardName}
-                    </a>
-                    <span
-                      class={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium ${
-                        grant.access === 'edit'
-                          ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300'
-                          : 'bg-neutral-100 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300'
-                      }`}
-                    >
-                      {grant.access === 'edit' ? 'Write' : 'View'}
-                    </span>
-                  </li>
-                )}
-              </For>
-            </ul>
-          </Show>
-        </section>
+        <TeamBoardAccess boards={boards()} />
       </Show>
     </main>
   );

@@ -48,7 +48,6 @@ const ALLOW = {
     lines: 693,
     why: '#137 remaining; #218 added the version footer line',
   },
-  'src/routes/w/[workspaceId]/t/[teamId].tsx': { lines: 583, why: '#137 remaining' },
   'src/routes/search.tsx': { lines: 436, why: '#137 remaining' },
   'src/routes/connection/[tokenId].tsx': { lines: 405, why: '#137 remaining' },
   'src/routes/mcp/authorize.tsx': { lines: 366, why: '#137 remaining' },
