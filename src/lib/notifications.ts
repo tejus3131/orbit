@@ -6,8 +6,10 @@ import { live } from '@solidjs/web/server-functions';
 
 import { producerControls } from './boards';
 import { createSupabaseRequestClient, createSupabaseServiceClient } from '../server/supabase';
-import { requireUser } from './require-user';
+import { requireUser, requireFreshUser } from './require-user';
 import { AuthRequiredError } from './auth-required';
+import { logError } from './logger';
+import { inviteTokenOf } from './invite-link';
 
 type Client = ReturnType<typeof createSupabaseRequestClient>;
 
@@ -49,7 +51,47 @@ export type NotificationRow = {
   card_number: number | null;
   card_title: string | null;
   board_name: string | null;
+  /** The invite's LIVE status from workspace_invites (invite rows only,
+   *  null elsewhere): the durable record behind the panel's Accepted
+   *  badge. An accept from the email link or another device flips it
+   *  here without this device answering anything (#140). */
+  invite_status: 'pending' | 'accepted' | 'revoked' | null;
 };
+
+/** Resolve the invite rows' CURRENT status from workspace_invites
+ *  (#140): the invite itself is the durable record of "already
+ *  accepted" — an accept from the email link or another device flips
+ *  it there, and the panel follows. The read runs under the caller's
+ *  JWT; RLS (ws_invites_select) scopes it to the invitee's own rows. A
+ *  failed read degrades to the pre-#140 state: only this device's own
+ *  answers lock the row. */
+async function attachInviteStatus(client: Client, rows: NotificationRow[]): Promise<void> {
+  const tokens = [
+    ...new Set(
+      rows.flatMap((row) => {
+        const token = row.kind === 'invite' ? inviteTokenOf(row) : null;
+        return token ? [token] : [];
+      }),
+    ),
+  ];
+  if (tokens.length === 0) return;
+  const { data, error } = await client
+    .from('workspace_invites')
+    .select('token, status')
+    .in('token', tokens);
+  if (error) {
+    logError('notifications', 'invite_status_read_failed', error);
+    return;
+  }
+  const byToken = new Map(
+    (data ?? []).map((invite) => [invite.token, invite.status as NotificationRow['invite_status']]),
+  );
+  for (const row of rows) {
+    if (row.kind !== 'invite') continue;
+    const token = inviteTokenOf(row);
+    if (token) row.invite_status = byToken.get(token) ?? null;
+  }
+}
 
 /** My inbox with everything a row's display needs (actor, card, board). */
 export async function getMyInbox(): Promise<NotificationRow[]> {
@@ -66,7 +108,7 @@ export async function getMyInbox(): Promise<NotificationRow[]> {
     .order('created_at', { ascending: false })
     .limit(50);
   if (error) throw new Error(error.message);
-  return (data ?? []).map((row): NotificationRow => ({
+  const rows = (data ?? []).map((row): NotificationRow => ({
     id: row.id,
     kind: row.kind as NotificationRow['kind'],
     card_id: row.card_id,
@@ -75,6 +117,7 @@ export async function getMyInbox(): Promise<NotificationRow[]> {
     subject_id: row.subject_id ?? null,
     subject_team_id: row.subject_team_id ?? null,
     href: row.href ?? null,
+    invite_status: null,
     subject_team_name:
       (row.subject_team as unknown as { name: string | null } | null)?.name ?? null,
     body: row.body,
@@ -91,6 +134,8 @@ export async function getMyInbox(): Promise<NotificationRow[]> {
     card_title: (row.cards as unknown as { title: string | null } | null)?.title ?? null,
     board_name: (row.boards as unknown as { name: string | null } | null)?.name ?? null,
   }));
+  await attachInviteStatus(supabase, rows);
+  return rows;
 }
 
 /** Mark everything in my inbox read. */
@@ -115,6 +160,15 @@ export const notificationsStream = live(async function* (): AsyncGenerator<Notif
   const user = await requireUser(supabase);
   if (!user) throw new AuthRequiredError();
   const userId = user.id;
+  // The invite's live status needs one more thing: the invitee's email,
+  // the column workspace_invites rows are addressed by — the field
+  // requireUser deliberately does not expose (claims go stale until the
+  // token refreshes), so the fresh gate supplies it, once per producer.
+  // requireFreshUser folds EVERY failure into null (offline included);
+  // here that only means "no invite binding this session" — the inbox's
+  // own session gate above keeps its #251 semantics untouched.
+  const fresh = await requireFreshUser(supabase);
+  const inviteEmail = fresh?.email ?? '';
 
   const control = producerControls();
 
@@ -132,13 +186,33 @@ export const notificationsStream = live(async function* (): AsyncGenerator<Notif
     )
     .on('system', {}, (payload: { status?: string; message?: string }) => {
       if (payload?.status === 'error') {
-        console.error('[notificationsStream] realtime system error:', payload.message);
+        logError('notificationsStream', 'realtime_system_error');
       }
-    })
-    .subscribe((status, err) => {
-      if (err) console.error('notificationsStream channel error:', err);
-      if (status === 'TIMED_OUT') console.error('notificationsStream channel timed out');
     });
+
+  // The invite half of the reactivity (#140): an accept can happen away
+  // from this device — the email's accept link, another tab — and the
+  // only durable record is workspace_invites.status. This binding wakes
+  // the same debounced snapshot; the read below runs under the caller's
+  // JWT, where ws_invites_select scopes delivery to the invitee's own
+  // rows.
+  if (inviteEmail) {
+    channel.on(
+      'postgres_changes',
+      {
+        event: '*',
+        schema: 'public',
+        table: 'workspace_invites',
+        filter: `email=eq.${inviteEmail}`,
+      },
+      control.onChanged,
+    );
+  }
+
+  channel.subscribe((status, err) => {
+    if (err) logError('notificationsStream', 'channel_error', err);
+    if (status === 'TIMED_OUT') logError('notificationsStream', 'channel_timed_out');
+  });
 
   async function snapshot(): Promise<NotificationRow[]> {
     const { data, error } = await supabase
@@ -159,6 +233,7 @@ export const notificationsStream = live(async function* (): AsyncGenerator<Notif
       subject_id: row.subject_id ?? null,
       subject_team_id: row.subject_team_id ?? null,
       href: row.href ?? null,
+      invite_status: null,
       subject_team_name:
         (row.subject_team as unknown as { name: string | null } | null)?.name ?? null,
       body: row.body,
@@ -200,6 +275,7 @@ export const notificationsStream = live(async function* (): AsyncGenerator<Notif
           row.subject_name = byId.get(row.subject_id) ?? null;
       }
     }
+    await attachInviteStatus(supabase, rows);
     return rows;
   }
 

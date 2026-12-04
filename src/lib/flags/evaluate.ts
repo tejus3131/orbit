@@ -6,6 +6,7 @@
 // behavior (ADR-17).
 import type { FlagDef, FlagKey, FlagValue, VariantFlagDef } from './registry';
 import { FLAGS } from './registry';
+import { logWarn } from '../logger';
 
 /** What PostHog's public /flags endpoint returns per evaluated flag. */
 export type RawFlagValue = { enabled: boolean; variant: string | null };
@@ -26,7 +27,7 @@ const WARN_CAP = 25;
 function warnOnce(topic: string, message: string): void {
   if (warned.has(topic) || warned.size >= WARN_CAP) return;
   warned.add(topic);
-  console.warn(`[flags] ${message}`);
+  logWarn('flags', message);
 }
 
 /** Resolve a flag definition against its raw evaluation — the generic

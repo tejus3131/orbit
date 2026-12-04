@@ -13,6 +13,7 @@ import { createSupabaseRequestClient } from '../../server/supabase';
 import { captureSyncResync } from '../telemetry';
 import { requireUser as requireLocalUser } from '../require-user';
 import { AuthRequiredError } from '../auth-required';
+import { logDebug, logError } from '../logger';
 import { assertId } from './helpers';
 import { boardChatSnapshot } from './chat';
 import { boardsSnapshot, fetchCardViews, snapshot } from './read';
@@ -113,13 +114,13 @@ export const boardsStream = live(async function* (): AsyncGenerator<BoardsSnapsh
     channel
       .on('system', {}, (payload: { status?: string; message?: string }) => {
         if (payload?.status === 'error') {
-          console.error('[boardsStream] realtime system error:', payload.message);
+          logError('boardsStream', 'realtime_system_error');
         }
       })
       .subscribe((status, err) => {
-        if (err) console.error('boardsStream channel error:', err);
-        if (status === 'CHANNEL_ERROR') console.error('boardsStream channel error status');
-        if (status === 'TIMED_OUT') console.error('boardsStream channel timed out');
+        if (err) logError('boardsStream', 'channel_error', err);
+        if (status === 'CHANNEL_ERROR') logError('boardsStream', 'channel_error');
+        if (status === 'TIMED_OUT') logError('boardsStream', 'channel_timed_out');
       });
     return channel;
   };
@@ -127,7 +128,7 @@ export const boardsStream = live(async function* (): AsyncGenerator<BoardsSnapsh
 
   try {
     yield await boardsSnapshot(supabase);
-    console.log('[boardsStream] first value yielded (wire)');
+    logDebug('boardsStream', 'first_value_yielded');
     while (true) {
       if (!control.pending) {
         await new Promise<void>((resolve) => {
@@ -151,7 +152,7 @@ export const boardsStream = live(async function* (): AsyncGenerator<BoardsSnapsh
           scopeIds = next;
           channel = subscribe(scopeIds);
         }
-        console.log('[boardsStream] change detected — re-snapshotting');
+        logDebug('boardsStream', 'resnapshot');
         yield await boardsSnapshot(supabase);
       }
     }
@@ -506,15 +507,15 @@ export const boardStream = live(async function* (
     // events ever flow. Log it loudly: it's invisible anywhere else.
     .on('system', {}, (payload: { status?: string; message?: string }) => {
       if (payload?.status === 'error') {
-        console.error('[boardStream] realtime system error:', payload.message);
+        logError('boardStream', 'realtime_system_error');
       }
     })
     .subscribe((status, err) => {
       // Observability: connection problems surface in dev logs and Workers
       // observability instead of failing silently.
-      if (err) console.error('boardStream channel error:', err);
-      if (status === 'CHANNEL_ERROR') console.error('boardStream channel error status');
-      if (status === 'TIMED_OUT') console.error('boardStream channel timed out');
+      if (err) logError('boardStream', 'channel_error', err);
+      if (status === 'CHANNEL_ERROR') logError('boardStream', 'channel_error');
+      if (status === 'TIMED_OUT') logError('boardStream', 'channel_timed_out');
     });
 
   /** The tag vocabulary this stream keeps for join-row resolution
@@ -645,9 +646,9 @@ export const boardStream = live(async function* (
         // Visibility-shaping changes (and the periodic drift bound) fold
         // to a full re-snapshot; everything else applies in memory.
         if (plan.resync || ++batches % RESYNC_EVERY_BATCHES === 0) {
-          console.log(
-            `[boardStream ${id.slice(0, 8)}] ${plan.resync ? 'visibility change' : 'periodic re-sync'} — re-snapshotting`,
-          );
+          logDebug('boardStream', plan.resync ? 'visibility_resync' : 'periodic_resync', {
+            board: id.slice(0, 8),
+          });
           // The taxonomy's sync_resync sample: rare by definition, so
           // one event per resync is inside the event budget — and a spike
           // (by trigger) is the canonical test failing in prod.
@@ -698,9 +699,12 @@ export const boardStream = live(async function* (
             Object.assign(next, await buildDigest(next));
             current = next;
           }
-          console.log(
-            `[boardStream ${id.slice(0, 8)}] folded ${events.length} events — ${plan.cardTouches.size} card fetch, ${plan.cardDeletes.size} delete`,
-          );
+          logDebug('boardStream', 'folded', {
+            board: id.slice(0, 8),
+            events: events.length,
+            card_fetch: plan.cardTouches.size,
+            deletes: plan.cardDeletes.size,
+          });
         }
         yield current;
       }

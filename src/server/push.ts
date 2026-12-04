@@ -8,6 +8,7 @@ import { env } from 'virtual:solid-env/server';
 
 import { createSupabaseServiceClient } from './supabase';
 import { brand } from '../lib/brand';
+import { logError } from '../lib/logger';
 
 /** What the service worker needs to raise a notification: it shows
  *  `title`/`body` and navigates to `url` when clicked. */
@@ -219,6 +220,6 @@ export async function pushToUsers(userIds: string[], payload: PushPayload): Prom
         );
     }
   } catch (error) {
-    console.error('pushToUsers failed:', error);
+    logError('pushToUsers', 'push_failed', error);
   }
 }

@@ -3,6 +3,7 @@
 // and its bigint identity is monotonic, so ordering never depends on
 // timestamps.
 import { createSupabaseRequestClient } from '../../server/supabase';
+import { logError } from '../logger';
 import { assertId, warnSlow } from './helpers';
 
 /** One entry in the card's activity timeline (the Settings tab streams
@@ -80,8 +81,8 @@ async function logEntityEvent(
       p_board_id: boardId,
       p_detail: detail as never,
     });
-    if (error) console.error('event log failed:', error.message);
+    if (error) logError('events', 'event_log_failed', error);
   } catch (cause) {
-    console.error('event log failed:', cause);
+    logError('events', 'event_log_failed', cause);
   }
 }

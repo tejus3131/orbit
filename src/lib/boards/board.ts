@@ -6,6 +6,7 @@ import { createSupabaseRequestClient } from '../../server/supabase';
 import { AuthRequiredError } from '../auth-required';
 import { OrbitError, orbitFromPostgrest } from '../errors/catalogue';
 import { requireFreshUser } from '../require-user';
+import { logError } from '../logger';
 import { assertId, cleanText, currentWorkspaceId, requireUser, UUID } from './helpers';
 
 /** Create a board with default lists. Returns the new board id.
@@ -99,7 +100,7 @@ export async function createBoard(
       const { setBoardTeamAccess } = await import('../teams');
       await setBoardTeamAccess({ boardId, teamId: targetTeam, access: 'edit' });
     } catch (grantError) {
-      console.error('team board grant failed:', grantError);
+      logError('boards', 'team_board_grant_failed', grantError);
     }
   }
   return boardId;

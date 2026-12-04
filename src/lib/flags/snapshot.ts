@@ -14,6 +14,7 @@ import { env } from 'virtual:solid-env/server';
 
 import { createSupabaseRequestClient } from '../../server/supabase';
 import { requireUser } from '../require-user';
+import { logError } from '../logger';
 import { offlineQuery, shellRenderHold } from '../offline-query';
 import { evaluateAllFlags, type FlagValues } from './evaluate';
 import { posthogEvaluateFlags } from './provider';
@@ -84,7 +85,7 @@ const readFlagSnapshot = GET(async (): Promise<FlagSnapshot> => {
     // Provider failure (network, timeout, quota) is an expected state on
     // the free tier — every flag resolves to its declared fallback and
     // the app stays usable. The diagnostic is for Workers Logs.
-    console.error('[flags] evaluation failed — serving declared fallbacks:', error);
+    logError('flags', 'evaluation_failed_serving_fallbacks', error);
     return { values: evaluateAllFlags(null, { workspaceId: identity.workspaceId }) };
   }
 });

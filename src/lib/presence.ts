@@ -7,6 +7,7 @@ import { createEffect, createSignal, onCleanup } from 'solid-js';
 import type { RealtimeChannel } from '@supabase/supabase-js';
 
 import { browserClient, realtimeAuthToken } from './supabase-client';
+import { logWarn } from './logger';
 import type { MeProfile } from './auth';
 import type { BoardOp, BoardOpFail } from './board-ops';
 export interface PresenceUser {
@@ -114,7 +115,7 @@ export function createBoardPresence(
               avatarUrl: profile.avatar_url,
             });
           } else if (status === 'CHANNEL_ERROR') {
-            console.warn('[board presence] channel refused:', err?.message);
+            logWarn('board presence', 'channel_refused');
           }
         });
       });
