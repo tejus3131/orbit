@@ -31,7 +31,7 @@ Postgres row change
             └─ the others: wake → debounce 120 ms → re-read the whole snapshot → yield
                  └─ client liveQuery(producer) → cachedStream (IndexedDB) → engine merge
                       ├─ ingest → L2 entity store (tags, card_tags)
-                      └─ echo → retires pending ops (src/lib/sync.ts)
+                      └─ echo → retires pending ops (src/lib/sync/engine.ts)
 
 Browser-to-browser (never trusted, latency only):
   presence-board-<id>  ops relay + presence     src/lib/presence.ts
@@ -169,7 +169,7 @@ pattern).
 
 - Pages subscribe with `liveQuery(producer, '<name>')` (`@solidjs/router`),
   wrapped in `cachedStream(key, …)` so the cache refreshes on every yield.
-  The engine (`createEngine` in `src/lib/sync.ts`) merges each durable
+  The engine (`createEngine` in `src/lib/sync/engine.ts`) merges each durable
   value. `merge` protects guarded entities, `ingest` feeds the entity
   store, and `echo` predicates retire pending ops.
 - Engines keep converging when realtime silently dies. A durable poll

@@ -150,7 +150,7 @@ jobs:
             if (has(/^\.github\//) || has(/^(env\.ts|vite\.config|wrangler|oxlint|tsconfig|package|pnpm-lock)/)) labels.push('infra');
             // Content probes: the load-bearing modules.
             const patch = files.map(f => f.patch || '').join('\n');
-            if (has(/^src\/lib\/sync\.ts$/) || (has(/^src\/lib\//) && /outbox|guards|echo|provisional/.test(patch))) labels.push('sync-engine');
+            if (has(/^src\/lib\/sync\//) || (has(/^src\/lib\//) && /outbox|guards|echo|provisional/.test(patch))) labels.push('sync-engine');
             if (has(/^src\/lib\/(cache|prefetch|perf)\.ts$/)) labels.push('cache');
             if (has(/^src\/lib\/board-fold\.ts$/)) labels.push('fold');
             if (labels.length === 0) labels.push('misc');

@@ -91,8 +91,9 @@ failure ambiguous.
 
 ## 5. Where things live
 
-- `src/lib/sync.ts` — the outbox sync engine (read before touching any
-  realtime/mutation code)
+- `src/lib/sync/` — the outbox sync engine, split by domain (card #137):
+  `engine.ts` is the core (read before touching any realtime/mutation
+  code), `board.ts` the board fold, `types.ts` the shared vocabulary
 - `src/lib/entity-store.ts` — the L2 entity store: one reference per
   entity, selectors are the only way views see data (read before adding
   any surface that shows entities)

@@ -71,7 +71,7 @@ test.use({ storageState: authFile('admin') });
 /** The observer's refetch-class requests, collected while active:
  *  server functions and direct Supabase REST reads. Realtime
  *  websockets are transport, not refetches, and are excluded. The
- *  engines' durable drift poll (POLL_MS = 20s, src/lib/sync.ts —
+ *  engines' durable drift poll (POLL_MS = 20s, src/lib/sync/engine.ts —
  *  realtime's silent-death fallback, the drift bound the architecture
  *  keeps on purpose) is excluded by endpoint — getBoardsSnapshot (the
  *  dashboard engine), getBoardSnapshot + getBoardRevision (the board

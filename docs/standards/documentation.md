@@ -117,7 +117,7 @@ ADRs may use `Date` for `Created` (MADR style). `docs/README.md` and other
 
 ## 4. Doc rules
 
-1. **Every claim about the code cites a path** (`src/lib/sync.ts`,
+1. **Every claim about the code cites a path** (`src/lib/sync/engine.ts`,
    `supabase/migrations/0032_board_revisions.sql`). If the path stops
    existing, the docs check fails the PR (§8). A path in another repo goes right
    after its URL; a path a plan proposes is marked `` `path` (new) ``.

@@ -130,7 +130,7 @@ The pattern every live page uses (`search.tsx`, the board route):
    `notificationsStream`. See
    [add-a-realtime-event.md](./add-a-realtime-event.md).
 3. **Writes:** go through a sync engine (`createEngine` /
-   `createBoardEngine` in `src/lib/sync.ts`) and an op registry. See
+   `createBoardEngine` in `src/lib/sync/`) and an op registry. See
    [add-a-mutation-or-mcp-op.md](./add-a-mutation-or-mcp-op.md).
 4. **Warm open:** wrap the stream with
    `cachedStream('<key>', () => live(key), '<perf-mark>')` from

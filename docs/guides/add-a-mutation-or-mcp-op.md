@@ -294,7 +294,7 @@ board list) go in `src/lib/workspace-ops.ts`. For a board op:
 6. `echoBoardOp`: true when the durable snapshot contains the effect.
    This is the **only** retirement. A predicate that can never become
    true leaves the op "Syncing" until the 10 s ACK timeout and the
-   15 s remote TTL (`src/lib/sync.ts`).
+   15 s remote TTL (`src/lib/sync/engine.ts`).
 7. **Kept ops stay kept** (L3 rule 5). Never delete a kind, because
    in-flight relays from old clients still use it (`DeleteCardOp` is
    kept on purpose).

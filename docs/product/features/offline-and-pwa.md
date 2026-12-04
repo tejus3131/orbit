@@ -114,7 +114,7 @@ losing what I'm doing."
   no route content and is marked `data-orb-shell`; the client renders
   the requested route after hydrating it (`isShellDocument`).
 - **Reconnect (#254):** a live source that failed while offline is
-  pulled again when connectivity returns (`src/lib/sync.ts`); #260
+  pulled again when connectivity returns (`src/lib/sync/engine.ts`); #260
   extends the re-pull to a source that never delivered anything (a
   surface opened offline with nothing saved), so its "needs a
   connection" state fills without a reload.
@@ -158,7 +158,7 @@ losing what I'm doing."
   stops it before its next write, and sign-out clears it with the
   cache.
 - **Writes:** every edit goes through the sync engine's outbox
-  (`src/lib/sync.ts`). It applies locally at once, waits for the server
+  (`src/lib/sync/engine.ts`). It applies locally at once, waits for the server
   ACK (10 s timeout), and is retired by the database echo. A 20 s
   durable poll keeps boards converging even if realtime dies silently.
   The board poll is revision-gated: one tiny read, then a full snapshot
