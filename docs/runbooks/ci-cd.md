@@ -137,10 +137,19 @@ Deterministic review aids; read-only except labels + one report comment:
   Same-repo PRs only (fork PRs run with a read-only token; the writes
   would 403).
 - **Migration guard** (blocking, runs for every PR including forks):
-  modifying, deleting, or renaming an existing migration fails the PR
-  (L0 rule 1 — migrations are append-only; editing one desyncs every
-  database that already applied it). Diffs the **merge base**, not the
-  branch tip, so a base branch that moved mid-PR can't false-positive.
+  two checks over one merge-base diff. First: modifying, deleting, or
+  renaming an existing migration fails the PR (L0 rule 1 — migrations
+  are append-only; editing one desyncs every database that already
+  applied it). Second: an **added** migration that makes a destructive
+  change — drops or renames a table or column, changes a column's
+  type, or truncates — fails unless the file carries an
+  `-- expand-contract: <reason>` marker comment (L0 rule 12; the
+  destructive-statement list and the marker grammar live in
+  `scripts/check-migrations.mjs`, unit-tested like the commit
+  grammar, and run on the runner's stock node — no setup step, no new
+  action). Diffs the **merge base**, not the branch tip, so a base
+  branch that moved mid-PR can't false-positive. Only files the diff
+  reports as added are linted — merged history is never re-checked.
   Fails closed: a failed diff is a red check, never "clean".
 - **MCP tool report**: when `supabase/functions/mcp` changes, diffs the
   TOOLS array against the base and posts ONE comment (upserted per

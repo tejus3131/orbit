@@ -46,14 +46,14 @@ The specific pains, all verified in code on 2026-12-04:
 
 1. **Four connections per board viewer.** A board viewer holds three server
    producers — `boardStream` (`src/lib/boards/stream.ts`),
-   `workspaceStream` (`src/lib/workspaces.ts:360`),
+   `workspaceStream` (`src/lib/workspaces/streams.ts:20`),
    `notificationsStream` (`src/lib/notifications.ts:110`) — plus one
    browser socket (`browserClient()` is a single shared client,
    `src/lib/supabase-client.ts`) multiplexing three channels — presence (`src/lib/presence.ts:49`), workspace relay
    (`src/lib/workspace-relay.ts:30`), theme (`src/components/ThemeSync.tsx:53`).
    Each producer builds its own request-scoped Supabase client and channel
    (`createSupabaseRequestClient()` at `src/lib/boards/stream.ts`,
-   `src/lib/workspaces.ts:364`, `src/lib/notifications.ts:112`), so each holds
+   `src/lib/workspaces/streams.ts:22`, `src/lib/notifications.ts:112`), so each holds
    its own server-side Realtime socket.
 2. **RLS is re-checked per change per subscriber.** Postgres Changes
    authorizes every event against every subscriber
@@ -62,8 +62,8 @@ The specific pains, all verified in code on 2026-12-04:
    user"), processed on a single thread, and compute add-ons don't help.
 3. **Two of five producers re-fetch on every bound change.**
    `workspaceStream` re-runs `loadWorkspaceDetail` on any of its nine
-   bindings (`src/lib/workspaces.ts:379-469`) — a tag rename included
-   (`src/lib/workspaces.ts:422-426`), violating the canonical test.
+   bindings (`src/lib/workspaces/streams.ts:41-125`) — a tag rename included
+   (`src/lib/workspaces/streams.ts:83-86`), violating the canonical test.
    `boardsStream` (dashboard) re-snapshots on any bound change
    (`src/lib/boards/stream.ts`).
 4. **ADR-3's typed events were never built end-to-end.** `boardStream` does
@@ -110,10 +110,10 @@ Describes current. All citations opened 2026-12-04.
   - `boardsStream` (`src/lib/boards/stream.ts`, channel `boards:all` at :196) —
     dashboard; bindings built by `dashboardBindings`
     (`src/lib/realtime-scopes.ts`); full re-snapshot on any change.
-  - `workspaceStream` (`src/lib/workspaces.ts:360`, channel
-    `ws-delta:<workspaceId>` at :380) — nine workspace-scoped bindings; full
+  - `workspaceStream` (`src/lib/workspaces/streams.ts:20`, channel
+    `ws-delta:<workspaceId>` at :40) — nine workspace-scoped bindings; full
     `loadWorkspaceDetail` re-fetch per change.
-  - `myMembershipWatch` (`src/lib/workspaces.ts:512`, channel at :532) — the
+  - `myMembershipWatch` (`src/lib/workspaces/streams.ts:172`, channel at :192) — the
     viewer's own membership rows.
   - `notificationsStream` (`src/lib/notifications.ts:110`, channel at :122) —
     the viewer's inbox.
@@ -224,7 +224,7 @@ messages): a `tags` rename ships on `workspace:<id>` only; the board page
 folds it because the board's fold consumes the workspace topic for
 vocabulary rows. Today the same rename wakes both `boardStream`'s and
 `workspaceStream`'s `tags` bindings (`src/lib/boards/stream.ts`,
-`src/lib/workspaces.ts:422-426`).
+`src/lib/workspaces/streams.ts:83-86`).
 
 ### Topic versions (revocation)
 

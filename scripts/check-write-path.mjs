@@ -20,13 +20,15 @@ const SRC = new URL('../src/lib', import.meta.url).pathname;
 // Growing this list needs a justification in the PR — shrinking it
 // needs none.
 const ALLOW = {
-  'workspaces.ts': {
+  'settings.ts': {
     // createWorkspace: no per-op fn yet — the id must exist before the
     // owner membership row can reference it, and the MCP
     // create_workspace twin would take one transaction with a CTE, not
     // two chained calls. Card #132's scope left it in TS.
     workspaces: 'createWorkspace: two-step bootstrap (id, then owner row)',
     workspace_members: 'createWorkspace: the owner membership insert above',
+  },
+  'invites.ts': {
     // inviteMember: the service-client email→profile lookup happens
     // around the upsert, and the Resend email send is not expressible
     // in SQL — the invite row write stays next to it.

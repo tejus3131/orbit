@@ -14,7 +14,7 @@
 //   workspaceStream (the ws-detail liveQuery that powers the settings
 //   drawer, keyed on the board's workspace — src/routes/b/[boardId].tsx),
 //   and the rename wakes it: the server re-runs its full
-//   loadWorkspaceDetail read (src/lib/workspaces.ts:364) and pushes the
+//   loadWorkspaceDetail read (src/lib/workspaces/queries.ts:76) and pushes the
 //   value over the ALREADY-OPEN stream. collectRefetches cannot see
 //   that re-fetch — the pushed value is its only browser-side shadow —
 //   so the journey counts pushes too and asserts zero. Today it
@@ -242,7 +242,7 @@ test('J6 board journey restores the perf-tag seed', async ({ browser }) => {
 
 // KNOWN EXPECTED FAILURE — docs/architecture/overview.md → "The
 // canonical test today: fails": workspaceStream re-runs its full
-// loadWorkspaceDetail read on a tags update (src/lib/workspaces.ts:364)
+// loadWorkspaceDetail read on a tags update (src/lib/workspaces/queries.ts:76)
 // — a re-fetch per viewer for a one-row change — and the hub row moves
 // only through that re-fetch. This journey asserts the full zero
 // criterion anyway; test.fail() keeps CI green until the
