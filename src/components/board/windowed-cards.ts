@@ -21,7 +21,8 @@ export const WINDOW_THRESHOLD = 40;
 export const WINDOW_SIZE = 32;
 
 /** Cards rendered beyond the visible range on each side, so slow
- *  scrolling never exposes an unpainted edge. */
+ *  scrolling never exposes an unpainted edge. (The value lives in
+ *  lib/windowed-list.ts as DEFAULT_OVERSCAN — the shared math.) */
 export const WINDOW_OVERSCAN = 8;
 
 /** The height estimate (px) until the first rendered cards are measured
@@ -32,28 +33,7 @@ export const CARD_ESTIMATE_PX = 76;
  *  heights match the real row pitch. */
 export const CARD_GAP_PX = 8;
 
-/** Clamp a raw window to the list: start never negative or past the
- *  end, end never before start or past the count. A list that shrank
- *  under an open window (cards moved away) clamps cleanly instead of
- *  slicing out of range. */
-export function windowRange(
-  count: number,
-  win: readonly [number, number],
-): { start: number; end: number } {
-  const start = Math.min(Math.max(0, win[0]), count);
-  const end = Math.min(Math.max(start, win[1]), count);
-  return { start, end };
-}
-
-/** The window a scroll position asks for: one estimate-height step per
- *  row, the visible range plus the overscan on both sides. */
-export function windowForScroll(
-  scrollTop: number,
-  clientHeight: number,
-  estimate: number,
-): [number, number] {
-  const row = Math.max(1, estimate);
-  const start = Math.max(0, Math.floor(scrollTop / row) - WINDOW_OVERSCAN);
-  const visible = Math.ceil(clientHeight / row) + WINDOW_OVERSCAN * 2;
-  return [start, start + visible];
-}
+// The window math itself lives in lib/windowed-list.ts (card #139) —
+// one definition of a window, shared with the chat/timeline/search
+// lists; the column constants above stay card-specific here.
+export { windowForScroll, windowRange } from '../../lib/windowed-list';

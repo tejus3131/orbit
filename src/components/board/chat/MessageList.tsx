@@ -12,6 +12,7 @@ import { SmartTextarea } from '../SmartTextarea';
 import { tombstoneLine } from '../lines';
 import { chatRowKey } from '../../../lib/chat-rows';
 import { renderMarkdown, type MarkdownContext } from '../../../lib/markdown';
+import { createWindowList } from '../../../lib/windowed-list';
 import type { CardView, CrossCard } from '../../../lib/boards';
 import type { Member, TeamView } from '../../../lib/workspaces';
 import type { Engine } from '../../../lib/sync';
@@ -64,8 +65,33 @@ export function MessageList(props: {
   // honest thing instead, and the rows' edit/delete (which never queue)
   // wait for a connection.
   const offline = useOffline();
+
+  // Windowed rendering (card #139, perf rule 10): a long chat (older
+  // pages loaded) paints a window around the scroll position, not the
+  // world. Render-only, like the columns' window: the panel keeps every
+  // signal; the list just paints fewer <li>s. Rows vary in height
+  // (markdown bubbles), so the estimate refines from the rendered rows
+  // after each window move — the shared math's drift is bounded by the
+  // overscan.
+  let scrollerEl: HTMLDivElement | null = null;
+  let listEl: HTMLUListElement | null = null;
+  const windowed = createWindowList({
+    rows: () => props.messages,
+    viewport: () => scrollerEl,
+    list: () => listEl,
+    estimate: 64,
+    gap: 12, // gap-3
+    rowSelector: '[data-msg-id]',
+  });
   return (
-    <div ref={props.scrollerRef} class="min-h-0 flex-1 overflow-y-auto px-4 py-3">
+    <div
+      ref={(el) => {
+        scrollerEl = el;
+        props.scrollerRef(el);
+      }}
+      onScroll={windowed.onScroll}
+      class="min-h-0 flex-1 overflow-y-auto px-4 py-3"
+    >
       <Show
         when={props.messages.length > 0}
         fallback={
@@ -103,8 +129,23 @@ export function MessageList(props: {
             <span class="text-[11px] text-neutral-400">Loading…</span>
           </Show>
         </div>
-        <ul class="flex flex-col gap-3">
-          <For each={props.messages}>
+        <ul
+          ref={(el) => {
+            listEl = el;
+          }}
+          class="flex flex-col gap-3"
+        >
+          {/* Windowed rendering (card #139): long chats render a window
+              around the scroll position; the spacers stand in for the
+              off-window rows so the scroll geometry stays honest. */}
+          <Show when={windowed.rendered().start > 0}>
+            <li
+              aria-hidden="true"
+              class="shrink-0"
+              style={{ height: `${windowed.rendered().start * 64}px` }}
+            />
+          </Show>
+          <For each={windowed.rendered().slice}>
             {(message) => {
               const mine = () => message.author_id !== null && message.author_id === props.myId;
               return (
@@ -298,6 +339,13 @@ export function MessageList(props: {
               );
             }}
           </For>
+          <Show when={windowed.rendered().end < props.messages.length}>
+            <li
+              aria-hidden="true"
+              class="shrink-0"
+              style={{ height: `${(props.messages.length - windowed.rendered().end) * 64}px` }}
+            />
+          </Show>
         </ul>
         {/* #260 — with rows saved on the device, their edit/delete (and
             any older page) wait for a connection: the shared note

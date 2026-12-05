@@ -7,6 +7,7 @@ import { For, Show } from 'solid-js';
 import { Avatar } from '../Avatar';
 import { PanelBoundary } from '../PanelBoundary';
 import { PriorityPill } from '../PriorityPill';
+import { createWindowList } from '../../lib/windowed-list';
 import type { SearchHit } from '../../lib/boards';
 import type { WorkspaceDetail } from '../../lib/workspaces';
 
@@ -18,6 +19,22 @@ export function SearchResults(props: {
 }) {
   const memberName = (id: string | null) =>
     props.detail()?.members.find((m) => m.user_id === id)?.display_name ?? null;
+
+  // Windowed results (card #139, perf rule 10): a query matching hundreds
+  // of cards paints a window around the scroll position, not the world.
+  // The page is the scroller (document scroll), so the hook listens on
+  // the document and the math subtracts the list's offset in the page.
+  let listEl: HTMLUListElement | null = null;
+  const windowed = createWindowList({
+    rows: () => props.hits(),
+    viewport: () => document.documentElement,
+    list: () => listEl,
+    estimate: 92,
+    gap: 8, // gap-2
+    rowSelector: '[data-search-hit]',
+    documentScroll: true,
+  });
+
   return (
     // No unmount-remount while re-searching: stale results stay on
     // screen (the flash fix) — the loader only shows a cold start.
@@ -29,10 +46,25 @@ export function SearchResults(props: {
         <p class="mt-6 text-xs text-neutral-400">
           {props.hits().length} card{props.hits().length === 1 ? '' : 's'}
         </p>
-        <ul class="mt-3 flex flex-col gap-2">
-          <For each={props.hits()}>
+        <ul
+          ref={(el) => {
+            listEl = el;
+          }}
+          class="mt-3 flex flex-col gap-2"
+        >
+          {/* Windowed rendering (card #139): long result sets render a
+              window around the scroll position; the spacers stand in
+              for the off-window rows so the page scroll stays honest. */}
+          <Show when={windowed.rendered().start > 0}>
+            <li
+              aria-hidden="true"
+              class="shrink-0"
+              style={{ height: `${windowed.rendered().start * 92}px` }}
+            />
+          </Show>
+          <For each={windowed.rendered().slice}>
             {(hit) => (
-              <li>
+              <li data-search-hit>
                 <a
                   href={`/b/${hit.board_id}?card=${hit.id}`}
                   class="block rounded-xl border border-neutral-200 bg-white p-3.5 transition hover:border-indigo-300 hover:shadow-sm dark:border-neutral-800 dark:bg-neutral-900 dark:hover:border-indigo-700"
@@ -91,6 +123,13 @@ export function SearchResults(props: {
               </li>
             )}
           </For>
+          <Show when={windowed.rendered().end < props.hits().length}>
+            <li
+              aria-hidden="true"
+              class="shrink-0"
+              style={{ height: `${(props.hits().length - windowed.rendered().end) * 92}px` }}
+            />
+          </Show>
         </ul>
       </Show>
     </PanelBoundary>

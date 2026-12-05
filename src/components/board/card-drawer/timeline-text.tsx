@@ -220,6 +220,7 @@ export function TimelineRow(props: { row: CardEventRow }) {
   return (
     <li
       data-event-kind={props.row.kind}
+      data-timeline-row
       class="relative text-xs leading-relaxed text-neutral-500 dark:text-neutral-400"
     >
       <span class="absolute -left-[17px] top-1.5 h-1.5 w-1.5 rounded-full bg-neutral-300 dark:bg-neutral-600" />

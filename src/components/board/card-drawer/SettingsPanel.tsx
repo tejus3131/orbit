@@ -12,6 +12,7 @@ import { SmartTextarea } from '../SmartTextarea';
 import { TagInput } from '../TagInput';
 import { useOffline } from '../../../lib/use-offline';
 import { renderMarkdown, type MarkdownContext } from '../../../lib/markdown';
+import { createWindowList } from '../../../lib/windowed-list';
 import type { CardEventRow, CardView, CrossCard } from '../../../lib/boards';
 import type { Member, TeamView } from '../../../lib/workspaces';
 import type { CardDrawerProps } from './types';
@@ -58,8 +59,28 @@ export function SettingsPanel(props: {
   // Older trail pages are server reads — hidden offline, like the
   // chat's "Load earlier" (nothing that can't be done stays silent).
   const offline = useOffline();
+
+  // Windowed timeline (card #139, perf rule 10): a card with a long
+  // activity trail (older pages loaded) paints a window around the
+  // scroll position. This panel div IS the scroller — the window math
+  // subtracts the list's own offset (title, description above), so the
+  // window opens on the rows the reader is actually looking at.
+  let scrollerEl: HTMLDivElement | null = null;
+  let trailEl: HTMLOListElement | null = null;
+  const trail = createWindowList({
+    rows: () => props.timelineRows,
+    viewport: () => scrollerEl,
+    list: () => trailEl,
+    estimate: 28,
+    gap: 4, // gap-1
+    rowSelector: '[data-timeline-row]',
+  });
   return (
-    <div class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-5 py-3">
+    <div
+      ref={(el) => (scrollerEl = el)}
+      onScroll={trail.onScroll}
+      class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-5 py-3"
+    >
       {/* title — the card's name is edited here, not in the header */}
       <div class="flex flex-col gap-1.5">
         <span class="text-xs font-medium text-neutral-400">Title</span>
@@ -386,11 +407,32 @@ export function SettingsPanel(props: {
             </Show>
           </div>
           <ol
+            ref={(el) => {
+              trailEl = el;
+            }}
             class="orb-timeline flex flex-col gap-1 border-l border-neutral-200 pl-3 dark:border-neutral-700"
             onClick={props.onBodyClick}
             onMouseOver={props.onBodyHover}
           >
-            <For each={props.timelineRows}>{(row) => <TimelineRow row={row} />}</For>
+            {/* Windowed rendering (card #139): long trails render a
+                window around the scroll position; the spacers stand in
+                for the off-window rows so the scroll geometry stays
+                honest. */}
+            <Show when={trail.rendered().start > 0}>
+              <li
+                aria-hidden="true"
+                class="shrink-0"
+                style={{ height: `${trail.rendered().start * 28}px` }}
+              />
+            </Show>
+            <For each={trail.rendered().slice}>{(row) => <TimelineRow row={row} />}</For>
+            <Show when={trail.rendered().end < props.timelineRows.length}>
+              <li
+                aria-hidden="true"
+                class="shrink-0"
+                style={{ height: `${(props.timelineRows.length - trail.rendered().end) * 28}px` }}
+              />
+            </Show>
           </ol>
         </Show>
       </div>
