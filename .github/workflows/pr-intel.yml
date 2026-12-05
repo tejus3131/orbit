@@ -1,8 +1,8 @@
 # PR intelligence — deterministic, reviewable automation for every PR:
 #
 #   1. classify: label the PR by what it touches (client / server / mcp /
-#      migration / docs / infra / sync-engine / cache), from path filters
-#      plus content probes (outbox, cache, fold).
+#      migration / docs / infra / sync-engine / cache / e2e), from path
+#      filters plus content probes (outbox, cache, fold).
 #   2. migration guard: fail the PR if an EXISTING migration file is
 #      modified or deleted (L0 rule 1: migrations are append-only; a
 #      merged migration is history, editing it desyncs every database
@@ -158,9 +158,22 @@ jobs:
             if (has(/^src\/(components|routes|app\.css|logo)/) || has(/^public\//)) labels.push('client');
             if (paths.every(p => p.startsWith('docs/') || p.endsWith('.md'))) labels.push('docs');
             if (has(/^\.github\//) || has(/^(env\.ts|vite\.config|wrangler|oxlint|tsconfig|package|pnpm-lock)/)) labels.push('infra');
+            // The Playwright suite itself (the classify `e2e` filter's
+            // suite-owned paths; app paths keep their client/server
+            // labels). Without this, every test-only PR fell through to
+            // misc (#341, #318, #298, #166, #157).
+            if (has(/^e2e\//) || has(/^playwright\.config\.ts$/)) labels.push('e2e');
             // Content probes: the load-bearing modules.
             const patch = files.map(f => f.patch || '').join('\n');
-            if (has(/^src\/lib\/sync\//) || (has(/^src\/lib\//) && /outbox|guards|echo|provisional/.test(patch))) labels.push('sync-engine');
+            // sync-engine mirrors quality.yml's `sync` filter (#300):
+            // the engine + outbox, the offline verdict, the retry
+            // policy, the service worker and the surfaces that render
+            // their state — a sw-only PR (#194, #105) is a sync PR.
+            if (has(/^src\/lib\/(sync|board-outbox)\//) ||
+                has(/^src\/lib\/(sync-chip|board-ops|outbox-store|offline-state|retry-policy|op-failures|cache|sw-update|unload-guard)\.[tj]sx?$/) ||
+                has(/^src\/sw\.ts$/) || has(/^scripts\/emit-sw\.mjs$/) ||
+                has(/^src\/components\/(SyncStatusChip|ConnectionBanner|OpFailuresTray|PendingBadge|SwUpdateChip)\.tsx$/) ||
+                (has(/^src\/lib\//) && /outbox|guards|echo|provisional/.test(patch))) labels.push('sync-engine');
             if (has(/^src\/lib\/(cache|prefetch|perf)\.ts$/)) labels.push('cache');
             if (has(/^src\/lib\/board-fold\.ts$/)) labels.push('fold');
             if (labels.length === 0) labels.push('misc');
@@ -170,7 +183,7 @@ jobs:
             // absence from `next`. (No separate removeLabel pass: they
             // are already gone after the replace, and removeLabel on a
             // detached label 404s.)
-            const BOT_LABELS = ['migration', 'mcp', 'server', 'client', 'docs', 'infra', 'sync-engine', 'cache', 'fold', 'misc'];
+            const BOT_LABELS = ['migration', 'mcp', 'server', 'client', 'docs', 'infra', 'sync-engine', 'cache', 'fold', 'e2e', 'misc'];
             const current = (await github.rest.issues.get({ owner, repo, issue_number: pr.number }))
               .data.labels.map(l => l.name);
             const human = current.filter(l => !BOT_LABELS.includes(l));

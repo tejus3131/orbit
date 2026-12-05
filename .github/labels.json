@@ -190,6 +190,11 @@
     "description": "PR touches board-fold (applied by pr-intel)"
   },
   {
+    "name": "e2e",
+    "color": "d93f0b",
+    "description": "PR touches the Playwright suite (applied by pr-intel)"
+  },
+  {
     "name": "misc",
     "color": "ededed",
     "description": "PR matched no classified area (applied by pr-intel)"

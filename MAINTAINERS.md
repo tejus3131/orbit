@@ -88,11 +88,12 @@ with write access; it only creates or updates, never deletes).
   - `status:duplicate`: closed with a link to the original.
 
 The bot-owned PR labels from `pr-intel` (`migration`, `mcp`, `server`,
-`client`, `docs`, `infra`, `sync-engine`, `cache`, `fold`, `misc`) are
-separate and only go on pull requests. Their colors and descriptions are
-defined in the same `labels.json` (#279): the sync script owns what a
-label looks like, `pr-intel` owns when one is applied — the labeler's
-`setLabels` replace keeps them out of issue triage by construction.
+`client`, `docs`, `infra`, `sync-engine`, `cache`, `fold`, `e2e`,
+`misc`) are separate and only go on pull requests. Their colors and
+descriptions are defined in the same `labels.json` (#279): the sync
+script owns what a label looks like, `pr-intel` owns when one is
+applied — the labeler's `setLabels` replace keeps them out of issue
+triage by construction.
 
 ### Accepted issues become cards
 
