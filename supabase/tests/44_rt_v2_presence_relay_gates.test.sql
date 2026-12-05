@@ -22,7 +22,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(26);
+select plan(27);
 
 -- ── the probes ────────────────────────────────────────────────────────
 create function pg_temp.act_as(p_sub uuid, p_email text) returns void language sql as $$
@@ -148,6 +148,14 @@ select ok(
   'grace holds after a bump: the unversioned presence name stays admitted');
 
 -- ── a membership removal bumps the relay AND sweeps the boards' presence
+-- NOTE the bump arithmetic: the departed member's OWN board_access rows
+-- (0001 view, 0004 view) are removed by clear_departed_member_access
+-- (0108) in the same statement, and each of those deletes fires 0129's
+-- board_access bump ON TOP of the workspace_members sweep — a swept
+-- board the departed could see takes TWO bumps. The suite therefore
+-- never hardcodes the swept version: it probes the dynamic current
+-- version (suite 37's pattern) for the join, and pins the rotation
+-- itself with a > 1 check.
 reset role;
 select pg_temp.clear_claims();
 delete from public.workspace_members
@@ -175,7 +183,10 @@ select ok(
   pg_temp.can_send('ws-relay-5eed0000-0000-4000-8001-00000000000a', 'broadcast'),
   'grace holds after a bump: the unversioned relay name stays admitted');
 select ok(
-  pg_temp.can_send(pg_temp.presence_topic('5eed0000-0000-4000-8003-000000000004', 2), 'broadcast'),
+  pg_temp.can_send(pg_temp.presence_topic('5eed0000-0000-4000-8003-000000000004'), 'broadcast'),
+  'a remaining member joins the swept presence topic at its CURRENT version (D5)');
+select ok(
+  pg_temp.ver('presence', '5eed0000-0000-4000-8003-000000000004') > 1,
   'the sweep rotated Announcements'' presence with the membership (D5)');
 select is(
   pg_temp.can_send(pg_temp.presence_topic('5eed0000-0000-4000-8003-000000000004', 1), 'broadcast'),
