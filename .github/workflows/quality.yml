@@ -224,7 +224,9 @@ jobs:
     needs: classify
     if: needs.classify.outputs.ui == 'true' && github.event.pull_request.draft != true
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # Lighthouse (#159) rides after the boot check: five page audits on
+    # the built Worker add a few minutes to build + tests.
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -262,6 +264,21 @@ jobs:
       # on a startup error or any unexpected status.
       - name: Boot check (built Worker)
         run: pnpm check:worker-boot
+      # Lighthouse budgets (#159): the built Worker the boot check just
+      # served IS the measurement — the same placeholder-var
+      # `wrangler dev --local` boots it again and lighthouse (devDep,
+      # lockfile-pinned) drives the pinned Playwright Chromium against
+      # the public pages, judging LCP/CLS/TBT (INP's lab proxy) against
+      # scripts/check-lighthouse.mjs's ceilings. No secrets: the public
+      # pages make no Supabase call (ADR-15).
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+      - name: Install Chromium (full build, for lighthouse)
+        run: pnpm test:browsers:lighthouse
+      - name: Lighthouse budgets (public pages)
+        run: pnpm check:lighthouse
       - name: Client tests (jsdom)
         run: pnpm test:unit
 
