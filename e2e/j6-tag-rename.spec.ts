@@ -3,36 +3,19 @@
 // context) updates every visible chip in one frame, with ZERO
 // refetches: every surface resolves the name from the entity store.
 //
-// docs/architecture/overview.md → "The canonical test today: fails":
-// NO observer page is zero-refetch today, and both journeys assert the
-// full criterion anyway, as KNOWN EXPECTED FAILURES (test.fail) with
-// the same root cause:
+// How a rename propagates (card #243 closed the last gaps):
 // - the BOARD surfaces (card face + open drawer) move through
-//   boardStream's in-memory fold — the face chip is zero-fetch, and
-//   since #243 the rename lands live under the fold's new card
-//   identities. But the board route ALSO opens
-//   workspaceStream (the ws-detail liveQuery that powers the settings
-//   drawer, keyed on the board's workspace —
-//   src/components/board/route/create-workspace-sync.ts),
-//   and the rename wakes it: the server re-runs its full
-//   loadWorkspaceDetail read (src/lib/workspaces/queries.ts:76) and pushes the
-//   value over the ALREADY-OPEN stream. collectRefetches cannot see
-//   that re-fetch — the pushed value is its only browser-side shadow —
-//   so the journey counts pushes too and asserts zero. Today it
-//   receives 1 (probe, 2026-12-02): the page is not zero-refetch even
-//   though the chips themselves fetch nothing. Since #243 there was a
-//   second red ahead of it — the open drawer reacting to the
-//   cards-store write the fold produced (its comments/timeline slices
-//   re-subscribing, mark-seen re-POSTing — 3 fetches, probe
-//   2026-12-03) — until #244 keyed the drawer's re-arm points on the
-//   resolved id as a memo (probe 2026-12-04: the fetch assertion is
-//   green, zero fetches). The push half below is the remaining red.
-// - the TAGS HUB row moves only through that same workspaceStream
-//   re-fetch, plus the counts liveQuery re-firing (getTagCardCounts)
-//   off the re-ingested detail — both browser-visible.
-// Both journeys stay red-as-expected until the store/consolidation
-// phase removes the workspace refetch; the day one turns green, delete
-// its test.fail line.
+//   boardStream's in-memory fold — the fold's tag-upsert renames the
+//   chips in memory, and since #243 they land live under the fold's new
+//   card identities. The open drawer re-arms nothing (#244 keyed the
+//   drawer's re-arm points on the resolved id as a memo).
+// - the HUB rows and every other store reader move through the
+//   workspace relay's targeted `tag-changed` op (the server-confirmed
+//   row, announced by the author's save): one entity-store write, one
+//   frame. workspaceStream itself binds tags INSERTs only — a rename
+//   never wakes it, so the workspace-wide re-read+re-push is gone.
+// - the hub's counts query keys on the tag ID set (one string): a
+//   rename re-creates the rows but not the ids, so it does not re-fire.
 //
 // Both journeys measure fetches on a shared realtime fabric, so they
 // run in the `chromium-canonical` Playwright project, strictly after
@@ -70,11 +53,11 @@ function collectRefetches(page: Page): () => string[] {
 }
 
 /** Init-script counter for workspaceStream's pushed values (SSE `data:`
- *  messages). Any surface that moves only through the workspace
- *  re-fetch today — the hub row, the board page's ws-detail engine —
- *  does so via such a push: a push during propagation is the re-fetch's
- *  shadow on the wire, the only one it casts (the read itself happens
- *  server-side, inside the already-open stream). */
+ *  messages). The stream is a live producer: any value it pushes after
+ *  its initial snapshot is a re-read's shadow on the wire — the only one
+ *  a server-side re-read casts (collectRefetches cannot see the read
+ *  itself). A push during propagation means some bound change re-ran the
+ *  workspace read; the journeys assert ZERO. */
 const WS_PUSH_INIT = `
   window.__wsChunks = [];
   (() => {
@@ -106,11 +89,11 @@ const wsPushes = (page: Page) =>
     return (chunks.join('').match(/^data:/gm) ?? []).length;
   });
 
-// J6 deliberately xfails until workspaceStream stops re-reading on a tag
-// rename. Its restore cannot live inside either xfail: Playwright would
-// classify a restore error as the expected failure too. These ordinary
-// isolation checks run after each mutating journey, restore in a fresh
-// owner context, and fail independently if the seed cannot be made durable.
+// J6's restore cannot live inside either journey body: a restore error
+// must fail independently, not masquerade as a propagation failure.
+// These ordinary isolation checks run after each mutating journey,
+// restore in a fresh owner context, and fail if the seed cannot be made
+// durable.
 async function restorePerfTag(browser: Browser): Promise<void> {
   const restoreCtx = await browser.newContext({
     storageState: authFile('owner'),
@@ -132,22 +115,7 @@ async function restorePerfTag(browser: Browser): Promise<void> {
   }
 }
 
-// KNOWN EXPECTED FAILURE — see the file header: the board route opens
-// workspaceStream alongside boardStream, and the rename wakes it — the
-// server re-runs its full loadWorkspaceDetail read and pushes the value
-// over the open stream (1 push measured). Since #243 the rename also
-// lands live through boardStream's fold, and until #244 the first red
-// sat at the fetch assertion below (the open drawer re-subscribing its
-// comments and timeline slices and re-POSTing markCardNotificationsSeen
-// — 3 fetches, probe 2026-12-03). #244 keyed the drawer's re-arm
-// points on the resolved id as a memo, so the fold's identity churn
-// re-arms nothing and the fetch assertion is green (probe 2026-12-04:
-// zero fetches) — the journey's remaining red is the push assertion at
-// the bottom. It asserts the full zero criterion anyway; test.fail()
-// keeps CI green until the workspace refetch is removed. The day the
-// journey starts PASSING, delete the test.fail() line and this note.
 test('a tag rename reaches the board chips with zero refetches', async ({ page, browser }) => {
-  test.fail();
   // Two live browser contexts, realtime propagation waits, and a
   // fresh-context seed restore — this journey earns a wider budget
   // than the default.
@@ -215,21 +183,18 @@ test('a tag rename reaches the board chips with zero refetches', async ({ page, 
     // Let any late fetch or push land inside the window before judging.
     await page.waitForTimeout(1_500);
 
-    // The half that works for the chips themselves: boardStream folds
-    // the row and (#243) the rename lands live under new identities, so
-    // the chips repaint with zero fetches of their own. The open drawer
+    // The whole criterion, both halves: boardStream folds the row and
+    // (#243) the rename lands live under new identities, so the chips
+    // repaint with zero fetches of their own — and the open drawer
     // re-arms nothing on that write since #244 (the resolved id rides a
-    // memo), so this assertion is green — the journey's red is the push
-    // assertion below.
+    // memo). The page's own workspaceStream (ws-detail) stays quiet too:
+    // it binds tag INSERTs only (#243), so a rename wakes nothing — the
+    // wire shows no pushed value, the browser no fetch.
     const observerFetches = fetched();
     expect(
       observerFetches,
       `board observer refetched during propagation: ${observerFetches.join(' | ')}`,
     ).toEqual([]);
-    // The half that does not: the page's own workspaceStream (ws-detail)
-    // woke and the server re-ran its full read — the pushed value is the
-    // re-fetch's shadow on the wire. THE CRITERION is zero — the hub and
-    // every other ws-detail holder must not re-read for a one-row change.
     const pushes = (await wsPushes(page)) - baselinePushes;
     expect(pushes, 'workspaceStream pushed values during propagation').toBe(0);
   } finally {
@@ -241,16 +206,7 @@ test('J6 board journey restores the perf-tag seed', async ({ browser }) => {
   await restorePerfTag(browser);
 });
 
-// KNOWN EXPECTED FAILURE — docs/architecture/overview.md → "The
-// canonical test today: fails": workspaceStream re-runs its full
-// loadWorkspaceDetail read on a tags update (src/lib/workspaces/queries.ts:76)
-// — a re-fetch per viewer for a one-row change — and the hub row moves
-// only through that re-fetch. This journey asserts the full zero
-// criterion anyway; test.fail() keeps CI green until the
-// store/consolidation phase removes the workspace refetch. The day the
-// journey starts PASSING, delete the test.fail() line and this note.
 test('a tag rename reaches the tags hub with zero refetches', async ({ page, browser }) => {
-  test.fail();
   test.setTimeout(150_000);
   const run = Date.now().toString(36);
   const renamed = `e2e-${run}`;
@@ -290,16 +246,15 @@ test('a tag rename reaches the tags hub with zero refetches', async ({ page, bro
       timeout: 10_000,
     });
     await expect(oldRow).toHaveCount(0);
-    // Let the re-fetch's shadows land inside the window before judging.
+    // Let any late fetch or push land inside the window before judging.
     await page.waitForTimeout(2_000);
 
     // THE CRITERION, zero — not a budget, and nothing is excused by
     // pre-window activity: a settled hub fetches nothing, so whatever
-    // the window caught is the propagation's own shadow. The root
-    // cause first — workspaceStream re-ran its full read and pushed
-    // the value over the open stream — then the shadow the re-ingested
-    // detail casts on the wire (the counts liveQuery re-firing,
-    // getTagCardCounts).
+    // the window caught is the propagation's own shadow. The row moved
+    // through the relay's targeted `tag-changed` op (one entity-store
+    // write), and the counts query keyed on the unchanged id set did
+    // not re-fire — the stream never woke for the rename (#243).
     const pushes = (await wsPushes(page)) - baselinePushes;
     expect(pushes, 'workspaceStream pushed values during propagation').toBe(0);
     const hubFetched = fetched();
