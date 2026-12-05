@@ -46,6 +46,8 @@ import {
   type BoardOpPayload,
 } from '../../../lib/board-ops';
 import { createBoardEngine } from '../../../lib/sync';
+import { rtSpikeEnabled } from '../../../lib/rt/gate';
+import { rtBoardSource } from '../../../lib/rt/source';
 import { refreshOnJoin } from '../../../lib/join-refresh';
 
 const EMPTY: BoardSnapshot = {
@@ -97,13 +99,27 @@ export function createBoardSync(props: RouteProps<'/b/:boardId'>) {
   // reference it, and while those only fire on async durable emissions
   // today, the reference must not depend on that.
   const entities = useEntities();
+  // The rt v2 SPIKE's seam (card #133): with the flag off this is exactly
+  // today's source — the cached server-producer stream, untouched. With
+  // ?rt=1 on, the engine consumes the v2 board source (typed broadcast
+  // topics, browser-side fold) instead; the flag read is the only extra
+  // code the off path executes. The boardStream producer itself keeps
+  // running either way (the drawer's composite slices consume it) — the
+  // spike measures the v2 data plane on top, not producer retirement.
   const engine = createBoardEngine(
     // Perf mark: board open → first snapshot (docs/architecture/performance.md budget).
     // The cached stream owns the mark: the cached seed paints instantly on
     // a warm open (stamped warm), the first live value ends a cold one;
     // every live yield refreshes the cache.
     (boardId) =>
-      cachedStream(`board:${boardId}`, () => boardLive(boardId), 'board-revalidate', 'board-open'),
+      rtSpikeEnabled()
+        ? rtBoardSource(boardId)
+        : cachedStream(
+            `board:${boardId}`,
+            () => boardLive(boardId),
+            'board-revalidate',
+            'board-open',
+          ),
     () => props.params.boardId,
     EMPTY,
     () => boardLive.status(props.params.boardId),
