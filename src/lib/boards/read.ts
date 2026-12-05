@@ -122,25 +122,31 @@ export async function getBoardRevision(boardId: string): Promise<number | null> 
 export async function boardsSnapshot(
   supabase: ReturnType<typeof createSupabaseRequestClient>,
 ): Promise<BoardsSnapshot> {
-  const { data, error } = await supabase
-    .from('boards')
-    .select(
-      'id, name, description, owner_id, workspace_id, created_at, updated_at, client_op, access_delegation, retired_at, retired_by',
-    )
-    // The dashboard's live unit excludes retired boards (#268): the fold
-    // re-snapshots on every boards change, so a retire (an UPDATE) drops
-    // the row here in one wake — no dedicated event kind needed.
-    .is('retired_at', null)
-    .order('updated_at', { ascending: false });
+  // One wave, not two: none of these reads depends on another — the access
+  // rows are filtered to the fetched boards client-side below. On a distant
+  // preview stack every Supabase round trip costs ~300 ms (#314), so the
+  // old boards-then-access serialization paid a whole extra trip of wire.
+  const [{ data, error }, [accessRows, teamAccessRows, teamRows]] = await Promise.all([
+    supabase
+      .from('boards')
+      .select(
+        'id, name, description, owner_id, workspace_id, created_at, updated_at, client_op, access_delegation, retired_at, retired_by',
+      )
+      // The dashboard's live unit excludes retired boards (#268): the fold
+      // re-snapshots on every boards change, so a retire (an UPDATE) drops
+      // the row here in one wake — no dedicated event kind needed.
+      .is('retired_at', null)
+      .order('updated_at', { ascending: false }),
+    Promise.all([
+      supabase.from('board_access').select('board_id, user_id, access'),
+      supabase.from('board_team_access').select('board_id, team_id, access'),
+      supabase.from('teams').select('id, name'),
+    ]),
+  ]);
   if (error) throw new Error(error.message);
   // Who's on each board (what RLS shows this viewer — admins see all
   // overrides, editors see their own; team grants show for team members
   // and board editors).
-  const [accessRows, teamAccessRows, teamRows] = await Promise.all([
-    supabase.from('board_access').select('board_id, user_id, access'),
-    supabase.from('board_team_access').select('board_id, team_id, access'),
-    supabase.from('teams').select('id, name'),
-  ]);
   const teamNames = new Map((teamRows.data ?? []).map((row) => [row.id as string, row.name]));
   const access: Record<string, BoardAccessInfo> = {};
   for (const row of (accessRows.data ?? []) as {
@@ -173,6 +179,12 @@ export async function snapshot(
   boardId: string,
 ): Promise<BoardSnapshot> {
   const startedAt = Date.now();
+  // One wave: the assignees ride the cards query as a join embed — the
+  // cards read is already board-scoped and RLS-scoped, and PostgREST
+  // applies the caller's RLS to the embedded card_assignees rows the same
+  // way it did the old separate `.in('card_id', …)` leg. On a distant
+  // preview stack every round trip costs ~300 ms (#314): the old
+  // cards-then-assignees chain paid that twice per snapshot.
   const [boards, lists, cards, revisionRow, access] = await Promise.all([
     supabase.from('boards').select('*').eq('id', boardId).maybeSingle(),
     supabase
@@ -182,10 +194,13 @@ export async function snapshot(
       .order('position', { ascending: true }),
     // Comment stats ride the counters join (ADR-7, migration 0074) — the
     // old board_card_comment_stats aggregate leg is gone: five queries,
-    // not six, and the stats are transactional rows now.
+    // not six, and the stats are transactional rows now. Assignees ride
+    // the same embed family (#314): one query, not the old six.
     supabase
       .from('cards')
-      .select('*, card_tags(tag_id, tags(id, name)), card_counters(comment_count, last_comment_at)')
+      .select(
+        '*, card_tags(tag_id, tags(id, name)), card_counters(comment_count, last_comment_at), card_assignees(user_id)',
+      )
       .eq('board_id', boardId)
       .order('position', { ascending: true }),
     // The trustworthy per-board cursor (migration 0032): bumped by a
@@ -197,16 +212,6 @@ export async function snapshot(
     supabase.rpc('user_board_access', { p_board_id: boardId }),
   ]);
   const revision = revisionRow.data?.revision ?? 0;
-  // Assignees live in a join table — fetched per board card (RLS-scoped).
-  const assignees = await supabase
-    .from('card_assignees')
-    .select('card_id, user_id')
-    .in(
-      'card_id',
-      (cards.data ?? []).map((card) => card.id).length > 0
-        ? (cards.data ?? []).map((card) => card.id)
-        : ['00000000-0000-0000-0000-000000000000'],
-    );
   // RLS hides the row from access-less callers: that's "no access", not an
   // error — the stream keeps running so a later grant flips the page live.
   // A transient query ERROR (timeout, socket hiccup) is the opposite: data
@@ -225,10 +230,14 @@ export async function snapshot(
     };
   }
   const assigneeMap = new Map<string, string[]>();
-  for (const row of (assignees.data ?? []) as { card_id: string; user_id: string }[]) {
-    const list = assigneeMap.get(row.card_id) ?? [];
-    list.push(row.user_id);
-    assigneeMap.set(row.card_id, list);
+  for (const card of (cards.data ?? []) as unknown as {
+    id: string;
+    card_assignees?: { user_id: string }[] | null;
+  }[]) {
+    assigneeMap.set(
+      card.id,
+      (card.card_assignees ?? []).map((link) => link.user_id),
+    );
   }
   const value: BoardSnapshot = {
     board: boards.data,
@@ -240,6 +249,7 @@ export async function snapshot(
           | { comment_count: number; last_comment_at: string | null }
           | { comment_count: number; last_comment_at: string | null }[]
           | null;
+        card_assignees?: { user_id: string }[] | null;
       })[]
     ).map((card) => {
       // The one-to-one counters join: an object when the row exists,
@@ -248,7 +258,7 @@ export async function snapshot(
       const counter = Array.isArray(card.card_counters)
         ? card.card_counters[0]
         : card.card_counters;
-      const { card_tags: _links, card_counters: _counter, ...row } = card;
+      const { card_tags: _links, card_counters: _counter, card_assignees: _a, ...row } = card;
       return {
         ...row,
         comment_count: Number(counter?.comment_count ?? 0),

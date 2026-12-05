@@ -103,16 +103,26 @@ export async function loadWorkspaceDetail(
   // carry the user to sign-in.
   if (!user) throw new AuthRequiredError();
 
-  const myRole = await myRoleIn(supabase, workspaceId);
-  if (!myRole) return null;
-
+  // One wave, not five (#314): every read here is workspace-scoped or
+  // client-side filtered, so none waits on another — the old shape ran
+  // myRole → the five-read batch → board_access → teams → the team pair,
+  // and on a distant preview stack (~300 ms per Supabase round trip) that
+  // serialization alone put a detail load past 1.3 s. myRoleIn joins the
+  // batch too: it gates the RESULT below (null for a non-member), not the
+  // reads — RLS answers each of them honestly for a non-member, and the
+  // gate discards that before anything is shaped.
   const [
+    myRole,
     { data: workspace },
     { data: members },
     { data: invites },
     { data: boards },
     { data: tags },
+    { data: teamRows },
+    { data: accessRows },
+    { data: teamAccessRows },
   ] = await Promise.all([
+    myRoleIn(supabase, workspaceId),
     supabase
       .from('workspaces')
       .select('id, name, invite_domains, board_creation')
@@ -141,25 +151,35 @@ export async function loadWorkspaceDetail(
       .select('id, name, description')
       .eq('workspace_id', workspaceId)
       .order('name'),
+    // Teams (workspace-scoped) and the two access tables, which the old
+    // shape fetched unfiltered and filtered here anyway — board_access
+    // per its boards, board_team_access per this workspace's boards.
+    supabase
+      .from('teams')
+      .select('id, name, description, deactivated_at')
+      .eq('workspace_id', workspaceId)
+      .order('name'),
+    supabase.from('board_access').select('board_id, user_id, access'),
+    supabase.from('board_team_access').select('board_id, team_id, access'),
   ]);
+  // (The session half of #251 threw above; this is the member half.)
+  if (!myRole) return null;
 
-  // board_access rows for these boards. The API can't join through boards,
-  // so fetch the rows this caller can see and filter to these boards —
-  // editors of the boards (workspace admins/owners qualify) see them all.
   const boardIds = (boards ?? []).map((b) => b.id);
-  let overrides: { board_id: string; user_id: string; access: 'edit' | 'view' }[] = [];
-  if (boardIds.length > 0) {
-    const { data: rows } = await supabase.from('board_access').select('board_id, user_id, access');
-    overrides = (rows ?? []).filter((r) => boardIds.includes(r.board_id)) as typeof overrides;
-  }
+  const overrides = (accessRows ?? []).filter((r) => boardIds.includes(r.board_id)) as {
+    board_id: string;
+    user_id: string;
+    access: 'edit' | 'view';
+  }[];
 
-  // Teams and their memberships; per-board team grants are filtered to
-  // this workspace's boards (RLS shows what this viewer may see).
-  const { data: teamRows } = await supabase
-    .from('teams')
-    .select('id, name, description, deactivated_at')
-    .eq('workspace_id', workspaceId)
-    .order('name');
+  // Team memberships are the one read that genuinely waits: it filters
+  // server-side by the team ids just fetched (an unfiltered team_members
+  // read would pull every team the caller can see across workspaces).
+  const teamIds = (teamRows ?? []).map((t) => t.id);
+  const { data: teamMemberRows } =
+    teamIds.length > 0
+      ? await supabase.from('team_members').select('team_id, user_id, role').in('team_id', teamIds)
+      : { data: [] as never[] };
   const deactivatedTeams = (teamRows ?? [])
     .filter((team) => team.deactivated_at !== null)
     .map((team) => ({
@@ -167,15 +187,6 @@ export async function loadWorkspaceDetail(
       name: team.name,
       deactivated_at: team.deactivated_at as string,
     }));
-  const teamIds = (teamRows ?? []).map((t) => t.id);
-  const [{ data: teamMemberRows }, { data: teamAccessRows }] = await Promise.all([
-    teamIds.length > 0
-      ? supabase.from('team_members').select('team_id, user_id, role').in('team_id', teamIds)
-      : Promise.resolve({ data: [] as never[] }),
-    boardIds.length > 0
-      ? supabase.from('board_team_access').select('board_id, team_id, access')
-      : Promise.resolve({ data: [] as never[] }),
-  ]);
   const teamViews: TeamView[] = (teamRows ?? [])
     .filter((team) => team.deactivated_at === null)
     .map((team) => ({
