@@ -45,6 +45,7 @@ import {
   type BoardOpPayload,
 } from '../../../lib/board-ops';
 import { createBoardEngine } from '../../../lib/sync';
+import { refreshOnJoin } from '../../../lib/join-refresh';
 
 const EMPTY: BoardSnapshot = {
   board: {
@@ -136,6 +137,20 @@ export function createBoardSync(props: RouteProps<'/b/:boardId'>) {
   );
   const view = engine.view;
   const me = createMemo(() => getMe());
+  // #251 — close the missed-echo window on every (re)join: a write that
+  // landed between this connection's snapshot read and its realtime
+  // handshake (the kept record ACK'd by another page during the sign-in
+  // ceremony, or racing the return load) is invisible to the connection
+  // forever — pre-fix the board waits for the 20s poll, and a replayed
+  // op whose record was consumed elsewhere strands its sync chip (the
+  // sweep only watches dispatched ops). One grace-delayed refresh per
+  // join: revision-gated when nothing changed, and its fold retires an
+  // op whose echo was lost in the same pass.
+  refreshOnJoin(
+    () => boardLive.status(props.params.boardId),
+    () => props.params.boardId,
+    () => engine.refresh(),
+  );
   const navigate = useNavigate();
   // #251 — a session the server refused (the live source ended on it)
   // leaves for sign-in with this board as the return path; the persisted

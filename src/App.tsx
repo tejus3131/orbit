@@ -253,13 +253,15 @@ export default function App() {
                     #251: the read refuses a dead session positively
                     now; the switcher gates itself on me() so the
                     anonymous visitor never reads it (public pages
-                    serialize a clean payload), and this Errored catch
-                    is the render-phase quiet for a mid-use refusal
-                    (the empty switcher is the honest face while the
-                    dashboard's own read carries the user to sign-in).
-                    Any other error — a transient network
-                    failure — escapes upward to the app boundary as
-                    before. */}
+                    serialize a clean payload), and this Errored
+                    boundary is the quiet surface for a mid-use
+                    refusal — Solid 2's boundaries are async-aware,
+                    so the read's later rejection lands here as the
+                    refusal itself (the empty switcher is the honest
+                    face while the dashboard's own read carries the
+                    user to sign-in). Any other error — a transient
+                    network failure — escapes upward to the app
+                    boundary as before. */}
                   <Loading fallback={<span />}>
                     <Errored
                       fallback={(err) => {

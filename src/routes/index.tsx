@@ -18,6 +18,7 @@ import {
   type BoardSummary,
 } from '../lib/boards';
 import { createEngine, type OpSpec } from '../lib/sync';
+import { refreshOnJoin } from '../lib/join-refresh';
 import { warmRecentBoards } from '../lib/prefetch';
 import { cachedStream, cacheGet, cachePut } from '../lib/cache';
 import { SeoHead } from '../lib/seo';
@@ -55,6 +56,7 @@ import { captureBoardCreated, captureDashboardEmptyShown } from '../lib/telemetr
 import { useOpFailures } from '../lib/op-failures';
 import { FailureToasts } from '../components/board/FailureToasts';
 import { OfflineFallback } from '../components/OfflineFallback';
+import { BoardsSkeleton } from '../components/BoardsSkeleton';
 import { OfflineNote } from '../components/OfflineNote';
 import { refusedOffline } from '../components/OfflineToast';
 import { useOffline } from '../lib/use-offline';
@@ -126,6 +128,13 @@ function BoardsDashboard(props: { profile: () => import('../lib/auth').MeProfile
     status: () => boardsLive.status(),
     refresh: async () => await getBoardsSnapshot(),
   });
+  // #251 — the dashboard has the same missed-echo window the board route
+  // closes (see join-refresh.ts): one cheap refresh on every (re)join.
+  refreshOnJoin(
+    () => boardsLive.status(),
+    () => 'boards',
+    () => engine.refresh(),
+  );
   // #251 — the dashboard's writes (board create/delete) ride the
   // durable queue (#256), so a session refusal truthfully promises
   // the re-send after sign-in.
@@ -794,16 +803,6 @@ function CreateWorkspaceCard() {
 /** The unresolved boards list: the shape the filled masonry takes (a
  * few card shells), pulsing — honest "loading", never "empty". The
  * empty state waits for a resolved stream (#234). */
-function BoardsSkeleton() {
-  return (
-    <ul class="columns-1 gap-3 sm:columns-2 lg:columns-3" aria-busy="true">
-      <li class="mb-3 h-32 animate-pulse break-inside-avoid rounded-2xl border border-neutral-200 bg-neutral-50 p-4 dark:border-neutral-800 dark:bg-neutral-800/50" />
-      <li class="mb-3 h-24 animate-pulse break-inside-avoid rounded-2xl border border-neutral-200 bg-neutral-50 p-4 dark:border-neutral-800 dark:bg-neutral-800/50" />
-      <li class="mb-3 h-28 animate-pulse break-inside-avoid rounded-2xl border border-neutral-200 bg-neutral-50 p-4 dark:border-neutral-800 dark:bg-neutral-800/50" />
-    </ul>
-  );
-}
-
 function BoardCard(props: {
   board: BoardSummary;
   isTemp: boolean;

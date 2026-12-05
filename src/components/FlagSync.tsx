@@ -7,7 +7,6 @@ import { revalidate } from '@solidjs/router';
 import { createEffect, createMemo, onSettled } from 'solid-js';
 
 import type { MeProfile } from '../lib/auth';
-import { isAuthRequired } from '../lib/auth-required';
 import { startUnhandledErrorReporting } from '../lib/errors/report';
 import { syncFlagClient, type FlagSyncState } from '../lib/flags/client';
 import { FLAGS } from '../lib/flags/registry';
@@ -21,31 +20,26 @@ export function FlagSync(props: { me: () => MeProfile | null }) {
   // /sign-in and every public page, and the query refuses that visitor
   // positively now. The flag context for an anonymous visitor is
   // honestly "no workspace" (the switcher renders its empty face the
-  // same way), so the refusal is swallowed HERE — an effect-phase
-  // throw is not caught by the app boundary, and letting it escape
-  // would log an AuthRequiredError on every public page load (and
-  // report it through the unhandled-error sink). A client that
-  // BELIEVES it is signed in never reaches this catch with a
-  // refusal... it revalidates through the same query its dashboard
-  // reads, whose refusal the dashboard's own boundary answers.
-  // Anything that is not the refusal still propagates.
+  // same way), so the anonymous visitor never reads the query HERE —
+  // reading it would serialize the errored query into the page, and
+  // the browser logs the hydrated rejection on every public load.
+  // A client that BELIEVES it is signed in (a session that died
+  // mid-use) still reads; the refusal surfaces through the async-aware
+  // app boundary above, which carries the user to sign-in.
+  // #251 — the anonymous visitor never reads the query at all: that
+  // gate (not any catch) is what keeps a public page's payload clean —
+  // an SSR read of the refused query would serialize the error into
+  // the page, and the browser logs the hydrated rejection on every
+  // public load. A mid-use dead session (me() still truthy from the
+  // client's cache) reads like before: the query hands back a promise
+  // that later rejects, and a sync try/catch around the call could
+  // never see that (the promise is returned, not thrown). The
+  // rejection surfaces through the async-aware app boundary above
+  // (Errored), which is what carries the user to sign-in — the session
+  // journeys pin that path end-to-end.
   const workspaces = createMemo<MyWorkspace[]>(() => {
-    // #251 — the anonymous visitor never reads the query at all. The
-    // gate, not the catch, is what keeps a public page's payload
-    // clean: an SSR read of the refused query would serialize the
-    // error into the page, and the browser logs the hydrated
-    // rejection on every public load. Flag context for the anonymous
-    // visitor is honestly "no workspace" — the same [] the switcher
-    // shows. A mid-use dead session (me() still truthy from the
-    // client's cache) falls through to the catch: quiet here, refused
-    // loudly by the dashboard's own read.
     if (!props.me()) return [];
-    try {
-      return getMyWorkspaces();
-    } catch (error) {
-      if (isAuthRequired(error)) return [];
-      throw error;
-    }
+    return getMyWorkspaces();
   });
 
   // The telemetry sinks (perf marks + cache counters → minute buckets)
