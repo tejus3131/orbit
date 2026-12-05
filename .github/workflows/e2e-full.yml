@@ -119,8 +119,12 @@ jobs:
       # Builds the app and serves it on :3000 (playwright.config.ts
       # webServer), then runs this shard's half of the functional
       # journeys; CI retries a failure once so a flake shows as "flaky".
+      # pnpm forwards a literal `--` to the script, so
+      # `pnpm test:e2e:shard -- --shard=N/4` made Playwright read the
+      # flag as a positional file filter — every "shard" ran the whole
+      # suite. Call playwright directly so the flag parses.
       - name: E2E shard ${{ matrix.shard }}/4 (Playwright)
-        run: pnpm test:e2e:shard -- --shard=${{ matrix.shard }}/4
+        run: pnpm exec playwright test --project=chromium --shard=${{ matrix.shard }}/4
       - name: Upload report, traces and videos
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
