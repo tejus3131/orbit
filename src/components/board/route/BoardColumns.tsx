@@ -9,6 +9,8 @@ import { For, Show } from 'solid-js';
 import { AddList } from '../AddList';
 import { BoardColumn } from '../BoardColumn';
 import { PanelBoundary } from '../../PanelBoundary';
+import { useEntities } from '../../../lib/entity-store';
+import { columnCards } from './column-membership';
 import type { BoardActions } from './create-board-actions';
 import type { BoardOps } from './create-board-ops';
 import type { BoardSync } from './create-board-sync';
@@ -39,6 +41,12 @@ export function BoardColumns(props: {
   onDragEnd: BoardUi['onDragEnd'];
   finishDrag: BoardUi['finishDrag'];
 }) {
+  // The columns read the STORE's membership index (#134): a drag writes
+  // the store row and its index in the same pass as the view, so the
+  // column re-sorts in that frame — the view slice threaded through a
+  // filter is the staleness bug ui-data.md names. The view keeps only
+  // its provisional (temp-id) rows, which the store cannot have yet.
+  const entities = useEntities();
   return (
     // The board's panel boundary (card #118): a failure in the
     // columns takes the scroll area alone — the header (rename,
@@ -49,9 +57,12 @@ export function BoardColumns(props: {
           {(list) => (
             <BoardColumn
               list={list}
-              cards={props
-                .view()
-                .cards.filter((card) => card.list_id === list.id && !card.resolved_at)}
+              cards={columnCards({
+                cardsOfList: entities.cardsOfList,
+                viewCards: props.view().cards,
+                isTemp: (cardId) => props.engine.isTemp(cardId),
+                listId: list.id,
+              })}
               members={props.detail().members}
               dragging={props.dragging()}
               remoteDrag={
