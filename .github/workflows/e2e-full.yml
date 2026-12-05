@@ -32,8 +32,16 @@ on:
   # to the PR instead of the candidate ref. Quality.yml's smoke-tier
   # e2e job retired in the same change (superseded — every journey now
   # gates the PR; @smoke stays for fast local runs).
+  #
+  # `main` is in the list for HOTFIX PRs (rollback.md §5): a hotfix
+  # branch's diff has never been e2e-tested anywhere (it's cut from
+  # main/a tag, patched under pressure), so it must run the suite
+  # before shipping straight to prod. Release PRs pay a redundant
+  # ~6 min run — the price of one uniform rule; a broken hotfix is far
+  # costlier. Direct pushes to main are ruleset-forbidden, so PR-to-
+  # main is the only path that can ever reach prod untested.
   pull_request:
-    branches: [preview]
+    branches: [preview, main]
     types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [preview] # belt-and-braces until PR-level has a track record

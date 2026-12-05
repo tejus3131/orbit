@@ -512,7 +512,7 @@ and dispatched runs only; the job needs no credentials at all (the
 stack is local, sign-in links come from its Mailpit).
 Local equivalent: `pnpm test:e2e:network` (needs the local stack).
 
-### W9 — `e2e-full` (pull_request, merge_group, push → preview, cron nightly; workflow_dispatch)
+### W9 — `e2e-full` (pull_request, merge_group, push → preview, pull_request → main; cron nightly; workflow_dispatch)
 
 The full Playwright suite, sharded — now the PR-level required e2e
 gate (#303), not just the merge/nightly backstop. Every PR to preview
@@ -522,6 +522,16 @@ ANY journey fails the PR before merge. The push (merge) and nightly
 02:27 UTC runs stay as belt-and-braces until PR-level has a track
 record. The former quality `e2e` smoke job retired in the same change;
 its network-matrix leg lives on as quality's `network-matrix` job.
+
+**`main` PRs (hotfixes and releases) run the suite too.** For hotfix
+PRs ([rollback.md §5](./rollback.md)) it is load-bearing: a hotfix
+branch's diff has never been e2e-tested anywhere, and it ships
+straight to prod — the suite is the only browser gate it gets. Release
+PRs pay a redundant run (every commit already passed the suite twice —
+its PR gate and preview's merge run); the cost is one uniform rule
+(~6 min on a flow that already waits on approval) instead of a
+hotfix-only carve-out that the next reader must re-verify. The
+required-check flip: `e2e-full` joins BOTH rulesets' lists.
 
 - **`shard` (matrix 1..4):** Playwright's own `--shard=i/4` split of
   the `chromium` project (`pnpm test:e2e:shard -- --shard=i/4`). Each
