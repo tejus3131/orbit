@@ -44,6 +44,11 @@ export type RtV2BoardDeps = {
   /** The catch-up replay seam (card #280, test injection): omitted in
    *  production — the RPC rides the browser client. */
   changesSince?: (boardId: string, sinceRev: number) => Promise<ReplayResult>;
+  /** The wire's connection words (card #289's follow-up): the v2
+   *  transport is the board's only wire when this source drives it, so
+   *  the Offline chip reads ITS state — the route controller forwards
+   *  these into the engine's wireStatus accessor (arm-aware there). */
+  onWireStatus?: (status: 'connected' | 'reconnecting' | 'closed') => void;
 };
 
 /**

@@ -6,7 +6,7 @@
 // synchronously from the route's setup, so every signal/effect/memo
 // keeps the owner and creation order it always had.
 import { liveQuery, useLocation, useNavigate, type RouteProps } from '@solidjs/router';
-import { createEffect, createMemo, untrack } from 'solid-js';
+import { createEffect, createMemo, createSignal, untrack } from 'solid-js';
 import { isServer } from '@solidjs/web';
 
 import { flagValue, getFlagSnapshot, type FlagSnapshot } from '../../../lib/flags/snapshot';
@@ -96,6 +96,23 @@ export function createBoardSync(props: RouteProps<'/b/:boardId'>) {
   // liveQuery: one shared channel per board, request-scoped on the server
   // (SSR renders the first value and closes), reconnecting on the client.
   const boardLive = liveQuery(boardStream, 'board');
+  // The wire status, ARM-AWARE (card #289's follow-up): the Offline chip
+  // must read the wire that actually carries the board. With the flag on
+  // the v2 source drives the board and the v1 producer never opens —
+  // reading boardLive.status there pinned the chip on a dead wire
+  // (Offline forever, even while data refreshed through the topic). So
+  // the source factory records which arm it chose, and the v2 arm
+  // reports the transport's connection words (the same vocabulary the
+  // v1 status speaks — engine-stream maps them onto the chip either
+  // way). Flag off: the accessor is today's, byte-identical (A7).
+  const [v2DrivesBoard, setV2DrivesBoard] = createSignal(false);
+  // Starts 'connecting' — engine-stream maps the unknown word onto its
+  // connecting state until the transport's first SUBSCRIBED lands.
+  const [v2Wire, setV2Wire] = createSignal<'connected' | 'reconnecting' | 'closed' | 'connecting'>(
+    'connecting',
+  );
+  const boardWireStatus = (): string =>
+    v2DrivesBoard() ? v2Wire() : boardLive.status(props.params.boardId);
   // The L2 entity store (phase 1): both engines normalize their durable
   // snapshots into it — every chip on this page resolves tag names from
   // it, so a rename re-renders them all in the frame it lands (the
@@ -149,22 +166,30 @@ export function createBoardSync(props: RouteProps<'/b/:boardId'>) {
     // every live yield refreshes the cache.
     async (boardId) => {
       const snapshot = await Promise.resolve(getFlagSnapshot()).catch(() => undefined);
+      const v2 = !isServer && flagValue(snapshot, 'rt_v2_board');
+      // The arm decision is the chip's source decision: record it so the
+      // wireStatus accessor below reads the right wire (see the signals
+      // above). The v1/spike arms reset it — a board-to-board navigation
+      // between flag states must not leave the v2 wire words behind.
+      setV2DrivesBoard(v2);
       return boardSurfaceSource(
         boardId,
         (id) => boardLive(id),
-        {
-          v2: !isServer && flagValue(snapshot, 'rt_v2_board'),
-          spike: rtSpikeEnabled(),
-        },
+        { v2, spike: rtSpikeEnabled() },
         // The v2 source's snapshot fetch is injected here rather than
         // imported there: the L5 import gate (#136) — this controller
         // file is on the ratchet's allow-list, the source module is not.
-        { fetchSnapshot: getBoardSnapshot },
+        {
+          fetchSnapshot: getBoardSnapshot,
+          // The transport's connection words feed the chip when the v2
+          // arm drives the board (the signals above).
+          ...(v2 ? { onWireStatus: setV2Wire } : {}),
+        },
       );
     },
     () => props.params.boardId,
     EMPTY,
-    () => boardLive.status(props.params.boardId),
+    () => boardWireStatus(),
     // The durable poll refresh gets its own mark: realtime outages show
     // up here, not in board-open. It also keeps the cache warm when
     // realtime is dead.
@@ -211,7 +236,7 @@ export function createBoardSync(props: RouteProps<'/b/:boardId'>) {
   // join: revision-gated when nothing changed, and its fold retires an
   // op whose echo was lost in the same pass.
   refreshOnJoin(
-    () => boardLive.status(props.params.boardId),
+    () => boardWireStatus(),
     () => props.params.boardId,
     () => engine.refresh(),
   );

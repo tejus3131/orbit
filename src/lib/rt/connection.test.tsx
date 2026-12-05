@@ -208,6 +208,69 @@ describe('refused joins (the denied state)', () => {
   });
 });
 
+describe('the wire status words (the Offline chip v2 source, card #289 follow-up)', () => {
+  it('reports connected on SUBSCRIBED and closed on the socket drop', async () => {
+    const harness = makeClient();
+    const statuses: string[] = [];
+    const transport = createRtTransport({
+      enabled: () => true,
+      onFoldEvents: () => {},
+      onRows: () => {},
+      onStatus: (_scope, status) => statuses.push(status),
+      client: harness.client,
+      readVersions: async () => new Map(),
+      authToken: async () => 'tok',
+    });
+    transport.acquire(board());
+    await vi.waitFor(() => expect(harness.channels.length).toBe(1));
+    harness.channels[0]!.status?.('SUBSCRIBED');
+    expect(statuses).toEqual(['connected']);
+    // The socket drop: supabase-js re-subscribes on its own — the chip's
+    // word is closed, exactly the v1 wire's offline word.
+    harness.channels[0]!.status?.('CLOSED');
+    expect(statuses).toEqual(['connected', 'closed']);
+    harness.channels[0]!.status?.('SUBSCRIBED');
+    expect(statuses).toEqual(['connected', 'closed', 'connected']);
+  });
+
+  it('reports reconnecting on a channel error, closed once the join is denied', async () => {
+    const harness = makeClient();
+    const statuses: string[] = [];
+    const transport = createRtTransport({
+      enabled: () => true,
+      onFoldEvents: () => {},
+      onRows: () => {},
+      onStatus: (_scope, status) => statuses.push(status),
+      client: harness.client,
+      readVersions: async () => new Map(),
+      authToken: async () => 'tok',
+    });
+    transport.acquire(board());
+    await vi.waitFor(() => expect(harness.channels.length).toBe(1));
+    harness.channels[0]!.status?.('CHANNEL_ERROR'); // the blind rejoin
+    await vi.waitFor(() => expect(harness.channels.length).toBe(2));
+    expect(statuses).toEqual(['reconnecting']);
+    harness.channels[1]!.status?.('SUBSCRIBED');
+    expect(statuses).toEqual(['reconnecting', 'connected']);
+    // A SUBSCRIBED re-arms the blind rejoin: the next error rejoins once
+    // more, and THAT channel's failure (never subscribed) is the deny.
+    harness.channels[1]!.status?.('CHANNEL_ERROR');
+    await vi.waitFor(() => expect(harness.channels.length).toBe(3));
+    expect(statuses).toEqual(['reconnecting', 'connected', 'reconnecting']);
+    harness.channels[2]!.status?.('TIMED_OUT'); // refused again → denied
+    await settled();
+    // The TIMED_OUT word first (the wire is down), then the deny's
+    // closed — never retried silently from here.
+    expect(statuses).toEqual([
+      'reconnecting',
+      'connected',
+      'reconnecting',
+      'reconnecting',
+      'closed',
+    ]);
+  });
+});
+
 describe('socket drop, reconnect and the catch-up call', () => {
   it('a revision gap triggers exactly one catch-up while it is in flight', async () => {
     const harness = makeClient();

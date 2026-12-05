@@ -118,6 +118,16 @@ export type RtTransportOptions = {
   onFeedChanged?: () => void;
   /** A refused join (RLS denied the topic). Never retried silently. */
   onDenied?: (scope: RtScope) => void;
+  /** The wire's connection state, per scope — the same three words the
+   *  v1 liveQuery status speaks ('connected' | 'reconnecting' | 'closed';
+   *  engine-stream maps them onto the chip). Fired on every channel
+   *  state transition the module sees: SUBSCRIBED → connected,
+   *  CHANNEL_ERROR/TIMED_OUT → reconnecting (a rejoin follows), the
+   *  socket's CLOSED → closed (supabase-js re-subscribes on socket
+   *  reconnect; the next SUBSCRIBED re-arms), a denied join → closed.
+   *  The board surface's chip consumes this when the v2 source drives
+   *  the board — the v1 wire never opens there (card #289's follow-up). */
+  onStatus?: (scope: RtScope, status: 'connected' | 'reconnecting' | 'closed') => void;
   /** The catch-up call on a revision gap — D4's changesSinceBoard for a
    *  board scope, the workspace counter's equivalent later. At most one
    *  in flight; the next gap after it resolves may fire again. */
@@ -357,6 +367,7 @@ export function createRtTransport(options: RtTransportOptions): RtTransport {
           sampleJoinMs(ms);
           state.subscribed = true;
           state.rejoined = false;
+          options.onStatus?.(state.scope, 'connected');
           return;
         }
         if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
@@ -364,6 +375,7 @@ export function createRtTransport(options: RtTransportOptions): RtTransport {
           // blind rejoin either way (the version may have rotated past
           // us) — a second failure is a refused join, surfaced and
           // never silently retried.
+          options.onStatus?.(state.scope, 'reconnecting');
           if (state.rejoined) {
             deny(state);
           } else {
@@ -371,10 +383,14 @@ export function createRtTransport(options: RtTransportOptions): RtTransport {
             void rejoin(state, channel);
           }
         }
-        // CLOSED: the socket dropped. supabase-js re-subscribes the
-        // channel on socket reconnect; the next SUBSCRIBED re-arms and
-        // the revision gap logic answers anything missed. Nothing to do
-        // here by design — the durable poll bounds the drift.
+        if (status === 'CLOSED') {
+          // The socket dropped. supabase-js re-subscribes the channel on
+          // socket reconnect; the next SUBSCRIBED re-arms and the
+          // revision gap logic answers anything missed. Nothing to do
+          // here by design — the durable poll bounds the drift — but the
+          // wire's word is the chip's: closed, like the v1 wire's.
+          options.onStatus?.(state.scope, 'closed');
+        }
       });
     } finally {
       state.joining = false;
@@ -388,6 +404,7 @@ export function createRtTransport(options: RtTransportOptions): RtTransport {
       state.channel = null;
       void client?.removeChannel(channel);
     }
+    options.onStatus?.(state.scope, 'closed');
     options.onDenied?.(state.scope);
   };
 

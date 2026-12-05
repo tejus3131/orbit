@@ -81,6 +81,16 @@ test("a teammate's card changes arrive through the topic with zero snapshot read
   // every getBoardSnapshot is a propagation refetch and fails the run.
   await page.waitForTimeout(3_000);
 
+  // The Offline chip reads the wire that CARRIES the board (card #289's
+  // follow-up): with the flag on that is the v2 transport, whose topic
+  // version this page just read — so once the join subscribes the chip
+  // must be absent. Before the arm-aware status accessor, the chip read
+  // the v1 producer's status, which never opens on this surface — the
+  // pill showed Offline forever while the topic still folded changes.
+  // (Exact match: the view-only notice's "Offline · read only" is a
+  // different, permission-shaped pill.)
+  await expect(page.getByText('Offline', { exact: true })).toHaveCount(0);
+
   // Every non-websocket server request from here on, judged at the end.
   const serverRequests: string[] = [];
   page.on('request', (request) => {
