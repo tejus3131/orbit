@@ -95,7 +95,15 @@ ADR-6; only payload shapes move to entity keys (ADR-1).
    up" op kinds.
 6. **Guards are entity keys now**: an in-flight `update-card` guards
    `card:${id}` — incoming events for that entity wait; everything else
-   applies. Finer-grained than the old snapshot guard, same semantics.
+   applies. Finer-grained than the old snapshot guard, same semantics. A
+   guard names the STORE row the write owns, so a stale snapshot's
+   re-ingest cannot revert it (#243): the store's keep check reads the
+   same entity keys the engine mints. Creates guard their raw temp id
+   (the store never carries a provisional row — the echo's durable row
+   ingests through, and the dispatch's identity swap re-keys the
+   follow-up's guard); surfaces still snapshot-shaped (the board's own
+   row, access, members, tags, chat) keep their raw sentinel keys until
+   their surface switch.
 7. **A provisional id is never sent (#230)**: an id-addressed op on a
    not-yet-durable row awaits the create's temp id — parked and ordered
    after it, dispatched with the id the create resolved, failed with the
@@ -181,7 +189,6 @@ a row here. A PR that fixes one removes its row.
 | Violation | Path | Fixing card |
 | --- | --- | --- |
 | Payloads are still snapshot-shaped: the engine merges `BoardSnapshot` / `WorkspaceDetail` views, not entity-store entries (ADR-6 allows only the payload to move; it hasn't yet). | `src/lib/sync/engine.ts`, `src/components/board/route/create-board-sync.ts` (`createBoardEngine`) | #134 |
-| Guards are per-entity but not typed keys (rule 6): `guardsFor` returns bare ids (`payload.cardId`, `payload.listId`), not `card:${id}` / `list:${id}`. | `src/lib/board-ops.ts:123` | #134 |
 
 ## Worked example — a card move (target: after Phase 1)
 

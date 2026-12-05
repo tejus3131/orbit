@@ -27,6 +27,7 @@ import { createContext, createStore, useContext } from 'solid-js';
 
 import { cachePut } from './cache';
 import { captureSyncIngestMalformed } from './telemetry';
+import { cardGuard, listGuard } from './sync';
 import type { BoardOpPayload } from './board-ops';
 import type { BoardSnapshot, CardView, ListRow } from './boards';
 import type { WorkspaceDetail } from './workspaces';
@@ -432,17 +433,21 @@ export function createEntityStore(): EntityStore {
     if (tagRows.size > 0) writeTags(workspaceId, [...tagRows.values()]);
     // ── cards + lists (#134 phase 2) ──────────────────────────────────
     // Reads before writes: a guarded row keeps the value the op already
-    // wrote (#243) — the snapshot's read may predate it. Unknown guarded
-    // ids pass through untouched (nothing local to protect). Unchanged
-    // rows keep their references (the poll re-ingests the whole board
-    // every cycle — churn here would re-run every watching selector).
+    // wrote (#243) — the snapshot's read may predate it. Guards are
+    // entity keys (#134): a card guards `card:<id>`, a list
+    // `list:<id>` — the store row the in-flight write owns. (Tags keep
+    // raw ids: their guards mint on the snapshot-shaped workspace
+    // surface, which has not switched yet.) Unknown guarded ids pass
+    // through untouched (nothing local to protect). Unchanged rows keep
+    // their references (the poll re-ingests the whole board every
+    // cycle — churn here would re-run every watching selector).
     const boardId = snapshot.board.id;
     const listRows: ListEntity[] = snapshot.lists.map(
-      (row) => (keep?.has(row.id) && state.lists[row.id]) || row,
+      (row) => (keep?.has(listGuard(row.id)) && state.lists[row.id]) || row,
     );
     const cardRows: CardEntity[] = snapshot.cards.map((card) => {
       const { tags: _chips, ...row } = card;
-      return (keep?.has(card.id) && state.cards[card.id]) || row;
+      return (keep?.has(cardGuard(card.id)) && state.cards[card.id]) || row;
     });
     const mergedLists: ListEntity[] = [];
     for (const row of listRows) {

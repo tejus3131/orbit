@@ -227,7 +227,7 @@ describe('sync engine', () => {
 
     h.engine.mutate({
       kind: 'moveCard',
-      guards: ['c1'],
+      guards: ['card:c1'],
       apply: (draft) => {
         const target = draft.cards.find((c) => c.id === 'c1');
         if (target) target.list_id = 'l2';
@@ -288,7 +288,7 @@ describe('sync engine', () => {
 
     h.engine.mutate({
       kind: 'moveCard',
-      guards: ['c1'],
+      guards: ['card:c1'],
       apply: (draft) => {
         const target = draft.cards.find((c) => c.id === 'c1');
         if (target) target.list_id = 'l2';
@@ -339,7 +339,7 @@ describe('sync engine', () => {
     // error must carry its message, not "[object Object]" (card #13).
     h.engine.mutate({
       kind: 'moveCard',
-      guards: ['c1'],
+      guards: ['card:c1'],
       apply: (draft) => {
         const target = draft.cards.find((c) => c.id === 'c1');
         if (target) target.list_id = 'l2';
@@ -376,7 +376,7 @@ describe('sync engine', () => {
     h.engine.mutate({
       kind: 'updateCard',
       idempotent: true,
-      guards: ['c1'],
+      guards: ['card:c1'],
       apply: (draft) => {
         const target = draft.cards.find((c) => c.id === 'c1');
         if (target) target.title = 'Renamed';
@@ -414,7 +414,7 @@ describe('sync engine', () => {
 
     h.engine.mutate({
       kind: 'moveCard',
-      guards: ['c1'],
+      guards: ['card:c1'],
       apply: (draft) => {
         const target = draft.cards.find((c) => c.id === 'c1');
         if (target) target.list_id = 'l2';
@@ -441,7 +441,7 @@ describe('sync engine', () => {
 
     h.engine.mutate({
       kind: 'deleteCard',
-      guards: ['c1'],
+      guards: ['card:c1'],
       apply: (draft) => {
         draft.cards = draft.cards.filter((c) => c.id !== 'c1');
       },
@@ -927,7 +927,7 @@ describe('follow-ups behind pending creates (#230)', () => {
       const editSends: Array<Record<string, string>> = [];
       h.engine.mutate({
         kind: 'editCard',
-        guards: ['c1'],
+        guards: ['card:c1'],
         awaits: ['c1'],
         apply: (draft) => {
           const target = draft.cards.find((row) => row.id === 'c1');
@@ -1680,7 +1680,7 @@ describe('#144: persisted-outbox engine hooks', () => {
       expect(pendingOpCount()).toBe(before);
       h.engine.mutate({
         kind: 'moveCard',
-        guards: ['c1'],
+        guards: ['card:c1'],
         apply: (draft) => {
           const target = draft.cards.find((c) => c.id === 'c1');
           if (target) target.list_id = 'l2';
@@ -1706,7 +1706,7 @@ describe('#144: persisted-outbox engine hooks', () => {
       await settle();
       h2.engine.mutate({
         kind: 'moveCard',
-        guards: ['c1'],
+        guards: ['card:c1'],
         apply: () => {},
         send: deferredSend(h2.sent),
         echo: () => false,
@@ -2121,5 +2121,55 @@ describe('#145: failure classification + backoff', () => {
       h?.dispose();
       vi.useRealTimers();
     }
+  });
+});
+
+// ── guard keys are entity keys (#134, L3 rule 6) ───────────────────────────
+
+describe('guardsFor mints entity-keyed guards', () => {
+  it('a card op guards its store row under `card:<id>`', () => {
+    expect(guardsFor({ kind: 'move-card', cardId: 'c1', listId: 'l2', position: 3 })).toEqual([
+      'card:c1',
+    ]);
+    expect(guardsFor({ kind: 'update-card', cardId: 'c1', title: 'x' })).toEqual(['card:c1']);
+    expect(
+      guardsFor({ kind: 'resolve-card', cardId: 'c1', resolved: true, at: 't', by: 'u' }),
+    ).toEqual(['card:c1']);
+    expect(
+      guardsFor({
+        kind: 'comment-created',
+        tempId: 'm1',
+        cardId: 'c1',
+        body: 'hi',
+        author: 'u',
+        authorId: 'u',
+        avatarUrl: null,
+        createdAt: 't',
+        clientOp: 'co',
+        countBefore: 0,
+      }),
+    ).toEqual(['card:c1']);
+  });
+
+  it('a list op guards its store row under `list:<id>`; the board row keeps its sentinel', () => {
+    expect(guardsFor({ kind: 'update-list', listId: 'l1', name: 'x' })).toEqual(['list:l1']);
+    expect(guardsFor({ kind: 'delete-list', listId: 'l1' })).toEqual(['list:l1']);
+    expect(guardsFor({ kind: 'update-board', name: 'x' })).toEqual(['board']);
+  });
+
+  it('a create guards its RAW temp id — the store never carries a provisional row', () => {
+    expect(
+      guardsFor({
+        kind: 'create-card',
+        tempId: 'temp-1',
+        listId: 'l1',
+        title: 'x',
+        position: 1,
+        clientOp: 'co',
+      }),
+    ).toEqual(['temp-1']);
+    expect(
+      guardsFor({ kind: 'create-list', tempId: 'temp-1', name: 'x', position: 1, clientOp: 'co' }),
+    ).toEqual(['temp-1']);
   });
 });
