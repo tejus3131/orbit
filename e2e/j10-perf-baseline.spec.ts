@@ -163,37 +163,62 @@ test('perf journey: dashboard → board → card → chat → back', async ({ pa
   // the measured open — the cold assertion's second fake-warm source,
   // #309's card). runPredownload's markRan writes only at the END of a
   // completed run, so a readable marker means every write has landed.
-  // Bounded: a run the connectivity/saveData gate stops never writes a
-  // marker, and the journey then clears and moves on — the gate cannot
-  // fire on CI (online, visible headless tab), the bound is anti-hang
-  // only. The probe's open mirrors cache.ts's schema (version 1, the
-  // `entries` store) so whichever connection creates the DB first, the
-  // app's later opens find the shape they expect.
+  // The cache is USER-SCOPED (cache.ts scoped(): `<uid>:<key>`), so the
+  // marker is matched by its `:predownload:last-run` suffix — the same
+  // shape the sibling offline specs use (offline-predownload.spec.ts).
+  // No fallback clear: a run the gate stopped cannot fire on CI (online,
+  // visible headless tab), so an unreadable marker after the bound
+  // means the run is merely SLOW — and clearing mid-run re-warms the
+  // measured open, the exact fake this waits out. That is a nightly
+  // anomaly worth a red run: fail naming it, never measure through it.
+  // Errors degrade to "proceed" (a missing/mis-shaped DB has no
+  // predownload mid-write to race), matching the db-open fallback.
   const markerReadable = () =>
     page.evaluate(async () => {
-      const db = await new Promise<IDBDatabase | null>((resolve) => {
-        const request = indexedDB.open('orbit-cache', 1);
-        request.onupgradeneeded = () => {
-          for (const name of Array.from(request.result.objectStoreNames)) {
-            request.result.deleteObjectStore(name);
-          }
-          request.result.createObjectStore('entries');
-        };
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => resolve(null);
-      });
-      if (!db) return true;
-      const entry = await new Promise<{ value?: { at: number } } | null>((resolve) => {
-        const tx = db.transaction('entries', 'readonly');
-        const request = tx.objectStore('entries').get('predownload:last-run');
-        tx.oncomplete = () => resolve((request.result as { value?: { at: number } }) ?? null);
-        tx.onerror = tx.onabort = () => resolve(null);
-      });
-      db.close();
-      return entry?.value?.at !== undefined;
+      try {
+        const db = await new Promise<IDBDatabase | null>((resolve) => {
+          const request = indexedDB.open('orbit-cache', 1);
+          request.onupgradeneeded = () => {
+            for (const name of Array.from(request.result.objectStoreNames)) {
+              request.result.deleteObjectStore(name);
+            }
+            request.result.createObjectStore('entries');
+          };
+          request.onsuccess = () => resolve(request.result);
+          request.onerror = () => resolve(null);
+        });
+        if (!db) return true;
+        const read = <T>(work: (store: IDBObjectStore) => IDBRequest): Promise<T | null> =>
+          new Promise((resolve) => {
+            const tx = db.transaction('entries', 'readonly');
+            const request = work(tx.objectStore('entries'));
+            tx.oncomplete = () => resolve((request.result as T) ?? null);
+            tx.onerror = tx.onabort = () => resolve(null);
+          });
+        const keys = await read<IDBValidKey[]>((store) => store.getAllKeys());
+        const match = keys?.find((k) => String(k).endsWith(':predownload:last-run'));
+        if (!match) {
+          db.close();
+          return false;
+        }
+        const entry = await read<{ value?: { at: number } }>((store) => store.get(match));
+        db.close();
+        return entry?.value?.at !== undefined;
+      } catch {
+        return true; // no readable cache — nothing raced the clear
+      }
     });
-  for (let waited = 0; !(await markerReadable()) && waited < 30_000; waited += 1_000) {
+  let readable = await markerReadable();
+  for (let waited = 0; !readable && waited < 30_000; waited += 1_000) {
     await page.waitForTimeout(1_000);
+    readable = await markerReadable();
+  }
+  if (!readable) {
+    throw new Error(
+      'perf journey: the predownload never completed — no :predownload:last-run ' +
+        'marker after 30s. Clearing mid-run would re-warm the measured open, so ' +
+        'this run fails instead of measuring a fake cold open (#309).',
+    );
   }
   await page.evaluate(async () => {
     const db = await new Promise<IDBDatabase>((resolve) => {
@@ -378,16 +403,36 @@ test('perf journey: dashboard → board → card → chat → back', async ({ pa
     if (!(await row.isVisible())) {
       await page.getByRole('button', { name: 'Show read' }).click();
     }
+    // Narrow the pool first: the bell renders only the first 40 pool
+    // rows (shown()'s slice), so an inbox with 40+ non-chat rows newer
+    // than the seed hides it even with every page loaded — the search
+    // box filters the whole loaded pool BEFORE the slice, and 'mention'
+    // matches the row's kind (NotificationRow.kind) whatever the target.
+    const search = page.getByPlaceholder('Search notifications…');
+    if (await search.isVisible()) await search.fill('mention');
     // Older pages (#225): the bell's live pool carries the newest 50;
-    // walk the affordance (bounded — three pages) before declaring the
-    // seed missing. Each click appends one 50-row page to the pool.
+    // walk the affordance (bounded — five pages) before declaring the
+    // seed missing. Each click appends one 50-row page to the pool; the
+    // button is a Loading… span while a page is in flight, so the wait
+    // between walks is "the row shows or the button is back" — a slow
+    // page is never under-counted (the walk would otherwise break early
+    // and report a missing seed that was still arriving).
     const loadOlder = page.getByRole('button', { name: /Load older notifications/ });
     let walked = 0;
-    for (let older = 0; older < 3 && !(await row.isVisible()); older += 1) {
-      if (!(await loadOlder.isVisible())) break;
+    for (let older = 0; older < 5 && !(await row.isVisible()); older += 1) {
+      if (!(await loadOlder.isVisible())) {
+        // No affordance: either the pool ran out (it hides then) or a
+        // page is mid-load — wait out the load, then re-check once.
+        await page.waitForTimeout(1_000);
+        if (!(await loadOlder.isVisible())) break;
+      }
       walked += 1;
       await loadOlder.click();
-      for (let waited = 0; waited < 5_000 && !(await row.isVisible()); waited += 250) {
+      for (
+        let waited = 0;
+        waited < 10_000 && !(await row.isVisible()) && !(await loadOlder.isVisible());
+        waited += 250
+      ) {
         await page.waitForTimeout(250);
       }
     }
@@ -395,6 +440,7 @@ test('perf journey: dashboard → board → card → chat → back', async ({ pa
     // must say whether the seed is missing or merely paged out — the
     // playwright-report can never be uploaded (it would carry the
     // Access session cookie; the artifact contract stays JSON-only).
+    // Row text is truncated per line: the log is public.
     if (!(await row.isVisible())) {
       const seen = await page
         .getByRole('button', { name: /^(Show read|Hide read)$/ })
@@ -405,8 +451,9 @@ test('perf journey: dashboard → board → card → chat → back', async ({ pa
         .allTextContents()
         .catch(() => []);
       throw new Error(
-        `perf journey: no mention notification after Show read(${seen}) + ` +
-          `${walked} older-page walk(s) — bell rows: ${JSON.stringify(bellRows.slice(0, 12))}` +
+        `perf journey: no mention notification after Show read(${seen}), ` +
+          `search('mention') and ${walked} older-page walk(s) — bell rows: ` +
+          `${JSON.stringify(bellRows.slice(0, 12).map((t) => t.slice(0, 80)))}` +
           ` — ${NEEDS_NOTIF}`,
       );
     }
