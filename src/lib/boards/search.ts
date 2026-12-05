@@ -107,9 +107,11 @@ export async function searchCards(
     filters.priority === '__none' ||
     filters.noPriority === true;
   // Assignee facet: union of the selected people's cards; '__none' (the
-  // "Unassigned" leading option) adds cards with no assignees. When it's
-  // mixed with people, the SQL pre-filter can't express the union, so the
-  // post-filter settles it.
+  // "Unassigned" leading option) adds cards with no assignees. The pure
+  // "assigned to these people" case rides the card_assignees pre-fetch
+  // below; the mixed union (people + Unassigned) rides one `or()` across
+  // the embed — matched-assignee rows OR the anti-join (no rows at all,
+  // PostgREST's `embed is null`) — so it narrows BEFORE the cap (#225).
   const assigneeIds = [
     ...(filters.assigneeIds ?? []),
     ...(filters.assigneeId ? [filters.assigneeId] : []),
@@ -117,12 +119,15 @@ export async function searchCards(
   const includeUnassigned =
     (filters.assigneeIds ?? []).includes('__none') || filters.unassigned === true;
   let assignedCardIds: string[] | null = null;
+  let assigneeUnion: string | null = null;
   if (assigneeIds.length > 0 && !includeUnassigned) {
     const { data: mine } = await supabase
       .from('card_assignees')
       .select('card_id')
       .in('user_id', assigneeIds);
     assignedCardIds = [...new Set((mine ?? []).map((row) => row.card_id as string))];
+  } else if (assigneeIds.length > 0 && includeUnassigned) {
+    assigneeUnion = `card_assignees.user_id.in.(${assigneeIds.join(',')}),card_assignees.is.null`;
   }
   // Tag facet: a card matches when it carries ANY selected tag. Applied
   // as a parent-row filter on the embedded card_tags, so it narrows
@@ -160,7 +165,13 @@ export async function searchCards(
     // (some priorities + no priority) resolve in the post-filter below.
     if (priorities.length === 0 && includeNoPriority) query = query.is('priority', null);
     if (assignedCardIds) query = query.in('id', assignedCardIds);
+    if (assigneeUnion) query = query.or(assigneeUnion);
     if (tagIds.length > 0) query = query.in('card_tags.tag_id', tagIds);
+    // The "untagged" facet is the embed anti-join (`card_tags is null` —
+    // a card matches when NO card_tags row exists), so it narrows BEFORE
+    // the cap like the tag facet above (#225). The post-filter re-check
+    // stays as belt-and-braces.
+    if (filters.untagged) query = query.is('card_tags', null);
     return query;
   };
 
