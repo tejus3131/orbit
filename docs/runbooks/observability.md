@@ -286,6 +286,33 @@ user being online:
   split correct, Server-Timing present on every server-function call) —
   never a wall-clock bound; noise must not gate a deploy.
 
+## The rt v2 proof journeys and the load script (#294)
+
+The realtime v2 RFC's § Performance budget rows are checked two ways
+(the RFC: rows 5 and 7 are proven by automated tests, the load-shaped
+rows by a maintainer-run script):
+
+- **The proof journeys** (`e2e/rt-v2-proof.spec.ts`, the flag-on
+  `chromium-rtv2-board` project, `pnpm test:e2e` / CI's e2e-full):
+  row 5 — a settings-panel revocation delivers 0 events to the removed
+  member's raw channel (a client that ignores rotate by construction)
+  and the remaining member receives again ≤ 5 s; row 7 — a socket
+  killed mid-burst converges ≤ 10 s through the `changes_since_board`
+  catch-up; and the view-only member's forged envelope send is refused
+  at the wire (the `@smoke` journey). Each prints its measured numbers
+  into the run log prefixed `[rt-v2-proof]`.
+- **The load script** (`scripts/rt-load.mjs`, `pnpm load:rt`) is the
+  maintainer's driver for rows 1–4 and 6 against a deployed target —
+  never CI, never a PR run (ADR-15). It opens N viewers (default 25) on
+  one board's private topic, drives 2 changes/s plus a 10-change burst,
+  and prints a JSON verdict (join p50/p95, event latency, rate,
+  write-ms) labelled local or deployed by the target. Nothing secret is
+  read from the repo (A10): the seat arrives as `RT_LOAD_TOKEN` (an
+  access token copied from a signed-in browser) or `RT_LOAD_STORAGE`
+  (a Playwright storageState), and the publishable key is read from the
+  target's own HTML. Usage:
+  `RT_LOAD_URL=<origin> RT_LOAD_BOARD=<board uuid> RT_LOAD_TOKEN=<token> pnpm load:rt`.
+
 ## Rules
 
 1. **The 1M budget is a design constraint.** No high-frequency events: no
