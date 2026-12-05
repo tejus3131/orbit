@@ -5,7 +5,7 @@
 // move, no behaviour change): state that must survive tab switches
 // (drafts, armed deletes, loaded older pages) cannot live in a
 // tab-gated panel, whose disposal would reset it.
-import { createSignal, onCleanup } from 'solid-js';
+import { createEffect, createSignal, onCleanup } from 'solid-js';
 import { liveQuery } from '@solidjs/router';
 
 import { createEngine, type OpSpec } from '../../../lib/sync';
@@ -22,6 +22,15 @@ import {
 import { chatRowKey, mergeChatRows } from '../../../lib/chat-rows';
 import { commentsSlice as commentsSliceOver } from '../../../lib/board-slices';
 import { cachedStream, cancellable, cancelSignal, type CancelSignal } from '../../../lib/cache';
+import {
+  COMMENTS_INDEX_MAX,
+  cardCommentsIndexKey,
+  commentKey,
+  freshChatRows,
+  putChatPage,
+  putChatRow,
+  readChatPage,
+} from '../../../lib/chat-cache';
 import { createQueueSurface, parksQueued } from '../../../lib/outbox-authors';
 import type { OutboxRecord } from '../../../lib/outbox-store';
 import type { BoardOpPayload, CommentCreatedOp } from '../../../lib/board-ops';
@@ -64,6 +73,9 @@ export function createCardComments(
     try {
       const page = await getCardComments(cardIdNow(), props.clientOp ?? null, oldest, 30);
       setOlder(dedup([...(page.length < 30 ? [] : page), ...older()]));
+      // #149 — the fetched older page persists like a live page (the
+      // board chat's loadEarlier keeps the same posture).
+      void putChatPage(cardCommentsIndexKey(cardIdNow()), commentKey, page, COMMENTS_INDEX_MAX);
       if (page.length < 30) setNoMoreEarlier(true);
     } catch {
       // best effort — the button stays for another try
@@ -107,7 +119,14 @@ export function createCardComments(
       );
       return cancellable<CommentsSnapshot>(
         (async function* (): AsyncGenerator<CommentsSnapshot> {
-          for await (const list of stream) yield { list };
+          for await (const list of stream) {
+            // #149 — the rows write through under their natural ids
+            // (`comment:${id}` + the card's index), the same posture the
+            // board chat keeps: an offline drawer paints the thread the
+            // device has seen, not just the newest window. Fire-and-forget.
+            void putChatPage(cardCommentsIndexKey(key), commentKey, list, COMMENTS_INDEX_MAX);
+            yield { list };
+          }
         })(),
         () => {
           stream.cancel();
@@ -193,6 +212,28 @@ export function createCardComments(
   onCleanup(() => queue.dispose());
 
   const comments = () => dedup([...older(), ...commentsEngine.view().list]);
+
+  // ── offline cold paint for the loaded thread (#149) ──────────────────
+  // The same fill-only posture the board chat keeps: once the engine's
+  // first landing has merged, the cached rows fill the older-pages signal
+  // (never a row the engine's window already holds), so an offline drawer
+  // reopens with the whole thread the device has seen — not just the
+  // newest window. Keyed per card: the drawer's card switch re-arms the
+  // fill, and the read targets the CURRENT card's index, so a stale fill
+  // cannot cross cards.
+  let seededCard = '';
+  createEffect(
+    () => [commentsEngine.resolved(), cardIdNow()] as const,
+    ([ok, cardId]) => {
+      if (!ok || seededCard === cardId) return;
+      seededCard = cardId;
+      void readChatPage<CommentRow>(cardCommentsIndexKey(cardId), commentKey).then((rows) => {
+        const known = new Set(commentsEngine.view().list.map((row) => row.id));
+        const missing = freshChatRows(rows, known);
+        if (missing.length > 0) setOlder((prev) => dedup([...missing, ...prev]));
+      });
+    },
+  );
 
   // Relayed comments for THIS card append to the drawer's engine; a
   // relayed failure drops the matching prediction (same op id).
@@ -436,9 +477,14 @@ export function createCardComments(
     const prev = older().find((row) => row.id === id) ?? null;
     setEditingCommentId(null);
     setCommentEditKey(null);
-    setOlder((rows) =>
-      rows.map((row) => (row.id === id ? { ...row, body, edited_at: editedAt } : row)),
-    );
+    if (prev) {
+      const edited = { ...prev, body, edited_at: editedAt };
+      setOlder((rows) => rows.map((row) => (row.id === id ? edited : row)));
+      // #149 — the edited row persists (the durable echo only re-flows
+      // the newest window; the older page's cached copy would otherwise
+      // come back un-edited).
+      putChatRow(commentKey, edited);
+    }
     commentsEngine.mutate({
       kind: 'comment-edited',
       guards: [id],
@@ -493,7 +539,12 @@ export function createCardComments(
       deleted_as: as.role,
       deleted_as_team_id: as.teamId,
     });
-    setOlder((rows) => rows.map((row) => (row.id === comment.id ? tombstone(row) : row)));
+    if (hadOlder) {
+      const tombstoned = tombstone(comment);
+      setOlder((rows) => rows.map((row) => (row.id === comment.id ? tombstoned : row)));
+      // #149 — the tombstone persists with the row (see the edit path).
+      putChatRow(commentKey, tombstoned);
+    }
     commentsEngine.mutate({
       kind: 'comment-deleted',
       guards: [comment.id],

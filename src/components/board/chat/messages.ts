@@ -5,13 +5,22 @@
 // behaviour change): state that must survive re-renders (drafts, open
 // editors, armed deletes) cannot live in a render-only child.
 import { liveQuery } from '@solidjs/router';
-import { createSignal, onCleanup } from 'solid-js';
+import { createEffect, createSignal, onCleanup } from 'solid-js';
 
 import { refusedOffline } from '../../OfflineToast';
 import { createEngine, type OpSpec } from '../../../lib/sync';
 import { chatRowKey, mergeChatRows } from '../../../lib/chat-rows';
 import { chatSlice } from '../../../lib/board-slices';
 import { cachedStream, cancellable, cancelSignal } from '../../../lib/cache';
+import {
+  CHAT_INDEX_MAX,
+  boardChatIndexKey,
+  freshChatRows,
+  messageKey,
+  putChatPage,
+  putChatRow,
+  readChatPage,
+} from '../../../lib/chat-cache';
 import { createQueueSurface, CHAT_QUEUE_KIND } from '../../../lib/outbox-authors';
 import type { OutboxRecord } from '../../../lib/outbox-store';
 import {
@@ -60,7 +69,15 @@ export function createBoardChatMessages(
       );
       return cancellable<ChatSnapshot>(
         (async function* (): AsyncGenerator<ChatSnapshot> {
-          for await (const list of stream) yield { list };
+          for await (const list of stream) {
+            // #149 — the rows themselves write through under their natural
+            // ids (`message:${id}` + the board's index): the offline reload
+            // paints the history the device has seen, not just the window
+            // the view-shaped snapshot happened to hold. Fire-and-forget —
+            // the write never blocks the merge.
+            void putChatPage(boardChatIndexKey(key), messageKey, list, CHAT_INDEX_MAX);
+            yield { list };
+          }
         })(),
         () => {
           stream.cancel();
@@ -109,6 +126,9 @@ export function createBoardChatMessages(
     try {
       const page = await getBoardChatPage(props.boardId, oldest, OLDER_PAGE);
       setOlder((rows) => [...page, ...rows]);
+      // #149 — a fetched older page write-throughs like a live page: the
+      // history the user scrolled to stays readable after an offline reload.
+      void putChatPage(boardChatIndexKey(props.boardId), messageKey, page, CHAT_INDEX_MAX);
       if (page.length < OLDER_PAGE) setNoMoreEarlier(true);
     } catch {
       // best effort — the button stays for another try
@@ -117,6 +137,32 @@ export function createBoardChatMessages(
     }
   };
   const messages = () => dedup([...older(), ...engine.view().list]);
+
+  // ── offline cold paint for the loaded history (#149) ─────────────────
+  // The engine's newest window comes back through its stream's cached
+  // seed; the OLDER pages a session loaded lived only in the `older`
+  // signal, so an offline reload lost them. Once the engine's first
+  // landing has merged (its seed — cached or live — is what resolves it),
+  // the cached rows fill the signal, fill-only: `freshChatRows` skips
+  // every row the window already holds, so the window's copy — the one
+  // the merge keeps identity-stable and the guards protect — is never
+  // shadowed by its cached twin. Once per panel mount; a row the user
+  // deletes or edits after the fill updates through the same write-through.
+  let historySeeded = false;
+  createEffect(
+    () => engine.resolved(),
+    (ok) => {
+      if (!ok || historySeeded) return;
+      historySeeded = true;
+      void readChatPage<BoardMessageRow>(boardChatIndexKey(props.boardId), messageKey).then(
+        (rows) => {
+          const known = new Set(engine.view().list.map((row) => row.id));
+          const missing = freshChatRows(rows, known);
+          if (missing.length > 0) setOlder((prev) => dedup([...missing, ...prev]));
+        },
+      );
+    },
+  );
 
   // ── the durable queue for this panel's posts (#256) ──────────────────
   // A chat message survives the panel closing and the tab dying: the
@@ -339,9 +385,12 @@ export function createBoardChatMessages(
     setEditingId(null);
     setEditingKey(null);
     if (prev) {
-      setOlder((rows) =>
-        rows.map((row) => (row.id === id ? { ...row, body, edited_at: editedAt } : row)),
-      );
+      const edited = { ...prev, body, edited_at: editedAt };
+      setOlder((rows) => rows.map((row) => (row.id === id ? edited : row)));
+      // #149 — the edited row persists (the durable echo only re-flows
+      // the newest window; the older page's copy would otherwise come
+      // back un-edited from the cache).
+      putChatRow(messageKey, edited);
     }
     engine.mutate({
       kind: 'message-edited',
@@ -393,7 +442,10 @@ export function createBoardChatMessages(
       deleted_as_team_id: as.teamId,
     });
     if (hadOlder) {
-      setOlder((rows) => rows.map((row) => (row.id === message.id ? tombstone(row) : row)));
+      const tombstoned = tombstone(message);
+      setOlder((rows) => rows.map((row) => (row.id === message.id ? tombstoned : row)));
+      // #149 — the tombstone persists with the row (see the edit path).
+      putChatRow(messageKey, tombstoned);
     }
     engine.mutate({
       kind: 'message-deleted',

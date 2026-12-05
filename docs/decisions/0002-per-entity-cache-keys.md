@@ -44,5 +44,11 @@ snapshot's rebuild deleted. View-shaped keys remain:
 `board:`
 (`src/components/board/route/create-board-sync.ts`), `board-chat:`
 (`src/components/board/route/create-board-ui.ts`) and `ws-detail:` (`src/routes/index.tsx:132`
-and five other routes). The LRU/TTL posture is in place (`src/lib/cache.ts`:
+and five other routes). #149 extended the write-through to the chat
+surfaces' rows themselves — `message:${id}` and `comment:${id}` under
+board-scoped index keys (`board-chat-ids:${boardId}`,
+`card-comment-ids:${cardId}`; `src/lib/chat-cache.ts`) — so an offline
+reload (ADR-0026) paints the whole history a device has seen, the loaded
+older pages included, not just the newest window the view-shaped stream
+seed happened to hold. The LRU/TTL posture is in place (`src/lib/cache.ts`:
 300 entries, 7-day TTL). Follows ADR-0001; board card: #134.
