@@ -151,9 +151,13 @@ comments (MCP tools, schema diff):
 
 - **Labels** (bot-owned; human labels never touched): `migration`,
   `mcp`, `server`, `client`, `docs`, `infra`, `sync-engine`, `cache`,
-  `fold`, `misc` — computed from the diff, pruned when stale.
-  Same-repo PRs only (fork PRs run with a read-only token; the writes
-  would 403).
+  `fold`, `e2e`, `misc` — computed from the diff, pruned when stale.
+  The `e2e` label covers the Playwright suite's own paths (`e2e/**`,
+  `playwright.config.ts`); `sync-engine` mirrors quality.yml's `sync`
+  filter (engine + outbox, offline verdict, retry policy, service
+  worker, their chip/banner surfaces) so a sw-only PR is a sync PR,
+  not a misc one (#300). Same-repo PRs only (fork PRs run with a
+  read-only token; the writes would 403).
 - **Migration guard** (blocking, runs for every PR including forks):
   three checks over one merge-base diff. First: modifying, deleting, or
   renaming an existing migration fails the PR (L0 rule 1 — migrations
