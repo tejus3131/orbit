@@ -34,6 +34,7 @@
     "check:worker-boot": "node scripts/boot-worker.mjs",
     "check:smoke": "node scripts/smoke-deployed.mjs",
     "check:migrations": "node scripts/check-migrations.mjs",
+    "check:migration-order": "node scripts/check-migration-order.mjs",
     "db:schema-diff": "node scripts/schema-diff.mjs",
     "check:realtime": "node scripts/check-realtime.mjs",
     "docs:check": "node scripts/check-docs.mjs",

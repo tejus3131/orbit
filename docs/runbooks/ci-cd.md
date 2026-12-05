@@ -153,7 +153,7 @@ comments (MCP tools, schema diff):
   Same-repo PRs only (fork PRs run with a read-only token; the writes
   would 403).
 - **Migration guard** (blocking, runs for every PR including forks):
-  two checks over one merge-base diff. First: modifying, deleting, or
+  three checks over one merge-base diff. First: modifying, deleting, or
   renaming an existing migration fails the PR (L0 rule 1 — migrations
   are append-only; editing one desyncs every database that already
   applied it). Second: an **added** migration that makes a destructive
@@ -163,7 +163,14 @@ comments (MCP tools, schema diff):
   destructive-statement list and the marker grammar live in
   `scripts/check-migrations.mjs`, unit-tested like the commit
   grammar, and run on the runner's stock node — no setup step, no new
-  action). Diffs the **merge base**, not the branch tip, so a base
+  action). Third: an **added** migration must number strictly above the
+  highest number on the base tip (`scripts/check-migration-order.mjs`,
+  card #271) — otherwise a rebase can renumber it under preview's and
+  the next `supabase db reset` applies it out of order. The base tip is
+  the PR's `base.sha` (the base branch's head at event time), not the
+  merge base: a migration merged into preview mid-PR must collide too,
+  and a later push re-checks against the moved tip. Diffs the
+  **merge base**, not the branch tip, so a base
   branch that moved mid-PR can't false-positive. Only files the diff
   reports as added are linted — merged history is never re-checked.
   Fails closed: a failed diff is a red check, never "clean".
