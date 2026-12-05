@@ -137,6 +137,44 @@ export function revokeRemovesMyAccess(
   );
 }
 
+/** #123 — the grant-side reconcile verdict for the board page's lock
+ *  context (the private-chip gate): merge the workspace detail's live
+ *  board set into the page's one-shot board list, GROWTH ONLY. A board
+ *  the detail holds that the list lacks has just become visible to this
+ *  viewer (a grant landed — their workspace stream re-read the detail
+ *  under RLS); its chips unlock in-frame. Removal is deliberately NOT
+ *  here: that is the revoke prune's job, and reconciling removals
+ *  against the stale-while-revalidate detail would wrongly re-lock live
+ *  chips whenever the cached detail lags the one-shot lists. Returns the
+ *  merged list, or null when nothing grew. */
+export function grantGrowsBoardContext(
+  context: ReadonlyArray<{ id: string; name: string }>,
+  detailBoards: ReadonlyArray<{ id: string; name: string }>,
+): { id: string; name: string }[] | null {
+  const known = new Set(context.map((board) => board.id));
+  const added = detailBoards.filter((board) => !known.has(board.id));
+  if (added.length === 0) return null;
+  return [...context, ...added];
+}
+
+/** #123 — the in-frame 403 verdict for the OPEN board: true when this
+ *  viewer, who HAD access, now shows none on the live view. The optimistic
+ *  twin of `revokeRemovesMyAccess`'s guard: role-based access never ends
+ *  (the board's owner, a workspace owner/admin), a still-loading view
+ *  (`hadAccess` false) has lost nothing, and any access — including the
+ *  re-grant the relay flips back — keeps the board live. */
+export function openBoardAccessLost(args: {
+  access: 'edit' | 'view' | null;
+  hadAccess: boolean;
+  myRole: WorkspaceRole | null;
+  isBoardOwner: boolean;
+}): boolean {
+  if (args.access) return false;
+  if (!args.hadAccess) return false;
+  if (args.isBoardOwner) return false;
+  return args.myRole !== 'owner' && args.myRole !== 'admin';
+}
+
 export type WorkspaceOpPayload =
   | InviteCreatedOp
   | InviteRevokedOp

@@ -9,6 +9,7 @@ import { createEffect, createSignal, onCleanup } from 'solid-js';
 import { liveQuery } from '@solidjs/router';
 
 import { createEngine, type OpSpec } from '../../../lib/sync';
+import { loadDraft, saveDraft } from '../../../lib/draft-store';
 import {
   addComment,
   boardStream,
@@ -283,6 +284,30 @@ export function createCardComments(
   );
 
   const [commentDraft, setCommentDraft] = createSignal('');
+  // #123 — the unsent comment draft persists per card (per device): the
+  // drawer can unmount mid-typing (an access revocation flips the open
+  // board to its 403 face), and the text must survive on the device.
+  // One effect owns both directions, keyed on the card's CURRENT id:
+  //  * same id (typing, or the restore's own echo) → save as typed;
+  //  * id change with a STABLE client_op → the provisional → durable
+  //    swap (#230): the same card under a new id — migrate the text;
+  //  * id change with a NEW client_op → a different card opened:
+  //    restore that card's own stored draft (or empty).
+  createEffect(
+    () => [cardIdNow(), card()?.client_op ?? null, commentDraft()] as const,
+    ([cardId, op, text], prev) => {
+      if (!cardId) return;
+      if (!prev || prev[0] === cardId) {
+        saveDraft(`comment:${cardId}`, text);
+        return;
+      }
+      if (prev[1] === op && prev[2] === text) {
+        saveDraft(`comment:${cardId}`, text); // the swap: migrate
+        return;
+      }
+      setCommentDraft(loadDraft(`comment:${cardId}`));
+    },
+  );
 
   const post = () => {
     const body = commentDraft().trim();

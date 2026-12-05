@@ -18,6 +18,7 @@ import {
   describeWorkspaceOp,
   echoDetailOp,
   guardsForDetailOp,
+  openBoardAccessLost,
   tempIdsForDetailOp,
   wsDescribeContext,
   type AccessChangedOp,
@@ -56,33 +57,55 @@ export function createBoardActions(
     },
   );
   const myRole = () => detail().myRole;
+  // #123 — the in-frame 403 verdict: true from the moment this viewer's
+  // access to the CURRENT board ends under them (the relayed revocation
+  // verdict in create-workspace-sync flips the guarded myAccess, or a
+  // denied durable snapshot says the same) until access returns. The
+  // board route renders its 403 face while it holds — the criterion asks
+  // the open board to SHOW the 403 state on revoke, not to navigate
+  // away — and the verdict is optimistic exactly like the myAccess flip:
+  // a wrong one reverts when the durable snapshot (or a re-grant, which
+  // lands live through the same relay) re-adds what RLS still allows.
+  const [accessLost, setAccessLost] = createSignal(false);
   // Access-loss fall-back (#123): once this viewer HAD access to this
   // board and the live board loses it — a revoked personal override or
   // team grant flips the guarded myAccess (the relay's verdict in
   // create-workspace-sync), or a denied durable snapshot says the same —
-  // fall back to the dashboard. Role-based access never ends (an
-  // override's removal lets the role speak), so the board's owner and
-  // workspace owners/admins stay. The flag resets per board, and only a
-  // snapshot for the CURRENT board can arm or evict: a board-to-board hop
-  // to a board this viewer cannot see is the 403 face's job, not an
-  // eviction (its first observation is the old board's access, mid-hop).
+  // show the 403 state in-frame and drop the board from the dashboard
+  // lists. Role-based access never ends (an override's removal lets the
+  // role speak), so the board's owner and workspace owners/admins stay.
+  // The flag resets per board, and only a snapshot for the CURRENT board
+  // can arm or clear: a board-to-board hop to a board this viewer cannot
+  // see is the 403 face's job, not a verdict (its first observation is
+  // the old board's access, mid-hop).
   let hadAccessHere = false;
   createEffect(
     () => [props.params.boardId, view().board.id, view().myAccess] as const,
     ([boardId, snapshotId, access], prev) => {
-      if (!prev || boardId !== prev[0]) hadAccessHere = false;
+      if (!prev || boardId !== prev[0]) {
+        hadAccessHere = false;
+        setAccessLost(false);
+      }
       if (boardId !== snapshotId) return; // mid-hop — not this board's verdict
       if (access) {
         hadAccessHere = true;
+        // A re-grant (the relay flips myAccess back) returns the board
+        // live — the durable snapshot's resync lands right behind it.
+        setAccessLost(false);
         return;
       }
       if (!hadAccessHere) return; // still loading — nothing lost yet
       const role = detail().myRole;
-      if (role === 'owner' || role === 'admin') return;
-      if (view().board.owner_id === (me()?.id ?? '')) return;
+      const lost = openBoardAccessLost({
+        access,
+        hadAccess: true,
+        myRole: role,
+        isBoardOwner: view().board.owner_id === (me()?.id ?? ''),
+      });
+      if (!lost) return;
       revalidate('workspaces');
       revalidate('boards');
-      navigate('/');
+      setAccessLost(true);
     },
   );
   const isWsAdmin = () => myRole() === 'owner' || myRole() === 'admin';
@@ -327,6 +350,7 @@ export function createBoardActions(
     settingsError,
     setSettingsError,
     detail,
+    accessLost,
     isWsAdmin,
     canRetireBoard,
     myWsRole,

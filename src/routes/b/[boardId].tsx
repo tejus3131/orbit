@@ -122,9 +122,13 @@ function BoardPage(props: RouteProps<'/b/:boardId'> & { onSeeded: () => void }) 
           is gone, the caller is outside its workspace or the request
           was recorded, so the button's "sent" state is all it can ever
           say. The page still updates on its own once an admin grants
-          access (the snapshot flips denied). */}
+          access (the snapshot flips denied). #123: the face also holds
+          while an in-frame revocation verdict is optimistic — the
+          open board SHOWS the 403 state on revoke instead of navigating
+          away, and a wrong verdict (or a re-grant) returns the board
+          live through the same channels. */}
       <Show
-        when={!sync.view().denied}
+        when={!sync.view().denied && !actions.accessLost()}
         fallback={
           <StatusPage
             variant="403"
