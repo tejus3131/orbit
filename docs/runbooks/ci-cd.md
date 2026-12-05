@@ -497,11 +497,14 @@ lands. A red run is fix-forward on preview, never a silent gap.
   `playwright-report-shard-N` artifact on failure.
 - **`canonical`:** the measurement chain (J6's zero-refetch, r126's
   exact push counts, the card-rename zero-observer wire) on its own
-  quiet stack via `pnpm test:e2e:canonical` — `E2E_CANONICAL_ONLY` drops
-  the chain's `chromium` dependency in `playwright.config.ts`, because
-  physical isolation replaces the wait-for-quiet ordering; the three
-  canonical files still serialize through their project dependency
-  chain exactly as a local `pnpm test:e2e` run orders them.
+  quiet stack via `pnpm test:e2e:canonical` — `E2E_CANONICAL_ONLY`
+  swaps the chain's `chromium` dependency for `setup` (which mints the
+  `e2e/.auth/*.json` sign-in states — the chain reached `setup` only
+  through `chromium`, so dropping it alone left the first run without
+  storage states) in `playwright.config.ts`, because physical
+  isolation replaces the wait-for-quiet ordering; the three canonical
+  files still serialize through their project dependency chain exactly
+  as a local `pnpm test:e2e` run orders them.
 - **No PR trigger (ADR-15):** push/scheduled/dispatched runs only.
   The job needs no credentials at all — every stack is local, sign-in
   links come from its Mailpit, same as the quality `e2e` job.
