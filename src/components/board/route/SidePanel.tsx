@@ -5,9 +5,8 @@
 // — every read still happens through the same accessors.
 import { Show } from 'solid-js';
 
-import { ChatPrefMenu } from '../ChatPrefMenu';
+import { BoardChat, BoardSettings, ChatPrefMenu } from './lazy-panels';
 import { PanelBoundary } from '../../PanelBoundary';
-import { BoardChat, BoardSettings } from './lazy-panels';
 import type { BoardActions } from './create-board-actions';
 import type { BoardOps } from './create-board-ops';
 import type { BoardSync } from './create-board-sync';

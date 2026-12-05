@@ -22,6 +22,20 @@ export const BoardSettings = lazy(() =>
 export const DetailHoverCard = lazy(() =>
   import('../DetailHoverCard').then((m) => ({ default: m.DetailHoverCard })),
 );
+// The side panel shell itself (backdrop, tabs, resize handle): it
+// renders nothing until a panel opens, so its wrapper rides a lazy
+// chunk too — the route chunk carries the wiring, not the panel chrome.
+export const SidePanel = lazy(() => import('./SidePanel').then((m) => ({ default: m.SidePanel })));
+// The chat panel's notification-preference menu: rendered only while
+// the chat panel is open.
+export const ChatPrefMenu = lazy(() =>
+  import('../ChatPrefMenu').then((m) => ({ default: m.ChatPrefMenu })),
+);
+// The failed-write toast stack: empty until the engine reports a
+// failed op — a failure-path surface, never the first paint.
+export const FailureToasts = lazy(() =>
+  import('../FailureToasts').then((m) => ({ default: m.FailureToasts })),
+);
 
 /** Idle prefetch of every panel chunk — called once per board mount. */
 export function prefetchBoardPanels(): void {
@@ -30,6 +44,9 @@ export function prefetchBoardPanels(): void {
     void import('../BoardChat');
     void import('../BoardSettings');
     void import('../DetailHoverCard');
+    void import('./SidePanel');
+    void import('../ChatPrefMenu');
+    void import('../FailureToasts');
   };
   if (typeof requestIdleCallback === 'function') {
     requestIdleCallback(warm, { timeout: 4000 });

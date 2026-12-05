@@ -14,13 +14,16 @@ import { cacheGet } from '../../lib/cache';
 import type { BoardSnapshot } from '../../lib/boards';
 import { useOffline } from '../../lib/use-offline';
 import { showOfflineToast } from '../../components/OfflineToast';
-import { FailureToasts } from '../../components/board/FailureToasts';
+import {
+  DetailHoverCard,
+  FailureToasts,
+  prefetchBoardPanels,
+  SidePanel,
+} from '../../components/board/route/lazy-panels';
 import { StatusPage } from '../../components/StatusPage';
 import { BoardColumns } from '../../components/board/route/BoardColumns';
 import { BoardHeader } from '../../components/board/route/BoardHeader';
 import { CardDrawerLayer } from '../../components/board/route/CardDrawerLayer';
-import { SidePanel } from '../../components/board/route/SidePanel';
-import { prefetchBoardPanels, DetailHoverCard } from '../../components/board/route/lazy-panels';
 import { createBoardActions } from '../../components/board/route/create-board-actions';
 import { createBoardOps } from '../../components/board/route/create-board-ops';
 import { createBoardSync } from '../../components/board/route/create-board-sync';
@@ -266,12 +269,18 @@ function BoardPage(props: RouteProps<'/b/:boardId'> & { onSeeded: () => void }) 
         toggleResolve={ops.toggleResolve}
       />
 
-      <FailureToasts
-        failures={sync.engine.failed()}
-        kept={true}
-        onRetry={sync.engine.retry}
-        onDismiss={sync.engine.dismiss}
-      />
+      {/* The failure toasts ride a lazy chunk (route-chunk budget) and
+          mount only when a failed op exists — a failure-path surface,
+          never the first paint; the idle prefetch has the chunk local
+          long before any op can fail. */}
+      <Show when={sync.engine.failed().length > 0}>
+        <FailureToasts
+          failures={sync.engine.failed()}
+          kept={true}
+          onRetry={sync.engine.retry}
+          onDismiss={sync.engine.dismiss}
+        />
+      </Show>
     </>
   );
 }
