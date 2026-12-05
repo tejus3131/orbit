@@ -3,14 +3,13 @@
 // unread-only (checked rows disappear), one-click mark-read everywhere
 // (optimistic, instant), and Grant/Deny right on access requests.
 import { For, Show, createMemo, createSignal, onCleanup, onSettled } from 'solid-js';
-import { liveQuery, useNavigate } from '@solidjs/router';
+import { useNavigate } from '@solidjs/router';
 
 import { Avatar } from './Avatar';
 import {
   getMyInboxPage,
   markInboxSeen,
   markNotificationSeen,
-  notificationsStream,
   type NotificationRow,
 } from '../lib/notifications';
 import {
@@ -24,7 +23,6 @@ import { stampBoardChatSeen } from '../lib/board-chat-seen';
 import { markSeen } from '../lib/seen';
 import { cachedStream, type CancellableStream } from '../lib/cache';
 import { useOffline } from '../lib/use-offline';
-import { flagValue, useFlags } from '../lib/flags/snapshot';
 import { getMe } from '../lib/auth';
 import { captureNotificationClicked } from '../lib/telemetry';
 import { armNotifCardJourney } from '../lib/notif-journey';
@@ -33,14 +31,12 @@ import { AccessRequestActions, InviteActions, inviteTokenOf } from './AccessRequ
 export function NotificationBell() {
   const navigate = useNavigate();
   const me = createMemo(() => getMe());
-  // Card #293: flag ON the inbox rides the personal topic (user:<uid>) —
-  // notificationsStream is never invoked and the v1 channel never
-  // exists; each id-only notice drives the ONE joined re-read
-  // (notifications-rt). Flag OFF the v1 live channel below, byte-
-  // identical (A7). One path per mount — no third path (ADR-0030 D8).
-  const flags = useFlags();
-  const rtV2 = flagValue(flags(), 'rt_v2_workspace');
-  const inboxLive = rtV2 ? null : liveQuery(notificationsStream, 'inbox');
+  // Card #293: the inbox's source choice lives in the dynamically-
+  // imported notifications-rt module (the shell's budget carries no
+  // flags machinery): flag ON the personal topic (user:<uid>) —
+  // notificationsStream is never invoked, each id-only notice drives
+  // the ONE joined re-read; flag OFF the exact v1 live channel,
+  // byte-identical (A7). One path per mount — no third path (D8).
   // #241 — the shell owns this subscription for as long as it is signed
   // in: sign-out unmounts the bell (a route change to /sign-in), and a
   // raw for-await parks on the quiet inbox channel forever — the cancel
@@ -106,15 +102,12 @@ export function NotificationBell() {
         // transport failure leaves the saved rows standing — offline
         // the bell opens on what the predownload saved. The stream
         // adopts its source lazily and cancels it cleanly (#241's
-        // lifetime contract is built into the wrapper). Flag ON the
-        // source is the personal-topic module — dynamically imported,
-        // the transport's weight never rides the shell chunk.
+        // lifetime contract is built into the wrapper). The source
+        // itself is chosen inside the dynamically-imported module —
+        // the shell's budget carries neither it nor the flags
+        // machinery.
         const stream = cachedStream('inbox', () =>
-          rtV2
-            ? import('../lib/notifications-rt').then((m) =>
-                m.inboxRtStream({ enabled: () => rtV2, meId: () => me()?.id ?? null }),
-              )
-            : inboxLive!(),
+          import('../lib/notifications-rt').then((m) => m.inboxSource(() => me()?.id ?? null)),
         );
         if (disposed) {
           stream.cancel();

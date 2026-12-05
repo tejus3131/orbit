@@ -26,8 +26,11 @@
 //
 // Flag off (D8/A7): the stream is empty — no channel, no version read,
 // no notice handling, no re-read. Nothing here runs.
+import { liveQuery } from '@solidjs/router';
+
 import { cancellable, type CancellableStream } from './cache';
-import { getMyInbox, type NotificationRow } from './notifications';
+import { getMyInbox, notificationsStream, type NotificationRow } from './notifications';
+import { getFlagSnapshot, flagValue } from './flags/snapshot';
 import { createRtTransport, type RtTransport } from './rt/connection';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -181,4 +184,22 @@ export function inboxRtStream(options: InboxRtOptions): CancellableStream<Notifi
       }
     },
   });
+}
+
+// ── the components' entry: the source chooser ──────────────────────────
+// The bell and the feed live in the app SHELL, whose bundle budget has
+// no room for the flags snapshot machinery — so the flag decision lives
+// HERE, in the dynamically-imported module (the components import only
+// this). Flag ON: the personal-topic stream. Flag OFF: the exact v1
+// source the components created before this card — liveQuery over
+// notificationsStream on the 'inbox' channel — byte-identical (A7), the
+// same sharing the v1 channel always had.
+export async function inboxSource(
+  meId: () => string | null,
+): Promise<AsyncIterable<NotificationRow[]>> {
+  const snapshot = await getFlagSnapshot();
+  if (flagValue(snapshot, 'rt_v2_workspace') === true) {
+    return inboxRtStream({ enabled: () => true, meId });
+  }
+  return liveQuery(notificationsStream, 'inbox')();
 }
