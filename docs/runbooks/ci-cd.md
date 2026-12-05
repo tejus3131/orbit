@@ -509,6 +509,8 @@ workflow code.
 | `VITE_SUPABASE_PUBLISHABLE_KEY` | Variable | preview publishable key                                                                | prod publishable key           |
 | `VITE_APP_URL`                  | Variable | preview app URL (also W6's `BASE_URL`)                                                 | prod app URL                   |
 | `VITE_CONTACT_EMAIL`            | Variable | `support@preview.orbit.tejusgupta.dev`                                                 | `support@orbit.tejusgupta.dev` |
+| `VITE_POSTHOG_KEY`              | Variable | PostHog ingest key (public-by-design; details in [posthog.md](./posthog.md))           | same                           |
+| `VITE_APP_ENV`                  | Variable | `preview`                                                                              | `production`                   |
 
 `SUPABASE_ACCESS_TOKEN` is passed to **both** Supabase steps of each
 deploy workflow: "Push migrations" and "Deploy MCP edge function"
