@@ -2,6 +2,13 @@
 // management (owners manage the owner tier), removal with its confirm
 // step, and the owner-removal explainer. A panel is its own module so
 // the route stays a wiring file (L5 rule 6).
+//
+// The roster reads the ENTITY STORE by workspace (#134 slice 3): a role
+// change is one store write and every surface reading the roster moves
+// in the frame it lands. The snapshot slice threaded as a prop is only
+// the fallback for the moment the store cannot have the rows yet — a
+// cold paint before the workspace detail has merged. Store first,
+// snapshot fallback — never the reverse.
 import { For, Show, createSignal } from 'solid-js';
 
 import { Avatar } from '../Avatar';
@@ -11,6 +18,7 @@ import {
   type Member,
   type WorkspaceRole,
 } from '../../lib/workspaces';
+import { useEntities } from '../../lib/entity-store';
 import { useOffline } from '../../lib/use-offline';
 import { OfflineNote } from '../OfflineNote';
 import type { WorkspaceOpPayload } from '../../lib/workspace-ops';
@@ -39,6 +47,13 @@ export function MembersList(props: {
   // Role changes and removals are relayed ops — offline there is no
   // echo to retire them, so the controls say why, disabled.
   const offline = useOffline();
+  const entities = useEntities();
+  // The store's roster (joined-at ascending, the merge's own order);
+  // the prop slice only when the store has no rows yet.
+  const members = () => {
+    const stored = entities.membersOfWorkspace(props.workspaceId);
+    return stored.length > 0 ? stored : props.members;
+  };
 
   /** Can this viewer change that member's role?
    * Admins manage members; OWNERS also manage other owners — transferring
@@ -76,7 +91,7 @@ export function MembersList(props: {
           settings (⚙) — new members start with access to no boards.
         </p>
         <ul class="divide-y divide-neutral-200 rounded-2xl border border-neutral-200 bg-white dark:divide-neutral-800 dark:border-neutral-800 dark:bg-neutral-900">
-          <For each={props.members}>
+          <For each={members()}>
             {(member) => (
               <li class="px-4 py-3">
                 <div class="flex flex-wrap items-center gap-3">
