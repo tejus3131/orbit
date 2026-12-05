@@ -83,6 +83,21 @@ export type WsPolicyChangedOp = {
   inviteDomains?: string[];
 };
 
+/** A tag rename (or description change) from the per-tag page (#243).
+ *  Carries the SERVER-CONFIRMED full row: receivers write the entity
+ *  store directly — the L2 typed row event — and hold the detail
+ *  draft's row as a provisional until the durable poll echoes it. The
+ *  workspace stream no longer re-reads for a rename, so nothing else
+ *  re-delivers it (J6: the one-row change flows through this payload,
+ *  never through a workspace-wide re-read+re-push). */
+export type TagChangedOp = {
+  kind: 'tag-changed';
+  tagId: string;
+  workspaceId: string;
+  name: string;
+  description: string;
+};
+
 export type WorkspaceOpPayload =
   | InviteCreatedOp
   | InviteRevokedOp
@@ -98,7 +113,8 @@ export type WorkspaceOpPayload =
   | TeamDeletedOp
   | TeamMemberOp
   | TeamAccessOp
-  | WsPolicyChangedOp;
+  | WsPolicyChangedOp
+  | TagChangedOp;
 
 /** What travels over the workspace relay (ephemeral — never trusted). */
 export type WorkspaceOp = { opId: string; payload: WorkspaceOpPayload };
@@ -120,6 +136,7 @@ export const WS_OPS_KNOWN: ReadonlySet<string> = new Set<WorkspaceOpPayload['kin
   'team-member',
   'team-access',
   'ws-policy-changed',
+  'tag-changed',
 ]);
 
 // ── describe: the op's human summary (#121) ────────────────────────────────
@@ -206,6 +223,7 @@ export const DESCRIBE_WS_OP: WsOpDescribers = {
       : p.boardCreation !== undefined
         ? 'change who can create boards'
         : 'save the invite domain settings',
+  'tag-changed': (p) => `rename the tag to ${quoted(p.name, 'its new name')}`,
 };
 
 /** The enqueue-time human summary for a workspace op (#121). */
@@ -248,6 +266,8 @@ export function guardsForDetailOp(payload: WorkspaceOpPayload, meId: string | nu
       // snapshot carries it, the merge must not drop it back out.
       case 'board-revived':
         return [payload.boardId];
+      case 'tag-changed':
+        return [payload.tagId];
       case 'ws-policy-changed':
         return ['ws-policy'];
       default:
@@ -360,6 +380,16 @@ export function applyDetailOp(
       }
       return;
     }
+    case 'tag-changed': {
+      // The row is server-confirmed (the payload rides the ack value), so
+      // upsert unconditionally — unknown ids join the vocabulary rather
+      // than being dropped (a rename racing a create resolves either way).
+      const next = draft.tags.filter((t) => t.id !== payload.tagId);
+      next.push({ id: payload.tagId, name: payload.name, description: payload.description });
+      next.sort((a, b) => a.name.localeCompare(b.name));
+      draft.tags = next;
+      return;
+    }
     // #268 — a revive is the one board op this surface applies itself:
     // the row is already in retiredBoards (no invention), so it returns
     // to the live list in one frame. A retire rides the durable stream
@@ -434,6 +464,10 @@ export function echoDetailOp(
       );
     case 'board-revived':
       return durable.boards.some((b) => b.id === payload.boardId);
+    case 'tag-changed': {
+      const tag = durable.tags.find((t) => t.id === payload.tagId);
+      return !!tag && tag.name === payload.name && tag.description === payload.description;
+    }
     default:
       return false;
   }

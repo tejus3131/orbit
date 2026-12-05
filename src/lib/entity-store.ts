@@ -84,8 +84,11 @@ export type EntityStore = {
   /** A durable board snapshot: the cards' chips carry the tags they
    * link, and the chips ARE the join rows — ingest entities + links. */
   ingestBoardSnapshot: (snapshot: BoardSnapshot) => void;
-  /** A durable workspace detail: the full tag vocabulary, re-indexed. */
-  ingestWorkspaceDetail: (detail: WorkspaceDetail) => void;
+  /** A durable workspace detail: the full tag vocabulary, re-indexed.
+   *  `keep` is the engine's in-flight guard set (#243): a relayed rename
+   *  the snapshot's read predates must not revert the store — a guarded
+   *  row keeps the value the op already wrote. */
+  ingestWorkspaceDetail: (detail: WorkspaceDetail, keep?: ReadonlySet<string>) => void;
 };
 
 export function createEntityStore(): EntityStore {
@@ -235,9 +238,16 @@ export function createEntityStore(): EntityStore {
     if (tagRows.size > 0) writeTags(workspaceId, [...tagRows.values()]);
   };
 
-  const ingestWorkspaceDetail: EntityStore['ingestWorkspaceDetail'] = (detail) => {
+  const ingestWorkspaceDetail: EntityStore['ingestWorkspaceDetail'] = (detail, keep) => {
     if (!detail.workspace.id) return;
-    writeTags(detail.workspace.id, detail.tags, { rebuild: true });
+    // A guarded id stands in for its local row (#243): the snapshot's read
+    // may have started before the op's write landed, and its stale name
+    // must never clobber what the relay already wrote. Unknown guarded
+    // ids pass through untouched (nothing local to protect).
+    const rows = keep
+      ? detail.tags.map((row) => (keep.has(row.id) && state.tags[row.id]) || row)
+      : detail.tags;
+    writeTags(detail.workspace.id, rows, { rebuild: true });
   };
 
   return {
