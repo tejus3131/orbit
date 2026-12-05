@@ -545,9 +545,12 @@ export function echoDetailOp(
     case 'member-renamed': {
       // The durable snapshot's read must postdate the rename — the name
       // itself is the confirmation (a member the snapshot no longer
-      // carries was removed; nothing to confirm).
-      const member = durable.members.find((m) => m.user_id === payload.userId);
-      return !!member && member.display_name === payload.displayName;
+      // carries was removed; `undefined === null` is false, so a missing
+      // member never confirms).
+      return (
+        durable.members.find((m) => m.user_id === payload.userId)?.display_name ===
+        payload.displayName
+      );
     }
     case 'access-changed':
       return (
