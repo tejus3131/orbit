@@ -32,11 +32,13 @@ op. Today:
   keeps the last definition, so the live MCP path runs the inline
   branches. The `mcp_<op>()` functions from 0080–0083 still exist and
   still carry the grants from 0084, but nothing calls them.
-- The per-op functions also still set the pre-rebrand GUCs
-  (`flowdeck.agent`, `flowdeck.purge`, in 0080–0082). Since 0085, the
+- The per-op functions also originally set the pre-rebrand GUCs
+  (`flowdeck.agent`, `flowdeck.purge`, in 0080–0082). 0085 and 0088
+  renamed them to `orbit.agent` / `orbit.purge`; the
   triggers and guards read `orbit.agent` / `orbit.purge`. Restoring the
-  dispatcher without fixing those would break agent provenance and the
-  purge paths (`mcp_merge_tags` and `mcp_delete_board_message` set `flowdeck.purge`).
+  dispatcher without the rename would break agent provenance and the
+  purge paths (`mcp_merge_tags` and `mcp_delete_board_message` set
+  `orbit.purge` in their current bodies).
 
 So the first MCP op added after this guide should ship **after** a
 migration that restores the thin dispatcher and re-creates the per-op

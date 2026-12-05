@@ -9,7 +9,7 @@
 **Review trigger:** a phase completes, or the process gets in the way twice
 **Purpose:** One model that takes any idea from "noticed" to "shipped and verified", so humans and agents can follow the plan without re-deriving it.
 
-The plan itself lives on the **Orbit** board (Flowdeck workspace). This
+The plan itself lives on the **Orbit** board. This
 document is the operating manual for that board and for the docs that back
 it. The evidence behind the first round of cards is in
 [`audit-2026-12-01.md`](./audit-2026-12-01.md).
