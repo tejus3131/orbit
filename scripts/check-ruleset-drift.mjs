@@ -137,8 +137,14 @@ async function main() {
   // compare ids — name-shaped and id-shaped payloads both work.
   const expectedBypassIds = new Set();
   for (const login of expectedBypass) {
-    const u = await api(`/users/${login}`);
-    if (u.__notFound)
+    let u;
+    try {
+      // absolute: /users is not repo-relative
+      u = await apiGet(`https://api.github.com/users/${login}`, GH_TOKEN);
+    } catch {
+      u = null; // 404 = the login does not resolve (DRIFT, not INFRA)
+    }
+    if (!u)
       fail(
         'DRIFT',
         `expected bypass actor @${login} does not resolve — update the tripwire's EXPECTED_BYPASS_ON_MAIN in the same edit as the ruleset change.`,
@@ -165,6 +171,16 @@ async function main() {
       fail(
         'DRIFT',
         `"Protect main" bypass list is [${bypass.map((a) => `${a.actor_type}:${a.actor_id}`).join(', ') || 'EMPTY'}] but the docs say exactly [${expectedBypass.join(', ')}]. The bypass actor is the 2am escape hatch (hotfix.md) — an EMPTY list just blocks hotfix PRs; an unexpected entry is a merged-away authorization boundary.`,
+      );
+    }
+    // `pull_request` mode permits --admin merges but NOT direct
+    // pushes to main; `always` opens the direct-push hole the
+    // runbook's blast-radius section rules out.
+    const badMode = bypass.filter((a) => a.bypass_mode !== 'pull_request');
+    if (badMode.length > 0) {
+      fail(
+        'DRIFT',
+        `"Protect main" bypass actor(s) [${badMode.map((a) => `${a.actor_type}:${a.actor_id} (${a.bypass_mode ?? 'always-default'})`).join(', ')}] are not bypass_mode: pull_request — an always-mode actor also permits direct pushes to main. Restore pull_request mode (hotfix.md → blast radius).`,
       );
     }
   }

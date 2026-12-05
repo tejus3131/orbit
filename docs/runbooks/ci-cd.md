@@ -624,7 +624,8 @@ push only — rulesets cover main/preview), `issues: write`,
 
 Asserts the settings the hotfix system depends on (#304): the required
 checks on both rulesets, the bypass list on Protect main (exactly the
-maintainer), the production environment (required reviewers, branch
+maintainer, `bypass_mode: pull_request` — `always` would open direct
+pushes to main), the production environment (required reviewers, branch
 policy, no admin bypass), and — the blind spot — that every required
 check NAME is still reported by some workflow (a renamed gate leaves
 the ruleset green while every PR blocks at "Expected"). Failures label
