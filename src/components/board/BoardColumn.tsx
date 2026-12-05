@@ -1,12 +1,20 @@
 // Extracted from the board route (phase 6): a panel is its own module
 // so the route stays a wiring file (L5 rule 6).
-import { For, Show, createEffect, createSignal } from 'solid-js';
+import { For, Show, createEffect, createMemo, createSignal } from 'solid-js';
 
 import { CardFace } from './CardFace';
 import { PendingBadge } from '../PendingBadge';
 import { type RemoteDrag } from '../../lib/presence';
 import { type CardView, type ListRow } from '../../lib/boards';
 import { warmCardStreams } from '../../lib/prefetch';
+import {
+  CARD_ESTIMATE_PX,
+  CARD_GAP_PX,
+  WINDOW_SIZE,
+  WINDOW_THRESHOLD,
+  windowForScroll,
+  windowRange,
+} from './windowed-cards';
 
 import { type Member } from '../../lib/workspaces';
 
@@ -168,6 +176,55 @@ export function BoardColumn(props: {
     return index;
   };
 
+  // ── windowed rendering (card #139, perf rule 10) ─────────────────────
+  // A long column paints a window around the scroll position, not the
+  // world. The estimate starts at the ghost fallback height and is
+  // replaced by the measured average of the rendered cards (the
+  // refinement effect below), so the spacers that stand in for
+  // off-window cards track the real row pitch after the first paint.
+  let estimate = CARD_ESTIMATE_PX;
+  const [win, setWin] = createSignal<[number, number]>([0, WINDOW_SIZE]);
+  // Drags measure and animate the FULL list (indexAt, the FLIP pass,
+  // the ghosts) — the window disengages while any drag is live, here or
+  // on a peer's column. Windowing is for idle browsing and cold paints.
+  const windowed = () =>
+    props.cards.length > WINDOW_THRESHOLD &&
+    props.dragging === null &&
+    props.dropHint === null &&
+    props.remoteDrag === null &&
+    props.remoteDropHint === null;
+  const rendered = createMemo(() => {
+    const cards = props.cards;
+    if (!windowed()) return { start: 0, end: cards.length, slice: cards };
+    const { start, end } = windowRange(cards.length, win());
+    return { start, end, slice: cards.slice(start, end) };
+  });
+  const onCardsScroll = () => {
+    if (!windowed()) return;
+    const el = document.querySelector<HTMLElement>(
+      `[data-column="${props.list.id}"] [data-cards-scroll]`,
+    );
+    if (!el) return;
+    const [start, end] = windowForScroll(el.scrollTop, el.clientHeight, estimate);
+    setWin((prev) => (start === prev[0] && end === prev[1] ? prev : [start, end]));
+  };
+  // Refine the estimate from the cards actually on screen — offsetTop
+  // reads force one layout per window move, on long columns only.
+  createEffect(
+    () => [rendered().start, rendered().end, windowed()] as const,
+    () => {
+      const el = document.querySelector<HTMLElement>(
+        `[data-column="${props.list.id}"] [data-cards-scroll]`,
+      );
+      if (!el) return;
+      const cards = el.querySelectorAll<HTMLElement>('[data-card]');
+      if (cards.length === 0) return;
+      let total = 0;
+      for (const card of cards) total += card.offsetHeight;
+      estimate = total / cards.length + CARD_GAP_PX;
+    },
+  );
+
   return (
     <section
       data-column={props.list.id}
@@ -273,8 +330,24 @@ export function BoardColumn(props: {
       </header>
 
       <Show when={!props.collapsed}>
-        <div data-cards-scroll class="flex flex-1 flex-col gap-2 overflow-y-auto p-2.5">
-          <For each={props.cards}>
+        <div
+          data-cards-scroll
+          class="flex flex-1 flex-col gap-2 overflow-y-auto p-2.5"
+          onScroll={onCardsScroll}
+        >
+          {/* Windowed rendering (card #139): long columns render a window
+              around the scroll position; the spacers stand in for the
+              off-window cards so the scroll geometry stays honest. Drags
+              disengage the window (above), so the ghost slots below keep
+              their full-list index space. */}
+          <Show when={rendered().start > 0}>
+            <div
+              aria-hidden="true"
+              class="shrink-0"
+              style={{ height: `${rendered().start * estimate}px` }}
+            />
+          </Show>
+          <For each={rendered().slice}>
             {(card, index) => (
               <>
                 <Show when={props.dropHint === index()}>
@@ -411,6 +484,13 @@ export function BoardColumn(props: {
               </>
             )}
           </For>
+          <Show when={rendered().end < props.cards.length}>
+            <div
+              aria-hidden="true"
+              class="shrink-0"
+              style={{ height: `${(props.cards.length - rendered().end) * estimate}px` }}
+            />
+          </Show>
           <Show when={props.dropHint === props.cards.length && props.cards.length > 0}>
             <Show
               when={props.draggedCard}
