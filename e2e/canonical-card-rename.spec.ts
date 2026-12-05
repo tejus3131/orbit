@@ -41,11 +41,16 @@ const CARD_TITLE = 'Seed card 20';
  *  click. */
 const CARD_ID = '5eed0000-0000-4000-8005-000000001020';
 
-type Seen = { method: string; url: string };
+type Seen = { method: string; url: string; at: number };
 
 /** Every non-websocket request the page makes once installed: server
  *  functions and direct Supabase REST/auth/storage reads. Realtime
- *  websockets are transport, not refetches, and are excluded. */
+ *  websockets are transport, not refetches, and are excluded. Each
+ *  entry carries its arrival time: the propagation window is judged
+ *  from the rename's send onward (a request can only be propagation
+ *  if the rename can have caused it); the observers' own load and
+ *  read-state flushes land before that and are load-time activity,
+ *  which the settles below must still finish first. */
 function collectRequests(page: Page): () => Seen[] {
   const seen: Seen[] = [];
   const onRequest = (request: {
@@ -59,6 +64,7 @@ function collectRequests(page: Page): () => Seen[] {
       seen.push({
         method: request.method(),
         url: url.replace(/^https?:\/\/[^/]+/, '').split('?')[0],
+        at: Date.now(),
       });
     }
   };
@@ -190,6 +196,12 @@ test('a card rename reaches the face, the drawer and the citation chip in one fr
       await actorDrawer.getByRole('button', { name: '⚙ Settings' }).click();
       const actorTitle = actorDrawer.getByRole('textbox').first();
       await expect(actorTitle).toHaveValue(CARD_TITLE);
+      // The propagation window starts at the rename's send: a request
+      // can only be propagation if the rename can have caused it. The
+      // observers' own load and chat-seen flushes land before this
+      // (CI's slower backfill can stretch them past the counter
+      // install, but never past the cause).
+      const renameStart = Date.now();
       const renamePost = olivia.waitForResponse(
         (r) => r.url().includes('/_server/') && r.request().method() === 'POST',
       );
@@ -213,16 +225,20 @@ test('a card rename reaches the face, the drawer and the citation chip in one fr
       // Let any late fetch land inside the window before judging.
       await page.waitForTimeout(2_000);
 
-      // THE CRITERION: zero network calls on EITHER observing page. The
-      // repaint rode the entity store (the fold's one write), not a
-      // re-read: the face and drawer resolve the row by id, the chip's
-      // markdown context re-derives from the board view's slice the fold
-      // refreshed. A single request here is a surface reading a copy.
+      // THE CRITERION: zero network calls on EITHER observing page from
+      // the rename's send onward. The repaint rode the entity store (the
+      // fold's one write), not a re-read: the face and drawer resolve the
+      // row by id, the chip's markdown context re-derives from the board
+      // view's slice the fold refreshed. A single request here is a
+      // surface reading a copy. (Pre-rename entries — the observers' own
+      // load-time fetches and the chat observer's debounced seen-stamp
+      // flush, which CI's slower backfill can stretch past the counter
+      // install — cannot be propagation and are load-time activity.)
       for (const [who, seenOn] of [
         ['the drawer observer', seen],
         ['the chat observer', chatSeen],
       ] as const) {
-        const requests = seenOn();
+        const requests = seenOn().filter((r) => r.at >= renameStart);
         expect(
           requests,
           `network calls on ${who} during propagation: ${requests
