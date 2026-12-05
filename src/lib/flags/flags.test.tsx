@@ -21,7 +21,7 @@ import {
   type FlagClient,
   type FlagSyncState,
 } from './client';
-import { readWorkspaceCandidate } from './snapshot';
+import { readFlagsOrFallback, readWorkspaceCandidate } from './snapshot';
 import { FLAGS, FLAG_COUNT, FLAG_OWNERSHIP } from './registry';
 
 beforeEach(() => {
@@ -146,6 +146,25 @@ describe('evaluateAllFlags', () => {
       rt_v2_board: false,
       rt_v2_workspace: false,
     });
+  });
+});
+
+describe('readFlagsOrFallback (the offline failure answer)', () => {
+  it('a rejected read answers the declared fallbacks — never a rejection', async () => {
+    // The cold offline device: the network is unreachable AND no saved
+    // copy exists — the offline contract's rethrow path. Flags are
+    // operational gates, so the failure answer is the same anonymous
+    // evaluation the server serves on a provider outage, not a throw
+    // that would break a route's setup (#291's CI offline pair).
+    const failing = () => Promise.reject(new TypeError('Failed to fetch'));
+    await expect(readFlagsOrFallback(failing)).resolves.toEqual({
+      values: { rt_v2_board: false, rt_v2_workspace: false },
+    });
+  });
+
+  it('an answered read passes through untouched', async () => {
+    const answered = { values: { rt_v2_board: true, rt_v2_workspace: false } };
+    expect(await readFlagsOrFallback(() => Promise.resolve(answered))).toBe(answered);
   });
 });
 
