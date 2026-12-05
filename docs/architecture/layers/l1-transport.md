@@ -4,7 +4,7 @@
 **Status:** Active  
 **Owner:** Tejus Gupta <hello@tejusgupta.dev>  
 **Created:** 2026-11-26  
-**Last verified:** 2026-12-03  
+**Last verified:** 2026-12-05  
 **Describes:** target (Owns, May not, Rules, worked example) + current (Known violations)  
 **Review trigger:** the L1 boundary or event shape changes  
 **Purpose:** The L1 contract: typed row events between server and store.
@@ -118,8 +118,11 @@ knows nothing about what the entities mean.
    browser channel that isn't private. Two gaps remain by design:
    **authorization is evaluated at join time** — a member removed
    mid-session keeps their joined channel until their token expires or
-   is refreshed (the versioned-topic design that closes this window is
-   a later card, not this layer's problem today), and
+   is refreshed. For the versioned data topics below, migration 0129's
+   revocation triggers close this: the removal transaction itself
+   retires the old topic name. The unversioned browser topics above
+   (presence, the workspace relay) still live with the gap until their
+   versioned client join lands (card #284, PR b), and
    `postgres_changes`-only channels need no `realtime.messages` policy —
    their row events are authorized per-event by the underlying tables'
    RLS, private and public alike. The server producers still join public
@@ -143,6 +146,23 @@ knows nothing about what the entities mean.
    join-time gap for data topics: a removed member's old topic name is
    dead the moment the version bumps, where the unversioned browser
    topics above still live with it.
+
+   The bumps themselves (migration 0129; ADR-0030 D5, rule A4): a
+   security-definer helper upserts the scope's version row — landing at
+   2 when no row exists, since a missing row READS as version 1 — and
+   sends a data-less `rotate` notice (`{"type":"rotate"}`, exception-
+   guarded: a failed send never aborts the write) on the OLD topic
+   name. AFTER row triggers fire it on every access-removal path:
+   `workspace_members` (delete, and the demoting owner/admin → member
+   role change), `board_access` and `board_team_access` (delete, and
+   the edit → view reduction), `team_members` delete, and the
+   `boards.owner_id` handover — so team deletes, account deletion and
+   workspace deletes rotate through their cascades, and a dead scope
+   (its row already gone) is skipped. Granting never bumps: no INSERT
+   trigger, and the UPDATE triggers admit only the reducing transition.
+   Presence and the workspace relay version the same way (D5): the same
+   paths bump 'presence' and 'relay' scope rows, while the browser
+   grammar stays unversioned until the versioned client join (PR b).
 
 ## Known violations
 
