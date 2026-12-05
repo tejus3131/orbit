@@ -15,9 +15,15 @@
 // fetch, the own echo, the revision-gap catch-up, the route-leave
 // lifetime) are documented there; this file holds only the seam and the
 // dependency contract.
+// The spike arm, STATIC: it is today's default surface's live path (the
+// flag-agnostic latency journeys measure it), so its import cost and
+// its delivery latency are today's contract (A7 byte-identity includes
+// the latency profile) — it rides the route chunk exactly as before
+// this PR. Only the flag-on v2 source is lazy.
 import type { BoardSnapshot, CardView } from '../../../lib/boards';
 import type { BoardTopicSnapshot } from '../../../lib/boards/stream';
 import type { RtClientLike } from '../../../lib/rt/connection';
+import { rtBoardSource } from '../../../lib/rt/source';
 import { cachedStream } from '../../../lib/cache';
 
 /** The source's test seams (production: omitted — the transport module
@@ -56,23 +62,11 @@ export function boardSurfaceSource(
       'board-revalidate',
       'board-open',
     );
-  if (choice.spike) return lazySpikeSource(boardId);
+  if (choice.spike) return rtBoardSource(boardId);
   return cachedStream(
     `board:${boardId}`,
     () => boardLive(boardId),
     'board-revalidate',
     'board-open',
   );
-}
-
-/** The spike arm, lazily: the measurement source (lib/rt/source.ts and
- *  the transport module it pulls) rides the same lazy-chunk discipline
- *  as the v2 arm — the route chunk carries neither gated arm, only this
- *  seam and the gate reads. The yield* delegation preserves the inner
- *  generator's cleanup: the engine's cancel walks the delegation chain
- *  exactly as it walked the bare generator before (no cancel method on
- *  either — the pre-#241 shape, unchanged). */
-async function* lazySpikeSource(boardId: string): AsyncGenerator<BoardSnapshot> {
-  const { rtBoardSource } = await import('../../../lib/rt/source');
-  yield* rtBoardSource(boardId);
 }
