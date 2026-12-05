@@ -549,80 +549,84 @@ export function BoardColumn(props: {
               )}
             </Show>
           </Show>
-
-          {/* Add-card (editors only): the input ALWAYS clears instantly on
+        </div>
+        {/* Add-card (editors only): the input ALWAYS clears instantly on
             submit (the card appears immediately via the engine) — optionally
             stays open for the next card ("add another"), never blocked by
-            the server. Viewers see no editing surface at all. */}
-          <Show when={props.canEdit}>
-            <Show
-              when={props.adding || keepOpen()}
-              fallback={
-                <button
-                  type="button"
-                  class="rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-neutral-500 hover:bg-neutral-200/60 hover:text-neutral-700 dark:text-neutral-400 dark:hover:bg-neutral-800 dark:hover:text-neutral-200"
-                  onClick={() => {
-                    setKeepOpen(true);
-                    props.onAdd();
-                  }}
-                >
-                  + Add card
-                </button>
-              }
-            >
-              <form
-                class="flex flex-col gap-2"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  const form = event.currentTarget;
-                  const title = String(new FormData(form).get('title') ?? '').trim();
-                  if (title) {
-                    props.onSubmitAdd(title);
-                    if (keepOpen()) {
-                      form.reset();
-                      form.querySelector('textarea')?.focus();
-                    }
-                  }
+            the server. Viewers see no editing surface at all. It lives in
+            the column FOOTER, outside the cards' scroll container: a
+            windowed column (#139) stands in spacer height for its
+            off-window cards, so an in-flow button would sit thousands of
+            pixels below the fold on a long board — pinned here it stays
+            reachable at any length. */}
+        <Show when={props.canEdit}>
+          <Show
+            when={props.adding || keepOpen()}
+            fallback={
+              <button
+                type="button"
+                class="rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-neutral-500 hover:bg-neutral-200/60 hover:text-neutral-700 dark:text-neutral-400 dark:hover:bg-neutral-800 dark:hover:text-neutral-200"
+                onClick={() => {
+                  setKeepOpen(true);
+                  props.onAdd();
                 }}
               >
-                <textarea name="title" rows={2} placeholder="Card title…" autofocus />
-                <div class="flex items-center gap-2">
-                  <button
-                    type="submit"
-                    class="rounded-md bg-indigo-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-indigo-500"
-                  >
-                    Add
-                  </button>
-                  <Show
-                    when={keepOpen()}
-                    fallback={
-                      <button
-                        type="button"
-                        class="text-xs text-neutral-500 hover:text-neutral-700 dark:hover:text-neutral-300"
-                        title="Keep the form open to add several cards"
-                        onClick={() => setKeepOpen(true)}
-                      >
-                        Add another ↵
-                      </button>
-                    }
-                  >
+                + Add card
+              </button>
+            }
+          >
+            <form
+              class="flex flex-col gap-2"
+              onSubmit={(event) => {
+                event.preventDefault();
+                const form = event.currentTarget;
+                const title = String(new FormData(form).get('title') ?? '').trim();
+                if (title) {
+                  props.onSubmitAdd(title);
+                  if (keepOpen()) {
+                    form.reset();
+                    form.querySelector('textarea')?.focus();
+                  }
+                }
+              }}
+            >
+              <textarea name="title" rows={2} placeholder="Card title…" autofocus />
+              <div class="flex items-center gap-2">
+                <button
+                  type="submit"
+                  class="rounded-md bg-indigo-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-indigo-500"
+                >
+                  Add
+                </button>
+                <Show
+                  when={keepOpen()}
+                  fallback={
                     <button
                       type="button"
-                      class="text-xs font-medium text-indigo-600 dark:text-indigo-400"
-                      title="Close the form"
-                      onClick={() => {
-                        setKeepOpen(false);
-                        props.onCancelAdd();
-                      }}
+                      class="text-xs text-neutral-500 hover:text-neutral-700 dark:hover:text-neutral-300"
+                      title="Keep the form open to add several cards"
+                      onClick={() => setKeepOpen(true)}
                     >
-                      Done
+                      Add another ↵
                     </button>
-                  </Show>
-                </div>
-              </form>
-            </Show>
+                  }
+                >
+                  <button
+                    type="button"
+                    class="text-xs font-medium text-indigo-600 dark:text-indigo-400"
+                    title="Close the form"
+                    onClick={() => {
+                      setKeepOpen(false);
+                      props.onCancelAdd();
+                    }}
+                  >
+                    Done
+                  </button>
+                </Show>
+              </div>
+            </form>
           </Show>
-        </div>
+        </Show>
       </Show>
     </section>
   );
