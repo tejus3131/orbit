@@ -1,11 +1,20 @@
 // Extracted from the board route (phase 6): a panel is its own module
 // so the route stays a wiring file (L5 rule 6).
-import { For, Show, createEffect, createSignal } from 'solid-js';
+import { For, Show, createEffect, createMemo, createSignal } from 'solid-js';
 
 import { CardFace } from './CardFace';
 import { PendingBadge } from '../PendingBadge';
 import { type RemoteDrag } from '../../lib/presence';
 import { type CardView, type ListRow } from '../../lib/boards';
+import { warmCardStreams } from '../../lib/prefetch';
+import {
+  CARD_ESTIMATE_PX,
+  CARD_GAP_PX,
+  WINDOW_SIZE,
+  WINDOW_THRESHOLD,
+  windowForScroll,
+  windowRange,
+} from './windowed-cards';
 
 import { type Member } from '../../lib/workspaces';
 
@@ -167,6 +176,55 @@ export function BoardColumn(props: {
     return index;
   };
 
+  // ── windowed rendering (card #139, perf rule 10) ─────────────────────
+  // A long column paints a window around the scroll position, not the
+  // world. The estimate starts at the ghost fallback height and is
+  // replaced by the measured average of the rendered cards (the
+  // refinement effect below), so the spacers that stand in for
+  // off-window cards track the real row pitch after the first paint.
+  let estimate = CARD_ESTIMATE_PX;
+  const [win, setWin] = createSignal<[number, number]>([0, WINDOW_SIZE]);
+  // Drags measure and animate the FULL list (indexAt, the FLIP pass,
+  // the ghosts) — the window disengages while any drag is live, here or
+  // on a peer's column. Windowing is for idle browsing and cold paints.
+  const windowed = () =>
+    props.cards.length > WINDOW_THRESHOLD &&
+    props.dragging === null &&
+    props.dropHint === null &&
+    props.remoteDrag === null &&
+    props.remoteDropHint === null;
+  const rendered = createMemo(() => {
+    const cards = props.cards;
+    if (!windowed()) return { start: 0, end: cards.length, slice: cards };
+    const { start, end } = windowRange(cards.length, win());
+    return { start, end, slice: cards.slice(start, end) };
+  });
+  const onCardsScroll = () => {
+    if (!windowed()) return;
+    const el = document.querySelector<HTMLElement>(
+      `[data-column="${props.list.id}"] [data-cards-scroll]`,
+    );
+    if (!el) return;
+    const [start, end] = windowForScroll(el.scrollTop, el.clientHeight, estimate);
+    setWin((prev) => (start === prev[0] && end === prev[1] ? prev : [start, end]));
+  };
+  // Refine the estimate from the cards actually on screen — offsetTop
+  // reads force one layout per window move, on long columns only.
+  createEffect(
+    () => [rendered().start, rendered().end, windowed()] as const,
+    () => {
+      const el = document.querySelector<HTMLElement>(
+        `[data-column="${props.list.id}"] [data-cards-scroll]`,
+      );
+      if (!el) return;
+      const cards = el.querySelectorAll<HTMLElement>('[data-card]');
+      if (cards.length === 0) return;
+      let total = 0;
+      for (const card of cards) total += card.offsetHeight;
+      estimate = total / cards.length + CARD_GAP_PX;
+    },
+  );
+
   return (
     <section
       data-column={props.list.id}
@@ -272,8 +330,28 @@ export function BoardColumn(props: {
       </header>
 
       <Show when={!props.collapsed}>
-        <div data-cards-scroll class="flex flex-1 flex-col gap-2 overflow-y-auto p-2.5">
-          <For each={props.cards}>
+        <div
+          data-cards-scroll
+          // Keyboard-reachable (#181/axe scrollable-region-focusable): a
+          // windowed long column is a real scroll region — arrows and
+          // PgUp/PgDn must move it without a pointer.
+          tabindex="0"
+          class="flex flex-1 flex-col gap-2 overflow-y-auto p-2.5"
+          onScroll={onCardsScroll}
+        >
+          {/* Windowed rendering (card #139): long columns render a window
+              around the scroll position; the spacers stand in for the
+              off-window cards so the scroll geometry stays honest. Drags
+              disengage the window (above), so the ghost slots below keep
+              their full-list index space. */}
+          <Show when={rendered().start > 0}>
+            <div
+              aria-hidden="true"
+              class="shrink-0"
+              style={{ height: `${rendered().start * estimate}px` }}
+            />
+          </Show>
+          <For each={rendered().slice}>
             {(card, index) => (
               <>
                 <Show when={props.dropHint === index()}>
@@ -346,6 +424,11 @@ export function BoardColumn(props: {
                   data-card
                   data-card-id={card.id}
                   draggable={props.canEdit ? 'true' : undefined}
+                  // The pointer journey (card #139): the drawer's two
+                  // streams warm while the card is under the cursor —
+                  // idle-time, deduped, warm-if-missing — so the click
+                  // paints the drawer from the cache.
+                  onMouseEnter={() => warmCardStreams(card.id)}
                   onDragStart={(event) => {
                     if (!props.canEdit) return;
                     const transfer = event.dataTransfer;
@@ -405,6 +488,13 @@ export function BoardColumn(props: {
               </>
             )}
           </For>
+          <Show when={rendered().end < props.cards.length}>
+            <div
+              aria-hidden="true"
+              class="shrink-0"
+              style={{ height: `${(props.cards.length - rendered().end) * estimate}px` }}
+            />
+          </Show>
           <Show when={props.dropHint === props.cards.length && props.cards.length > 0}>
             <Show
               when={props.draggedCard}
@@ -463,80 +553,100 @@ export function BoardColumn(props: {
               )}
             </Show>
           </Show>
-
-          {/* Add-card (editors only): the input ALWAYS clears instantly on
+        </div>
+        {/* Add-card (editors only): the input ALWAYS clears instantly on
             submit (the card appears immediately via the engine) — optionally
             stays open for the next card ("add another"), never blocked by
-            the server. Viewers see no editing surface at all. */}
-          <Show when={props.canEdit}>
-            <Show
-              when={props.adding || keepOpen()}
-              fallback={
-                <button
-                  type="button"
-                  class="rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-neutral-500 hover:bg-neutral-200/60 hover:text-neutral-700 dark:text-neutral-400 dark:hover:bg-neutral-800 dark:hover:text-neutral-200"
-                  onClick={() => {
-                    setKeepOpen(true);
-                    props.onAdd();
-                  }}
-                >
-                  + Add card
-                </button>
-              }
-            >
-              <form
-                class="flex flex-col gap-2"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  const form = event.currentTarget;
-                  const title = String(new FormData(form).get('title') ?? '').trim();
-                  if (title) {
-                    props.onSubmitAdd(title);
-                    if (keepOpen()) {
-                      form.reset();
-                      form.querySelector('textarea')?.focus();
-                    }
-                  }
+            the server. Viewers see no editing surface at all. It lives in
+            the column FOOTER, outside the cards' scroll container: a
+            windowed column (#139) stands in spacer height for its
+            off-window cards, so an in-flow button would sit thousands of
+            pixels below the fold on a long board — pinned here it stays
+            reachable at any length. */}
+        <Show when={props.canEdit}>
+          <Show
+            when={props.adding || keepOpen()}
+            fallback={
+              <button
+                type="button"
+                class="rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-neutral-500 hover:bg-neutral-200/60 hover:text-neutral-700 dark:text-neutral-400 dark:hover:bg-neutral-800 dark:hover:text-neutral-200"
+                onClick={() => {
+                  setKeepOpen(true);
+                  props.onAdd();
                 }}
               >
-                <textarea name="title" rows={2} placeholder="Card title…" autofocus />
-                <div class="flex items-center gap-2">
-                  <button
-                    type="submit"
-                    class="rounded-md bg-indigo-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-indigo-500"
-                  >
-                    Add
-                  </button>
-                  <Show
-                    when={keepOpen()}
-                    fallback={
-                      <button
-                        type="button"
-                        class="text-xs text-neutral-500 hover:text-neutral-700 dark:hover:text-neutral-300"
-                        title="Keep the form open to add several cards"
-                        onClick={() => setKeepOpen(true)}
-                      >
-                        Add another ↵
-                      </button>
-                    }
-                  >
+                + Add card
+              </button>
+            }
+          >
+            <form
+              class="flex flex-col gap-2"
+              onSubmit={(event) => {
+                event.preventDefault();
+                const form = event.currentTarget;
+                const title = String(new FormData(form).get('title') ?? '').trim();
+                if (title) {
+                  props.onSubmitAdd(title);
+                  // A local add lands at the column's END — on a windowed
+                  // long column (#139) that can sit below the rendered
+                  // window, so the user who just submitted would not see
+                  // their own card appear. Scroll the region to the new
+                  // card; onScroll recomputes the window over it. Peer
+                  // adds never scroll: only the writer follows their own
+                  // write. Two frames: the engine's optimistic row paints
+                  // first, then the scroll lands on it.
+                  requestAnimationFrame(() =>
+                    requestAnimationFrame(() => {
+                      const el = document.querySelector<HTMLElement>(
+                        `[data-column="${props.list.id}"] [data-cards-scroll]`,
+                      );
+                      if (el) el.scrollTop = el.scrollHeight;
+                    }),
+                  );
+                  if (keepOpen()) {
+                    form.reset();
+                    form.querySelector('textarea')?.focus();
+                  }
+                }
+              }}
+            >
+              <textarea name="title" rows={2} placeholder="Card title…" autofocus />
+              <div class="flex items-center gap-2">
+                <button
+                  type="submit"
+                  class="rounded-md bg-indigo-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-indigo-500"
+                >
+                  Add
+                </button>
+                <Show
+                  when={keepOpen()}
+                  fallback={
                     <button
                       type="button"
-                      class="text-xs font-medium text-indigo-600 dark:text-indigo-400"
-                      title="Close the form"
-                      onClick={() => {
-                        setKeepOpen(false);
-                        props.onCancelAdd();
-                      }}
+                      class="text-xs text-neutral-500 hover:text-neutral-700 dark:hover:text-neutral-300"
+                      title="Keep the form open to add several cards"
+                      onClick={() => setKeepOpen(true)}
                     >
-                      Done
+                      Add another ↵
                     </button>
-                  </Show>
-                </div>
-              </form>
-            </Show>
+                  }
+                >
+                  <button
+                    type="button"
+                    class="text-xs font-medium text-indigo-600 dark:text-indigo-400"
+                    title="Close the form"
+                    onClick={() => {
+                      setKeepOpen(false);
+                      props.onCancelAdd();
+                    }}
+                  >
+                    Done
+                  </button>
+                </Show>
+              </div>
+            </form>
           </Show>
-        </div>
+        </Show>
       </Show>
     </section>
   );

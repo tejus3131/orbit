@@ -2,11 +2,13 @@
 // "optimistic caching": everything the user is about to see arrives in
 // the cache before they click).
 //
-// Three journeys warm the Phase 1 cache:
+// Four journeys warm the Phase 1 cache:
 //   * a notification arrives → its board snapshot, the board chat, and
 //     the card's comments + timeline (whichever the row points at)
 //   * a grant notification → the granted board (same path, by kind)
 //   * the dashboard → the most recently opened boards
+//   * the pointer (card #139): hovering a board tile warms its snapshot;
+//     hovering a card warms the two streams its drawer opens
 //
 // The rules (docs/standards/performance-rules.md 12–13): idle-time, deduped
 // in-flight, warm-if-missing (cached targets revalidate on open —
@@ -111,6 +113,16 @@ export function warmCardTimeline(cardId: string): void {
     const { getCardEvents } = await import('./boards');
     return getCardEvents(cardId);
   });
+}
+
+/** A card's drawer opens two streams — the chat tab's comments and the
+ *  settings tab's activity timeline. The board→drawer journey (card
+ *  #139): pointing at a card warms both, so the click that opens the
+ *  drawer paints from the cache (READS only — no speculative writes,
+ *  no new channels; the drawer's cached streams stay the owners). */
+export function warmCardStreams(cardId: string): void {
+  warmCardComments(cardId);
+  warmCardTimeline(cardId);
 }
 
 /** The notification journey: whatever the row points at warms before the

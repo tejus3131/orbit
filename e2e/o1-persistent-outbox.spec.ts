@@ -14,7 +14,7 @@
 // card's slice).
 import { expect, test, type Route } from '@playwright/test';
 
-import { card, column, gotoHydrated } from './support/board';
+import { card, column, gotoHydrated, scrollToCard } from './support/board';
 import { BOARDS, authFile } from './support/seed';
 
 test.use({ storageState: authFile('owner') });
@@ -35,8 +35,11 @@ test('unsent edits park, survive a reload, and drain exactly once', async ({ pag
     // The durable echo before going offline: the write must be on the
     // server, so the journey queues EDITS, not a create racing itself.
     await expect(card(page, title).getByText('Syncing')).toHaveCount(0);
-    // A fresh load: the quick-add composer is closed again.
+    // A fresh load: the quick-add composer is closed again. The added
+    // card sits near the end of a 60-card column — windowed (#139), so
+    // scroll it into the rendered range before asserting.
     await gotoHydrated(page, boardUrl);
+    await scrollToCard(page, title);
     await expect(card(page, title)).toBeVisible();
   });
 
@@ -78,7 +81,9 @@ test('unsent edits park, survive a reload, and drain exactly once', async ({ pag
     await gotoHydrated(page, boardUrl);
     const todo = column(page, 'To do');
     // The rehydrated queue re-applies both edits optimistically —
-    // pending again, nothing landed.
+    // pending again, nothing landed. Both sit at the column's end,
+    // outside the initial window (#139).
+    await scrollToCard(page, renamed);
     await expect(card(todo, renamed)).toBeVisible({ timeout: 10_000 });
     await expect(card(todo, renamed).getByText('Syncing')).toBeVisible();
     await expect(card(todo, offlineCard)).toBeVisible();
@@ -107,6 +112,10 @@ test('unsent edits park, survive a reload, and drain exactly once', async ({ pag
     });
     const other = await fresh.newPage();
     await other.goto(boardUrl);
+    // Both cards sit at the windowed column's end (#139) — scroll before
+    // asserting; the window renders only the scrolled range.
+    await scrollToCard(other, renamed);
+    await scrollToCard(other, offlineCard);
     await expect(card(column(other, 'To do'), renamed)).toBeVisible();
     await expect(card(column(other, 'To do'), offlineCard)).toBeVisible();
     await expect(other.getByText(title, { exact: true })).toHaveCount(0);

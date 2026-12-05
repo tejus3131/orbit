@@ -8,6 +8,7 @@ import { For, Show } from 'solid-js';
 
 import { Avatar } from '../Avatar';
 import type { BoardAccessInfo, BoardSummary } from '../../lib/boards';
+import { warmBoard } from '../../lib/prefetch';
 
 export function BoardCard(props: {
   board: BoardSummary;
@@ -44,7 +45,14 @@ export function BoardCard(props: {
         when={!props.isTemp}
         fallback={<p class="font-medium text-neutral-400">{props.board.name}</p>}
       >
-        <a href={`/b/${props.board.id}`} class="block">
+        <a
+          href={`/b/${props.board.id}`}
+          class="block"
+          // The dashboard→board journey, extended to any tile the cursor
+          // touches (card #139): the snapshot — the big cold cost — warms
+          // idle-time while the pointer is over the card.
+          onMouseEnter={() => warmBoard(props.board.id)}
+        >
           <p class="font-medium leading-snug">{props.board.name}</p>
           <Show when={props.board.description}>
             <p class="mt-1.5 line-clamp-3 text-xs leading-relaxed text-neutral-500 dark:text-neutral-400">
