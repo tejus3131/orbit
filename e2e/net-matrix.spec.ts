@@ -26,7 +26,7 @@ import {
   type Page,
 } from '@playwright/test';
 
-import { card, column, gotoHydrated, liveBoard } from './support/board';
+import { card, column, gotoHydrated, liveBoard, scrollToCard } from './support/board';
 import { magicLinkFrom, messageIds, signInWithMagicLink } from './support/auth';
 import {
   dropMidSend,
@@ -53,6 +53,11 @@ async function openBoard(page: Page, durable?: { title: string }): Promise<void>
     await todo.getByRole('button', { name: '+ Add card' }).click();
     await todo.getByPlaceholder('Card title…').fill(durable.title);
     await todo.getByRole('button', { name: 'Add', exact: true }).click();
+    // The seeded To do column is past the windowing threshold (#139):
+    // the new card paints at the bottom and the window may not include
+    // it yet, so `Syncing` count 0 would be a FALSE durability pass.
+    // Scroll it into the window first, THEN wait for the chip to clear.
+    await scrollToCard(page, durable.title);
     await expect(card(page, durable.title).getByText('Syncing')).toHaveCount(0);
   }
 }
@@ -124,6 +129,9 @@ test('reconnect: a write the connection died under lands exactly once', async ({
     await wip.getByPlaceholder('Card title…').fill(queued);
     await wip.getByRole('button', { name: 'Add', exact: true }).click();
 
+    // In progress is past the windowing threshold (#139): the window
+    // must include the new card before the chip assertion runs.
+    await scrollToCard(page, queued);
     // The change is kept, counted, and not called a failure.
     await expect(card(page, queued).getByText('Syncing')).toBeVisible();
     await expect(page.getByText(/^Offline · 1 pending$/)).toBeVisible();
@@ -144,10 +152,12 @@ test('reconnect: a write the connection died under lands exactly once', async ({
     await expect(page.locator('span[title="Last synced with the server"]')).toBeVisible();
 
     // Durable, not just optimistic: a fresh context (no device cache,
-    // no optimistic state) renders the write from the server.
+    // no optimistic state) renders the write from the server. The fresh
+    // load paints the window at the top — scroll to the card (#139).
     const fresh = await memberContext(browser);
     const other = await fresh.newPage();
     await other.goto(`/b/${BOARDS.roadmap}`);
+    await scrollToCard(other, queued);
     await expect(card(column(other, 'In progress'), queued)).toBeVisible();
     await fresh.close();
 
@@ -253,6 +263,9 @@ test('flaky: a dropped then 503 create-card auto-retries and lands once', async 
     await todo.getByRole('button', { name: '+ Add card' }).click();
     await todo.getByPlaceholder('Card title…').fill(title);
     await todo.getByRole('button', { name: 'Add', exact: true }).click();
+    // To do is past the windowing threshold (#139): bring the new card
+    // into the window before asserting on it.
+    await scrollToCard(page, title);
     await expect(card(page, title)).toBeVisible();
     // In flight while the faults are eaten, landed when they stop.
     await expect(card(page, title).getByText('Syncing')).toBeVisible();
@@ -267,6 +280,7 @@ test('flaky: a dropped then 503 create-card auto-retries and lands once', async 
     const fresh = await memberContext(browser);
     const other = await fresh.newPage();
     await other.goto(`/b/${BOARDS.roadmap}`);
+    await scrollToCard(other, title);
     await expect(other.getByText(title, { exact: true })).toHaveCount(1, { timeout: 25_000 });
     await fresh.close();
   } finally {
@@ -426,6 +440,10 @@ test('session removed mid-use: the rename survives the sign-in round trip (#251)
     // contract; the fresh-eye check below proves the server's state.
     await signInWithMagicLink(page, ROLES.member.email);
     await expect(page).toHaveURL(new RegExp(`/b/${BOARDS.roadmap}$`), { timeout: 30_000 });
+    // The ceremony's return is a fresh document load: the window sits
+    // at the top and the kept card is in To do (#139) — scroll to it
+    // before the same-tab contract's visibility assertion.
+    await scrollToCard(page, renamed);
     await expect(card(page, renamed)).toBeVisible({ timeout: 30_000 });
     await expect(card(page, renamed).getByText('Syncing')).toHaveCount(0, { timeout: 30_000 });
     await expect(page.getByText(title, { exact: true })).toHaveCount(0);
@@ -436,6 +454,7 @@ test('session removed mid-use: the rename survives the sign-in round trip (#251)
     const fresh = await memberContext(browser);
     const other = await fresh.newPage();
     await other.goto(`/b/${BOARDS.roadmap}`);
+    await scrollToCard(other, renamed);
     await expect(other.getByText(renamed, { exact: true })).toBeVisible({ timeout: 25_000 });
     await fresh.close();
   } finally {
@@ -543,7 +562,10 @@ test('session removed: a kept record ACKed by another page shows on the returned
 
     // THE SAME-TAB CONTRACT: the returned board shows the kept change
     // in THIS tab, without a reload — not at the 20s poll. The sync
-    // chip stays honest: nothing pending, nothing failed.
+    // chip stays honest: nothing pending, nothing failed. The return
+    // is a fresh document load, so the window starts at the top (#139)
+    // — walk it down to the kept card first.
+    await scrollToCard(page, renamed);
     await expect(card(page, renamed)).toBeVisible({ timeout: 8_000 });
     await expect(card(page, renamed).getByText('Syncing')).toHaveCount(0);
     await expect(page.getByText(title, { exact: true })).toHaveCount(0);
