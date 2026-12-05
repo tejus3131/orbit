@@ -8,7 +8,7 @@ import { createEffect, createMemo, onCleanup, type Accessor } from 'solid-js';
 
 import { cacheGet, cachePut, cachedStream, type CancellableStream } from '../../lib/cache';
 import { getMe } from '../../lib/auth';
-import { flagValue, useFlags } from '../../lib/flags/snapshot';
+import { flagValue, getFlagSnapshot, useFlags } from '../../lib/flags/snapshot';
 import { createWorkspaceRt } from '../../lib/workspaces/rt-detail';
 import { getWorkspaceSnapshot, workspaceStream, type WorkspaceDetail } from '../../lib/workspaces';
 
@@ -57,7 +57,15 @@ export function createDetailLive(options: {
       const run = ++latestRun;
       void (async () => {
         owned?.cancel(); // the displaced run's subscription releases now
-        if (rtV2()) {
+        // The arm decision follows create-board-sync's proven offline
+        // shape: the query is AWAITED in this non-reactive continuation —
+        // never read bare inside the reactive effect, where a pending
+        // offline read would suspend the subscription and leave the
+        // filter bar's roster empty (the #291 CI search leg). A failed
+        // read answers the declared fallback (the v1 stream).
+        const flagSnapshot = await Promise.resolve(getFlagSnapshot()).catch(() => undefined);
+        if (run !== latestRun) return;
+        if (flagValue(flagSnapshot, 'rt_v2_workspace')) {
           // v2: the source itself cache-seeds, fetches the snapshot and
           // folds the topic — the prelude below is the v1 path's.
           const stream = rt.streamSource(id);
