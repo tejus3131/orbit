@@ -264,9 +264,46 @@ describe('the sign-in screen', () => {
     it('signs in through the same landing when a passkey is picked from autofill', async () => {
       at('/sign-in?next=%2Fb%2Froadmap-9');
       stubs.autofillSupported = true;
-      stubs.autofill.mockResolvedValue({ ok: true });
-      renderSignIn();
+      // Hold the conditional request open: the pick happens while it is
+      // live, exactly as the browser runs it.
+      let finishAutofill!: (result: { ok: boolean }) => void;
+      stubs.autofill.mockImplementationOnce(
+        () =>
+          new Promise<{ ok: boolean }>((resolve) => {
+            finishAutofill = resolve;
+          }),
+      );
+      const screen = renderSignIn();
+      await waitFor(() => expect(stubs.autofill).toHaveBeenCalledTimes(1));
+
+      // A pick is only possible after the field was focused — the
+      // autofill offer lives on the field.
+      fireEvent.focus(screen.getByLabelText('Email'));
+      finishAutofill({ ok: true });
       await waitFor(() => expect(window.location.pathname).toBe('/b/roadmap-9'));
+    });
+
+    it('ignores a conditional resolution with no field engagement', async () => {
+      // The e2e journey's shape (#110): an environment whose
+      // authenticator resolves the conditional ceremony the moment it
+      // starts, before the person touched anything. Conditional UI only
+      // offers passkeys on a focused field, so a resolution without
+      // field engagement was never a pick — acting on it would sign the
+      // visitor in and leave the screen before they chose anything.
+      stubs.autofillSupported = true;
+      stubs.autofill.mockResolvedValue({ ok: true });
+      const screen = renderSignIn();
+      await waitFor(() => expect(stubs.autofill).toHaveBeenCalledTimes(1));
+      // Let any (wrong) navigation the old behaviour would run settle.
+      await new Promise((resolve) => setTimeout(resolve, 100));
+
+      // The screen stays put, quietly: no navigation, no error copy.
+      expect(window.location.pathname).toBe('/sign-in');
+      expect(screen.queryByRole('alert')).toBeNull();
+      // The conditional door latched shut, but every explicit door
+      // remains — the journey (or a person) can still sign in.
+      expect(screen.getByRole('button', { name: /Sign in with a passkey/ })).toBeEnabled();
+      expect(screen.getByRole('button', { name: 'Email me a sign-in link' })).toBeEnabled();
     });
 
     // The stop must hold even when it lands while the screen is still

@@ -36,7 +36,11 @@ labelled control in settings for signing out everywhere."
   (`signInWithPasskeyAutofill`, `src/lib/passkey.ts`). The request is
   aborted the moment an explicit flow takes over (a link or provider
   form submit, the passkey button) — WebAuthn never lets a conditional
-  request collide with an explicit ceremony. A passkey picked from the
+  request collide with an explicit ceremony. A resolution only counts
+  as a sign-in when the person actually engaged the email field
+  (focused or typed into it): conditional UI offers passkeys only on
+  that field, so an un-engaged resolution was never a pick and is
+  ignored, keeping the visitor on the screen with every door intact. A passkey picked from the
   autofill signs in through the same landing as the button; a dismissal
   stays a quiet non-event, and only a failure the person actually caused
   (e.g. an expired challenge after an idle prompt) surfaces inline.

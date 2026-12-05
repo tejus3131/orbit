@@ -6,13 +6,8 @@ import { getMe, signIn, signInWithProvider } from '../lib/auth';
 import { brand } from '../lib/brand';
 import { safeNext } from '../lib/next-path';
 import { SeoHead } from '../lib/seo';
-import {
-  passkeyAutofillAvailable,
-  passkeyAutofillSupported,
-  passkeysSupported,
-  signInWithPasskey,
-  signInWithPasskeyAutofill,
-} from '../lib/passkey';
+import { createPasskeyAutofillGate } from '../lib/passkey-autofill';
+import { passkeysSupported, signInWithPasskey } from '../lib/passkey';
 import { browserClient } from '../lib/supabase-client';
 
 /**
@@ -82,7 +77,7 @@ export default function SignIn() {
   });
 
   const usePasskey = async () => {
-    stopAutofill();
+    autofill.stop();
     setCancelled(false);
     setNotice(null);
     if (!passkeysSupported() || !browserClient()) {
@@ -110,63 +105,27 @@ export default function SignIn() {
     navigate(nextPath());
   };
 
-  // Passkey autofill (#110): a CONDITIONAL WebAuthn request rides the
-  // email field's autofill — the browser offers passkeys while the
-  // person types, no modal, no visible UI of ours. It starts once the
-  // screen is up (feature-detected; unsupported browsers never see it)
-  // and is aborted the moment an explicit flow takes over — a link-form
-  // submit, a provider submit, the passkey button — per WebAuthn's rule
-  // that a conditional request must never collide with an explicit
-  // ceremony. A successful pick signs in through the same path as the
-  // button; everything else stays quiet (a dismissal is a non-event,
-  // and only a failure the user actually caused surfaces inline).
-  // `autofillStopped` latches every stop: a stop landing mid-probe (or
-  // mid-challenge-fetch) must hold, or a late start begins a fresh
-  // ceremony no one can abort — against an e2e virtual authenticator
-  // that ever-pending request tears the browser context down at close.
-  let autofillAbort: AbortController | undefined;
-  let autofillStopped = false;
-
-  function stopAutofill(): void {
-    autofillStopped = true;
-    autofillAbort?.abort();
-    autofillAbort = undefined;
-  }
-
-  const startAutofill = async () => {
-    if (autofillStopped || autofillAbort || !passkeyAutofillSupported() || !browserClient()) return;
-    if (!(await passkeyAutofillAvailable())) return;
-    // The probe yielded: an explicit flow may have taken over (or the
-    // screen unmounted) meanwhile — never start a ceremony then.
-    if (autofillStopped || autofillAbort) return;
-    const controller = new AbortController();
-    autofillAbort = controller;
-    const result = await signInWithPasskeyAutofill(controller.signal);
-    if (autofillAbort !== controller) return; // aborted or restarted meanwhile
-    autofillAbort = undefined;
-    if (result.ok) {
+  // Passkey autofill (#110): the gate owns the conditional request —
+  // start once the screen is up, abort on any explicit take-over, and
+  // only act on a resolution the person actually caused. The rules and
+  // their reasons live with the gate (src/lib/passkey-autofill.ts).
+  const autofill = createPasskeyAutofillGate({
+    onSignedIn: () => {
       // Same landing as the button: refresh the cached signed-out
       // queries before navigating, or the dashboard needs a reload.
       revalidate('me');
       revalidate('workspaces');
       navigate(nextPath());
-      return;
-    }
-    if (!result.cancelled) {
-      // The user picked a passkey and sign-in still failed (an expired
-      // challenge after a long-idle prompt, a server refusal) — that
-      // deserves the inline explanation. Everything else (the abort,
-      // the browser's own dismissals) stays silent.
-      setNotice(result.error ?? 'Passkey sign-in failed.');
-    }
-  };
+    },
+    onFailed: (message) => setNotice(message),
+  });
 
   onSettled(() => {
     // Only while the sign-in form is live: not on the "check your
     // inbox" panel, not for a visitor who is already signed in.
     if (search.sent || me()?.id) return;
-    void startAutofill();
-    return stopAutofill;
+    void autofill.start();
+    return autofill.stop;
   });
 
   return (
@@ -199,7 +158,7 @@ export default function SignIn() {
             action={signIn}
             method="post"
             class="group mt-6 flex flex-col gap-3 aria-busy:opacity-70"
-            onSubmit={stopAutofill}
+            onSubmit={() => autofill.stop()}
           >
             <label class="text-sm font-medium" for="email">
               Email
@@ -216,6 +175,8 @@ export default function SignIn() {
               type="email"
               required
               placeholder="you@example.com"
+              onFocus={autofill.markFieldEngaged}
+              onInput={autofill.markFieldEngaged}
             />
             <Show when={search.error || notice() || linkError()}>
               <p
@@ -263,7 +224,12 @@ export default function SignIn() {
 
           <For each={[...PROVIDERS]}>
             {(provider) => (
-              <form action={signInWithProvider} method="post" class="mt-2" onSubmit={stopAutofill}>
+              <form
+                action={signInWithProvider}
+                method="post"
+                class="mt-2"
+                onSubmit={() => autofill.stop()}
+              >
                 <input type="hidden" name="provider" value={provider.id} />
                 <Show when={nextPath() !== '/'}>
                   <input type="hidden" name="next" value={nextPath()} />
