@@ -22,7 +22,7 @@ import {
   type FlagSyncState,
 } from './client';
 import { readWorkspaceCandidate } from './snapshot';
-import { FLAGS } from './registry';
+import { FLAGS, FLAG_OWNERSHIP } from './registry';
 
 beforeEach(() => {
   clearFlagDiagnostics();
@@ -41,7 +41,10 @@ describe('the flag registry', () => {
       const def = FLAGS[key as keyof typeof FLAGS];
       expect(def.kind).toBe('boolean');
       expect(def.fallback).toBe(false); // flag off is byte-identical to today
-      expect(def.expiry).toContain('#296');
+      // The contract's ownership record rides the registry: the runtime
+      // def ships only what evaluation reads (the entry chunk's budget),
+      // the docs stay type-checked per key in FLAG_OWNERSHIP.
+      expect(FLAG_OWNERSHIP[key as keyof typeof FLAGS].expiry).toContain('#296');
     }
   });
 });

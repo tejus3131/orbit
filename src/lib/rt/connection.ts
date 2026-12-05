@@ -35,8 +35,9 @@ import { browserClient, realtimeAuthToken } from '../supabase-client';
 import {
   decodeRtEnvelope,
   envelopeBytes,
-  envelopeToOutcomes,
+  envelopeToFoldEvents,
   type RtEntity,
+  type RtEnvelope,
   type RtNoticeEntity,
   type RtOp,
   type RtTopicKind,
@@ -522,4 +523,85 @@ export function createRtTransport(options: RtTransportOptions): RtTransport {
   };
 
   return { acquire, release, poll, dispose };
+}
+
+// ── ADR-0030's full decode: one envelope → its outcomes ────────────────
+// Lives HERE, not in envelope.ts: the board route statically bundles
+// envelope.ts (via the spike's source.ts and the gate) and sits at its
+// bundle budget, while this module is wired to no route yet — so the
+// outcome table rides the transport until a consumer card ships it.
+
+/** What one decoded envelope means, per ADR-0030's payload table. The
+ *  transport routes each kind to its existing consumer — `fold` events to
+ *  the board fold, `row` to the entity store's writers, `notice` to the
+ *  one coalesced targeted read, `feed` to the D6 staleness ping. There is
+ *  no second fold and no second store here: every outcome reuses the
+ *  existing vocabulary. */
+export type RtOutcome =
+  | { kind: 'fold'; events: FoldEvent[] }
+  | { kind: 'row'; entity: RtEntity; id: string; op: RtOp; row: Record<string, unknown> }
+  | { kind: 'notice'; entity: RtNoticeEntity; id: string; op: RtOp }
+  | { kind: 'feed' };
+
+/** D2's five tables: the trigger never ships the row (narrower than the
+ *  topic), so the client reads it — one targeted, RLS-scoped read. */
+const NOTICE_ENTITIES: ReadonlySet<string> = new Set([
+  'board',
+  'board_access',
+  'board_team_access',
+  'workspace_invite',
+  'notification',
+]);
+
+/** Full-row entities with no fold kind: their rows go to the entity
+ *  store's writers (`team` → writeTeams, `workspace_member` →
+ *  writeMembers, `profile` → the member display patch, `event` → the D4
+ *  replay rows, `workspace` → the workspace row). */
+const ROW_ENTITIES: ReadonlySet<string> = new Set([
+  'tag',
+  'event',
+  'team',
+  'workspace',
+  'workspace_member',
+  'profile',
+]);
+
+/**
+ * One envelope → the outcomes it means, given the topic kind it arrived
+ * on. Unknown entities still count as received-but-unfoldable (the spike
+ * rule, intact) — never a throw.
+ */
+export function envelopeToOutcomes(
+  envelope: RtEnvelope,
+  topicKind: RtTopicKind,
+): { outcomes: RtOutcome[]; known: boolean } {
+  const { entity, op } = envelope;
+  const id = envelope.id ?? '';
+  const source = envelope.row ?? envelope.patch ?? {};
+  if (entity === 'feed') return { outcomes: [{ kind: 'feed' }], known: true };
+  if (NOTICE_ENTITIES.has(entity)) {
+    return {
+      outcomes: [{ kind: 'notice', entity: entity as RtNoticeEntity, id, op }],
+      known: true,
+    };
+  }
+  if (entity === 'tag') {
+    // The vocabulary rides BOTH consumers: the fold's tag-upsert rewrites
+    // the board chips in memory, the row feeds the store's writeTags.
+    const outcomes: RtOutcome[] = [];
+    if (envelope.row)
+      outcomes.push({ kind: 'fold', events: envelopeToFoldEvents(envelope).events });
+    outcomes.push({ kind: 'row', entity, id, op, row: source });
+    return { outcomes, known: true };
+  }
+  if (ROW_ENTITIES.has(entity) || (entity === 'team_member' && topicKind !== 'board')) {
+    // team_member is the split case: a board page resyncs (the spike's
+    // fold, below); the workspace roster ingests the full row.
+    return { outcomes: [{ kind: 'row', entity, id, op, row: source }], known: true };
+  }
+  // The board-side data plane (list, card, card_tag, card_assignee,
+  // card_counter, revision) — and a board-topic team_member, which the
+  // spike folds as a visibility resync.
+  const { events, known } = envelopeToFoldEvents(envelope);
+  return { outcomes: events.length > 0 ? [{ kind: 'fold', events }] : [], known };
 }

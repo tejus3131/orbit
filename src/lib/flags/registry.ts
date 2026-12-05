@@ -17,9 +17,17 @@ export type FlagPurpose = 'release' | 'operational' | 'permission' | 'experiment
  *  user-percentage rule would split teammates (the contract's limit). */
 export type FlagScope = 'user' | 'workspace';
 
+/** The slice the runtime reads: evaluation (evaluate.ts) resolves on
+ *  scope/kind, and flagValue's pending read serves the fallback. */
 export type FlagMeta = {
-  readonly purpose: FlagPurpose;
   readonly scope: FlagScope;
+};
+
+/** The contract's documentation slice — purpose, who owns the flag, when
+ *  it goes, and the exact behavior the fallback restores. No runtime code
+ *  reads these (only FLAG_OWNERSHIP below and the tests do). */
+export type FlagOwnership = {
+  readonly purpose: FlagPurpose;
   /** The responsible maintainer (the review/expiry owner). */
   readonly owner: string;
   /** Removal/review date for temporary flags, or the explicit reason a
@@ -51,28 +59,45 @@ export type FlagDef = BooleanFlagDef | VariantFlagDef;
 // module (`src/lib/rt/connection.ts`) creates no channel at all while
 // they are off, so flag-off is byte-identical to today. The contract
 // card #296 deletes them WITH the old path — there is no third path.
+//
+// The registry rides the shared entry chunk and /b/:boardId sits at its
+// bundle budget, so the shipped def carries ONLY the fields evaluation
+// reads, and the two structurally identical gates share one frozen def.
+// The contract's documentation fields live in FLAG_OWNERSHIP below —
+// type-checked per key, verbatim, but compiled out of every bundle
+// (nothing runtime-side imports it).
+const rtGate = {
+  kind: 'boolean',
+  scope: 'user',
+  fallback: false,
+} as const satisfies Omit<BooleanFlagDef, 'purpose'>;
+
 export const FLAGS = {
+  rt_v2_board: rtGate,
+  rt_v2_workspace: rtGate,
+} as const satisfies Record<string, FlagDef>;
+
+/** The contract's ownership record, per flag key — the purpose/owner/
+ *  expiry/rollback table the feature-flags standard requires every
+ *  registered flag to carry. Compile-time only: keeping these strings
+ *  out of the runtime object is what keeps the entry chunk (and every
+ *  route's first-load budget) from paying for documentation. */
+export const FLAG_OWNERSHIP = {
   rt_v2_board: {
-    kind: 'boolean',
     purpose: 'operational',
-    scope: 'user',
     owner: 'Tejus Gupta <hello@tejusgupta.dev>',
     expiry: 'removed with the rt v2 contract card #296 (ADR-0030 D8)',
-    fallback: false,
     rollback:
       'the v1 server producers (boardStream et al.) keep serving realtime; the v2 transport creates no board-topic channel',
   },
   rt_v2_workspace: {
-    kind: 'boolean',
     purpose: 'operational',
-    scope: 'user',
     owner: 'Tejus Gupta <hello@tejusgupta.dev>',
     expiry: 'removed with the rt v2 contract card #296 (ADR-0030 D8)',
-    fallback: false,
     rollback:
       'the v1 server producers (workspaceStream et al.) keep serving realtime; the v2 transport creates no workspace-topic channel',
   },
-} as const satisfies Record<string, FlagDef>;
+} as const satisfies Record<keyof typeof FLAGS, FlagOwnership>;
 
 export type FlagKey = keyof typeof FLAGS;
 

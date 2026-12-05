@@ -6,8 +6,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { FoldEvent } from '../board-fold';
+import type { RtEntity } from './envelope';
 import { resetSpikeNumbers, spikeNumbers } from './metrics';
-import { createRtTransport, type RtClientLike, type RtRowEvent, type RtScope } from './connection';
+import {
+  createRtTransport,
+  envelopeToOutcomes,
+  type RtClientLike,
+  type RtRowEvent,
+  type RtScope,
+} from './connection';
 
 type FakeChannel = {
   topic: string;
@@ -420,5 +427,130 @@ describe('malformed payloads', () => {
     expect(foldBatches).toEqual([]);
     expect(rowBatches).toEqual([]);
     expect(spikeNumbers().decodeMisses).toBeGreaterThanOrEqual(4);
+  });
+});
+
+describe('envelopeToOutcomes (the ADR payload table)', () => {
+  it('decodes every entity in the ADR table, per its payload column', () => {
+    // The board-side data plane folds into the existing vocabulary.
+    expect(
+      envelopeToOutcomes({ entity: 'list', id: 'l1', op: 'insert', row: { id: 'l1' } }, 'board'),
+    ).toEqual({
+      outcomes: [{ kind: 'fold', events: [{ kind: 'list-upsert', row: { id: 'l1' } }] }],
+      known: true,
+    });
+    expect(
+      envelopeToOutcomes({ entity: 'list', id: 'l1', op: 'delete' }, 'board').outcomes,
+    ).toEqual([{ kind: 'fold', events: [{ kind: 'list-delete', id: 'l1' }] }]);
+    expect(
+      envelopeToOutcomes({ entity: 'card', id: 'c1', op: 'update', row: { id: 'c1' } }, 'board')
+        .outcomes,
+    ).toEqual([{ kind: 'fold', events: [{ kind: 'card-row', row: { id: 'c1' } }] }]);
+    expect(
+      envelopeToOutcomes(
+        { entity: 'card_tag', id: 'j1', op: 'insert', row: { card_id: 'c1', tag_id: 't1' } },
+        'board',
+      ).outcomes,
+    ).toEqual([{ kind: 'fold', events: [{ kind: 'card-touch', id: 'c1' }] }]);
+    expect(
+      envelopeToOutcomes(
+        { entity: 'card_assignee', id: 'a1', op: 'delete', row: { card_id: 'c1', user_id: 'u1' } },
+        'board',
+      ).outcomes,
+    ).toEqual([
+      {
+        kind: 'fold',
+        events: [{ kind: 'card-assignee-set', cardId: 'c1', userId: 'u1', assigned: false }],
+      },
+    ]);
+    expect(
+      envelopeToOutcomes(
+        {
+          entity: 'card_counter',
+          id: 'k1',
+          op: 'update',
+          row: { card_id: 'c1', comment_count: 2 },
+        },
+        'board',
+      ).outcomes,
+    ).toEqual([
+      {
+        kind: 'fold',
+        events: [{ kind: 'card-counter', cardId: 'c1', commentCount: 2, lastCommentAt: null }],
+      },
+    ]);
+    expect(
+      envelopeToOutcomes({ entity: 'revision', id: 'b1', op: 'update', rev: 9 }, 'board').outcomes,
+    ).toEqual([{ kind: 'fold', events: [{ kind: 'revision', value: 9 }] }]);
+
+    // D2's five id-only tables: a notice, row or not.
+    for (const entity of [
+      'board',
+      'board_access',
+      'board_team_access',
+      'workspace_invite',
+      'notification',
+    ] as const) {
+      expect(envelopeToOutcomes({ entity, id: 'x1', op: 'update' }, 'board').outcomes).toEqual([
+        { kind: 'notice', entity, id: 'x1', op: 'update' },
+      ]);
+      expect(envelopeToOutcomes({ entity, id: 'x1', op: 'update' }, 'workspace').known).toBe(true);
+    }
+
+    // The workspace-side full rows: the entity store's writers.
+    for (const entity of ['event', 'team', 'workspace', 'workspace_member', 'profile'] as const) {
+      const { outcomes, known } = envelopeToOutcomes(
+        { entity, id: 'r1', op: 'insert', row: { id: 'r1' } },
+        'workspace',
+      );
+      expect(known).toBe(true);
+      expect(outcomes).toEqual([
+        { kind: 'row', entity, id: 'r1', op: 'insert', row: { id: 'r1' } },
+      ]);
+    }
+
+    // tag rides BOTH vocabularies: the fold's chip rewrite and the store row.
+    const tag = envelopeToOutcomes(
+      { entity: 'tag', id: 't1', op: 'update', row: { id: 't1', name: 'Renamed' } },
+      'workspace',
+    );
+    expect(tag.outcomes).toEqual([
+      { kind: 'fold', events: [{ kind: 'tag-upsert', row: { id: 't1', name: 'Renamed' } }] },
+      { kind: 'row', entity: 'tag', id: 't1', op: 'update', row: { id: 't1', name: 'Renamed' } },
+    ]);
+
+    // team_member is the split case: a board page resyncs, the roster ingests.
+    const roster = envelopeToOutcomes(
+      { entity: 'team_member', id: 'tm1', op: 'update', row: { team_id: 't1', user_id: 'u1' } },
+      'workspace',
+    );
+    expect(roster.outcomes).toEqual([
+      {
+        kind: 'row',
+        entity: 'team_member',
+        id: 'tm1',
+        op: 'update',
+        row: { team_id: 't1', user_id: 'u1' },
+      },
+    ]);
+    expect(
+      envelopeToOutcomes({ entity: 'team_member', id: 'tm1', op: 'update', row: {} }, 'board')
+        .outcomes,
+    ).toEqual([{ kind: 'fold', events: [{ kind: 'resync', trigger: 'access' }] }]);
+
+    // The D6 feed-changed notice: id-less, a ping with no read.
+    expect(envelopeToOutcomes({ entity: 'feed', op: 'update' }, 'workspace')).toEqual({
+      outcomes: [{ kind: 'feed' }],
+      known: true,
+    });
+  });
+
+  it('counts unknown entities received-but-unfoldable, never thrown', () => {
+    const { outcomes, known } = envelopeToOutcomes(
+      { entity: 'later_card' as RtEntity, id: 'x', op: 'insert', row: {} },
+      'board',
+    );
+    expect(known).toBe(false);
+    expect(outcomes).toEqual([]);
   });
 });
