@@ -46,7 +46,12 @@ any time."
     has actions (read, create, edit, delete…).
   - **Account bucket** (`"*"` in `workspace_ops`): profile & status,
     notifications, workspaces (list, create).
-  - **Baseline**, always on: `get_me`, `list_workspaces`.
+  - **Baseline**, always on: `get_me`, `list_workspaces`. This means even
+    an account-only or empty-scope connection can call `list_workspaces`,
+    and it lists **every workspace the person belongs to** — name, id,
+    role, board-creation policy — not just workspaces in the connection's
+    scope. Board-level tools on a workspace outside the scope still fail
+    with `OUT_OF_SCOPE`; the listing itself is not scope-filtered.
   - Writes imply reads, and dependencies resolve both ways
     (`implies` / `requires`).
   - **Role-capped:** the picker only offers what the person's workspace
