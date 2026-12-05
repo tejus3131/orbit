@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+// Proof PR #321 (throwaway draft, comment-only): confirms the client job
+// fires when this file changes (the classify ui filter, card #159).
 // The Lighthouse budget check (card #159): Core Web Vitals lab budgets
 // (LCP, CLS, TBT) for the app's public pages, measured on the built
 // Worker served by `wrangler dev --local` — the same boot
