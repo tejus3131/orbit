@@ -131,6 +131,13 @@ export function createMembersSync(props: RouteProps<'/w/:workspaceId/members'>) 
       case 'member-role':
         entities.writeMembers(wsId, [{ user_id: payload.userId, role: payload.role }]);
         return;
+      case 'member-renamed':
+        // The one-frame repaint (#134): the roster row, @mention chips and
+        // assignee faces all resolve this row from the store.
+        entities.writeMembers(wsId, [
+          { user_id: payload.userId, display_name: payload.displayName },
+        ]);
+        return;
       case 'member-removed':
         entities.removeMember(payload.userId);
         return;
