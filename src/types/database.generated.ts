@@ -910,7 +910,27 @@ isOneToOne: false
                 }
           }
           Views: {
-            [_ in never]: never
+            "rt_board_change_log": {
+                  Row: {
+                    "board_id": string,"change_id": number,"created_at": string,"entity": string,"id": string,"kind": string,"op": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                           "board_id"?: string | null,"change_id"?: number | null,"created_at"?: string | null,"entity"?: string | null,"id"?: string | null,"kind"?: string | null,"op"?: never
+                         }
+                        Update: {
+                           "board_id"?: string | null,"change_id"?: number | null,"created_at"?: string | null,"entity"?: string | null,"id"?: string | null,"kind"?: string | null,"op"?: never
+                         }
+                        Relationships: [
+                    {
+      foreignKeyName: "events_board_id_fkey"
+      columns: ["board_id"]
+isOneToOne: false
+      referencedRelation: "boards"
+      referencedColumns: ["id"]
+    }
+                  ]
+                }
           }
           Functions: {
             "accept_workspace_invite":
