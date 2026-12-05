@@ -103,7 +103,7 @@ alter publication supabase_realtime add table public.widgets;
   [add-an-entity.md](./add-an-entity.md) §3). The revision event is what
   lets the client's revision-gated poll and cache know something changed.
 
-### The v2 broadcast path (lists, cards, boards — 0130)
+### The v2 broadcast path (0130: lists, cards, boards — 0131: the join tables, counters, access notices, tags, team_members)
 
 `postgres_changes` above is still how every producer binds **today**. In
 parallel, ADR-0030's typed broadcast path exists for the board's own
@@ -111,7 +111,14 @@ entities: `0130_rt_v2_board_triggers.sql` attaches AFTER row triggers on
 **lists, cards and boards** that `realtime.send` a private broadcast
 envelope on `board:<board_id>:<version>` (the version read from
 `realtime_topic_versions` with 0128's coalesce-1 semantics — a board
-with no version row lives on topic `:1`).
+with no version row lives on topic `:1`). `0131_rt_v2_board_triggers_b.sql`
+extends the same pattern to **card_tags, card_assignees, card_counters,
+board_revisions** (full row + `rev` on the board topic; the composite
+PK's envelope `id` is `card_id`, and the `revision` entity is the bump
+itself), **board_access / board_team_access** (an id-only notice on the
+board topic AND the workspace topic, per D2), and **tags /
+team_members** (full row on the workspace topic, no `rev` until D3's
+workspace counter exists).
 
 Shape rules (pinned by `supabase/tests/38_rt_v2_board_triggers.test.sql`):
 
@@ -131,7 +138,15 @@ Shape rules (pinned by `supabase/tests/38_rt_v2_board_triggers.test.sql`):
   the topic is served through RLS-authorized subscription only.
 - **A3 guard**: each send sits in an exception guard. A failed send
   never fails the write; `board_revisions` moves past the last
-  delivered event and the revision-gated poll heals the gap.
+  delivered event and the revision-gated poll heals the gap. (Since
+  0131 the bump's own `revision` event also rides the topic, so the
+  committed rev is itself delivered — a second heal path, pinned by
+  suites 38 and 39.)
+- **A plpgsql trap 0131 hit**: plan the trigger's branches with `IF`
+  statements, not `CASE` _expressions_, before touching `new.<col>` —
+  plpgsql plans the whole expression, so `new.card_id` on a
+  `board_revisions` row (or `new.id` on a composite-PK row) aborts the
+  write with a 42703, guard or no guard.
 - **D4 replay source**: `rt_board_change_log` is a **view over the
   events table** (0075), not a second log. RLS-scoped (a
   `security_invoker` view), so a reader sees only boards they can read.
@@ -142,11 +157,13 @@ Shape rules (pinned by `supabase/tests/38_rt_v2_board_triggers.test.sql`):
   an MCP write and a direct SQL write all emit the same envelope. The
   timing budget measured on card #285: +0.01–0.06 ms p95 per row.
 
-To add another entity to this path, follow 0130: explicit columns in
+To add another entity to this path, follow 0130/0131: explicit columns in
 the envelope, the A3 guard, the trigger ordered after the revision
-bump, `private=true`, and a suite pinned like 38. A new _topic_ shape
-(not `board:<id>:<version>`) is an RFC trigger
-(`docs/process/README.md` §6).
+bump, `private=true`, and a suite pinned like 38/39 (per table × op:
+exactly one event, the exact `jsonb_object_keys` set, web and MCP both
+emit, cascades skip dead scopes). A new _topic_ shape
+(not `board:<id>:<version>` / `workspace:<id>:<version>`) is an RFC
+trigger (`docs/process/README.md` §6).
 
 ## 4. Board stream: add a fold event
 
