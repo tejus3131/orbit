@@ -31,6 +31,7 @@ quarterly decision cadence. Read both before adding any event.
 | `perf.ts` marks              | client-side p50/p95 per open path (the `?perf=1` panel)                                                                                                                                     | free (ours)                                                                                                              | a batched sink → PostHog counters, not one event per mark                                                                                                                                                        |
 | `Server-Timing`              | per server function: auth/db/total ms + the Supabase round-trip count (`src/server/server-timing.ts`)                                                                                       | free (a response header — devtools and the perf journey read it; nothing is sent per request)                            | timings + a count only, by URL-prefix classification — no SQL, ids or paths                                                                                                                                      |
 | `serverLog` + `X-Request-Id` | server 5xx lines: level, request id, route pattern, error code (`src/server/logger.ts`, card #122)                                                                                          | Workers Logs free tier (0.5 GB/day ingestion, 7-day retention)                                                           | structured JSON, the error ID echoed on the response — the raw error message never reaches the line (card text can ride in it); frame-only stacks                                                                |
+| `mcpLog` + `X-Request-Id`    | the MCP edge function's 5xx lines: level, request id, tool name, catalogue code (`supabase/functions/mcp/logger.ts`, card #122)                                                             | Supabase edge-function logs (platform-included)                                                                          | structured JSON, the request id echoed on the response — the ORB_ handle only, never the DB error's DETAIL text (it carries user content) or any tool arg                                                        |
 
 Local dev sends nothing (`import.meta.env.DEV` guard on the sink); the
 PostHog key is `VITE_`-prefixed — public by design. The project's
@@ -114,7 +115,13 @@ everything after it. On the server, 5xx paths log one structured JSON
 line (`serverLog` in `src/server/logger.ts`: level, request id, route
 pattern, error code, sanitized name/stack) and the request id rides
 the response as `X-Request-Id` — the error ID a user report and the
-Workers Logs line share.
+Workers Logs line share. The MCP edge function has the same mirror
+(`mcpLog` in `supabase/functions/mcp/logger.ts`): every unhandled
+throw and every `mcp_exec` failure logs one JSON line — level, request
+id, tool name, catalogue code — and the id rides the response as
+`X-Request-Id`, so an agent operator's report finds the exact line. A
+clean `ok: false` from a tool is a normal domain outcome, counted by
+the `mcp_tool_call` event, not a failure log.
 
 Per-phase additions land with the phase (the same PR that adds the path
 adds its event — the observability mirror of performance-rules 12).
@@ -202,6 +209,41 @@ is not verified here:
 The weekly decision ritual reads one dashboard (the adoption one) plus
 sync health — the cadence and the questions each tile answers are in
 [`data-playbook.md`](../product/data-playbook.md).
+
+## Alerts
+
+Two alert definitions, both configured **in the PostHog project by the
+maintainer** (insight-based alerts with email subscriptions) — the repo
+owns the taxonomy and the thresholds below, not the live alert config:
+
+1. **Client error volume** — Trends, events `ui_error` + `client_error`,
+   breakdown `name` + `code`. **Threshold: ≥ 10 events of the same
+   (name, code) in 24 hours.** Absolute counts, not rates: the dedupe
+   (5 s per (source, panel, route, name, code)) and the 20-per-load cap
+   already bound the stream, so at solo scale every event past the
+   threshold is a real occurrence — a rate would just re-divide by a
+   traffic number that is effectively constant. PostHog insight alert;
+   the dashboard-tile spec is the Errors dashboard above.
+2. **Op failure rate per op kind** — Trends with a formula,
+   `op_failed / (mutation_echo + op_failed)` per `op_kind`. **Threshold:
+   ≥ 25% of an op kind's echoes failing in 24 hours, or ≥ 10
+   `op_failed` events for one (op_kind, error_code) in 24 hours** —
+   whichever fires first; the second catches a specific catalogue code
+   breaking one write kind before its share gets large. PostHog insight
+   alert (SQL insight if the formula needs the per-code split).
+
+Alert delivery (email, and any future webhook) and the live thresholds
+are maintained in PostHog's project settings; this section is the spec
+they are configured against. The edge function's `mcpLog` lines have no
+alert — Supabase's free tier has none to configure, and `mcp_tool_call`'s
+`ok` property in the Errors dashboard covers tool-failure visibility.
+
+**Error-event budget**: errors need no sampling at current volume. The
+dedupe + per-load caps bound the client stream (worst case ≈ tens of
+events/day at solo scale, against the 1M/mo allowance — see rule 1),
+and the server logs one JSON line per 5xx, not per request. If error
+volume ever approaches the allowance, the dial is a per-(name, code)
+cap like the sink's `MARK_SAMPLE_RATE`, not a blanket sample.
 
 ## The nightly perf journey (#125)
 
