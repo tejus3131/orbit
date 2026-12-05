@@ -296,7 +296,12 @@ export default defineConfig({
               // mock (rt_v2_board ON for the rt-v2 journey's viewer —
               // e2e/support/mock-posthog.ts; this server serves ONLY
               // that project). The key is a placeholder satisfying the
-              // registry's length check.
+              // registry's length check. The Supabase vars: the server
+              // reads them at boot like any other (same local stack,
+              // publishable + secret keys only).
+              SUPABASE_URL: stack!.apiUrl,
+              SUPABASE_PUBLISHABLE_KEY: stack!.publishableKey,
+              SUPABASE_SECRET_KEY: stack!.secretKey,
               POSTHOG_HOST: mockPosthog!.host,
               POSTHOG_KEY: 'e2e-mock-flags-key-000000000000',
             },
