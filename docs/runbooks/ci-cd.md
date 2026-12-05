@@ -183,7 +183,11 @@ comments (MCP tools, schema diff):
   domain slices, so the report scans every `.ts` file under the
   function directory at each revision (pre-split revisions hold the
   names in `index.ts` — same regex either way) and counts changed
-  lines across the whole function directory.
+  lines across the whole function directory. The extractor is
+  indentation-coupled, so when the head revision has `.ts` files under
+  the function but yields zero tool names, the report appends a loud
+  warning line (regex drift? review manually) instead of silently
+  reading as clean (#279).
 - **Schema diff report** (card #158; same-repo, non-draft PRs only):
   when the diff ADDS a migration, both schema states — the merge
   base's and the PR head's, the same diff point the guard uses — are
@@ -220,7 +224,9 @@ squash merge makes the title the commit subject, so this is what keeps
 `git log` able to answer "why" and the release notes assemblable per
 card. The grammar lives in `scripts/commit-conventions.mjs` (tested);
 the commit-msg hook (commitlint) enforces the same thing locally, and
-`edited` re-runs the check so a retitle re-checks. Exempt:
+`edited` re-runs the check so a retitle re-checks. The job runs the
+check on the runner's stock node — no pnpm/Node setup steps, same
+pattern as pr-intel's migration guard (#279). Exempt:
 `dependabot[bot]` PRs and the protected-branch plumbing PRs (the release
 PR `preview` → `main`, whose title is
 `release: ship preview to production (YYYY-MM-DD)`, and the
