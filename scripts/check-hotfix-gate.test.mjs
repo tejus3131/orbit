@@ -75,10 +75,11 @@ describe('patternMatches', () => {
     expect(patternMatches('/src/*.ts', 'src/lib/app.ts')).toBe(false);
   });
 
-  it('directory patterns are root-anchored (any slash anchors); slash-less patterns match by basename anywhere', () => {
+  it('directory patterns: a trailing slash does NOT anchor (gitignore/GitHub semantics — apps/ owns any dir named apps anywhere); a leading or middle slash anchors', () => {
     expect(patternMatches('/docs/', 'docs/runbooks/ci-cd.md')).toBe(true);
     expect(patternMatches('/docs/', 'src/docs/readme.md')).toBe(false); // `/docs/` is rooted
-    expect(patternMatches('docs/', 'src/docs/readme.md')).toBe(false); // a trailing slash still anchors (per spec)
+    expect(patternMatches('docs/', 'src/docs/readme.md')).toBe(true); // trailing slash: NOT anchored (GitHub: `apps/ @octocat`)
+    expect(patternMatches('/docs', 'src/docs/readme.md')).toBe(false); // leading slash anchors
     expect(patternMatches('docs', 'src/docs/readme.md')).toBe(true); // slash-less → the basename, dir included, anywhere
     expect(patternMatches('docs', 'src/docs.md')).toBe(false); // not a name match
     expect(patternMatches('readme.md', 'src/docs/readme.md')).toBe(true); // slash-less → basename anywhere

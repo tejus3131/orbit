@@ -151,7 +151,7 @@ async function main() {
   // pre-flip state happens to expect [], but post-flip a missing field
   // must not read as drift (chronic false DRIFT = alarm fatigue).
   const bypass = detailed['Protect main'].bypass_actors;
-  if (bypass === undefined) {
+  if (!Array.isArray(bypass)) {
     console.error(
       '::warning::bypass_actors is not visible to this token (the API returns it only to write-access callers). The bypass-list assert is SKIPPED this run — verify it by hand (Settings → Rules → Protect main) or run this workflow from a write-capable context.',
     );
@@ -215,7 +215,11 @@ async function main() {
   }
 
   console.log(
-    `ruleset-drift: ok — main requires [${expectedMain.join(', ')}], preview [${expectedPreview.join(', ')}], bypass [${bypass.join(', ')}], production gated, all names reportable.`,
+    `ruleset-drift: ok — main requires [${expectedMain.join(', ')}], preview [${expectedPreview.join(', ')}], bypass [${
+      Array.isArray(bypass)
+        ? bypass.map((a) => `${a.actor_type}:${a.actor_id}`).join(', ') || 'EMPTY'
+        : 'not visible to this token'
+    }], production gated, all names reportable.`,
   );
 }
 

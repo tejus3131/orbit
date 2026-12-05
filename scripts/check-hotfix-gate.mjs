@@ -108,10 +108,11 @@ function tokenize(line) {
  */
 export function patternMatches(pattern, path) {
   const dirPattern = pattern.endsWith('/');
-  // Anchoring is decided BEFORE stripping the root slash: `/docs/` is
-  // a ROOT pattern (must not match src/docs/…), while `docs/` matches
-  // at any depth (per the CODEOWNERS spec).
-  const anchored = pattern.slice(1).includes('/');
+  // Anchoring per gitignore semantics (which CODEOWNERS follows): a
+  // separator at the beginning or MIDDLE anchors; a TRAILING separator
+  // does NOT (`docs/` owns any directory named docs anywhere — GitHub's
+  // own example: `apps/ @octocat`).
+  const anchored = (dirPattern ? pattern.slice(0, -1) : pattern).includes('/');
   const p = (dirPattern ? pattern.slice(0, -1) : pattern).replace(/^\//, ''); // CODEOWNERS patterns are rooted; repo paths are not
   const regex = globToRegex(p, anchored, dirPattern);
   return regex.test(path);
@@ -273,8 +274,13 @@ async function main() {
     }
 
     // --- changed files -------------------------------------------------
+    // The pagination cap can never prove completeness: the files endpoint
+    // itself stops at 3000, so a >3000-file PR fills every page with no
+    // short-page signal and `out.length > cap` is unreachable. GitHub's
+    // own count (`changed_files` on the PR object) is the honest source.
+    const prObj = await api(`/pulls/${ev.prNumber}`);
     const { files, truncated } = await paginate(`/pulls/${ev.prNumber}/files`, 100, 3000);
-    if (truncated)
+    if (truncated || prObj.changed_files > files.length)
       inconclusive(
         'the PR changes more than 3000 files — the gate cannot review it; split the PR or bypass deliberately.',
       );
