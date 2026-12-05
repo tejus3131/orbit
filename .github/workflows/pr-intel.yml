@@ -33,6 +33,13 @@ on:
   pull_request:
     branches: [main, preview]
     types: [opened, synchronize, reopened, ready_for_review]
+  # The merge queue (#302): migration-guard is a REQUIRED check, so it
+  # must report on a queued candidate's merge_group ref too — the
+  # candidate can contain a migration ordering issue that only exists
+  # against preview's moved tip. The PR-writing jobs below stay
+  # pull_request-only: a queue ref has no PR to label or comment on.
+  merge_group:
+    branches: [preview]
 
 permissions:
   # Least-privilege default: both jobs start read-only; the one job
@@ -42,15 +49,25 @@ permissions:
   contents: read
 
 concurrency:
-  group: pr-intel-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+  # pull_request events key on the PR; a merge_group keys on the queue
+  # ref — one run per queued candidate, no cancellation (the queue
+  # serializes batches itself).
+  group: pr-intel-${{ github.event_name == 'merge_group' && github.event.merge_group.head_ref || github.event.pull_request.number }}
+  cancel-in-progress: ${{ github.event_name != 'merge_group' }}
 
 jobs:
   # The guard runs for EVERY PR including forks — it needs no write
   # access, and an edited migration from a fork must fail just the same.
+  # It also runs on merge_group refs (the queue candidate, #302): the
+  # guard's checks against the CANDIDATE ref catch a migration that only
+  # collides once earlier merges land. The diff base resolves from
+  # whichever event fired — a PR's base.sha, or the queue candidate's
+  # base (preview's tip at enqueue time).
   migration-guard:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    env:
+      GUARD_BASE: ${{ github.event_name == 'merge_group' && github.event.merge_group.base_sha || github.event.pull_request.base.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -69,7 +86,7 @@ jobs:
           # (mapfile's status is mapfile's own), so a failed diff would
           # read as an empty list = "clean". Only a successful diff can
           # read as clean.
-          base="$(git merge-base "${{ github.event.pull_request.base.sha }}" HEAD)"
+          base="$(git merge-base "$GUARD_BASE" HEAD)"
           if [ -z "$base" ] || ! git cat-file -e "$base" 2>/dev/null; then
             echo "::error::merge-base did not resolve to a usable commit — refusing to run the guard blind"
             exit 1
@@ -109,7 +126,7 @@ jobs:
             # collide too). A rebase that renumbers a migration under
             # preview's would otherwise merge clean and apply out of
             # order on the next db reset. The script fails closed.
-            node scripts/check-migration-order.mjs --base "${{ github.event.pull_request.base.sha }}" "${added[@]}"
+            node scripts/check-migration-order.mjs --base "$GUARD_BASE" "${added[@]}"
           fi
           echo "migration guard: clean"
 
@@ -312,6 +329,7 @@ jobs:
       - name: Migrations added?
         id: migrations
         run: |
+          # pull_request-only job: the PR's base.sha, explicitly.
           base="$(git merge-base "${{ github.event.pull_request.base.sha }}" HEAD)"
           if git diff --name-only --diff-filter=A "$base" HEAD -- supabase/migrations/ | grep -q .; then
             echo "added=true" >> "$GITHUB_OUTPUT"

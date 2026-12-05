@@ -35,31 +35,49 @@ on:
     # — without this type the full checks never run for drafted PRs and
     # branch protection shows pending checks forever.
     types: [opened, synchronize, reopened, ready_for_review]
+  # The merge queue (#302): a queued candidate is a merge_group ref
+  # (head = the PR, base = preview's current tip), and GitHub runs the
+  # REQUIRED checks against that combined ref before merging — this is
+  # how a non-smoke e2e regression fails the PR in the queue instead of
+  # reddening preview after merge. The PR-event classify answers "what
+  # changed in the PR"; on a queue ref that question is wrong — the
+  # candidate is the PR plus everything already merged since it was
+  # approved, so classify reports all-true and every gate runs.
+  merge_group:
+    branches: [preview]
 
 permissions:
   contents: read
   pull-requests: read # paths-filter lists changed files via the API
 
 concurrency:
-  group: quality-${{ github.event.pull_request.head.ref }}
-  cancel-in-progress: true
+  # pull_request events key on the branch (cancel stale pushes); a
+  # merge_group keys on the queue ref — one run per candidate, and the
+  # queue itself serializes batches, so no cancel-in-progress there.
+  group: quality-${{ github.event_name == 'merge_group' && github.event.merge_group.head_ref || github.event.pull_request.head.ref }}
+  cancel-in-progress: ${{ github.event_name != 'merge_group' }}
 
 jobs:
   classify:
     runs-on: ubuntu-latest
     timeout-minutes: 3
     outputs:
-      ui: ${{ steps.filter.outputs.ui }}
-      server: ${{ steps.filter.outputs.server }}
-      functions: ${{ steps.filter.outputs.functions }}
-      docs: ${{ steps.filter.outputs.docs }}
-      e2e: ${{ steps.filter.outputs.e2e }}
-      sync: ${{ steps.filter.outputs.sync }}
+      ui: ${{ steps.verdict.outputs.ui }}
+      server: ${{ steps.verdict.outputs.server }}
+      functions: ${{ steps.verdict.outputs.functions }}
+      docs: ${{ steps.verdict.outputs.docs }}
+      e2e: ${{ steps.verdict.outputs.e2e }}
+      sync: ${{ steps.verdict.outputs.sync }}
     steps:
       # No checkout: paths-filter lists changed files via the API on
       # pull_request events — the clone would be wasted on every PR.
+      # On a merge_group ref there is no PR to diff (the candidate is
+      # the PR + preview's tip combined), so every gate runs: a queued
+      # merge is the last chance to catch a regression before it lands
+      # on the shared branch.
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         id: filter
+        if: github.event_name != 'merge_group'
         with:
           filters: |
             ui:
@@ -163,6 +181,23 @@ jobs:
               - 'src/components/SwUpdateChip.tsx'
               - 'e2e/net-matrix.spec.ts'
               - 'e2e/support/network.ts'
+      # The merge queue's classify verdict (#302): no PR to diff on a
+      # merge_group ref, so every output is true — the queued candidate
+      # runs the full gate. An expression-built env var is the one way
+      # to hand a computed value to steps.* outputs.
+      - id: verdict
+        if: github.event_name == 'merge_group'
+        env:
+          QUEUE: ${{ github.event_name == 'merge_group' }}
+        run: |
+          if [ "$QUEUE" = "true" ]; then
+            echo "ui=true" >> "$GITHUB_OUTPUT"
+            echo "server=true" >> "$GITHUB_OUTPUT"
+            echo "functions=true" >> "$GITHUB_OUTPUT"
+            echo "docs=true" >> "$GITHUB_OUTPUT"
+            echo "e2e=true" >> "$GITHUB_OUTPUT"
+            echo "sync=true" >> "$GITHUB_OUTPUT"
+          fi
 
   lint:
     runs-on: ubuntu-latest
@@ -236,7 +271,7 @@ jobs:
 
   client:
     needs: classify
-    if: needs.classify.outputs.ui == 'true' && github.event.pull_request.draft != true
+    if: needs.classify.outputs.ui == 'true' && (github.event_name == 'merge_group' || github.event.pull_request.draft != true)
     runs-on: ubuntu-latest
     # Lighthouse (#159) rides after the boot check: five page audits on
     # the built Worker add a few minutes to build + tests.
@@ -298,7 +333,7 @@ jobs:
 
   server:
     needs: classify
-    if: needs.classify.outputs.server == 'true' && github.event.pull_request.draft != true
+    if: needs.classify.outputs.server == 'true' && (github.event_name == 'merge_group' || github.event.pull_request.draft != true)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -356,7 +391,7 @@ jobs:
   # pr-intel's tool report.
   functions:
     needs: classify
-    if: needs.classify.outputs.functions == 'true' && github.event.pull_request.draft != true
+    if: needs.classify.outputs.functions == 'true' && (github.event_name == 'merge_group' || github.event.pull_request.draft != true)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -422,7 +457,7 @@ jobs:
   # nothing until it has a track record (docs/runbooks/ci-cd.md).
   e2e:
     needs: classify
-    if: needs.classify.outputs.e2e == 'true' && github.event.pull_request.draft != true
+    if: needs.classify.outputs.e2e == 'true' && (github.event_name == 'merge_group' || github.event.pull_request.draft != true)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

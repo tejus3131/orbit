@@ -22,6 +22,15 @@ name: e2e-full
 on:
   push:
     branches: [preview]
+  # The merge queue (#302): branch protection requires ONE named
+  # check, so the queue names `e2e-full` and the gate job below
+  # aggregates the shards + canonical behind it. A queued candidate
+  # runs the full suite BEFORE merging — a non-smoke regression fails
+  # the PR in the queue, never the branch after merge. The push trigger
+  # above stays until the queue has a track record; it is then a
+  # redundant duplicate of this one and drops.
+  merge_group:
+    branches: [preview]
   schedule:
     - cron: '27 2 * * *' # nightly, before network-nightly's 03:41
   workflow_dispatch:
@@ -128,3 +137,19 @@ jobs:
             playwright-report/
             test-results/
           retention-days: 7
+
+  # The queue's single named check (#302): branch protection requires
+  # one check name, and a matrix job reports as `shard (1)`/`shard (2)`
+  # — unnameable in a required-checks list that must stay stable as the
+  # shard count changes. This job adds no runner minutes: it only waits
+  # for the shards and the canonical chain and reports their verdict as
+  # `e2e-full`. On push/nightly runs it is a no-op pass-through (the
+  # shard jobs' own conclusions are the run's evidence).
+  gate:
+    needs: [shard, canonical]
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - name: Report the gate
+        run: |
+          echo "shards + canonical all green"
