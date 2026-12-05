@@ -276,7 +276,12 @@ export function applyFold(draft: BoardSnapshot, plan: FoldPlan, views: CardView[
   if (plan.cardRows.size > 0) {
     const byId = new Map(draft.cards.map((card) => [card.id, card]));
     const folded = new Map<string, CardView>();
-    for (const row of plan.cardRows.values()) {
+    for (const rawRow of plan.cardRows.values()) {
+      // A payload key explicitly set to undefined (never real JSON, but a
+      // defensive decode boundary) must not clobber the preserved join.
+      const row = Object.fromEntries(
+        Object.entries(rawRow).filter(([, value]) => value !== undefined),
+      ) as CardRow;
       const existing = byId.get(row.id);
       folded.set(
         row.id,
@@ -285,9 +290,9 @@ export function applyFold(draft: BoardSnapshot, plan: FoldPlan, views: CardView[
           : { ...row, tags: [], assignees: [], comment_count: 0, last_comment_at: null },
       );
     }
-    draft.cards = draft.cards.map((card) => folded.get(card.id) ?? card).concat(
-      [...folded.values()].filter((card) => !byId.has(card.id)),
-    );
+    draft.cards = draft.cards
+      .map((card) => folded.get(card.id) ?? card)
+      .concat([...folded.values()].filter((card) => !byId.has(card.id)));
   }
 
   // Join rows fold in O(1) per op, no fetch (ADR-3). Applied BEFORE the
