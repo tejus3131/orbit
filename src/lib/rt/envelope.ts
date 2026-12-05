@@ -172,9 +172,21 @@ export function envelopeToFoldEvents(
       return { events: [{ kind: 'tag-upsert', row: row as unknown as TagRow }], known: true };
     }
     case 'card_tag': {
-      const cardId = String(source.card_id ?? '');
-      const tagId = String(source.tag_id ?? id);
-      if (!cardId || !tagId) return { events: [], known: true };
+      // Same PK rule as card_assignee below: the id names the CARD.
+      const cardId = String(source.card_id ?? id);
+      // The pairing column comes from the row only — never from `id`
+      // (that would detach a fabricated card_id-as-tag pairing).
+      const tagId = String(source.tag_id ?? '');
+      if (!cardId) return { events: [], known: true };
+      if (!tagId) {
+        // A rowless DELETE (an old-shape envelope in flight across the
+        // 0135 deploy) carries only the card id: the fold cannot place
+        // WHICH tag left, so it re-reads exactly this card's views —
+        // the fold's small query, never a guessed detach, never a
+        // full snapshot.
+        if (op === 'delete') return { events: [{ kind: 'card-touch', id: cardId }], known: true };
+        return { events: [], known: true };
+      }
       if (op === 'delete')
         return { events: [{ kind: 'card-tag-detach', cardId, tagId }], known: true };
       const name = tagNameOf?.(tagId);
@@ -192,9 +204,19 @@ export function envelopeToFoldEvents(
       };
     }
     case 'card_assignee': {
-      const cardId = String(source.card_id ?? '');
+      // The envelope's id is the composite PK's leading column (card_id
+      // — 0131), so a rowless delete still names its card.
+      const cardId = String(source.card_id ?? id);
       const userId = String(source.user_id ?? '');
-      if (!cardId || !userId) return { events: [], known: true };
+      if (!cardId) return { events: [], known: true };
+      if (!userId) {
+        // A rowless DELETE (an old-shape envelope in flight across the
+        // 0135 deploy): the fold cannot place WHICH assignee left, so
+        // it re-reads exactly this card's views — the fold's small
+        // query, never a guessed removal, never a full snapshot.
+        if (op === 'delete') return { events: [{ kind: 'card-touch', id: cardId }], known: true };
+        return { events: [], known: true };
+      }
       return {
         events: [{ kind: 'card-assignee-set', cardId, userId, assigned: op !== 'delete' }],
         known: true,

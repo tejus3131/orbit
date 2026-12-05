@@ -35,7 +35,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(63);
+select plan(65);
 
 -- ── the probes ────────────────────────────────────────────────────────
 -- The session's base role, restored after every impersonated call.
@@ -160,9 +160,6 @@ $$;
 create function pg_temp.join_envelope_keys() returns text[] language sql as $$
   select array['entity','id','op','rev','row']
 $$;
-create function pg_temp.join_delete_keys() returns text[] language sql as $$
-  select array['entity','id','op','rev']
-$$;
 create function pg_temp.notice_keys() returns text[] language sql as $$
   select array['entity','id','op']
 $$;
@@ -267,10 +264,16 @@ delete from public.card_tags where card_id = (select id from cardf);
 select is(pg_temp.msgs(pg_temp.topic('board', (select web_id from twins)), 'delete',
                        (select id from cardf), 'card_tag'),
           1::bigint, 'card_tags delete: exactly ONE delete event');
+-- 0135: a join-table delete carries OLD's row — the fold needs the
+-- pairing column (tag_id) a bare card_id cannot place.
 select ok(pg_temp.keys_are(pg_temp.last_payload(pg_temp.topic('board', (select web_id from twins)),
                                                 'delete', (select id from cardf), 'card_tag'),
-                           pg_temp.join_delete_keys()),
-          'card_tags delete: keys are exactly {entity, id, op, rev} — no row');
+                           pg_temp.join_envelope_keys()),
+          'card_tags delete: keys are exactly {entity, id, op, rev, row} (0135)');
+select is(pg_temp.row_keys(pg_temp.last_payload(pg_temp.topic('board', (select web_id from twins)),
+                                                 'delete', (select id from cardf), 'card_tag')),
+          pg_temp.card_tag_row_keys(),
+          'card_tags delete: row carries exactly the pinned columns, from OLD');
 
 -- ── 2. card_assignees ─────────────────────────────────────────────────
 insert into public.card_assignees (card_id, user_id, board_id)
@@ -303,8 +306,12 @@ select is(pg_temp.msgs(pg_temp.topic('board', (select web_id from twins)), 'upda
 delete from public.card_assignees where card_id = (select id from cardf);
 select ok(pg_temp.keys_are(pg_temp.last_payload(pg_temp.topic('board', (select web_id from twins)),
                                                 'delete', (select id from cardf), 'card_assignee'),
-                           pg_temp.join_delete_keys()),
-          'card_assignees delete: keys are exactly {entity, id, op, rev} — no row');
+                           pg_temp.join_envelope_keys()),
+          'card_assignees delete: keys are exactly {entity, id, op, rev, row} (0135)');
+select is(pg_temp.row_keys(pg_temp.last_payload(pg_temp.topic('board', (select web_id from twins)),
+                                                 'delete', (select id from cardf), 'card_assignee')),
+          pg_temp.card_assignee_row_keys(),
+          'card_assignees delete: row carries exactly the pinned columns, from OLD');
 
 -- ── 3. card_counters: the 0074 maintenance trigger is the write path ──
 select pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_add_comment',
