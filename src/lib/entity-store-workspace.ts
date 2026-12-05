@@ -12,6 +12,8 @@
 // workspace detail and the dashboard's board list) and the op paths'
 // decodes (`writeWorkspaceOp`). Nothing else writes these slices. Views
 // never write them.
+import { cacheDelete, cachePut } from './cache';
+import { memberKey, putWorkspaceIndex, teamKey, teamMembersKey } from './entity-cache';
 import { captureSyncIngestMalformed } from './telemetry';
 import { tagGuard } from './sync';
 import type { BoardsSnapshot } from './boards';
@@ -65,11 +67,10 @@ export function createWorkspaceSlices(context: {
 
   // ── members, teams, memberships, access (#134 phase 2, slice 3) ─────
   // The same identity-stable merge the cards run: a re-ingested detail
-  // must not churn references for every selector watching a row. These
-  // rows are memory-only (no cache write-through, like cards and
-  // lists): the workspace detail's own cache entry (`ws-detail:<id>`)
-  // carries the roster, and no surface reads a member before its
-  // detail snapshot lands. The partial-row merge means the op path can
+  // must not churn references for every selector watching a row. Changed
+  // rows write through to the cache (#135) as `member:${id}` /
+  // `team:${id}`, and the workspace id indexes ride along (`ws-members:`
+  // etc. — ids only). The partial-row merge means the op path can
   // patch a single field (a role change) without the full row.
   const sameMember = (a: MemberEntity, b: MemberEntity) =>
     a.role === b.role &&
@@ -98,6 +99,8 @@ export function createWorkspaceSlices(context: {
 
   const writeMembers: EntityStore['writeMembers'] = (workspaceId, rows, options) => {
     const ids: string[] = [];
+    const changed: MemberEntity[] = [];
+    const priorIds = Object.keys(state.workspaceMemberIds[workspaceId] ?? {});
     setState((draft) => {
       for (const row of rows) {
         const existing = draft.members[row.user_id];
@@ -115,9 +118,14 @@ export function createWorkspaceSlices(context: {
         ids.push(row.user_id);
         if (existing && sameMember(existing, next)) continue; // identity-stable: no churn
         draft.members[row.user_id] = next;
+        changed.push(next);
       }
       indexUnder(draft.workspaceMemberIds, workspaceId, ids, options?.rebuild);
     });
+    // Write-through mirrors the merge: only what changed, exactly as it
+    // landed (a guarded patch's value, never the snapshot's older read).
+    for (const member of changed) cachePut(memberKey(member.user_id), member);
+    putWorkspaceIndex('members', workspaceId, priorIds, ids, options?.rebuild);
   };
 
   const removeMember: EntityStore['removeMember'] = (userId) => {
@@ -133,10 +141,15 @@ export function createWorkspaceSlices(context: {
         for (const ids of Object.values(draft.workspaceAccessIds)) delete ids[key];
       }
     });
+    // The durable merge invalidates what it supersedes: the cached row
+    // goes with the store row, or a later cold paint resurrects them.
+    cacheDelete(memberKey(userId));
   };
 
   const writeTeams: EntityStore['writeTeams'] = (workspaceId, rows, options) => {
     const ids: string[] = [];
+    const changed: TeamEntity[] = [];
+    const priorIds = Object.keys(state.workspaceTeamIds[workspaceId] ?? {});
     setState((draft) => {
       for (const row of rows) {
         const existing = draft.teams[row.id];
@@ -151,9 +164,12 @@ export function createWorkspaceSlices(context: {
         ids.push(row.id);
         if (existing && sameTeam(existing, next)) continue; // identity-stable
         draft.teams[row.id] = next;
+        changed.push(next);
       }
       indexUnder(draft.workspaceTeamIds, workspaceId, ids, options?.rebuild);
     });
+    for (const team of changed) cachePut(teamKey(team.id), team);
+    putWorkspaceIndex('teams', workspaceId, priorIds, ids, options?.rebuild);
   };
 
   const removeTeam: EntityStore['removeTeam'] = (teamId) => {
@@ -167,9 +183,13 @@ export function createWorkspaceSlices(context: {
         for (const ids of Object.values(draft.workspaceTeamAccessIds)) delete ids[key];
       }
     });
+    // The durable merge invalidates what it supersedes (#135).
+    cacheDelete(teamKey(teamId));
+    cacheDelete(teamMembersKey(teamId));
   };
 
   const writeTeamMembers: EntityStore['writeTeamMembers'] = (teamId, rows, options) => {
+    let changed: TeamMemberLink[] | null = null;
     setState((draft) => {
       const current = draft.teamMembers[teamId];
       const next: Record<string, TeamMemberLink> = options?.rebuild ? {} : { ...current };
@@ -183,23 +203,30 @@ export function createWorkspaceSlices(context: {
         return; // identity-stable: no write, no churn
       }
       draft.teamMembers[teamId] = next;
+      changed = Object.values(next);
     });
+    // The roster's derivation input rides the cache with the team row.
+    if (changed) cachePut(teamMembersKey(teamId), changed);
   };
 
   const writeTeamMember: EntityStore['writeTeamMember'] = (teamId, userId, role) => {
+    let next: Record<string, TeamMemberLink> | null = null;
     setState((draft) => {
       const current = draft.teamMembers[teamId];
       if (role === null) {
         if (current?.[userId] === undefined) return;
-        const next = { ...current };
-        delete next[userId];
-        draft.teamMembers[teamId] = next;
+        const withoutUser = { ...current };
+        delete withoutUser[userId];
+        draft.teamMembers[teamId] = withoutUser;
+        next = withoutUser;
         return;
       }
-      const next = { ...current, [userId]: { team_id: teamId, user_id: userId, role } };
+      const withUser = { ...current, [userId]: { team_id: teamId, user_id: userId, role } };
       if (current?.[userId]?.role === role) return; // identity-stable
-      draft.teamMembers[teamId] = next;
+      draft.teamMembers[teamId] = withUser;
+      next = withUser;
     });
+    if (next) cachePut(teamMembersKey(teamId), Object.values(next));
   };
 
   /** Access rows: the same rebuild-scoped upsert for both the per-user
@@ -456,6 +483,14 @@ export function createWorkspaceSlices(context: {
         if (!carriedTeams.has(teamId)) delete draft.teamMembers[teamId];
       }
     });
+    // The durable merge invalidates what it supersedes (#135): a team
+    // the detail dropped takes its cached row and link set with it.
+    for (const teamId of priorTeamIds) {
+      if (!carriedTeams.has(teamId)) {
+        cacheDelete(teamKey(teamId));
+        cacheDelete(teamMembersKey(teamId));
+      }
+    }
     writeBoardAccess(
       wsId,
       Object.entries(detail.access).map(([key, access]) => {

@@ -9,9 +9,17 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { createEffect, createRoot, flush } from 'solid-js';
 
-import { createEntityStore, type EntityStore, type TagEntity } from './entity-store';
+import {
+  createEntityStore,
+  type CardEntity,
+  type EntityStore,
+  type ListEntity,
+  type MemberEntity,
+  type TagEntity,
+  type TeamEntity,
+} from './entity-store';
 import { cardGuard, listGuard, tagGuard } from './sync';
-import { __testAge, cacheClear, cacheGet, cacheSetUser } from './cache';
+import { __testAge, cacheClear, cacheGet, cachePut, cacheSetUser } from './cache';
 import { setTelemetryRuntimeForTests, type TelemetryRuntime } from './telemetry';
 import type { BoardSnapshot, BoardSummary, BoardsSnapshot, CardView, ListRow } from './boards';
 import type { WorkspaceDetail } from './workspaces';
@@ -1117,6 +1125,292 @@ describe('entity store — boards', () => {
     flush();
     expect(store.boardById('b1')).toBeUndefined();
     expect(store.boardsOfWorkspace('ws1')).toEqual([]);
+    dispose();
+  });
+});
+describe('entity store — per-entity cache write-through', () => {
+  afterEach(async () => {
+    cacheClear();
+    cacheSetUser('');
+    setTelemetryRuntimeForTests(null);
+    await settle();
+  });
+
+  it('ingest write-throughs card and list rows under their type:id keys', async () => {
+    const { store, dispose } = makeStore();
+    store.ingestBoardSnapshot(boardSnapshot([card('c1', [])]));
+    flush();
+    await settle();
+    expect((await cacheGet<CardEntity>('card:c1'))?.title).toBe('c1');
+    expect((await cacheGet<ListEntity>('list:l1'))?.id).toBe('l1');
+    dispose();
+  });
+
+  it("a guarded card caches the value the op wrote, never the snapshot's older read", async () => {
+    const { store, dispose } = makeStore();
+    store.ingestBoardSnapshot(boardSnapshot([card('c1', [])]));
+    flush();
+    // The op lands first: the store (and the cache, through the same
+    // write) holds the optimistic patch.
+    store.writeBoardOp({ kind: 'update-card', cardId: 'c1', title: 'renamed' }, 'now');
+    flush();
+    await settle();
+    // Then the stale snapshot lands under the op's guard — the store
+    // keeps the local row, and the write-through of an unchanged row is
+    // a no-op: the cache still holds what the op wrote.
+    store.ingestBoardSnapshot(boardSnapshot([card('c1', [])]), new Set([cardGuard('c1')]));
+    flush();
+    await settle();
+    expect(store.cardById('c1')?.title).toBe('renamed');
+    expect((await cacheGet<CardEntity>('card:c1'))?.title).toBe('renamed');
+    dispose();
+  });
+
+  it('unchanged re-ingests skip the card cache write — changed rows still land', async () => {
+    const { store, dispose } = makeStore();
+    store.ingestBoardSnapshot(boardSnapshot([card('c1', [])]));
+    flush();
+    await settle();
+    // The TTL discriminator (the tags test's): a skipped write leaves
+    // the aged entry expired; a rewrite would freshen it.
+    await __testAge('card:c1', 31 * 24 * 60 * 60 * 1000);
+    store.ingestBoardSnapshot(boardSnapshot([card('c1', [])]));
+    flush();
+    await settle();
+    expect(await cacheGet('card:c1')).toBeNull();
+
+    // A CHANGED row write-throughs.
+    store.ingestBoardSnapshot(boardSnapshot([{ ...card('c1', []), title: 'new' }]));
+    flush();
+    await settle();
+    expect((await cacheGet<CardEntity>('card:c1'))?.title).toBe('new');
+    dispose();
+  });
+
+  it('the card_tags link set rides the cache with the rows', async () => {
+    const { store, dispose } = makeStore();
+    store.ingestBoardSnapshot(boardSnapshot([card('c1', [{ id: 't1', name: 'urgent' }])]));
+    flush();
+    await settle();
+    expect(await cacheGet<string[]>('card-tags:c1')).toEqual(['t1']);
+    dispose();
+  });
+
+  it('member and team rows write through; removals delete what they supersede', async () => {
+    const { store, dispose } = makeStore();
+    store.writeMembers('ws1', [
+      {
+        user_id: 'u1',
+        role: 'admin',
+        display_name: 'A',
+        username: 'a',
+        email: 'a@x.dev',
+        avatar_url: null,
+        created_at: '2026-01-01',
+      },
+    ]);
+    store.writeTeams('ws1', [{ id: 'team1', name: 'Backend', description: 'api' }]);
+    await settle();
+    expect((await cacheGet<MemberEntity>('member:u1'))?.role).toBe('admin');
+    expect((await cacheGet<TeamEntity>('team:team1'))?.name).toBe('Backend');
+    // The workspace id indexes ride along — ids only.
+    expect(await cacheGet<string[]>('ws-members:ws1')).toEqual(['u1']);
+    expect(await cacheGet<string[]>('ws-teams:ws1')).toEqual(['team1']);
+
+    store.removeMember('u1');
+    store.removeTeam('team1');
+    await settle();
+    expect(await cacheGet('member:u1')).toBeNull();
+    expect(await cacheGet('team:team1')).toBeNull();
+    dispose();
+  });
+
+  it('a member patch write-throughs the merged row, not the partial input', async () => {
+    const { store, dispose } = makeStore();
+    store.writeMembers('ws1', [
+      {
+        user_id: 'u1',
+        role: 'member',
+        display_name: 'A',
+        username: 'a',
+        email: 'a@x.dev',
+        avatar_url: null,
+        created_at: '2026-01-01',
+      },
+    ]);
+    await settle();
+    // The op path's single-field patch: the cached row keeps what the
+    // patch did not carry (the partial-row merge's contract).
+    store.writeMembers('ws1', [{ user_id: 'u1', role: 'admin' }]);
+    await settle();
+    const cached = await cacheGet<MemberEntity>('member:u1');
+    expect(cached?.role).toBe('admin');
+    expect(cached?.email).toBe('a@x.dev');
+    dispose();
+  });
+
+  it('the team membership link set rides the cache with the team row', async () => {
+    const { store, dispose } = makeStore();
+    store.writeTeamMembers('team1', [
+      { user_id: 'u1', role: 'admin' },
+      { user_id: 'u2', role: 'member' },
+    ]);
+    await settle();
+    expect(await cacheGet('team-members:team1')).toEqual([
+      { team_id: 'team1', user_id: 'u1', role: 'admin' },
+      { team_id: 'team1', user_id: 'u2', role: 'member' },
+    ]);
+    dispose();
+  });
+});
+
+// ── cold paint: read-before-fetch from the per-entity cache (#135) ──────
+
+describe('entity store — cold paint hydration', () => {
+  afterEach(async () => {
+    cacheClear();
+    cacheSetUser('');
+    setTelemetryRuntimeForTests(null);
+    await settle();
+  });
+
+  /** The roster fixtures (the members describe's shape, with a tag so
+   *  the vocabulary's hydration is exercised too). */
+  const memberRow = (id: string, role: 'owner' | 'admin' | 'member', joinedAt: string) => ({
+    user_id: id,
+    role,
+    display_name: id.toUpperCase(),
+    username: id,
+    email: `${id}@x.dev`,
+    avatar_url: null,
+    created_at: joinedAt,
+  });
+  const wsRoster = (): WorkspaceDetail => ({
+    ...wsDetail([{ id: 't9', name: 'vocab', description: '' }]),
+    members: [memberRow('u1', 'owner', '2026-01-02'), memberRow('u2', 'member', '2026-01-01')],
+    teams: [
+      {
+        id: 'team1',
+        name: 'Backend',
+        description: 'api',
+        members: [
+          { user_id: 'u1', role: 'admin' },
+          { user_id: 'u2', role: 'member' },
+        ],
+      },
+    ],
+    access: { 'b1:u2': 'view' },
+    teamAccess: { b1: [{ teamId: 'team1', access: 'edit' }] },
+  });
+
+  it('a cold store fills from the cached board rows — rows, links, chips', async () => {
+    const first = makeStore();
+    first.store.ingestBoardSnapshot(boardSnapshot([card('c1', [{ id: 't1', name: 'urgent' }])]));
+    flush();
+    await settle();
+    first.dispose();
+
+    // A fresh store (a cold reload): the snapshot is still in flight,
+    // the cache fills the store in the meantime.
+    const second = makeStore();
+    await second.store.hydrateBoardFromCache('b1');
+    flush();
+    expect(second.store.cardById('c1')?.title).toBe('c1');
+    expect(second.store.cardsOfList('l1').map((c) => c.id)).toEqual(['c1']);
+    expect(second.store.tagsOfCard('c1').map((t) => t.name)).toEqual(['urgent']);
+    second.dispose();
+  });
+
+  it('hydration is bounded to the board it was asked for', async () => {
+    const first = makeStore();
+    first.store.ingestBoardSnapshot(boardSnapshot([card('c1', [])]));
+    flush();
+    await settle();
+    first.dispose();
+
+    const second = makeStore();
+    await second.store.hydrateBoardFromCache('b-other');
+    flush();
+    expect(second.store.cardById('c1')).toBeUndefined();
+    second.dispose();
+  });
+
+  it('a hydrated older read never regresses a fresher row the store holds', async () => {
+    const { store, dispose } = makeStore();
+    store.ingestBoardSnapshot(boardSnapshot([card('c1', [{ id: 't1', name: 'urgent' }])]));
+    flush();
+    // The store moved on: the op renamed the card and re-tagged it.
+    store.writeBoardOp(
+      { kind: 'update-card', cardId: 'c1', title: 'renamed', tags: [{ id: 't2', name: 'new' }] },
+      'now',
+    );
+    flush();
+    // The cache holds an OLDER read (written before those ops landed).
+    await cachePut('card:c1', { ...card('c1', []), title: 'stale' });
+    await cachePut('card-tags:c1', ['t0']);
+    await settle();
+
+    await store.hydrateBoardFromCache('b1');
+    flush();
+    expect(store.cardById('c1')?.title).toBe('renamed');
+    expect(store.tagsOfCard('c1').map((t) => t.id)).toEqual(['t2']);
+    dispose();
+  });
+
+  it('a hydrated row is guarded exactly like a locally-written one', async () => {
+    const first = makeStore();
+    first.store.ingestBoardSnapshot(boardSnapshot([card('c1', [])]));
+    flush();
+    await settle();
+    first.dispose();
+
+    const second = makeStore();
+    await second.store.hydrateBoardFromCache('b1');
+    flush();
+    // A snapshot lands mid-flight whose read predates an in-flight write:
+    // the hydrated row keeps its value, like any local row (#243).
+    second.store.ingestBoardSnapshot(
+      boardSnapshot([{ ...card('c1', []), title: 'from-server' }]),
+      new Set([cardGuard('c1')]),
+    );
+    flush();
+    expect(second.store.cardById('c1')?.title).toBe('c1');
+    // Released, the durable state lands.
+    second.store.ingestBoardSnapshot(boardSnapshot([{ ...card('c1', []), title: 'from-server' }]));
+    flush();
+    expect(second.store.cardById('c1')?.title).toBe('from-server');
+    second.dispose();
+  });
+
+  it('the workspace roster fills from the cached rows and link sets', async () => {
+    const first = makeStore();
+    first.store.ingestWorkspaceDetail(wsRoster());
+    flush();
+    await settle();
+    first.dispose();
+
+    const second = makeStore();
+    await second.store.hydrateWorkspaceFromCache('ws1');
+    flush();
+    expect(second.store.membersOfWorkspace('ws1').map((m) => m.user_id)).toEqual(['u2', 'u1']);
+    expect(second.store.teamsOfWorkspace('ws1').map((t) => t.name)).toEqual(['Backend']);
+    expect(second.store.teamMembersOf('team1').map((l) => l.user_id)).toEqual(['u1', 'u2']);
+    second.dispose();
+  });
+
+  it('a cached older roster row never regresses a fresher one', async () => {
+    const { store, dispose } = makeStore();
+    store.ingestWorkspaceDetail(wsRoster());
+    flush();
+    // The op path patched the role; the cache's row predates it.
+    store.writeMembers('ws1', [{ user_id: 'u2', role: 'admin' }]);
+    flush();
+    await cachePut('member:u2', { ...memberRow('u2', 'member', '2026-01-01') });
+    await settle();
+
+    await store.hydrateWorkspaceFromCache('ws1');
+    flush();
+    expect(store.memberById('u2')?.role).toBe('admin');
     dispose();
   });
 });

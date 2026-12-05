@@ -99,6 +99,17 @@ export function createBoardSync(props: RouteProps<'/b/:boardId'>) {
   // reference it, and while those only fire on async durable emissions
   // today, the reference must not depend on that.
   const entities = useEntities();
+  // Cold paint (ADR-2, #135): fill the store from the per-entity cache
+  // while the snapshot is in flight — fire-and-forget (never blocks the
+  // open), fill-only (a row the store holds is never regressed), and the
+  // snapshot's own merge replaces the cached rows in the pass it owns.
+  // Param-keyed: navigating to another board reuses this component.
+  createEffect(
+    () => props.params.boardId,
+    (boardId) => {
+      void entities.hydrateBoardFromCache(boardId);
+    },
+  );
   // The rt v2 SPIKE's seam (card #133): with the flag off this is exactly
   // today's source — the cached server-producer stream, untouched. With
   // ?rt=1 on, the engine consumes the v2 board source (typed broadcast

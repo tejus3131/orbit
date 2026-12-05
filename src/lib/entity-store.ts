@@ -17,17 +17,25 @@
 // board rows (phase 2's fourth slice, #134). Counters join later; the
 // shape below is the pattern they follow.
 //
-// Per-entity cache (ADR-2): every tag row write-throughs to the cache as
-// `tag:${id}` — the vocabulary is tiny, stable, and shared by every
-// surface, so it earns the cache's global LRU/TTL posture. Join-row
-// links stay memory-only for now: no Phase 1 surface reads them before a
-// snapshot lands, and caching without a reader is speculation. Cards and
-// lists stay memory-only too: they are board-local, change with every
-// drag and rename, and no offline surface reads one before its snapshot
-// lands — the board's own cache entry (`board:${id}`) carries them.
+// Per-entity cache (ADR-2, #135): every changed entity row write-
+// throughs to the cache under its `type:id` key — the vocabulary, the
+// join sets and the workspace id indexes live in `entity-cache.ts`
+// alongside the cold-paint hydration. The rule is one line: the cache
+// mirrors exactly what the merge landed (unchanged rows skip the put,
+// a guarded row caches the op's value, never the snapshot's older
+// read), and a durable merge deletes what it supersedes.
 import { createContext, createStore, useContext } from 'solid-js';
 
 import { cachePut } from './cache';
+import {
+  cardKey,
+  cardTagsKey,
+  hydrateBoardFromCache,
+  hydrateWorkspaceFromCache,
+  listKey,
+  putWorkspaceIndex,
+  tagKey,
+} from './entity-cache';
 import { captureSyncIngestMalformed } from './telemetry';
 import { BOARD_ENTITY, cardGuard, listGuard, tagGuard } from './sync';
 import { createWorkspaceSlices } from './entity-store-workspace';
@@ -152,9 +160,6 @@ export type State = {
   /** workspace id → team access key → true (the rebuild's scope). */
   workspaceTeamAccessIds: Record<string, Record<string, true>>;
 };
-
-/** Cache key for a tag row (ADR-2's `type:id` keys). */
-const tagKey = (id: string) => `tag:${id}`;
 
 export type EntityStore = {
   // ── writes (L1 decode / L3 merge paths only — never a view) ─────────
@@ -293,6 +298,17 @@ export type EntityStore = {
    *  the snapshot's read predates must not revert the store — a guarded
    *  row keeps the value the op already wrote. */
   ingestWorkspaceDetail: (detail: WorkspaceDetail, keep?: ReadonlySet<string>) => void;
+
+  // ── cold paint (ADR-2, #135): read-before-fetch from the cache ──────
+  /** Fill the store from the per-entity cache before a snapshot lands —
+   *  fire-and-forget, never blocks the open. Fill-only: a row the store
+   *  holds is newer by construction and is never regressed (checks run
+   *  inside the draft, so a snapshot queued just ahead is respected).
+   *  The snapshot's own merge replaces the cached rows in the pass it
+   *  already owns. */
+  hydrateBoardFromCache: (boardId: string) => Promise<void>;
+  /** The workspace roster's cold paint (same contract). */
+  hydrateWorkspaceFromCache: (workspaceId: string) => Promise<void>;
 };
 
 export function createEntityStore(): EntityStore {
@@ -325,6 +341,7 @@ export function createEntityStore(): EntityStore {
     // unchanged rows, so a poll's re-ingest rewrites nothing.
     const merged: TagEntity[] = [];
     const changed: TagEntity[] = [];
+    const priorTagIds = Object.keys(state.workspaceTagIds[workspaceId] ?? {});
     for (const row of rows) {
       const existing = state.tags[row.id];
       const description = row.description ?? null;
@@ -375,9 +392,17 @@ export function createEntityStore(): EntityStore {
     // whole vocabulary every cycle, and rewriting identical rows would
     // churn IndexedDB (and refresh LRU clocks) for nothing.
     for (const entity of changed) cachePut(tagKey(entity.id), entity);
+    putWorkspaceIndex(
+      'tags',
+      workspaceId,
+      priorTagIds,
+      merged.map((e) => e.id),
+      options?.rebuild,
+    );
   };
 
   const writeCardTagLinks: EntityStore['writeCardTagLinks'] = (cardId, tagIds) => {
+    let changed = false;
     setState((draft) => {
       const current = draft.cardTags[cardId];
       const same =
@@ -388,15 +413,20 @@ export function createEntityStore(): EntityStore {
       const next: Record<string, CardTagLink> = {};
       for (const tagId of tagIds) next[tagId] = { card_id: cardId, tag_id: tagId };
       draft.cardTags[cardId] = next;
+      changed = true;
     });
+    // The link set is the cold paint's derivation input (chips derive
+    // card → links → tags), so it rides the cache with the rows.
+    if (changed) cachePut(cardTagsKey(cardId), tagIds);
   };
 
   // ── cards + lists (#134 phase 2) ──────────────────────────────────────
   // The same identity-stable merge writeTags runs: a re-ingested snapshot
   // must not churn references for every selector watching a row, and the
-  // write skips rows that did not change. Memory-only rows (no cache
-  // write-through — see the header): the board's own cache entry carries
-  // them, and no surface reads a card before its board snapshot lands.
+  // write skips rows that did not change. Changed rows write through to
+  // the cache (#135) as `card:${id}` / `list:${id}` — the same value the
+  // merge landed, so a guarded row caches what the op wrote, never the
+  // snapshot's older read.
 
   /** Field-for-field equality — the merge's "unchanged" verdict. Lists
    * are flat primitives; cards add the assignees id array (order is the
@@ -433,13 +463,18 @@ export function createEntityStore(): EntityStore {
   /** The op decode's patch write: merge one card's changed fields into
    * its row, keeping the row's identity when nothing differs. */
   const patchCard = (id: string, patch: Partial<CardEntity>) => {
+    // Reads before writes: the merge's verdict is computed from the
+    // existing row, then the whole next row lands in one store write —
+    // and the same next row is what the cache holds (write-through
+    // mirrors the store, never a partial read of it).
+    const existing = state.cards[id];
+    if (!existing) return; // a temp id, or an already-gone row — nothing to patch
+    const next: CardEntity = { ...existing, ...patch };
+    if (sameCard(existing, next)) return; // identity-stable: no write, no churn
     setState((draft) => {
-      const existing = draft.cards[id];
-      if (!existing) return; // a temp id, or an already-gone row — nothing to patch
-      const next: CardEntity = { ...existing, ...patch };
-      if (sameCard(existing, next)) return; // identity-stable: no write, no churn
       draft.cards[id] = next;
     });
+    cachePut(cardKey(id), next);
   };
 
   const writeBoardOp: EntityStore['writeBoardOp'] = (payload, now) => {
@@ -515,6 +550,9 @@ export function createEntityStore(): EntityStore {
   };
 
   const clear: EntityStore['clear'] = () => {
+    // Memory rows only — the sign-out path's cachePurge owns the cached
+    // half (the store is user-scoped exactly like the cache, L2 rule 6,
+    // and a purge holds writes off until the next scope arrives).
     setState((draft) => {
       draft.tags = {};
       draft.cardTags = {};
@@ -643,46 +681,108 @@ export function createEntityStore(): EntityStore {
       const { tags: _chips, ...row } = card;
       return (keep?.has(cardGuard(card.id)) && state.cards[card.id]) || row;
     });
+    applyCardRows(boardId, listRows, cardRows, { rebuild: true });
+  };
+
+  /** Merge card and list rows into the store — the ingest pass and the
+   *  cold-paint hydration share one writer so their semantics cannot
+   *  drift. Identity-stable: a row the store already holds unchanged
+   *  keeps its reference (the poll re-ingests the whole board every
+   *  cycle — churn here would re-run every watching selector).
+   *
+   *  `rebuild` (a durable snapshot: authoritative for the board it
+   *  carries) rebuilds the board's list index and each carried list's
+   *  card index — entries that vanished drop out. Without it (the
+   *  hydration's fill-only pass) the indexes only gain ids.
+   *
+   *  `fillOnly` never overwrites a row the store already holds: a
+   *  hydrated cached read is OLDER than any row the store holds by
+   *  construction — the store wrote that row after the cache entry
+   *  landed — so the merge skips it (the #243 guard rule, applied at
+   *  hydration's layer). Without it the merge itself decides
+   *  changed-vs-unchanged and writes the changed rows through to the
+   *  cache (the guard already ran: the cached value is the store's). */
+  const applyCardRows = (
+    boardId: string,
+    listRows: ListEntity[],
+    cardRows: CardEntity[],
+    options: { rebuild?: boolean; fillOnly?: boolean } = {},
+  ) => {
     const mergedLists: ListEntity[] = [];
+    const changedLists: ListEntity[] = [];
     for (const row of listRows) {
       const existing = state.lists[row.id];
-      mergedLists.push(existing && sameList(existing, row) ? existing : row);
+      if (existing && (options.fillOnly || sameList(existing, row))) {
+        mergedLists.push(existing);
+        continue;
+      }
+      mergedLists.push(row);
+      changedLists.push(row);
     }
     const mergedCards: CardEntity[] = [];
+    const changedCards: CardEntity[] = [];
     for (const row of cardRows) {
       const existing = state.cards[row.id];
-      mergedCards.push(existing && sameCard(existing, row) ? existing : row);
+      if (existing && (options.fillOnly || sameCard(existing, row))) {
+        mergedCards.push(existing);
+        continue;
+      }
+      mergedCards.push(row);
+      changedCards.push(row);
     }
-    // Rows, then the indexes, in one draft pass: a snapshot is
-    // authoritative for the board it carries, so the board's list index
-    // and each carried list's card index REBUILD (entries that vanished
-    // drop out — a list deleted elsewhere leaves no ghost membership).
+    // Rows, then the indexes, in one draft pass.
     setState((draft) => {
       for (const row of mergedLists) draft.lists[row.id] = row;
       for (const row of mergedCards) draft.cards[row.id] = row;
-      if (boardId) {
-        const listIds: Record<string, true> = {};
-        for (const row of mergedLists) listIds[row.id] = true;
-        draft.boardListIds[boardId] = listIds;
-      }
-      const byList = new Map<string, Record<string, true>>();
-      for (const row of mergedLists) byList.set(row.id, {});
-      for (const row of mergedCards) {
-        const carried = byList.get(row.list_id);
-        if (carried) {
-          carried[row.id] = true;
-          // A card whose list the snapshot did not carry (a partial shape
-          // the server does not send, but the boundary never assumes):
-          // merge into that list's existing index instead of dropping
-          // its members — the merge knows only what it was told.
-        } else if (draft.listCardIds[row.list_id]) {
-          draft.listCardIds[row.list_id][row.id] = true;
-        } else {
-          byList.set(row.list_id, { [row.id]: true });
+      if (options.rebuild) {
+        if (boardId) {
+          const listIds: Record<string, true> = {};
+          for (const row of mergedLists) listIds[row.id] = true;
+          draft.boardListIds[boardId] = listIds;
+        }
+        const byList = new Map<string, Record<string, true>>();
+        for (const row of mergedLists) byList.set(row.id, {});
+        for (const row of mergedCards) {
+          const carried = byList.get(row.list_id);
+          if (carried) {
+            carried[row.id] = true;
+            // A card whose list the snapshot did not carry (a partial shape
+            // the server does not send, but the boundary never assumes):
+            // merge into that list's existing index instead of dropping
+            // its members — the merge knows only what it was told.
+          } else if (draft.listCardIds[row.list_id]) {
+            draft.listCardIds[row.list_id][row.id] = true;
+          } else {
+            byList.set(row.list_id, { [row.id]: true });
+          }
+        }
+        for (const [listId, ids] of byList) draft.listCardIds[listId] = ids;
+      } else {
+        // Accumulate (the hydration's fill-only pass): the indexes only
+        // gain ids, and only for lists this pass actually carried — a
+        // vanished list's ghost membership is the rebuild's job to drop.
+        if (boardId && mergedLists.length > 0) {
+          const listIds = { ...draft.boardListIds[boardId] };
+          for (const row of mergedLists) listIds[row.id] = true;
+          draft.boardListIds[boardId] = listIds;
+        }
+        const carried = new Set(mergedLists.map((row) => row.id));
+        for (const row of mergedCards) {
+          if (!carried.has(row.list_id)) continue;
+          const ids = { ...draft.listCardIds[row.list_id] };
+          ids[row.id] = true;
+          draft.listCardIds[row.list_id] = ids;
         }
       }
-      for (const [listId, ids] of byList) draft.listCardIds[listId] = ids;
     });
+    // Write-through only what changed — the cache holds exactly what the
+    // store landed, never a rewrite of an identical row (a fill-only
+    // pass reads rows the cache already holds; re-putting them would
+    // churn IndexedDB and refresh LRU clocks for nothing).
+    if (!options.fillOnly) {
+      for (const row of changedLists) cachePut(listKey(row.id), row);
+      for (const row of changedCards) cachePut(cardKey(row.id), row);
+    }
   };
 
   // The workspace-scoped slices (members, teams, memberships, access,
@@ -696,6 +796,7 @@ export function createEntityStore(): EntityStore {
   });
 
   return {
+    ...workspace,
     writeTags,
     writeCardTagLinks,
     writeBoardOp,
@@ -706,7 +807,8 @@ export function createEntityStore(): EntityStore {
     cardById,
     cardsOfList,
     ingestBoardSnapshot,
-    ...workspace,
+    hydrateBoardFromCache: (boardId) => hydrateBoardFromCache(boardId, setState),
+    hydrateWorkspaceFromCache: (workspaceId) => hydrateWorkspaceFromCache(workspaceId, setState),
   };
 }
 

@@ -6,7 +6,7 @@
 // route's setup, so every signal/effect/memo keeps the owner and
 // creation order it always had.
 import { liveQuery, useNavigate, type RouteProps } from '@solidjs/router';
-import { createMemo } from 'solid-js';
+import { createEffect, createMemo } from 'solid-js';
 
 import { getMe } from '../../../lib/auth';
 import { useEntities } from '../../../lib/entity-store';
@@ -38,6 +38,17 @@ export function createMembersSync(props: RouteProps<'/w/:workspaceId/members'>) 
   const navigate = useNavigate();
   const me = createMemo(() => getMe());
   const entities = useEntities();
+  // Cold paint (ADR-2, #135): the roster fills from the per-entity cache
+  // while the detail snapshot is in flight — fire-and-forget, fill-only
+  // (a row the store holds is never regressed); the snapshot's own
+  // merge replaces the cached rows in the pass it owns. Param-keyed:
+  // navigating to another workspace reuses this component.
+  createEffect(
+    () => props.params.workspaceId,
+    (workspaceId) => {
+      void entities.hydrateWorkspaceFromCache(workspaceId);
+    },
+  );
 
   // One shared live channel: durable snapshots via the SSE producer, provisional ops via the relay.
   const workspaceLive = liveQuery(workspaceStream, 'workspace');
