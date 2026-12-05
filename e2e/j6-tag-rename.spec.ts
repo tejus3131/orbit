@@ -25,7 +25,11 @@
 // propagation refetches that are not. (#126 scoped the bindings, so
 // cross-workspace writes no longer resync strangers — but a
 // same-workspace write still legitimately wakes a same-workspace
-// observer.)
+// observer.) That includes r126: its noise journey writes
+// team_members and board rows in THIS workspace, and this file's
+// rename wakes r126's board topic through the board stream's `tags`
+// binding — so the two files serialize as a project chain, r126
+// strictly after J6, and may never overlap on the shared stack.
 import { expect, test, type Browser, type Page } from '@playwright/test';
 
 import { card, gotoHydrated } from './support/board';
@@ -150,6 +154,7 @@ test('a tag rename reaches the board chips with zero refetches', async ({ page, 
 
   // The actor renames in her own context (the per-tag page); Mia's
   // page stays put and must hear about it through realtime + the store.
+  let failed = false;
   const actorCtx = await browser.newContext({
     storageState: authFile('owner'),
     serviceWorkers: 'block',
@@ -197,8 +202,18 @@ test('a tag rename reaches the board chips with zero refetches', async ({ page, 
     ).toEqual([]);
     const pushes = (await wsPushes(page)) - baselinePushes;
     expect(pushes, 'workspaceStream pushed values during propagation').toBe(0);
+  } catch (error) {
+    failed = true;
+    throw error;
   } finally {
     await actorCtx.close().catch(() => {});
+    // A CI retry (retries: 1) must start from the seed, not from this
+    // attempt's rename — the standalone restore test below runs only
+    // after the whole file, never between attempt and retry. The
+    // restore error is swallowed so it cannot masquerade as a
+    // propagation failure; the restore test still fails independently
+    // if the seed is stuck.
+    if (failed) await restorePerfTag(browser).catch(() => {});
   }
 });
 
@@ -228,6 +243,7 @@ test('a tag rename reaches the tags hub with zero refetches', async ({ page, bro
   const fetched = collectRefetches(page);
 
   // The actor renames in her own context.
+  let failed = false;
   const actorCtx = await browser.newContext({
     storageState: authFile('owner'),
     serviceWorkers: 'block',
@@ -262,8 +278,15 @@ test('a tag rename reaches the tags hub with zero refetches', async ({ page, bro
       hubFetched,
       `hub observer refetched during propagation: ${hubFetched.join(' | ')}`,
     ).toEqual([]);
+  } catch (error) {
+    failed = true;
+    throw error;
   } finally {
     await actorCtx.close().catch(() => {});
+    // Same retry contract as the board journey: restore the seed so a
+    // CI retry starts clean; swallow the restore error so the
+    // propagation failure stays the reported one.
+    if (failed) await restorePerfTag(browser).catch(() => {});
   }
 });
 

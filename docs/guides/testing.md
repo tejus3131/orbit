@@ -121,7 +121,13 @@ finished writing ([`playwright.config.ts`](../../playwright.config.ts)):
 a concurrently running journey's writes legitimately resync open
 observers — any `team_members` write anywhere resyncs every open
 board, and J4 writes chat on the very board J6 observes — and those
-fetches would read as propagation refetches that are not.
+fetches would read as propagation refetches that are not. The two
+canonical files measure each other as noise too (r126's noise journey
+writes `team_members` and board rows in J6's workspace, waking its
+observers; J6's rename wakes r126's board topic through the board
+stream's `tags` binding), so r126 runs in its own project
+(`chromium-canonical-bindings`) strictly after J6 — the two files may
+never overlap on the shared stack.
 
 J10 measures timings, so it gets the same treatment in reverse: it runs
 in its own project (`chromium-perf`, with its `perf-setup` sign-in) that
