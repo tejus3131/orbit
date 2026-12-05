@@ -298,7 +298,7 @@ export function createDashboardWire(options: {
 }): DashboardWire {
   let rt: DashboardRt | null = null;
   const [decided, setDecided] = createSignal(false);
-  const ready = (async () => {
+  const decide = async () => {
     // Server render serves the v1 seed exactly as before — the transport
     // is browser-only and the SSR output must stay byte-identical (A7).
     // (window, not @solidjs/web's isServer: a static @solidjs/web import
@@ -344,6 +344,19 @@ export function createDashboardWire(options: {
       ),
     );
     setDecided(true);
+  };
+  // The decision never rejects into the engine's stream: an unreachable
+  // flags read (offline before the decision lands — the offlineQuery
+  // wrapper's cold-device rethrow, #254's contract — or a failed
+  // server-function call) must not change the offline face. Decide v1:
+  // the route serves its v1 channel and mounts the watch exactly as
+  // flag-off (A7). rt stays null.
+  const ready = (async () => {
+    try {
+      await decide();
+    } catch {
+      setDecided(true);
+    }
   })();
   return {
     sourceStream: async () => {

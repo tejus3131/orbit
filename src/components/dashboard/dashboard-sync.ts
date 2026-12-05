@@ -108,10 +108,26 @@ export function createDashboardSync() {
   const [wire, setWire] = createSignal<
     import('../../lib/boards/rt-dashboard').DashboardWire | null
   >(null);
-  const wireP: Promise<import('../../lib/boards/rt-dashboard').DashboardWire> =
-    import('../../lib/boards/rt-dashboard').then((m) => {
+  // The v1 wire, for the path where the lazy module itself is unreachable
+  // (a failed chunk fetch, the flags read dying with the page offline):
+  // the route serves its v1 channel and mounts the watch exactly as
+  // flag-off (A7 — an unreachable flag must not change the offline face).
+  const v1Wire = (): import('../../lib/boards/rt-dashboard').DashboardWire => ({
+    sourceStream: async () => boardsLive(),
+    status: () => null,
+    adopt: () => {},
+    watch: () => true,
+    dispose: () => {},
+  });
+  const wireP: Promise<import('../../lib/boards/rt-dashboard').DashboardWire> = (async () => {
+    try {
+      // The owner is captured synchronously: after the import's async
+      // gap the component's owner context is gone, and the wire's
+      // topic-set effect would register unowned (never disposed).
+      const owner = getOwner();
+      const m = await import('../../lib/boards/rt-dashboard');
       const w = m.createDashboardWire({
-        owner: getOwner(),
+        owner,
         me,
         workspaces,
         resnapshot: () => getBoardsSnapshot(),
@@ -126,7 +142,12 @@ export function createDashboardSync() {
       });
       setWire(w);
       return w;
-    });
+    } catch {
+      const w = v1Wire();
+      setWire(w);
+      return w;
+    }
+  })();
   onCleanup(() => void wireP.then((w) => w.dispose()));
 
   // Warm opens paint from the cache first (the same contract the board

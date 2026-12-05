@@ -24,6 +24,16 @@ vi.mock('../cache', async (importOriginal) => {
   };
 });
 
+// The wire's offline-decision test mocks this module (top level: vitest
+// hoists mocks). The rt tests never touch it — createDashboardRt takes
+// its transport by injection and never reads a flag.
+vi.mock('../flags/snapshot', () => ({
+  getFlagSnapshot: vi.fn(async () => {
+    throw new Error('offline rethrow (#254)');
+  }),
+  flagValue: () => false,
+}));
+
 import { createDashboardRt } from './rt-dashboard';
 import { createRtTransport } from '../rt/connection';
 import { connectivity } from '../offline-state';
@@ -372,5 +382,36 @@ describe('flag on — the fold into the boards fork', () => {
     await settled();
     expect(resnapshots.length).toBe(2); // no stacking
     await stream.cancel?.();
+  });
+});
+
+describe('the dashboard wire', () => {
+  // The wire's decision is the '/' route's only new failure mode: an
+  // unreachable flags read (the offline contract's rethrow path on a
+  // cold offline device, #291's CI pair) must decide v1 — the route
+  // serves its v1 channel and mounts the watch exactly as flag-off
+  // (A7) — never reject into the engine's stream (which would reset
+  // the view after the cache seed painted and drop the board cards).
+  it('an unreachable flags read decides v1: the fallback serves and the watch mounts', async () => {
+    const { createDashboardWire } = await import('./rt-dashboard');
+    let fallbackServed = 0;
+    const wire = createDashboardWire({
+      owner: null,
+      me: () => ({ id: ME }),
+      workspaces: () => [{ id: WS }],
+      resnapshot: async () => null,
+      fallback: async function* () {
+        fallbackServed += 1;
+        yield { boards: [], access: {} };
+      },
+    });
+    const source = await wire.sourceStream();
+    expect(fallbackServed).toBe(0); // the factory returned; nothing pulled yet
+    const iterator = source[Symbol.asyncIterator]();
+    await iterator.next();
+    expect(fallbackServed).toBe(1); // the v1 channel IS the source
+    expect(wire.watch()).toBe(true); // the v1 MembershipWatch mounts
+    expect(wire.status()).toBe(null); // the v1 wire's own status word applies
+    wire.dispose();
   });
 });
