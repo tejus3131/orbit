@@ -117,7 +117,11 @@ export default defineConfig({
       use: { ...devices['Desktop Chrome'] },
       dependencies: [
         ...(process.env.E2E_WEBKIT ? ['webkit'] : []),
-        'chromium',
+        // E2E_CANONICAL_ONLY (pnpm test:e2e:canonical) runs the chain on
+        // its OWN stack (the e2e-full workflow's canonical job, #277):
+        // physical isolation replaces the wait-for-quiet ordering, so the
+        // `chromium` dependency drops there — and only there.
+        ...(process.env.E2E_CANONICAL_ONLY ? [] : ['chromium']),
         // The matrix writes to the shared boards too — it must be quiet
         // before the canonical journeys measure.
         ...(process.env.E2E_NETWORK ? ['chromium-network'] : []),

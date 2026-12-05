@@ -1,0 +1,129 @@
+# The FULL Playwright suite, sharded (#277) — the tier above the PR
+# smoke gate (quality.yml's e2e job). Runs on every qualifying merge to
+# preview and nightly, so every journey still gates what ships before
+# the release PR: a red run here is fix-forward on preview, never a
+# silent gap.
+#
+# Sharding is Playwright's own --shard split of the `chromium` project
+# across two jobs — each on its OWN local Supabase stack (each job runs
+# `supabase start && db reset`), so journeys in different shards are
+# physically isolated and cannot resync each other's observers. The
+# canonical chain (J6 → r126 → card-rename) keeps its single quiet
+# fabric: its own job, its own stack, no `chromium` dependency
+# (E2E_CANONICAL_ONLY in playwright.config.ts).
+#
+# Zero provider credentials (ADR-15): push/scheduled runs only, no
+# environment, and every stack is local — PR runs never see this
+# workflow. Every job runs a package.json script, never an inline
+# command, same contract as quality.yml.
+name: e2e-full
+
+on:
+  push:
+    branches: [preview]
+  schedule:
+    - cron: '27 2 * * *' # nightly, before network-nightly's 03:41
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-full-${{ github.ref }}
+  cancel-in-progress: false # a merge queue heals; never cancel mid-shard
+
+jobs:
+  # The functional journeys, split across two stacks. Playwright's
+  # --shard distributes the selected project's files deterministically;
+  # the `setup` project (sign-in states) runs in full in each shard
+  # because it is a project dependency, and each shard's stack is its
+  # own, so both sign in against their own seeded database.
+  shard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false # a red shard must not cancel its sibling mid-run
+      matrix:
+        shard: [1, 2]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # Browser binaries are keyed on the lockfile (it pins the
+      # Playwright version); the OS packages they need come from apt
+      # every run — they are not cacheable here.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+      - name: Install Chromium (headless shell + OS deps)
+        run: pnpm test:e2e:browsers
+      - name: Start local Supabase stack
+        uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
+        with:
+          version: 3.4.0
+      - name: Start stack + run migrations + seed
+        run: pnpm dev:stack && pnpm dev:reset
+      # Builds the app and serves it on :3000 (playwright.config.ts
+      # webServer), then runs this shard's half of the functional
+      # journeys; CI retries a failure once so a flake shows as "flaky".
+      - name: E2E shard ${{ matrix.shard }}/2 (Playwright)
+        run: pnpm test:e2e:shard -- --shard=${{ matrix.shard }}/2
+      - name: Upload report, traces and videos
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-report-shard-${{ matrix.shard }}
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7
+
+  # The canonical chain (J6's zero-refetch, r126's push counts, the
+  # card-rename zero-observer wire) on its own quiet stack: the
+  # measurement journeys assert exact fetch/push counts, and their own
+  # job means no other journey — in any shard — shares this stack. The
+  # three files serialize through their project dependency chain, same
+  # as a local `pnpm test:e2e` run.
+  canonical:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+      - name: Install Chromium (headless shell + OS deps)
+        run: pnpm test:e2e:browsers
+      - name: Start local Supabase stack
+        uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
+        with:
+          version: 3.4.0
+      - name: Start stack + run migrations + seed
+        run: pnpm dev:stack && pnpm dev:reset
+      - name: E2E canonical chain (Playwright)
+        run: pnpm test:e2e:canonical
+      - name: Upload report, traces and videos
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-report-canonical
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7
