@@ -197,6 +197,13 @@ const WS_SAMPLES: Record<WorkspaceOpPayload['kind'], WorkspaceOpPayload> = {
   'team-member': { kind: 'team-member', teamId: 't1', userId: 'u2', role: 'admin' },
   'team-access': { kind: 'team-access', boardId: 'b1', teamId: 't1', access: 'edit' },
   'ws-policy-changed': { kind: 'ws-policy-changed', boardCreation: 'everyone' },
+  'tag-changed': {
+    kind: 'tag-changed',
+    tagId: 't1',
+    workspaceId: 'ws1',
+    name: 'beta',
+    description: 'renamed',
+  },
 };
 
 const WS_CTX = {

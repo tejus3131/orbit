@@ -96,11 +96,11 @@ export function createEngine<S extends object>(options: {
   merge: (draft: S, snapshot: S, keep: ReadonlySet<string>) => void;
   /** Fresh-identity copy of a snapshot (replay passes need one). */
   clone: (snapshot: S) => S;
-  /** Normalize a durable snapshot into the L2 entity store (ADR-1). Runs
-   *  inside the merge pass on EVERY durable emission — live values and
-   *  refresh feeds alike; local op applies never trigger it. Absent when
-   *  the engine's shape has no entity projection yet. */
-  ingest?: (snapshot: S) => void;
+  /** Normalize a durable snapshot into the L2 entity store (ADR-1) on
+   *  EVERY durable emission. `keep` = the in-flight guard set (#243): a
+   *  guarded row is NEWER than this snapshot's — the protection the view
+   *  merge already gets. Absent when the shape has no entity projection. */
+  ingest?: (snapshot: S, keep: ReadonlySet<string>) => void;
   /** Optional reactive wire state (a liveQuery's `status()`), mapped onto
    *  the engine's status words. Absent → the source's onstatus hook. */
   status?: () => string;
@@ -133,7 +133,7 @@ function createEngineBody<S extends object>(
   clone: (snapshot: S) => S,
   wireStatus?: () => string,
   refresh?: () => Promise<S>,
-  ingest?: (snapshot: S) => void,
+  ingest?: (snapshot: S, keep: ReadonlySet<string>) => void,
 ): Engine<S> {
   // ── durable source + transport status ─────────────────────────────────
   const [statusSignal, setStatus] = createSignal<SyncStatus>('connecting');
@@ -552,7 +552,7 @@ function createEngineBody<S extends object>(
     // see the rows in the same pass the view that carries them renders.
     // The source's LOADING placeholder (the `empty` seed) is not a
     // durable emission — it would wipe nothing but means nothing; skip it.
-    if (ingest && snapshot !== empty) ingest(snapshot);
+    if (ingest && snapshot !== empty) ingest(snapshot, keep);
     setView((draft) => {
       merge(draft, snapshot, keep);
     });

@@ -13,6 +13,10 @@ export function createTagEdit(options: {
   tagId: Accessor<string>;
   /** The workspace engine's refresh — a save re-reads the snapshot. */
   refresh: () => Promise<void>;
+  /** The server-confirmed row after a save (#243): the author announces
+   *  it on the workspace relay so every open surface's entity store and
+   *  detail draft move in the same frame, with zero re-reads. */
+  onSaved?: (row: { tagId: string; name: string; description: string }) => void;
 }) {
   const [renaming, setRenaming] = createSignal(false);
   const [renameDraft, setRenameDraft] = createSignal('');
@@ -21,8 +25,13 @@ export function createTagEdit(options: {
     if (!renameDraft().trim()) return;
     setRenameError(null);
     try {
-      await updateTag(options.tagId(), { name: renameDraft() });
+      const saved = await updateTag(options.tagId(), { name: renameDraft() });
       setRenaming(false);
+      options.onSaved?.({
+        tagId: options.tagId(),
+        name: saved.name,
+        description: saved.description,
+      });
       await options.refresh();
     } catch (err) {
       setRenameError(errorMessage(err));
@@ -35,7 +44,12 @@ export function createTagEdit(options: {
     setEditingDescription(false);
     setDescriptionError(null);
     try {
-      await updateTag(options.tagId(), { description: descriptionDraft() });
+      const saved = await updateTag(options.tagId(), { description: descriptionDraft() });
+      options.onSaved?.({
+        tagId: options.tagId(),
+        name: saved.name,
+        description: saved.description,
+      });
       await options.refresh();
     } catch (err) {
       setDescriptionError(errorMessage(err));

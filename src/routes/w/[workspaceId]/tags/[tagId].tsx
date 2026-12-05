@@ -23,8 +23,18 @@ import { createTagFeed } from '../../../../components/tags/tag-feed';
 import { cachePut, cachedStream } from '../../../../lib/cache';
 import { useEntities } from '../../../../lib/entity-store';
 import { useOffline } from '../../../../lib/use-offline';
+import { getMe } from '../../../../lib/auth';
 import { createEngine } from '../../../../lib/sync';
-import { mergeWorkspaceDetail } from '../../../../lib/workspace-ops';
+import { createWorkspaceRelay } from '../../../../lib/workspace-relay';
+import {
+  applyDetailOp,
+  echoDetailOp,
+  guardsForDetailOp,
+  mergeWorkspaceDetail,
+  tempIdsForDetailOp,
+  WS_OPS_KNOWN,
+  type WorkspaceOpPayload,
+} from '../../../../lib/workspace-ops';
 import {
   getWorkspaceSnapshot,
   workspaceStream,
@@ -64,7 +74,9 @@ export default function TagPage(props: RouteProps<'/w/:workspaceId/tags/:tagId'>
     }),
     merge: mergeWorkspaceDetail,
     // The vocabulary lands in the entity store with every snapshot.
-    ingest: (detail) => entities.ingestWorkspaceDetail(detail),
+    // Guarded ids keep their local rows (#243 — a relayed rename a
+    // snapshot's read predates must not revert the store).
+    ingest: (detail, keep) => entities.ingestWorkspaceDetail(detail, keep),
     status: () => workspaceLive.status(props.params.workspaceId),
     refresh: async () => {
       const snapshot = await getWorkspaceSnapshot(props.params.workspaceId);
@@ -82,6 +94,51 @@ export default function TagPage(props: RouteProps<'/w/:workspaceId/tags/:tagId'>
   const tag = createMemo(() => entities.tagById(props.params.tagId) ?? null);
   const isAdmin = () => detail()?.myRole === 'owner' || detail()?.myRole === 'admin';
 
+  const me = createMemo(() => getMe());
+
+  // ── the relay: the author announces saved renames; receivers write ─────
+  // The entity store (the L2 typed row event) and hold the detail draft's
+  // row as a provisional — the stream itself no longer re-reads for a
+  // rename (#243, J6's zero-refetch bar). The author's own broadcast
+  // never loops back; their page converges through the refresh below.
+  const relay = createWorkspaceRelay(
+    () => props.params.workspaceId,
+    () => me(),
+    (op) => {
+      if (!('payload' in op) || !op.payload || typeof op.payload !== 'object') return;
+      const payload = op.payload as WorkspaceOpPayload;
+      if (!WS_OPS_KNOWN.has(payload.kind)) return;
+      if (payload.kind === 'tag-changed') {
+        entities.writeTags(payload.workspaceId, [
+          { id: payload.tagId, name: payload.name, description: payload.description },
+        ]);
+      }
+      engine.applyRemote(
+        {
+          kind: payload.kind,
+          guards: guardsForDetailOp(payload, me()?.id ?? null),
+          tempIds: tempIdsForDetailOp(payload),
+          apply: (draft) =>
+            applyDetailOp(draft, payload, me()?.id ?? null, new Date().toISOString()),
+          echo: (durable) => echoDetailOp(durable, payload, me()?.id ?? null),
+        },
+        op.opId,
+      );
+    },
+  );
+  const announceTag = (row: { tagId: string; name: string; description: string }) => {
+    relay.broadcastOp({
+      opId: crypto.randomUUID(),
+      payload: {
+        kind: 'tag-changed',
+        tagId: row.tagId,
+        workspaceId: props.params.workspaceId,
+        name: row.name,
+        description: row.description,
+      },
+    });
+  };
+
   const offline = useOffline();
   // The event capsule: its filter, pagination, and live-refresh signals.
   const feed = createTagFeed({
@@ -94,6 +151,7 @@ export default function TagPage(props: RouteProps<'/w/:workspaceId/tags/:tagId'>
   const edit = createTagEdit({
     tagId: () => props.params.tagId,
     refresh: () => engine.refresh(),
+    onSaved: announceTag,
   });
 
   return (

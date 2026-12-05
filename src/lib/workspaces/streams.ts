@@ -79,10 +79,21 @@ export const workspaceStream = live(async function* (
       { event: '*', schema: 'public', table: 'workspaces', filter: `id=eq.${workspaceId}` },
       control.onChanged,
     )
-    // The workspace's tag vocabulary changes reshuffle every tag picker.
+    // The workspace's tag vocabulary joins reshuffle every tag picker —
+    // but only CREATION wakes the stream (J6, #243): a rename's UPDATE
+    // rides the workspace relay as a targeted `tag-changed` op into the
+    // entity store and the detail draft, so the one-row change never
+    // re-runs this full read (the canonical test's zero-refetch bar).
+    // Tags are never deleted (0067), so INSERTs are the whole remaining
+    // story for the snapshot's vocabulary.
     .on(
       'postgres_changes',
-      { event: '*', schema: 'public', table: 'tags', filter: `workspace_id=eq.${workspaceId}` },
+      {
+        event: 'INSERT',
+        schema: 'public',
+        table: 'tags',
+        filter: `workspace_id=eq.${workspaceId}`,
+      },
       control.onChanged,
     )
     // Teams re-shape the management surface live.

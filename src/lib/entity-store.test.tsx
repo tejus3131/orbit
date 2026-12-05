@@ -399,6 +399,37 @@ describe('entity store', () => {
     dispose();
   });
 
+  // #243 — a durable snapshot whose read started before a relayed rename
+  // committed carries the OLD name; the engine hands the op's guards to
+  // the ingest so the guarded row keeps the value the op wrote.
+  it('ingestWorkspaceDetail keeps a guarded row at its local value', () => {
+    const { store, dispose } = makeStore();
+    store.ingestWorkspaceDetail(wsDetail([{ id: 't1', name: 'alpha', description: 'a' }]));
+    flush();
+    // The relay op lands first: the store holds the new name.
+    store.writeTags('ws1', [{ id: 't1', name: 'beta', description: 'a' }]);
+    flush();
+    // Then the stale snapshot lands with the op's guard still held.
+    store.ingestWorkspaceDetail(
+      wsDetail([{ id: 't1', name: 'alpha', description: 'a' }]),
+      new Set(['t1']),
+    );
+    flush();
+    expect(store.tagById('t1')?.name).toBe('beta');
+    // Unguarded rows still update, and the guarded id stays indexed.
+    store.ingestWorkspaceDetail(
+      wsDetail([
+        { id: 't1', name: 'alpha', description: 'a' },
+        { id: 't2', name: 'gamma', description: '' },
+      ]),
+      new Set(['t1']),
+    );
+    flush();
+    expect(store.tagById('t1')?.name).toBe('beta');
+    expect(store.tagsOfWorkspace('ws1').map((t) => t.id)).toEqual(['t1', 't2']);
+    dispose();
+  });
+
   it('clear drops everything (the account-switch path)', () => {
     const { store, dispose } = makeStore();
     store.writeTags('ws1', [{ id: 't1', name: 'alpha' }]);

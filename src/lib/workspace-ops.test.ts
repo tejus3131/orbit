@@ -1,0 +1,89 @@
+// The workspace op registry's tag-changed op (#243): the rename's
+// targeted relay payload. The canonical test's zero-refetch bar rides on
+// it — receivers write the entity store and hold the detail draft's row
+// as a provisional, and nothing re-reads the workspace for a one-row
+// change. These pin the registry's three halves: guards (the merge's
+// keep), the draft patch, and the durable echo that retires the op.
+import { describe, expect, it } from 'vitest';
+
+import {
+  applyDetailOp,
+  describeWorkspaceOp,
+  echoDetailOp,
+  guardsForDetailOp,
+  tempIdsForDetailOp,
+  wsDescribeContext,
+  WS_OPS_KNOWN,
+  type WorkspaceOpPayload,
+} from './workspace-ops';
+import type { WorkspaceDetail } from './workspaces';
+
+const detail = (
+  tags: Array<{ id: string; name: string; description: string }>,
+): WorkspaceDetail => ({
+  workspace: { id: 'ws1', name: 'Alpha', invite_domains: [], board_creation: 'everyone' },
+  myRole: 'member',
+  members: [],
+  invites: [],
+  boards: [],
+  retiredBoards: [],
+  access: {},
+  tags,
+  teams: [],
+  deactivatedTeams: [],
+  teamAccess: {},
+});
+
+const rename: WorkspaceOpPayload = {
+  kind: 'tag-changed',
+  tagId: 't1',
+  workspaceId: 'ws1',
+  name: 'beta',
+  description: 'renamed',
+};
+
+describe('tag-changed op (#243)', () => {
+  it('is a known op kind, guarded by its tag id, with no temp ids', () => {
+    expect(WS_OPS_KNOWN.has('tag-changed')).toBe(true);
+    expect(guardsForDetailOp(rename, null)).toEqual(['t1']);
+    expect(tempIdsForDetailOp(rename)).toEqual([]);
+  });
+
+  it('patches the draft row and re-sorts the vocabulary', () => {
+    const draft = detail([
+      { id: 't1', name: 'alpha', description: 'a' },
+      { id: 't2', name: 'zeta', description: '' },
+    ]);
+    applyDetailOp(draft, rename, null, '');
+    expect(draft.tags.map((t: { id: string; name: string }) => `${t.id}:${t.name}`)).toEqual([
+      't2:zeta',
+      't1:beta',
+    ]);
+    expect(draft.tags[1].description).toBe('renamed');
+  });
+
+  it('a tag the draft has never seen joins the vocabulary (create race)', () => {
+    const draft = detail([]);
+    applyDetailOp(draft, rename, null, '');
+    expect(draft.tags.map((t) => t.id)).toEqual(['t1']);
+  });
+
+  it('the echo matches only the durable snapshot that carries the rename', () => {
+    expect(
+      echoDetailOp(detail([{ id: 't1', name: 'alpha', description: 'a' }]), rename, null),
+    ).toBe(false);
+    expect(
+      echoDetailOp(detail([{ id: 't1', name: 'beta', description: 'renamed' }]), rename, null),
+    ).toBe(true);
+    // A stale name with the new description (or vice versa) is not the echo.
+    expect(echoDetailOp(detail([{ id: 't1', name: 'beta', description: 'a' }]), rename, null)).toBe(
+      false,
+    );
+  });
+
+  it('describes the rename in the person’s words (#121)', () => {
+    expect(describeWorkspaceOp(rename, wsDescribeContext(detail([])))).toBe(
+      'rename the tag to “beta”',
+    );
+  });
+});

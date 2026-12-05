@@ -56,8 +56,11 @@
 // workspaceStream), so they measure actual delivery, not the UI's shadow
 // of it. Like J6 they need a quiet fabric — a concurrently running
 // journey's writes in workspace A would legitimately wake an A viewer —
-// hence this file runs in the `chromium-canonical` project, strictly
-// after every other journey has finished writing.
+// hence this file runs in its own `chromium-canonical-bindings` project,
+// strictly after every other journey has finished writing, J6's
+// canonical journeys included (this file's noise writes wake J6's
+// observers, and J6's rename wakes this file's board topic through
+// the board stream's `tags` binding).
 import { expect, test, type Browser, type Page } from '@playwright/test';
 
 import { card, gotoHydrated, openWorkspace } from './support/board';

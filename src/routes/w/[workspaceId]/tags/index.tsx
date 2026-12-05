@@ -6,7 +6,15 @@ import { type RouteProps, liveQuery } from '@solidjs/router';
 import { For, Show, createEffect, createMemo, createSignal } from 'solid-js';
 
 import { createEngine } from '../../../../lib/sync';
-import { mergeWorkspaceDetail } from '../../../../lib/workspace-ops';
+import {
+  applyDetailOp,
+  echoDetailOp,
+  guardsForDetailOp,
+  mergeWorkspaceDetail,
+  tempIdsForDetailOp,
+  WS_OPS_KNOWN,
+  type WorkspaceOpPayload,
+} from '../../../../lib/workspace-ops';
 import { findOrCreateTag } from '../../../../lib/boards';
 import { getTagCardCounts } from '../../../../lib/tags';
 import {
@@ -18,6 +26,8 @@ import {
 import { errorMessage } from '../../../../lib/error-message';
 import { cachedStream, cachePut } from '../../../../lib/cache';
 import { useEntities } from '../../../../lib/entity-store';
+import { getMe } from '../../../../lib/auth';
+import { createWorkspaceRelay } from '../../../../lib/workspace-relay';
 import { brand } from '../../../../lib/brand';
 import { useOffline } from '../../../../lib/use-offline';
 import { OfflineNote } from '../../../../components/OfflineNote';
@@ -55,7 +65,9 @@ export default function TagsPage(props: RouteProps<'/w/:workspaceId/tags'>) {
     merge: mergeWorkspaceDetail,
     // The vocabulary lands in the entity store with every snapshot —
     // the list below reads it through the tagsOfWorkspace selector.
-    ingest: (detail) => entities.ingestWorkspaceDetail(detail),
+    // Guarded ids keep their local rows (#243 — a relayed rename a
+    // snapshot's read predates must not revert the store).
+    ingest: (detail, keep) => entities.ingestWorkspaceDetail(detail, keep),
     status: () => workspaceLive.status(props.params.workspaceId),
     refresh: async () => {
       const snapshot = await getWorkspaceSnapshot(props.params.workspaceId);
@@ -78,19 +90,56 @@ export default function TagsPage(props: RouteProps<'/w/:workspaceId/tags'>) {
   // disabled; the vocabulary itself renders from the cached detail.
   const offline = useOffline();
 
+  // The relay (#243): a teammate's rename arrives as a targeted
+  // `tag-changed` op — the entity store write repaints the rows in this
+  // frame, and the detail draft's row holds as a provisional until the
+  // durable poll echoes it. The stream itself no longer re-reads for a
+  // rename, so there is nothing else to hear it through.
+  const me = createMemo(() => getMe());
+  const relay = createWorkspaceRelay(
+    () => props.params.workspaceId,
+    () => me(),
+    (op) => {
+      if (!('payload' in op) || !op.payload || typeof op.payload !== 'object') return;
+      const payload = op.payload as WorkspaceOpPayload;
+      if (!WS_OPS_KNOWN.has(payload.kind)) return;
+      if (payload.kind === 'tag-changed') {
+        entities.writeTags(payload.workspaceId, [
+          { id: payload.tagId, name: payload.name, description: payload.description },
+        ]);
+      }
+      engine.applyRemote(
+        {
+          kind: payload.kind,
+          guards: guardsForDetailOp(payload, me()?.id ?? null),
+          tempIds: tempIdsForDetailOp(payload),
+          apply: (draft) =>
+            applyDetailOp(draft, payload, me()?.id ?? null, new Date().toISOString()),
+          echo: (durable) => echoDetailOp(durable, payload, me()?.id ?? null),
+        },
+        op.opId,
+      );
+    },
+  );
+
   // Card counts per tag — visible cards only (RLS on card_tags). null
   // until the server answers: offline they are unknown, and "0 cards"
   // would be untrue. The verdict rides the compute, so they load on
   // their own when the connection returns.
   const [counts, setCounts] = createSignal<Record<string, number> | null>(null);
+  // The ids as ONE sorted string (#243): a rename re-creates the tags
+  // array (the store's rows are immutable) and re-sorts it (the list is
+  // name-sorted), but the id SET is unchanged — sorted, the memo holds,
+  // and the counts query does not re-fire for a one-row change (J6's
+  // zero-fetch bar). A created tag adds an id and re-fires, as it should.
+  const tagIds = createMemo(() =>
+    tags()
+      .map((tag) => tag.id)
+      .sort()
+      .join(','),
+  );
   createEffect(
-    () =>
-      [
-        tags()
-          .map((tag) => tag.id)
-          .join(','),
-        offline(),
-      ] as const,
+    () => [tagIds(), offline()] as const,
     ([ids]) => {
       if (!ids) return;
       getTagCardCounts(ids.split(',').filter(Boolean))

@@ -105,21 +105,15 @@ The journeys, one file each:
 | `net-matrix.spec.ts`              | the network-condition matrix (#151): offline, slow 3G, flaky hops, reconnect and expired sessions over the core journeys — its own project, `pnpm test:e2e:network` |
 
 J6 is the canonical test from [`ui-data.md`](../architecture/ui-data.md):
-it asserts **zero** observer refetches, not just the end state — and per
-[overview.md](../architecture/overview.md) → "The canonical test today:
-fails", **both** journeys are **known expected failures** (`test.fail`)
-with the same root cause: `workspaceStream` re-runs its full read on a
-tags change, a re-fetch per viewer for a one-row change. On the board
-journey the chips themselves move through `boardStream`'s in-memory
-fold — the observer's browser fetches exactly nothing, and the journey
-asserts that zero — but the board route also opens `workspaceStream`
-(for the settings drawer), and its re-fetch happens server-side inside
-the already-open stream, invisible to request capture; the journey
-counts the pushed values instead, and today one arrives. The hub
-journey sees the same push plus the counts liveQuery re-firing
-(`getTagCardCounts`). Both stay red-as-expected until the
-store/consolidation phase removes the workspace refetch; the day one
-passes, its `test.fail` line goes.
+it asserts **zero** observer refetches, not just the end state. Since
+#243 both journeys pass for real: the rename reaches the board chips
+through `boardStream`'s in-memory fold and every other store reader
+through the workspace relay's targeted `tag-changed` op (one entity-store
+write, one frame); `workspaceStream` binds tag INSERTs only, so a rename
+re-runs no workspace read and pushes nothing, and the hub's counts query
+keys on the tag id set, so it does not re-fire either. The journeys'
+assertions are the standing guard: any regression back to a re-read or a
+re-fired query turns them red again.
 
 Both J6 journeys measure fetches, so they run in their own Playwright
 project (`chromium-canonical`) strictly after every other journey has
@@ -127,7 +121,13 @@ finished writing ([`playwright.config.ts`](../../playwright.config.ts)):
 a concurrently running journey's writes legitimately resync open
 observers — any `team_members` write anywhere resyncs every open
 board, and J4 writes chat on the very board J6 observes — and those
-fetches would read as propagation refetches that are not.
+fetches would read as propagation refetches that are not. The two
+canonical files measure each other as noise too (r126's noise journey
+writes `team_members` and board rows in J6's workspace, waking its
+observers; J6's rename wakes r126's board topic through the board
+stream's `tags` binding), so r126 runs in its own project
+(`chromium-canonical-bindings`) strictly after J6 — the two files may
+never overlap on the shared stack.
 
 J10 measures timings, so it gets the same treatment in reverse: it runs
 in its own project (`chromium-perf`, with its `perf-setup` sign-in) that

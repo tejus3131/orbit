@@ -74,7 +74,9 @@ export function createWorkspaceSync(props: RouteProps<'/b/:boardId'>, sync: Boar
     merge: mergeWorkspaceDetail,
     // The workspace's tag vocabulary joins the entity store too —
     // richer rows than the board's chips carry (descriptions land).
-    ingest: (detail) => entities.ingestWorkspaceDetail(detail),
+    // Guarded ids keep their local rows (#243 — a relayed rename a
+    // snapshot's read predates must not revert the store).
+    ingest: (detail, keep) => entities.ingestWorkspaceDetail(detail, keep),
     status: () => workspaceLive.status(view().board.workspace_id ?? ''),
     refresh: async () => {
       const wsId = view().board.workspace_id;
@@ -141,6 +143,15 @@ export function createWorkspaceSync(props: RouteProps<'/b/:boardId'>, sync: Boar
       if ('payload' in op && op.payload && typeof op.payload === 'object') {
         const payload = op.payload as WorkspaceOpPayload;
         if (!WS_OPS_KNOWN.has(payload.kind)) return;
+        // A tag rename lands in the entity store first (#243): the chips
+        // resolve names from the store (L2's typed row event), so every
+        // chip moves in this frame — the draft patch below covers the
+        // picker and mention surfaces that still read the detail.
+        if (payload.kind === 'tag-changed') {
+          entities.writeTags(payload.workspaceId, [
+            { id: payload.tagId, name: payload.name, description: payload.description },
+          ]);
+        }
         const meId = me()?.id ?? null;
         wsEngine.applyRemote(
           {

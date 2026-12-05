@@ -159,21 +159,24 @@ dashboard it's `boardsStream`, `myMembershipWatch` and
 6. The function returns the JSON-RPC result and fires `captureToolCall`
    to PostHog without waiting for it (line 1342).
 
-### The canonical test today: **fails**
+### The canonical test today: **fails on other one-row changes**
 
 Renaming a tag today:
 
 - **Passes on the board page.** `boardStream` folds the `tags` row in
   memory (no query, no resync), and chips read the name from the entity
   store, so every chip on an open board updates in one frame.
-- **Fails on the workspace stream.** The same row wakes every viewer's
-  `workspaceStream` for that workspace, and each re-runs the full
-  `loadWorkspaceDetail` read (`src/lib/workspaces/queries.ts:76`). That is a
-  re-fetch per viewer for a one-row change. The tag hub and tag page get
-  the new name only through that re-fetch.
-- **Other one-row changes are worse.** Any `team_members` change anywhere
-  triggers a `resync` on every open board (`src/lib/boards/stream.ts`) and a
-  re-snapshot on every dashboard (`boardsStream`).
+- **Passes on the workspace stream.** Since #243 the rename travels as
+  the workspace relay's targeted `tag-changed` op into the entity store
+  and the ws-detail drafts; `workspaceStream` binds tag INSERTs only, so
+  the rename re-runs no workspace read and pushes nothing (J6 —
+  `e2e/j6-tag-rename.spec.ts` — asserts the zero criterion for real).
+- **Other one-row changes are still worse.** Any `team_members` change
+  anywhere triggers a `resync` on every open board
+  (`src/lib/boards/stream.ts`) and a re-snapshot on every dashboard
+  (`boardsStream`); every other `workspaceStream` binding still re-runs
+  the full `loadWorkspaceDetail` read per viewer. Those wait on the
+  store/consolidation phase (#133/#134).
 
 ---
 
@@ -250,7 +253,8 @@ flowchart TB
 If a one-row change triggers a snapshot, a poll, or a refetch anywhere,
 the layering is broken. This is the acceptance test for the store,
 transport and consolidation phases, and the rule every new feature is
-reviewed against. It does not pass today; Part 1 says why.
+reviewed against. The tag-rename journeys pass today (`e2e/j6-tag-rename.spec.ts`,
+card #243); Part 1 records which one-row changes still violate it.
 
 ### The locked decisions
 

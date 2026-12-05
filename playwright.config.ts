@@ -22,7 +22,12 @@ const stack = REMOTE ? null : localStack();
 // The canonical journeys (J6, r126) measure observer fetches, and the
 // perf journey (J10) measures timings — both need a quiet fabric, so each
 // runs in its own project, strictly after every other journey — see the
-// project definitions below.
+// project definitions below. The two canonical files also measure EACH
+// OTHER as noise (J6's rename wakes the board topic through its `tags`
+// binding; r126's noise writes wake any open workspace-A page), so they
+// serialize as a two-project chain, never as parallel files.
+const J6_CANONICAL = /j6-tag-rename\.spec\.ts/;
+const R126_CANONICAL = /r126-scoped-bindings\.spec\.ts/;
 const CANONICAL = /(j6-tag-rename|r126-scoped-bindings)\.spec\.ts/;
 const PERF_JOURNEY = /j10-perf-baseline\.spec\.ts/;
 // The network-condition matrix (#151): offline, slow 3G, flaky hops,
@@ -114,7 +119,21 @@ export default defineConfig({
         // before the canonical journeys measure.
         ...(process.env.E2E_NETWORK ? ['chromium-network'] : []),
       ],
-      testMatch: CANONICAL,
+      testMatch: J6_CANONICAL,
+    },
+    // r126 measures EXACT push counts while deliberately writing
+    // team_members and board rows in workspace A — writes that
+    // legitimately wake any same-workspace observer, including J6's.
+    // Playwright has no per-project `workers`, so the two files
+    // serialize as two projects in a dependency chain (#243: with the
+    // J6 journeys unmasked, the overlap went CI-red — a rename woke
+    // r126's board topic mid-measure, and r126's noise woke J6's
+    // workspaceStream).
+    {
+      name: 'chromium-canonical-bindings',
+      use: { ...devices['Desktop Chrome'] },
+      dependencies: ['chromium-canonical'],
+      testMatch: R126_CANONICAL,
     },
     // The network matrix's own project (#151): exists only under
     // E2E_NETWORK (`pnpm test:e2e:network`), so `pnpm test:e2e` — the
