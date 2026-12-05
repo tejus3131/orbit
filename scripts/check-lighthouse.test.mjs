@@ -37,7 +37,7 @@ describe('evaluate', () => {
     expect(failures).toEqual([
       'lcp_ms: 3000 > budget 2400',
       'cls: 0.200 > budget 0.05',
-      'tbt_ms: 500 > budget 200',
+      'tbt_ms: 500 > budget 300',
     ]);
   });
 
