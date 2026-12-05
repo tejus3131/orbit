@@ -41,6 +41,13 @@ const LABELS: Record<string, string> = {
   team: 'this team',
   decommissioned: 'the decommissioned notice',
   'board-access': 'board access',
+  'tag-description': 'the tag description',
+  'tag-feed': 'the event feed',
+  'save-status': 'the save status',
+  revoke: 'the revoke section',
+  'mcp-setup': 'the client setup guide',
+  'mcp-tools': 'the tool reference',
+  'mcp-error-codes': 'the error codes',
 };
 
 export type PanelBoundaryProps = ParentProps & {
