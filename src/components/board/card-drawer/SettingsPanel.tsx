@@ -15,7 +15,7 @@ import { renderMarkdown, type MarkdownContext } from '../../../lib/markdown';
 import type { CardEventRow, CardView, CrossCard } from '../../../lib/boards';
 import type { Member, TeamView } from '../../../lib/workspaces';
 import type { CardDrawerProps } from './types';
-import { actorName, eventLine, timeAgo } from './timeline-text';
+import { TimelineRow } from './timeline-text';
 
 export function SettingsPanel(props: {
   card: CardView | undefined;
@@ -390,35 +390,7 @@ export function SettingsPanel(props: {
             onClick={props.onBodyClick}
             onMouseOver={props.onBodyHover}
           >
-            <For each={props.timelineRows}>
-              {(row) => (
-                <li
-                  data-event-kind={row.kind}
-                  class="relative text-xs leading-relaxed text-neutral-500 dark:text-neutral-400"
-                >
-                  <span class="absolute -left-[17px] top-1.5 h-1.5 w-1.5 rounded-full bg-neutral-300 dark:bg-neutral-600" />
-                  <Show
-                    when={row.actor_id}
-                    fallback={
-                      <span class="font-medium text-neutral-700 dark:text-neutral-200">
-                        {actorName(props.members, row.actor_id)}
-                      </span>
-                    }
-                  >
-                    <span class="orb-mention" data-user-id={row.actor_id}>
-                      {actorName(props.members, row.actor_id)}
-                    </span>
-                  </Show>{' '}
-                  {eventLine(row, props.members, props.workspaceTags)}
-                  <Show when={row.agent}>
-                    <span class="ml-0.5 rounded bg-indigo-100 px-1 text-[9px] font-semibold uppercase tracking-wide text-indigo-600 dark:bg-indigo-500/20 dark:text-indigo-300">
-                      via agent
-                    </span>
-                  </Show>
-                  <span class="ml-1 text-[10px] text-neutral-400">{timeAgo(row.created_at)}</span>
-                </li>
-              )}
-            </For>
+            <For each={props.timelineRows}>{(row) => <TimelineRow row={row} />}</For>
           </ol>
         </Show>
       </div>
