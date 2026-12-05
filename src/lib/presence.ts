@@ -4,10 +4,14 @@
 // board; broadcast carries "this card is being dragged" ghosts so you see
 // movement before the drop commits server-side.
 import { createEffect, createSignal, onCleanup } from 'solid-js';
-import type { RealtimeChannel } from '@supabase/supabase-js';
 
 import { browserClient, realtimeAuthToken } from './supabase-client';
-import { logWarn } from './logger';
+import {
+  createVersionedChannel,
+  type VersionedChannel,
+  type VersionedChannelClient,
+  type VersionedChannelOverrides,
+} from './rt/versioned-channel';
 import type { MeProfile } from './auth';
 import type { BoardOp, BoardOpFail } from './board-ops';
 export interface PresenceUser {
@@ -30,101 +34,102 @@ export function createBoardPresence(
   boardId: string,
   me: () => MeProfile | null,
   onOp?: (op: BoardOp | BoardOpFail) => void,
+  overrides?: VersionedChannelOverrides,
 ) {
   const [others, setOthers] = createSignal<PresenceUser[]>([]);
   const [remoteDrag, setRemoteDrag] = createSignal<RemoteDrag | null>(null);
 
-  let channel: RealtimeChannel | null = null;
-  let client: ReturnType<typeof browserClient> = null;
-  /** Set by onCleanup — the async join continuation checks it so a
-   *  fast unmount never subscribes a channel that was just removed. */
-  let disposed = false;
+  let vc: VersionedChannel | null = null;
   /** The renewable drag-ghost expiry — re-armed by every drag broadcast. */
   let dragExpiry: ReturnType<typeof setTimeout> | null = null;
   // Subscribe once the signed-in profile resolves (the async model holds
-  // the effect until then; signed-out boards never subscribe). The join is
-  // PRIVATE: channel membership is authorized against realtime.messages
-  // RLS at join (migration 0102) — a board member joins, anyone else is
-  // refused and the page simply runs without presence. The token must be
-  // on the socket before subscribe (realtimeAuthToken).
+  // the effect until then; signed-out boards never subscribe). The join
+  // is PRIVATE and VERSIONED (#284b): the topic name carries the current
+  // presence version (realtime_topic_versions, RLS-scoped) and the join
+  // is authorized against realtime.messages RLS at join (migration 0102,
+  // grammar 0136) — a board member joins at the current version, anyone
+  // else (or a stale version) is refused and the page simply runs
+  // without presence. The rotation poll re-reads the version and
+  // rejoins under the new name when an access removal rotated it.
   createEffect(
     () => ({ profile: me(), enabled: !!browserClient() }),
     ({ profile, enabled }) => {
-      if (!profile || !enabled || channel) return;
-      client = browserClient();
-      const self =
-        channel ??
-        client!.channel(`presence-board-${boardId}`, {
-          config: { private: true, presence: { key: profile.id } },
-        });
-      channel = self;
-
-      self
-        .on('presence', { event: 'sync' }, () => {
-          const state = self.presenceState<Record<string, unknown>>();
-          const users: PresenceUser[] = [];
-          for (const [key, metas] of Object.entries(state)) {
-            if (key === profile.id) continue;
-            const meta = metas[metas.length - 1] as Partial<PresenceUser>;
-            users.push({
-              userId: key,
-              name: meta?.name ?? 'Someone',
-              avatarUrl: meta?.avatarUrl ?? null,
+      if (!profile || !enabled || vc) return;
+      const client = overrides?.client ?? (browserClient() as unknown as VersionedChannelClient);
+      if (!client) return;
+      vc = createVersionedChannel({
+        scope: 'presence',
+        id: boardId,
+        config: { presence: { key: profile.id } },
+        wire: (self) => {
+          self
+            .on('presence', { event: 'sync' }, () => {
+              const state = self.presenceState<Record<string, unknown>>();
+              const users: PresenceUser[] = [];
+              for (const [key, metas] of Object.entries(state)) {
+                if (key === profile.id) continue;
+                const meta = metas[metas.length - 1] as Partial<PresenceUser>;
+                users.push({
+                  userId: key,
+                  name: meta?.name ?? 'Someone',
+                  avatarUrl: meta?.avatarUrl ?? null,
+                });
+              }
+              setOthers(users);
+            })
+            .on('broadcast', { event: 'drag' }, ({ payload }) => {
+              const data = payload as RemoteDrag | null;
+              // One RENEWABLE timer per drag, not one per broadcast: every
+              // message (hover, heartbeat) re-arms the same window, so a live
+              // drag never expires mid-flight — the ghost dies only when the
+              // drag goes silent (lost dragend, closed tab).
+              if (dragExpiry) {
+                clearTimeout(dragExpiry);
+                dragExpiry = null;
+              }
+              if (!data || data.cardId === '') {
+                setRemoteDrag(null);
+              } else if (data.cardId) {
+                setRemoteDrag(data);
+                dragExpiry = setTimeout(() => setRemoteDrag(null), 4000);
+              }
+            })
+            // Provisional ops: another viewer changed something — apply it as a
+            // prediction now; the durable echo reconciles it. The fail relay
+            // drops the prediction when the author's write didn't land.
+            .on('broadcast', { event: 'op' }, ({ payload }) => {
+              const op = payload as BoardOp | null;
+              if (op?.opId) onOp?.(op);
+            })
+            .on('broadcast', { event: 'op-fail' }, ({ payload }) => {
+              const fail = payload as BoardOpFail | null;
+              if (fail?.opId) onOp?.(fail);
             });
-          }
-          setOthers(users);
-        })
-        .on('broadcast', { event: 'drag' }, ({ payload }) => {
-          const data = payload as RemoteDrag | null;
-          // One RENEWABLE timer per drag, not one per broadcast: every
-          // message (hover, heartbeat) re-arms the same window, so a live
-          // drag never expires mid-flight — the ghost dies only when the
-          // drag goes silent (lost dragend, closed tab).
-          if (dragExpiry) {
-            clearTimeout(dragExpiry);
-            dragExpiry = null;
-          }
-          if (!data || data.cardId === '') {
-            setRemoteDrag(null);
-          } else if (data.cardId) {
-            setRemoteDrag(data);
-            dragExpiry = setTimeout(() => setRemoteDrag(null), 4000);
-          }
-        })
-        // Provisional ops: another viewer changed something — apply it as a
-        // prediction now; the durable echo reconciles it. The fail relay
-        // drops the prediction when the author's write didn't land.
-        .on('broadcast', { event: 'op' }, ({ payload }) => {
-          const op = payload as BoardOp | null;
-          if (op?.opId) onOp?.(op);
-        })
-        .on('broadcast', { event: 'op-fail' }, ({ payload }) => {
-          const fail = payload as BoardOpFail | null;
-          if (fail?.opId) onOp?.(fail);
-        });
-      // Session before subscribe (L1): the private join carries the
-      // access token, so the socket must hold it first. A refused join
-      // (not a member, token gone) degrades quietly — presence and ghosts
-      // just don't light up.
-      void realtimeAuthToken(client!).then((token) => {
-        if (!token || disposed) return;
-        void self.subscribe((status, err) => {
-          if (status === 'SUBSCRIBED') {
-            void self.track({
-              name: profile.display_name || profile.email.split('@')[0],
-              avatarUrl: profile.avatar_url,
-            });
-          } else if (status === 'CHANNEL_ERROR') {
-            logWarn('board presence', 'channel_refused');
-          }
-        });
+        },
+        client,
+        authToken:
+          overrides?.authToken ??
+          (() => realtimeAuthToken(browserClient() as Parameters<typeof realtimeAuthToken>[0])),
+        readVersion: overrides?.readVersion,
+        onSubscribed: (self) => {
+          // Presence starts tracking only once an incarnation is live;
+          // every post-rotate incarnation re-tracks.
+          void self.track({
+            name: profile.display_name || profile.email.split('@')[0],
+            avatarUrl: profile.avatar_url,
+          });
+        },
+        probeAccess: overrides?.probeAccess,
+        pollMs: overrides?.pollMs,
+        logContext: 'board presence',
       });
+      vc.start();
     },
   );
 
   /** Broadcast a drag-in-progress ghost (null cardId ends it). */
   const broadcastDrag = (cardId: string | null, name: string, height?: number | null) => {
-    void channel?.send({
+    void vc?.current()?.send({
       type: 'broadcast',
       event: 'drag',
       payload: { cardId: cardId ?? '', name, height: height ?? null },
@@ -135,12 +140,12 @@ export function createBoardPresence(
   const broadcastDragHover = (
     cardId: string | null,
     name: string,
-    height: number | null,
-    listId: string | null,
-    index: number | null,
+    height?: number | null,
+    listId?: string | null,
+    index?: number | null,
   ) => {
     if (!cardId) return;
-    void channel?.send({
+    void vc?.current()?.send({
       type: 'broadcast',
       event: 'drag',
       payload: {
@@ -156,18 +161,17 @@ export function createBoardPresence(
   /** Relay an op to the other viewers (provisional application on arrival;
    *  the durable echo remains the source of truth). */
   const broadcastOp = (op: BoardOp) => {
-    void channel?.send({ type: 'broadcast', event: 'op', payload: op });
+    void vc?.current()?.send({ type: 'broadcast', event: 'op', payload: op });
   };
 
   /** Tell the other viewers the write failed: drop the prediction. */
   const broadcastOpFail = (opId: string) => {
-    void channel?.send({ type: 'broadcast', event: 'op-fail', payload: { opId } });
+    void vc?.current()?.send({ type: 'broadcast', event: 'op-fail', payload: { opId } });
   };
 
   onCleanup(() => {
-    disposed = true;
     if (dragExpiry) clearTimeout(dragExpiry);
-    if (client && channel) void client.removeChannel(channel);
+    vc?.stop();
   });
 
   return { others, remoteDrag, broadcastDrag, broadcastDragHover, broadcastOp, broadcastOpFail };
