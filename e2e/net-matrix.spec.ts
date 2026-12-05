@@ -10,7 +10,7 @@
 // `pnpm test:e2e:network` — E2E_NETWORK in playwright.config.ts): the
 // throttled and fault-injected journeys are slower and
 // condition-sensitive, so they gate sync/service-worker/cache PRs and
-// the nightly run instead of growing every PR's e2e job
+// the nightly run instead of growing quality's network-matrix job
 // (docs/runbooks/ci-cd.md).
 //
 // Each journey runs in a context it opens itself, so a condition

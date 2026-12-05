@@ -39,7 +39,7 @@ const PERF_JOURNEY = /j10-perf-baseline\.spec\.ts/;
 // reconnect and expired sessions over the core journeys. Its own
 // project (E2E_NETWORK, `pnpm test:e2e:network`) — the conditions are
 // slower and condition-sensitive, so it gates sync/SW/cache PRs and
-// the nightly run instead of every PR's e2e job.
+// the nightly run instead of quality's network-matrix job.
 const NETWORK_JOURNEY = /net-matrix\.spec\.ts/;
 
 // The perf projects (J10) exist only under E2E_PERF/BASE_URL — and they
