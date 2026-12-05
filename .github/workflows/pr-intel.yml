@@ -198,23 +198,31 @@ jobs:
             // there (pre-split revisions hold them all in index.ts,
             // so the same regex works before and after the split).
             const extract = (rev) => {
-              const files = execSync(
+              const tsFiles = execSync(
                 `git ls-tree -r --name-only ${rev} -- supabase/functions/mcp/`,
                 { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 },
               ).split('\n').filter(p => p.endsWith('.ts'));
               const names = [];
-              for (const p of files) {
+              for (const p of tsFiles) {
                 const src = execSync(
                   `git show ${rev}:${p}`,
                   { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 },
                 );
                 names.push(...(src.match(/^ {4}name:\s*'([a-z_]+)',\s*$/gm)?.map(m => m.match(/'([^']+)'/)[1]) ?? []));
               }
-              return names;
+              // The tree's .ts count, not the diff's: the drift warning
+              // must fire whenever the head TREE has tool files but no
+              // extractable names — even if this PR touched only
+              // non-.ts files there (#279 review).
+              return { names, tsFileCount: tsFiles.length };
             };
-            let baseTools = [], headTools = [];
-            try { baseTools = extract(base); } catch { /* new file or base lacks it */ }
-            try { headTools = extract('HEAD'); } catch { /* deleted? report that */ }
+            let baseTools = [], headTools = [], headTsFiles = 0;
+            try { baseTools = extract(base).names; } catch { /* new file or base lacks it */ }
+            try {
+              const head = extract('HEAD');
+              headTools = head.names;
+              headTsFiles = head.tsFileCount;
+            } catch { /* deleted? report that */ }
             // Fail loud, never silent (#279): the extractor is
             // indentation-coupled. If the head revision has .ts files
             // under the MCP function but yields zero tool names, the
@@ -222,7 +230,6 @@ jobs:
             // "no additions/removals" would read as false-clean on the
             // highest-stakes surface. A warning line — the report stays
             // a review aid, never a blocking check.
-            const headTsFiles = files.filter(f => f.filename.startsWith('supabase/functions/mcp/') && f.filename.endsWith('.ts')).length;
             const extractWarning = headTsFiles > 0 && headTools.length === 0
               ? ['', '> ⚠️ **Extractor warning:** the head revision has ' + headTsFiles + ' .ts file(s) under `supabase/functions/mcp/` but the tool-name extract found none. The extraction regex may have drifted (formatting or refactor) — review the tool diff manually.']
               : [];
