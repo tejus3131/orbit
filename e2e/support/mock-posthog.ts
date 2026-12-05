@@ -1,21 +1,24 @@
 // The e2e flags stand-in (card #289): a tiny PostHog /flags endpoint the
-// webServer's POSTHOG_* env points at, so the flags runtime evaluates the
-// registry deterministically — through the REAL evaluation path
-// (provider.ts's /flags fetch → evaluate.ts's typing), with no PostHog
-// account, no network, and no app-side override mechanism. Every
-// registered flag not listed here resolves to its declared fallback,
-// exactly as the contract reads a missing value.
+// FLAG-ON server's POSTHOG_* env points at (playwright.config.ts's
+// :3100 webServer), so the flags runtime evaluates the registry
+// deterministically — through the REAL evaluation path (provider.ts's
+// /flags fetch → evaluate.ts's typing), with no PostHog account, no
+// network, and no app-side override mechanism. Every registered flag
+// not listed here resolves to its declared fallback, exactly as the
+// contract reads a missing value.
 //
-// The forcing is SCOPED to the journey that owns it: the card #289
-// board-surface journey's signed-in viewer. The provider sends the
-// authenticated user's UUID as the evaluation's distinct_id
-// (src/lib/flags/provider.ts), so the mock keys the forced values on
-// it — every other signed-in user and every anonymous evaluation gets
-// the registry fallbacks, and the suite's other journeys exercise the
-// flag-off surface, byte-identical to preview (A7). Forcing every
-// journey instead was tried and was wrong: the latency and refetch
-// journeys (r126, access-grant-live) measure the flag-off surface by
-// contract, and a flag-on transport there breaks their assertions.
+// The forcing is SCOPED to the card #289 board-surface journey's
+// signed-in viewer. The provider sends the authenticated user's UUID as
+// the evaluation's distinct_id (src/lib/flags/provider.ts), so the mock
+// keys the forced values on it. Only the :3100 server reads this mock —
+// the default suite's server carries no POSTHOG_* env at all — so no
+// other journey can see a forced value: the default suite exercises the
+// flag-off surface, byte-identical to preview (A7). Forcing the default
+// server instead was tried and was wrong: the offline and refetch
+// journeys sign in as the member seat, and a flag-on board surface
+// there broke the offline reconnect contract (the Offline chip's
+// status source is the v1 wire — a known flag-on gap, recorded on the
+// card).
 import http from 'node:http';
 
 import { USERS } from './seed';
