@@ -127,7 +127,12 @@ async function main() {
       continue;
     }
     console.log(`backport: checking #${pr.number} — ${pr.title}`);
-    const stranded = strandedPatches(sh('git', ['cherry', 'origin/preview', pr.mergeCommit.oid]));
+    // The limit (^1) keeps the range to the merge's OWN commits —
+    // without it, an earlier un-backported hotfix's patches would ride
+    // into this PR's branch and issue.
+    const stranded = strandedPatches(
+      sh('git', ['cherry', 'origin/preview', pr.mergeCommit.oid, `${pr.mergeCommit.oid}^1`]),
+    );
     if (stranded.length === 0) {
       console.log(`backport: #${pr.number} already in preview (patch-id match) — nothing to do`);
       continue;

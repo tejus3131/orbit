@@ -28,7 +28,10 @@ export function checkNamesFromWorkflow(content) {
     if (!inJobs) continue;
     const job = line.match(/^  ([a-z0-9_-]+):\s*$/); // exactly two spaces: a job id
     if (job) names.add(job[1]);
-    const named = line.match(/^\s+name:\s*(\S+)\s*$/);
+    // job level only: a step's `- name:` is 6-space indented; a job's
+    // name: is exactly 4 — matching step names would make the
+    // cross-assert a weaker superset check
+    const named = line.match(/^ {4}name:\s*(\S+)\s*$/);
     if (named) names.add(named[1]);
   }
   return names;
@@ -142,16 +145,28 @@ async function main() {
       );
     expectedBypassIds.add(String(u.id));
   }
-  const bypass = detailed['Protect main'].bypass_actors ?? [];
-  const bypassIds = bypass.map((a) => String(a.actor_id ?? a.actor?.id ?? a.actor?.login ?? '?'));
-  const bypassMatches =
-    bypassIds.length === expectedBypassIds.size &&
-    [...expectedBypassIds].every((id) => bypassIds.includes(id));
-  if (!bypassMatches) {
-    fail(
-      'DRIFT',
-      `"Protect main" bypass list is [${bypass.map((a) => `${a.actor_type}:${a.actor_id}`).join(', ') || 'EMPTY'}] but the docs say exactly [${expectedBypass.join(', ')}]. The bypass actor is the 2am escape hatch (hotfix.md) — an EMPTY list just blocks hotfix PRs; an unexpected entry is a merged-away authorization boundary.`,
+  // The REST API returns bypass_actors ONLY to callers with write
+  // access to the ruleset — a read token (this job, by design) gets a
+  // response with the field ABSENT. Absence is UNKNOWN, not EMPTY: the
+  // pre-flip state happens to expect [], but post-flip a missing field
+  // must not read as drift (chronic false DRIFT = alarm fatigue).
+  const bypass = detailed['Protect main'].bypass_actors;
+  if (bypass === undefined) {
+    console.error(
+      '::warning::bypass_actors is not visible to this token (the API returns it only to write-access callers). The bypass-list assert is SKIPPED this run — verify it by hand (Settings → Rules → Protect main) or run this workflow from a write-capable context.',
     );
+  }
+  if (Array.isArray(bypass)) {
+    const bypassIds = bypass.map((a) => String(a.actor_id ?? a.actor?.id ?? a.actor?.login ?? '?'));
+    const bypassMatches =
+      bypassIds.length === expectedBypassIds.size &&
+      [...expectedBypassIds].every((id) => bypassIds.includes(id));
+    if (!bypassMatches) {
+      fail(
+        'DRIFT',
+        `"Protect main" bypass list is [${bypass.map((a) => `${a.actor_type}:${a.actor_id}`).join(', ') || 'EMPTY'}] but the docs say exactly [${expectedBypass.join(', ')}]. The bypass actor is the 2am escape hatch (hotfix.md) — an EMPTY list just blocks hotfix PRs; an unexpected entry is a merged-away authorization boundary.`,
+      );
+    }
   }
 
   // 2. Production environment: reviewers + branch policy still set.

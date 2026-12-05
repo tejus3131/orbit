@@ -134,7 +134,11 @@ leaves the ruleset green while every PR blocks at "Expected"). Failures
 are labeled **INFRA** (API unavailable — do not change settings in
 response) or **DRIFT** (settings genuinely differ from the documented
 state — restore them, or update the tripwire in the same edit if the
-change was deliberate).
+change was deliberate). One caveat: the REST API returns the bypass
+list only to write-access callers, so the tripwire's read-only token
+SKIPS the bypass assert with a warning when the field is not visible —
+verify the bypass list by hand after the flip (Settings → Rules →
+Protect main).
 
 Scheduled workflows auto-disable after ~60 days of repo inactivity;
 this repo merges often, but if the tripwire ever stops firing, Actions

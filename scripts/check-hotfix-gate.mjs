@@ -156,6 +156,27 @@ export function userLogins(owners) {
   return { logins: [...logins], nonUser };
 }
 
+/**
+ * The per-path decision core (exported for unit tests — the round-1
+ * author-set bug was precisely a regression class this extraction
+ * pins): the union of user owners of the changed paths, the files no
+ * rule with a resolvable user owner matches, and every non-user owner
+ * seen (teams/emails authorize nothing on a personal repo).
+ */
+export function ownersOfPaths(rules, filenames) {
+  const pathOwners = new Set();
+  const unowned = [];
+  const nonUserOwners = new Set();
+  for (const filename of filenames) {
+    const owners = ownersForPath(rules, filename);
+    const { logins, nonUser } = userLogins(owners ?? []);
+    for (const nu of nonUser) nonUserOwners.add(nu);
+    for (const l of logins) pathOwners.add(l);
+    if (!owners || (logins.length === 0 && nonUser.length > 0)) unowned.push(filename);
+  }
+  return { pathOwners, unowned, nonUserOwners };
+}
+
 /** The release/history-absorption plumbing PR: base==main && head==preview, same repo. */
 export function isPlumbingPr(ev) {
   return ev.baseRef === 'main' && ev.headRef === 'preview' && ev.headRepo === ev.repository;
@@ -266,7 +287,9 @@ async function main() {
     // use — that is the discipline hotfix.md builds.
     const workflowEdits = files
       .map((f) => f.filename)
-      .filter((p) => p.startsWith('.github/workflows/'));
+      // case-insensitive: only the lowercase path executes today, but
+      // the compare is free hardening against a future divergence
+      .filter((p) => p.toLowerCase().startsWith('.github/workflows/'));
     if (workflowEdits.length > 0 && !plumbing) {
       violation(
         `this PR modifies ${workflowEdits.join(', ')} — workflow changes can never self-authorize (the head copy of a workflow is what executes). Land it via the ruleset bypass so the change is conspicuous, per hotfix.md.`,
@@ -281,17 +304,13 @@ async function main() {
     }
 
     // --- (b) PR author is an owner of every changed path ----------------
-    // Owners OF THE CHANGED PATHS — not every login in the file: with
-    // `* @alice` and `/docs/ @bob`, alice cannot merge a docs change.
-    const unowned = [];
-    const pathOwners = new Set(); // union of user owners of the changed paths
-    for (const f of files) {
-      const owners = ownersForPath(codeowners, f.filename);
-      const { logins, nonUser } = userLogins(owners ?? []);
-      for (const nu of nonUser) nonUserOwners.add(nu);
-      for (const l of logins) pathOwners.add(l);
-      if (!owners || (logins.length === 0 && nonUser.length > 0)) unowned.push(f.filename);
-    }
+    const decision = ownersOfPaths(
+      codeowners,
+      files.map((f) => f.filename),
+    );
+    for (const nu of decision.nonUserOwners) nonUserOwners.add(nu);
+    const unowned = decision.unowned;
+    const pathOwners = decision.pathOwners;
     if (unowned.length > 0) {
       violation(
         `no CODEOWNERS rule with a resolvable user owner matches: ${unowned.slice(0, 10).join(', ')}${unowned.length > 10 ? ' …' : ''}. Add a rule (in a separate PR) or bypass deliberately.`,
@@ -347,7 +366,7 @@ async function main() {
         const foreign = bad.filter((b) => !b.includes('no linked'));
         if (foreign.length > 0)
           violation(
-            `non-owner commits on this PR: ${foreign.join('; ')}. Pushed-to-branch injection carries no authorization here.`,
+            `commits authored by users outside CODEOWNERS: ${foreign.join('; ')}. Pushed-to-branch injection carries no authorization here. (The PR-author check is per-path; this per-commit check is against the file's full owner set — the stricter of the two governs.)`,
           );
         if (unlinked.length > 0)
           inconclusive(
@@ -371,7 +390,7 @@ async function main() {
   async function paginate(path, per, cap) {
     const out = [];
     let truncated = false;
-    for (let page = 1; page <= 10; page++) {
+    for (let page = 1; page <= Math.ceil(cap / per); page++) {
       const chunk = await api(
         `${path}${path.includes('?') ? '&' : '?'}per_page=${per}&page=${page}`,
       );

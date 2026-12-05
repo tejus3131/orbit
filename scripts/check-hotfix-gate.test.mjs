@@ -3,6 +3,7 @@ import {
   parseCodeowners,
   patternMatches,
   ownersForPath,
+  ownersOfPaths,
   userLogins,
   isPlumbingPr,
 } from './check-hotfix-gate.mjs';
@@ -101,6 +102,34 @@ describe('ownersForPath — last match wins', () => {
     expect(ownersForPath(rules, 'src/app.ts')[0].login).toBe('alice');
     expect(ownersForPath(rules, 'docs/runbook.md')[0].login).toBe('bob');
     expect(ownersForPath(rules, 'docs/guides/solid-2.md')[0].login).toBe('carol');
+  });
+});
+
+describe('ownersOfPaths — the per-path decision core (pins the round-1 regression)', () => {
+  const rules = parseCodeowners(
+    '* @alice\n/docs/ @bob\n/scripts/ @carol some-org/some-team\n/tools/ dev@example.com\n',
+  );
+  it('the author must own the CHANGED paths, not merely appear in the file', () => {
+    const docs = ownersOfPaths(rules, ['docs/runbook.md']);
+    expect([...docs.pathOwners]).toEqual(['bob']); // alice has * but /docs/ wins
+    expect(docs.unowned).toEqual([]);
+    const mixed = ownersOfPaths(rules, ['docs/a.md', 'src/app.tsx']);
+    expect(mixed.pathOwners.has('alice')).toBe(true);
+    expect(mixed.pathOwners.has('bob')).toBe(true);
+  });
+  it('a path owned only by a team/email is unowned on a personal repo', () => {
+    const d = ownersOfPaths(rules, ['tools/x.mjs']);
+    expect(d.unowned).toEqual(['tools/x.mjs']); // emails authorize nothing
+  });
+  it('user owners and non-user owners are separated', () => {
+    const d = ownersOfPaths(rules, ['scripts/x.mjs']);
+    expect([...d.pathOwners]).toEqual(['carol']); // @carol is a user login
+    expect([...d.nonUserOwners]).toEqual(['some-org/some-team']); // teams authorize nothing
+  });
+  it('no matching rule → unowned (fail closed)', () => {
+    const d = ownersOfPaths(parseCodeowners('/docs/ @bob\n'), ['src/app.tsx']);
+    expect(d.unowned).toEqual(['src/app.tsx']);
+    expect(d.pathOwners.size).toBe(0);
   });
 });
 
