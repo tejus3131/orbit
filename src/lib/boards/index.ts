@@ -41,6 +41,7 @@ export type { BoardMessageRow } from './chat';
 export {
   chatSeq,
   getBoardChatSnapshot,
+  getBoardChatPage,
   postBoardMessage,
   editBoardMessage,
   deleteBoardMessage,

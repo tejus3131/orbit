@@ -9,6 +9,7 @@ import { createBoardChatMentionAccess } from './chat/mention-access';
 import { createBoardChatMessages } from './chat/messages';
 import { createChatScroll } from './chat/scroll';
 import { createChatChips } from './chat/chips';
+import { chatRowKey } from '../../lib/chat-rows';
 import { MessageList } from './chat/MessageList';
 import { AccessPanel } from './chat/AccessPanel';
 import { Composer } from './chat/Composer';
@@ -28,11 +29,18 @@ export function BoardChat(props: BoardChatProps) {
   const chips = createChatChips(props);
 
   // Auto-follow and the ?chat= deep-link anchor: effects over the scroll
-  // container the list hands back (chat/scroll).
+  // container the list hands back (chat/scroll). The follow tracks the
+  // NEWEST row's key (#225): a load-earlier page prepends and must not
+  // yank the reader to the bottom.
   let scroller: HTMLDivElement | undefined;
   createChatScroll({
     scroller: () => scroller,
-    listLength: () => messages.engine.view().list.length,
+    listLength: () => messages.messages().length,
+    newestKey: () => {
+      const list = messages.messages();
+      const newest = list[list.length - 1];
+      return newest ? chatRowKey(newest) : null;
+    },
     anchorMessageId: () => props.anchorMessageId(),
   });
 
@@ -40,6 +48,10 @@ export function BoardChat(props: BoardChatProps) {
     <div class="flex min-h-0 flex-1 flex-col">
       <MessageList
         engine={messages.engine}
+        messages={messages.messages()}
+        loadingEarlier={messages.loadingEarlier()}
+        noMoreEarlier={messages.noMoreEarlier()}
+        loadEarlier={messages.loadEarlier}
         scrollerRef={(el) => (scroller = el)}
         myId={props.myId}
         members={props.members}

@@ -7,16 +7,25 @@ import { createEffect } from 'solid-js';
 export function createChatScroll({
   scroller,
   listLength,
+  newestKey,
   anchorMessageId,
 }: {
   scroller: () => HTMLDivElement | undefined;
   listLength: () => number;
+  /** The newest row's stable key (#225): loading older pages grows the
+   *  list ABOVE the viewport — only a NEW newest row follows. */
+  newestKey: () => string | null;
   anchorMessageId: () => string | null;
 }) {
-  // Auto-follow: latest at the bottom.
+  // Auto-follow: latest at the bottom — but only when the newest row
+  // itself is new. A load-earlier page prepends (the list grows, the
+  // newest row doesn't change), and the reader stays where they were.
+  let lastNewest: string | null = null;
   createEffect(
-    () => listLength(),
-    () => {
+    () => [listLength(), newestKey()] as const,
+    ([, key]) => {
+      if (key === lastNewest) return;
+      lastNewest = key;
       queueMicrotask(() => {
         const el = scroller();
         if (el) el.scrollTop = el.scrollHeight;
