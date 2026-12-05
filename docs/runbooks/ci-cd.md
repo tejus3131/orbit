@@ -555,7 +555,10 @@ its network-matrix leg lives on as quality's `network-matrix` job.
   shard count. The gate job needs the shards + canonical and reports
   their verdict; it adds no runner minutes. The explicit `name:
 e2e-full` is what makes the check findable in the required-checks
-  picker.
+  picker. The gate runs with `if: !cancelled()` and FAILS itself when a
+  needed job failed or was cancelled — a needed job's failure skips its
+  dependents by default, and a skipped required check reads as passing
+  to branch protection, which would let a red shard merge.
 - **No credentials, on every trigger (ADR-15):** pull_request, push,
   scheduled, dispatched AND merge_group runs — no environment, and
   every stack is local. The job needs no credentials at all — sign-in

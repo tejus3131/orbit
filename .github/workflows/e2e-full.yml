@@ -186,13 +186,24 @@ jobs:
   # pass-through (the shard jobs' own conclusions are the run's
   # evidence).
   gate:
-    # The check run's name MUST be `e2e-full`: required-check lists
-    # name the check, and `gate` is unfindable in the picker.
+    # The check run's name MUST be `e2e-full`: required-check lists name
+    # the check, and `gate` is unfindable in the picker.
     name: e2e-full
     needs: [shard, canonical]
+    # A needed job's failure SKIPS its dependents by default, and a
+    # skipped required check reads as PASSING to branch protection —
+    # a red shard would leave this check green-or-invisible and the
+    # PR mergeable. !cancelled() runs the gate even when a shard
+    # failed, so the step below can turn that into a red check. Do
+    # not "simplify" this away.
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 1
     steps:
       - name: Report the gate
         run: |
+          if [[ "true" == "${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}" ]]; then
+            echo "a shard or the canonical chain failed or was cancelled"
+            exit 1
+          fi
           echo "shards + canonical all green"

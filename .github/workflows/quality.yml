@@ -341,6 +341,12 @@ jobs:
         uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
         with:
           version: 3.4.0
+      # Keep the runner's ephemeral range (32768-60999) off the
+      # stack's 54321-54324 (same as e2e-full's jobs, #303): the
+      # default range includes them, and a kernel-chosen outbound
+      # port can collide with Docker's bind.
+      - name: Reserve the stack's ports (shrink the ephemeral range)
+        run: sudo sysctl -w net.ipv4.ip_local_port_range="32768 54320"
       - name: Start stack + run migrations + seed
         run: pnpm dev:stack && pnpm dev:reset
       # DB-types drift gate (#155): regenerate from THIS branch's
@@ -403,6 +409,9 @@ jobs:
         uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
         with:
           version: 3.4.0
+      # Same reservation as the other stack jobs (#303).
+      - name: Reserve the stack's ports (shrink the ephemeral range)
+        run: sudo sysctl -w net.ipv4.ip_local_port_range="32768 54320"
       - name: Start stack + run migrations + seed
         run: pnpm --config.verify-deps-before-run=false dev:stack && pnpm --config.verify-deps-before-run=false dev:reset
       # Serves the MCP function, runs the Deno contract suite, stops the
@@ -475,6 +484,12 @@ jobs:
         uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
         with:
           version: 3.4.0
+      # Keep the runner's ephemeral range (32768-60999) off the
+      # stack's 54321-54324 (same as e2e-full's jobs, #303): the
+      # default range includes them, and a kernel-chosen outbound
+      # port can collide with Docker's bind.
+      - name: Reserve the stack's ports (shrink the ephemeral range)
+        run: sudo sysctl -w net.ipv4.ip_local_port_range="32768 54320"
       - name: Start stack + run migrations + seed
         run: pnpm dev:stack && pnpm dev:reset
       # Builds the app and serves it on :3000 (playwright.config.ts
