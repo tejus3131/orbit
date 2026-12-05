@@ -62,6 +62,11 @@ export function mirrorRosterToStore(
     case 'member-role':
       entities.writeMembers(wsId, [{ user_id: payload.userId, role: payload.role }]);
       return;
+    case 'member-renamed':
+      // #134 — the mention chips and assignee faces resolve the row from
+      // the store; the patch repaints them in the frame the op lands.
+      entities.writeMembers(wsId, [{ user_id: payload.userId, display_name: payload.displayName }]);
+      return;
     case 'member-removed':
       entities.removeMember(payload.userId);
       return;

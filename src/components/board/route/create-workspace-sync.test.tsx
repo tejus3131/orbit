@@ -54,6 +54,31 @@ describe('mirrorRosterToStore (#136)', () => {
     expect(store.teamMembersOf('tm1')).toEqual([]);
   });
 
+  it('a relayed member rename patches the name and nothing else (#134)', () => {
+    const store = createEntityStore();
+    store.writeMembers('ws1', [
+      {
+        user_id: 'u5',
+        role: 'admin',
+        display_name: 'Vic Viewer',
+        username: null,
+        email: 'vic@example.test',
+        avatar_url: null,
+        created_at: '2026-01-01T00:00:00Z',
+      },
+    ]);
+    mirrorRosterToStore(store, 'ws1', {
+      kind: 'member-renamed',
+      userId: 'u5',
+      displayName: 'Vic Renamed',
+    });
+    flush();
+    const member = store.memberById('u5');
+    expect(member?.display_name).toBe('Vic Renamed');
+    expect(member?.role).toBe('admin');
+    expect(member?.email).toBe('vic@example.test');
+  });
+
   it('a relayed removal drops the member and every access override they held', () => {
     const store = createEntityStore();
     store.writeMembers('ws1', [

@@ -1,27 +1,26 @@
-// The install UX (docs/product/plans/pwa-seo-brand-plan.md, phase 6 deliverable 6):
-// capture `beforeinstallprompt`, offer the install at an engagement
-// moment, read `userChoice` for analytics, and render iOS manual
-// instructions only in browser display-mode (installed PWAs never see
-// them — there, the app is already "installed").
-//
-// The copy never promises persistence: `navigator.storage.persist()` can
-// be denied (Chromium heuristics), so "keep your boards safe" is the
-// honest framing, never "guaranteed offline storage".
-import { Show, createSignal, onSettled } from 'solid-js';
+// The install UX core (docs/product/plans/pwa-seo-brand-plan.md, phase 6
+// deliverable 6): capture `beforeinstallprompt` and track the engagement
+// signal. This module is deliberately component-free and statically
+// imported (the board route's op effect calls `noteEngagementEdit`) —
+// the rendered card lives in the lazy `InstallCardView` chunk, so the
+// first paint of every route never parses it (perf rule 9).
 import { isServer } from '@solidjs/web';
+import { createSignal, onCleanup, type Accessor } from 'solid-js';
 
-import { captureInstallChoice } from '../lib/telemetry';
-import { isOnline } from '../lib/offline-state';
-
-type InstallPromptEvent = Event & {
+export type InstallPromptEvent = Event & {
   prompt: () => Promise<void>;
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
 };
 
-const DISMISS_KEY = 'orbit:install-dismissed';
+export const DISMISS_KEY = 'orbit:install-dismissed';
 const EDIT_THRESHOLD = 3;
 
 let captured: InstallPromptEvent | null = null;
+
+// Re-check hooks for the mount gate below: the gate's truth depends on
+// exactly two module events — the browser offering an install prompt,
+// and an engagement edit crossing the threshold.
+const captureListeners = new Set<() => void>();
 
 if (!isServer) {
   addEventListener('beforeinstallprompt', (event) => {
@@ -29,6 +28,7 @@ if (!isServer) {
     // moment than an engagement-timed in-app affordance.
     event.preventDefault();
     captured = event as InstallPromptEvent;
+    for (const listener of captureListeners) listener();
   });
 }
 
@@ -39,6 +39,8 @@ function editCount(): number {
     return 0;
   }
 }
+
+const engagementListeners = new Set<() => void>();
 
 /** The board route's mutation paths call this — the engagement signal
  *  (a user who edits is a user who benefits from installing). */
@@ -51,7 +53,12 @@ export function noteEngagementEdit(): void {
   for (const listener of engagementListeners) listener();
 }
 
-const engagementListeners = new Set<() => void>();
+export function addEngagementListener(listener: () => void): () => void {
+  engagementListeners.add(listener);
+  return () => {
+    engagementListeners.delete(listener);
+  };
+}
 
 function dismissed(): boolean {
   try {
@@ -65,105 +72,40 @@ export function installAvailable(): boolean {
   return captured !== null && !dismissed() && editCount() >= EDIT_THRESHOLD;
 }
 
-export function InstallCard() {
-  const [available, setAvailable] = createSignal(installAvailable());
-  // iOS has no beforeinstallprompt — the manual instructions ARE the
-  // affordance there (the fallback content the PR body promises).
-  const isIos = !isServer && /iPad|iPhone|iPod/.test(navigator.userAgent);
-  const [showIosHelp, setShowIosHelp] = createSignal(isIos);
-  const [installed, setInstalled] = createSignal(
-    isServer
-      ? false
-      : matchMedia('(display-mode: standalone)').matches ||
-          // iOS Safari's standalone marker
-          (navigator as unknown as { standalone?: boolean }).standalone === true,
-  );
+/** The deferred prompt event, consumed by the card's Install button —
+ *  the browser allows `prompt()` exactly once per capture. */
+export function takeCapturedPrompt(): InstallPromptEvent | null {
+  const event = captured;
+  captured = null;
+  return event;
+}
 
-  // Event-driven: the capture and the edit threshold both re-run
-  // installAvailable() — no polling timer (the perf rules' budget). The
-  // board route's op effect calls noteEngagementEdit, which re-arms the
-  // card through the hook below. The cleanup is RETURNED, not registered
-  // with onCleanup: inside onSettled that call is forbidden (it would
-  // throw mid-settle and abort the settle pass for everything queued
-  // behind it — the sync engines' stream start included).
-  onSettled(() => {
-    setAvailable(installAvailable());
-    const rearm = () => setAvailable(installAvailable());
-    engagementListeners.add(rearm);
-    const onInstalled = () => {
-      setInstalled(true);
-      setAvailable(false);
-    };
-    addEventListener('appinstalled', onInstalled);
-    return () => {
-      engagementListeners.delete(rearm);
-      removeEventListener('appinstalled', onInstalled);
-    };
+/** iOS Safari fires no `beforeinstallprompt` — the manual instructions
+ *  the card renders ARE the affordance there. */
+export function isIosBrowser(): boolean {
+  return !isServer && /iPad|iPhone|iPod/.test(navigator.userAgent);
+}
+
+/** When the card's lazy chunk may load: only when the card can actually
+ *  render something (an armed install affordance, or iOS instructions).
+ *  An unconditional mount loads the chunk on EVERY route — and on a
+ *  cold boot its resolution lands in a write that can flush outside any
+ *  transaction, racing a route transition's own DOM flush (the sign-in
+ *  redirect's `?sent=1` swap crashed here: insertBefore against a
+ *  region the transition had already detached) and firing a network
+ *  request mid-Lighthouse-measurement. Gating the mount keeps the chunk
+ *  off public-page visits entirely; the gate flips on the same module
+ *  events the card re-checks itself (the prompt capture, an engagement
+ *  edit), so an armed affordance still appears exactly as before. */
+export function createInstallCardGate(): Accessor<boolean> {
+  if (isServer) return () => false;
+  const [open, setOpen] = createSignal(installAvailable() || isIosBrowser());
+  const recheck = () => setOpen(installAvailable() || isIosBrowser());
+  captureListeners.add(recheck);
+  engagementListeners.add(recheck);
+  onCleanup(() => {
+    captureListeners.delete(recheck);
+    engagementListeners.delete(recheck);
   });
-
-  const install = async () => {
-    const prompt = captured;
-    if (!prompt) return;
-    await prompt.prompt();
-    const { outcome } = await prompt.userChoice;
-    captureInstallChoice(outcome === 'accepted');
-    captured = null;
-    setAvailable(false);
-  };
-
-  const dismiss = () => {
-    try {
-      localStorage.setItem(DISMISS_KEY, '1');
-    } catch {
-      // ignore
-    }
-    captureInstallChoice(false, true);
-    setAvailable(false);
-  };
-
-  return (
-    <Show
-      when={!installed() && available()}
-      fallback={
-        <Show when={!installed() && showIosHelp()}>
-          <div class="rounded-xl border border-neutral-200 bg-white p-3 text-xs dark:border-neutral-700 dark:bg-neutral-900">
-            <p class="font-semibold">Add Orbit to your Home Screen</p>
-            <p class="mt-1 text-neutral-500 dark:text-neutral-400">
-              Safari → Share → "Add to Home Screen". Boards you've opened keep working offline, and
-              edits sync when you reconnect.
-            </p>
-          </div>
-        </Show>
-      }
-    >
-      <div class="fixed bottom-4 right-4 z-[55] flex w-72 flex-col gap-2 rounded-xl border border-neutral-200 bg-white p-3 text-xs shadow-2xl dark:border-neutral-700 dark:bg-neutral-900">
-        <p class="font-semibold">📌 Install Orbit</p>{' '}
-        <p class="text-neutral-500 dark:text-neutral-400">
-          Keep your boards one tap away and working offline. Changes you make offline sync when
-          you're back.
-        </p>
-        <div class="flex gap-2">
-          <button
-            type="button"
-            class="rounded-lg bg-indigo-600 px-2.5 py-1.5 font-semibold text-white hover:bg-indigo-500"
-            onClick={() => void install()}
-          >
-            Install
-          </button>
-          <button
-            type="button"
-            class="rounded-lg px-2.5 py-1.5 font-medium text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800 dark:text-neutral-300"
-            onClick={dismiss}
-          >
-            Not now
-          </button>
-        </div>
-        <Show when={!isOnline()}>
-          <p class="text-[10px] text-neutral-400 dark:text-neutral-500">
-            You're offline right now — installing can wait.
-          </p>
-        </Show>
-      </div>
-    </Show>
-  );
+  return open;
 }

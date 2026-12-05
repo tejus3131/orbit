@@ -172,6 +172,7 @@ const WS_SAMPLES: Record<WorkspaceOpPayload['kind'], WorkspaceOpPayload> = {
   },
   'member-role': { kind: 'member-role', userId: 'u2', role: 'admin' },
   'member-removed': { kind: 'member-removed', userId: 'u2' },
+  'member-renamed': { kind: 'member-renamed', userId: 'u2', displayName: 'Priya P' },
   'access-changed': { kind: 'access-changed', boardId: 'b1', userId: 'u2', access: 'edit' },
   'board-created': {
     kind: 'board-created',

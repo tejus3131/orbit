@@ -8,6 +8,7 @@ import {
   createEffect,
   createMemo,
   createSignal,
+  lazy,
   onSettled,
 } from 'solid-js';
 import type { StatusVariant } from './lib/errors/status-variant';
@@ -44,8 +45,12 @@ import { ConnectionBanner } from './components/ConnectionBanner';
 import { QueuePanel } from './components/QueuePanel';
 import { OfflineToast, showOfflineToast } from './components/OfflineToast';
 import { installOfflineBoardGuard } from './lib/offline-board-guard';
-import { InstallCard } from './components/InstallCard';
-import { PerfPanel } from './components/PerfPanel';
+import { createInstallCardGate } from './components/InstallCard';
+// The perf debug panel (?perf=1) — a devtool, so it ships as its own
+// lazy chunk and only loads when the query asks for it (perf rule 9).
+const PerfPanel = lazy(() =>
+  import('./components/PerfPanel').then((m) => ({ default: m.PerfPanel })),
+);
 import { perfActive } from './lib/perf';
 import { cachePersist, cachePurge, cacheSetUser } from './lib/cache';
 import { outboxPurgeUser } from './lib/outbox-store';
@@ -107,13 +112,22 @@ function AppBoundaryError(props: {
 
 function RouteLoading() {
   return (
-    <div role="status" class="p-6 text-sm text-neutral-400">
+    <div role="status" class="p-6 text-sm text-neutral-500 dark:text-neutral-400">
       Loading…
     </div>
   );
 }
 
+// The install affordance — engagement-gated, dismissible, its own lazy
+// chunk (perf rule 9). The gate below is what arms the chunk: an
+// ungated mount would load it on every route (InstallCard.tsx explains
+// why that races route transitions and perf measurement).
+const InstallCard = lazy(() =>
+  import('./components/InstallCardView').then((m) => ({ default: m.InstallCardView })),
+);
+
 export default function App() {
+  const installCard = createInstallCardGate();
   return (
     <Router>
       {(props) => {
@@ -394,8 +408,12 @@ export default function App() {
                 <QueuePanel />
                 {/* The offline toast (card #255) — quiet "can't open" notes. */}
                 <OfflineToast />
-                {/* The install affordance — engagement-gated, dismissible. */}
-                <InstallCard />
+                {/* The install affordance — its lazy chunk loads only when
+                  the gate can actually show something (an armed prompt,
+                  or iOS instructions), never on a cold public-page visit. */}
+                <Show when={installCard()}>
+                  <InstallCard />
+                </Show>
                 {/* The perf debug panel (?perf=1) — a devtool, mounted app-wide. */}
                 <Show when={perfOn()}>
                   <PerfPanel />
