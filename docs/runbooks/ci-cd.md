@@ -534,8 +534,9 @@ its network-matrix leg lives on as quality's `network-matrix` job.
   never cancels its sibling mid-run; each shard uploads its own
   `playwright-report-shard-N` artifact on failure. Every job that
   starts a stack first shrinks the runner's ephemeral port range
-  (`sysctl net.ipv4.ip_local_port_range=32768 54320`, same in
-  quality's stack jobs): the default range (32768-60999) includes
+  (`sysctl net.ipv4.ip_local_port_range=32768 54320`, same in every
+  stack job repo-wide — quality's, pr-intel's schema-diff and
+  network-nightly too): the default range (32768-60999) includes
   the stack's 54321-54324, and a kernel-chosen outbound port can
   collide with Docker's bind ("address already in use" — hit twice
   before the fix).
