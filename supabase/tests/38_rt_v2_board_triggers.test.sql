@@ -373,11 +373,17 @@ select (pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_create_li
 
 select is((select count(*) from public.lists where id = (select id from guard)),
           1::bigint, 'A3: the write commits when the send raises (invoker-shape refusal)');
-select is((select count(*) from public.board_revisions
-           where board_id = (select web_id from twins)
-             and revision > (select max((payload->>'rev')::bigint) from realtime.messages
-                             where topic = pg_temp.topic((select web_id from twins)))),
-          1::bigint, 'A3: board_revisions moved past the last delivered event — the poll heals');
+-- 0131: board_revisions now broadcasts itself (the ADR's `revision`
+-- entity), so the bump's own revision event delivers the committed rev
+-- even while the row broadcast's send is refused — the poll-heal
+-- signal is the revision event, not a revision left undelivered.
+select is((select count(*) from realtime.messages
+           where topic = pg_temp.topic((select web_id from twins))
+             and payload->>'entity' = 'revision'
+             and (payload->>'rev')::bigint = (select revision from public.board_revisions
+                                              where board_id = (select web_id from twins))),
+          1::bigint,
+          'A3: the bump''s revision event delivered the committed rev — the poll heals through it (0131)');
 select is(pg_temp.msgs(pg_temp.topic((select web_id from twins)), 'insert', (select id from guard)),
           0::bigint, 'A3: the failed send delivered nothing');
 
