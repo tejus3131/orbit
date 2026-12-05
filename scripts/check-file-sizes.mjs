@@ -41,10 +41,6 @@ const ALLOW = {
     why: 'the dashboard; #137 remaining (split in flight on another branch)',
   },
   'src/routes/search.tsx': { lines: 436, why: '#137 remaining' },
-  'src/routes/playground/component-registry.tsx': {
-    lines: 362,
-    why: '#137 remaining',
-  },
 };
 
 /** The limit a file answers to: routes are the reviewable-PR ceiling. */
