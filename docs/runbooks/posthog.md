@@ -53,7 +53,8 @@ fallback served in that state ([`feature-flags-and-ui-playground.md`](../standar
   capture, dead-click autocapture, and session recording — with the
   SDK's `$exception` autocapture OFF since #122 (it would send the raw
   exception message; errors travel only through the sanitized
-  `ui_error`/`client_error` path, canonical in
+  `$exception` path — the reporter emits that event name in the SDK's
+  ErrorTracking shape minus the message, canonical in
   [`observability.md`](./observability.md)). The privacy review
   lives with the observability taxonomy ([`observability.md`](./observability.md)), not here.
 

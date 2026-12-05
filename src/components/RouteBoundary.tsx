@@ -7,7 +7,7 @@
 // NOT_FOUND → 404, FORBIDDEN → 403, RATE_LIMITED → 429, with the SSR
 // status the preset carries. Anything else is the 500 page with Retry
 // (a reset — the route subtree re-mounts), Go back, and Copy error ID;
-// the ID is the one the `ui_error` telemetry event carries.
+// the ID is the one the boundary's `$exception` event carries.
 //
 // AuthRequired never renders: on the client the boundary redirects to
 // sign-in (the href carries `next`, so the ceremony lands back here);

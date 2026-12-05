@@ -51,7 +51,7 @@ export function FlagSync(props: { me: () => MeProfile | null }) {
     return startTelemetry() ?? undefined;
   });
 
-  // The unhandled error/rejection sinks (card #122) — one client_error
+  // The unhandled error/rejection sinks (card #122) — one sanitized $exception
   // per unhandled occurrence, sanitized. Same settle, same teardown
   // owner; a null runtime (dev, SSR) leaves nothing to tear down.
   onSettled(() => startUnhandledErrorReporting() ?? undefined);

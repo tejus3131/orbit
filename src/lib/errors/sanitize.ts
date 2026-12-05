@@ -43,3 +43,32 @@ export function sanitizeStack(stack: unknown): string | null {
   }
   return safe.length > 0 ? safe.join('\n') : null;
 }
+
+/** A sanitized stack in the frame shape PostHog's `$exception_list`
+ * carries (card #122): each `at fn (file:line:col)` line parses to a
+ * {function, filename, lineno, colno} frame; a line that doesn't parse
+ * is dropped. The input is `sanitizeStack`'s output — frame lines only,
+ * no message, no ids — so the parse adds nothing the sanitiser didn't
+ * already clear. Null when no frame survives. */
+export function stackFrames(
+  stack: string | null,
+): Array<{ function: string | null; filename: string; lineno: number; colno: number }> | null {
+  if (!stack) return null;
+  const frames: Array<{
+    function: string | null;
+    filename: string;
+    lineno: number;
+    colno: number;
+  }> = [];
+  for (const line of stack.split('\n')) {
+    const match = /^at\s+(?:(.+?)\s+\()?(\S+?):(\d+):(\d+)\)?$/.exec(line.trim());
+    if (!match) continue;
+    frames.push({
+      function: match[1] ?? null,
+      filename: match[2]!,
+      lineno: Number(match[3]),
+      colno: Number(match[4]),
+    });
+  }
+  return frames.length > 0 ? frames : null;
+}
