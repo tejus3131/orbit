@@ -2,8 +2,8 @@
 // stays at the edge; the per-op functions own the rest (ADR-5's single
 // write path — the same functions the MCP tools run).
 import { createSupabaseRequestClient } from '../../server/supabase';
-import { orbitFromPostgrest } from '../errors/catalogue';
-import { assertId, cleanText, requireUser } from './helpers';
+import { orbitFromPostgrest, OrbitError } from '../errors/catalogue';
+import { assertId, cleanText, listDescriptionError, requireUser } from './helpers';
 
 export async function createList(boardId: string, name: string, clientOp?: string) {
   'use server';
@@ -37,7 +37,14 @@ export async function updateList(listId: string, patch: { name?: string; descrip
   // runs), so a rename can never drift from the agent path.
   const arg: Record<string, unknown> = { list_id: id };
   if (patch.name !== undefined) arg.name = cleanText(patch.name, 'List name', 80);
-  if (patch.description !== undefined) arg.description = String(patch.description).slice(0, 2000);
+  if (patch.description !== undefined) {
+    // #272: refuse, never cut (the cleanBody rule, #225). The MCP edge
+    // schema already refuses agents at the same cap, so the web refusing
+    // here keeps every surface identical instead of silently trimming.
+    const over = listDescriptionError(patch.description);
+    if (over) throw new OrbitError('VALIDATION', over);
+    arg.description = String(patch.description);
+  }
   if (Object.keys(arg).length === 1) return;
   const { error } = await supabase.rpc('mcp_update_list', {
     p_user_id: user.id,

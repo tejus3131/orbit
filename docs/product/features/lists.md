@@ -15,7 +15,11 @@ description, and remove empty ones."
   lists (`lists_write_edit`, `lists_update_edit`, `lists_delete_edit`,
   `0004_workspaces.sql`). Viewers read only.
 - **Name** 1–80 characters (`0001`, `createList` / `updateList` in
-  `src/lib/boards/lists.ts`). **Description** ≤ 2,000 (web and MCP truncate).
+  `src/lib/boards/lists.ts`). **Description** ≤ 2,000 — refused, not
+  truncated (#272): an over-length description fails with the catalogue's
+  VALIDATION text on the web (`listDescriptionError`,
+  `src/lib/boards/helpers.ts`), the MCP edge schema refuses agents at the
+  same cap, and nothing ever cuts silently.
 - **Position:** new lists append at an allocated position
   (`allocate_list_position`). Positions are fractional, so concurrent
   creates never collide (`0034_position_safety.sql`).
@@ -87,6 +91,9 @@ None specific to lists.
 
 ## Known gaps
 
+- No list description editing surface on the web yet — descriptions are
+  set through the MCP `update_list` tool. When an editor lands it must
+  pre-validate with `listDescriptionError` before sending (#272).
 - No list reordering op in the registry. Drag-reorder of columns isn't a
   shipped feature (verify in UI).
 - The account data export reads `lists` through the same RLS gate, so a
