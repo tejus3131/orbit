@@ -7,7 +7,7 @@
 // the revision gap's invalidation, and the offline seed's stay-alive
 // retry. The client is a fake — the module's narrow seam keeps the
 // database out of the unit scope.
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { cancelSignal, type CancelSignal } from '../cache';
 import {
@@ -195,6 +195,47 @@ describe('the chat page', () => {
     const page = await pending;
     // The seed IS the truth; the early row was inside its snapshot.
     expect(page.chat.map((r) => r.id)).toEqual(['m0']);
+  });
+
+  it('repaints a version bump that lost its wake within the park bound', async () => {
+    // The CI-shard race (card #290): the trail read's upsert+wake lands
+    // while the consumer chain is mid-merge — between the last yield and
+    // the next park registration — and the wake resolves nothing. The
+    // mutation is durable (the version bumped), so the park's bound must
+    // flush it: the next loop iteration re-checks versions and yields.
+    vi.useFakeTimers();
+    try {
+      const topic = createRtV2BoardTopic('b1', {
+        client: fakeClient({}), // no trail read — the bump is direct
+        fetchChat: async () => [messageRow({ id: 'm0' })],
+      });
+      const signal = cancelSignal();
+      const it = topic.composite(signal)[Symbol.asyncIterator]();
+      const first = await it.next();
+      expect(first.value.chat.map((r: BoardMessageRow) => r.id)).toEqual(['m0']);
+
+      // The mutation WITHOUT its wake — the exact shape of a wake that
+      // fired while the consumer was between yields.
+      // Drive the internal state through a real delete (drops the row,
+      // bumps chatVersion) and swallow the wake by not being parked: the
+      // next pull only happens after the bound elapses.
+      topic.onRows([{ entity: 'board_message', id: 'm0', op: 'delete', row: {} }]);
+      const pending = it.next();
+      // No wake can fire (the mutation already happened) — only the
+      // park's bound moves the loop.
+      await vi.advanceTimersByTimeAsync(499);
+      let settled = false;
+      void pending.then(() => {
+        settled = true;
+      });
+      await vi.advanceTimersByTimeAsync(2);
+      expect(settled, 'the park bound flushed the lost-wake mutation').toBe(true);
+      const result = await pending;
+      expect(result.value.chat.some((r: BoardMessageRow) => r.id === 'm0')).toBe(false);
+      await it.return?.();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

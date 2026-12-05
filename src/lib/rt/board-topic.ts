@@ -193,7 +193,13 @@ export function createRtV2BoardTopic(boardId: string, deps: RtV2TopicDeps = {}):
     for (const waiter of [...waiters]) waiter();
   };
   /** The composite's park: a change wake, the owner's cancel, or the
-   *  seed-retry timer — whichever first (#241's park rule). */
+   *  PARK bound — whichever first (#241's park rule). The bound is the
+   *  lost-wakeup guard: a mutation landing between a yield and the next
+   *  park registration (the consumer chain is mid-merge when the wake
+   *  fires — CI's loaded fabric widened that window to ~10 s of stuck
+   *  paint) must still repaint within PARK_MS. The re-check is a version
+   *  compare — nothing yields, renders or pulls when nothing changed. */
+  const PARK_MS = 500;
   const park = (signal: CancelSignal, ms?: number): Promise<'wake' | 'cancelled'> =>
     new Promise((resolve) => {
       let timer: ReturnType<typeof setTimeout> | undefined;
@@ -202,7 +208,7 @@ export function createRtV2BoardTopic(boardId: string, deps: RtV2TopicDeps = {}):
         resolve('wake');
       };
       waiters.add(waiter);
-      if (ms !== undefined) timer = setTimeout(waiter, ms);
+      timer = setTimeout(waiter, ms ?? PARK_MS);
       void signal.promise.then(() => {
         waiters.delete(waiter);
         if (timer !== undefined) clearTimeout(timer);
