@@ -1,6 +1,6 @@
 # ADR-0003: Typed row events on scoped topics; resync is a fallback
 
-**Status:** Accepted · **Date:** 2026-11-26 · **RFC:** none (pre-RFC process); the delivery redesign is RFC card #133 · **Implementation:** partial
+**Status:** Accepted · **Date:** 2026-11-26 · **RFC:** none (pre-RFC process); the delivery redesign is RFC card #133, accepted 2026-12-05 — its delivery decisions are ADR-0030 · **Implementation:** partial
 
 **Type:** Decision · **Owner:** Tejus Gupta · **Describes:** target (the decision); the Verification section describes current · **Last verified:** 2026-12-01
 
