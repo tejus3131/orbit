@@ -1,34 +1,45 @@
-# The FULL Playwright suite, sharded (#277) — the tier above the PR
-# smoke gate (quality.yml's e2e job). Runs on every qualifying merge to
-# preview and nightly, so every journey still gates what ships before
-# the release PR: a red run here is fix-forward on preview, never a
-# silent gap.
+# The FULL Playwright suite, sharded (#277/#303) — the PR-level e2e
+# gate (the merge queue is unavailable for personal-account repos, so
+# the suite itself moved to the PR: a regression in ANY journey fails
+# the PR before merge, never the branch after). Runs on every PR to
+# preview (replacing quality.yml's smoke-tier e2e job), every merge to
+# preview (push — belt and braces until PR-level has a track record),
+# and nightly: every journey gates every merge, not just releases.
 #
 # Sharding is Playwright's own --shard split of the `chromium` project
-# across two jobs — each on its OWN local Supabase stack (each job runs
-# `supabase start && db reset`), so journeys in different shards are
-# physically isolated and cannot resync each other's observers. The
-# canonical chain (J6 → r126 → card-rename) keeps its single quiet
-# fabric: its own job, its own stack — E2E_CANONICAL_ONLY swaps the
-# chain's `chromium` dependency for `setup` (the sign-in states)
-# in playwright.config.ts.
+# across four jobs — each on its OWN local Supabase stack (each job
+# runs `supabase start && db reset`), so journeys in different shards
+# are physically isolated and cannot resync each other's observers.
+# Four, not #277's two: the suite halves again per doubling, and the
+# PR wall-clock target (≤ 6 min) needs the extra split — the stack
+# setup is a fixed ~2 min per shard, so more shards stop paying off
+# past ~6. The canonical chain (J6 → r126 → card-rename) keeps its
+# single quiet fabric: its own job, its own stack — E2E_CANONICAL_ONLY
+# swaps the chain's `chromium` dependency for `setup` (the sign-in
+# states) in playwright.config.ts.
 #
-# Zero provider credentials (ADR-15): push/scheduled runs only, no
-# environment, and every stack is local — PR runs never see this
-# workflow. Every job runs a package.json script, never an inline
+# Zero provider credentials (ADR-15): every trigger — pull_request,
+# push, scheduled, dispatched, merge_group (inert groundwork for a
+# future org transfer) — no environment, and every stack is local.
 # command, same contract as quality.yml.
 name: e2e-full
 
 on:
-  push:
+  # The PR-level e2e gate (#303): every PR to preview runs the FULL
+  # sharded suite before merge — this is the check branch protection
+  # names (`e2e-full`, the gate job below). This is the merge-queue
+  # fallback: personal-account repos have no queue, so the suite moved
+  # to the PR instead of the candidate ref. Quality.yml's smoke-tier
+  # e2e job retired in the same change (superseded — every journey now
+  # gates the PR; @smoke stays for fast local runs).
+  pull_request:
     branches: [preview]
-  # The merge queue (#302): branch protection requires ONE named
-  # check, so the queue names `e2e-full` and the gate job below
-  # aggregates the shards + canonical behind it. A queued candidate
-  # runs the full suite BEFORE merging — a non-smoke regression fails
-  # the PR in the queue, never the branch after merge. The push trigger
-  # above stays until the queue has a track record; it is then a
-  # redundant duplicate of this one and drops.
+    types: [opened, synchronize, reopened, ready_for_review]
+  push:
+    branches: [preview] # belt-and-braces until PR-level has a track record
+  # Inert groundwork (#302): merge_group fires only if the repo ever
+  # moves to an org and the queue is enabled — the triggers cost
+  # nothing while dormant.
   merge_group:
     branches: [preview]
   schedule:
@@ -40,7 +51,9 @@ permissions:
 
 concurrency:
   group: e2e-full-${{ github.ref }}
-  cancel-in-progress: false # a merge queue heals; never cancel mid-shard
+  # PR runs cancel their stale pushes (a new push supersedes); merges
+  # and nightlies never cancel mid-shard — a red run heals forward.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # The functional journeys, split across two stacks. Playwright's
@@ -49,12 +62,19 @@ jobs:
   # because it is a project dependency, and each shard's stack is its
   # own, so both sign in against their own seeded database.
   shard:
+    # Drafts skip the suite (same convention as quality's gates): a
+    # draft's pushes shouldn't burn five runner-minutes apiece; marking
+    # ready fires ready_for_review and the suite runs.
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
       fail-fast: false # a red shard must not cancel its sibling mid-run
+      # Four shards (#303): the suite halves per doubling and the PR
+      # wall-clock target is ≤ 6 min; stack setup (~2 min) bounds the
+      # payoff of going higher.
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -83,8 +103,8 @@ jobs:
       # Builds the app and serves it on :3000 (playwright.config.ts
       # webServer), then runs this shard's half of the functional
       # journeys; CI retries a failure once so a flake shows as "flaky".
-      - name: E2E shard ${{ matrix.shard }}/2 (Playwright)
-        run: pnpm test:e2e:shard -- --shard=${{ matrix.shard }}/2
+      - name: E2E shard ${{ matrix.shard }}/4 (Playwright)
+        run: pnpm test:e2e:shard -- --shard=${{ matrix.shard }}/4
       - name: Upload report, traces and videos
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -102,6 +122,7 @@ jobs:
   # three files serialize through their project dependency chain, same
   # as a local `pnpm test:e2e` run.
   canonical:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

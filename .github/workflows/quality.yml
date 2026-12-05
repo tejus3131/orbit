@@ -449,15 +449,23 @@ jobs:
   # Playwright SMOKE journeys (the @smoke tier, #277) against a production
   # build served by Node, on the same local Supabase stack the server job
   # uses — magic links are read from the stack's Mailpit, so no provider
-  # credential exists anywhere in this job (ADR-15). The full suite is the
-  # PR's slowest gate (12–15 min), so it moved to the e2e-full workflow:
-  # every qualifying merge to preview runs it sharded (2 stacks in
-  # parallel, plus the canonical chain on its own stack) and the nightly
-  # run keeps the coverage current. Not a required check yet: it gates
-  # nothing until it has a track record (docs/runbooks/ci-cd.md).
-  e2e:
+  # credential exists anywhere in this job (ADR-15). RETIRED as a
+  # required gate (#303): the FULL sharded suite now runs at PR level
+  # (e2e-full.yml, the `e2e-full` check) — a smoke tier at PR level was
+  # the gap that let non-smoke regressions (j11's a11y sweep, #339's
+  # seed mention) reach preview red. This job keeps ONLY the network
+  # matrix leg — the throttled/fault-injected journeys stay path-gated
+  # here (classify `sync`) because they quadruple the suite's runtime
+  # and only matter on sync-path PRs. @smoke tags stay for fast LOCAL
+  # runs (pnpm test:e2e:smoke). The ruleset flip: remove `e2e`, add
+  # `e2e-full` (docs/runbooks/ci-cd.md).
+  network-matrix:
     needs: classify
-    if: needs.classify.outputs.e2e == 'true' && (github.event_name == 'merge_group' || github.event.pull_request.draft != true)
+    # The e2e path filter stays: the network matrix must not grow
+    # every PR's runtime. A non-sync PR reports a skipped check named
+    # `network-matrix` — required-check lists don't name it (the full
+    # suite under `e2e-full` carries the browser gate).
+    if: needs.classify.outputs.sync == 'true' && (github.event_name == 'merge_group' || github.event.pull_request.draft != true)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -486,19 +494,12 @@ jobs:
       - name: Start stack + run migrations + seed
         run: pnpm dev:stack && pnpm dev:reset
       # Builds the app and serves it on :3000 (playwright.config.ts
-      # webServer), then runs the @smoke journeys — the always-on tier
-      # (docs/guides/testing.md) that must stay fast; CI retries a failure
-      # once so a flake shows as "flaky" instead of red. The full suite
-      # lives in e2e-full (#277).
-      - name: E2E smoke journeys (Playwright)
-        run: pnpm test:e2e:smoke
-      # The network-condition matrix (#151): its own Playwright project,
-      # run only when the PR touches the paths it watches (the classify
-      # `sync` output) — the throttled and fault-injected journeys must
-      # not grow every PR's e2e job. The failure artifact step below
-      # covers this run too: same job, same playwright-report upload.
+      # webServer), then runs the network-condition matrix (#151) — its
+      # own Playwright project of throttled/fault-injected journeys.
+      # The smoke journeys no longer run here (#303): the FULL suite
+      # gates every PR as `e2e-full` (e2e-full.yml), so a smoke leg in
+      # this job would duplicate a subset of it on the same stack.
       - name: E2E network matrix (sync/SW/cache paths)
-        if: needs.classify.outputs.sync == 'true'
         run: pnpm test:e2e:network
       - name: Upload report, traces and videos
         if: failure()

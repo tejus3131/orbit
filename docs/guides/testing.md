@@ -19,7 +19,7 @@ pnpm dev:stack && pnpm dev:reset   # stack up, migrations + seed
 pnpm test:db                       # pgTAP
 pnpm test:e2e:browsers             # once per Playwright version
 pnpm test:e2e                      # Playwright (the full suite; CI runs it sharded in e2e-full, #277)
-pnpm test:e2e:smoke               # the @smoke tier — the quality e2e job's PR gate (J0/J1/J3/J7)
+pnpm test:e2e:smoke               # the @smoke tier — fast LOCAL subset (J0/J1/J3/J7); PRs run the full suite as e2e-full (#303)
 pnpm test:e2e:network              # the network-condition matrix (#151)
 ```
 
@@ -234,10 +234,12 @@ For two people at once, open one context per role with
   server-function response.
 - Prove durability where it matters by reading from a fresh context
   (no device cache, no optimistic state).
-- Tag the journeys that must stay fast and always-on with
-  `{ tag: '@smoke' }` — they are the quality e2e job's PR tier; every
-  other journey runs in the e2e-full workflow (merge to preview +
-  nightly, ci-cd.md W9) instead of per PR (#277).
+- Tag the journeys that must stay fast for LOCAL iteration with
+  `{ tag: '@smoke' }` (`pnpm test:e2e:smoke`) — in CI every journey
+  runs on every PR: the full suite gates PRs as the `e2e-full`
+  check (#303), so the tag no longer selects a smaller PR tier
+  (#277's two-tier split closed the gap that let non-smoke
+  regressions reach preview red).
 - A known product bug gets a `test.fail()` repro naming it: the suite
   stays green, and the repro turns red the day the bug is fixed so the
   workaround can be deleted.
