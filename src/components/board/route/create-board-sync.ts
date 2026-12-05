@@ -6,12 +6,16 @@
 // synchronously from the route's setup, so every signal/effect/memo
 // keeps the owner and creation order it always had.
 import { liveQuery, useLocation, useNavigate, type RouteProps } from '@solidjs/router';
-import { createEffect, createMemo } from 'solid-js';
+import { createEffect, createMemo, untrack } from 'solid-js';
+import { isServer } from '@solidjs/web';
+
+import { flagValue, getFlagSnapshot, type FlagSnapshot } from '../../../lib/flags/snapshot';
+import { boardSurfaceSource } from './create-board-rt-source';
 
 import { noteEngagementEdit } from '../../InstallCard';
 import { useEntities } from '../../../lib/entity-store';
 import { perfTrack } from '../../../lib/perf';
-import { cachedStream, cacheGet, cachePut } from '../../../lib/cache';
+import { cacheGet, cachePut } from '../../../lib/cache';
 import { signInHref } from '../../../lib/next-path';
 import { homeLandingPending } from '../../../lib/session-events';
 import { trackRecentBoard, warmBoardActive } from '../../../lib/prefetch';
@@ -48,7 +52,6 @@ import {
 } from '../../../lib/board-ops';
 import { createBoardEngine } from '../../../lib/sync';
 import { rtSpikeEnabled } from '../../../lib/rt/gate';
-import { rtBoardSource } from '../../../lib/rt/source';
 import { refreshOnJoin } from '../../../lib/join-refresh';
 
 const EMPTY: BoardSnapshot = {
@@ -111,27 +114,54 @@ export function createBoardSync(props: RouteProps<'/b/:boardId'>) {
       void entities.hydrateBoardFromCache(boardId);
     },
   );
-  // The rt v2 SPIKE's seam (card #133): with the flag off this is exactly
-  // today's source — the cached server-producer stream, untouched. With
-  // ?rt=1 on, the engine consumes the v2 board source (typed broadcast
-  // topics, browser-side fold) instead; the flag read is the only extra
-  // code the off path executes. The boardStream producer itself keeps
-  // running either way (the drawer's composite slices consume it) — the
-  // spike measures the v2 data plane on top, not producer retirement.
+  // The rt v2 seam (card #289, behind the rt_v2_board registry flag —
+  // the flags runtime, not the spike's ?rt=1 gate): with the flag off
+  // this is exactly today's source — the cached server-producer stream,
+  // untouched (A7: byte-identical, the flag read is the only extra code
+  // the off path executes). With the flag on — browser only, the spike
+  // gate's rule — the engine consumes the v2 transport source through
+  // the SAME cachedStream wrapper: the initial snapshot still rides
+  // getBoardSnapshot, the board topic takes over after, and the cache
+  // writes / warm paint / board-open mark are unchanged on both states.
+  // A flag snapshot still pending at open takes the registry's fallback
+  // (false — safe by definition, never a guess; ADR-17). The
+  // boardStream producer itself keeps running either way (the drawer's
+  // composite slices consume it) — this card retires only the BOARD
+  // slice's re-yielded snapshots, not the producer (card #296).
+  //
+  // The read is also failure-proof, and that is not defensive padding:
+  // the flags query is an offline-wrapped read (#254) whose transport
+  // failure PROPAGATES when nothing was ever saved — the honest face
+  // for a read the visitor depends on. The board surface depends on no
+  // flag, so a failed, pending or offline evaluation must read as the
+  // registry's fallback too. The engine AWAITS its source factory
+  // (engine-stream.ts's pull: `await streamSource(...)`), so the flag
+  // is awaited here, inside the factory: it settles before the arm is
+  // decided (no source re-creation when a pending snapshot lands — one
+  // source per generation, Solid 2.0), a rejection is the fallback,
+  // and a throw can never take the stream memo down. The offline-
+  // predownload journey caught the tracked-read version painting an
+  // empty board exactly that way.
   const engine = createBoardEngine(
     // Perf mark: board open → first snapshot (docs/architecture/performance.md budget).
     // The cached stream owns the mark: the cached seed paints instantly on
     // a warm open (stamped warm), the first live value ends a cold one;
     // every live yield refreshes the cache.
-    (boardId) =>
-      rtSpikeEnabled()
-        ? rtBoardSource(boardId)
-        : cachedStream(
-            `board:${boardId}`,
-            () => boardLive(boardId),
-            'board-revalidate',
-            'board-open',
-          ),
+    async (boardId) => {
+      const snapshot = await Promise.resolve(getFlagSnapshot()).catch(() => undefined);
+      return boardSurfaceSource(
+        boardId,
+        (id) => boardLive(id),
+        {
+          v2: !isServer && flagValue(snapshot, 'rt_v2_board'),
+          spike: rtSpikeEnabled(),
+        },
+        // The v2 source's snapshot fetch is injected here rather than
+        // imported there: the L5 import gate (#136) — this controller
+        // file is on the ratchet's allow-list, the source module is not.
+        { fetchSnapshot: getBoardSnapshot },
+      );
+    },
     () => props.params.boardId,
     EMPTY,
     () => boardLive.status(props.params.boardId),

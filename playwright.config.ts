@@ -1,5 +1,6 @@
 import { defineConfig, devices, type Project } from '@playwright/test';
 
+import { startMockPosthog } from './e2e/support/mock-posthog';
 import { localStack } from './e2e/support/stack';
 
 // The journeys run against a PRODUCTION build served by Node
@@ -18,6 +19,24 @@ const PORT = 3000;
 const REMOTE = process.env.BASE_URL ?? null;
 const baseURL = REMOTE ?? `http://localhost:${PORT}`;
 const stack = REMOTE ? null : localStack();
+// The flags stand-ins (card #289). TWO servers, TWO postures:
+//
+// - The DEFAULT server (:3000) runs the pre-PR e2e posture: NO PostHog
+//   env at all — every flag evaluates to its registry fallback for every
+//   seat, and the default suite (offline, latency, refetch, canonical
+//   journeys) exercises the flag-OFF surface byte-identical to preview
+//   (A7). This matters for the offline pair especially: its journeys
+//   sign in as the member seat, and an accidentally flag-on member there
+//   drove the board surface through the v2 transport, whose Offline chip
+//   status source (the v1 wire, a known flag-on gap recorded on the
+//   card) never opens — the chip stayed visible past reconnect.
+// - The FLAG-ON server (:3100) points its POSTHOG_* env at the forcing
+//   mock (startMockPosthog, below): the rt-v2-board-surface journey's
+//   viewer (Mia, by distinct_id) evaluates rt_v2_board ON through the
+//   real provider path; only that project's tests ride :3100 (the
+//   project overrides baseURL), so no other journey can see the forced
+//   value. A deployed target (REMOTE) keeps its own PostHog.
+const mockPosthog = REMOTE ? null : await startMockPosthog();
 
 // The canonical journeys (J6, r126, the card-rename canonical, the
 // member-rename canonical) measure observer fetches, and the perf journey
@@ -41,6 +60,11 @@ const PERF_JOURNEY = /j10-perf-baseline\.spec\.ts/;
 // slower and condition-sensitive, so it gates sync/SW/cache PRs and
 // the nightly run instead of quality's network-matrix job.
 const NETWORK_JOURNEY = /net-matrix\.spec\.ts/;
+// The rt v2 board-surface journey (card #289): its own project against
+// the FLAG-ON server (:3100) — the only project whose baseURL points
+// there, so the forced flag value can never reach another journey.
+const RTV2_BOARD_JOURNEY = /rt-v2-board-surface\.spec\.ts/;
+const RTV2_PORT = 3100;
 
 // The perf projects (J10) exist only under E2E_PERF/BASE_URL — and they
 // record nothing but their numbers: a trace, video or failure
@@ -101,9 +125,26 @@ export default defineConfig({
       use: { ...devices['Desktop Chrome'] },
       dependencies: ['setup'],
       // J6 and J10 run in their own projects below; so does the
-      // network matrix.
-      testIgnore: [CANONICAL, PERF_JOURNEY, NETWORK_JOURNEY],
+      // network matrix — and the rt v2 board-surface journey rides the
+      // flag-on server's own project.
+      testIgnore: [CANONICAL, PERF_JOURNEY, NETWORK_JOURNEY, RTV2_BOARD_JOURNEY],
     },
+    // The rt v2 board-surface journey (card #289): the flag-on server's
+    // project. Its baseURL is :3100 — the server whose POSTHOG_* env
+    // points at the forcing mock — so rt_v2_board evaluates ON for the
+    // journey's viewer and OFF for every other project (they never leave
+    // :3000, whose env carries no PostHog at all). Exists only with a
+    // local webServer (REMOTE targets keep their own PostHog).
+    ...(REMOTE
+      ? []
+      : [
+          {
+            name: 'chromium-rtv2-board',
+            use: { ...devices['Desktop Chrome'], baseURL: `http://localhost:${RTV2_PORT}` },
+            dependencies: ['setup'],
+            testMatch: RTV2_BOARD_JOURNEY,
+          },
+        ]),
     // The measurement journeys (J6's fetch counts, r126's push counts)
     // assert ZERO — or exactly-one — observer activity during a write's
     // propagation, and are only valid on a quiet fabric: a concurrently
@@ -212,28 +253,59 @@ export default defineConfig({
       : []),
   ],
   // BASE_URL runs against a deployed target: no local server to start
-  // (and, without one, no stack to read).
+  // (and, without one, no stack to read). Two servers otherwise (see the
+  // flags stand-ins note at the top): the default flag-off server on
+  // :3000, and the flag-on server on :3100 for the chromium-rtv2-board
+  // project. The flag-on server WAITS for :3000 before starting — both
+  // entries would otherwise race their `pnpm build`s on the same dist/.
   ...(REMOTE
     ? {}
     : {
-        webServer: {
-          command: 'pnpm build && pnpm start',
-          url: baseURL,
-          reuseExistingServer: !process.env.CI,
-          timeout: 180_000,
-          stdout: 'ignore',
-          stderr: 'pipe',
-          env: {
-            PORT: String(PORT),
-            // Compiles in the panel fault seam (card #118), off in deploys.
-            E2E_FAULTS: '1',
-            // Client vars are baked at build time; server vars are read at boot.
-            VITE_SUPABASE_URL: stack!.apiUrl,
-            VITE_SUPABASE_PUBLISHABLE_KEY: stack!.publishableKey,
-            SUPABASE_URL: stack!.apiUrl,
-            SUPABASE_PUBLISHABLE_KEY: stack!.publishableKey,
-            SUPABASE_SECRET_KEY: stack!.secretKey,
+        webServer: [
+          {
+            command: 'pnpm build && pnpm start',
+            url: baseURL,
+            reuseExistingServer: !process.env.CI,
+            timeout: 180_000,
+            stdout: 'ignore',
+            stderr: 'pipe',
+            env: {
+              PORT: String(PORT),
+              // Compiles in the panel fault seam (card #118), off in deploys.
+              E2E_FAULTS: '1',
+              // Client vars are baked at build time; server vars are read at boot.
+              VITE_SUPABASE_URL: stack!.apiUrl,
+              VITE_SUPABASE_PUBLISHABLE_KEY: stack!.publishableKey,
+              SUPABASE_URL: stack!.apiUrl,
+              SUPABASE_PUBLISHABLE_KEY: stack!.publishableKey,
+              SUPABASE_SECRET_KEY: stack!.secretKey,
+              // Deliberately NO POSTHOG_* here: the default suite's
+              // every seat evaluates the registry fallbacks — the
+              // flag-off surface, byte-identical to preview (A7).
+            },
           },
-        },
+          {
+            command: `sh -c 'until curl -sf http://localhost:${PORT} >/dev/null 2>&1; do sleep 1; done; PORT=${RTV2_PORT} pnpm start'`,
+            url: `http://localhost:${RTV2_PORT}`,
+            reuseExistingServer: !process.env.CI,
+            timeout: 240_000,
+            stdout: 'ignore',
+            stderr: 'pipe',
+            env: {
+              // The flag-on server's flags evaluate through the forcing
+              // mock (rt_v2_board ON for the rt-v2 journey's viewer —
+              // e2e/support/mock-posthog.ts; this server serves ONLY
+              // that project). The key is a placeholder satisfying the
+              // registry's length check. The Supabase vars: the server
+              // reads them at boot like any other (same local stack,
+              // publishable + secret keys only).
+              SUPABASE_URL: stack!.apiUrl,
+              SUPABASE_PUBLISHABLE_KEY: stack!.publishableKey,
+              SUPABASE_SECRET_KEY: stack!.secretKey,
+              POSTHOG_HOST: mockPosthog!.host,
+              POSTHOG_KEY: 'e2e-mock-flags-key-000000000000',
+            },
+          },
+        ],
       }),
 });

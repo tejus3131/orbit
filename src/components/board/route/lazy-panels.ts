@@ -15,6 +15,13 @@ export const BoardChat = lazy(() => import('../BoardChat').then((m) => ({ defaul
 export const BoardSettings = lazy(() =>
   import('../BoardSettings').then((m) => ({ default: m.BoardSettings })),
 );
+// The detail hover card (mentions/#citations): a hover-only display
+// panel — never in the first paint, so it rides the same chunk
+// discipline (card #289's route-chunk budget) with the same idle
+// prefetch keeping hovers flash-free.
+export const DetailHoverCard = lazy(() =>
+  import('../DetailHoverCard').then((m) => ({ default: m.DetailHoverCard })),
+);
 
 /** Idle prefetch of every panel chunk — called once per board mount. */
 export function prefetchBoardPanels(): void {
@@ -22,6 +29,7 @@ export function prefetchBoardPanels(): void {
     void import('../CardDrawer');
     void import('../BoardChat');
     void import('../BoardSettings');
+    void import('../DetailHoverCard');
   };
   if (typeof requestIdleCallback === 'function') {
     requestIdleCallback(warm, { timeout: 4000 });
