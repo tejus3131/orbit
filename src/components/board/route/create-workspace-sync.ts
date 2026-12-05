@@ -5,9 +5,11 @@
 // wiring file (L5 rule 6); called synchronously from the route's setup,
 // so every signal/effect/memo keeps its owner and creation order.
 import { liveQuery, revalidate, type RouteProps } from '@solidjs/router';
-import { createEffect, createSignal } from 'solid-js';
+import { createEffect, createSignal, onCleanup } from 'solid-js';
 
 import { cachedStream } from '../../../lib/cache';
+import { flagValue, useFlags } from '../../../lib/flags/snapshot';
+import { createWorkspaceRt } from '../../../lib/workspaces/rt-detail';
 import { createWorkspaceRelay } from '../../../lib/workspace-relay';
 import {
   applyDetailOp,
@@ -102,6 +104,19 @@ export function createWorkspaceSync(props: RouteProps<'/b/:boardId'>, sync: Boar
   // workspace stream; provisional ops on the relay below. The key follows
   // the board's workspace (null until the board snapshot lands — the engine
   // simply re-keys when it appears).
+  //
+  // The rt v2 half (card #291): flag ON the workspace-topic events fold
+  // through `rt` into the same detail folds and workspaceStream is never
+  // invoked — the board-topic lane is NOT touched here (its owner wires
+  // it). Flag OFF the v1 stream below runs exactly as before (A7).
+  const flags = useFlags();
+  const rtV2 = () => flagValue(flags(), 'rt_v2_workspace');
+  const rt = createWorkspaceRt({
+    workspaceId: () => view().board.workspace_id ?? '',
+    enabled: rtV2,
+    meId: () => me()?.id ?? null,
+  });
+  onCleanup(() => rt.dispose());
   const workspaceLive = liveQuery(workspaceStream, 'ws-detail');
   const wsEngine = createEngine<WorkspaceDetail>({
     // Stale-while-revalidate like the board itself (docs/architecture/performance.md,
@@ -112,12 +127,14 @@ export function createWorkspaceSync(props: RouteProps<'/b/:boardId'>, sync: Boar
     // was a cold fetch, so every avatar showed the "?" fallback until it
     // landed. An empty key (pre-snapshot) ends quietly — nothing caches.
     streamSource: (key) =>
-      cachedStream(
-        `ws-detail:${key}`,
-        () => workspaceLive(key),
-        'ws-detail-revalidate',
-        'ws-detail-open',
-      ),
+      key && rtV2()
+        ? rt.streamSource(key)
+        : cachedStream(
+            `ws-detail:${key}`,
+            () => workspaceLive(key),
+            'ws-detail-revalidate',
+            'ws-detail-open',
+          ),
     key: () => view().board.workspace_id ?? '',
     empty: EMPTY_DETAIL,
     clone: (snapshot) => ({
@@ -141,10 +158,13 @@ export function createWorkspaceSync(props: RouteProps<'/b/:boardId'>, sync: Boar
     // Guarded ids keep their local rows (#243 — a relayed rename a
     // snapshot's read predates must not revert the store).
     ingest: (detail, keep) => entities.ingestWorkspaceDetail(detail, keep),
-    status: () => workspaceLive.status(view().board.workspace_id ?? ''),
+    status: () => (rtV2() ? rt.status() : workspaceLive.status(view().board.workspace_id ?? '')),
     refresh: async () => {
       const wsId = view().board.workspace_id;
-      return wsId ? ((await getWorkspaceSnapshot(wsId)) ?? EMPTY_DETAIL) : EMPTY_DETAIL;
+      if (!wsId) return EMPTY_DETAIL;
+      const snapshot = await getWorkspaceSnapshot(wsId);
+      if (snapshot) rt.adopt(snapshot);
+      return snapshot ?? EMPTY_DETAIL;
     },
   });
   // The settings drawer's ops (access grants, invites) share the board

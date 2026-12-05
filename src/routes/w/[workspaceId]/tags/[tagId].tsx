@@ -13,7 +13,7 @@
 // and render-only panels it composes.
 import { Title } from '@solidjs/meta';
 import { type RouteProps, liveQuery } from '@solidjs/router';
-import { Show, createMemo } from 'solid-js';
+import { Show, createMemo, createSignal, onCleanup } from 'solid-js';
 
 import { TagDescription } from '../../../../components/tags/TagDescription';
 import { TagEventFeed } from '../../../../components/tags/TagEventFeed';
@@ -22,6 +22,8 @@ import { createTagEdit } from '../../../../components/tags/tag-edit';
 import { createTagFeed } from '../../../../components/tags/tag-feed';
 import { cachePut, cachedStream } from '../../../../lib/cache';
 import { useEntities } from '../../../../lib/entity-store';
+import { flagValue, useFlags } from '../../../../lib/flags/snapshot';
+import { createWorkspaceRt } from '../../../../lib/workspaces/rt-detail';
 import { useOffline } from '../../../../lib/use-offline';
 import { getMe } from '../../../../lib/auth';
 import { createEngine } from '../../../../lib/sync';
@@ -45,16 +47,34 @@ import { brand } from '../../../../lib/brand';
 
 export default function TagPage(props: RouteProps<'/w/:workspaceId/tags/:tagId'>) {
   const workspaceLive = liveQuery(workspaceStream, 'workspace');
+  // The rt v2 workspace source (card #291): flag ON the topic folds into
+  // the same detail folds, the D6 feed-changed notice pings the feed's
+  // debounced re-read (replacing the feed's own postgres_changes
+  // channel), and workspaceStream is never invoked; flag OFF the v1
+  // stream and feed channel below run untouched (A7).
+  const flags = useFlags();
+  const rtV2 = () => flagValue(flags(), 'rt_v2_workspace');
+  const [feedPing, setFeedPing] = createSignal(0);
+  const me = createMemo(() => getMe());
+  const rt = createWorkspaceRt({
+    workspaceId: () => props.params.workspaceId,
+    enabled: rtV2,
+    meId: () => me()?.id ?? null,
+    onFeedChanged: () => setFeedPing((n) => n + 1),
+  });
+  onCleanup(() => rt.dispose());
   // Declared before the engine: its ingest closure references the store.
   const entities = useEntities();
   const engine = createEngine<WorkspaceDetail>({
     streamSource: (key) =>
-      cachedStream(
-        `ws-detail:${key}`,
-        () => workspaceLive(key),
-        'ws-detail-revalidate',
-        'ws-detail-open',
-      ),
+      rtV2()
+        ? rt.streamSource(key)
+        : cachedStream(
+            `ws-detail:${key}`,
+            () => workspaceLive(key),
+            'ws-detail-revalidate',
+            'ws-detail-open',
+          ),
     key: () => props.params.workspaceId,
     empty: EMPTY_DETAIL,
     clone: (snapshot) => ({
@@ -77,10 +97,13 @@ export default function TagPage(props: RouteProps<'/w/:workspaceId/tags/:tagId'>
     // Guarded ids keep their local rows (#243 — a relayed rename a
     // snapshot's read predates must not revert the store).
     ingest: (detail, keep) => entities.ingestWorkspaceDetail(detail, keep),
-    status: () => workspaceLive.status(props.params.workspaceId),
+    status: () => (rtV2() ? rt.status() : workspaceLive.status(props.params.workspaceId)),
     refresh: async () => {
       const snapshot = await getWorkspaceSnapshot(props.params.workspaceId);
-      if (snapshot) cachePut(`ws-detail:${props.params.workspaceId}`, snapshot);
+      if (snapshot) {
+        cachePut(`ws-detail:${props.params.workspaceId}`, snapshot);
+        rt.adopt(snapshot);
+      }
       return snapshot ?? EMPTY_DETAIL;
     },
   });
@@ -93,8 +116,6 @@ export default function TagPage(props: RouteProps<'/w/:workspaceId/tags/:tagId'>
   // write and this page's heading, chips, and links move in that frame.
   const tag = createMemo(() => entities.tagById(props.params.tagId) ?? null);
   const isAdmin = () => detail()?.myRole === 'owner' || detail()?.myRole === 'admin';
-
-  const me = createMemo(() => getMe());
 
   // ── the relay: the author announces saved renames; receivers write ─────
   // The entity store (the L2 typed row event) and hold the detail draft's
@@ -141,11 +162,15 @@ export default function TagPage(props: RouteProps<'/w/:workspaceId/tags/:tagId'>
 
   const offline = useOffline();
   // The event capsule: its filter, pagination, and live-refresh signals.
+  // The D6 feed ping rides in only when the v2 flag is on — then the
+  // feed's own postgres_changes channel stays uncreated and the ping
+  // drives the same debounced window re-read.
   const feed = createTagFeed({
     tagId: () => props.params.tagId,
     workspaceId: () => props.params.workspaceId,
     tag,
     offline,
+    ...(rtV2() ? { feedPing } : {}),
   });
   // Editing (owners/admins): name and description.
   const edit = createTagEdit({

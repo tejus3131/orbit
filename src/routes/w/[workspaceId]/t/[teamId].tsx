@@ -10,6 +10,8 @@ import { Show, createEffect, createMemo, createSignal, onCleanup, onSettled } fr
 
 import { getMe } from '../../../../lib/auth';
 import { createEngine } from '../../../../lib/sync';
+import { flagValue, useFlags } from '../../../../lib/flags/snapshot';
+import { createWorkspaceRt } from '../../../../lib/workspaces/rt-detail';
 import {
   getWorkspaceSnapshot,
   workspaceStream,
@@ -36,17 +38,30 @@ export default function TeamPage(props: RouteProps<'/w/:workspaceId/t/:teamId'>)
   const offline = useOffline();
 
   const workspaceLive = liveQuery(workspaceStream, 'workspace');
+  // The rt v2 workspace source (card #291): flag ON the topic folds into
+  // the same detail folds and workspaceStream is never invoked; flag OFF
+  // the v1 stream below runs untouched (A7).
+  const flags = useFlags();
+  const rtV2 = () => flagValue(flags(), 'rt_v2_workspace');
+  const rt = createWorkspaceRt({
+    workspaceId: () => props.params.workspaceId,
+    enabled: rtV2,
+    meId: () => me()?.id ?? null,
+  });
+  onCleanup(() => rt.dispose());
   const engine = createEngine<WorkspaceDetail>({
     // Stale-while-revalidate like the board page's roster engine — the
     // same cache key (ws-detail:<id>), so a board visit warms this page
     // and vice versa. No more "?" avatars on reload.
     streamSource: (key) =>
-      cachedStream(
-        `ws-detail:${key}`,
-        () => workspaceLive(key),
-        'ws-detail-revalidate',
-        'ws-detail-open',
-      ),
+      rtV2()
+        ? rt.streamSource(key)
+        : cachedStream(
+            `ws-detail:${key}`,
+            () => workspaceLive(key),
+            'ws-detail-revalidate',
+            'ws-detail-open',
+          ),
     key: () => props.params.workspaceId,
     empty: EMPTY_DETAIL,
     clone: (snapshot) => ({
@@ -65,14 +80,17 @@ export default function TeamPage(props: RouteProps<'/w/:workspaceId/t/:teamId'>)
       ),
     }),
     merge: mergeWorkspaceDetail,
-    status: () => workspaceLive.status(props.params.workspaceId),
+    status: () => (rtV2() ? rt.status() : workspaceLive.status(props.params.workspaceId)),
     // The durable poll keeps the roster cache warm (parity with the
     // board's refresh writeback). EMPTY — no access or a failed read —
     // never writes: a stale seed is recoverable, a wrong empty one is a
     // flash of missing members.
     refresh: async () => {
       const snapshot = await getWorkspaceSnapshot(props.params.workspaceId);
-      if (snapshot) cachePut(`ws-detail:${props.params.workspaceId}`, snapshot);
+      if (snapshot) {
+        cachePut(`ws-detail:${props.params.workspaceId}`, snapshot);
+        rt.adopt(snapshot);
+      }
       return snapshot ?? EMPTY_DETAIL;
     },
   });
