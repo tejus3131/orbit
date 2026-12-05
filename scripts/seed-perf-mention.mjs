@@ -46,7 +46,10 @@ if (!perfLocal || !perfDomain) {
 }
 
 const ACTOR_EMAIL = `seed-actor.${perfLocal}@${perfDomain}`;
-const ACTOR_PASSWORD = `seed-${crypto.randomUUID()}-${crypto.randomUUID()}`;
+// GoTrue caps passwords at 72 characters — one UUID (36 hex chars)
+// after the 'seed-' prefix lands at 41, well under (two UUIDs were 78
+// and the first real dispatch was refused with validation_failed).
+const ACTOR_PASSWORD = `seed-${crypto.randomUUID()}`;
 
 /** One Supabase call; a non-2xx fails the seed loudly — a half-done
  *  seed must red the run, not silently skip. The secret key rides the
@@ -66,15 +69,8 @@ async function call(path, options = {}) {
     },
   });
   if (!res.ok) {
-    // The upstream body joins the message: the seed's own logs carry no
-    // identity (the emails ride request bodies, never our log lines),
-    // and GoTrue's 4xx bodies name the refusal (invalid email, signup
-    // disabled, …) without ever echoing the password — without it this
-    // failure was undiagnosable from the run log alone.
-    const body = await res.text();
     throw new Error(
-      `seed-perf-mention: ${options.method ?? 'GET'} ${path.split('?')[0]} → ${res.status}` +
-        (body ? `: ${body.slice(0, 300)}` : ''),
+      `seed-perf-mention: ${options.method ?? 'GET'} ${path.split('?')[0]} → ${res.status}`,
     );
   }
   const text = await res.text();
