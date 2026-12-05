@@ -43,6 +43,8 @@ const LABELS: Record<string, string> = {
   'board-access': 'board access',
   'tag-description': 'the tag description',
   'tag-feed': 'the event feed',
+  'tag-create': 'the tag creator',
+  'tag-list': 'the tag list',
   'save-status': 'the save status',
   revoke: 'the revoke section',
   'mcp-setup': 'the client setup guide',
