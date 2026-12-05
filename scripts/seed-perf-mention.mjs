@@ -4,10 +4,11 @@
 // 5 dispatch failed exactly there: the bell was empty).
 //
 // The sanctioned write path only: the row itself is inserted by the
-// DATABASE (notify_chat_mentions, migration 0111) when a card comment
-// carrying a [Perf](user:<id>) chip is written through mcp_add_comment
-// — the same RPC and the same mention parser the app and the MCP ops
-// use. This script never inserts a notification directly.
+// DATABASE (notify_comment_mentions → notify_chat_mentions, migrations
+// 0113/0111) when a card comment carrying a [Perf](user:<id>) chip is
+// written through mcp_add_comment — the same RPC and the same mention
+// parser the app and the MCP ops use. This script never inserts a
+// notification directly.
 //
 // Identity handling (no stored secrets):
 //   * the perf account exists (E2E_PERF_EMAIL — the journey signs in
@@ -17,13 +18,16 @@
 //     perf email, found or created via the GoTrue admin API, with its
 //     password ROTATED every run — nobody ever signs in as it twice.
 //
-// Idempotent: if the perf account already holds any mention row, this
-// exits 0 without touching anything (a deleted seed re-seeds on the
-// next run; a read one is fine — the leg clicks "Show read").
+// Idempotent FIRST: any mention row already addressed to the perf
+// account exits 0 before anything is mutated (a deleted seed re-seeds
+// on the next run; a read one is fine — the leg clicks "Show read").
 //
-// Env: SUPABASE_URL, SUPABASE_SECRET_KEY (apikey header — the repo's
-// sanctioned secret-key posture), E2E_PERF_EMAIL. ADR-15-clean:
-// schedule/dispatch-triggered workflow only, never a PR run.
+// Log hygiene: this repo's CI logs are public (the perf-auth precedent
+// keeps the perf address out of its messages for exactly this reason)
+// — no email ever prints here.
+//
+// Env: SUPABASE_URL, SUPABASE_SECRET_KEY (E2E_PERF_EMAIL). ADR-15-
+// clean: schedule/dispatch-triggered workflow only, never a PR run.
 
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SECRET_KEY = process.env.SUPABASE_SECRET_KEY;
@@ -35,25 +39,35 @@ if (!SUPABASE_URL || !SECRET_KEY || !PERF_EMAIL) {
   );
   process.exit(1);
 }
+const [perfLocal, perfDomain] = PERF_EMAIL.split('@');
+if (!perfLocal || !perfDomain) {
+  console.error('seed-perf-mention: E2E_PERF_EMAIL must be a full email address (local@domain)');
+  process.exit(1);
+}
 
-const local = PERF_EMAIL.split('@')[0] ?? '';
-const ACTOR_EMAIL = `seed-actor.${local}@${PERF_EMAIL.split('@')[1] ?? ''}`;
+const ACTOR_EMAIL = `seed-actor.${perfLocal}@${perfDomain}`;
 const ACTOR_PASSWORD = `seed-${crypto.randomUUID()}-${crypto.randomUUID()}`;
 
 /** One Supabase call; a non-2xx fails the seed loudly — a half-done
- *  seed must red the run, not silently skip. */
+ *  seed must red the run, not silently skip. The secret key rides the
+ *  `apikey` header (the repo's key-hygiene rule); the repo's REST
+ *  precedent (j0-dashboard-boards.spec.ts) additionally carries it as
+ *  the Bearer, because a gateway that maps apikey-only to the anon
+ *  role would read the tables as empty — the exact silent wrong this
+ *  seed must never do. */
 async function call(path, options = {}) {
   const res = await fetch(`${SUPABASE_URL}${path}`, {
     ...options,
     headers: {
       apikey: SECRET_KEY,
+      Authorization: `Bearer ${options.bearer ?? SECRET_KEY}`,
       'content-type': 'application/json',
       ...(options.headers ?? {}),
     },
   });
   if (!res.ok) {
     throw new Error(
-      `seed-perf-mention: ${options.method ?? 'GET'} ${path} → ${res.status}: ${await res.text()}`,
+      `seed-perf-mention: ${options.method ?? 'GET'} ${path.split('?')[0]} → ${res.status}`,
     );
   }
   const text = await res.text();
@@ -72,12 +86,24 @@ async function findUser(email) {
   return null;
 }
 
-// ── 1. The perf account and the actor ────────────────────────────────────
+// ── 1. The perf account, then the idempotency gate — BEFORE anything
+// is mutated. The gate only needs the perf id; the actor (create and
+// password rotation are both mutations) comes after it. ────────────────
 
 const perf = await findUser(PERF_EMAIL);
 if (!perf) {
-  throw new Error(`seed-perf-mention: perf account ${PERF_EMAIL} not found in GoTrue`);
+  throw new Error('seed-perf-mention: the perf account was not found in GoTrue');
 }
+
+const existing = await call(
+  `/rest/v1/notifications?user_id=eq.${perf.id}&kind=eq.mention&select=id&limit=1`,
+);
+if (existing.length > 0) {
+  console.log('seed-perf-mention: a mention notification already exists — nothing to do');
+  process.exit(0);
+}
+
+// ── 2. The actor: found or created, password always rotated ────────────
 
 let actor = await findUser(ACTOR_EMAIL);
 if (!actor) {
@@ -90,33 +116,23 @@ if (!actor) {
       user_metadata: { name: 'Perf seed actor' },
     }),
   });
-  console.log(`seed-perf-mention: created actor ${ACTOR_EMAIL}`);
+  console.log('seed-perf-mention: created the seed actor');
 } else {
-  // Rotate: the password from the create (or a previous run's) is never
-  // reused — every run signs in with a fresh one.
   await call(`/auth/v1/admin/users/${actor.id}`, {
     method: 'PUT',
     body: JSON.stringify({ password: ACTOR_PASSWORD }),
   });
 }
 
-// ── 2. Idempotency: any mention row already addressed to perf? ──────────
-
-const existing = await call(
-  `/rest/v1/notifications?user_id=eq.${perf.id}&kind=eq.mention&select=id&limit=1`,
-);
-if (existing.length > 0) {
-  console.log('seed-perf-mention: a mention notification already exists — nothing to do');
-  process.exit(0);
-}
-
-// ── 3. The target: perf's workspace → a board that has a card ───────────
+// ── 3. The target: perf's workspace → a board that has a card. The
+// workspace rides along — the actor must join THE target's workspace,
+// not whichever membership PostgREST happens to list first. ────────────
 
 const memberships = await call(
   `/rest/v1/workspace_members?user_id=eq.${perf.id}&select=workspace_id`,
 );
 if (memberships.length === 0) {
-  throw new Error(`seed-perf-mention: ${PERF_EMAIL} is in no workspace`);
+  throw new Error('seed-perf-mention: the perf account is in no workspace');
 }
 
 let target = null;
@@ -127,7 +143,7 @@ for (const { workspace_id } of memberships) {
   for (const board of boards) {
     const cards = await call(`/rest/v1/cards?board_id=eq.${board.id}&select=id&limit=1`);
     if (cards.length > 0) {
-      target = { boardId: board.id, cardId: cards[0].id };
+      target = { workspaceId: workspace_id, boardId: board.id, cardId: cards[0].id };
       break;
     }
   }
@@ -137,13 +153,21 @@ if (!target) {
   throw new Error('seed-perf-mention: no board with a card in any of the perf account workspaces');
 }
 
-// ── 4. The actor joins the workspace (the fan-out checks board access
-// through the membership ladder, so the actor must be a member) ──────────
+// ── 4. The actor joins the target's workspace — as ADMIN. Membership
+// alone is not enough: the boards ladder (0112) answers a plain
+// member with NULL (boards are private by default), and both the
+// comments RLS and the fan-out's own access check require non-null
+// user_board_access. Admin's ladder arm grants 'edit'. This is a
+// password-rotated bot in the perf-equipment workspace. ────────────────
 
 await call('/rest/v1/workspace_members', {
   method: 'POST',
   headers: { prefer: 'resolution=ignore-duplicates' },
-  body: JSON.stringify({ workspace_id: memberships[0].workspace_id, user_id: actor.id }),
+  body: JSON.stringify({
+    workspace_id: target.workspaceId,
+    user_id: actor.id,
+    role: 'admin',
+  }),
 });
 
 // ── 5. Sign in as the actor, write the mention comment — the DB does
@@ -157,7 +181,7 @@ const session = await call('/auth/v1/token?grant_type=password', {
 
 await call('/rest/v1/rpc/mcp_add_comment', {
   method: 'POST',
-  headers: { authorization: `Bearer ${session.access_token}` },
+  bearer: session.access_token,
   body: JSON.stringify({
     p_user_id: actor.id,
     p_arg: { card_id: target.cardId, body: `[Perf seed](user:${perf.id})` },
@@ -169,7 +193,9 @@ const seeded = await call(
 );
 if (seeded.length === 0) {
   throw new Error(
-    'seed-perf-mention: the comment landed but no mention notification was fanned out',
+    'seed-perf-mention: the comment landed but no mention notification was fanned out ' +
+      '(check the perf account chat-prefs level for the board — a saved "none" wins ' +
+      'over a direct mention and suppresses the row)',
   );
 }
 console.log('seed-perf-mention: mention notification seeded for the perf account');

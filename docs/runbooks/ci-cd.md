@@ -473,14 +473,17 @@ workspace with a board that has at least one card: sign in to preview
 with that account and create them. The notification → card open leg
 (card #139) needs one mention notification addressed to the perf
 account — and since #312 the run seeds it itself: before the journey,
-`scripts/seed-perf-mention.mjs` (idempotent — a mention already in
-the inbox exits 0) finds or creates a `seed-actor.<local-part>` of
-the perf email via the GoTrue admin API (its password is rotated
-every run; no stored secrets), adds it to the perf workspace, and
-writes one `[Perf](user:…)` card comment through `mcp_add_comment`
-— the database's own mention fan-out inserts the row, the exact
-production path. The manual step is gone; the one-time workspace/
-board/card setup above remains.
+`scripts/seed-perf-mention.mjs` exits 0 when any mention row already
+sits in the perf inbox (idempotent, before anything is mutated);
+otherwise it finds or creates a `seed-actor.<local-part>` of the perf
+email via the GoTrue admin API (its password is rotated every run; no
+stored secrets), joins it to the target workspace **as admin** (the
+boards ladder answers a plain member with NULL — both the comments
+RLS and the fan-out's access check need non-null `user_board_access`;
+boards are private by default), and writes one `[Perf](user:…)` card
+comment through `mcp_add_comment` — the database's own mention
+fan-out inserts the row, the exact production path. The manual step
+is gone; the one-time workspace/board/card setup above remains.
 Local equivalent: `pnpm test:e2e:perf` (the local build + stack; its
 numbers are target.md's "local stack" column).
 After the journey, **`pnpm check:perf`
