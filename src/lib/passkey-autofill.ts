@@ -70,17 +70,28 @@ export function createPasskeyAutofillGate(handlers: AutofillGateHandlers): Passk
       stop();
       return;
     }
-    if (result.ok) {
-      handlers.onSignedIn();
-      return;
-    }
-    if (!result.cancelled) {
-      // The person picked a passkey and sign-in still failed (an
-      // expired challenge after a long-idle prompt, a server refusal)
-      // — that deserves the inline explanation. Everything else (the
-      // abort, the browser's own dismissals) stays silent.
-      handlers.onFailed(result.error ?? 'Passkey sign-in failed.');
-    }
+    if (stopped) return;
+    // The resolution's continuation is a microtask, and it lands
+    // whenever the browser schedules it — including inside the flush of
+    // a navigation already in flight (the email form's redirect to
+    // ?sent=1). The handlers insert DOM (the landing's navigate, the
+    // failure's alert); an insert interleaved with the route swap makes
+    // Solid's region insertion throw NotFoundError, and the route
+    // boundary replaces the screen with a 500. So the outcome is parked
+    // here and released on a later macrotask — after every flush of the
+    // resolution's tick has drained. The latch re-check drops an
+    // outcome whose stop landed meanwhile (a take-over won the race).
+    setTimeout(() => {
+      if (stopped || abort) return;
+      if (result.ok) handlers.onSignedIn();
+      else if (!result.cancelled) {
+        // The person picked a passkey and sign-in still failed (an
+        // expired challenge after a long-idle prompt, a server refusal)
+        // — that deserves the inline explanation. Everything else (the
+        // abort, the browser's own dismissals) stays silent.
+        handlers.onFailed(result.error ?? 'Passkey sign-in failed.');
+      }
+    }, 0);
   }
 
   return {

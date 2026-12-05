@@ -306,6 +306,74 @@ describe('the sign-in screen', () => {
       expect(screen.getByRole('button', { name: 'Email me a sign-in link' })).toBeEnabled();
     });
 
+    it('never lands a pick whose ceremony resolves in the tick the form submits', async () => {
+      // The production crash: the pick's landing (revalidate + navigate,
+      // DOM inserts) resolved as a microtask INSIDE the flush of the
+      // email form's redirect, interleaved inserts with the route swap,
+      // and the route boundary turned /sign-in into a 500 instead of
+      // "Check your inbox". So the gate parks the outcome and delivers
+      // it off the ceremony's tick — and the form's stop (synchronous in
+      // onSubmit) wins any race with a delivery not yet made.
+      stubs.autofillSupported = true;
+      let finishAutofill!: (result: { ok: boolean }) => void;
+      stubs.autofill.mockImplementationOnce(
+        () =>
+          new Promise<{ ok: boolean }>((resolve) => {
+            finishAutofill = resolve;
+          }),
+      );
+      stubs.signIn.mockImplementation(
+        () => new Promise<void>(() => {}), // the redirect stays in flight
+      );
+      const screen = renderSignIn();
+      await waitFor(() => expect(stubs.autofill).toHaveBeenCalledTimes(1));
+      const email = screen.getByLabelText('Email') as HTMLInputElement;
+      fireEvent.focus(email);
+
+      // The pick and the submit in the same tick: the ceremony resolves,
+      // the form takes over before the parked delivery can run.
+      finishAutofill({ ok: true });
+      fireEvent.submit(email.form!);
+      await waitFor(() => expect(stubs.signIn).toHaveBeenCalledTimes(1));
+      // Let every macrotask of the tick — the parked delivery included —
+      // drain against a form whose action never answers.
+      await new Promise((resolve) => setTimeout(resolve, 100));
+
+      // The pick never landed: the submit owns the screen, the
+      // conditional resolution is dropped whole.
+      expect(window.location.pathname).toBe('/sign-in');
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+
+    it("delivers a settled pick off the ceremony's tick, not inside it", async () => {
+      // The deferral itself: the ceremony's resolution continuation is a
+      // microtask that can land inside the flush of a navigation already
+      // in flight; draining the microtask queue alone must NOT carry the
+      // landing — the parked delivery runs on the later macrotask.
+      stubs.autofillSupported = true;
+      let finishAutofill!: (result: { ok: boolean }) => void;
+      stubs.autofill.mockImplementationOnce(
+        () =>
+          new Promise<{ ok: boolean }>((resolve) => {
+            finishAutofill = resolve;
+          }),
+      );
+      const screen = renderSignIn();
+      await waitFor(() => expect(stubs.autofill).toHaveBeenCalledTimes(1));
+      fireEvent.focus(screen.getByLabelText('Email'));
+
+      finishAutofill({ ok: true });
+      // Drain microtasks only (the resolution's own tick): no landing yet.
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(window.location.pathname).toBe('/sign-in');
+
+      // The parked delivery, one macrotask later: the landing lands.
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      await waitFor(() => expect(window.location.pathname).toBe('/'));
+    });
+
     // The stop must hold even when it lands while the screen is still
     // awaiting the availability probe: a ceremony started after a stop
     // (a take-over click, the screen unmounting) could never be aborted
