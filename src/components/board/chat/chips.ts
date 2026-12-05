@@ -25,7 +25,13 @@ export function createChatChips(props: BoardChatProps) {
     // Tag chips render the tag's current name — renames update the chat live.
     tags: entities.tagsOfWorkspace(props.workspaceId),
     // # citations in board chat resolve across the org (same maps the
-    // card drawer uses); chips read "Board › Card title".
+    // card drawer uses); chips read "Board › Card title". The titles
+    // resolve from the entity store (#134, ui-data rules 1–2) — reading
+    // them here is what tracks the store write, so a card rename
+    // re-renders the rendered bodies in one frame, zero refetches. The
+    // id/number lists still ride the props; the slice row is the fallback
+    // for a card the store hasn't ingested yet (the same shape the
+    // drawer's cardById reads use).
     cardNumbers: [
       ...props.cards.map((c) => c.number).filter((number): number is number => number !== null),
       ...props.crossCards
@@ -34,8 +40,14 @@ export function createChatChips(props: BoardChatProps) {
     ],
     cardRefs: new Map<number, { title: string | null; board: string }>(
       [
-        ...props.cards.map((c) => [c.number, { title: c.title, board: props.boardName }]),
-        ...props.crossCards.map((c) => [c.number, { title: c.title, board: c.board_name }]),
+        ...props.cards.map((c) => [
+          c.number,
+          { title: entities.cardById(c.id)?.title ?? c.title, board: props.boardName },
+        ]),
+        ...props.crossCards.map((c) => [
+          c.number,
+          { title: entities.cardById(c.id)?.title ?? c.title, board: c.board_name },
+        ]),
       ].filter(([num]) => num !== null) as [number, { title: string | null; board: string }][],
     ),
     accessibleCardIds: new Set<string>([
@@ -43,7 +55,10 @@ export function createChatChips(props: BoardChatProps) {
       ...props.crossCards.map((c) => c.id),
     ]),
     crossCards: new Map(
-      props.crossCards.map((c) => [c.id, { title: c.title, board: c.board_name }]),
+      props.crossCards.map((c) => [
+        c.id,
+        { title: entities.cardById(c.id)?.title ?? c.title, board: c.board_name },
+      ]),
     ),
   });
 
