@@ -22,7 +22,7 @@
 // this PR. Only the flag-on v2 source is lazy.
 import type { BoardSnapshot, CardView } from '../../../lib/boards';
 import type { BoardTopicSnapshot } from '../../../lib/boards/stream';
-import type { RtClientLike } from '../../../lib/rt/connection';
+import type { RtClientLike, RtRowEvent } from '../../../lib/rt/connection';
 import type { ReplayResult } from './board-rt-v2-source';
 import { rtBoardSource } from '../../../lib/rt/source';
 import { cachedStream } from '../../../lib/cache';
@@ -49,6 +49,13 @@ export type RtV2BoardDeps = {
    *  the Offline chip reads ITS state — the route controller forwards
    *  these into the engine's wireStatus accessor (arm-aware there). */
   onWireStatus?: (status: 'connected' | 'reconnecting' | 'closed') => void;
+  /** The composite half's row dispatch (card #290): the transport's
+   *  board_message / card_comment / event rows land here — the route
+   *  wires them into the board topic's hub. */
+  onRows?: (rows: RtRowEvent[]) => void;
+  /** A revision gap's arm for the hub's pages (the fold's resync is
+   *  the board slice's own arm, unchanged). */
+  onGap?: () => void;
 };
 
 /**

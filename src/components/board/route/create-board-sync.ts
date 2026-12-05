@@ -6,7 +6,7 @@
 // synchronously from the route's setup, so every signal/effect/memo
 // keeps the owner and creation order it always had.
 import { liveQuery, useLocation, useNavigate, type RouteProps } from '@solidjs/router';
-import { createEffect, createMemo, createSignal, untrack } from 'solid-js';
+import { createEffect, createMemo, createSignal, onCleanup, untrack } from 'solid-js';
 import { isServer } from '@solidjs/web';
 
 import { flagValue, getFlagSnapshot, type FlagSnapshot } from '../../../lib/flags/snapshot';
@@ -14,6 +14,12 @@ import { boardSurfaceSource } from './create-board-rt-source';
 
 import { noteEngagementEdit } from '../../InstallCard';
 import { useEntities } from '../../../lib/entity-store';
+import {
+  retireRtV2BoardTopics,
+  rtV2RowDispatch,
+  rtV2GapArm,
+  setRtV2AuthorFaceResolver,
+} from '../../../lib/rt/topic-arm';
 import { perfTrack } from '../../../lib/perf';
 import { cacheGet, cachePut } from '../../../lib/cache';
 import { signInHref } from '../../../lib/next-path';
@@ -129,8 +135,24 @@ export function createBoardSync(props: RouteProps<'/b/:boardId'>) {
     () => props.params.boardId,
     (boardId) => {
       void entities.hydrateBoardFromCache(boardId);
+      // The v2 hub's cached pages are per-board (card #290): a param
+      // change retires every OTHER board's pages — the route component
+      // is reused, the previous board's chat/comments/events must not
+      // leak into the next board's first paint.
+      retireRtV2BoardTopics(boardId);
     },
   );
+  // The v2 hub's author faces resolve from the roster FIRST (one fold,
+  // one store — A5): the workspace sync keeps memberById current, and
+  // the hub's targeted profiles read answers only what the roster
+  // misses (one RLS-scoped read per unknown author, ADR-0030).
+  setRtV2AuthorFaceResolver((userId) => {
+    const member = entities.memberById(userId);
+    return member
+      ? { display_name: member.display_name, avatar_url: member.avatar_url }
+      : undefined;
+  });
+  onCleanup(() => retireRtV2BoardTopics());
   // The rt v2 seam (card #289, behind the rt_v2_board registry flag —
   // the flags runtime, not the spike's ?rt=1 gate): with the flag off
   // this is exactly today's source — the cached server-producer stream,
@@ -184,6 +206,12 @@ export function createBoardSync(props: RouteProps<'/b/:boardId'>) {
           // The transport's connection words feed the chip when the v2
           // arm drives the board (the signals above).
           ...(v2 ? { onWireStatus: setV2Wire } : {}),
+          // The composite half's wiring (card #290): the transport's
+          // board_message / card_comment / event rows and the revision
+          // gaps land in the board topic's hub — lazily imported (the
+          // arm module holds the flag-off byte-identity; see its header).
+          onRows: rtV2RowDispatch(boardId),
+          onGap: rtV2GapArm(boardId),
         },
       );
     },

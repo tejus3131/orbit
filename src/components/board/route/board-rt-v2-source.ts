@@ -118,13 +118,15 @@ async function* v2BoardStream(
     enabled: () => true,
     onFoldEvents,
     // The board topic ships fold entities (list, card, card_tag,
-    // card_assignee, card_counter, revision) and id-only notices — no
-    // workspace-side rows (those ride the workspace topic, their own
-    // surfaces' cards). The module's notice reads also land here; the
-    // board notice's row already folded as board-row, the access
-    // re-read as an access resync — the row itself has no writer on
-    // this surface and dropping it folds nothing twice.
-    onRows: () => {},
+    // card_assignee, card_counter, revision), id-only notices, and the
+    // three full-row surface entities (board_message, card_comment,
+    // event) — the chat/comment/timeline composite half (card #290).
+    // The route wires those rows into the board topic's hub
+    // (lib/rt/board-topic.ts); the fold's and store's rows (tag, team,
+    // workspace_member, the D2 notice reads) have no consumer on this
+    // surface and drop here — the hub ignores them too, nothing folds
+    // twice.
+    onRows: (rows) => deps.onRows?.(rows),
     // The revision cursor (the 0131 `revision` entity) is the module's
     // gap key: on a gap it asks for EXACTLY ONE catch-up while one is
     // in flight (the module guards). The answer is card #280's replay:
@@ -135,6 +137,9 @@ async function* v2BoardStream(
     // before its replayable window it answers "snapshot" and the replay
     // degrades to the one resnapshot the fold already owns.
     catchUp: async (_scope, sinceRev) => {
+      // The pages the composite hub holds may have missed rows across
+      // the gap — their next need re-seeds (card #290's drift arm).
+      deps.onGap?.();
       onFoldEvents(await replayCatchUp(boardId, sinceRev, deps));
     },
     // A refused join (RLS denied the topic) surfaces in the logs — the

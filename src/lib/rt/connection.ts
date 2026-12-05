@@ -573,10 +573,14 @@ const NOTICE_ENTITIES: ReadonlySet<string> = new Set([
 /** Full-row entities with no fold kind: their rows go to the entity
  *  store's writers (`team` → writeTeams, `workspace_member` →
  *  writeMembers, `profile` → the member display patch, `event` → the D4
- *  replay rows, `workspace` → the workspace row). */
+ *  replay rows, `workspace` → the workspace row) — or, for the two
+ *  chat/comment surfaces, to the v2 board topic's composite hub
+ *  (lib/rt/board-topic.ts, card #290), whose pages render them. */
 const ROW_ENTITIES: ReadonlySet<string> = new Set([
   'tag',
   'event',
+  'board_message',
+  'card_comment',
   'team',
   'workspace',
   'workspace_member',

@@ -38,6 +38,11 @@ const topic = vi.hoisted(() => {
 vi.mock('@solidjs/router', () => ({
   useNavigate: () => () => {},
   useSearchParams: () => [{}, vi.fn()],
+  // The comments/timeline flag arm (card #290) pulls the flags snapshot,
+  // whose offline query rides the router's `query` — an empty values bag
+  // resolves every flag to its registry fallback (flag off, the v1 path
+  // the rest of this file pins).
+  query: () => () => Promise.resolve({ values: {} }),
   // The drawer subscribes through liveQuery(boardStream, 'board'); the
   // mock keeps the call shape (accessor + .status) on the mocked source.
   liveQuery: (source: (id: string) => AsyncIterable<unknown>) => {
