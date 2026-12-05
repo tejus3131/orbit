@@ -32,10 +32,6 @@ const ALLOW = {
     lines: 1148,
     why: 'the engine core (#137 split the fold/count seams out; the #134 entity-store payload work shrinks it next)',
   },
-  'src/lib/board-outbox.ts': {
-    lines: 1100,
-    why: 'the persisted-outbox controller (#144/#145 semantics); deliberately frozen, not in #137 scope',
-  },
 };
 
 /** The limit a file answers to: routes are the reviewable-PR ceiling. */

@@ -131,7 +131,7 @@ jobs:
             sync:
               - 'src/lib/sync/**'
               - 'src/lib/sync-chip.ts'
-              - 'src/lib/board-outbox.ts'
+              - 'src/lib/board-outbox/**'
               - 'src/lib/board-ops.ts'
               - 'src/lib/outbox-store.ts'
               - 'src/lib/offline-state.ts'

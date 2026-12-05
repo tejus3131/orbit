@@ -42,7 +42,7 @@ ADR-6; only payload shapes move to entity keys (ADR-1).
   (user, board) across tabs that re-dispatches held ops in enqueue
   order. The engine contributes the mechanism (`parkOnTransport` on
   the spec, `replay` under a stored id, `resume`); the controller
-  (`src/lib/board-outbox.ts`) owns the policy. Records are deleted on
+  (`src/lib/board-outbox/`) owns the policy. Records are deleted on
   the op's ACK (the write is durable then), never replayed under
   another user, and purged on explicit sign-out.
 - The retry policy (#145, `src/lib/retry-policy.ts`): every send
