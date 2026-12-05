@@ -63,8 +63,8 @@ export function CardDrawer(props: CardDrawerProps) {
    *  reading the name inside the context is what tracks the store write,
    *  so a rename re-renders every rendered body with zero refetches. The
    *  id lists (cards, crossCards) still ride the props — they are board
-   *  slices, not name copies. */
-  const entities = useEntities();
+   *  slices, not name copies. (One `entities` binding serves the whole
+   *  component — the drawer's card read above shares it.) */
   const markdownContext = () => ({
     members: entities.membersOfWorkspace(props.workspaceId),
     // Boards the viewer can reach — board chips resolve current names and
