@@ -32,6 +32,7 @@
 import { isServer } from '@solidjs/web';
 
 import { type BoardSnapshot, type CardRow, type CardView } from '../../../lib/boards';
+import type { BoardSummary, ListRow } from '../../../lib/boards';
 import { applyFold, planFold, type FoldEvent } from '../../../lib/board-fold';
 import { cancelSignal, type CancelSignal } from '../../../lib/cache';
 import { browserClient } from '../../../lib/supabase-client';
@@ -126,11 +127,15 @@ async function* v2BoardStream(
     onRows: () => {},
     // The revision cursor (the 0131 `revision` entity) is the module's
     // gap key: on a gap it asks for EXACTLY ONE catch-up while one is
-    // in flight (the module guards). The answer is one resnapshot via
-    // the existing snapshot path — the same arm the fold's resync
-    // takes, no second refetch mechanism.
-    catchUp: () => {
-      onFoldEvents([{ kind: 'resync' }]);
+    // in flight (the module guards). The answer is card #280's replay:
+    // the change-log entries past the cursor (the changes_since_board
+    // RPC, migration 0135), folded through the SAME fold vocabulary as
+    // live events — rows ride the answer, so a 20-change gap is one
+    // RPC and one fold, no snapshot fetch. Beyond the RPC's bound or
+    // before its replayable window it answers "snapshot" and the replay
+    // degrades to the one resnapshot the fold already owns.
+    catchUp: async (_scope, sinceRev) => {
+      onFoldEvents(await replayCatchUp(boardId, sinceRev, deps));
     },
     // A refused join (RLS denied the topic) surfaces in the logs — the
     // snapshot's own `denied` verdict owns the page's 403 face.
@@ -243,6 +248,105 @@ async function* v2BoardStream(
     clearInterval(pollTimer);
     transport.dispose();
   }
+}
+
+// ── the catch-up replay (card #280) ────────────────────────────────────
+// The changes_since_board RPC's answer (migration 0135): change-log
+// entries past the revision cursor, each with the changed row AS IT IS
+// NOW. "Snapshot" means the gap is beyond the bound or before the
+// replayable window — the replay degrades to the fold's own resync arm.
+
+type ReplayChange = {
+  change_id: number;
+  rev: number;
+  entity: string;
+  id: string;
+  op: 'insert' | 'update' | 'delete';
+  kind: string;
+  row: Record<string, unknown> | null;
+};
+
+export type ReplayResult =
+  | { mode: 'changes'; head_rev: number; changes: ReplayChange[] }
+  | { mode: 'snapshot'; head_rev: number | null };
+
+/** The replay answer → the fold's events. Rows ride the answer, so no
+ *  per-row fetch here; the last entry per id wins (current rows), a
+ *  NULL row IS the removal signal (the row was deleted or became
+ *  RLS-invisible during the gap), and the head closes the cursor — the
+ *  fold keeps the max revision, so it never moves backwards. */
+export function replayToFoldEvents(result: ReplayResult): FoldEvent[] {
+  if (result.mode !== 'changes') return [{ kind: 'resync' }];
+  const events: FoldEvent[] = [];
+  for (const change of result.changes) {
+    const row = change.row;
+    switch (change.entity) {
+      case 'list':
+        if (change.op === 'delete' || !row) events.push({ kind: 'list-delete', id: change.id });
+        else events.push({ kind: 'list-upsert', row: row as unknown as ListRow });
+        break;
+      case 'card':
+        // A join-shaped change (tags, assignees) needs fresh views for
+        // the joins the base row doesn't carry — the fold's one small
+        // query, not a snapshot.
+        if (!row) events.push({ kind: 'card-delete', id: change.id });
+        else if (change.kind === 'tags' || change.kind === 'assignees')
+          events.push({ kind: 'card-touch', id: change.id });
+        else events.push({ kind: 'card-row', row: row as unknown as CardRow });
+        break;
+      case 'board':
+        events.push(
+          row
+            ? { kind: 'board-row', row: row as unknown as BoardSummary }
+            : { kind: 'resync', trigger: 'board-delete' },
+        );
+        break;
+      case 'comment':
+      case 'message': {
+        // Comment/chat rows are the D4 log's own entities; the board
+        // fold knows them through the card they touched (the counter
+        // rides the view fetch).
+        const cardId = row && typeof row.card_id === 'string' ? row.card_id : null;
+        if (cardId) events.push({ kind: 'card-touch', id: cardId });
+        break;
+      }
+      default:
+        break; // event rows and anything unknown: nothing to fold
+    }
+  }
+  if (result.head_rev >= 0) events.push({ kind: 'revision', value: result.head_rev });
+  return events;
+}
+
+/** The catch-up: one RPC, replayed through the fold — or, on any
+ *  failure or snapshot answer, the fold's own resync arm. Never a
+ *  throw: a failed catch-up must not kill the stream (the v1
+ *  producer's contract this source keeps). */
+async function replayCatchUp(
+  boardId: string,
+  sinceRev: number,
+  deps: RtV2BoardDeps,
+): Promise<FoldEvent[]> {
+  try {
+    const result = deps.changesSince
+      ? await deps.changesSince(boardId, sinceRev)
+      : await rpcChangesSinceBoard(boardId, sinceRev);
+    return replayToFoldEvents(result);
+  } catch {
+    logDebug('rt-v2', 'changes_since_board_failed', { board: boardId.slice(0, 8) });
+    return [{ kind: 'resync' }];
+  }
+}
+
+async function rpcChangesSinceBoard(boardId: string, sinceRev: number): Promise<ReplayResult> {
+  const client = browserClient();
+  if (!client) return { mode: 'snapshot', head_rev: null };
+  const { data, error } = await client.rpc('changes_since_board', {
+    p_board_id: boardId,
+    p_since_rev: sinceRev,
+  });
+  if (error) throw new Error(error.message);
+  return data as ReplayResult;
 }
 
 /** Fresh CardViews for exactly the touched cards — the browser twin of

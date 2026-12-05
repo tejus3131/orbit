@@ -4,7 +4,7 @@
 **Status:** Active  
 **Owner:** Tejus Gupta <hello@tejusgupta.dev>  
 **Created:** 2026-11-26  
-**Last verified:** 2026-12-05  
+**Last verified:** 2026-12-06  
 **Describes:** target (Owns, May not, Rules, worked example) + current (Known violations)  
 **Review trigger:** the L1 boundary or event shape changes  
 **Purpose:** The L1 contract: typed row events between server and store.
@@ -82,7 +82,14 @@ knows nothing about what the entities mean.
 4. **One connection per scope, reused** (performance-rules 4). Opening a
    panel subscribes to cached data; it never creates a channel.
 5. **Every topic carries the revision** so clients can ask "what changed
-   since N".
+   since N". For the board scope the answer is the `changes_since_board`
+   RPC (migration 0135, card #280): change-log entries past N with each
+   changed row as it is now, folded through the same fold as live
+   events; beyond the bound or before the replayable window it answers
+   "snapshot" and the client re-snapshots. A **workspace-scope gap
+   re-snapshots** — that is acceptable there by design (the workspace
+   surface's drift bound is its own revision poll) until the workspace
+   catch-up card builds the equivalent RPC.
 6. **A live producer never mutates a previously yielded object** (#243).
    The live wire serializes every yield of a connection through ONE refs
    table and re-serves the first-walk clone for any object identity it
