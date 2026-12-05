@@ -146,13 +146,52 @@ test('perf journey: dashboard → board → card → chat → back', async ({ pa
   // #259's predownload (idle after ANY signed-in load) saves the boards
   // list — and the 20 recently-updated boards — into the cache before
   // step 1 can open the dashboard, so a fresh context no longer means
-  // an empty one. Wait out its idle window, then clear the cache —
-  // through a second connection (deleteDatabase would block behind the
-  // app's open one): the cold assertions below measure a genuinely cold
-  // open, the measurement's premise restored (stronger, not weaker —
-  // the predownload is one-shot per page load, so nothing re-fills
-  // after the clear).
-  await page.waitForTimeout(3_000);
+  // an empty one. Clear the cache — through a second connection
+  // (deleteDatabase would block behind the app's open one): the cold
+  // assertions below measure a genuinely cold open, the measurement's
+  // premise restored (stronger, not weaker — the predownload is
+  // one-shot per page load, so nothing re-fills after the clear).
+  //
+  // The wait before the clear is the predownload's OWN completion
+  // signal, not a sleep: a fresh context has no throttle marker
+  // (offline-predownload.ts MARKER_KEY), so the run ALWAYS executes
+  // here — ~25 sequential fetches against preview that the old fixed
+  // wait raced (a board:<id> save landing after the clear re-warmed
+  // the measured open — the cold assertion's second fake-warm source,
+  // #309's card). runPredownload's markRan writes only at the END of a
+  // completed run, so a readable marker means every write has landed.
+  // Bounded: a run the connectivity/saveData gate stops never writes a
+  // marker, and the journey then clears and moves on — the gate cannot
+  // fire on CI (online, visible headless tab), the bound is anti-hang
+  // only. The probe's open mirrors cache.ts's schema (version 1, the
+  // `entries` store) so whichever connection creates the DB first, the
+  // app's later opens find the shape they expect.
+  const markerReadable = () =>
+    page.evaluate(async () => {
+      const db = await new Promise<IDBDatabase | null>((resolve) => {
+        const request = indexedDB.open('orbit-cache', 1);
+        request.onupgradeneeded = () => {
+          for (const name of Array.from(request.result.objectStoreNames)) {
+            request.result.deleteObjectStore(name);
+          }
+          request.result.createObjectStore('entries');
+        };
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => resolve(null);
+      });
+      if (!db) return true;
+      const entry = await new Promise<{ value?: { at: number } } | null>((resolve) => {
+        const tx = db.transaction('entries', 'readonly');
+        const request = tx.objectStore('entries').get('predownload:last-run');
+        tx.oncomplete = () => resolve((request.result as { value?: { at: number } }) ?? null);
+        tx.onerror = tx.onabort = () => resolve(null);
+      });
+      db.close();
+      return entry?.value?.at !== undefined;
+    });
+  for (let waited = 0; !(await markerReadable()) && waited < 30_000; waited += 1_000) {
+    await page.waitForTimeout(1_000);
+  }
   await page.evaluate(async () => {
     const db = await new Promise<IDBDatabase>((resolve) => {
       const request = indexedDB.open('orbit-cache', 1);
