@@ -264,17 +264,29 @@ test('row 7 — socket killed mid-burst: the board converges within 10 s via the
   });
   for (let i = 2; i <= 10; i++) await post(`${run} ${i}`);
 
-  // The reconnect: the block lifts, the transport's retry timer wins,
-  // and the catch-up (changes_since_board) replays the burst the dead
-  // wire missed — the board converges within the 10 s bound.
+  // The reconnect: the block lifts and the transport's retry ladder
+  // (1s→2s→5s→10s→30s) re-opens the socket. The wait is a PROBE WRITE
+  // the observer must render, never a sleep: it proves the live wire
+  // again no matter which rung the backoff sits on, and its event
+  // arrives AFTER the rejoin — its revision jump past the missed burst
+  // is the gap that fires the catch-up (a heal write posted blindly can
+  // land before the rejoin and be missed exactly like the burst: the
+  // race CI's shard 4 caught, since the catch-up only fires on a live
+  // event's revision gap — connection.ts's onBroadcast).
   await page.evaluate(() => {
     const seam = (globalThis as { __wsTest?: { setBlocked(v: boolean): void } }).__wsTest;
     seam?.setBlocked(false);
   });
-  await post(`${run} 11`);
+  await post(`${run} 11`); // live if the wire is back, missed if not — healed either way
+  const probe = `rtproof-heal ${run}`;
+  await post(probe);
+  await expect(
+    page.locator('[data-msg-id]').filter({ hasText: probe }),
+    'the wire is live again: the probe write arrives',
+  ).toBeVisible({ timeout: 60_000 });
   await expect
     .poll(() => catchUpCalls.length, {
-      timeout: 45_000,
+      timeout: 30_000,
       message: 'the dead wire drove the changes_since_board catch-up',
     })
     .toBeGreaterThanOrEqual(1);
@@ -287,12 +299,14 @@ test('row 7 — socket killed mid-burst: the board converges within 10 s via the
     `[rt-v2-proof] row 7: converged ${Date.now() - healedAt} ms after the catch-up call; catch-up calls: ${catchUpCalls.length}`,
   );
 
-  // ── restore: the burst's messages are deleted by their author ────────
+  // ── restore: the burst's and the probe's messages are deleted by
+  // their author ─────────────────────────────────────────────────────────
   // Direct REST deletes (the seat's own rows, RLS-allowed): the UI's
   // hover gestures over 11 rows are slow and can miss; the chat's
   // cleanliness matters more than the delete gesture's realism.
   await deleteBurstMessages(ownerState, BOARDS.roadmap, run);
-  await expect(page.locator('[data-msg-id]').filter({ hasText: `${run} ` })).toHaveCount(0, {
+  await deleteBurstMessages(ownerState, BOARDS.roadmap, 'rtproof-heal');
+  await expect(page.locator('[data-msg-id]').filter({ hasText: 'rtproof-' })).toHaveCount(0, {
     timeout: 10_000,
   });
   await olivia.context().close();
