@@ -76,8 +76,10 @@ quiet, and each chat can be set to as loud or quiet as I like."
   declines the notification).
 - Toasts with a WebAudio chime (`NotificationFeed.tsx`), mounted
   app-wide when signed in.
-- The push permission chip, offered once (`PushSetup.tsx`). Push clicks
-  focus or open the app at the row's link (`notificationclick` →
+- The push permission chip, offered once (`PushSetup.tsx`). A renewal
+  failure — key-rotation re-subscribe or the server save — shows a
+  notice in the chip's spot until a later sync succeeds (#225). Push
+  clicks focus or open the app at the row's link (`notificationclick` →
   `orbit-navigate`, `src/sw.ts`).
 - Opening a board or card marks its notifications seen
   (`markBoardNotificationsSeen` / `markCardNotificationsSeen`).

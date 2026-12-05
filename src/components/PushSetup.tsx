@@ -18,34 +18,51 @@ export function PushSetup() {
   // Turn on waits (disabled, with the why), Not now stays available.
   const offline = useOffline();
   const [prompting, setPrompting] = createSignal(false);
+  // #225 — honest failure: the renewal path above must not look alive
+  // when it broke. A failed sync (fresh subscribe or the server save)
+  // shows the notice until a later sync succeeds.
+  const [syncFailed, setSyncFailed] = createSignal(false);
 
   /** Subscribe (or re-confirm the existing subscription) with the server. */
   const syncSubscription = async (registration: ServiceWorkerRegistration) => {
     if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
     const key = await getVapidPublicKey().catch(() => null);
     if (!key) return; // push not configured — in-app only
-    const existing = await registration.pushManager.getSubscription();
-    // Key rotation (#225): a subscription minted under the previous
-    // VAPID key is unreachable for good — the push service only
-    // delivers what the current key signs. Drop the dead subscription
-    // and mint a fresh one instead of re-saving its endpoint.
-    const reusable =
-      !!existing && subscriptionKeyMatches(existing.options.applicationServerKey, key);
-    if (existing && !reusable) await existing.unsubscribe().catch(() => {});
-    const subscription =
-      reusable && existing
-        ? existing
-        : await registration.pushManager.subscribe({
-            userVisibleOnly: true,
-            applicationServerKey: keyBytes(key),
-          });
-    const json = subscription.toJSON();
-    if (!json.endpoint || !json.keys?.p256dh || !json.keys?.auth) return;
-    await savePushSubscription({
-      endpoint: json.endpoint,
-      p256dh: json.keys.p256dh,
-      auth: json.keys.auth,
-    });
+    try {
+      const existing = await registration.pushManager.getSubscription();
+      // Key rotation (#225): a subscription minted under the previous
+      // VAPID key is unreachable for good — the push service only
+      // delivers what the current key signs. Drop the dead subscription
+      // and mint a fresh one instead of re-saving its endpoint.
+      const reusable =
+        !!existing && subscriptionKeyMatches(existing.options.applicationServerKey, key);
+      if (existing && !reusable) await existing.unsubscribe().catch(() => {});
+      const subscription =
+        reusable && existing
+          ? existing
+          : await registration.pushManager.subscribe({
+              userVisibleOnly: true,
+              applicationServerKey: keyBytes(key),
+            });
+      const json = subscription.toJSON();
+      if (!json.endpoint || !json.keys?.p256dh || !json.keys?.auth) {
+        // A subscription the server can't store is as dead as a rotated
+        // one — surface it, don't quietly keep the old row.
+        setSyncFailed(true);
+        return;
+      }
+      await savePushSubscription({
+        endpoint: json.endpoint,
+        p256dh: json.keys.p256dh,
+        auth: json.keys.auth,
+      });
+      setSyncFailed(false);
+    } catch {
+      // A silent failure here is the bug this fixes (#225): push would
+      // look on while nothing delivers. The notice clears when a later
+      // sync succeeds (every app load retries).
+      setSyncFailed(true);
+    }
   };
 
   const enable = async () => {
@@ -106,35 +123,57 @@ export function PushSetup() {
   });
 
   return (
-    <Show when={prompting()}>
-      <div class="fixed bottom-4 left-4 z-[60] flex w-72 flex-col gap-2 rounded-xl border border-neutral-200 bg-white p-3 text-xs shadow-2xl dark:border-neutral-700 dark:bg-neutral-900">
-        <p class="font-semibold">🔔 Stay in the loop</p>
-        <p class="text-neutral-500 dark:text-neutral-400">
-          Turn on notifications — mentions, assignments, and access requests find you even when
-          {appName}
-          is closed.
-        </p>
-        <div class="flex gap-2">
-          <button
-            type="button"
-            disabled={offline()}
-            class="rounded-lg bg-indigo-600 px-2.5 py-1.5 font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
-            onClick={() => void enable()}
-          >
-            Turn on
-          </button>
-          <button
-            type="button"
-            class="rounded-lg px-2.5 py-1.5 font-medium text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800 dark:text-neutral-300"
-            onClick={notNow}
-          >
-            Not now
-          </button>
+    <>
+      <Show when={prompting()}>
+        <div class="fixed bottom-4 left-4 z-[60] flex w-72 flex-col gap-2 rounded-xl border border-neutral-200 bg-white p-3 text-xs shadow-2xl dark:border-neutral-700 dark:bg-neutral-900">
+          <p class="font-semibold">🔔 Stay in the loop</p>
+          <p class="text-neutral-500 dark:text-neutral-400">
+            Turn on notifications — mentions, assignments, and access requests find you even when
+            {appName}
+            is closed.
+          </p>
+          <div class="flex gap-2">
+            <button
+              type="button"
+              disabled={offline()}
+              class="rounded-lg bg-indigo-600 px-2.5 py-1.5 font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
+              onClick={() => void enable()}
+            >
+              Turn on
+            </button>
+            <button
+              type="button"
+              class="rounded-lg px-2.5 py-1.5 font-medium text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800 dark:text-neutral-300"
+              onClick={notNow}
+            >
+              Not now
+            </button>
+          </div>
+          <Show when={offline()}>
+            <p class="text-neutral-500 dark:text-neutral-400">Needs a connection — offline.</p>
+          </Show>
+          <Show when={syncFailed()}>
+            <p class="text-neutral-500 dark:text-neutral-400">
+              Couldn't set up push — the app retries on the next load.
+            </p>
+          </Show>
         </div>
-        <Show when={offline()}>
-          <p class="text-neutral-500 dark:text-neutral-400">Needs a connection — offline.</p>
-        </Show>
-      </div>
-    </Show>
+      </Show>
+      {/* #225 — the chip only exists while permission is undecided; an
+      already-granted browser whose renewal failed would otherwise stay
+      silent. Same spot, same voice as the chip's notices. */}
+      <Show when={syncFailed() && !prompting()}>
+        <div
+          role="status"
+          class="fixed bottom-4 left-4 z-[60] flex w-72 flex-col gap-2 rounded-xl border border-neutral-200 bg-white p-3 text-xs shadow-2xl dark:border-neutral-700 dark:bg-neutral-900"
+        >
+          <p class="font-semibold">🔔 Push needs attention</p>
+          <p class="text-neutral-500 dark:text-neutral-400">
+            Notifications couldn't be renewed on this browser — they may not arrive until it
+            succeeds. The app retries on the next load.
+          </p>
+        </div>
+      </Show>
+    </>
   );
 }
