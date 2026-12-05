@@ -9,6 +9,7 @@ import { Show, createMemo, createSignal } from 'solid-js';
 import { deleteAccount, getMe } from '../../lib/auth';
 import { errorMessage } from '../../lib/error-message';
 import { outboxPurgeUser } from '../../lib/outbox-store';
+import { armSignOut } from '../../lib/session-events';
 import { useOffline } from '../../lib/use-offline';
 import { OfflineNote } from '../OfflineNote';
 
@@ -27,7 +28,17 @@ export function DangerZone() {
     const userId = me()?.id;
     try {
       await deleteAccount();
-      if (userId) outboxPurgeUser(userId);
+      if (userId) {
+        outboxPurgeUser(userId);
+        // #114: armed only on success — a refused delete (an owned
+        // workspace not yet transferred, say) leaves no arm behind, so
+        // no later, unrelated end of this user's session can speak this
+        // tab's explicit truth by mistake. Unlike the menu's form POST
+        // there is a success boundary to arm at, and the arm is
+        // consumed by the flip revalidate('me') causes below (App's
+        // user-id effect broadcasts it).
+        armSignOut(userId);
+      }
       // The server cleared the (now invalid) session cookies; make sure no
       // cached view of the account lingers, then land signed-out.
       revalidate('me');
