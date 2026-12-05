@@ -1,6 +1,6 @@
 # ADR-0010: Escape hatch — Durable Objects hub at the connection ceiling
 
-**Status:** Accepted · **Date:** 2026-11-26 · **RFC:** none (pre-RFC process) · **Implementation:** not started (deliberately deferred)
+**Status:** Accepted · **Date:** 2026-11-26 · **RFC:** none (pre-RFC process); the realtime-v2 RFC that buys the headroom instead is accepted — its decisions are ADR-0030 · **Implementation:** not started (deliberately deferred)
 
 **Type:** Decision · **Owner:** Tejus Gupta · **Describes:** target (the decision); the Verification section describes current · **Last verified:** 2026-12-01
 
