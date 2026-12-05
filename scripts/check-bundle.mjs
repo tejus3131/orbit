@@ -22,10 +22,10 @@ const ENTRY_PREFIX = 'virtual_solid-ssr-entry-client';
 /** The routes with a first-load budget (gzip KiB). `/w/:id/tags/:tagId`
  *  is the tag hub; `/docs/mcp` is the docs route. */
 export const BUDGETS = {
-  '/': 325,
-  '/b/:boardId': 390,
-  '/w/:workspaceId/tags/:tagId': 320,
-  '/docs/mcp': 318,
+  '/': 210,
+  '/b/:boardId': 220,
+  '/w/:workspaceId/tags/:tagId': 205,
+  '/docs/mcp': 204,
 };
 
 // Minified module graph: double-quoted specifiers are static imports
