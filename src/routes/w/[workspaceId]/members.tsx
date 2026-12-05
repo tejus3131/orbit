@@ -36,6 +36,7 @@ import { TeamsSection } from '../../../components/members/TeamsSection';
 import { InviteAllowlist } from '../../../components/members/InviteAllowlist';
 import { BoardCreationPolicy } from '../../../components/members/BoardCreationPolicy';
 import { DangerZone } from '../../../components/members/DangerZone';
+import { inviteRow } from '../../../components/members/invite-row';
 
 const EMPTY_DETAIL: WorkspaceDetail = {
   workspace: { id: '', name: '', invite_domains: [], board_creation: 'team_admins' },
@@ -193,17 +194,7 @@ export default function MembersPage(props: RouteProps<'/w/:workspaceId/members'>
         tempIds: tempIdsForDetailOp(payload),
         apply: (draft) => {
           if (draft.invites.some((i) => i.id === result.id)) return;
-          draft.invites = [
-            ...draft.invites,
-            {
-              id: result.id,
-              email,
-              role,
-              token: result.token,
-              created_at: result.createdAt,
-              expires_at: result.expiresAt,
-            },
-          ];
+          draft.invites = [...draft.invites, inviteRow(result, email, role)];
         },
         echo: (durable) => echoDetailOp(durable, payload, me()?.id ?? null),
       },
