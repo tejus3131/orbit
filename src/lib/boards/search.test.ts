@@ -82,6 +82,27 @@ describe('searchCards', () => {
     expect(q).toContain('limit=200');
   });
 
+  it('applies the untagged filter in SQL, before the cap', async () => {
+    await runInScope(() => searchCards('ws-1', { untagged: true }));
+    const q = queries.built[0];
+    // The embed anti-join: a card matches when no card_tags row exists.
+    expect(q).toContain('card_tags=is.null');
+    expect(q).toContain('limit=200');
+  });
+
+  it('expresses the mixed assignee facet in SQL, before the cap', async () => {
+    await runInScope(() => searchCards('ws-1', { assigneeIds: ['user-a', '__none'] }));
+    // The people's ids come from the same pre-fetch as the pure case…
+    expect(queries.built[0]).toContain('user_id=in.(user-a)');
+    // …and the union narrows the capped fetch: the ids at the root (no
+    // embed column inside or=() — PostgREST rejects it) OR the embed
+    // anti-join for the unassigned half.
+    const q = queries.built[1];
+    expect(q).toContain('or=(id.in.(');
+    expect(q).toContain(',card_assignees.is.null)');
+    expect(q).toContain('limit=200');
+  });
+
   it('caps text matches at 200 rows', async () => {
     await runInScope(() => searchCards('ws-1', { query: 'drift' }));
     expect(queries.built[0]).toContain('limit=200');
