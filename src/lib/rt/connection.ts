@@ -64,6 +64,12 @@ export type RtRowEvent = {
    *  plane) or the targeted read's result for a D2 notice (null: the row
    *  is gone or RLS-invisible for this viewer). */
   row: Record<string, unknown> | null;
+  /** The topic kind the event arrived on (card #292): the dashboard's
+   *  fold routes a workspace_member row by its topic — the workspace
+   *  topic's full roster row it ignores, the personal topic's id-only
+   *  membership notice is MY membership changing. The transport always
+   *  sets it; optional for test fakes. */
+  topicKind?: RtTopicKind;
 };
 
 /** The narrow client seam the module needs — the shared browserClient()
@@ -318,6 +324,7 @@ export function createRtTransport(options: RtTransportOptions): RtTransport {
         entity: notice.entity,
         id: notice.id,
         op: notice.op,
+        topicKind: notice.topicKind,
         row: null as Record<string, unknown> | null,
       };
       if (Array.isArray(result)) {
@@ -465,7 +472,13 @@ export function createRtTransport(options: RtTransportOptions): RtTransport {
     for (const outcome of outcomes) {
       if (outcome.kind === 'fold') foldEvents.push(...outcome.events);
       else if (outcome.kind === 'row') {
-        rows.push({ entity: outcome.entity, id: outcome.id, op: outcome.op, row: outcome.row });
+        rows.push({
+          entity: outcome.entity,
+          id: outcome.id,
+          op: outcome.op,
+          topicKind: state.scope.kind,
+          row: outcome.row,
+        });
       } else if (outcome.kind === 'notice') {
         queueNotice(state, outcome.entity, outcome.id, outcome.op);
       } else options.onFeedChanged?.();
