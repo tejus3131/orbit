@@ -5,6 +5,7 @@
 // the rendered card lives in the lazy `InstallCardView` chunk, so the
 // first paint of every route never parses it (perf rule 9).
 import { isServer } from '@solidjs/web';
+import { createSignal, onCleanup, type Accessor } from 'solid-js';
 
 export type InstallPromptEvent = Event & {
   prompt: () => Promise<void>;
@@ -16,12 +17,18 @@ const EDIT_THRESHOLD = 3;
 
 let captured: InstallPromptEvent | null = null;
 
+// Re-check hooks for the mount gate below: the gate's truth depends on
+// exactly two module events — the browser offering an install prompt,
+// and an engagement edit crossing the threshold.
+const captureListeners = new Set<() => void>();
+
 if (!isServer) {
   addEventListener('beforeinstallprompt', (event) => {
     // Capture and defer — the browser's own mini-infobar is a worse
     // moment than an engagement-timed in-app affordance.
     event.preventDefault();
     captured = event as InstallPromptEvent;
+    for (const listener of captureListeners) listener();
   });
 }
 
@@ -73,16 +80,32 @@ export function takeCapturedPrompt(): InstallPromptEvent | null {
   return event;
 }
 
-/** Idle prefetch of the card's view chunk — a warm open never waits for
- *  the affordance (perf rule 12, the lazy-panels pattern). */
-export function prefetchInstallCardView(): void {
-  if (isServer) return;
-  const warm = () => {
-    void import('./InstallCardView');
-  };
-  if (typeof requestIdleCallback === 'function') {
-    requestIdleCallback(warm, { timeout: 4000 });
-  } else {
-    setTimeout(warm, 0);
-  }
+/** iOS Safari fires no `beforeinstallprompt` — the manual instructions
+ *  the card renders ARE the affordance there. */
+export function isIosBrowser(): boolean {
+  return !isServer && /iPad|iPhone|iPod/.test(navigator.userAgent);
+}
+
+/** When the card's lazy chunk may load: only when the card can actually
+ *  render something (an armed install affordance, or iOS instructions).
+ *  An unconditional mount loads the chunk on EVERY route — and on a
+ *  cold boot its resolution lands in a write that can flush outside any
+ *  transaction, racing a route transition's own DOM flush (the sign-in
+ *  redirect's `?sent=1` swap crashed here: insertBefore against a
+ *  region the transition had already detached) and firing a network
+ *  request mid-Lighthouse-measurement. Gating the mount keeps the chunk
+ *  off public-page visits entirely; the gate flips on the same module
+ *  events the card re-checks itself (the prompt capture, an engagement
+ *  edit), so an armed affordance still appears exactly as before. */
+export function createInstallCardGate(): Accessor<boolean> {
+  if (isServer) return () => false;
+  const [open, setOpen] = createSignal(installAvailable() || isIosBrowser());
+  const recheck = () => setOpen(installAvailable() || isIosBrowser());
+  captureListeners.add(recheck);
+  engagementListeners.add(recheck);
+  onCleanup(() => {
+    captureListeners.delete(recheck);
+    engagementListeners.delete(recheck);
+  });
+  return open;
 }

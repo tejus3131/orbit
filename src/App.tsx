@@ -45,7 +45,7 @@ import { ConnectionBanner } from './components/ConnectionBanner';
 import { QueuePanel } from './components/QueuePanel';
 import { OfflineToast, showOfflineToast } from './components/OfflineToast';
 import { installOfflineBoardGuard } from './lib/offline-board-guard';
-import { prefetchInstallCardView } from './components/InstallCard';
+import { createInstallCardGate } from './components/InstallCard';
 // The perf debug panel (?perf=1) — a devtool, so it ships as its own
 // lazy chunk and only loads when the query asks for it (perf rule 9).
 const PerfPanel = lazy(() =>
@@ -119,16 +119,15 @@ function RouteLoading() {
 }
 
 // The install affordance — engagement-gated, dismissible, its own lazy
-// chunk (perf rule 9): the engagement-gated card renders nothing on the
-// vast majority of first paints, so its markup never rides the shell.
+// chunk (perf rule 9). The gate below is what arms the chunk: an
+// ungated mount would load it on every route (InstallCard.tsx explains
+// why that races route transitions and perf measurement).
 const InstallCard = lazy(() =>
   import('./components/InstallCardView').then((m) => ({ default: m.InstallCardView })),
 );
 
 export default function App() {
-  // Warm the card's view chunk on idle — a warm open never waits for it
-  // (perf rule 12, the lazy-panels pattern).
-  prefetchInstallCardView();
+  const installCard = createInstallCardGate();
   return (
     <Router>
       {(props) => {
@@ -409,8 +408,12 @@ export default function App() {
                 <QueuePanel />
                 {/* The offline toast (card #255) — quiet "can't open" notes. */}
                 <OfflineToast />
-                {/* The install affordance — engagement-gated, dismissible. */}
-                <InstallCard />
+                {/* The install affordance — its lazy chunk loads only when
+                  the gate can actually show something (an armed prompt,
+                  or iOS instructions), never on a cold public-page visit. */}
+                <Show when={installCard()}>
+                  <InstallCard />
+                </Show>
                 {/* The perf debug panel (?perf=1) — a devtool, mounted app-wide. */}
                 <Show when={perfOn()}>
                   <PerfPanel />
