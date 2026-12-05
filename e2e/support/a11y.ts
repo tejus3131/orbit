@@ -33,14 +33,7 @@ export const A11Y_ALLOWLIST: readonly A11yAllowEntry[] = [
   },
   // Only CI reaches this page: it needs the MCP edge function serving.
   { rule: 'color-contrast', page: '/connection/:tokenId', reason: CONTRAST_DEBT },
-  { rule: 'color-contrast', page: '/contact', reason: CONTRAST_DEBT },
   { rule: 'color-contrast', page: '/docs/mcp', reason: CONTRAST_DEBT },
-  {
-    rule: 'color-contrast',
-    page: '/legal/privacy',
-    reason: CONTRAST_DEBT,
-  },
-  { rule: 'color-contrast', page: '/legal/terms', reason: CONTRAST_DEBT },
   {
     rule: 'color-contrast',
     page: '/mcp/authorize',
