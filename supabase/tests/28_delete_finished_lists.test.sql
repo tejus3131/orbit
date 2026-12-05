@@ -13,7 +13,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(56);
+select plan(61);
 
 -- The session's base role, restored after every impersonated call.
 create temp table base on commit drop as select current_user as role_name;
@@ -142,7 +142,8 @@ begin
       v_sqlstate = RETURNED_SQLSTATE;
     perform set_config('role', v_role, true);
     return jsonb_build_object('ok', false, 'sqlstate', v_sqlstate,
-                              'message', v_message, 'detail', coalesce(v_detail, '{}')::jsonb);
+                              'message', v_message,
+                              'detail', coalesce(nullif(v_detail, ''), '{}')::jsonb);
   end;
 end $$;
 
@@ -201,6 +202,61 @@ select is(
     where list_id = '5eed0000-0000-4000-8004-000000000011'::uuid),
   (select cards from a_before),
   'the refused delete changed nothing (every card still in the backlog)');
+
+-- ── A2. the hard-delete backstop counts only OPEN cards (#225) ─────────
+-- guard_list_delete (0060 → 0085) refused a hard row delete while the
+-- list held ANY card — resolved ones included — contradicting the #268
+-- predicate the soft mark already implements (0115: resolved cards
+-- never count). 0126 aligns the backstop: only an unresolved card
+-- blocks IT, with the catalogue copy. These pins run inside a
+-- savepoint, so the sections below see the fixtures exactly as they
+-- were.
+--
+-- The backstop is not the last word: once it steps aside, the
+-- list→cards cascade reaches guard_card_delete (0060) — the capsule
+-- refuses to erase card history outside the purge path, so the row
+-- and its resolved cards stay. The delete a writer actually takes is
+-- the soft mark, already pinned in section B.
+
+savepoint a2_guard;
+
+select is(
+  (select pg_temp.orb_as('5eed0000-0000-4000-8000-000000000003'::uuid,
+     $$delete from public.lists where id = '5eed0000-0000-4000-8004-000000000011'::uuid$$)
+   ->> 'message'),
+  'this list still has open cards — move or resolve them first',
+  'hard delete: a list with an open card still refuses, with the catalogue copy');
+
+select is(
+  (select count(*)::int from public.lists
+    where id = '5eed0000-0000-4000-8004-000000000011'::uuid),
+  1,
+  'the refused hard delete left the row in place');
+
+create temp table a2_before on commit drop as
+select count(*)::int as cards from public.cards
+where list_id = '5eed0000-0000-4000-8004-000000000014'::uuid;
+
+select is(
+  (select pg_temp.orb_as('5eed0000-0000-4000-8000-000000000003'::uuid,
+     $$delete from public.lists where id = '5eed0000-0000-4000-8004-000000000014'::uuid$$)
+   ->> 'message'),
+  'cards cannot be deleted — resolve them instead',
+  'hard delete of a fully-resolved list: the list guard steps aside, and the card capsule guard keeps the history');
+
+select is(
+  (select count(*)::int from public.lists
+    where id = '5eed0000-0000-4000-8004-000000000014'::uuid),
+  1,
+  'the hard delete changed nothing — the row and its resolved cards stay (0115)');
+
+select is(
+  (select count(*)::int from public.cards
+    where list_id = '5eed0000-0000-4000-8004-000000000014'::uuid),
+  (select cards from a2_before),
+  'every resolved card survived the refused hard delete');
+
+rollback to savepoint a2_guard;
 
 -- ── B. deleting a list that holds only resolved cards keeps them ───────
 

@@ -56,7 +56,10 @@ Rules this codebase follows:
   soft-delete (`0115`, card #268): a list with no open cards is marked
   (`deleted_at`/`deleted_by`) and hidden by the SELECT policy — its
   resolved cards keep the row, so `cards.list_id`'s cascade never fires —
-  and the hard row-delete stays purge-gated (`guard_list_delete`). If
+  and the hard row-delete refuses while an open card remains, stepping
+  aside once every card is resolved (`guard_list_delete`, latest
+  definition `0126_list_delete_guard_open_cards.sql`; `orbit.purge`
+  stands it down). If
   history will reference the entity by id, copy one of those patterns.
 - **Expand only.** The table, and any columns you add to existing tables,
   must be additive so a code revert stays safe. See
