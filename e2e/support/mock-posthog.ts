@@ -30,19 +30,40 @@ export const E2E_FLAG_VALUES: Record<string, { enabled: boolean; variant: string
   rt_v2_board: { enabled: true, variant: null },
 };
 
+/** Card #291's flag-on answers: the workspace-surface journey's OWN
+ *  mock (a second instance on its own port) answers with these —
+ *  rt_v2_workspace forced on, every other registered flag at its
+ *  declared fallback — for that journey's two seats (the admin observer
+ *  and the owner actor) and nobody else. */
+export const WORKSPACE_FLAG_VALUES: Record<string, { enabled: boolean; variant: string | null }> = {
+  rt_v2_workspace: { enabled: true, variant: null },
+};
+
 /** The distinct_id the forced values answer for: the rt v2 board-
  *  surface journey's primary viewer (Mia, the seeded member — its
  *  storageState is authFile('member')). */
 const FORCED_FOR_DISTINCT_ID = USERS.mia;
+
+/** The distinct_ids the workspace journey's mock forces for: its admin
+ *  observer and owner actor — the two contexts the two-context journey
+ *  opens on the flag-on server. */
+const WORKSPACE_FORCED_IDS = [USERS.adam, USERS.olivia];
 
 /** Start the stand-in on a FIXED loopback port: the webServer can be
  *  reused across Playwright runs (reuseExistingServer), and its baked-in
  *  POSTHOG_HOST must keep resolving — an ephemeral port would die with
  *  the config process that picked it. If the port is already serving
  *  (a previous run's mock), reuse it: the answers are static. Unref'd:
- *  it never holds the runner's event loop — the process exit closes it. */
-export async function startMockPosthog(): Promise<{ host: string }> {
-  const host = `http://127.0.0.1:${process.env.E2E_MOCK_POSTHOG_PORT ?? 43110}`;
+ *  it never holds the runner's event loop — the process exit closes it.
+ *  Card #291 parameterizes the same mechanism: values, forced ids and
+ *  port, with the board journey's answers as the defaults — one
+ *  identity-keyed scoping shape, two instances. */
+export async function startMockPosthog(
+  values: Record<string, { enabled: boolean; variant: string | null }> = E2E_FLAG_VALUES,
+  forcedFor: readonly string[] = [FORCED_FOR_DISTINCT_ID],
+  port = Number(process.env.E2E_MOCK_POSTHOG_PORT ?? 43110),
+): Promise<{ host: string }> {
+  const host = `http://127.0.0.1:${port}`;
   try {
     const probe = await fetch(`${host}/flags?v=2`, {
       method: 'POST',
@@ -52,7 +73,6 @@ export async function startMockPosthog(): Promise<{ host: string }> {
   } catch {
     // not running — start it below
   }
-  const port = Number(host.slice(host.lastIndexOf(':') + 1));
   const server = http.createServer((request, response) => {
     if (request.url?.startsWith('/flags')) {
       // The identity rides the POST body (provider.ts's contract). An
@@ -68,7 +88,8 @@ export async function startMockPosthog(): Promise<{ host: string }> {
         } catch {
           // fall through — the fallbacks answer
         }
-        const flags = distinctId === FORCED_FOR_DISTINCT_ID ? E2E_FLAG_VALUES : {};
+        const flags =
+          typeof distinctId === 'string' && forcedFor.includes(distinctId) ? values : {};
         response.writeHead(200, { 'content-type': 'application/json' });
         response.end(JSON.stringify({ flags }));
       });
