@@ -10,7 +10,10 @@
 #      destructive-change lint (L0 rule 12): dropping or renaming a
 #      table or column, changing a column's type, or truncating needs
 #      an expand-contract marker comment in the file
-#      (scripts/check-migrations.mjs owns the list).
+#      (scripts/check-migrations.mjs owns the list) — and the ordering
+#      check (#271): an added migration must number strictly above the
+#      base tip's highest (scripts/check-migration-order.mjs), or the
+#      next db reset applies it out of order.
 #   3. mcp tool report: when supabase/functions/mcp changes, diff the
 #      TOOLS array against the base and post ONE comment (updated in
 #      place on later pushes) listing added/removed/changed tools.
@@ -100,6 +103,13 @@ jobs:
           # checked: the merged history above is never re-linted.
           if [ "${#added[@]}" -gt 0 ]; then
             node scripts/check-migrations.mjs "${added[@]}"
+            # Third half (#271): an ADDED migration must number strictly
+            # above the BASE TIP's highest (base.sha, not the merge base:
+            # a migration merged into preview while this PR was open must
+            # collide too). A rebase that renumbers a migration under
+            # preview's would otherwise merge clean and apply out of
+            # order on the next db reset. The script fails closed.
+            node scripts/check-migration-order.mjs --base "${{ github.event.pull_request.base.sha }}" "${added[@]}"
           fi
           echo "migration guard: clean"
 
