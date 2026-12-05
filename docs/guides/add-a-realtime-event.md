@@ -4,7 +4,7 @@
 **Status:** Active
 **Owner:** Tejus Gupta
 **Created:** 2026-12-01
-**Last verified:** 2026-12-02
+**Last verified:** 2026-12-05
 **Describes:** current
 **Purpose:** How a database change reaches every open screen today (server `live()` producers bound to `postgres_changes`, the board fold, client engines and relays) and how to add a new one without making the canonical test worse.
 
@@ -102,6 +102,51 @@ alter publication supabase_realtime add table public.widgets;
 - **Board revision.** Attach `bump_board_revision` (see
   [add-an-entity.md](./add-an-entity.md) §3). The revision event is what
   lets the client's revision-gated poll and cache know something changed.
+
+### The v2 broadcast path (lists, cards, boards — 0130)
+
+`postgres_changes` above is still how every producer binds **today**. In
+parallel, ADR-0030's typed broadcast path exists for the board's own
+entities: `0130_rt_v2_board_triggers.sql` attaches AFTER row triggers on
+**lists, cards and boards** that `realtime.send` a private broadcast
+envelope on `board:<board_id>:<version>` (the version read from
+`realtime_topic_versions` with 0128's coalesce-1 semantics — a board
+with no version row lives on topic `:1`).
+
+Shape rules (pinned by `supabase/tests/38_rt_v2_board_triggers.test.sql`):
+
+- **Envelope** (lists, cards): `{entity, id, op, rev, row}` — `row` is
+  an **explicit column list**, never `to_jsonb(NEW)`, so a new column
+  cannot leak into the wire unreviewed (A2). `rev` equals
+  `board_revisions` after the change, because the trigger runs AFTER
+  the revision bump.
+- **Boards notice**: `{entity, id, op}` exactly — no row, no rev
+  (subscribers re-read the board row; the notice is a nudge).
+- **Lists soft delete** (the 0115 `deleted_at` mark) emits
+  `op: 'delete'` with **no row**; a purge delete of a live-board list
+  emits the same. Cards are hard-delete-only and emit `op: 'delete'`
+  carrying the last-known id. A board DELETE cascades silently: the
+  dead board's topic is skipped (the 0032 pattern).
+- **Every send passes `private=true`** (realtime.send's 4th argument) —
+  the topic is served through RLS-authorized subscription only.
+- **A3 guard**: each send sits in an exception guard. A failed send
+  never fails the write; `board_revisions` moves past the last
+  delivered event and the revision-gated poll heals the gap.
+- **D4 replay source**: `rt_board_change_log` is a **view over the
+  events table** (0075), not a second log. RLS-scoped (a
+  `security_invoker` view), so a reader sees only boards they can read.
+  Known under-reporting (list rename/description not logged by 0076;
+  purge cascades log nothing) is healed by the revision check, not by
+  widening the events.
+- **Writer-agnostic**: the trigger fires on the row, so a web write,
+  an MCP write and a direct SQL write all emit the same envelope. The
+  timing budget measured on card #285: +0.01–0.06 ms p95 per row.
+
+To add another entity to this path, follow 0130: explicit columns in
+the envelope, the A3 guard, the trigger ordered after the revision
+bump, `private=true`, and a suite pinned like 38. A new _topic_ shape
+(not `board:<id>:<version>`) is an RFC trigger
+(`docs/process/README.md` §6).
 
 ## 4. Board stream: add a fold event
 
