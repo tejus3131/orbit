@@ -1,10 +1,10 @@
 // The per-board last-synced watermark (offline UX): the last durable
 // snapshot each open board merged, written by the board route's engine
-// effect, read by the sync status chip. Its own module — not
-// lib/offline-state — because only board surfaces consume it, and
-// offline-state rides use-offline into routes (tags, search) that never
-// stamp a board: keeping them apart keeps the watermark's bytes out of
-// those routes' bundles (#149).
+// effect, read by the sync status chip through the board header's
+// seam. Its own module — not lib/offline-state — and kept OUT of the
+// chip's own imports: the chip rides the playground registry into every
+// route's initial bundle (tags, search), and only board surfaces
+// consume the watermark, so only board code imports this module (#149).
 //
 // The watermarks survive a reload (#149): offline is exactly when a
 // reload happens, and the chip's "Synced HH:MM" must survive it. Only

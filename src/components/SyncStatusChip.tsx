@@ -13,7 +13,6 @@
 import { Show, createEffect, createMemo, createSignal, onSettled } from 'solid-js';
 
 import { connectivity, onConnectivityChange, type Connectivity } from '../lib/offline-state';
-import { boardWatermark, onWatermarkChange } from '../lib/board-watermarks';
 import { syncChipState, type SyncChipState } from '../lib/sync-chip';
 
 function formatTime(at: number): string {
@@ -44,8 +43,17 @@ export function SyncStatusChip(props: {
   failed: () => number;
   /** Opens the failures tray — the failed state is its button. */
   onOpenFailures: () => void;
-  /** The board whose watermark the synced state stamps. */
-  boardId?: string;
+  /** #149 — this board's last-synced watermark, wired by the surface
+   *  that owns the board (the board header, from
+   *  lib/board-watermarks). Boardless chips (tags, search) leave it
+   *  off — the watermark module then never enters their routes'
+   *  initial bundles (see lib/board-watermarks' header note). */
+  watermark?: {
+    /** The stamp's time, or null when this board never synced. */
+    at: () => number | null;
+    /** Fires when this board's watermark changes. */
+    onChange: (listener: () => void) => () => void;
+  };
   /** Playground/test seam: override the connectivity verdict. */
   connectivity?: () => Connectivity;
 }) {
@@ -58,16 +66,14 @@ export function SyncStatusChip(props: {
   // SyncWatermark's contract, folded in (#146): the last durable
   // revision's stamp. Read inside the settle callback (a tracked
   // scope), then kept fresh by the listener — the same wiring the old
-  // chip carried.
+  // chip carried. The watermark arrives through the seam (#149), so
+  // the chip itself stays decoupled from the module that stores it.
   const [syncedAt, setSyncedAt] = createSignal<number | null>(null);
   onSettled(() => {
-    const boardId = props.boardId;
-    if (!boardId) return;
-    setSyncedAt(boardWatermark(boardId)?.at ?? null);
-    return onWatermarkChange((changed) => {
-      if (changed !== boardId) return;
-      setSyncedAt(boardWatermark(changed)?.at ?? null);
-    });
+    const watermark = props.watermark;
+    if (!watermark) return;
+    setSyncedAt(watermark.at());
+    return watermark.onChange(() => setSyncedAt(watermark.at()));
   });
 
   const state = createMemo(() =>
@@ -133,35 +139,27 @@ export function SyncStatusChip(props: {
       </Show>
       <Show when={branches().offline}>
         {(offline) => (
-          <>
-            <span
-              title="Your changes are safe — they sync when you reconnect"
-              class="flex items-center gap-1.5 rounded-full bg-amber-50 px-2 py-0.5 text-amber-600 dark:bg-amber-950 dark:text-amber-400"
-            >
-              <span class="h-1.5 w-1.5 rounded-full bg-amber-500" />
-              Offline · {offline().count} pending
-            </span>
-            {/* #149 — offline is when the stamp matters: beside the
-                pending count, the watermark says how stale the reads
-                are. A separate span (not appended text) — journeys
-                address the pending count by its exact text. */}
-            <Show when={syncedAt()}>
-              <span
-                title="Last synced with the server"
-                class="text-neutral-400 dark:text-neutral-500"
-              >
-                Last synced {formatTime(syncedAt()!)}
-              </span>
-            </Show>
-          </>
+          <span
+            title="Your changes are safe — they sync when you reconnect"
+            class="flex items-center gap-1.5 rounded-full bg-amber-50 px-2 py-0.5 text-amber-600 dark:bg-amber-950 dark:text-amber-400"
+          >
+            <span class="h-1.5 w-1.5 rounded-full bg-amber-500" />
+            Offline · {offline().count} pending
+          </span>
         )}
       </Show>
-      <Show when={branches().synced}>
+      {/* #149 — the stamp: "Synced HH:MM" normally; beside the offline
+          pending count it reads "Last synced" — how stale the reads are.
+          ONE span, not one per state: same classes, same title, and the
+          stamp-less "Synced" face stays. */}
+      <Show when={branches().synced || (branches().offline && syncedAt())}>
         <span
           class="text-neutral-400 dark:text-neutral-500"
           title={syncedAt() ? 'Last synced with the server' : 'Everything is synced'}
         >
-          {syncedAt() ? `Synced ${formatTime(syncedAt()!)}` : 'Synced'}
+          {syncedAt()
+            ? `${branches().offline ? 'Last synced' : 'Synced'} ${formatTime(syncedAt()!)}`
+            : 'Synced'}
         </span>
       </Show>
     </>

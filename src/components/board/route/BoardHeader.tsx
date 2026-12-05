@@ -6,6 +6,7 @@
 // every read still happens through the same accessors.
 import { For, Show } from 'solid-js';
 
+import { boardWatermark, onWatermarkChange } from '../../../lib/board-watermarks';
 import { presenceColor } from '../../../lib/presence';
 import { useOffline } from '../../../lib/use-offline';
 import { SyncStatusChip } from '../../SyncStatusChip';
@@ -160,14 +161,22 @@ export function BoardHeader(props: {
         </Show>
         {/* The sync status chip (#146): the old Syncing pill, Offline
             pill and SyncWatermark merged into one honest chip —
-            "N failed" opens the failures tray. */}
+            "N failed" opens the failures tray. The watermark seam (#149)
+            wires the chip to this board's stamp; boardless surfaces
+            leave it off so the module stays out of their bundles. */}
         <SyncStatusChip
           pending={() =>
             props.engine.ops().filter((op) => op.status === 'inFlight' && !op.remote).length
           }
           failed={() => props.failures.list().length}
           onOpenFailures={() => props.failures.open()}
-          boardId={props.boardId}
+          watermark={{
+            at: () => boardWatermark(props.boardId)?.at ?? null,
+            onChange: (listener) =>
+              onWatermarkChange((boardId) => {
+                if (boardId === props.boardId) listener();
+              }),
+          }}
         />
         <Show when={props.view().lists.length > 0 || props.view().cards.length > 0}>
           <span>
