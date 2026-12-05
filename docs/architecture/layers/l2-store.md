@@ -4,7 +4,7 @@
 **Status:** Active  
 **Owner:** Tejus Gupta <hello@tejusgupta.dev>  
 **Created:** 2026-11-26  
-**Last verified:** 2026-12-02  
+**Last verified:** 2026-12-05  
 **Describes:** target (Owns, May not, Rules, worked example) + current (Known violations)  
 **Review trigger:** the L2 boundary or entity-store contract changes  
 **Purpose:** The L2 contract: the client's entity store and derivations.
@@ -72,7 +72,7 @@ a row here. A PR that fixes one removes its row.
 | Violation | Path | Fixing card |
 | --- | --- | --- |
 | The entity store holds tags, `card_tags` links, cards and lists, board rows, and the workspace roster — members, teams, team memberships, board access (card #134). `card_assignees` and counters still reach views as snapshot slices. | `src/lib/entity-store.ts:14` | #134 |
-| View-shaped cache keys remain ("May not: hold view-shaped blobs"; rule 5): `board:`, `board-chat:` and `ws-detail:`. Only tags are cached per entity (`tag:${id}`). | `src/components/board/route/create-board-sync.ts`, `src/components/board/route/create-board-ui.ts`, `src/routes/index.tsx:132` | #134 |
+| View-shaped cache keys remain ("May not: hold view-shaped blobs"; rule 5): `board:`, `board-chat:` and `ws-detail:`. Every entity row now caches per entity (ADR-2, card #135): `tag:`, `card:`, `list:`, `member:`, `team:` plus the join sets and workspace id indexes the cold paint derives from (`src/lib/entity-cache.ts`). | `src/components/board/route/create-board-sync.ts`, `src/components/board/route/create-board-ui.ts`, `src/routes/index.tsx:132` | #134 |
 
 ## Worked example — the tag rename (target: after Phase 1)
 

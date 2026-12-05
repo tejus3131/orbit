@@ -2,7 +2,7 @@
 
 **Status:** Accepted · **Date:** 2026-11-26 · **RFC:** none (pre-RFC process) · **Implementation:** partial
 
-**Type:** Decision · **Owner:** Tejus Gupta · **Describes:** target (the decision); the Verification section describes current · **Last verified:** 2026-12-01
+**Type:** Decision · **Owner:** Tejus Gupta · **Describes:** target (the decision); the Verification section describes current · **Last verified:** 2026-12-05
 
 ## Context
 
@@ -26,8 +26,18 @@ comments: 30) stay bounded per performance-rules 11.
 
 Done when no `cachePut` call uses a view-shaped key.
 
-State on 2026-12-01: **partial.** Tags write through as `tag:${id}`
-(`src/lib/entity-store.ts`). View-shaped keys remain: `board:`
+State on 2026-12-05: **partial.** Tags write through as `tag:${id}`
+(`src/lib/entity-store.ts`), and #135 extended the same posture to the
+rest of the store's entities — `card:${id}`, `list:${id}`,
+`member:${id}`, `team:${id}` — plus the join sets the cold paint derives
+from (`card-tags:${cardId}`, `team-members:${teamId}`) and the
+per-workspace id indexes (`ws-tags:`, `ws-members:`, `ws-teams:` — ids
+only). The write-through mirrors exactly what the merge landed (a
+guarded row caches the op's value, never the snapshot's older read), a
+durable merge deletes what it supersedes, and cold paint hydrates
+fill-only from the cache while a snapshot is in flight (the board and
+members routes; `src/lib/entity-cache.ts`). View-shaped keys remain:
+`board:`
 (`src/components/board/route/create-board-sync.ts`), `board-chat:`
 (`src/components/board/route/create-board-ui.ts`) and `ws-detail:` (`src/routes/index.tsx:132`
 and five other routes). The LRU/TTL posture is in place (`src/lib/cache.ts`:
