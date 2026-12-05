@@ -5,6 +5,7 @@ import { For, Show, createEffect, createMemo, onSettled, onCleanup, createSignal
 import { PasskeyPrompt } from '../components/PasskeyPrompt';
 import { BoardCard } from '../components/dashboard/BoardCard';
 import { CreateWorkspaceCard } from '../components/dashboard/CreateWorkspaceCard';
+import { NewBoardModal } from '../components/dashboard/NewBoardModal';
 import { WorkspacePickerCard } from '../components/dashboard/WorkspacePickerCard';
 import { getMe } from '../lib/auth';
 import { brand } from '../lib/brand';
@@ -511,81 +512,22 @@ function BoardsDashboard(props: { profile: () => import('../lib/auth').MeProfile
           <OfflineNote label="You’re offline: your boards are here to read" />
 
           <Show when={showNewBoard()}>
-            <div
-              class="fixed inset-0 z-50 flex items-center justify-center bg-neutral-950/40 p-4"
-              onClick={() => setShowNewBoard(false)}
-            >
-              <form
-                class="w-full max-w-md rounded-2xl border border-neutral-200 bg-white p-5 shadow-2xl dark:border-neutral-800 dark:bg-neutral-900"
-                onClick={(event) => event.stopPropagation()}
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  createFromModal();
-                }}
-              >
-                <h3 class="text-lg font-semibold">New board</h3>
-                <Show
-                  when={
-                    myTeams().length > 0 &&
-                    currentWs()?.role !== 'owner' &&
-                    currentWs()?.role !== 'admin'
-                  }
-                >
-                  <label class="mt-4 block text-xs font-semibold uppercase tracking-wider text-neutral-400">
-                    Team (its members get access)
-                  </label>
-                  <select
-                    class="mt-1 w-full text-sm"
-                    value={createTeamId()}
-                    onChange={(event) => setCreateTeamId(event.currentTarget.value)}
-                  >
-                    <option value="">Just me — no team</option>
-                    <For each={myTeams()}>
-                      {(team) => <option value={team.id}>@{team.name}</option>}
-                    </For>
-                  </select>
-                </Show>
-                <label class="mt-4 block text-xs font-semibold uppercase tracking-wider text-neutral-400">
-                  Name
-                </label>
-                <input
-                  class="mt-1 w-full"
-                  maxlength="80"
-                  placeholder="Q4 launch, Bug triage…"
-                  value={newName()}
-                  onInput={(event) => setNewName(event.currentTarget.value)}
-                  autofocus
-                />
-                <label class="mt-3 block text-xs font-semibold uppercase tracking-wider text-neutral-400">
-                  Description{' '}
-                  <span class="font-normal normal-case">(optional — what this board is for)</span>
-                </label>
-                <textarea
-                  class="mt-1 w-full"
-                  rows={3}
-                  maxlength="4000"
-                  placeholder="Scope, goals, links…"
-                  value={newDescription()}
-                  onInput={(event) => setNewDescription(event.currentTarget.value)}
-                />
-                <div class="mt-4 flex justify-end gap-2">
-                  <button
-                    type="button"
-                    class="rounded-lg px-3 py-1.5 text-sm font-medium text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800"
-                    onClick={() => setShowNewBoard(false)}
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={!newName().trim()}
-                    class="rounded-lg bg-indigo-600 px-4 py-1.5 text-sm font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
-                  >
-                    Create board
-                  </button>
-                </div>
-              </form>
-            </div>
+            <NewBoardModal
+              name={newName}
+              description={newDescription}
+              teamId={createTeamId}
+              onName={setNewName}
+              onDescription={setNewDescription}
+              onTeamId={setCreateTeamId}
+              myTeams={myTeams}
+              showTeamPicker={
+                myTeams().length > 0 &&
+                currentWs()?.role !== 'owner' &&
+                currentWs()?.role !== 'admin'
+              }
+              onClose={() => setShowNewBoard(false)}
+              onSubmit={createFromModal}
+            />
           </Show>
 
           <section>
