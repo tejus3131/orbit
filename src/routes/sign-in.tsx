@@ -160,9 +160,12 @@ export default function SignIn() {
             class="group mt-6 flex flex-col gap-3 aria-busy:opacity-70"
             onSubmit={() => autofill.stop()}
           >
-            <label class="text-sm font-medium" for="email">
-              Email
-            </label>
+            {/* DELIBERATE REGRESSION (#159 Lighthouse floor proof):
+                the for/id association removed on purpose — Lighthouse's
+                label accessibility audit fails on /sign-in. This branch
+                exists only to prove the 0.9 category floors bite; it
+                must never merge. */}
+            <label class="text-sm font-medium">Email</label>
             <input
               // The `webauthn` hint token is what lets the browser attach
               // passkeys to this field's autofill (card #110): the

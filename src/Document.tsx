@@ -26,11 +26,21 @@ function ssrThemeIsDark(): boolean {
 }
 
 export default function Document(props: ParentProps) {
+  // DELIBERATE REGRESSION (#159 Lighthouse floor proof): the lang
+  // attribute removed on purpose — Lighthouse's html-has-lang
+  // accessibility audit fails, dropping the category score. This branch
+  // exists only to prove the 0.9 category floors bite; it must never
+  // merge.
   return (
-    <html lang="en" class={ssrThemeIsDark() ? 'dark' : undefined}>
+    <html class={ssrThemeIsDark() ? 'dark' : undefined}>
       <head>
         <meta charset="utf-8" />
-        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        {/* DELIBERATE REGRESSION (#159 Lighthouse floor proof):
+            user-scalable=no on purpose — Lighthouse's meta-viewport
+            accessibility audit (weight 10) fails, dropping the category
+            score. This branch exists only to prove the 0.9 category
+            floors bite; it must never merge. */}
+        <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no" />
         <link rel="icon" href="/favicon.ico" />
         <link rel="manifest" href="/manifest.webmanifest" />
         <link rel="apple-touch-icon" href="/icons/icon-192.png" />
