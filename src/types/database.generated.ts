@@ -1281,6 +1281,9 @@ isOneToOne: false
 "resolve_card":
 { Args: { "p_card_id": string }; Returns: Json
                            },
+"rt_bump_topic_version":
+{ Args: { "p_scope": string,"p_scope_id": string }; Returns: undefined
+                           },
 "save_push_subscription":
 { Args: { "p_auth": string,"p_endpoint": string,"p_p256dh": string }; Returns: undefined
                            },
