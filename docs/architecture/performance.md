@@ -169,9 +169,12 @@ Chromium across `/`, `/sign-in`, `/contact`, `/docs/mcp` and
 `/legal/privacy`. Ceilings (LCP ≤ 2.4 s, CLS ≤ 0.05, TBT ≤ 200 ms — TBT
 is INP's lab proxy) were set from the first measured run (#159: LCP
 912–920 ms, CLS 0.000, TBT ≤ 8 ms) and sit at the Core Web Vitals
-"good" boundaries with runner headroom, not at the baseline. Lab numbers
-are orientation, not truth — the field-side signal is the app's own
-marks above and the telemetry sink.
+"good" boundaries with runner headroom, not at the baseline. The same
+check also judges the four Lighthouse CATEGORY scores (performance,
+accessibility, best-practices, SEO) — each must score ≥ 0.9, the
+"good" band's floor (#159's second pass: the measured pages score
+0.96–1.00). Lab numbers are orientation, not truth — the field-side
+signal is the app's own marks above and the telemetry sink.
 
 ### First-load JS (per route, gzip)
 
