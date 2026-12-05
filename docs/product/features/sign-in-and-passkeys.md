@@ -1,6 +1,6 @@
 # Feature: Sign-in and passkeys
 
-**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-05 · **Describes:** current · **Cards:** #104, #105, #114, #223, #234, #238
+**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-05 · **Describes:** current · **Cards:** #104, #105, #110, #114, #223, #234, #238
 **Purpose:** How people get in (passwordless: passkeys, one-time email links, Google or GitHub), how they come back to where they were, how they leave (per-device or everywhere), and how an account is deleted or exported.
 
 ## What it does (user's words)
@@ -29,6 +29,24 @@ labelled control in settings for signing out everywhere."
   messages, same timing whatever address is typed, known or new. The
   form posts the link request for the typed email; the passkey button
   runs the ceremony with no email at all.
+- **Passkey autofill (#110):** browsers with WebAuthn Conditional UI
+  offer passkeys through the email field's autofill while the person
+  types — `autocomplete="username webauthn"` on the field plus a
+  feature-detected `mediation: 'conditional'` request
+  (`signInWithPasskeyAutofill`, `src/lib/passkey.ts`). The request is
+  aborted the moment an explicit flow takes over (a link or provider
+  form submit, the passkey button) — WebAuthn never lets a conditional
+  request collide with an explicit ceremony. A resolution only counts
+  as a sign-in when the person actually engaged the email field
+  (focused or typed into it): conditional UI offers passkeys only on
+  that field, so an un-engaged resolution was never a pick and is
+  ignored, keeping the visitor on the screen with every door intact. A passkey picked from the
+  autofill signs in through the same landing as the button; a dismissal
+  stays a quiet non-event, and only a failure the person actually caused
+  (e.g. an expired challenge after an idle prompt) surfaces inline.
+  Browsers without Conditional UI (Firefox, older Safari) never see the
+  hint and keep the button as the only passkey door. No `.well-known`
+  file or RP ID change is involved — autofill needs neither.
 - **Landing:** links and OAuth end at `/auth/confirm`
   (`src/routes/auth/confirm.ts`, PKCE code exchange), which sets the
   session cookies. Every landing path — a full load through
@@ -162,10 +180,6 @@ code.
 
 - **Cross-device iCloud Keychain** isn't offered natively on iOS
   (audit A-24, Flowdeck #35).
-- **Passkey autofill (Conditional UI)** isn't wired: the email field
-  carries the `webauthn` hint token, but no conditional-mediation
-  request runs, so the browser offers nothing in the field — passkey
-  sign-in is the button (card #110).
 - **The auth guard checks cookie presence only.** Verifying the JWT
   (`getClaims`) is a separate card. 58 `auth.getUser()` calls each make
   a network round trip (audit A-33).

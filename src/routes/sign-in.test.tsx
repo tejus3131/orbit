@@ -18,6 +18,9 @@ const stubs = vi.hoisted(() => ({
   provider: vi.fn(),
   passkey: vi.fn(),
   passkeysSupported: true,
+  autofillSupported: false,
+  autofill: vi.fn(),
+  autofillAvailable: vi.fn(),
 }));
 
 vi.mock('../lib/auth', async () => {
@@ -32,6 +35,9 @@ vi.mock('../lib/auth', async () => {
 vi.mock('../lib/passkey', () => ({
   passkeysSupported: () => stubs.passkeysSupported,
   signInWithPasskey: () => stubs.passkey(),
+  passkeyAutofillSupported: () => stubs.autofillSupported,
+  passkeyAutofillAvailable: (...args: unknown[]) => stubs.autofillAvailable(...args),
+  signInWithPasskeyAutofill: (...args: unknown[]) => stubs.autofill(...args),
 }));
 
 vi.mock('../lib/supabase-client', () => ({
@@ -66,7 +72,14 @@ beforeEach(() => {
   stubs.signIn.mockReset();
   stubs.provider.mockReset();
   stubs.passkey.mockReset();
+  stubs.autofill.mockReset();
+  stubs.autofillAvailable
+    .mockReset()
+    .mockImplementation(() => Promise.resolve(stubs.autofillSupported));
   stubs.passkeysSupported = true;
+  // Autofill is off by default so the conditional request never runs in
+  // the screen's other tests; the autofill tests below opt in.
+  stubs.autofillSupported = false;
   releaseLink = () => {};
   at('/sign-in');
 });
@@ -192,5 +205,150 @@ describe('the sign-in screen', () => {
     stubs.me = { id: '5eed0000-0000-4000-8000-000000000001' };
     renderSignIn();
     await waitFor(() => expect(window.location.pathname).toBe('/b/roadmap-9'));
+  });
+
+  describe('passkey autofill (card #110)', () => {
+    it('starts the conditional request on a browser that supports autofill, and only there', async () => {
+      stubs.autofillSupported = true;
+      stubs.autofill.mockResolvedValue({ ok: false, cancelled: true });
+      const screen = renderSignIn();
+      await waitFor(() => expect(stubs.autofill).toHaveBeenCalledTimes(1));
+
+      // The conditional request rides the field's abort signal.
+      const signal = stubs.autofill.mock.calls[0]![0] as AbortSignal;
+      expect(signal).toBeInstanceOf(AbortSignal);
+      expect(signal.aborted).toBe(false);
+
+      // Without the capability, nothing is ever requested — the passkey
+      // door stays the button.
+      stubs.autofillSupported = false;
+      cleanup();
+      renderSignIn();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(stubs.autofill).toHaveBeenCalledTimes(1);
+    });
+
+    it('aborts the conditional request when the email form is submitted', async () => {
+      stubs.autofillSupported = true;
+      // A live conditional request stays pending until it is aborted —
+      // the mock must too, or the component would have finished it.
+      stubs.autofill.mockImplementation(() => new Promise<{ ok: boolean }>(() => {}));
+      const screen = renderSignIn();
+      await waitFor(() => expect(stubs.autofill).toHaveBeenCalledTimes(1));
+      const signal = stubs.autofill.mock.calls[0]![0] as AbortSignal;
+
+      const email = screen.getByLabelText('Email') as HTMLInputElement;
+      fireEvent.input(email, { target: { value: 'owner@example.test' } });
+      fireEvent.submit(email.form!);
+      await waitFor(() => expect(stubs.signIn).toHaveBeenCalledTimes(1));
+
+      // WebAuthn: a conditional request must never collide with an
+      // explicit ceremony — the link form taking over kills it.
+      expect(signal.aborted).toBe(true);
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+
+    it('aborts the conditional request when the passkey button takes over', async () => {
+      stubs.autofillSupported = true;
+      // Pending, like a real conditional request waiting in the field.
+      stubs.autofill.mockImplementation(() => new Promise<{ ok: boolean }>(() => {}));
+      stubs.passkey.mockResolvedValue({ ok: false, cancelled: true });
+      const screen = renderSignIn();
+      await waitFor(() => expect(stubs.autofill).toHaveBeenCalledTimes(1));
+      const signal = stubs.autofill.mock.calls[0]![0] as AbortSignal;
+
+      fireEvent.click(screen.getByRole('button', { name: /Sign in with a passkey/ }));
+      expect(signal.aborted).toBe(true);
+    });
+
+    it('signs in through the same landing when a passkey is picked from autofill', async () => {
+      at('/sign-in?next=%2Fb%2Froadmap-9');
+      stubs.autofillSupported = true;
+      // Hold the conditional request open: the pick happens while it is
+      // live, exactly as the browser runs it.
+      let finishAutofill!: (result: { ok: boolean }) => void;
+      stubs.autofill.mockImplementationOnce(
+        () =>
+          new Promise<{ ok: boolean }>((resolve) => {
+            finishAutofill = resolve;
+          }),
+      );
+      const screen = renderSignIn();
+      await waitFor(() => expect(stubs.autofill).toHaveBeenCalledTimes(1));
+
+      // A pick is only possible after the field was focused — the
+      // autofill offer lives on the field.
+      fireEvent.focus(screen.getByLabelText('Email'));
+      finishAutofill({ ok: true });
+      await waitFor(() => expect(window.location.pathname).toBe('/b/roadmap-9'));
+    });
+
+    it('ignores a conditional resolution with no field engagement', async () => {
+      // The e2e journey's shape (#110): an environment whose
+      // authenticator resolves the conditional ceremony the moment it
+      // starts, before the person touched anything. Conditional UI only
+      // offers passkeys on a focused field, so a resolution without
+      // field engagement was never a pick — acting on it would sign the
+      // visitor in and leave the screen before they chose anything.
+      stubs.autofillSupported = true;
+      stubs.autofill.mockResolvedValue({ ok: true });
+      const screen = renderSignIn();
+      await waitFor(() => expect(stubs.autofill).toHaveBeenCalledTimes(1));
+      // Let any (wrong) navigation the old behaviour would run settle.
+      await new Promise((resolve) => setTimeout(resolve, 100));
+
+      // The screen stays put, quietly: no navigation, no error copy.
+      expect(window.location.pathname).toBe('/sign-in');
+      expect(screen.queryByRole('alert')).toBeNull();
+      // The conditional door latched shut, but every explicit door
+      // remains — the journey (or a person) can still sign in.
+      expect(screen.getByRole('button', { name: /Sign in with a passkey/ })).toBeEnabled();
+      expect(screen.getByRole('button', { name: 'Email me a sign-in link' })).toBeEnabled();
+    });
+
+    // The stop must hold even when it lands while the screen is still
+    // awaiting the availability probe: a ceremony started after a stop
+    // (a take-over click, the screen unmounting) could never be aborted
+    // — against an e2e virtual authenticator it stays pending forever
+    // and tears the browser context down at close. So a stop LATCHES:
+    // the late probe resolves into a refusal, never a new WebAuthn call.
+    describe('a stop that lands mid-probe latches (no late ceremony)', () => {
+      /** Hold the availability probe open, like a real async probe. */
+      let releaseProbe = (): void => {};
+      function holdProbe(): void {
+        stubs.autofillAvailable.mockImplementationOnce(
+          () =>
+            new Promise<boolean>((resolve) => {
+              releaseProbe = () => resolve(true);
+            }),
+        );
+      }
+
+      it('never starts the conditional request after the passkey button takes over', async () => {
+        stubs.autofillSupported = true;
+        stubs.autofill.mockImplementation(() => new Promise<{ ok: boolean }>(() => {}));
+        stubs.passkey.mockResolvedValue({ ok: false, cancelled: true });
+        holdProbe();
+        const screen = renderSignIn();
+
+        // The button takes over BEFORE the probe answers: nothing has
+        // been registered yet, so this stop is the latch itself.
+        fireEvent.click(screen.getByRole('button', { name: /Sign in with a passkey/ }));
+        releaseProbe();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        expect(stubs.autofill).not.toHaveBeenCalled();
+      });
+
+      it('never starts the conditional request after the screen unmounts', async () => {
+        stubs.autofillSupported = true;
+        stubs.autofill.mockImplementation(() => new Promise<{ ok: boolean }>(() => {}));
+        holdProbe();
+        renderSignIn();
+        cleanup();
+        releaseProbe();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        expect(stubs.autofill).not.toHaveBeenCalled();
+      });
+    });
   });
 });

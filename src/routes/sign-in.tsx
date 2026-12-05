@@ -1,11 +1,12 @@
 import { useNavigate, useSearchParams, useSubmissions } from '@solidjs/router';
 import { revalidate } from '@solidjs/router';
-import { For, Show, createEffect, createMemo, createSignal } from 'solid-js';
+import { For, Show, createEffect, createMemo, createSignal, onSettled } from 'solid-js';
 
 import { getMe, signIn, signInWithProvider } from '../lib/auth';
 import { brand } from '../lib/brand';
 import { safeNext } from '../lib/next-path';
 import { SeoHead } from '../lib/seo';
+import { createPasskeyAutofillGate } from '../lib/passkey-autofill';
 import { passkeysSupported, signInWithPasskey } from '../lib/passkey';
 import { browserClient } from '../lib/supabase-client';
 
@@ -76,6 +77,7 @@ export default function SignIn() {
   });
 
   const usePasskey = async () => {
+    autofill.stop();
     setCancelled(false);
     setNotice(null);
     if (!passkeysSupported() || !browserClient()) {
@@ -102,6 +104,29 @@ export default function SignIn() {
     // Land where the flow asked (invite acceptance) or home.
     navigate(nextPath());
   };
+
+  // Passkey autofill (#110): the gate owns the conditional request —
+  // start once the screen is up, abort on any explicit take-over, and
+  // only act on a resolution the person actually caused. The rules and
+  // their reasons live with the gate (src/lib/passkey-autofill.ts).
+  const autofill = createPasskeyAutofillGate({
+    onSignedIn: () => {
+      // Same landing as the button: refresh the cached signed-out
+      // queries before navigating, or the dashboard needs a reload.
+      revalidate('me');
+      revalidate('workspaces');
+      navigate(nextPath());
+    },
+    onFailed: (message) => setNotice(message),
+  });
+
+  onSettled(() => {
+    // Only while the sign-in form is live: not on the "check your
+    // inbox" panel, not for a visitor who is already signed in.
+    if (search.sent || me()?.id) return;
+    void autofill.start();
+    return autofill.stop;
+  });
 
   return (
     <main class="mx-auto flex min-h-[80vh] max-w-sm flex-col justify-center px-4">
@@ -133,20 +158,25 @@ export default function SignIn() {
             action={signIn}
             method="post"
             class="group mt-6 flex flex-col gap-3 aria-busy:opacity-70"
+            onSubmit={() => autofill.stop()}
           >
             <label class="text-sm font-medium" for="email">
               Email
             </label>
             <input
-              // The `webauthn` hint token readies this field for passkey
-              // autofill (card #110); until that lands, the browser offers
-              // nothing here and the passkey door is the button below.
+              // The `webauthn` hint token is what lets the browser attach
+              // passkeys to this field's autofill (card #110): the
+              // conditional request below runs while the person types,
+              // and browsers without Conditional UI offer nothing here —
+              // the passkey door stays the button below for them.
               autocomplete="username webauthn"
               id="email"
               name="email"
               type="email"
               required
               placeholder="you@example.com"
+              onFocus={autofill.markFieldEngaged}
+              onInput={autofill.markFieldEngaged}
             />
             <Show when={search.error || notice() || linkError()}>
               <p
@@ -194,7 +224,12 @@ export default function SignIn() {
 
           <For each={[...PROVIDERS]}>
             {(provider) => (
-              <form action={signInWithProvider} method="post" class="mt-2">
+              <form
+                action={signInWithProvider}
+                method="post"
+                class="mt-2"
+                onSubmit={() => autofill.stop()}
+              >
                 <input type="hidden" name="provider" value={provider.id} />
                 <Show when={nextPath() !== '/'}>
                   <input type="hidden" name="next" value={nextPath()} />

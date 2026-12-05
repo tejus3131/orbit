@@ -11,12 +11,23 @@ vi.mock('./logger', () => ({ logError: vi.fn() }));
 
 vi.mock('./supabase-client', () => ({
   browserClient: () => ({
-    auth: { signInWithPasskey: signInWithPasskeyMock, registerPasskey: registerPasskeyMock },
+    auth: {
+      signInWithPasskey: signInWithPasskeyMock,
+      registerPasskey: registerPasskeyMock,
+    },
   }),
 }));
 
 import { logError } from './logger';
-import { addPasskey, passkeyError, passkeysSupported, signInWithPasskey } from './passkey';
+import {
+  addPasskey,
+  passkeyAutofillAvailable,
+  passkeyAutofillSupported,
+  passkeyError,
+  passkeysSupported,
+  signInWithPasskey,
+  signInWithPasskeyAutofill,
+} from './passkey';
 
 beforeEach(() => {
   signInWithPasskeyMock.mockReset();
@@ -250,7 +261,100 @@ describe('passkeyError map (card #110)', () => {
     passkeyError(domError('NotSupportedError'));
     passkeyError(domError('UnknownError'));
     passkeyError(domError('TypeError'));
+    passkeyError(domError('EncodingError'));
+    passkeyError(domError('DataError'));
+    passkeyError(domError('OperationError'));
     passkeyError(Object.assign(new Error('x'), { name: 'AuthApiError', code: 'x' }));
     expect(logError).not.toHaveBeenCalled();
+  });
+});
+
+describe('passkey autofill — conditional mediation (card #110)', () => {
+  describe('passkeyAutofillSupported', () => {
+    it('is true when the browser exposes the conditional-mediation probe', () => {
+      // beforeEach's PublicKeyCredential stub has no probe — extend it.
+      vi.stubGlobal(
+        'PublicKeyCredential',
+        class {
+          static isUserVerifyingPlatformAuthenticatorAvailable = async () => true;
+          static isConditionalMediationAvailable = async () => true;
+        },
+      );
+      expect(passkeyAutofillSupported()).toBe(true);
+    });
+
+    it('is false on browsers without the probe (Firefox, older Safari)', () => {
+      expect(passkeyAutofillSupported()).toBe(false);
+    });
+  });
+
+  describe('passkeyAutofillAvailable', () => {
+    it('reports the probe verdict on a conditional-capable browser', async () => {
+      vi.stubGlobal(
+        'PublicKeyCredential',
+        class {
+          static isUserVerifyingPlatformAuthenticatorAvailable = async () => true;
+          static isConditionalMediationAvailable = async () => true;
+        },
+      );
+      await expect(passkeyAutofillAvailable()).resolves.toBe(true);
+    });
+
+    it('is false without the probe, without calling anything', async () => {
+      await expect(passkeyAutofillAvailable()).resolves.toBe(false);
+    });
+
+    it('is false when the probe itself throws', async () => {
+      vi.stubGlobal(
+        'PublicKeyCredential',
+        class {
+          static isUserVerifyingPlatformAuthenticatorAvailable = async () => true;
+          static isConditionalMediationAvailable = async () => {
+            throw new Error('probe failed');
+          };
+        },
+      );
+      await expect(passkeyAutofillAvailable()).resolves.toBe(false);
+    });
+  });
+
+  describe('signInWithPasskeyAutofill', () => {
+    it('runs the ceremony in conditional mode with the abort signal', async () => {
+      signInWithPasskeyMock.mockResolvedValue({ error: null });
+      const controller = new AbortController();
+      const result = await signInWithPasskeyAutofill(controller.signal);
+      expect(result.ok).toBe(true);
+      expect(signInWithPasskeyMock).toHaveBeenCalledWith({
+        options: { mediation: 'conditional', signal: controller.signal },
+      });
+    });
+
+    it('stays quiet on an aborted request (mapped to cancelled)', async () => {
+      signInWithPasskeyMock.mockResolvedValue({
+        error: Object.assign(new Error('aborted'), { name: 'AbortError' }),
+      });
+      const result = await signInWithPasskeyAutofill(new AbortController().signal);
+      expect(result.ok).toBe(false);
+      expect(result.cancelled).toBe(true);
+    });
+
+    it('maps a failure the user caused (expired challenge) to the inline message', async () => {
+      signInWithPasskeyMock.mockResolvedValue({
+        error: Object.assign(new Error('challenge expired'), {
+          code: 'webauthn_challenge_expired',
+        }),
+      });
+      const result = await signInWithPasskeyAutofill(new AbortController().signal);
+      expect(result.ok).toBe(false);
+      expect(result.cancelled).toBe(false);
+      expect(result.error).toContain('expired');
+    });
+
+    it('never throws on an unexpected rejection', async () => {
+      signInWithPasskeyMock.mockRejectedValue(new Error('network down'));
+      const result = await signInWithPasskeyAutofill(new AbortController().signal);
+      expect(result.ok).toBe(false);
+      expect(result.error).not.toContain('network down');
+    });
   });
 });
