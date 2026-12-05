@@ -13,7 +13,9 @@ export const CORS = {
   'Access-Control-Allow-Methods': 'POST, GET, DELETE, OPTIONS',
   // WWW-Authenticate carries resource_metadata — browser clients can only
   // start OAuth discovery from a 401 if they're allowed to read it.
-  'Access-Control-Expose-Headers': 'Mcp-Session-Id, WWW-Authenticate',
+  // X-Request-Id is the error-ID handle a user report shares with the
+  // failure log line (card #122).
+  'Access-Control-Expose-Headers': 'Mcp-Session-Id, WWW-Authenticate, X-Request-Id',
 };
 
 export function json(body: unknown, status = 200, extra: Record<string, string> = {}): Response {

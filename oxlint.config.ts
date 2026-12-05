@@ -8,9 +8,10 @@ export default defineConfig({
   rules: {
     ...solidV2.rules,
     // Card #140: console.* is the loggers' job — every other surface
-    // goes through logDebug/logWarn/logError (src/lib/logger.ts) or
-    // serverLog (src/server/logger.ts). The override below is the
-    // whole exemption list; a new console call fails lint.
+    // goes through logDebug/logWarn/logError (src/lib/logger.ts),
+    // serverLog (src/server/logger.ts) or mcpLog
+    // (supabase/functions/mcp/logger.ts, card #122). The override below
+    // is the whole exemption list; a new console call fails lint.
     'no-console': 'error',
   },
   overrides: [
@@ -20,9 +21,9 @@ export default defineConfig({
       rules: { 'no-console': 'off' },
     },
     {
-      // The two loggers own the console — the emit primitives everything
+      // The loggers own the console — the emit primitives everything
       // else must call instead (see the rule above).
-      files: ['src/lib/logger.ts', 'src/server/logger.ts'],
+      files: ['src/lib/logger.ts', 'src/server/logger.ts', 'supabase/functions/mcp/logger.ts'],
       rules: { 'no-console': 'off' },
     },
     {

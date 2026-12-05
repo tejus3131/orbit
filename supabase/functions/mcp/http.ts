@@ -5,6 +5,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.119.2';
 import brand from './brand.json' with { type: 'json' };
 import { CORS, json, serviceClient, sha256Hex } from './helpers.ts';
+import { mcpErrorCodeOf, mcpLog } from './logger.ts';
 import { APP_ORIGIN, MCP_PUBLIC_URL, oauthDiscovery, oauthError, oauthRegister, oauthTokenExchange } from './oauth.ts';
 import { clientIp, dbTake, keyedClientKey, rateAllow } from './ratelimit.ts';
 import { captureToolCall } from './telemetry.ts';
@@ -105,6 +106,34 @@ function schemaMaxLengthOver(
 }
 
 export async function serveMcp(request: Request): Promise<Response> {
+  // The per-request id (card #122): assigned here, echoed on every
+  // response as X-Request-Id, and on the log line for every 5xx leg —
+  // the handle an agent operator's report shares with the log.
+  const requestId = crypto.randomUUID();
+  try {
+    const response = await dispatchMcp(request, requestId);
+    response.headers.set('X-Request-Id', requestId);
+    return response;
+  } catch (error) {
+    // The unhandled leg — the throw the runtime would otherwise turn
+    // into a bare 500. One structured line, the error's name only (the
+    // message never travels — logger.ts), then the JSON-RPC internal
+    // error the protocol expects (id null: the throw may have happened
+    // before the message parsed).
+    mcpLog('error', {
+      request_id: requestId,
+      code: mcpErrorCodeOf(error),
+      fields: { name: error instanceof Error ? error.name : typeof error },
+    });
+    return json(
+      { jsonrpc: '2.0', id: null, error: { code: -32603, message: 'Internal error' } },
+      500,
+      { 'X-Request-Id': requestId },
+    );
+  }
+}
+
+async function dispatchMcp(request: Request, requestId: string): Promise<Response> {
   if (request.method === 'OPTIONS') {
     return new Response(null, { status: 204, headers: CORS });
   }
@@ -341,6 +370,18 @@ export async function serveMcp(request: Request): Promise<Response> {
         distinctId: tokenRow.user_id,
       });
       const result = (data ?? {}) as { ok?: boolean; data?: unknown };
+      if (error) {
+        // The op's server-side failure leg (card #122): one structured
+        // line, the catalogue handle only — the DETAIL text can carry
+        // user content, so it never reaches the log. A clean
+        // `ok: false` is a normal domain outcome, already counted by
+        // the mcp_tool_call event's `ok` property; it logs nothing.
+        mcpLog('error', {
+          request_id: requestId,
+          tool: name,
+          code: mcpErrorCodeOf(error),
+        });
+      }
       if (error || result.ok !== true) {
         // Tool-level failure: MCP expects isError, not a protocol error.
         // The catalogue raises carry both the handle and the human
