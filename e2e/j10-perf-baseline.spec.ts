@@ -38,6 +38,7 @@ const BUDGETS = {
   cold_open_ms: 1500,
   echo_ms: 500,
   revalidate_ms: 300,
+  notif_card_open_ms: 200,
 } as const;
 
 // The journey writes no data, so the signed-in account has to bring it.
@@ -141,6 +142,34 @@ test('perf journey: dashboard → board → card → chat → back', async ({ pa
       page.evaluate(() => typeof (window as { __orbPerf?: unknown }).__orbPerf === 'function'),
     )
     .toBe(true);
+
+  // #259's predownload (idle after ANY signed-in load) saves the boards
+  // list — and the 20 recently-updated boards — into the cache before
+  // step 1 can open the dashboard, so a fresh context no longer means
+  // an empty one. Wait out its idle window, then clear the cache —
+  // through a second connection (deleteDatabase would block behind the
+  // app's open one): the cold assertions below measure a genuinely cold
+  // open, the measurement's premise restored (stronger, not weaker —
+  // the predownload is one-shot per page load, so nothing re-fills
+  // after the clear).
+  await page.waitForTimeout(3_000);
+  await page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((resolve) => {
+      const request = indexedDB.open('orbit-cache', 1);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => resolve(null as unknown as IDBDatabase);
+    });
+    if (!db) return;
+    for (const store of Array.from(db.objectStoreNames)) {
+      await new Promise((resolve) => {
+        const tx = db.transaction(store, 'readwrite');
+        tx.objectStore(store).clear();
+        tx.oncomplete = resolve;
+        tx.onerror = tx.onabort = resolve;
+      });
+    }
+    db.close();
+  });
 
   // 1. Dashboard — enter home via the header logo (the #154 full-load
   //    hydration workaround, support/board.ts openHome), then open the
@@ -270,6 +299,32 @@ test('perf journey: dashboard → board → card → chat → back', async ({ pa
   expect(warmBoard, 'board-open recorded on the warm revisit').toBeDefined();
   expect(warmBoard!.warm).toBe(true);
   expect(coldBoard!.warm).toBe(false); // the pair, captured across the reload
+
+  // 7. Notification → card open (card #139): the budgeted composed
+  //    journey, click → card drawer open. The perf account's seeded
+  //    mention (supabase/seed.sql locally; on preview the account needs
+  //    one notification naming a card on the card-bearing board) sits
+  //    in the bell — read or unread, "Show read" lists it. The click
+  //    arms notif-card-open (NotificationFeed / NotificationBell); the
+  //    board route opening THAT card's drawer settles it. Warmth: the
+  //    arrival's prefetch (warmNotificationTarget → warm-if-missing,
+  //    lib/prefetch.ts) is what should make a first-contact open land
+  //    under the 200 ms bound; after this journey's earlier steps the
+  //    board cache is warm anyway, so the bound judged here is the
+  //    composed journey itself.
+  await timed('notification-card', async () => {
+    await page.getByRole('button', { name: /^Notifications/ }).click();
+    // The row's accessible name is its human line (notification-text),
+    // not the row's body — "Mia Member mentioned you on #1 · Seed card
+    // 1 · Roadmap".
+    const row = page.getByRole('button', { name: /mentioned you/ }).first();
+    if (!(await row.isVisible())) {
+      await page.getByRole('button', { name: 'Show read' }).click();
+    }
+    await row.click();
+    await expect(page.getByRole('complementary')).toBeVisible();
+  });
+  await expect.poll(async () => (await lastMark(page, 'notif-card-open')) !== undefined).toBe(true);
 
   // The Server-Timing contract held on every server-function call the
   // journey made: each carries our header, and it parses. (A zero is a

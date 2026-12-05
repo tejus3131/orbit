@@ -26,6 +26,7 @@ import { cachedStream, type CancellableStream } from '../lib/cache';
 import { useOffline } from '../lib/use-offline';
 import { getMe } from '../lib/auth';
 import { captureNotificationClicked } from '../lib/telemetry';
+import { armNotifCardJourney } from '../lib/notif-journey';
 import { AccessRequestActions, InviteActions, inviteTokenOf } from './AccessRequestActions';
 
 export function NotificationBell() {
@@ -142,6 +143,9 @@ export function NotificationBell() {
     // click; both inbox surfaces (the main list and the chat section)
     // route through here.
     captureNotificationClicked({ kind: row.kind, createdAt: row.created_at });
+    // The budgeted journey (card #139): the bell panel's rows open cards
+    // too — the mark arms here exactly as it does on a fresh toast.
+    if (row.card_id) armNotifCardJourney(row.card_id);
     markSeenOptimistic(row.id);
     clearIndicators(row);
     void markNotificationSeen(row.id).catch(() => {});

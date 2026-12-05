@@ -24,6 +24,7 @@ import {
   type CrossCard,
 } from '../../../lib/boards';
 import { markBoardNotificationsSeen } from '../../../lib/notifications';
+import { settleNotifCardJourney } from '../../../lib/notif-journey';
 import { openBoardChat } from '../../../lib/open-scopes';
 import { createPanelWidth } from '../../../lib/panel-width';
 import { grantGrowsBoardContext } from '../../../lib/workspace-ops';
@@ -344,6 +345,10 @@ export function createBoardUi(
   // provisional row (temp id) swaps for the durable echo (different id).
   const [openCardOp, setOpenCardOp] = createSignal<string | null>(null);
   const openCard = (id: string, clientOp: string | null) => {
+    // The notification journey's settle (card #139): the drawer opening
+    // for the armed card ends the notif-card-open mark — the click's
+    // navigate → board paint → ?card= deep link lands HERE.
+    settleNotifCardJourney(id);
     // One panel, one owner: opening the card drawer closes the board panel
     // (they share the same right side — never stacked).
     switchPanel(null);

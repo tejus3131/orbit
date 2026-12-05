@@ -416,7 +416,10 @@ red, JSON only (the perf projects record no traces/videos/screenshots)
 dispatched runs only, `environment: preview` for the credentials.
 The journey writes no data, so the perf account needs, once, a
 workspace with a board that has at least one card: sign in to preview
-with that account and create them.
+with that account and create them. The notification → card open leg
+(card #139) also needs, once, a notification naming a card on that
+board (locally the seed provides it; on preview, have another account
+mention the perf user on a card).
 Local equivalent: `pnpm test:e2e:perf` (the local build + stack; its
 numbers are target.md's "local stack" column).
 After the journey, **`pnpm check:perf`

@@ -139,8 +139,17 @@ Perf rows. This doc keeps the diagnosis, the rationale and the budgets.
 | Warm open of any cached view (paint from cache)   | ≤ 100 ms     |
 | Warm open to interactive (composer usable)        | ≤ 200 ms     |
 | Cold open of a panel (first visit, cache empty)   | ≤ 1.5 s p95  |
+| Notification click → card open (prefetched, #139) | ≤ 200 ms     |
 | Local mutation → visible to another viewer (echo) | ≤ 500 ms p95 |
 | Delta apply (revalidate) on an open view          | ≤ 300 ms p95 |
+
+The long-column criterion (card #139 — "a column with 1,000 cards scrolls
+at 60 fps on mid Android") is measured, CPU-throttled, by
+[`scripts/trace-column.mjs`](../../scripts/trace-column.mjs); its
+committed summary lives at
+[`perf-traces/column-trace-1000.emulated.json`](./perf-traces/column-trace-1000.emulated.json)
+— explicitly EMULATION (4× CDP throttle on desktop Chromium); the real
+mid-range Android trace is the maintainer's.
 
 Cold opens are bounded by physics (browser → Worker → Supabase and back);
 the budget above is honest about that. Everything the user does a second

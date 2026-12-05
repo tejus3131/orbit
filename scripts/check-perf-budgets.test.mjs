@@ -16,6 +16,11 @@ describe('classifyMark', () => {
     expect(classifyMark('board-chat-open', undefined)).toBe('cold_open_ms');
   });
 
+  it('gives the notification journey its own budget row (card #139)', () => {
+    expect(classifyMark('notif-card-open', undefined)).toBe('notif_card_open_ms');
+    expect(DEFAULT_BUDGETS.notif_card_open_ms).toBe(200);
+  });
+
   it('puts revalidate marks and board-refresh on the delta-apply row', () => {
     expect(classifyMark('boards-revalidate', undefined)).toBe('revalidate_ms');
     expect(classifyMark('board-refresh', undefined)).toBe('revalidate_ms');

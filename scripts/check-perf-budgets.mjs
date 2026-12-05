@@ -26,6 +26,13 @@ export const DEFAULT_BUDGETS = {
   warm_open_ms: 100,
   cold_open_ms: 1500,
   revalidate_ms: 300,
+  // The notification journey (card #139): click → card open, with the
+  // arrival's prefetch warm underneath it. Its own class — the warm/cold
+  // split of the plain open marks would either flatter it (warm open's
+  // 100 ms is a paint-from-cache bound, not a journey bound) or misread
+  // it (the warm flag rides cachedStream, and this composed mark has no
+  // single cache to ask).
+  notif_card_open_ms: 200,
 };
 
 /** Which class a mark belongs to. Open marks (lib/cache.ts's
@@ -35,6 +42,7 @@ export const DEFAULT_BUDGETS = {
  *  only marks that lack the flag have no cache, so they fetched).
  *  `-revalidate` marks and board-refresh are the delta-apply row. */
 export function classifyMark(label, warm) {
+  if (label === 'notif-card-open') return 'notif_card_open_ms';
   if (label.endsWith('-open')) return warm === true ? 'warm_open_ms' : 'cold_open_ms';
   if (label.endsWith('-revalidate') || label === 'board-refresh') return 'revalidate_ms';
   return null;

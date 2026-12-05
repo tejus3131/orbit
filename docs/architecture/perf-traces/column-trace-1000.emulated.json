@@ -1,0 +1,18 @@
+{
+  "meta": {
+    "at": "2026-12-05T13:20:21.206Z",
+    "url": "http://localhost:3000/b/5eed0000-0000-4000-8003-000000000001",
+    "emulation": "CPU throttled 4x via CDP on desktop Chromium — EMULATED, not a real device",
+    "note": "The real mid-range Android trace is the maintainer’s (card #139)."
+  },
+  "windowing": {
+    "busiestColumnRenderedCards": 32,
+    "spacerCount": 1,
+    "windowed": true
+  },
+  "scroll": {
+    "frames": 283,
+    "medianFrameIntervalMs": 16.7,
+    "framesWithin20Ms": "73.5%"
+  }
+}
