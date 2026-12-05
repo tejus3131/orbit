@@ -117,8 +117,31 @@ board_revisions** (full row + `rev` on the board topic; the composite
 PK's envelope `id` is `card_id`, and the `revision` entity is the bump
 itself), **board_access / board_team_access** (an id-only notice on the
 board topic AND the workspace topic, per D2), and **tags /
-team_members** (full row on the workspace topic, no `rev` until D3's
-workspace counter exists).
+team_members** (full row on the workspace topic).
+`0132_rt_v2_workspace_triggers.sql` completes the workspace topic and
+adds D3's counter:
+
+- **`workspace_revisions`** (D3, the 0032 shape): one row per workspace,
+  bumped by `bump_workspace_revision_*` triggers — named so they sort
+  before the `rt_*` broadcasts — in the same transaction as every change
+  that broadcasts on the workspace topic (workspaces, workspace_members,
+  teams, team_members, tags, workspace_invites, boards, board_access,
+  board_team_access, profiles). Every workspace-topic full-row envelope
+  carries `rev` = the committed value; the D2 notices stay exactly
+  `{entity, id, op}`.
+- **Full row + rev on the workspace topic**: workspaces,
+  workspace_members (composite PK: the envelope `id` is the workspace
+  id), teams, team_members, tags.
+- **Id-only notices on the workspace topic** (D2): boards (the
+  workspace-topic half of the board+workspace notice, insert/update
+  only) and workspace_invites — never an email or a token.
+- **The profiles fan-out**: a display-field change (display_name,
+  avatar_url — never email/username/theme) emits ONE `{entity: 'profile',
+id, op, rev, row}` event per workspace the person belongs to, each on
+  that workspace's topic.
+- **The feed-changed notice** (D6): the tags trigger also emits an
+  id-less `{entity: 'feed', op}` notice on the same topic; no feed
+  content ever rides it.
 
 Shape rules (pinned by `supabase/tests/38_rt_v2_board_triggers.test.sql`):
 
@@ -157,9 +180,10 @@ Shape rules (pinned by `supabase/tests/38_rt_v2_board_triggers.test.sql`):
   an MCP write and a direct SQL write all emit the same envelope. The
   timing budget measured on card #285: +0.01–0.06 ms p95 per row.
 
-To add another entity to this path, follow 0130/0131: explicit columns in
-the envelope, the A3 guard, the trigger ordered after the revision
-bump, `private=true`, and a suite pinned like 38/39 (per table × op:
+To add another entity to this path, follow 0130/0131/0132: explicit
+columns in the envelope, the A3 guard, the trigger ordered after the
+revision bump, `private=true`, and a suite pinned like 38/39/40 (per
+table × op:
 exactly one event, the exact `jsonb_object_keys` set, web and MCP both
 emit, cascades skip dead scopes). A new _topic_ shape
 (not `board:<id>:<version>` / `workspace:<id>:<version>`) is an RFC
