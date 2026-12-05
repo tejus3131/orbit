@@ -1,12 +1,18 @@
 import { useNavigate, useSearchParams, useSubmissions } from '@solidjs/router';
 import { revalidate } from '@solidjs/router';
-import { For, Show, createEffect, createMemo, createSignal } from 'solid-js';
+import { For, Show, createEffect, createMemo, createSignal, onSettled } from 'solid-js';
 
 import { getMe, signIn, signInWithProvider } from '../lib/auth';
 import { brand } from '../lib/brand';
 import { safeNext } from '../lib/next-path';
 import { SeoHead } from '../lib/seo';
-import { passkeysSupported, signInWithPasskey } from '../lib/passkey';
+import {
+  passkeyAutofillAvailable,
+  passkeyAutofillSupported,
+  passkeysSupported,
+  signInWithPasskey,
+  signInWithPasskeyAutofill,
+} from '../lib/passkey';
 import { browserClient } from '../lib/supabase-client';
 
 /**
@@ -76,6 +82,7 @@ export default function SignIn() {
   });
 
   const usePasskey = async () => {
+    stopAutofill();
     setCancelled(false);
     setNotice(null);
     if (!passkeysSupported() || !browserClient()) {
@@ -102,6 +109,57 @@ export default function SignIn() {
     // Land where the flow asked (invite acceptance) or home.
     navigate(nextPath());
   };
+
+  // Passkey autofill (#110): a CONDITIONAL WebAuthn request rides the
+  // email field's autofill — the browser offers passkeys while the
+  // person types, no modal, no visible UI of ours. It starts once the
+  // screen is up (feature-detected; unsupported browsers never see it)
+  // and is aborted the moment an explicit flow takes over — a link-form
+  // submit, a provider submit, the passkey button — per WebAuthn's rule
+  // that a conditional request must never collide with an explicit
+  // ceremony. A successful pick signs in through the same path as the
+  // button; everything else stays quiet (a dismissal is a non-event,
+  // and only a failure the user actually caused surfaces inline).
+  let autofillAbort: AbortController | undefined;
+
+  function stopAutofill(): void {
+    autofillAbort?.abort();
+    autofillAbort = undefined;
+  }
+
+  const startAutofill = async () => {
+    if (autofillAbort || !passkeyAutofillSupported() || !browserClient()) return;
+    if (!(await passkeyAutofillAvailable())) return;
+    if (autofillAbort) return; // superseded while the probe ran
+    const controller = new AbortController();
+    autofillAbort = controller;
+    const result = await signInWithPasskeyAutofill(controller.signal);
+    if (autofillAbort !== controller) return; // aborted or restarted meanwhile
+    autofillAbort = undefined;
+    if (result.ok) {
+      // Same landing as the button: refresh the cached signed-out
+      // queries before navigating, or the dashboard needs a reload.
+      revalidate('me');
+      revalidate('workspaces');
+      navigate(nextPath());
+      return;
+    }
+    if (!result.cancelled) {
+      // The user picked a passkey and sign-in still failed (an expired
+      // challenge after a long-idle prompt, a server refusal) — that
+      // deserves the inline explanation. Everything else (the abort,
+      // the browser's own dismissals) stays silent.
+      setNotice(result.error ?? 'Passkey sign-in failed.');
+    }
+  };
+
+  onSettled(() => {
+    // Only while the sign-in form is live: not on the "check your
+    // inbox" panel, not for a visitor who is already signed in.
+    if (search.sent || me()?.id) return;
+    void startAutofill();
+    return stopAutofill;
+  });
 
   return (
     <main class="mx-auto flex min-h-[80vh] max-w-sm flex-col justify-center px-4">
@@ -133,14 +191,17 @@ export default function SignIn() {
             action={signIn}
             method="post"
             class="group mt-6 flex flex-col gap-3 aria-busy:opacity-70"
+            onSubmit={stopAutofill}
           >
             <label class="text-sm font-medium" for="email">
               Email
             </label>
             <input
-              // The `webauthn` hint token readies this field for passkey
-              // autofill (card #110); until that lands, the browser offers
-              // nothing here and the passkey door is the button below.
+              // The `webauthn` hint token is what lets the browser attach
+              // passkeys to this field's autofill (card #110): the
+              // conditional request below runs while the person types,
+              // and browsers without Conditional UI offer nothing here —
+              // the passkey door stays the button below for them.
               autocomplete="username webauthn"
               id="email"
               name="email"
@@ -194,7 +255,7 @@ export default function SignIn() {
 
           <For each={[...PROVIDERS]}>
             {(provider) => (
-              <form action={signInWithProvider} method="post" class="mt-2">
+              <form action={signInWithProvider} method="post" class="mt-2" onSubmit={stopAutofill}>
                 <input type="hidden" name="provider" value={provider.id} />
                 <Show when={nextPath() !== '/'}>
                   <input type="hidden" name="next" value={nextPath()} />

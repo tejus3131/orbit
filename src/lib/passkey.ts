@@ -65,6 +65,22 @@ export function passkeyError(error: unknown): { cancelled: boolean; message: str
     if (error.name === 'NotSupportedError') {
       return { cancelled: false, message: 'Passkeys are unavailable here.' };
     }
+    if (error.name === 'OperationError') {
+      // The authenticator itself failed mid-ceremony (WebAuthn's catch-all
+      // for an operation the device could not carry out).
+      return {
+        cancelled: false,
+        message: "The security key or device couldn't complete the sign-in — try again.",
+      };
+    }
+    if (error.name === 'EncodingError' || error.name === 'DataError') {
+      // Encoding: the credential response could not be serialised for the
+      // server. Data: a malformed field in the ceremony's inputs.
+      return {
+        cancelled: false,
+        message: 'Something was wrong with the sign-in request — reload and try again.',
+      };
+    }
     const auth = error as AuthError;
     if (auth.code === 'webauthn_challenge_expired') {
       return { cancelled: false, message: 'The passkey prompt expired — try again.' };
@@ -153,6 +169,70 @@ export async function signInWithPasskey(): Promise<{
     // inline-error shape — the caller never sees a rejection.
     error: cause,
   }));
+  if (error) {
+    const mapped = passkeyError(error);
+    return { ok: false, error: mapped.message, cancelled: mapped.cancelled };
+  }
+  return { ok: true };
+}
+
+/**
+ * WebAuthn Conditional UI (#110): passkeys offered through the autofill
+ * prompt on the sign-in field, instead of only the modal ceremony. The
+ * browser shows the field's passkey hint while the person types; picking
+ * one runs the same discoverable sign-in with `mediation: 'conditional'`.
+ */
+
+/** True when the browser implements Conditional UI at all. Distinct from
+ *  `passkeysSupported()`: the `isConditionalMediationAvailable` probe
+ *  only exists on the browsers that implement it (Chrome, Safari 18+);
+ *  Firefox and older Safari simply never see the field's passkey hint
+ *  and keep the button as the only passkey door. */
+export function passkeyAutofillSupported(): boolean {
+  return (
+    passkeysSupported() &&
+    typeof window.PublicKeyCredential?.isConditionalMediationAvailable === 'function'
+  );
+}
+
+/** The full autofill gate: the API present AND this device actually has
+ *  a platform authenticator to offer. Async because the availability
+ *  probe is; the conditional request starts only when this resolves
+ *  true, so an unsupported device never gets a silent pending promise. */
+export async function passkeyAutofillAvailable(): Promise<boolean> {
+  if (!passkeyAutofillSupported()) return false;
+  try {
+    return await window.PublicKeyCredential.isConditionalMediationAvailable();
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Run the passkey sign-in ceremony in CONDITIONAL (autofill) mode. The
+ * browser attaches the passkey offer to the field's autofill instead of
+ * showing a modal; `signal` aborts it the moment an explicit flow takes
+ * over (a form submit, the passkey button) — WebAuthn requires a
+ * conditional request never collide with an explicit ceremony. Resolves
+ * ok:false (never throws); an abort maps to `cancelled` so callers stay
+ * quiet.
+ */
+export async function signInWithPasskeyAutofill(signal: AbortSignal): Promise<{
+  ok: boolean;
+  error?: string;
+  cancelled?: boolean;
+}> {
+  const client = browserClient();
+  if (!client || !passkeysSupported()) {
+    return { ok: false, cancelled: true };
+  }
+  const { error } = await client.auth
+    .signInWithPasskey({ options: { mediation: 'conditional', signal } })
+    .catch((cause: unknown) => ({
+      // A thrown ceremony (the abort itself, network) resolves to the
+      // same inline-error shape — the caller never sees a rejection.
+      error: cause,
+    }));
   if (error) {
     const mapped = passkeyError(error);
     return { ok: false, error: mapped.message, cancelled: mapped.cancelled };
