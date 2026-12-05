@@ -144,6 +144,20 @@ Cold opens are bounded by physics (browser → Worker → Supabase and back);
 the budget above is honest about that. Everything the user does a second
 time must be instant — that is the rule, and the cache is how we keep it.
 
+### Perf marks in CI
+
+The budgets above are enforced, not aspirational. The marks only exist
+in a browser, so the gate rides the perf journey's nightly artifact
+(W6 in [`runbooks/ci-cd.md`](../runbooks/ci-cd.md)): after J10 runs,
+`pnpm check:perf`
+([`scripts/check-perf-budgets.mjs`](../../scripts/check-perf-budgets.mjs), #159)
+judges each open label's p95 (warm and cold separately) and each
+revalidate label's p95 against these rows — warm open ≤ 100 ms,
+cold open ≤ 1.5 s, revalidate ≤ 300 ms — and fails the nightly run on a
+regression. The journey itself asserts instrumentation only (a
+wall-clock bound there would flake); the budget step is the tripwire.
+Ceilings only ever shrink, like the JS table below.
+
 ### First-load JS (per route, gzip)
 
 First load is the one thing the cache can't help (perf rule 9), so each

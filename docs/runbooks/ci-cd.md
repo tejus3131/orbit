@@ -411,6 +411,16 @@ workspace with a board that has at least one card: sign in to preview
 with that account and create them.
 Local equivalent: `pnpm test:e2e:perf` (the local build + stack; its
 numbers are target.md's "local stack" column).
+After the journey, **`pnpm check:perf`
+([`scripts/check-perf-budgets.mjs`](../../scripts/check-perf-budgets.mjs), #159)
+evaluates the artifact's marks against the budgets of
+[`architecture/performance.md`](../architecture/performance.md) → Budgets
+(warm open ≤ 100 ms, cold open ≤ 1.5 s, revalidate ≤ 300 ms p95) and
+fails the run on a regression — the perf-marks' CI gate. The journey
+itself asserts instrumentation only (a wall-clock bound there would
+flake on CI noise); this step is the tripwire, on the quietest fabric
+the repo measures. A red budget row is a regression to investigate, not
+noise to mute.
 
 ### W7 — `scorecard` (push → preview, weekly cron)
 

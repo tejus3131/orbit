@@ -36,6 +36,7 @@
     "check:migrations": "node scripts/check-migrations.mjs",
     "check:migration-order": "node scripts/check-migration-order.mjs",
     "check:bundle": "node scripts/check-bundle.mjs",
+    "check:perf": "node scripts/check-perf-budgets.mjs",
     "db:schema-diff": "node scripts/schema-diff.mjs",
     "check:realtime": "node scripts/check-realtime.mjs",
     "docs:check": "node scripts/check-docs.mjs",
