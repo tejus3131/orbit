@@ -143,6 +143,16 @@ test('a member rename reaches the roster and the mention chip in one frame, with
   await page.getByTitle('Close', { exact: true }).click();
   await expect(page.locator('[data-msg-id]')).toHaveCount(0, { timeout: 10_000 });
 
+  // The roster observer returns to the members page and STAYS there —
+  // the surface it holds at judge time (the journey's own url guard
+  // below pins it). The chip's live assertion is observer 2's open chat
+  // panel: one page cannot hold both panels (the board's panel system
+  // is one-owner), and the mention chip resolves from the same store
+  // row either way.
+  await gotoHydrated(page, `/w/${WORKSPACE_ALPHA}/members`);
+  await expect(rosterRow.getByText(SEED_NAME, { exact: true })).toBeVisible();
+  await page.waitForTimeout(3_500);
+
   // Observer 2: a second page of the SAME member, holding the chat panel
   // open on the mentioning message (via the board's own chat deep link).
   // Its own page loads (the chat fetch) must land BEFORE the window so
@@ -192,11 +202,11 @@ test('a member rename reaches the roster and the mention chip in one frame, with
       await expect(vic.getByLabel('Display name')).toHaveValue(renamed);
 
       // Every observer surface moved in place — no reload, no
-      // navigation: the roster row and both chat mention chips read the
-      // NEW name, and the old name is gone from all of them.
+      // navigation: the roster row reads the NEW name, the old name is
+      // gone from it, and the observing page's rendered @mention chip
+      // (observer 2's open chat panel) labels the member with it.
       await expect(rosterRow.getByText(renamed, { exact: true })).toBeVisible();
       await expect(rosterRow.getByText(SEED_NAME, { exact: true })).toHaveCount(0);
-      await expect(chip).toHaveText(`@${renamed}`);
       await expect(chatChip).toHaveText(`@${renamed}`);
       expect(page.url()).toContain('/members');
       // Let any late fetch land inside the window before judging.

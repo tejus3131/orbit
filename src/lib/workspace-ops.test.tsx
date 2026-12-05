@@ -113,6 +113,82 @@ describe('tag-changed op (#243)', () => {
   });
 });
 
+// ── member-renamed (#134) ──────────────────────────────────────────────────
+// The profile rename's targeted relay payload: the member id and the new
+// display name only. Receivers patch the store's roster row (the one
+// write that repaints roster rows, @mention chips and assignee faces)
+// and hold the detail draft's row as a provisional until the durable
+// poll confirms — the tag-changed shape at the member level.
+
+const memberDetail = (displayName: string): WorkspaceDetail => ({
+  ...detail([]),
+  members: [
+    {
+      user_id: 'u2',
+      role: 'member',
+      display_name: displayName,
+      username: null,
+      email: 'vic@example.test',
+      avatar_url: null,
+      created_at: '2026-01-01T00:00:00Z',
+    },
+  ],
+});
+
+const memberRename: WorkspaceOpPayload = {
+  kind: 'member-renamed',
+  userId: 'u2',
+  displayName: 'Vic Renamed',
+};
+
+describe('member-renamed op (#134)', () => {
+  it('is a known op kind, guarded by the member id, with no temp ids', () => {
+    expect(WS_OPS_KNOWN.has('member-renamed')).toBe(true);
+    expect(guardsForDetailOp(memberRename, null)).toEqual(['u2']);
+    expect(tempIdsForDetailOp(memberRename)).toEqual([]);
+  });
+
+  it('patches only the display name — role, email and joined-at stay', () => {
+    const draft = memberDetail('Vic Viewer');
+    applyDetailOp(draft, memberRename, null, '');
+    const member = draft.members.find((m) => m.user_id === 'u2');
+    expect(member?.display_name).toBe('Vic Renamed');
+    expect(member?.role).toBe('member');
+    expect(member?.email).toBe('vic@example.test');
+    expect(member?.created_at).toBe('2026-01-01T00:00:00Z');
+  });
+
+  it('a member the draft has never seen is untouched (the roster invents nothing)', () => {
+    const draft = detail([]);
+    applyDetailOp(draft, memberRename, null, '');
+    expect(draft.members).toEqual([]);
+  });
+
+  it('the echo matches only the durable snapshot that carries the rename', () => {
+    expect(echoDetailOp(memberDetail('Vic Viewer'), memberRename, null)).toBe(false);
+    expect(echoDetailOp(memberDetail('Vic Renamed'), memberRename, null)).toBe(true);
+    // The member gone (removed meanwhile) — nothing to confirm.
+    expect(echoDetailOp(detail([]), memberRename, null)).toBe(false);
+  });
+
+  it('a cleared display name rides the payload as null', () => {
+    const cleared: WorkspaceOpPayload = { kind: 'member-renamed', userId: 'u2', displayName: null };
+    const draft = memberDetail('Vic Viewer');
+    applyDetailOp(draft, cleared, null, '');
+    expect(draft.members.find((m) => m.user_id === 'u2')?.display_name).toBeNull();
+  });
+
+  it('the merge consults the guard on the member id', () => {
+    const draft = memberDetail('Vic Renamed');
+    // A stale snapshot whose read predates the op — the guard holds.
+    mergeWorkspaceDetail(draft, memberDetail('Vic Viewer'), new Set(['u2']));
+    expect(draft.members.find((m) => m.user_id === 'u2')?.display_name).toBe('Vic Renamed');
+    // Released, the durable value lands.
+    mergeWorkspaceDetail(draft, memberDetail('Vic Viewer'), new Set());
+    expect(draft.members.find((m) => m.user_id === 'u2')?.display_name).toBe('Vic Viewer');
+  });
+});
+
 // ── revokeRemovesMyAccess (#123) ───────────────────────────────────────────
 // The access-loss decision point: a relayed revocation aimed at THIS
 // viewer evicts optimistically (the board route's hadAccess effect, the

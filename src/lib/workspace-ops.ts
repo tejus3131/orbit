@@ -38,6 +38,21 @@ export type MemberJoinedOp = {
 };
 export type MemberRoleOp = { kind: 'member-role'; userId: string; role: WorkspaceRole };
 export type MemberRemovedOp = { kind: 'member-removed'; userId: string };
+/** A member's display-name rename (#134) — the owner's own edit on
+ *  /profile. The wire carries the member id and the new display name
+ *  only (the display name is already public in-workspace); receivers
+ *  patch the store's roster row through `writeMembers`, so the roster
+ *  rows, @mention chips and assignee faces repaint in one frame from
+ *  the one write. Relay-only (like member-joined): there is no MCP
+ *  surface and no SQL op — the author's client announces it, the
+ *  durable poll reconciles. */
+export type MemberRenamedOp = {
+  kind: 'member-renamed';
+  userId: string;
+  /** The saved display name — may be '' (the profile form allows
+   *  clearing; the app falls back to the email). */
+  displayName: string | null;
+};
 export type AccessChangedOp = {
   kind: 'access-changed';
   boardId: string;
@@ -181,6 +196,7 @@ export type WorkspaceOpPayload =
   | MemberJoinedOp
   | MemberRoleOp
   | MemberRemovedOp
+  | MemberRenamedOp
   | AccessChangedOp
   | BoardCreatedOp
   | BoardDeletedOp
@@ -203,6 +219,7 @@ export const WS_OPS_KNOWN: ReadonlySet<string> = new Set<WorkspaceOpPayload['kin
   'member-joined',
   'member-role',
   'member-removed',
+  'member-renamed',
   'access-changed',
   'board-created',
   'board-deleted',
@@ -264,6 +281,8 @@ export const DESCRIBE_WS_OP: WsOpDescribers = {
     `change ${ctx.memberName?.(p.userId) ?? 'that member'}’s role to ${p.role}`,
   'member-removed': (p, ctx) =>
     `remove ${ctx.memberName?.(p.userId) ?? 'that member'} from the workspace`,
+  'member-renamed': (p) =>
+    `rename ${p.displayName ? `them to ${quoted(p.displayName, 'their new name')}` : 'their display name'}`,
   'access-changed': (p, ctx) => {
     const who = ctx.memberName?.(p.userId) ?? 'that member';
     const on = quoted(ctx.boardName?.(p.boardId), '');
@@ -328,6 +347,7 @@ export function guardsForDetailOp(payload: WorkspaceOpPayload, meId: string | nu
         return [payload.userId];
       case 'member-role':
       case 'member-removed':
+      case 'member-renamed':
         return [payload.userId];
       case 'access-changed':
         return [accessKey(payload.boardId, payload.userId)];
@@ -407,6 +427,14 @@ export function applyDetailOp(
         if (!key.endsWith(`:${payload.userId}`)) next[key] = value;
       }
       draft.access = next;
+      return;
+    }
+    case 'member-renamed': {
+      // A display-name patch: only the name moves — role, avatar, email
+      // and joined-at stay exactly as the draft holds them.
+      draft.members = draft.members.map((m) =>
+        m.user_id === payload.userId ? { ...m, display_name: payload.displayName } : m,
+      );
       return;
     }
     case 'access-changed': {
@@ -513,6 +541,13 @@ export function echoDetailOp(
       if (durable.members.some((m) => m.user_id === payload.userId)) return false;
       if (payload.userId === meId) return durable.myRole === null;
       return true;
+    }
+    case 'member-renamed': {
+      // The durable snapshot's read must postdate the rename — the name
+      // itself is the confirmation (a member the snapshot no longer
+      // carries was removed; nothing to confirm).
+      const member = durable.members.find((m) => m.user_id === payload.userId);
+      return !!member && member.display_name === payload.displayName;
     }
     case 'access-changed':
       return (

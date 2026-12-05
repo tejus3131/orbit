@@ -9,6 +9,8 @@ import { Show, createMemo, createSignal } from 'solid-js';
 import { getMe } from '../../lib/auth';
 import { uploadAvatar } from '../../lib/avatar';
 import { setAvatarUrl, updateProfile } from '../../lib/profile';
+import { getMyWorkspaces } from '../../lib/workspaces';
+import { broadcastMemberRenamed } from '../../lib/workspace-relay';
 import { errorMessage } from '../../lib/error-message';
 import { useOffline } from '../../lib/use-offline';
 import { Avatar } from '../Avatar';
@@ -35,9 +37,28 @@ export function PictureNameSection(props: { profile: () => MeProfile }) {
     try {
       // A mutation revalidates the route queries — `me` refreshes itself.
       const data = new FormData(form);
-      await updateProfile({
-        displayName: String(data.get('display_name') ?? ''),
-      });
+      const displayName = String(data.get('display_name') ?? '');
+      await updateProfile({ displayName });
+      // The one-frame propagation (#134): the saved name is announced to
+      // every workspace this member belongs to (the #136 invite-accept
+      // pattern — the profile page mounts no workspace relay of its
+      // own). Sent after the write resolved; observers apply it as a
+      // display hint their durable poll reconciles. Fire-and-forget: a
+      // missed announce costs one poll beat, never the save.
+      const profile = me();
+      if (profile) {
+        void (async () => {
+          try {
+            const workspaces = await getMyWorkspaces();
+            await broadcastMemberRenamed(
+              workspaces.map((workspace) => workspace.id),
+              { userId: profile.id, displayName: displayName.trim().slice(0, 80) || null },
+            );
+          } catch {
+            // Best effort — the durable poll converges the name anyway.
+          }
+        })();
+      }
       setSaved(true);
     } catch (error) {
       setSaveError(errorMessage(error, 'Could not save your profile'));
