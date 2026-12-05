@@ -215,6 +215,17 @@ jobs:
             let baseTools = [], headTools = [];
             try { baseTools = extract(base); } catch { /* new file or base lacks it */ }
             try { headTools = extract('HEAD'); } catch { /* deleted? report that */ }
+            // Fail loud, never silent (#279): the extractor is
+            // indentation-coupled. If the head revision has .ts files
+            // under the MCP function but yields zero tool names, the
+            // regex has drifted (formatting, refactor) and a bare
+            // "no additions/removals" would read as false-clean on the
+            // highest-stakes surface. A warning line — the report stays
+            // a review aid, never a blocking check.
+            const headTsFiles = files.filter(f => f.filename.startsWith('supabase/functions/mcp/') && f.filename.endsWith('.ts')).length;
+            const extractWarning = headTsFiles > 0 && headTools.length === 0
+              ? ['', '> ⚠️ **Extractor warning:** the head revision has ' + headTsFiles + ' .ts file(s) under `supabase/functions/mcp/` but the tool-name extract found none. The extraction regex may have drifted (formatting or refactor) — review the tool diff manually.']
+              : [];
             const added = headTools.filter(t => !baseTools.includes(t));
             const removed = baseTools.filter(t => !headTools.includes(t));
             const changed = files
@@ -225,6 +236,7 @@ jobs:
             if (added.length) lines.push(`**Added tools (${added.length}):** ${added.map(t => '`' + t + '`').join(', ')}`);
             if (removed.length) lines.push(`**Removed tools (${removed.length}):** ${removed.map(t => '`' + t + '`').join(', ')}`);
             if (!added.length && !removed.length) lines.push(`No tool additions/removals — ~${changed} changed lines in the MCP function (behavior/schema changes only; review the diff).`);
+            lines.push(...extractWarning);
             lines.push('', `<sub>pr-intel: deterministic report — updates on every push.</sub>`);
             const body = lines.join('\n');
             // Upsert: find THIS BOT's previous report and edit it, so the

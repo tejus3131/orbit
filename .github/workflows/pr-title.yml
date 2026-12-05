@@ -10,6 +10,11 @@
 # Zero secrets by construction (ADR-15): the job reads event context
 # only. Not a required check — enabling that is a branch-settings change
 # the maintainer owns.
+#
+# No setup steps: the check is a dependency-free node script (no
+# package.json import), so it runs on the runner's stock node — the same
+# pattern pr-intel's migration guard uses (#279). The title crosses as
+# env vars, never inside a run: script.
 name: pr-title
 
 on:
@@ -33,13 +38,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
-        with:
-          node-version: 24
       - name: Check the PR title
         # The title crosses as env vars, never inside a run: script.
-        run: pnpm --config.verify-deps-before-run=false check:pr-title
+        # Stock node, no setup steps (#279) — the script is dependency-free.
+        run: node scripts/check-pr-title.mjs
         env:
           PR_TITLE: ${{ github.event.pull_request.title }}
           PR_AUTHOR: ${{ github.event.pull_request.user.login }}
