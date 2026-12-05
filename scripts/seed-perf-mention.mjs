@@ -160,9 +160,12 @@ if (!target) {
 // user_board_access. Admin's ladder arm grants 'edit'. This is a
 // password-rotated bot in the perf-equipment workspace. ────────────────
 
-await call('/rest/v1/workspace_members', {
+await call('/rest/v1/workspace_members?on_conflict=workspace_id,user_id', {
   method: 'POST',
-  headers: { prefer: 'resolution=ignore-duplicates' },
+  // merge-duplicates, not ignore: if a stale run ever inserted the
+  // actor at a lower role, an ignored duplicate would leave every
+  // later run red at the verify step — the upgrade heals it itself.
+  headers: { prefer: 'resolution=merge-duplicates' },
   body: JSON.stringify({
     workspace_id: target.workspaceId,
     user_id: actor.id,
