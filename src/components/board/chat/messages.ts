@@ -8,6 +8,7 @@ import { liveQuery } from '@solidjs/router';
 import { createEffect, createSignal, onCleanup } from 'solid-js';
 
 import { refusedOffline } from '../../OfflineToast';
+import { loadDraft, saveDraft } from '../../../lib/draft-store';
 import { createEngine, type OpSpec } from '../../../lib/sync';
 import { stampBoardChatSeen } from '../../../lib/board-chat-seen';
 import { chatRowKey, mergeChatRows } from '../../../lib/chat-rows';
@@ -240,6 +241,23 @@ export function createBoardChatMessages(
   onCleanup(() => queue.dispose());
 
   const [draft, setDraft] = createSignal('');
+  // #123 — the unsent chat draft persists per board (per device): an
+  // access revocation can flip the open board to its 403 face in-frame
+  // and unmount this panel mid-typing, and the text must not die with
+  // the signal. It is restored the next time the board opens, and
+  // removed when it is sent or cleared.
+  createEffect(
+    () => props.boardId,
+    (boardId) => {
+      if (boardId) setDraft(loadDraft(`chat:${boardId}`));
+    },
+  );
+  createEffect(
+    () => [props.boardId, draft()] as const,
+    ([boardId, text]) => {
+      if (boardId) saveDraft(`chat:${boardId}`, text);
+    },
+  );
   const post = () => {
     const body = draft().trim();
     if (!body || refusedOffline()) return;
