@@ -149,11 +149,11 @@ create function pg_temp.comment_row_keys() returns text[] language sql as $$
   -- The ADR's card_comment columns; the tombstone columns
   -- (deleted_at, deleted_by, deleted_as, deleted_as_team_id) are
   -- structurally absent — this pinned list is the whole story (A2).
-  select array['agent','body','board_id','card_id','client_op',
+  select array['agent','board_id','body','card_id','client_op',
                'created_at','edited_at','id','seq','user_id','workspace_id']
 $$;
 create function pg_temp.message_row_keys() returns text[] language sql as $$
-  select array['agent','body','board_id','client_op',
+  select array['agent','board_id','body','client_op',
                'created_at','edited_at','id','seq','user_id','workspace_id']
 $$;
 create function pg_temp.event_row_keys() returns text[] language sql as $$
@@ -338,7 +338,7 @@ select is((select payload->'row'->>'kind' from realtime.messages
              and payload->>'entity' = 'event' and event = 'insert'
            order by inserted_at desc limit 1),
           'comment.created', 'events insert: the row carries the kind');
-select is((select payload->'row'->>'detail'->>'card_id' from realtime.messages
+select is((select payload->'row'->'detail'->>'card_id' from realtime.messages
            where topic = pg_temp.topic('board', (select web_id from twins))
              and payload->>'entity' = 'event' and event = 'insert'
            order by inserted_at desc limit 1),
@@ -371,7 +371,7 @@ select public.log_event('5eed0000-0000-4000-8000-000000000001'::uuid, 'probe.kin
 select is(pg_temp.msgs(pg_temp.topic('board', (select web_id from twins)), 'insert', null, 'event')
           - (select n from evt_before),
           3::bigint, 'events insert (direct log_event): the THIRD new insert event');
-select is((select payload->'row'->>'detail'->>'probe' from realtime.messages
+select is((select payload->'row'->'detail'->>'probe' from realtime.messages
            where topic = pg_temp.topic('board', (select web_id from twins))
              and payload->>'entity' = 'event' and event = 'insert'
            order by inserted_at desc limit 1),
@@ -391,7 +391,8 @@ alter function public.rt_board_broadcast_event() security invoker;
 
 create temp table guard_before on commit drop as
 select (select count(*) from realtime.messages
-        where topic = pg_temp.topic('board', (select web_id from twins))) as topic_msgs,
+        where topic = pg_temp.topic('board', (select web_id from twins))
+          and payload->>'entity' in ('card_comment', 'board_message', 'event')) as entity_msgs,
        (select max((payload->>'rev')::bigint) from realtime.messages
         where topic = pg_temp.topic('board', (select web_id from twins))) as max_rev;
 
@@ -403,9 +404,13 @@ select (pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_add_comme
 select is((select count(*) from public.card_comments where id = (select id from guard_cm)),
           1::bigint, 'A3: the comment commits when the send raises (invoker-shape refusal)');
 select is((select count(*) from realtime.messages
-           where topic = pg_temp.topic('board', (select web_id from twins)))
-          - (select topic_msgs from guard_before),
-          0::bigint, 'A3: the failed sends delivered nothing — the topic is silent');
+           where topic = pg_temp.topic('board', (select web_id from twins))
+             and payload->>'entity' in ('card_comment', 'board_message', 'event'))
+          - (select entity_msgs from guard_before),
+          0::bigint, 'A3: the failed sends delivered nothing — the three new entities are silent');
+-- (The whole-topic delta is NOT zero here by design: the sibling 0131
+-- triggers — card_counter, revision — stayed security definer and their
+-- sends succeed. The A3 claim is scoped to the flipped functions.)
 select is((select count(*) from public.board_revisions
            where board_id = (select web_id from twins)
              and revision > (select max_rev from guard_before)),
@@ -418,10 +423,10 @@ alter function public.rt_board_broadcast_event() security definer;
 -- ── 7. cascade deletes do not raise; the dead board is skipped ────────
 -- 7a. a live-board card purge: the comment cascade is a hard delete —
 -- one delete event per comment row, no raise.
-select pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_add_comment',
-                   jsonb_build_object('card_id', (select id from cardf), 'body', 'purged comment'));
 create temp table purge_cm on commit drop as
-select id from public.card_comments where card_id = (select id from cardf) and deleted_at is null;
+select (pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_add_comment',
+                    jsonb_build_object('card_id', (select id from cardf), 'body', 'purged comment'))
+          -> 'data' ->> 'comment_id')::uuid as id;
 select lives_ok(
   $f$ do $$ begin
         perform set_config('orbit.purge', 'on', true);
@@ -447,7 +452,13 @@ create temp table board_del on commit drop as
 select (select count(*) from realtime.messages
         where topic = pg_temp.topic('board', (select web_id from twins))) as before;
 select lives_ok(
-  $f$ delete from public.boards where id = (select web_id from twins); $f$,
+  $f$ do $$ begin
+        -- 0119's guard blocks a board hard-delete while chat messages
+        -- exist; the purge paths stand it down (the 0061/0119 rule).
+        perform set_config('orbit.purge', 'on', true);
+        delete from public.boards where id = (select web_id from twins);
+        perform set_config('orbit.purge', '', true);
+      end $$; $f$,
   'cascade: a board DELETE (card_comments/board_messages/events cascade) does not raise');
 select is((select count(*) from realtime.messages
            where topic = pg_temp.topic('board', (select web_id from twins))),
