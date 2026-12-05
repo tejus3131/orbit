@@ -16,6 +16,7 @@ import { signInHref } from '../../../lib/next-path';
 import { homeLandingPending } from '../../../lib/session-events';
 import { trackRecentBoard, warmBoardActive } from '../../../lib/prefetch';
 import { markBoardSynced } from '../../../lib/offline-state';
+import { catchUpOnWake } from '../../../lib/reconnect-catchup';
 import { createBoardPresence } from '../../../lib/presence';
 import { createBoardOutbox } from '../../../lib/board-outbox';
 import { useOpFailures } from '../../../lib/op-failures';
@@ -184,6 +185,20 @@ export function createBoardSync(props: RouteProps<'/b/:boardId'>) {
     () => props.params.boardId,
     () => engine.refresh(),
   );
+  // #150 — the reconnect catch-up: the drainer's wakes (the connectivity
+  // flip, the visibility flip) ask the O(1) revision question FIRST, so a
+  // tab that slept through writes lands its catch-up in one cursor query
+  // (fresh) or one snapshot fetch (stale) — before the 20s drift poll's
+  // window elapses. The poll stays as the backstop; join-refresh keeps
+  // its grace. Scoped to THIS board: the ask and the fetch never name
+  // another board (the #126 zero-snapshot guarantee, pinned in
+  // reconnect-catchup.test.tsx).
+  catchUpOnWake({
+    key: () => props.params.boardId,
+    revision: () => view().revision,
+    serverRevision: (id) => getBoardRevision(id),
+    refresh: () => engine.refresh(),
+  });
   const navigate = useNavigate();
   // #251 — a session the server refused (the live source ended on it)
   // leaves for sign-in with this board as the return path; the persisted
