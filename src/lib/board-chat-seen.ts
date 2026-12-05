@@ -67,11 +67,20 @@ function scheduleFlush(): void {
 }
 
 /** Record that this device has seen up to `latest` (monotonic). The
- *  local cache advances instantly; the server row follows shortly. */
+ *  local cache advances instantly; the server row follows shortly. A
+ *  stamp that does not advance past what is already known — local OR
+ *  already queued — schedules nothing: a board-topic resync re-delivers
+ *  the same chat list, and re-pushing an unchanged stamp would fire a
+ *  server write on every resync while the panel is open (#134: the
+ *  canonical card-rename journey measures exactly this — a one-row
+ *  change must carry zero incidental calls on an observing page). */
 export function stampBoardChatSeen(boardId: string, latest: number): void {
+  const known = Math.max(readLocal(boardId), pending.get(boardId) ?? 0);
   stampLocal(boardId, latest);
-  if (latest > (pending.get(boardId) ?? 0)) pending.set(boardId, latest);
-  scheduleFlush();
+  if (latest > known) {
+    pending.set(boardId, Math.max(pending.get(boardId) ?? 0, latest));
+    scheduleFlush();
+  }
 }
 
 /** Seed this device's stamp from the server (a new device opens the
