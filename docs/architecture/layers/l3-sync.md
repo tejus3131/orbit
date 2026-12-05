@@ -102,8 +102,9 @@ ADR-6; only payload shapes move to entity keys (ADR-1).
    (the store never carries a provisional row — the echo's durable row
    ingests through, and the dispatch's identity swap re-keys the
    follow-up's guard); surfaces still snapshot-shaped (the board's own
-   row, access, members, tags, chat) keep their raw sentinel keys until
-   their surface switch.
+   row, access, members, chat) keep their raw sentinel keys until their
+   surface switch. Tags converted with the members-page switch (#134
+   slice 3): a `tag-changed` op guards `tag:${id}`.
 7. **A provisional id is never sent (#230)**: an id-addressed op on a
    not-yet-durable row awaits the create's temp id — parked and ordered
    after it, dispatched with the id the create resolved, failed with the

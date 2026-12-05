@@ -20,10 +20,21 @@ const DIST_ASSETS = 'dist/client/assets';
 const ENTRY_PREFIX = 'virtual_solid-ssr-entry-client';
 
 /** The routes with a first-load budget (gzip KiB). `/w/:id/tags/:tagId`
- *  is the tag hub; `/docs/mcp` is the docs route. */
+ *  is the tag hub; `/docs/mcp` is the docs route.
+ *
+ *  `/b/:boardId` 220 → 222 (#134 slice 3): the L2 entity store now
+ *  carries the workspace roster too — members, teams, memberships and
+ *  access normalize inside `ingestWorkspaceDetail`, which the BOARD
+ *  route's own workspace sync runs on every durable merge (the store is
+ *  one factory; there is no members-only slice to split out — the
+ *  roster code is load-bearing here, not reachable-but-unused), and the
+ *  workspace-ops guard keys moved to entity keys on the board's tag
+ *  path as well. The store cannot go lazy: card faces and tag chips
+ *  read it at first paint. Deliberate architecture cost, raised with
+ *  its reason rather than padded silently. */
 export const BUDGETS = {
   '/': 210,
-  '/b/:boardId': 220,
+  '/b/:boardId': 222,
   '/w/:workspaceId/tags/:tagId': 205,
   '/docs/mcp': 204,
 };
