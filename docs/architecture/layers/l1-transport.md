@@ -126,6 +126,24 @@ knows nothing about what the entities mean.
    channels, so the project's "Allow public access" setting stays on until
    they are private or gone.
 
+   **Data topics are receive-only** (migration 0128; ADR-0030 D1). The
+   data topics `board:<id>:<v>`, `workspace:<id>:<v>` and `user:<uid>`
+   are gated by a separate, select-only policy on `realtime.messages`
+   (`realtime_data_topics_read`, extension `broadcast` only) through
+   `public.realtime_topic_version_allows`: the topic must be well-formed,
+   at the scope's current version (`public.realtime_topic_versions` —
+   one row per scope, bumped by database triggers in the same
+   transaction as the access change that removes someone; a missing row
+   reads as version 1), and the caller must have access through the same
+   membership helpers the browser gate uses. Nothing is ever sendable on
+   a data topic: `realtime_topic_allows` — which also feeds the write
+   policy — knows the browser topics only, so an authenticated send on a
+   data topic is refused, and the two gates are deliberately disjoint
+   (a topic failing both cannot join). The version column closes the
+   join-time gap for data topics: a removed member's old topic name is
+   dead the moment the version bumps, where the unversioned browser
+   topics above still live with it.
+
 ## Known violations
 
 _Describes: current. Verified against the code on 2026-12-03._ The

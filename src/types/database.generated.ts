@@ -715,6 +715,20 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"realtime_topic_versions": {
+                  Row: {
+                    "scope": string,"scope_id": string,"version": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "scope": string,"scope_id": string,"version"?: number
+                  }
+                  Update: {
+                    "scope"?: string,"scope_id"?: string,"version"?: number
+                  }
+                  Relationships: [
+                    
+                  ]
                 },"tags": {
                   Row: {
                     "created_at": string,"description": string,"id": string,"name": string,"workspace_id": string
@@ -1259,6 +1273,9 @@ isOneToOne: false
 { Args: { "p_key": string,"p_limit": string }; Returns: number
                            },
 "realtime_topic_allows":
+{ Args: { "p_topic": string }; Returns: boolean
+                           },
+"realtime_topic_version_allows":
 { Args: { "p_topic": string }; Returns: boolean
                            },
 "resolve_card":
