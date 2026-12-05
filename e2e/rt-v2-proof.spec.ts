@@ -195,16 +195,65 @@ test('row 7 — socket killed mid-burst: the board converges within 10 s via the
   // falsifiable evidence comes later: a live-wire journey never needs
   // the changes_since_board replay, so the catch-up call proves the
   // burst landed on a dead socket — the RFC's row-7 mechanism itself.
+  // ── the round-4 instrumentation (maintainer ruling: root-cause from CI
+  // evidence, not another blind attempt). The socket wrapper logs every
+  // lifecycle event (constructed/OPEN/CLOSE/ERROR) and every realtime
+  // wire message (topic + event + rev, heartbeats skipped) through the
+  // page console; the test routes `[rt7]` page lines into the test log
+  // so they land in the CI job output. Probe posts, renders and the
+  // catch-up counter log test-side with a shared clock. The next
+  // failure prints WHY.
+  const t0 = Date.now();
   const catchUpCalls: { at: number }[] = [];
   page.on('request', (request) => {
-    if (request.url().includes('changes_since_board')) catchUpCalls.push({ at: Date.now() });
+    if (request.url().includes('changes_since_board')) {
+      catchUpCalls.push({ at: Date.now() });
+      console.log(
+        `[rt7] test: changes_since_board #${catchUpCalls.length} at +${Date.now() - t0}ms`,
+      );
+    }
   });
+  page.on('console', (msg) => {
+    const text = msg.text();
+    if (text.includes('[rt7]')) console.log(`[rt7-page] ${text}`);
+  });
+  page.on('pageerror', (err) => console.log(`[rt7-pageerror] ${String(err)}`));
+  page.on('crash', () => console.log('[rt7] test: PAGE CRASHED'));
   await page.addInitScript(() => {
     const Native = globalThis.WebSocket;
     const live = new Set<WebSocket>();
     let blocked = false;
+    const t0 = Date.now();
+    const ts = () => `+${Date.now() - t0}ms`;
+    const log = (msg: string) => console.log(`[rt7] ${ts()} ${msg}`);
+    const wire = (data: unknown): string => {
+      try {
+        const m = typeof data === 'string' ? JSON.parse(data) : data;
+        if (!m || typeof m !== 'object' || !('event' in m)) return '';
+        const e = m as {
+          event: string;
+          topic?: string;
+          ref?: string;
+          payload?: { rev?: number; status?: string };
+        };
+        if (e.event === 'heartbeat') return '';
+        const rev = e.payload?.rev;
+        return [
+          e.event,
+          `topic=${e.topic}`,
+          `ref=${e.ref}`,
+          rev !== undefined ? `rev=${rev}` : '',
+          e.payload?.status ? `status=${e.payload.status}` : '',
+        ]
+          .filter(Boolean)
+          .join(' ');
+      } catch {
+        return '';
+      }
+    };
     (globalThis as { __wsTest?: unknown }).__wsTest = {
       kill: () => {
+        log(`kill: closing ${live.size} live socket(s)`);
         for (const s of live) {
           try {
             s.close();
@@ -216,6 +265,7 @@ test('row 7 — socket killed mid-burst: the board converges within 10 s via the
       },
       setBlocked: (value: boolean) => {
         blocked = value;
+        log(`blocked=${value}`);
       },
     };
     /* eslint-disable-next-line @typescript-eslint/no-explicit-any */
@@ -224,10 +274,25 @@ test('row 7 — socket killed mid-burst: the board converges within 10 s via the
         // While blocked, every construction targets an unreachable port
         // — the reconnect timer keeps firing, the socket never opens.
         super(blocked ? 'ws://127.0.0.1:9/rt-proof-dead' : url, protocols);
-        if (!blocked) {
-          live.add(this);
-          this.addEventListener('close', () => live.delete(this));
-        }
+        log(`constructed url=${String(url)}${blocked ? ' (BLOCKED)' : ''}`);
+        this.addEventListener('open', () => log('socket OPEN'));
+        this.addEventListener('close', (ev) => {
+          live.delete(this);
+          log(`socket CLOSE code=${ev.code} clean=${ev.wasClean}`);
+        });
+        this.addEventListener('error', () => log('socket ERROR'));
+        this.addEventListener('message', (ev) => {
+          const s = wire(ev.data);
+          if (s) log(`recv ${s}`);
+        });
+        const nativeSend = Native.prototype.send;
+        /* eslint-disable-next-line @typescript-eslint/no-explicit-any */
+        (this as any).send = (data: unknown) => {
+          const s = wire(data);
+          if (s) log(`send ${s}`);
+          return nativeSend.call(this, data as Parameters<WebSocket['send']>[0]);
+        };
+        if (!blocked) live.add(this);
       }
     };
   });
@@ -262,6 +327,7 @@ test('row 7 — socket killed mid-burst: the board converges within 10 s via the
     seam?.setBlocked(true);
     seam?.kill();
   });
+  console.log(`[rt7] test: kill issued at +${Date.now() - t0}ms`);
   for (let i = 2; i <= 10; i++) await post(`${run} ${i}`);
 
   // The reconnect: the block lifts and realtime-js's retry ladder
@@ -280,6 +346,7 @@ test('row 7 — socket killed mid-burst: the board converges within 10 s via the
     const seam = (globalThis as { __wsTest?: { setBlocked(v: boolean): void } }).__wsTest;
     seam?.setBlocked(false);
   });
+  console.log(`[rt7] test: unblocked at +${Date.now() - t0}ms`);
   await post(`${run} 11`); // the burst's last write — healed via the catch-up if missed
   let probeNo = 0;
   await expect
@@ -287,7 +354,14 @@ test('row 7 — socket killed mid-burst: the board converges within 10 s via the
       async () => {
         probeNo += 1;
         await post(`rtproof-heal probe ${probeNo}`);
-        return page.locator('[data-msg-id]').filter({ hasText: 'rtproof-heal probe' }).count();
+        const rendered = await page
+          .locator('[data-msg-id]')
+          .filter({ hasText: 'rtproof-heal probe' })
+          .count();
+        console.log(
+          `[rt7] test: probe ${probeNo} posted, rendered=${rendered} at +${Date.now() - t0}ms`,
+        );
+        return rendered;
       },
       {
         timeout: 90_000,
