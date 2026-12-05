@@ -33,6 +33,7 @@ import { isServer } from '@solidjs/web';
 
 import { type BoardSnapshot, type CardRow, type CardView } from '../../../lib/boards';
 import { applyFold, planFold, type FoldEvent } from '../../../lib/board-fold';
+import { cancelSignal, type CancelSignal } from '../../../lib/cache';
 import { browserClient } from '../../../lib/supabase-client';
 import { logDebug } from '../../../lib/logger';
 import { createRtTransport } from '../../../lib/rt/connection';
@@ -52,19 +53,37 @@ const ROTATE_POLL_MS = 60_000;
 
 /**
  * The board engine's v2 stream source. Same shape the engine's
- * streamSource expects (an async iterable of BoardSnapshot; a plain
- * iterable — the engine treats a missing cancel as pre-#241 behavior,
- * and the route-leave unwind runs through the transport's dispose in
- * the finally below).
+ * streamSource expects (an async iterable of BoardSnapshot). The
+ * out-of-band cancel is the point (#241's rule): a generator parked on a
+ * quiet topic cannot process its `return()` — its `finally` (the poll
+ * timer, the transport's dispose) cannot run — until its current await
+ * settles, and the wake park below never settles on its own. So the
+ * iterator's `return()` fires a cancel signal first, breaking the park;
+ * the cancellation then unwinds through the finally like any other exit.
  */
 export function rtV2BoardSource(
   boardId: string,
   deps: RtV2BoardDeps = {},
 ): AsyncIterable<BoardSnapshot> {
-  return v2BoardStream(boardId, deps);
+  const cancelled = cancelSignal();
+  const iterator = v2BoardStream(boardId, deps, cancelled);
+  return {
+    [Symbol.asyncIterator]: () => ({
+      next: () => iterator.next(),
+      return: async (value?: undefined) => {
+        cancelled.fire();
+        return iterator.return(value);
+      },
+      throw: (error?: unknown) => iterator.throw(error),
+    }),
+  };
 }
 
-async function* v2BoardStream(boardId: string, deps: RtV2BoardDeps): AsyncGenerator<BoardSnapshot> {
+async function* v2BoardStream(
+  boardId: string,
+  deps: RtV2BoardDeps,
+  cancelled: CancelSignal,
+): AsyncGenerator<BoardSnapshot> {
   // Injected by the route controller (L5 import gate, #136): a missing
   // fetch here is a wiring bug, thrown loud — never an implicit import.
   const fetchSnapshot = deps.fetchSnapshot;
@@ -158,9 +177,17 @@ async function* v2BoardStream(boardId: string, deps: RtV2BoardDeps): AsyncGenera
 
     while (true) {
       while (!pending) {
-        await new Promise<void>((resolve) => {
-          wake = resolve;
-        });
+        // The park races the cancel signal: on a quiet topic the wake
+        // promise never settles, and a generator suspended at an await
+        // cannot run its `finally` until it does — the cancelled branch
+        // is the quiet topic's unwind (timer cleared, transport disposed).
+        const woken = await Promise.race([
+          new Promise<void>((resolve) => {
+            wake = resolve;
+          }),
+          cancelled.promise.then(() => 'cancelled' as const),
+        ]);
+        if (woken === 'cancelled') return;
       }
       pending = false;
       // One fold per burst: hold the fold's window open while events
