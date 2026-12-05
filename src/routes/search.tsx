@@ -1,14 +1,12 @@
 import { Title } from '@solidjs/meta';
 import { liveQuery, useSearchParams } from '@solidjs/router';
-import { For, Show, createEffect, createMemo, createSignal, onCleanup } from 'solid-js';
+import { Show, createEffect, createMemo, createSignal, onCleanup } from 'solid-js';
 
-import { Avatar } from '../components/Avatar';
-import { FilterDropdown } from '../components/FilterDropdown';
+import { SearchFilterBar, type SearchResolved } from '../components/search/SearchFilterBar';
+import { SearchResults } from '../components/search/SearchResults';
 import { MembershipWatch } from '../components/MembershipWatch';
-import { PanelBoundary } from '../components/PanelBoundary';
 import { searchCards, type SearchHit } from '../lib/boards';
 import { brand } from '../lib/brand';
-import { PriorityPill } from '../components/PriorityPill';
 import {
   getMyWorkspaces,
   getWorkspaceSnapshot,
@@ -17,15 +15,14 @@ import {
 } from '../lib/workspaces';
 import { cacheGet, cachePut, cachedStream, type CancellableStream } from '../lib/cache';
 import { useOffline } from '../lib/use-offline';
-import { OfflineNote } from '../components/OfflineNote';
-
-const PRIORITIES = ['', 'urgent', 'high', 'medium', 'low'];
 
 /**
  * Workspace-wide card search — the GitHub-issues view: any card on any
  * board the viewer can see, filtered by text (title, description, #number),
  * tags, priority, assignee, creator, or board. Clicking a hit deep-links
- * to the card's board with the drawer open.
+ * to the card's board with the drawer open. The filter bar and the
+ * results list are render-only panels (src/components/search/); the
+ * filter state, the deep links and the search itself stay here.
  */
 export default function SearchPage() {
   const workspaces = createMemo(() => getMyWorkspaces());
@@ -105,7 +102,7 @@ export default function SearchPage() {
   const [untagged, setUntagged] = createSignal(false);
   // The time capsule (0059): the default search view is unresolved cards;
   // the resolved shelf (board settings) deep-links in with resolved ones.
-  const [resolved, setResolved] = createSignal<'unresolved' | 'resolved' | 'both'>('unresolved');
+  const [resolved, setResolved] = createSignal<SearchResolved>('unresolved');
   const [boards, setBoards] = createSignal<string[]>([]);
   const [hits, setHits] = createSignal<SearchHit[]>([]);
   const [busy, setBusy] = createSignal(false);
@@ -211,9 +208,6 @@ export default function SearchPage() {
     },
   );
 
-  const memberName = (id: string | null) =>
-    detail()?.members.find((m) => m.user_id === id)?.display_name ?? null;
-
   const reset = () => {
     setQuery('');
     setSelectedTags([]);
@@ -243,194 +237,50 @@ export default function SearchPage() {
       </div>
 
       {/* ── filter bar ─────────────────────────────────────────────────── */}
-      <div class="mt-6 flex flex-col gap-3">
-        <div class="flex flex-col gap-1">
-          <input
-            type="search"
-            placeholder="Search title, description, or #number…"
-            disabled={offline()}
-            class="w-full"
-            value={query()}
-            onInput={(event) => {
-              setQuery(event.currentTarget.value);
-              setDirty(true);
-            }}
-          />
-          <OfflineNote label="Search needs a connection" />
-        </div>
-        <div class="flex flex-wrap items-center gap-2">
-          <FilterDropdown
-            label="Tags"
-            items={(detail()?.tags ?? []).map((tag) => ({ value: tag.id, label: `#${tag.name}` }))}
-            selected={selectedTags()}
-            onChange={(next) => {
-              setSelectedTags(next);
-              setDirty(true);
-            }}
-            searchable
-          />
-          <FilterDropdown
-            label="Priority"
-            items={PRIORITIES.filter(Boolean).map((value) => ({ value, label: value }))}
-            leading={[{ value: '__none', label: 'No priority' }]}
-            selected={priorities()}
-            onChange={(next) => {
-              setPriorities(next);
-              setDirty(true);
-            }}
-          />
-          <FilterDropdown
-            label="Status"
-            items={[
-              { value: 'unresolved', label: 'Unresolved' },
-              { value: 'resolved', label: 'Resolved' },
-              { value: 'both', label: 'Both' },
-            ]}
-            leading={[]}
-            selected={[resolved()]}
-            onChange={(next) => {
-              setResolved((next[0] as 'unresolved' | 'resolved' | 'both') ?? 'unresolved');
-              setDirty(true);
-            }}
-          />
-          <FilterDropdown
-            label="Board"
-            items={(detail()?.boards ?? []).map((board) => ({
-              value: board.id,
-              label: board.name,
-            }))}
-            selected={boards()}
-            onChange={(next) => {
-              setBoards(next);
-              setDirty(true);
-            }}
-            searchable
-          />
-          <FilterDropdown
-            label="Assignee"
-            items={(detail()?.members ?? []).map((member) => ({
-              value: member.user_id,
-              label: member.display_name ?? member.email ?? 'member',
-            }))}
-            leading={[{ value: '__none', label: 'Unassigned' }]}
-            selected={assignees()}
-            onChange={(next) => {
-              setAssignees(next);
-              setDirty(true);
-            }}
-            searchable
-          />
-          <FilterDropdown
-            label="Creator"
-            items={(detail()?.members ?? []).map((member) => ({
-              value: member.user_id,
-              label: member.display_name ?? member.email ?? 'member',
-            }))}
-            selected={creators()}
-            onChange={(next) => {
-              setCreators(next);
-              setDirty(true);
-            }}
-            searchable
-          />
-          <Show
-            when={
-              untagged() ||
-              selectedTags().length > 0 ||
-              priorities().length > 0 ||
-              assignees().length > 0 ||
-              creators().length > 0 ||
-              boards().length > 0 ||
-              resolved() !== 'unresolved'
-            }
-          >
-            <button
-              type="button"
-              class="text-xs font-medium text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-300"
-              onClick={reset}
-            >
-              Reset
-            </button>
-          </Show>
-        </div>
-      </div>
+      <SearchFilterBar
+        offline={offline()}
+        query={query}
+        onQuery={(value) => {
+          setQuery(value);
+          setDirty(true);
+        }}
+        detail={detail}
+        selectedTags={selectedTags}
+        onTags={(next) => {
+          setSelectedTags(next);
+          setDirty(true);
+        }}
+        priorities={priorities}
+        onPriorities={(next) => {
+          setPriorities(next);
+          setDirty(true);
+        }}
+        resolved={resolved}
+        onResolved={(next) => {
+          setResolved(next);
+          setDirty(true);
+        }}
+        boards={boards}
+        onBoards={(next) => {
+          setBoards(next);
+          setDirty(true);
+        }}
+        assignees={assignees}
+        onAssignees={(next) => {
+          setAssignees(next);
+          setDirty(true);
+        }}
+        creators={creators}
+        onCreators={(next) => {
+          setCreators(next);
+          setDirty(true);
+        }}
+        untagged={untagged}
+        onReset={reset}
+      />
 
       {/* ── results ────────────────────────────────────────────────────── */}
-      {/* No unmount-remount while re-searching: stale results stay on
-          screen (the flash fix) — the loader only shows a cold start. */}
-      <PanelBoundary name="search" route="search">
-        <Show
-          when={hits().length > 0 || !busy()}
-          fallback={<p class="mt-8 text-sm text-neutral-400">Searching…</p>}
-        >
-          <p class="mt-6 text-xs text-neutral-400">
-            {hits().length} card{hits().length === 1 ? '' : 's'}
-          </p>
-          <ul class="mt-3 flex flex-col gap-2">
-            <For each={hits()}>
-              {(hit) => (
-                <li>
-                  <a
-                    href={`/b/${hit.board_id}?card=${hit.id}`}
-                    class="block rounded-xl border border-neutral-200 bg-white p-3.5 transition hover:border-indigo-300 hover:shadow-sm dark:border-neutral-800 dark:bg-neutral-900 dark:hover:border-indigo-700"
-                  >
-                    <div class="flex items-start gap-2.5">
-                      <span class="mt-0.5 shrink-0 rounded-md bg-neutral-100 px-1.5 py-0.5 font-mono text-xs font-semibold text-neutral-500 dark:bg-neutral-800 dark:text-neutral-400">
-                        {hit.number !== null ? `#${hit.number}` : '—'}
-                      </span>
-                      <div class="min-w-0 flex-1">
-                        <p class="break-words text-sm font-semibold">{hit.title}</p>
-                        <p class="mt-0.5 text-xs text-neutral-400">
-                          on{' '}
-                          <span class="font-medium text-neutral-500 dark:text-neutral-300">
-                            {hit.board_name}
-                          </span>{' '}
-                          · by {memberName(hit.created_by) ?? 'a former member'} ·{' '}
-                          {new Date(hit.updated_at).toLocaleDateString(undefined, {
-                            month: 'short',
-                            day: 'numeric',
-                          })}
-                        </p>
-                        <div class="mt-1.5 flex flex-wrap items-center gap-1.5">
-                          <Show when={hit.resolved_at}>
-                            <span class="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300">
-                              Resolved
-                            </span>
-                          </Show>
-                          <Show when={hit.priority}>
-                            <PriorityPill priority={hit.priority!} />
-                          </Show>
-                          <For each={hit.tags}>
-                            {(tag) => (
-                              <span class="rounded-full bg-sky-50 px-1.5 py-0.5 text-[10px] font-medium text-sky-700 dark:bg-sky-500/15 dark:text-sky-300">
-                                #{tag.name}
-                              </span>
-                            )}
-                          </For>
-                          <For each={hit.assignees}>
-                            {(userId) => {
-                              const person = () =>
-                                detail()?.members.find((m) => m.user_id === userId);
-                              return (
-                                <Avatar
-                                  src={person()?.avatar_url}
-                                  name={person()?.display_name}
-                                  email={person()?.email}
-                                  size="sm"
-                                />
-                              );
-                            }}
-                          </For>
-                        </div>
-                      </div>
-                    </div>
-                  </a>
-                </li>
-              )}
-            </For>
-          </ul>
-        </Show>
-      </PanelBoundary>
+      <SearchResults hits={hits} busy={busy} detail={detail} />
     </main>
   );
 }

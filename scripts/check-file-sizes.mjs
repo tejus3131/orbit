@@ -40,7 +40,6 @@ const ALLOW = {
     lines: 640,
     why: 'the dashboard; #137 remaining (the cards, workspace cards and the new-board modal are extracted — the engine wiring and the masonry section are left)',
   },
-  'src/routes/search.tsx': { lines: 436, why: '#137 remaining' },
 };
 
 /** The limit a file answers to: routes are the reviewable-PR ceiling. */
