@@ -57,9 +57,16 @@ export function CardDrawer(props: CardDrawerProps) {
   const cardIdNow = createMemo(() => card()?.id ?? props.cardId);
 
   /** What counts as REAL in this card's markdown: board members (mentions)
-   *  and the card numbers that exist (#citations). */
+   *  and the card numbers that exist (#citations).
+   *  The name-bearing vocabularies — members, teams, tags — resolve from
+   *  the entity store by id at render time (#136, ui-data rules 1–2):
+   *  reading the name inside the context is what tracks the store write,
+   *  so a rename re-renders every rendered body with zero refetches. The
+   *  id lists (cards, crossCards) still ride the props — they are board
+   *  slices, not name copies. */
+  const entities = useEntities();
   const markdownContext = () => ({
-    members: props.members,
+    members: entities.membersOfWorkspace(props.workspaceId),
     // Boards the viewer can reach — board chips resolve current names and
     // render locked for the rest (same privacy the card gate has).
     boards: props.workspaceBoards ?? [],
@@ -90,9 +97,9 @@ export function CardDrawer(props: CardDrawerProps) {
       props.crossCards.map((c) => [c.id, { title: c.title, board: c.board_name }]),
     ),
     // Team chips resolve to the team's current name.
-    teams: props.teams,
+    teams: entities.teamsOfWorkspace(props.workspaceId),
     // Tag chips too — renames update every rendered body live.
-    tags: props.workspaceTags,
+    tags: entities.tagsOfWorkspace(props.workspaceId),
   });
 
   // Escape closes (the same affordance the settings drawer has).

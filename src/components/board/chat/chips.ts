@@ -4,18 +4,26 @@
 // move, no behaviour change.
 import { useNavigate } from '@solidjs/router';
 
+import { useEntities } from '../../../lib/entity-store';
 import type { BoardChatProps } from './types';
 
 export function createChatChips(props: BoardChatProps) {
+  // The name-bearing vocabularies resolve from the entity store (#136,
+  // ui-data rules 1–2): reading the names inside the context is what
+  // tracks the store write, so a teammate's member/team/tag rename
+  // re-renders the rendered bodies in one frame, zero refetches. The id
+  // lists (cards, crossCards) still ride the props — board slices, not
+  // name copies.
+  const entities = useEntities();
   const markdownContext = () => ({
-    members: props.members,
+    members: entities.membersOfWorkspace(props.workspaceId),
     // Boards the viewer can reach: board chips resolve current names and
     // render locked when the viewer can't see the board (backlinks must
     // not name boards a reader has no access to).
     boards: props.workspaceBoards ?? [],
-    teams: props.teams,
+    teams: entities.teamsOfWorkspace(props.workspaceId),
     // Tag chips render the tag's current name — renames update the chat live.
-    tags: props.workspaceTags,
+    tags: entities.tagsOfWorkspace(props.workspaceId),
     // # citations in board chat resolve across the org (same maps the
     // card drawer uses); chips read "Board › Card title".
     cardNumbers: [
