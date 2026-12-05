@@ -194,3 +194,33 @@ project: `POSTHOG_HOST`, `POSTHOG_KEY`, and `APP_ENV` (`preview` /
 `production` — the same split, server-side). Absent values skip the
 capture; tool calls never fail or wait on telemetry beyond a 1s
 timeout.
+
+## Source maps + the server `$exception` mirror (card #122)
+
+Error events are PostHog's `$exception` events in the SDK's
+ErrorTracking shape minus the message (the sanitized reporter,
+[`observability.md`](./observability.md) → errors): Error Tracking, its
+alerts, and the replay trigger's exception-sessions group read the
+standard stream. Two deploy-side legs complete the picture:
+
+- **Source maps**: both deploy workflows run
+  `hog error-tracking process ./dist/client` between build and wrangler
+  deploy (the build emits `build.sourcemap` maps; hog injects the chunk
+  metadata PostHog matches stacks against and uploads the maps). The
+  upload is keyed to the same release label the events carry
+  (`preview-rN` / `release-rN`). It is **gated on the maintainer's
+  setup**: the `HOG_PERSONAL_API_KEY` secret (a personal API key with
+  `error_tracking:write`) and the `POSTHOG_PROJECT_ID` var (the
+  project's publishable id). Until both exist the step skips with a
+  notice and stack traces stay minified — source-mapped stacks are
+  explicitly NOT MET until then.
+- **Server 5xx mirror**: every structured error line the worker's
+  `serverLog` emits is mirrored to PostHog as a sanitized `$exception`
+  event (`src/server/exceptions.ts`), with the request id — the
+  `X-Request-Id` on the response and the id in the Workers Logs line —
+  as the event's `error_id`. One handle finds both surfaces. It uses
+  the existing `POSTHOG_HOST`/`POSTHOG_KEY` worker values; absent
+  values skip the forward, and a failed forward is swallowed
+  (telemetry never breaks a failing request). The MCP edge function's
+  logger is NOT mirrored yet — its errors surface only in Supabase
+  logs.

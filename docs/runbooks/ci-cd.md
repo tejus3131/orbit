@@ -509,25 +509,28 @@ Same name, different value per environment — the workflow declares
 `environment:` and GitHub injects the right set; no env-branching in
 workflow code.
 
-| Name                            | Type     | `preview` env                                                                          | `production` env               |
-| ------------------------------- | -------- | -------------------------------------------------------------------------------------- | ------------------------------ |
-| `CLOUDFLARE_API_TOKEN`          | Secret   | preview CF token                                                                       | prod CF token                  |
-| `SUPABASE_ACCESS_TOKEN`         | Secret   | same (both-project token)                                                              | same                           |
-| `SUPABASE_DB_PASSWORD`          | Secret   | preview DB password                                                                    | prod DB password               |
-| `CF_ACCESS_CLIENT_ID`           | Secret   | Access service token ID (also the perf journey, W6, and the post-deploy smoke, W2)     | —                              |
-| `CF_ACCESS_CLIENT_SECRET`       | Secret   | Access service token secret (also the perf journey, W6, and the post-deploy smoke, W2) | —                              |
-| `SUPABASE_SECRET_KEY`           | Secret   | perf-nightly sign-in (W6, #125)                                                        | —                              |
-| `E2E_PERF_EMAIL`                | Secret   | perf account email (W6)                                                                | —                              |
-| `E2E_PERF_NAME`                 | Secret   | perf account display name (W6)                                                         | —                              |
-| `CLOUDFLARE_ACCOUNT_ID`         | Variable | same                                                                                   | same                           |
-| `SUPABASE_PROJECT_REF`          | Variable | preview ref                                                                            | prod ref                       |
-| `SUPABASE_POOLER_HOST`          | Variable | preview pooler host                                                                    | prod pooler host               |
-| `VITE_SUPABASE_URL`             | Variable | preview project URL                                                                    | prod project URL               |
-| `VITE_SUPABASE_PUBLISHABLE_KEY` | Variable | preview publishable key                                                                | prod publishable key           |
-| `VITE_APP_URL`                  | Variable | preview app URL (also W6's `BASE_URL`)                                                 | prod app URL                   |
-| `VITE_CONTACT_EMAIL`            | Variable | `support@preview.orbit.tejusgupta.dev`                                                 | `support@orbit.tejusgupta.dev` |
-| `VITE_POSTHOG_KEY`              | Variable | PostHog ingest key (public-by-design; details in [posthog.md](./posthog.md))           | same                           |
-| `VITE_APP_ENV`                  | Variable | `preview`                                                                              | `production`                   |
+| Name                            | Type     | `preview` env                                                                                                                                                     | `production` env               |
+| ------------------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
+| `CLOUDFLARE_API_TOKEN`          | Secret   | preview CF token                                                                                                                                                  | prod CF token                  |
+| `SUPABASE_ACCESS_TOKEN`         | Secret   | same (both-project token)                                                                                                                                         | same                           |
+| `SUPABASE_DB_PASSWORD`          | Secret   | preview DB password                                                                                                                                               | prod DB password               |
+| `CF_ACCESS_CLIENT_ID`           | Secret   | Access service token ID (also the perf journey, W6, and the post-deploy smoke, W2)                                                                                | —                              |
+| `CF_ACCESS_CLIENT_SECRET`       | Secret   | Access service token secret (also the perf journey, W6, and the post-deploy smoke, W2)                                                                            | —                              |
+| `SUPABASE_SECRET_KEY`           | Secret   | perf-nightly sign-in (W6, #125)                                                                                                                                   | —                              |
+| `E2E_PERF_EMAIL`                | Secret   | perf account email (W6)                                                                                                                                           | —                              |
+| `E2E_PERF_NAME`                 | Secret   | perf account display name (W6)                                                                                                                                    | —                              |
+| `HOG_PERSONAL_API_KEY`          | Secret   | PostHog personal API key with `error_tracking:write` — the source-map upload's key (card #122; **not yet set** — the upload step skips with a notice until it is) | same                           |
+| `CLOUDFLARE_ACCOUNT_ID`         | Variable | same                                                                                                                                                              | same                           |
+| `SUPABASE_PROJECT_REF`          | Variable | preview ref                                                                                                                                                       | prod ref                       |
+| `SUPABASE_POOLER_HOST`          | Variable | preview pooler host                                                                                                                                               | prod pooler host               |
+| `VITE_SUPABASE_URL`             | Variable | preview project URL                                                                                                                                               | prod project URL               |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | Variable | preview publishable key                                                                                                                                           | prod publishable key           |
+| `VITE_APP_URL`                  | Variable | preview app URL (also W6's `BASE_URL`)                                                                                                                            | prod app URL                   |
+| `VITE_CONTACT_EMAIL`            | Variable | `support@preview.orbit.tejusgupta.dev`                                                                                                                            | `support@orbit.tejusgupta.dev` |
+| `VITE_POSTHOG_KEY`              | Variable | PostHog ingest key (public-by-design; details in [posthog.md](./posthog.md))                                                                                      | same                           |
+| `VITE_APP_ENV`                  | Variable | `preview`                                                                                                                                                         | `production`                   |
+| `POSTHOG_PROJECT_ID`            | Variable | the PostHog project id (publishable; the source-map upload's target, card #122; **not yet set**)                                                                  | same                           |
+| `POSTHOG_APP_HOST`              | Variable | PostHog app host (default `https://us.posthog.com`; set only for EU cloud)                                                                                        | same                           |
 
 `SUPABASE_ACCESS_TOKEN` is passed to **both** Supabase steps of each
 deploy workflow: "Push migrations" and "Deploy MCP edge function"
@@ -556,7 +559,13 @@ the SDK talks to our own origin — the worker's /ingest proxy forwards to
 PostHog); `POSTHOG_HOST` rides `wrangler.jsonc` vars, `POSTHOG_KEY` is a
 wrangler secret per env (public-by-design value, kept out of the repo);
 the MCP edge function reads `POSTHOG_HOST`/`POSTHOG_KEY`/`APP_ENV` from
-Supabase function secrets.
+Supabase function secrets. **Source maps** (card #122): both deploy
+workflows run `hog error-tracking process` between build and wrangler
+deploy, keyed to the same release label the events carry
+(`preview-rN` / `release-rN`) — gated on `HOG_PERSONAL_API_KEY` +
+`POSTHOG_PROJECT_ID`, **not yet set**, so the step skips with a notice
+and source-mapped stacks stay NOT MET until the maintainer adds them
+([posthog.md](./posthog.md) → source maps).
 
 Supabase token scope (least privilege): Migrations + Edge Functions
 read-write on both projects; everything else None. Function secrets

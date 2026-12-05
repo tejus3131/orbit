@@ -218,6 +218,38 @@ jobs:
           # the perf dashboard can attribute a p95 shift to a deploy.
           VITE_RELEASE: release-r${{ github.run_number }}
 
+      # 3.5 Source maps (card #122): inject chunk metadata into the built
+      #     client assets and upload the maps to PostHog, so $exception
+      #     stack traces resolve to source. The release name/version match
+      #     what the events carry (the release super property —
+      #     release-rN, docs/runbooks/posthog.md) — unminified stacks are
+      #     keyed to the same label. GUARDED: HOG_PERSONAL_API_KEY is the
+      #     maintainer's setup (a personal API key with error_tracking:write;
+      #     POSTHOG_PROJECT_ID is a publishable project id var) — absent →
+      #     skip with a notice, the deploy ships minified stacks (never
+      #     fail a deploy for telemetry). Until the secret exists, source-
+      #     mapped stacks stay NOT MET (docs/runbooks/posthog.md).
+      #
+      # hog (the PostHog CLI) installs before the guarded upload step;
+      # cheap + action-cached, so it runs regardless of the secret guard.
+      - uses: PostHog/setup-hog@2ba71d7be6836a4140f4a16a3e98860c709f1986 # v1
+        with:
+          version: '1'
+
+      - name: Upload source maps to PostHog
+        if: needs.changes.outputs.worker == 'true'
+        env:
+          HOG_HOST: ${{ vars.POSTHOG_APP_HOST || 'https://us.posthog.com' }}
+          HOG_PROJECT_ID: ${{ vars.POSTHOG_PROJECT_ID }}
+          HOG_PERSONAL_API_KEY: ${{ secrets.HOG_PERSONAL_API_KEY }}
+        run: |
+          if [ -z "$HOG_PERSONAL_API_KEY" ] || [ -z "$HOG_PROJECT_ID" ]; then
+            echo "::notice::PostHog source-map upload skipped — HOG_PERSONAL_API_KEY (secret) or POSTHOG_PROJECT_ID (var) not set; stack traces stay minified until the maintainer adds them (docs/runbooks/posthog.md)"
+            exit 0
+          fi
+          hog error-tracking process ./dist/client \
+            --release-name orbit --release-version "release-r${{ github.run_number }}"
+
       # pnpm exec, not npx: wrangler is a lockfile-pinned devDependency —
       # if local resolution ever fails, npx silently fetches the LATEST
       # wrangler from npm and deploys with a floating version; pnpm exec
