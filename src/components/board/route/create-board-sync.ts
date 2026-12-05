@@ -15,7 +15,7 @@ import { cachedStream, cacheGet, cachePut } from '../../../lib/cache';
 import { signInHref } from '../../../lib/next-path';
 import { homeLandingPending } from '../../../lib/session-events';
 import { trackRecentBoard, warmBoardActive } from '../../../lib/prefetch';
-import { markBoardSynced } from '../../../lib/offline-state';
+import { markBoardSynced } from '../../../lib/board-watermarks';
 import { catchUpOnWake } from '../../../lib/reconnect-catchup';
 import { createBoardPresence } from '../../../lib/presence';
 import { createBoardOutbox } from '../../../lib/board-outbox';

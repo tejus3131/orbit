@@ -216,28 +216,7 @@ if (!isServer && typeof addEventListener === 'function') {
 }
 
 // ── per-board last-synced watermark ──────────────────────────────────────
-
-/** boardId → { revision, at } — the last durable snapshot each open board
- *  merged. Written by the board route's engine effect; read by the
- *  watermark chip. Bounded by the open-board set (a handful of entries). */
-const watermarks = new Map<string, { revision: number; at: number }>();
-
-const watermarkListeners = new Set<(boardId: string) => void>();
-
-export function markBoardSynced(boardId: string, revision: number): void {
-  const prev = watermarks.get(boardId);
-  // Same revision → same state; only a NEW revision is a sync event.
-  if (prev && prev.revision >= revision) return;
-  watermarks.set(boardId, { revision, at: Date.now() });
-  for (const listener of watermarkListeners) listener(boardId);
-}
-
-/** The watermark for one board, or null when it never synced. */
-export function boardWatermark(boardId: string): { revision: number; at: number } | null {
-  return watermarks.get(boardId) ?? null;
-}
-
-export function onWatermarkChange(listener: (boardId: string) => void): () => void {
-  watermarkListeners.add(listener);
-  return () => watermarkListeners.delete(listener);
-}
+// Moved to lib/board-watermarks (#149): only board surfaces consume it,
+// and this module rides use-offline into routes that never stamp a
+// board — a separate module keeps the watermark's bytes out of their
+// bundles.

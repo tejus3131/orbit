@@ -2,11 +2,10 @@
 // SyncStatusChip + PendingBadge gallery page, including the watermarked
 // chip. The registry stays a wiring file (L5 rule 6); the JSX is the
 // registry's, verbatim.
-import { onSettled } from 'solid-js';
+import { createSignal, onSettled } from 'solid-js';
 
 import { PendingBadge } from '../PendingBadge';
 import { SyncStatusChip } from '../SyncStatusChip';
-import { markBoardSynced } from '../../lib/offline-state';
 import { Row, ThemePair } from './GalleryParts';
 
 export function SyncChipGallery() {
@@ -95,20 +94,23 @@ export function SyncChipGallery() {
   );
 }
 
-/** The synced state with a real watermark behind it: seeds the module's
- *  watermark map under a synthetic board id (the live route does this
- *  on every durable merge) so the "Synced HH:MM" face renders, not just
- *  the watermark-less "Synced". */
+/** The synced state with a watermark behind it: the board header's
+ *  real face, seeded on settle so "Synced HH:MM" renders, not just the
+ *  watermark-less "Synced". A fixture stamp, not the real module — the
+ *  registry is in every route's initial closure, and boardless routes
+ *  must not pay for lib/board-watermarks' bytes (#149, see its header
+ *  note). */
 function WatermarkedChip() {
+  const [at, setAt] = createSignal<number | null>(null);
   onSettled(() => {
-    markBoardSynced('orb-fixture-board-synced', 1);
+    setAt(Date.now());
   });
   return (
     <SyncStatusChip
       pending={() => 0}
       failed={() => 0}
-      boardId="orb-fixture-board-synced"
       onOpenFailures={() => {}}
+      watermark={{ at, onChange: () => () => {} }}
     />
   );
 }

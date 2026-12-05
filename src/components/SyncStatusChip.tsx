@@ -12,13 +12,7 @@
 // enqueue ops) stay silent.
 import { Show, createEffect, createMemo, createSignal, onSettled } from 'solid-js';
 
-import {
-  boardWatermark,
-  connectivity,
-  onConnectivityChange,
-  onWatermarkChange,
-  type Connectivity,
-} from '../lib/offline-state';
+import { connectivity, onConnectivityChange, type Connectivity } from '../lib/offline-state';
 import { syncChipState, type SyncChipState } from '../lib/sync-chip';
 
 function formatTime(at: number): string {
@@ -49,8 +43,17 @@ export function SyncStatusChip(props: {
   failed: () => number;
   /** Opens the failures tray — the failed state is its button. */
   onOpenFailures: () => void;
-  /** The board whose watermark the synced state stamps. */
-  boardId?: string;
+  /** #149 — this board's last-synced watermark, wired by the surface
+   *  that owns the board (the board header, from
+   *  lib/board-watermarks). Boardless chips (tags, search) leave it
+   *  off — the watermark module then never enters their routes'
+   *  initial bundles (see lib/board-watermarks' header note). */
+  watermark?: {
+    /** The stamp's time — nullish when this board never synced. */
+    at: () => number | null | undefined;
+    /** Fires when this board's watermark changes. */
+    onChange: (listener: () => void) => () => void;
+  };
   /** Playground/test seam: override the connectivity verdict. */
   connectivity?: () => Connectivity;
 }) {
@@ -63,16 +66,14 @@ export function SyncStatusChip(props: {
   // SyncWatermark's contract, folded in (#146): the last durable
   // revision's stamp. Read inside the settle callback (a tracked
   // scope), then kept fresh by the listener — the same wiring the old
-  // chip carried.
-  const [syncedAt, setSyncedAt] = createSignal<number | null>(null);
+  // chip carried. The watermark arrives through the seam (#149), so
+  // the chip itself stays decoupled from the module that stores it.
+  const [syncedAt, setSyncedAt] = createSignal<number | null | undefined>(null);
   onSettled(() => {
-    const boardId = props.boardId;
-    if (!boardId) return;
-    setSyncedAt(boardWatermark(boardId)?.at ?? null);
-    return onWatermarkChange((changed) => {
-      if (changed !== boardId) return;
-      setSyncedAt(boardWatermark(changed)?.at ?? null);
-    });
+    const watermark = props.watermark;
+    if (!watermark) return;
+    setSyncedAt(watermark.at());
+    return watermark.onChange(() => setSyncedAt(watermark.at()));
   });
 
   const state = createMemo(() =>
@@ -111,6 +112,16 @@ export function SyncStatusChip(props: {
     };
   });
 
+  // The stamp's text — the same getter the compiler would memoize, kept
+  // explicit so the read happens once per stamp.
+  const stamp = createMemo(() => {
+    const at = syncedAt();
+    return at ? `${branches().offline ? 'Last synced' : 'Synced'} ${formatTime(at)}` : 'Synced';
+  });
+  // The stamp shows on the synced face always, and on the offline face
+  // only once a stamp exists (how stale the reads are).
+  const stampVisible = () => branches().synced || (branches().offline && syncedAt() != null);
+
   return (
     <>
       <span role="status" aria-live="polite" class="sr-only">
@@ -147,12 +158,16 @@ export function SyncStatusChip(props: {
           </span>
         )}
       </Show>
-      <Show when={branches().synced}>
+      {/* #149 — the stamp: "Synced HH:MM" normally; beside the offline
+          pending count it reads "Last synced" — how stale the reads are.
+          ONE span, not one per state: same classes, same title, and the
+          stamp-less "Synced" face stays. */}
+      <Show when={stampVisible()}>
         <span
           class="text-neutral-400 dark:text-neutral-500"
           title={syncedAt() ? 'Last synced with the server' : 'Everything is synced'}
         >
-          {syncedAt() ? `Synced ${formatTime(syncedAt()!)}` : 'Synced'}
+          {stamp()}
         </span>
       </Show>
     </>
