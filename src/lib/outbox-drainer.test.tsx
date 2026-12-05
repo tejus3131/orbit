@@ -1,22 +1,15 @@
 // What the app-wide drainer sends for a record no surface owns (#256),
 // and how its wakes behave (#145): a pending backoff timer never holds
-// an interactive kick, and the SW's Background Sync message kicks the
-// drain like any other wake.
+// an interactive kick.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createRoot } from 'solid-js';
 
 const ctl = vi.hoisted(() => {
   const connectivityListeners = new Set<() => void>();
-  const swListeners = new Map<string, (event: { data?: unknown }) => void>();
   return {
     connectivityListeners,
-    swListeners,
     fireConnectivity: () => {
       for (const listener of connectivityListeners) listener();
-    },
-    deliverSwMessage: (data: unknown) => {
-      const listener = swListeners.get('message');
-      if (listener) listener({ data });
     },
   };
 });
@@ -34,8 +27,6 @@ vi.mock('./offline-state', () => ({
     return () => ctl.connectivityListeners.delete(listener);
   },
 }));
-
-vi.mock('./background-sync', () => ({ registerOutboxSync: vi.fn(async () => {}) }));
 
 import { addComment, createBoard, postBoardMessage } from './boards';
 import { CHAT_QUEUE_KIND } from './outbox-authors';
@@ -82,10 +73,9 @@ describe('safeToResend', () => {
 
 describe('the wakes (#145)', () => {
   // The drainer's backoff timer only ever re-kicks — an interactive kick
-  // (a reconnect, the SW's Background Sync message) drains at once.
-  // These tests run the real store (its in-memory backend in jsdom) and
-  // the real outbox-authors; only the sends and the connectivity read
-  // are doubles.
+  // (a reconnect) drains at once. These tests run the real store (its
+  // in-memory backend in jsdom) and the real outbox-authors; only the
+  // sends and the connectivity read are doubles.
   const record = (id: string) => ({
     id,
     userId: 'u1',
@@ -114,7 +104,6 @@ describe('the wakes (#145)', () => {
   });
 
   afterEach(() => {
-    ctl.swListeners.clear();
     vi.useRealTimers();
     vi.restoreAllMocks();
   });
@@ -141,46 +130,11 @@ describe('the wakes (#145)', () => {
     dispose();
   });
 
-  it("the SW's Background Sync message kicks the drain like any wake", async () => {
-    Object.defineProperty(navigator, 'serviceWorker', {
-      value: {
-        addEventListener: (type: string, listener: (event: { data?: unknown }) => void) => {
-          ctl.swListeners.set(type, listener);
-        },
-        removeEventListener: (type: string) => ctl.swListeners.delete(type),
-      },
-      configurable: true,
-    });
-    vi.spyOn(Math, 'random').mockReturnValue(0);
-    vi.mocked(createBoard).mockRejectedValueOnce({ status: 503 });
-    await outboxEnqueue(record('w2'));
-    const dispose = mountDrainer();
-    await settle();
-    expect((await outboxListAll('u1')).map((r) => r.id)).toEqual(['w2']);
-
-    vi.mocked(createBoard).mockResolvedValue('board-3');
-    ctl.deliverSwMessage({ type: 'orbit-drain-outbox' }); // the tag fired in the SW
-    await settle(1);
-    expect(await outboxListAll('u1')).toEqual([]);
-    dispose();
-  });
-
-  it('a message that is not the outbox tag kicks nothing', async () => {
-    Object.defineProperty(navigator, 'serviceWorker', {
-      value: {
-        addEventListener: (type: string, listener: (event: { data?: unknown }) => void) => {
-          ctl.swListeners.set(type, listener);
-        },
-        removeEventListener: (type: string) => ctl.swListeners.delete(type),
-      },
-      configurable: true,
-    });
-    vi.mocked(createBoard).mockRejectedValueOnce({ status: 503 });
-    await outboxEnqueue(record('w3'));
+  it('a connectivity flip with an empty queue kicks nothing', async () => {
     const dispose = mountDrainer();
     await settle();
     vi.mocked(createBoard).mockClear();
-    ctl.deliverSwMessage({ type: 'orbit-navigate' });
+    ctl.fireConnectivity();
     await settle(1);
     expect(createBoard).not.toHaveBeenCalled();
     dispose();

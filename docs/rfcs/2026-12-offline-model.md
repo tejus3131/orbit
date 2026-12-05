@@ -258,11 +258,13 @@ kind, and show the catalogue-keyed toast (`src/lib/sync/engine.ts`).
   the API as baseline-widely-available and names exactly this use ("only
   one tab is syncing data between the network and IndexedDB";
   <https://developer.mozilla.org/en-US/docs/Web/API/Web_Locks_API>,
-  fetched 2026-12-04). Retry with capped exponential backoff and
-  Background Sync as an opportunistic wake-up (#145) — MDN labels the
-  Background Synchronization API limited-availability (it is
-  Chromium-only), so the page-side drainer remains the primary path
-  (<https://developer.mozilla.org/en-US/docs/Web/API/Background_Synchronization_API>,
+  fetched 2026-12-04). Retry with capped exponential backoff (#145).
+  Background Sync was considered as an opportunistic wake-up but is
+  deliberately NOT used (5 Dec decision: offline is read-only — the
+  page-side drainer's wakes are the whole story; the API is also
+  Chromium-only, MDN labels the Background Synchronization API
+  limited-availability,
+  <https://developer.mozilla.org/en-US/docs/Web/API/Background_Synchronization_API>,
   fetched 2026-12-04).
 - **Failure classification.** #145 adds the transport class (offline,
   timeout, 5xx) next to the catalogue's refusal codes, keyed on the
@@ -370,9 +372,12 @@ conflict policy row.
 - **#144** implements persistence, the Web Locks drainer, and
   server-honoured `client_op` idempotency (this RFC's Queue semantics +
   Migration).
-- **#145** implements backoff, Background Sync registration, and the
-  transport-vs-refusal failure classification (this RFC's Queue
-  semantics · Drainer + Failure classification).
+- **#145** implements backoff and the transport-vs-refusal failure
+  classification (this RFC's Queue semantics · Drainer + Failure
+  classification). It originally shipped Background Sync registration
+  too; the 5 Dec decision dropped it — offline is read-only, so the
+  page-side drainer's wakes are the whole story and no `sync` handler
+  exists in `src/sw.ts`.
 - **#146–#151** implement the pending UI and count, heartbeat
   connectivity detection, the lie-fi navigation timeout, and the
   Playwright network matrix (this RFC's Network & failure behaviour).

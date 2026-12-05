@@ -47,8 +47,9 @@
 // RATE_LIMITED — retry-policy.ts) of an IDEMPOTENT op never fails — the
 // engine re-sends it on an exponential backoff with jitter (the op stays
 // pending, peers keep the prediction), and the drain additionally wakes
-// on focus/visibility (Background Sync is deliberately out of scope
-// here — a separate fix owns the service worker).
+// on focus/visibility. Background Sync is deliberately NOT part of the
+// drain (5 Dec decision: offline is read-only — the page's own wakes
+// are the whole story).
 //
 // #267 adds one place per failure: a non-retryable refusal of the
 // FIRST send of a fresh op never enters the queue (the toast owns it),
@@ -645,9 +646,9 @@ export function createBoardOutbox(options: {
       });
 
   // #145 — the other wake-ups: a tab the user comes back to (focus, or
-  // visible again) drains what quietly parked while it was hidden. The
-  // service-worker Background Sync tag is deliberately NOT here (a
-  // separate fix owns the worker); these cover the page-alive case.
+  // visible again) drains what quietly parked while it was hidden.
+  // Background Sync was dropped from the wakes (5 Dec decision: offline
+  // is read-only) — these page wakes cover the page-alive case.
   const wake = () => {
     if (!disposed) kick();
   };

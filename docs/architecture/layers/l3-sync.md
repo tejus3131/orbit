@@ -62,8 +62,9 @@ ADR-6; only payload shapes move to entity keys (ADR-1).
   board delete is the one write still left to the user. The ACK timeout
   stays terminal (the 40s sweep owns a wedged ACK; a re-send while the
   first still hangs would double-send). The drain additionally wakes
-  on focus/visibility; the service-worker Background Sync tag is
-  deliberately not in this slice (a separate fix owns the worker).
+  on focus/visibility. Background Sync is deliberately NOT part of the
+  drain (5 Dec decision: offline is read-only — the page's own wakes
+  are the whole story; no service-worker `sync` handler exists).
 
 ## May not
 
