@@ -78,7 +78,7 @@ here instead of repeating it. Every script is in `package.json`.
 
 Run `pnpm preflight` before every commit, and `pnpm preflight:full`
 when you touched server/DB code or `supabase/functions/`. Which CI job
-each one mirrors is in [`ci-cd.md` → W1](./ci-cd.md#w1--quality-pull_request--preview-main).
+each one mirrors is in [`ci-cd.md` → W1](./ci-cd.md#w1--quality-pull_request-merge_group--preview-main).
 
 ## Generated DB types
 

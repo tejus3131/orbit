@@ -34,13 +34,23 @@ repo-verifiable.
 
 ```mermaid
 flowchart LR
-    F["feature branch"] -->|"PR → preview"| Q["quality gate"]
-    Q -->|merge| P["preview branch"]
+    F["feature branch"] -->|"PR → preview"| Q["quality gate (smoke)"]
+    Q -->|"merge queue: checks on the candidate ref"| MQ["e2e-full gate + full quality"]
+    MQ -->|merge| P["preview branch"]
     P --> D["path-based deploy → preview env"]
     D --> S["post-deploy smoke (#161)"]
     P -->|"PR → main + approval"| R["path-based deploy → prod"]
     R --> T["post-deploy smoke (#161)"]
 ```
+
+`preview` merges go through GitHub's **merge queue** (#302): "Merge" on
+a PR enqueues it, GitHub builds the candidate ref (the PR plus
+preview's current tip) and runs the required checks — including the
+full e2e suite via the `e2e-full` gate — against THAT ref, and merges
+only when green. A regression a PR's smoke tier can't see fails the PR
+in the queue, never the branch after merge. Batches queue together:
+while one candidate runs, later ones wait, and GitHub re-evaluates each
+against the updated tip — no interleaving, no mid-merge races.
 
 After every deploy's legs, the post-deploy smoke (`pnpm check:smoke`,
 card #161) probes the deployed origin — pages, the 404, the service
@@ -50,7 +60,8 @@ tag, so the next deploy diffs from the last successful tag and re-ships
 the change that failed. CI's browser coverage remains the Playwright
 suite in two tiers (#277): the quality `e2e` job runs the `@smoke` tier
 per PR, and the e2e-full workflow (W9) runs the full suite sharded on
-every qualifying merge to preview and nightly (how to write one:
+queued candidates, every push to preview (until the queue has a track
+record) and nightly (how to write one:
 [`guides/testing.md`](../guides/testing.md)); both run against the
 local stack.
 
@@ -68,10 +79,13 @@ local stack.
 
 ## Workflows
 
-### W1 — `quality` (pull_request → preview, main)
+### W1 — `quality` (pull_request, merge_group → preview, main)
 
 Path-classified (the Docker stack is ~60% of a run and only matters when
-server/DB code moved):
+server/DB code moved). On a `merge_group` ref (the queue candidate,
+#302) there is no PR to diff — the candidate is the PR plus everything
+merged since it was approved — so classify reports all-true, the draft
+gates pass, and every job runs: the queue's checks ARE the full gate.
 
 | Job         | Runs when                                                                                                                                                                                                                                                                                          | What (package script)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | Local equivalent                      |
 | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
@@ -144,7 +158,13 @@ report (W1b): the effective schema change against the base, built on
 the runner's local stack — `db push --dry-run` against a remote would
 need credentials a PR run must never have (ADR-15).
 
-### W1b — `pr-intel` (pull_request → preview, main)
+### W1b — `pr-intel` (pull_request, merge_group → preview, main)
+
+`migration-guard` also reports on `merge_group` refs (it is a required
+check; the queue candidate can contain a migration that only collides
+against preview's moved tip — its diff base resolves from the event).
+The PR-writing jobs (labels, tool report, schema diff) stay
+pull_request-only: a queue ref has no PR to label or comment on.
 
 Deterministic review aids; read-only except labels + two report
 comments (MCP tools, schema diff):
@@ -367,6 +387,13 @@ Every deploy is a visible release — no deploy happens without a record:
 The one place merge methods are defined; AGENTS.md and CONTRIBUTING.md
 link here.
 
+**The merge queue (#302) applies to `preview` only** — it is the
+squash-merge lane: a queued candidate runs the required checks on the
+candidate ref and lands as one squash commit. `main` has no queue:
+its merges (the release PR and the history-absorption PR) are merge
+commits by design, and a queue applies exactly one method — the
+settings flip that enables the queue is on `preview`'s ruleset alone.
+
 | PR                                                           | Method                    | Why                                                                                                                                                                                                                                                                         |
 | ------------------------------------------------------------ | ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Feature / fix / docs PR → `preview`                          | **Squash**                | One commit per PR on `preview`; the PR is the unit of review.                                                                                                                                                                                                               |
@@ -482,7 +509,7 @@ and dispatched runs only; the job needs no credentials at all (the
 stack is local, sign-in links come from its Mailpit).
 Local equivalent: `pnpm test:e2e:network` (needs the local stack).
 
-### W9 — `e2e-full` (push → preview, cron nightly; workflow_dispatch)
+### W9 — `e2e-full` (merge_group + push → preview, cron nightly; workflow_dispatch)
 
 The full Playwright suite, sharded (#277) — the tier above the quality
 `e2e` job's `@smoke` PR gate. The PR smoke tier keeps per-PR feedback
@@ -512,9 +539,16 @@ lands. A red run is fix-forward on preview, never a silent gap.
   isolation replaces the wait-for-quiet ordering; the three canonical
   files still serialize through their project dependency chain exactly
   as a local `pnpm test:e2e` run orders them.
-- **No PR trigger (ADR-15):** push/scheduled/dispatched runs only.
-  The job needs no credentials at all — every stack is local, sign-in
-  links come from its Mailpit, same as the quality `e2e` job.
+- **`gate`:** the merge queue's named check (#302). Branch protection
+  needs one check name and a matrix job reports as `shard (1)`/`shard
+(2)` — names that change with the shard count. The gate job needs the
+  shards + canonical and reports their verdict as `e2e-full`; it adds
+  no runner minutes. On push/nightly runs it's a pass-through.
+- **No credentials, on every trigger (ADR-15):** push/scheduled/
+  dispatched AND merge_group runs — a queue candidate ref carries no
+  PR context, no environment, and every stack is local. The job needs
+  no credentials at all — sign-in links come from its stacks' Mailpit,
+  same as the quality `e2e` job.
 - The perf journey (J10) stays where it was: `perf-nightly` (W6)
   against deployed preview. The network matrix stays in the quality
   `e2e` job (sync-path PRs) and `network-nightly` (W8).
