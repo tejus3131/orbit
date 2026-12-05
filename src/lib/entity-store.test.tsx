@@ -474,3 +474,268 @@ describe('entity store', () => {
     dispose();
   });
 });
+
+// ── cards + lists (#134 phase 2) ───────────────────────────────────────────
+
+describe('entity store — cards and lists', () => {
+  afterEach(async () => {
+    cacheClear();
+    cacheSetUser('');
+    setTelemetryRuntimeForTests(null);
+    await settle();
+  });
+
+  /** A list row with a configurable position. */
+  const listAt = (id: string, position: number): ListRow => ({
+    id,
+    board_id: 'b1',
+    name: id,
+    position,
+    created_at: '',
+    client_op: null,
+    description: '',
+    deleted_at: null,
+    deleted_by: null,
+  });
+
+  /** A card row with a configurable list and position. */
+  const cardAt = (id: string, listId: string, position: number): CardView => ({
+    id,
+    board_id: 'b1',
+    list_id: listId,
+    title: `card ${id}`,
+    description: '',
+    position,
+    created_by: 'u1',
+    created_at: '',
+    updated_at: '',
+    client_op: null,
+    number: null,
+    resolved_at: null,
+    resolved_by: null,
+    comment_count: 0,
+    last_comment_at: null,
+    priority: null,
+    tags: [],
+    assignees: [],
+  });
+
+  const snapshotWith = (lists: ListRow[], cards: CardView[]): BoardSnapshot => ({
+    board: {
+      id: 'b1',
+      name: 'Board',
+      owner_id: 'u1',
+      workspace_id: 'ws1',
+      created_at: '',
+      updated_at: '',
+      client_op: null,
+      description: '',
+      access_delegation: false,
+      retired_at: null,
+      retired_by: null,
+    },
+    lists,
+    cards,
+    revision: 1,
+    myAccess: 'edit',
+    denied: false,
+  });
+
+  it('ingest normalizes lists and cards into id-keyed entities', () => {
+    const { store, dispose } = makeStore();
+    store.ingestBoardSnapshot(
+      snapshotWith(
+        [listAt('l1', 1), listAt('l2', 2)],
+        [cardAt('c1', 'l1', 2), cardAt('c2', 'l1', 1)],
+      ),
+    );
+    flush();
+    // The row derives by id; the embedded chips never ride it (the tags
+    // derive from the links — the same rule as the tag names).
+    const card = store.cardById('c1');
+    expect(card).toMatchObject({ id: 'c1', list_id: 'l1', title: 'card c1', position: 2 });
+    expect(card).not.toHaveProperty('tags');
+    // The membership index: cardsOfList resolves and POSITION-SORTS at
+    // read time, matching the view merge's own order (sortBoardDraft).
+    expect(store.cardsOfList('l1').map((c) => c.id)).toEqual(['c2', 'c1']);
+    expect(store.cardsOfList('l2')).toEqual([]);
+    expect(store.cardsOfList('unknown')).toEqual([]);
+    expect(store.cardById('unknown')).toBeUndefined();
+    dispose();
+  });
+
+  it('a re-ingested unchanged snapshot churns no references', () => {
+    const { store, dispose } = makeStore();
+    const first = [cardAt('c1', 'l1', 1), cardAt('c2', 'l1', 2)];
+    store.ingestBoardSnapshot(snapshotWith([listAt('l1', 1)], first));
+    flush();
+    const before = store.cardsOfList('l1');
+    // The poll re-ingests the same board every cycle: every row keeps
+    // its identity, or every watching selector would re-run for nothing.
+    store.ingestBoardSnapshot(
+      snapshotWith(
+        [listAt('l1', 1)],
+        first.map((c) => ({ ...c })),
+      ),
+    );
+    flush();
+    const after = store.cardsOfList('l1');
+    expect(after.map((c) => c.id)).toEqual(before.map((c) => c.id));
+    for (let i = 0; i < before.length; i++) expect(after[i]).toBe(before[i]);
+    // A CHANGED row lands as a new reference (the write is the change).
+    store.ingestBoardSnapshot(
+      snapshotWith(
+        [listAt('l1', 1)],
+        first.map((c) => (c.id === 'c1' ? { ...c, title: 'renamed' } : { ...c })),
+      ),
+    );
+    flush();
+    expect(store.cardById('c1')?.title).toBe('renamed');
+    expect(store.cardById('c2')?.title).toBe('card c2');
+    dispose();
+  });
+
+  it('a snapshot is authoritative for the board it carries — vanished entries leave the index', () => {
+    const { store, dispose } = makeStore();
+    store.ingestBoardSnapshot(
+      snapshotWith([listAt('l1', 1), listAt('l2', 2)], [cardAt('c1', 'l1', 1)]),
+    );
+    flush();
+    // The next snapshot carries one list fewer and no cards (a list
+    // deleted elsewhere): the rebuild drops the membership — no ghost
+    // index. The rows themselves stay (tags' rule: another surface may
+    // still reach them; the next durable emission re-ingests what is
+    // really gone).
+    store.ingestBoardSnapshot(snapshotWith([listAt('l1', 1)], []));
+    flush();
+    expect(store.cardsOfList('l1')).toEqual([]);
+    expect(store.cardById('c1')).toBeDefined();
+    // And a moved-back card re-enters through the same snapshot path.
+    store.ingestBoardSnapshot(snapshotWith([listAt('l1', 1)], [cardAt('c1', 'l1', 1)]));
+    flush();
+    expect(store.cardsOfList('l1').map((c) => c.id)).toEqual(['c1']);
+    dispose();
+  });
+
+  it('ingest keeps a guarded card at its local value (#243)', () => {
+    const { store, dispose } = makeStore();
+    store.ingestBoardSnapshot(snapshotWith([listAt('l1', 1)], [cardAt('c1', 'l1', 1)]));
+    flush();
+    // The op lands first: the store holds the optimistic patch.
+    store.writeBoardOp({ kind: 'update-card', cardId: 'c1', title: 'renamed' }, 'now');
+    flush();
+    // Then the stale snapshot lands with the op's guard still held.
+    store.ingestBoardSnapshot(
+      snapshotWith([listAt('l1', 1)], [cardAt('c1', 'l1', 1)]),
+      new Set(['c1']),
+    );
+    flush();
+    expect(store.cardById('c1')?.title).toBe('renamed');
+    // The guard released, the durable state wins again.
+    store.ingestBoardSnapshot(snapshotWith([listAt('l1', 1)], [cardAt('c1', 'l1', 1)]));
+    flush();
+    expect(store.cardById('c1')?.title).toBe('card c1');
+    dispose();
+  });
+
+  it('writeBoardOp decodes update-card: the row and the link set move together', () => {
+    const { store, dispose } = makeStore();
+    store.ingestBoardSnapshot(
+      snapshotWith([listAt('l1', 1)], [{ ...cardAt('c1', 'l1', 1), tags: [] }]),
+    );
+    flush();
+    store.writeBoardOp(
+      {
+        kind: 'update-card',
+        cardId: 'c1',
+        title: 'renamed',
+        priority: 'high',
+        tags: [
+          { id: 't1', name: 'alpha' },
+          { id: 't2', name: 'beta' },
+        ],
+        assignees: ['u9'],
+      },
+      'now',
+    );
+    flush();
+    const row = store.cardById('c1');
+    expect(row).toMatchObject({ title: 'renamed', priority: 'high', assignees: ['u9'] });
+    // The tags payload REPLACES the link set, and the chips derive from
+    // it — never from an embedded copy.
+    expect(store.tagsOfCard('c1').map((t) => t.id)).toEqual(['t1', 't2']);
+    // A target the store has never carried (a provisional row, or a
+    // card from a board this store has not ingested) is a silent no-op.
+    expect(() =>
+      store.writeBoardOp({ kind: 'update-card', cardId: 'temp-1', title: 'x' }, 'now'),
+    ).not.toThrow();
+    expect(store.cardById('temp-1')).toBeUndefined();
+    dispose();
+  });
+
+  it('writeBoardOp decodes move-card: the row moves and both indexes follow', () => {
+    const { store, dispose } = makeStore();
+    store.ingestBoardSnapshot(
+      snapshotWith(
+        [listAt('l1', 1), listAt('l2', 2)],
+        [cardAt('c1', 'l1', 1), cardAt('c2', 'l1', 2)],
+      ),
+    );
+    flush();
+    store.writeBoardOp({ kind: 'move-card', cardId: 'c1', listId: 'l2', position: 5 }, 'now');
+    flush();
+    expect(store.cardById('c1')).toMatchObject({ list_id: 'l2', position: 5 });
+    // The source list lost the card, the destination gained it — the
+    // drag's destination re-sorts at read time.
+    expect(store.cardsOfList('l1').map((c) => c.id)).toEqual(['c2']);
+    expect(store.cardsOfList('l2').map((c) => c.id)).toEqual(['c1']);
+    dispose();
+  });
+
+  it('writeBoardOp decodes resolve-card and comment-created onto the row', () => {
+    const { store, dispose } = makeStore();
+    store.ingestBoardSnapshot(snapshotWith([listAt('l1', 1)], [cardAt('c1', 'l1', 1)]));
+    flush();
+    store.writeBoardOp(
+      {
+        kind: 'comment-created',
+        tempId: 'm1',
+        cardId: 'c1',
+        body: 'hi',
+        author: 'u1',
+        authorId: 'u1',
+        avatarUrl: null,
+        createdAt: 't1',
+        clientOp: 'co1',
+        countBefore: 0,
+      },
+      'now',
+    );
+    flush();
+    expect(store.cardById('c1')).toMatchObject({ comment_count: 1, last_comment_at: 't1' });
+    store.writeBoardOp(
+      { kind: 'resolve-card', cardId: 'c1', resolved: true, at: 't2', by: 'u1' },
+      'now',
+    );
+    flush();
+    expect(store.cardById('c1')).toMatchObject({ resolved_at: 't2', resolved_by: 'u1' });
+    store.writeBoardOp(
+      { kind: 'resolve-card', cardId: 'c1', resolved: false, at: 't3', by: 'u1' },
+      'now',
+    );
+    flush();
+    expect(store.cardById('c1')).toMatchObject({ resolved_at: null, resolved_by: null });
+    dispose();
+  });
+
+  it('clear drops the cards and lists too', () => {
+    const { store, dispose } = makeStore();
+    store.ingestBoardSnapshot(snapshotWith([listAt('l1', 1)], [cardAt('c1', 'l1', 1)]));
+    flush();
+    store.clear();
+    flush();
+    expect(store.cardById('c1')).toBeUndefined();
+    expect(store.cardsOfList('l1')).toEqual([]);
+    dispose();
+  });
+});

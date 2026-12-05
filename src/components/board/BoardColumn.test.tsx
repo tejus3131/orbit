@@ -9,6 +9,7 @@ import { fireEvent, render } from '@solidjs/testing-library';
 import { flush } from 'solid-js';
 
 import { BoardColumn } from './BoardColumn';
+import { EntityContext, createEntityStore } from '../../lib/entity-store';
 import type { CardView, ListRow } from '../../lib/boards';
 import type { RemoteDrag } from '../../lib/presence';
 
@@ -51,40 +52,45 @@ const deleteControl = (utils: ReturnType<typeof harness>, title: string) => util
 
 const harness = (cards: CardView[]) => {
   const onRemove = vi.fn();
+  // The card faces read the entity store now (#134) — the board page
+  // always provides one; the harness mirrors it.
+  const store = createEntityStore();
   const utils = render(() => (
-    <BoardColumn
-      list={list()}
-      cards={cards}
-      members={[]}
-      dragging={null}
-      remoteDrag={null as RemoteDrag | null}
-      dropHint={null}
-      dragHeight={null}
-      remoteDropHint={null}
-      draggedCard={null}
-      remoteDragCard={null}
-      isTemp={false}
-      canEdit
-      isSaving={() => false}
-      wasReverted={() => false}
-      adding={false}
-      onDragStart={vi.fn()}
-      onDragEnd={vi.fn()}
-      onDrop={vi.fn()}
-      onHover={vi.fn()}
-      onAdd={vi.fn()}
-      onCancelAdd={vi.fn()}
-      onSubmitAdd={vi.fn()}
-      onAddAnother={vi.fn()}
-      onRemove={onRemove}
-      onRename={vi.fn()}
-      onOpenCard={vi.fn()}
-      onResolveCard={vi.fn()}
-      collapsed={false}
-      onToggleCollapse={vi.fn()}
-    />
+    <EntityContext value={store}>
+      <BoardColumn
+        list={list()}
+        cards={cards}
+        members={[]}
+        dragging={null}
+        remoteDrag={null as RemoteDrag | null}
+        dropHint={null}
+        dragHeight={null}
+        remoteDropHint={null}
+        draggedCard={null}
+        remoteDragCard={null}
+        isTemp={false}
+        canEdit
+        isSaving={() => false}
+        wasReverted={() => false}
+        adding={false}
+        onDragStart={vi.fn()}
+        onDragEnd={vi.fn()}
+        onDrop={vi.fn()}
+        onHover={vi.fn()}
+        onAdd={vi.fn()}
+        onCancelAdd={vi.fn()}
+        onSubmitAdd={vi.fn()}
+        onAddAnother={vi.fn()}
+        onRemove={onRemove}
+        onRename={vi.fn()}
+        onOpenCard={vi.fn()}
+        onResolveCard={vi.fn()}
+        collapsed={false}
+        onToggleCollapse={vi.fn()}
+      />
+    </EntityContext>
   ));
-  return { ...utils, onRemove };
+  return { ...utils, onRemove, store };
 };
 
 describe('BoardColumn delete gate (#267 rule 4)', () => {

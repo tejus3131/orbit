@@ -68,8 +68,10 @@ export function createBoardEngine(
   empty: BoardSnapshot,
   status?: () => string,
   refresh?: () => Promise<BoardSnapshot>,
-  /** Normalize each durable snapshot into the L2 entity store. */
-  ingest?: (snapshot: BoardSnapshot) => void,
+  /** Normalize each durable snapshot into the L2 entity store. `keep`
+   *  is the engine's in-flight guard set (#243): a guarded row is newer
+   *  than the snapshot's — the op already wrote the store. */
+  ingest?: (snapshot: BoardSnapshot, keep: ReadonlySet<string>) => void,
 ): Engine<BoardSnapshot> {
   return createEngine<BoardSnapshot>({
     streamSource,
