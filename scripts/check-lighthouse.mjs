@@ -52,6 +52,15 @@ export const BUDGETS = {
   '/legal/privacy': { lcp_ms: 2400, cls: 0.05, tbt_ms: 300 },
 };
 
+/** Lighthouse category scores are 0–1; every measured page must score
+ *  >= 0.9 (the "good" band) in all four judged categories. The score
+ *  already folds the audits' weights together — a metric ceiling above
+ *  catches a specific regression, this catches a broad one (an a11y
+ *  omission, a missing meta description) no single metric would.
+ *  Floors only ever rise. */
+export const CATEGORIES = ['performance', 'accessibility', 'best-practices', 'seo'];
+export const MIN_CATEGORY_SCORE = 0.9;
+
 /** The audits we judge, by their Lighthouse audit id and metric unit. */
 export const AUDITS = [
   { id: 'largest-contentful-paint', budgetKey: 'lcp_ms', scale: 1 },
@@ -70,6 +79,18 @@ export function metricsOf(report) {
   return metrics;
 }
 
+/** One Lighthouse result → { performance, accessibility, … } category
+ *  scores (null where a category has no score — a broken measurement).
+ *  The CLI's `--output=json` category object carries `score` directly. */
+export function categoriesOf(report) {
+  const scores = {};
+  for (const category of CATEGORIES) {
+    const value = report.categories?.[category]?.score;
+    scores[category] = typeof value === 'number' ? value : null;
+  }
+  return scores;
+}
+
 /** Evaluate measured metrics against the page's budget. */
 export function evaluate(page, metrics, budgets = BUDGETS) {
   const budget = budgets[page];
@@ -85,6 +106,22 @@ export function evaluate(page, metrics, budgets = BUDGETS) {
       failures.push(
         `${budgetKey}: ${value.toFixed(budgetKey === 'cls' ? 3 : 0)} > budget ${budget[budgetKey]}`,
       );
+    }
+  }
+  return { ok: failures.length === 0, failures };
+}
+
+/** Evaluate a page's category scores against the 0.9 floor. */
+export function evaluateCategories(scores, floor = MIN_CATEGORY_SCORE) {
+  const failures = [];
+  for (const category of CATEGORIES) {
+    const value = scores[category];
+    if (value === null || value === undefined) {
+      failures.push(`${category}: no score`);
+      continue;
+    }
+    if (value < floor) {
+      failures.push(`${category}: ${value.toFixed(2)} < floor ${floor}`);
     }
   }
   return { ok: failures.length === 0, failures };
@@ -136,7 +173,7 @@ async function runLighthouse(url, chrome) {
     url,
     '--output=json',
     '--output-path=stdout',
-    '--only-categories=performance',
+    '--only-categories=performance,accessibility,best-practices,seo',
     `--chrome-flags=--headless=new --no-sandbox --disable-dev-shm-usage`,
   ];
   const result = await new Promise((resolve, reject) => {
@@ -193,16 +230,23 @@ async function main() {
     for (const page of PUBLIC_PAGES) {
       const report = await runLighthouse(`${BASE}${page}`, chrome);
       const metrics = metricsOf(report);
+      const categories = categoriesOf(report);
       const { ok, failures } = evaluate(page, metrics);
-      const mark = ok ? 'ok' : 'OVER';
+      const catVerdict = evaluateCategories(categories);
+      const allOk = ok && catVerdict.ok;
+      const mark = allOk ? 'ok' : 'OVER';
       const fmt = (v, digits) => (v === null || v === undefined ? '—' : v.toFixed(digits));
+      const fmtScore = (v) => (v === null || v === undefined ? '—' : v.toFixed(2));
       console.log(
         `${mark.padEnd(4)} ${page.padEnd(16)} ` +
           `LCP ${fmt(metrics.lcp_ms, 0).padStart(5)} ms · CLS ${fmt(metrics.cls, 3)} · ` +
-          `TBT ${fmt(metrics.tbt_ms, 0).padStart(4)} ms (INP lab proxy)`,
+          `TBT ${fmt(metrics.tbt_ms, 0).padStart(4)} ms (INP lab proxy) · ` +
+          `P ${fmtScore(categories.performance)} A ${fmtScore(categories.accessibility)} ` +
+          `BP ${fmtScore(categories['best-practices'])} SEO ${fmtScore(categories.seo)}`,
       );
       for (const line of failures) console.log(`       ${line}`);
-      if (!ok) failed = true;
+      for (const line of catVerdict.failures) console.log(`       ${line}`);
+      if (!allOk) failed = true;
     }
     if (failed) process.exit(1);
   } finally {
