@@ -45,6 +45,9 @@ const BUDGETS = {
 const NEEDS_DATA =
   'the perf account needs a workspace with a board that has at least one card (docs/runbooks/ci-cd.md)';
 
+const NEEDS_NOTIF =
+  'the perf account needs one notification mentioning it on a card of the card-bearing board — re-seed per docs/runbooks/ci-cd.md';
+
 type JourneyMark = { label: string; duration: number; warm?: boolean };
 type ServerTimingEntry = {
   fn: string;
@@ -355,8 +358,11 @@ test('perf journey: dashboard → board → card → chat → back', async ({ pa
   //    journey, click → card drawer open. The perf account's seeded
   //    mention (supabase/seed.sql locally; on preview the account needs
   //    one notification naming a card on the card-bearing board) sits
-  //    in the bell — read or unread, "Show read" lists it. The click
-  //    arms notif-card-open (NotificationFeed / NotificationBell); the
+  //    in the bell — read or unread, "Show read" lists it, and past
+  //    #225's first page the "Load older notifications" affordance
+  //    reaches it (the live inbox is the newest 50 rows; a nightly
+  //    account's inbox grows, the seed is old). The click arms
+  //    notif-card-open (NotificationFeed / NotificationBell); the
   //    board route opening THAT card's drawer settles it. Warmth: the
   //    arrival's prefetch (warmNotificationTarget → warm-if-missing,
   //    lib/prefetch.ts) is what should make a first-contact open land
@@ -371,6 +377,38 @@ test('perf journey: dashboard → board → card → chat → back', async ({ pa
     const row = page.getByRole('button', { name: /mentioned you/ }).first();
     if (!(await row.isVisible())) {
       await page.getByRole('button', { name: 'Show read' }).click();
+    }
+    // Older pages (#225): the bell's live pool carries the newest 50;
+    // walk the affordance (bounded — three pages) before declaring the
+    // seed missing. Each click appends one 50-row page to the pool.
+    const loadOlder = page.getByRole('button', { name: /Load older notifications/ });
+    let walked = 0;
+    for (let older = 0; older < 3 && !(await row.isVisible()); older += 1) {
+      if (!(await loadOlder.isVisible())) break;
+      walked += 1;
+      await loadOlder.click();
+      for (let waited = 0; waited < 5_000 && !(await row.isVisible()); waited += 250) {
+        await page.waitForTimeout(250);
+      }
+    }
+    // Fail fast WITH the bell's state in the message: the next red run
+    // must say whether the seed is missing or merely paged out — the
+    // playwright-report can never be uploaded (it would carry the
+    // Access session cookie; the artifact contract stays JSON-only).
+    if (!(await row.isVisible())) {
+      const seen = await page
+        .getByRole('button', { name: /^(Show read|Hide read)$/ })
+        .isVisible()
+        .catch(() => false);
+      const bellRows = await page
+        .locator('aside button')
+        .allTextContents()
+        .catch(() => []);
+      throw new Error(
+        `perf journey: no mention notification after Show read(${seen}) + ` +
+          `${walked} older-page walk(s) — bell rows: ${JSON.stringify(bellRows.slice(0, 12))}` +
+          ` — ${NEEDS_NOTIF}`,
+      );
     }
     await row.click();
     await expect(page.getByRole('complementary')).toBeVisible();
