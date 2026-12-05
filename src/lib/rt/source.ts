@@ -96,7 +96,7 @@ async function* rtBoardStream(boardId: string): AsyncGenerator<BoardSnapshot> {
     recordEvent(envelopeBytes(envelope));
     // The latency driver (usage page) matches its writes against card
     // events by id — the arrival time is the sample.
-    if (envelope.entity === 'card') spikeLastCardEventAt(envelope.id, Date.now());
+    if (envelope.entity === 'card' && envelope.id) spikeLastCardEventAt(envelope.id, Date.now());
     const { events, known } = envelopeToFoldEvents(envelope, tagNameOf.tagNameOf);
     if (!known) return; // counted as received, not foldable
     for (const event of events) {

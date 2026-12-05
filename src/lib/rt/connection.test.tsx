@@ -1,0 +1,556 @@
+// The v2 transport module's unit tests (card #288): one channel per
+// topic shared by refcount, the flag gate, version-before-join, the
+// poll-driven rotate, the refused join, the drop + exactly-one
+// catch-up, and the D2 notice coalescing. The client is a fake — the
+// module's narrow seam keeps the database out of the unit scope.
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type { FoldEvent } from '../board-fold';
+import type { RtEntity } from './envelope';
+import { resetSpikeNumbers, spikeNumbers } from './metrics';
+import {
+  createRtTransport,
+  envelopeToOutcomes,
+  type RtClientLike,
+  type RtRowEvent,
+  type RtScope,
+} from './connection';
+
+type FakeChannel = {
+  topic: string;
+  handler: ((message: { payload: unknown }) => void) | null;
+  status: ((status: string) => void) | null;
+};
+
+/** A fake client: records channel/topic calls, hands tests the channels
+ *  to drive (statuses + broadcasts), and answers the targeted notice
+ *  reads from a rows map. */
+function makeClient() {
+  const channels: FakeChannel[] = [];
+  const removed: FakeChannel[] = [];
+  const calls: string[] = [];
+  const rows = new Map<string, Record<string, unknown>>();
+  const client: RtClientLike = {
+    channel(topic: string) {
+      calls.push(`channel:${topic}`);
+      const channel: FakeChannel = { topic, handler: null, status: null };
+      channels.push(channel);
+      return {
+        on: (_event, _filter, handler) => {
+          channel.handler = handler;
+          return channel;
+        },
+        subscribe: (callback) => {
+          channel.status = callback;
+        },
+      };
+    },
+    removeChannel: async (channel) => {
+      removed.push(channel as unknown as FakeChannel);
+    },
+    // The eq builder is thenable in the real client (the module awaits it
+    // for the composite reads); the fake models only what the tests drive
+    // (maybeSingle) and satisfies the seam by assertion.
+    from: ((table: string) => ({
+      select: () => ({
+        eq: (_column: string, value: string) => {
+          calls.push(`read:${table}`);
+          const data = rows.get(`${table}:${value}`) ?? null;
+          return { maybeSingle: async () => ({ data, error: null }) };
+        },
+        in: async () => ({ data: [], error: null }),
+      }),
+    })) as unknown as RtClientLike['from'],
+  };
+  return { client, channels, removed, calls, rows };
+}
+
+type Harness = ReturnType<typeof makeClient>;
+
+function makeTransport(
+  harness: Harness,
+  over: {
+    enabled?: (scope: RtScope) => boolean;
+    readVersions?: (keys: string[]) => Promise<Map<string, number>>;
+    authToken?: () => Promise<string | null>;
+    catchUp?: (scope: RtScope, sinceRev: number) => void | Promise<void>;
+    burstMs?: number;
+  } = {},
+) {
+  const foldBatches: FoldEvent[][] = [];
+  const rowBatches: RtRowEvent[][] = [];
+  const denied: RtScope[] = [];
+  let feedChanged = 0;
+  const transport = createRtTransport({
+    enabled: over.enabled ?? (() => true),
+    onFoldEvents: (events) => foldBatches.push(events),
+    onRows: (rows) => rowBatches.push(rows),
+    onFeedChanged: () => {
+      feedChanged += 1;
+    },
+    onDenied: (scope) => denied.push(scope),
+    catchUp: over.catchUp,
+    client: harness.client,
+    readVersions: over.readVersions ?? (async () => new Map()),
+    authToken: over.authToken ?? (async () => 'tok'),
+    burstMs: over.burstMs ?? 10,
+  });
+  return { transport, foldBatches, rowBatches, denied, feedChanged: () => feedChanged };
+}
+
+const board = (id = 'b1'): RtScope => ({ kind: 'board', id });
+const broadcast = (harness: Harness, channelIndex: number, payload: unknown): void => {
+  const channel = harness.channels[channelIndex];
+  if (!channel?.handler) throw new Error(`channel ${channelIndex} has no handler yet`);
+  channel.handler({ payload });
+};
+
+const settled = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
+
+beforeEach(() => {
+  resetSpikeNumbers();
+  vi.restoreAllMocks();
+});
+
+describe('the flag gate (D8/A7)', () => {
+  it('flag off: no channel is created, nothing else runs', async () => {
+    const harness = makeClient();
+    const { transport } = makeTransport(harness, { enabled: () => false });
+    transport.acquire(board());
+    transport.acquire({ kind: 'workspace', id: 'w1' });
+    transport.acquire({ kind: 'user', id: 'u1' });
+    await settled();
+    expect(harness.channels).toEqual([]);
+    expect(harness.calls).toEqual([]);
+    await transport.poll();
+    expect(harness.calls).toEqual([]);
+  });
+});
+
+describe('refcounted channels (A6/L1 rule 4)', () => {
+  it('two consumers of one topic share one channel; the last release removes it', async () => {
+    const harness = makeClient();
+    const { transport } = makeTransport(harness);
+    transport.acquire(board());
+    transport.acquire(board());
+    await vi.waitFor(() => expect(harness.channels.length).toBe(1));
+    expect(harness.calls).toEqual(['channel:board:b1:1']);
+    transport.release(board());
+    await settled();
+    expect(harness.removed).toEqual([]); // one consumer left — the channel stays
+    transport.release(board());
+    expect(harness.removed.length).toBe(1);
+    expect(harness.calls).toEqual(['channel:board:b1:1']); // never re-created
+  });
+
+  it('the token is on the socket before subscribe (session-before-subscribe)', async () => {
+    const harness = makeClient();
+    const order: string[] = [];
+    const { transport } = makeTransport(harness, {
+      authToken: async () => {
+        order.push('auth');
+        return 'tok';
+      },
+    });
+    // The channel call records itself into harness.calls as it happens.
+    transport.acquire(board());
+    await vi.waitFor(() => expect(harness.channels.length).toBe(1));
+    order.push('channel');
+    expect(order).toEqual(['auth', 'channel']);
+  });
+
+  it('the version is read before join; a user topic is unversioned', async () => {
+    const harness = makeClient();
+    const readKeys: string[][] = [];
+    const { transport } = makeTransport(harness, {
+      readVersions: async (keys) => {
+        readKeys.push(keys);
+        return new Map([['board:b1', 3]]);
+      },
+    });
+    transport.acquire(board());
+    await vi.waitFor(() => expect(harness.channels.length).toBe(1));
+    expect(harness.channels[0]!.topic).toBe('board:b1:3');
+    expect(readKeys).toEqual([['board:b1']]);
+    transport.acquire({ kind: 'user', id: 'u1' });
+    await vi.waitFor(() => expect(harness.channels.length).toBe(2));
+    expect(harness.channels[1]!.topic).toBe('user:u1');
+    expect(readKeys).toEqual([['board:b1']]); // the user topic skipped the read
+  });
+});
+
+describe('refused joins (the denied state)', () => {
+  it('one blind rejoin, then denied — never retried forever', async () => {
+    const harness = makeClient();
+    const denied: RtScope[] = [];
+    const transport = createRtTransport({
+      enabled: () => true,
+      onFoldEvents: () => {},
+      onRows: () => {},
+      onDenied: (scope) => denied.push(scope),
+      client: harness.client,
+      readVersions: async () => new Map(),
+      authToken: async () => 'tok',
+    });
+    transport.acquire(board());
+    await vi.waitFor(() => expect(harness.channels.length).toBe(1));
+    harness.channels[0]!.status?.('CHANNEL_ERROR'); // the blind rejoin fires
+    await vi.waitFor(() => expect(harness.channels.length).toBe(2));
+    harness.channels[1]!.status?.('CHANNEL_ERROR'); // refused again → denied
+    await settled();
+    expect(denied).toEqual([board()]);
+    expect(harness.channels.length).toBe(2);
+    // A third error (the removed channel's tail) cannot re-join or re-deny.
+    harness.channels[1]!.status?.('CHANNEL_ERROR');
+    await settled();
+    expect(harness.channels.length).toBe(2);
+    expect(denied.length).toBe(1);
+  });
+});
+
+describe('socket drop, reconnect and the catch-up call', () => {
+  it('a revision gap triggers exactly one catch-up while it is in flight', async () => {
+    const harness = makeClient();
+    let releaseCatchUp: (() => void) | undefined;
+    const catchUps: Array<[RtScope, number]> = [];
+    const { transport, foldBatches } = makeTransport(harness, {
+      catchUp: (scope, sinceRev) =>
+        new Promise<void>((resolve) => {
+          catchUps.push([scope, sinceRev]);
+          releaseCatchUp = resolve;
+        }),
+    });
+    transport.acquire(board());
+    await vi.waitFor(() => expect(harness.channels.length).toBe(1));
+    const first = harness.channels[0]!;
+    await vi.waitFor(() => expect(first.status).not.toBeNull());
+    first.status?.('SUBSCRIBED');
+    broadcast(harness, 0, { entity: 'card', id: 'c1', op: 'update', row: { id: 'c1' }, rev: 5 });
+    expect(foldBatches).toEqual([[{ kind: 'card-row', row: { id: 'c1' } }]]);
+    expect(catchUps).toEqual([]); // rev 5 on a fresh cursor is no gap
+
+    // The drop: supabase-js re-subscribes the same channel object; the
+    // module's job is the gap catch-up on the next revision.
+    first.status?.('CLOSED');
+    first.status?.('SUBSCRIBED');
+    broadcast(harness, 0, { entity: 'card', id: 'c1', op: 'update', row: { id: 'c1' }, rev: 9 });
+    expect(catchUps).toEqual([[board(), 5]]); // exactly one, at the last seen rev
+    broadcast(harness, 0, { entity: 'card', id: 'c1', op: 'update', row: { id: 'c1' }, rev: 12 });
+    expect(catchUps.length).toBe(1); // in flight — gaps queue, never stack
+    releaseCatchUp?.();
+    await settled();
+    broadcast(harness, 0, { entity: 'card', id: 'c1', op: 'update', row: { id: 'c1' }, rev: 20 });
+    expect(catchUps).toEqual([
+      [board(), 5],
+      [board(), 12],
+    ]); // a NEW gap after the call resolved may fire again
+  });
+});
+
+describe('rotation (the durable poll is the truth)', () => {
+  it('a version change on the poll rejoins under the new name — no notice needed', async () => {
+    const harness = makeClient();
+    let version = 1;
+    const { transport, foldBatches } = makeTransport(harness, {
+      readVersions: async (keys) => new Map(keys.map((key) => [key, version])),
+    });
+    transport.acquire(board());
+    await vi.waitFor(() => expect(harness.channels.length).toBe(1));
+    expect(harness.channels[0]!.topic).toBe('board:b1:1');
+    harness.channels[0]!.status?.('SUBSCRIBED');
+    broadcast(harness, 0, { entity: 'revision', id: 'b1', op: 'update', rev: 7 });
+    expect(foldBatches).toEqual([[{ kind: 'revision', value: 7 }]]);
+
+    version = 2; // no rotate notice arrived — the poll detects it anyway
+    await transport.poll();
+    expect(harness.removed.length).toBe(1);
+    await vi.waitFor(() => expect(harness.channels.length).toBe(2));
+    expect(harness.channels[1]!.topic).toBe('board:b1:2');
+
+    await transport.poll(); // same version again: no further rotate
+    expect(harness.removed.length).toBe(1);
+    expect(harness.channels.length).toBe(2);
+  });
+
+  it('the revision cursor survives the rotate (no phantom gap)', async () => {
+    const harness = makeClient();
+    let version = 1;
+    const catchUps: number[] = [];
+    const { transport } = makeTransport(harness, {
+      readVersions: async (keys) => new Map(keys.map((key) => [key, version])),
+      catchUp: (_scope, sinceRev) => {
+        catchUps.push(sinceRev);
+      },
+    });
+    transport.acquire(board());
+    await vi.waitFor(() => expect(harness.channels.length).toBe(1));
+    harness.channels[0]!.status?.('SUBSCRIBED');
+    broadcast(harness, 0, { entity: 'revision', id: 'b1', op: 'update', rev: 7 });
+    version = 2;
+    await transport.poll();
+    await vi.waitFor(() => expect(harness.channels.length).toBe(2));
+    harness.channels[1]!.status?.('SUBSCRIBED');
+    broadcast(harness, 1, { entity: 'revision', id: 'b1', op: 'update', rev: 8 });
+    expect(catchUps).toEqual([]); // rev 8 continues 7 — continuity holds
+  });
+});
+
+describe('the workspace-side rows and the feed ping', () => {
+  it('full rows go to the store vocabulary; a board-topic team_member resyncs', async () => {
+    const harness = makeClient();
+    const { transport, rowBatches, foldBatches } = makeTransport(harness);
+    transport.acquire({ kind: 'workspace', id: 'w1' });
+    await vi.waitFor(() => expect(harness.channels.length).toBe(1));
+    harness.channels[0]!.status?.('SUBSCRIBED');
+    broadcast(harness, 0, {
+      entity: 'team_member',
+      id: 'tm1',
+      op: 'update',
+      row: { team_id: 't1', user_id: 'u1', role: 'admin' },
+    });
+    expect(rowBatches).toEqual([
+      [
+        {
+          entity: 'team_member',
+          id: 'tm1',
+          op: 'update',
+          row: { team_id: 't1', user_id: 'u1', role: 'admin' },
+        },
+      ],
+    ]);
+    expect(foldBatches).toEqual([]);
+
+    const boardHarness = makeClient();
+    const boardSide = makeTransport(boardHarness);
+    boardSide.transport.acquire(board());
+    await vi.waitFor(() => expect(boardHarness.channels.length).toBe(1));
+    boardHarness.channels[0]!.status?.('SUBSCRIBED');
+    broadcast(boardHarness, 0, { entity: 'team_member', id: 'tm1', op: 'update', row: {} });
+    expect(boardSide.foldBatches).toEqual([[{ kind: 'resync', trigger: 'access' }]]);
+  });
+
+  it('the id-less feed notice pings onFeedChanged with no read', async () => {
+    const harness = makeClient();
+    const { transport, feedChanged } = makeTransport(harness);
+    transport.acquire({ kind: 'workspace', id: 'w1' });
+    await vi.waitFor(() => expect(harness.channels.length).toBe(1));
+    harness.channels[0]!.status?.('SUBSCRIBED');
+    broadcast(harness, 0, { entity: 'feed', op: 'update' });
+    expect(feedChanged()).toBe(1);
+    expect(harness.calls.filter((call) => call.startsWith('read:'))).toEqual([]);
+  });
+});
+
+describe('D2 notices: one coalesced targeted read per row', () => {
+  it('three notices for one row in a burst read it once', async () => {
+    vi.useFakeTimers();
+    try {
+      const harness = makeClient();
+      harness.rows.set('notifications:n1', { id: 'n1', kind: 'mention' });
+      harness.rows.set('notifications:n2', { id: 'n2', kind: 'assignment' });
+      const { transport, rowBatches } = makeTransport(harness, { burstMs: 10 });
+      transport.acquire({ kind: 'user', id: 'u1' });
+      await vi.waitFor(() => expect(harness.channels.length).toBe(1));
+      harness.channels[0]!.status?.('SUBSCRIBED');
+      broadcast(harness, 0, { entity: 'notification', id: 'n1', op: 'insert' });
+      broadcast(harness, 0, { entity: 'notification', id: 'n1', op: 'update' });
+      broadcast(harness, 0, { entity: 'notification', id: 'n1', op: 'update' });
+      broadcast(harness, 0, { entity: 'notification', id: 'n2', op: 'insert' });
+      await vi.advanceTimersByTimeAsync(10);
+      // One read per ROW (n1, n2), not per notice (four arrived).
+      expect(harness.calls.filter((call) => call.startsWith('read:')).length).toBe(2);
+      const rows = rowBatches.flat();
+      expect(rows.filter((row) => row.id === 'n1').length).toBe(1);
+      expect(rows).toContainEqual({
+        entity: 'notification',
+        id: 'n2',
+        op: 'insert',
+        row: { id: 'n2', kind: 'assignment' },
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a board notice folds its read result with no refetch (A5)', async () => {
+    vi.useFakeTimers();
+    try {
+      const harness = makeClient();
+      harness.rows.set('boards:b1', { id: 'b1', name: 'Renamed' });
+      const { transport, foldBatches, rowBatches } = makeTransport(harness, { burstMs: 10 });
+      transport.acquire(board());
+      await vi.waitFor(() => expect(harness.channels.length).toBe(1));
+      harness.channels[0]!.status?.('SUBSCRIBED');
+      broadcast(harness, 0, { entity: 'board', id: 'b1', op: 'update' });
+      await vi.advanceTimersByTimeAsync(10);
+      expect(rowBatches).toEqual([
+        [{ entity: 'board', id: 'b1', op: 'update', row: { id: 'b1', name: 'Renamed' } }],
+      ]);
+      expect(foldBatches).toEqual([[{ kind: 'board-row', row: { id: 'b1', name: 'Renamed' } }]]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a gone board row folds a resync, not a resurrection', async () => {
+    vi.useFakeTimers();
+    try {
+      const harness = makeClient();
+      const { transport, foldBatches } = makeTransport(harness, { burstMs: 10 });
+      transport.acquire(board());
+      await vi.waitFor(() => expect(harness.channels.length).toBe(1));
+      harness.channels[0]!.status?.('SUBSCRIBED');
+      broadcast(harness, 0, { entity: 'board', id: 'b1', op: 'delete' });
+      await vi.advanceTimersByTimeAsync(10);
+      expect(foldBatches).toEqual([[{ kind: 'resync', trigger: 'board-delete' }]]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('malformed payloads', () => {
+  it('are dropped and counted, never thrown', async () => {
+    const harness = makeClient();
+    const { transport, foldBatches, rowBatches } = makeTransport(harness);
+    transport.acquire(board());
+    await vi.waitFor(() => expect(harness.channels.length).toBe(1));
+    harness.channels[0]!.status?.('SUBSCRIBED');
+    expect(() => broadcast(harness, 0, null)).not.toThrow();
+    expect(() => broadcast(harness, 0, 'nope')).not.toThrow();
+    expect(() => broadcast(harness, 0, { entity: 'card' })).not.toThrow(); // no id
+    expect(() => broadcast(harness, 0, { entity: 'card', id: 'c1', op: 'upsert' })).not.toThrow();
+    expect(() =>
+      broadcast(harness, 0, { entity: 'card', id: 'c1', op: 'update', row: 4 }),
+    ).not.toThrow();
+    await settled();
+    expect(foldBatches).toEqual([]);
+    expect(rowBatches).toEqual([]);
+    expect(spikeNumbers().decodeMisses).toBeGreaterThanOrEqual(4);
+  });
+});
+
+describe('envelopeToOutcomes (the ADR payload table)', () => {
+  it('decodes every entity in the ADR table, per its payload column', () => {
+    // The board-side data plane folds into the existing vocabulary.
+    expect(
+      envelopeToOutcomes({ entity: 'list', id: 'l1', op: 'insert', row: { id: 'l1' } }, 'board'),
+    ).toEqual({
+      outcomes: [{ kind: 'fold', events: [{ kind: 'list-upsert', row: { id: 'l1' } }] }],
+      known: true,
+    });
+    expect(
+      envelopeToOutcomes({ entity: 'list', id: 'l1', op: 'delete' }, 'board').outcomes,
+    ).toEqual([{ kind: 'fold', events: [{ kind: 'list-delete', id: 'l1' }] }]);
+    expect(
+      envelopeToOutcomes({ entity: 'card', id: 'c1', op: 'update', row: { id: 'c1' } }, 'board')
+        .outcomes,
+    ).toEqual([{ kind: 'fold', events: [{ kind: 'card-row', row: { id: 'c1' } }] }]);
+    expect(
+      envelopeToOutcomes(
+        { entity: 'card_tag', id: 'j1', op: 'insert', row: { card_id: 'c1', tag_id: 't1' } },
+        'board',
+      ).outcomes,
+    ).toEqual([{ kind: 'fold', events: [{ kind: 'card-touch', id: 'c1' }] }]);
+    expect(
+      envelopeToOutcomes(
+        { entity: 'card_assignee', id: 'a1', op: 'delete', row: { card_id: 'c1', user_id: 'u1' } },
+        'board',
+      ).outcomes,
+    ).toEqual([
+      {
+        kind: 'fold',
+        events: [{ kind: 'card-assignee-set', cardId: 'c1', userId: 'u1', assigned: false }],
+      },
+    ]);
+    expect(
+      envelopeToOutcomes(
+        {
+          entity: 'card_counter',
+          id: 'k1',
+          op: 'update',
+          row: { card_id: 'c1', comment_count: 2 },
+        },
+        'board',
+      ).outcomes,
+    ).toEqual([
+      {
+        kind: 'fold',
+        events: [{ kind: 'card-counter', cardId: 'c1', commentCount: 2, lastCommentAt: null }],
+      },
+    ]);
+    expect(
+      envelopeToOutcomes({ entity: 'revision', id: 'b1', op: 'update', rev: 9 }, 'board').outcomes,
+    ).toEqual([{ kind: 'fold', events: [{ kind: 'revision', value: 9 }] }]);
+
+    // D2's five id-only tables: a notice, row or not.
+    for (const entity of [
+      'board',
+      'board_access',
+      'board_team_access',
+      'workspace_invite',
+      'notification',
+    ] as const) {
+      expect(envelopeToOutcomes({ entity, id: 'x1', op: 'update' }, 'board').outcomes).toEqual([
+        { kind: 'notice', entity, id: 'x1', op: 'update' },
+      ]);
+      expect(envelopeToOutcomes({ entity, id: 'x1', op: 'update' }, 'workspace').known).toBe(true);
+    }
+
+    // The workspace-side full rows: the entity store's writers.
+    for (const entity of ['event', 'team', 'workspace', 'workspace_member', 'profile'] as const) {
+      const { outcomes, known } = envelopeToOutcomes(
+        { entity, id: 'r1', op: 'insert', row: { id: 'r1' } },
+        'workspace',
+      );
+      expect(known).toBe(true);
+      expect(outcomes).toEqual([
+        { kind: 'row', entity, id: 'r1', op: 'insert', row: { id: 'r1' } },
+      ]);
+    }
+
+    // tag rides BOTH vocabularies: the fold's chip rewrite and the store row.
+    const tag = envelopeToOutcomes(
+      { entity: 'tag', id: 't1', op: 'update', row: { id: 't1', name: 'Renamed' } },
+      'workspace',
+    );
+    expect(tag.outcomes).toEqual([
+      { kind: 'fold', events: [{ kind: 'tag-upsert', row: { id: 't1', name: 'Renamed' } }] },
+      { kind: 'row', entity: 'tag', id: 't1', op: 'update', row: { id: 't1', name: 'Renamed' } },
+    ]);
+
+    // team_member is the split case: a board page resyncs, the roster ingests.
+    const roster = envelopeToOutcomes(
+      { entity: 'team_member', id: 'tm1', op: 'update', row: { team_id: 't1', user_id: 'u1' } },
+      'workspace',
+    );
+    expect(roster.outcomes).toEqual([
+      {
+        kind: 'row',
+        entity: 'team_member',
+        id: 'tm1',
+        op: 'update',
+        row: { team_id: 't1', user_id: 'u1' },
+      },
+    ]);
+    expect(
+      envelopeToOutcomes({ entity: 'team_member', id: 'tm1', op: 'update', row: {} }, 'board')
+        .outcomes,
+    ).toEqual([{ kind: 'fold', events: [{ kind: 'resync', trigger: 'access' }] }]);
+
+    // The D6 feed-changed notice: id-less, a ping with no read.
+    expect(envelopeToOutcomes({ entity: 'feed', op: 'update' }, 'workspace')).toEqual({
+      outcomes: [{ kind: 'feed' }],
+      known: true,
+    });
+  });
+
+  it('counts unknown entities received-but-unfoldable, never thrown', () => {
+    const { outcomes, known } = envelopeToOutcomes(
+      { entity: 'later_card' as RtEntity, id: 'x', op: 'insert', row: {} },
+      'board',
+    );
+    expect(known).toBe(false);
+    expect(outcomes).toEqual([]);
+  });
+});

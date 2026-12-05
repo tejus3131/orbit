@@ -9,7 +9,7 @@ import { createEffect, createMemo, onSettled } from 'solid-js';
 import type { MeProfile } from '../lib/auth';
 import { startUnhandledErrorReporting } from '../lib/errors/report';
 import { syncFlagClient, type FlagSyncState } from '../lib/flags/client';
-import { FLAGS } from '../lib/flags/registry';
+import { FLAG_COUNT } from '../lib/flags/registry';
 import { setAuthStateForTelemetry, startTelemetry } from '../lib/telemetry';
 import { getMyWorkspaces, type MyWorkspace } from '../lib/workspaces';
 
@@ -75,7 +75,10 @@ export function FlagSync(props: { me: () => MeProfile | null }) {
         // No-op while the registry is empty — there is no flag whose
         // value could have changed, so don't pay a server round-trip.
         // Self-heals: the first registered flag arms this path again.
-        Object.keys(FLAGS).length > 0
+        // FLAG_COUNT (not the FLAGS map) so the entry chunk never
+        // materializes the def objects for a key count (the registry's
+        // budget note).
+        FLAG_COUNT > 0
       ) {
         revalidate('flags');
       }

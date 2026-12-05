@@ -219,6 +219,18 @@ describe('envelopeToFoldEvents', () => {
   });
 });
 
+describe('the feed id rule (ADR-0030 § Envelope)', () => {
+  it('requires id on every entity except the feed notice', () => {
+    expect(decodeRtEnvelope({ entity: 'feed', op: 'update' })).toEqual({
+      entity: 'feed',
+      id: undefined,
+      op: 'update',
+    });
+    expect(decodeRtEnvelope({ entity: 'notification', op: 'insert' })).toBeNull();
+    expect(decodeRtEnvelope({ entity: 'notification', id: 'n1', op: 'insert' })).not.toBeNull();
+  });
+});
+
 describe('the card-row fold (board-fold)', () => {
   it('applies a renamed row with no fetch, preserving the joins', () => {
     const draft = snapshot([

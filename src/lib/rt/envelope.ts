@@ -20,8 +20,17 @@ import type { FoldEvent, TagRow } from '../board-fold';
 
 export type RtOp = 'insert' | 'update' | 'delete';
 
-/** The entities the spike's decoder knows. The access-shaped ones fold to
- *  a full re-snapshot, exactly as the current boardStream treats them. */
+/** The topic grammar's three kinds (ADR-0030): `board:<id>:<v>` and
+ *  `workspace:<id>:<v>` carry the version suffix; `user:<uid>` is
+ *  unversioned. The topic an envelope arrived on decides how access-shaped
+ *  entities decode (a board page resyncs; the workspace roster ingests
+ *  the row) — the transport passes it in. */
+export type RtTopicKind = 'board' | 'workspace' | 'user';
+
+/** Every entity in ADR-0030's payload table. The board-side rows decode
+ *  into the fold vocabulary; the workspace-side rows carry the full row
+ *  for the entity store's writers; the five narrower-than-topic tables
+ *  (D2) ship id-only notices; the D6 feed-changed notice is id-less. */
 export type RtEntity =
   | 'board'
   | 'list'
@@ -33,12 +42,28 @@ export type RtEntity =
   | 'revision'
   | 'board_access'
   | 'board_team_access'
-  | 'team_member';
+  | 'team_member'
+  | 'event'
+  | 'team'
+  | 'workspace'
+  | 'workspace_member'
+  | 'workspace_invite'
+  | 'notification'
+  | 'profile'
+  | 'feed';
+
+/** D2's five tables: the payload is an id-only notice — the transport
+ *  performs the ONE targeted RLS-scoped read (coalesced per burst). */
+export type RtNoticeEntity =
+  'board' | 'board_access' | 'board_team_access' | 'workspace_invite' | 'notification';
 
 /** The RFC's envelope, as the client receives it. */
 export type RtEnvelope = {
   entity: RtEntity;
-  id: string;
+  /** The row id. Required for every entity except the D6 feed-changed
+   *  notice, which is id-less by design (the one stated envelope change,
+   *  ADR-0030 § Envelope). */
+  id?: string;
   op: RtOp;
   row?: Record<string, unknown>;
   patch?: Record<string, unknown>;
@@ -64,12 +89,17 @@ export function decodeRtEnvelope(raw: unknown): RtEnvelope | null {
 function asEnvelope(raw: unknown): RtEnvelope | null {
   if (typeof raw !== 'object' || raw === null) return null;
   const value = raw as Record<string, unknown>;
-  if (typeof value.entity !== 'string' || value.entity.length === 0) return null;
-  if (typeof value.id !== 'string' || value.id.length === 0) return null;
+  const entity = value.entity;
+  if (typeof entity !== 'string' || entity.length === 0) return null;
+  // ADR-0030 § Envelope: every entity carries the row id EXCEPT the D6
+  // feed-changed notice, which is id-less — the one stated decoder change.
+  const rawId = value.id;
+  const id = typeof rawId === 'string' && rawId.length > 0 ? rawId : undefined;
+  if (entity !== 'feed' && id === undefined) return null;
   if (typeof value.op !== 'string' || !OPS.has(value.op)) return null;
   const envelope: RtEnvelope = {
-    entity: value.entity as RtEntity,
-    id: value.id,
+    entity: entity as RtEntity,
+    id,
     op: value.op as RtOp,
   };
   if (isRecord(value.row)) envelope.row = value.row;
@@ -111,6 +141,7 @@ export function envelopeToFoldEvents(
   known: boolean;
 } {
   const { entity, op, row, patch } = envelope;
+  const id = envelope.id ?? '';
   // Join rows read their columns off the row first, the patch second —
   // a DELETE's old record may arrive as either (REPLICA IDENTITY FULL).
   const source = row ?? patch ?? {};
@@ -122,18 +153,16 @@ export function envelopeToFoldEvents(
       return { events: [{ kind: 'board-row', row: row as unknown as BoardSummary }], known: true };
     }
     case 'list': {
-      if (op === 'delete')
-        return { events: [{ kind: 'list-delete', id: envelope.id }], known: true };
+      if (op === 'delete') return { events: [{ kind: 'list-delete', id }], known: true };
       if (!row) return { events: [], known: true };
       // The soft delete is an UPDATE that marks the row (#268) — hide it,
       // never resurrect the deleted row into the view.
       if (row.deleted_at)
-        return { events: [{ kind: 'list-hide', id: String(row.id ?? envelope.id) }], known: true };
+        return { events: [{ kind: 'list-hide', id: String(row.id ?? id) }], known: true };
       return { events: [{ kind: 'list-upsert', row: row as unknown as ListRow }], known: true };
     }
     case 'card': {
-      if (op === 'delete')
-        return { events: [{ kind: 'card-delete', id: envelope.id }], known: true };
+      if (op === 'delete') return { events: [{ kind: 'card-delete', id }], known: true };
       if (!row) return { events: [], known: true };
       return { events: [{ kind: 'card-row', row: row as unknown as CardRow }], known: true };
     }
@@ -144,7 +173,7 @@ export function envelopeToFoldEvents(
     }
     case 'card_tag': {
       const cardId = String(source.card_id ?? '');
-      const tagId = String(source.tag_id ?? envelope.id);
+      const tagId = String(source.tag_id ?? id);
       if (!cardId || !tagId) return { events: [], known: true };
       if (op === 'delete')
         return { events: [{ kind: 'card-tag-detach', cardId, tagId }], known: true };

@@ -20,6 +20,12 @@
 // row events are already authorized per-event by the underlying tables'
 // RLS.
 //
+// And the data topics (ADR-0030, card #288): a `.channel(` whose topic
+// matches the data-topic grammar (`board:<id>:<v>`, `workspace:<id>:<v>`,
+// `user:<uid>`) may appear ONLY in the one v2 transport module, and
+// nothing anywhere sends on a data-topic channel — they are receive-only
+// for browsers (D1/A1/A6).
+//
 // Usage: node scripts/check-realtime.mjs   (part of `pnpm lint`, so CI runs it)
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -101,6 +107,15 @@ function channelCalls(source) {
 /** 1-based line of a character offset, for actionable messages. */
 const lineOf = (source, offset) => source.slice(0, offset).split('\n').length;
 
+// The data-topic grammar's first argument: a quote or backtick, the kind,
+// then the colon. Board/workspace data topics carry the version suffix —
+// `board:${id}:${v}` (a second `:${`) — so the v1 server producer's
+// unversioned public `board:${id}` postgres_changes channel is NOT one.
+// User topics are unversioned by the grammar. `presence-board-<id>` does
+// not match (the quote must sit directly before the kind).
+const DATA_TOPIC_PATTERN = /['"`](?:board|workspace):[^'"`]*:\$\{|['"`]user:/;
+const TRANSPORT_MODULE = join('src', 'lib', 'rt', 'connection.ts');
+
 const violations = [];
 
 for (const file of SRC.flatMap(walk)) {
@@ -129,6 +144,27 @@ for (const file of SRC.flatMap(walk)) {
       );
     }
   }
+  // Data topics live in the ONE v2 transport module, receive-only
+  // (ADR-0030 D1, A6; card #288).
+  const dataTopicCalls = channelCalls(source).filter((call) => DATA_TOPIC_PATTERN.test(call.text));
+  for (const call of dataTopicCalls) {
+    if (file === TRANSPORT_MODULE) continue;
+    const topic = call.text
+      .slice(call.text.indexOf('(') + 1)
+      .split(',')[0]
+      ?.trim();
+    violations.push(
+      `${file}:${lineOf(source, call.start)}  data-topic channel (${topic}) outside the v2 transport module (${TRANSPORT_MODULE})`,
+    );
+  }
+  if (file === TRANSPORT_MODULE || dataTopicCalls.length > 0) {
+    const send = /\.send\s*\(/.exec(source);
+    if (send) {
+      violations.push(
+        `${file}:${lineOf(source, send.index)}  send on a data-topic channel — data topics are receive-only for browsers`,
+      );
+    }
+  }
 }
 
 if (violations.length > 0) {
@@ -154,5 +190,5 @@ if (violations.length > 0) {
 }
 
 console.log(
-  'check-realtime: every postgres_changes binding is filtered; every browser channel is private',
+  'check-realtime: every postgres_changes binding is filtered; every browser channel is private; data-topic channels live only in the v2 transport module and never send',
 );
