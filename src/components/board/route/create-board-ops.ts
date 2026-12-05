@@ -45,8 +45,10 @@ export function createBoardOps(props: RouteProps<'/b/:boardId'>, sync: BoardSync
       { kind: 'create-card', tempId: crypto.randomUUID(), listId, title, position, clientOp },
       () => createCard(listId, title, clientOp),
       // The cardCreated behavior event: quick-add creates bare cards —
-      // description and due date arrive later via update-card, so both
-      // ship false at creation today.
+      // a description can arrive later via update-card, but cards have
+      // no due-date field anywhere yet (no column, no update patch), so
+      // has_due_date ships false at every create until the redesign
+      // adds the affordance (the forward-schema slot pattern).
       () => captureCardCreated({ boardId, hasDescription: false, hasDueDate: false }),
     );
   };
