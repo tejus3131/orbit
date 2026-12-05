@@ -185,9 +185,16 @@ export function NotificationBell() {
         class="relative rounded-lg px-2 py-1 text-lg text-neutral-500 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800"
         onClick={() => setOpen(!open())}
       >
-        🔔
+        {/* The emoji and the count badge are decorative: the button's
+          accessible name is the aria-label above (it carries the count),
+          and visible text the name must contain is exactly what the axe
+          label-content-name-mismatch rule forbids leaving out. */}
+        <span aria-hidden="true">🔔</span>
         <Show when={unread().length > 0}>
-          <span class="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-indigo-600 px-1 text-[9px] font-bold text-white">
+          <span
+            aria-hidden="true"
+            class="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-indigo-600 px-1 text-[9px] font-bold text-white"
+          >
             {unread().length > 9 ? '9+' : unread().length}
           </span>
         </Show>
