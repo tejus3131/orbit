@@ -13,7 +13,7 @@ import { createEntityStore, type EntityStore, type TagEntity } from './entity-st
 import { cardGuard, listGuard, tagGuard } from './sync';
 import { __testAge, cacheClear, cacheGet, cacheSetUser } from './cache';
 import { setTelemetryRuntimeForTests, type TelemetryRuntime } from './telemetry';
-import type { BoardSnapshot, CardView, ListRow } from './boards';
+import type { BoardSnapshot, BoardSummary, BoardsSnapshot, CardView, ListRow } from './boards';
 import type { WorkspaceDetail } from './workspaces';
 
 /** cachePut is fire-and-forget; tests wait a macrotask for the write. */
@@ -944,6 +944,179 @@ describe('entity store — members, teams, and access', () => {
     expect(store.teamsOfWorkspace('ws1')).toEqual([]);
     expect(store.accessOverrideFor('b1', 'u2')).toBeUndefined();
     expect(store.teamAccessForBoard('b1')).toEqual([]);
+    dispose();
+  });
+});
+
+// ── boards (#134 phase 2, fourth slice) ────────────────────────────────────
+
+describe('entity store — boards', () => {
+  afterEach(async () => {
+    cacheClear();
+    cacheSetUser('');
+    setTelemetryRuntimeForTests(null);
+    await settle();
+  });
+
+  /** A board row with overrides (the full BoardSummary shape). */
+  const boardRow = (
+    id: string,
+    workspaceId: string | null,
+    over: Partial<BoardSummary> = {},
+  ): BoardSummary => ({
+    id,
+    name: `Board ${id}`,
+    description: '',
+    owner_id: 'u1',
+    workspace_id: workspaceId,
+    created_at: '2026-01-01T00:00:00Z',
+    updated_at: '2026-01-01T00:00:00Z',
+    client_op: null,
+    access_delegation: false,
+    retired_at: null,
+    retired_by: null,
+    ...over,
+  });
+
+  const boardsSnapshot = (rows: BoardSummary[]): BoardsSnapshot => ({
+    boards: rows,
+    access: {},
+  });
+
+  it('ingest normalizes the dashboard snapshot into id-keyed rows, newest first', () => {
+    const { store, dispose } = makeStore();
+    store.ingestBoardsSnapshot(
+      boardsSnapshot([
+        boardRow('b1', 'ws1', { updated_at: '2026-01-02T00:00:00Z' }),
+        boardRow('b2', 'ws1', { updated_at: '2026-01-03T00:00:00Z' }),
+        boardRow('b3', 'ws2', { updated_at: '2026-01-01T00:00:00Z' }),
+      ]),
+    );
+    flush();
+    expect(store.boardById('b1')?.name).toBe('Board b1');
+    // The workspace selector resolves and sorts at read time — the
+    // dashboard merge's own order (newest activity on top).
+    expect(store.boardsOfWorkspace('ws1').map((row) => row.id)).toEqual(['b2', 'b1']);
+    expect(store.boardsOfWorkspace('ws2').map((row) => row.id)).toEqual(['b3']);
+    dispose();
+  });
+
+  it('a rebuild drops boards the snapshot no longer carries (retired, deleted, access lost)', () => {
+    const { store, dispose } = makeStore();
+    store.ingestBoardsSnapshot(boardsSnapshot([boardRow('b1', 'ws1'), boardRow('b2', 'ws1')]));
+    flush();
+    // The next emission carries only b1 — the snapshot is the
+    // RLS-filtered authority for every workspace it spans.
+    store.ingestBoardsSnapshot(boardsSnapshot([boardRow('b1', 'ws1', { name: 'Renamed' })]));
+    flush();
+    expect(store.boardsOfWorkspace('ws1').map((row) => row.id)).toEqual(['b1']);
+    expect(store.boardById('b1')?.name).toBe('Renamed');
+    expect(store.boardById('b2')).toBeUndefined();
+    dispose();
+  });
+
+  it('a guarded row keeps its local value; a guarded unknown id passes through (#243)', () => {
+    const { store, dispose } = makeStore();
+    store.ingestBoardsSnapshot(boardsSnapshot([boardRow('b1', 'ws1', { name: 'Local' })]));
+    flush();
+    // The snapshot's read predates a local write — the guard holds the
+    // value the op already wrote.
+    store.writeBoards([boardRow('b1', 'ws1', { name: 'Op-renamed' })]);
+    flush();
+    store.ingestBoardsSnapshot(
+      boardsSnapshot([boardRow('b1', 'ws1', { name: 'Stale' })]),
+      new Set(['b1']),
+    );
+    flush();
+    expect(store.boardById('b1')?.name).toBe('Op-renamed');
+    // A guarded id with no local row (the remove op's decode deleted it)
+    // passes the snapshot row through untouched — the view's keyedMerge
+    // re-adds it the same way, and the echo settles both.
+    store.removeBoard('b2');
+    flush();
+    store.ingestBoardsSnapshot(
+      boardsSnapshot([boardRow('b1', 'ws1', { name: 'Op-renamed' }), boardRow('b2', 'ws1')]),
+      new Set(['b1', 'b2']),
+    );
+    flush();
+    expect(store.boardById('b2')?.name).toBe('Board b2');
+    dispose();
+  });
+
+  it('unchanged rows keep their references (the poll re-ingests every cycle)', () => {
+    const { store, dispose } = makeStore();
+    store.ingestBoardsSnapshot(boardsSnapshot([boardRow('b1', 'ws1')]));
+    flush();
+    const before = store.boardById('b1');
+    store.ingestBoardsSnapshot(boardsSnapshot([boardRow('b1', 'ws1')]));
+    flush();
+    expect(store.boardById('b1')).toBe(before);
+    dispose();
+  });
+
+  it('writeWorkspaceOp mirrors a retire/delete; a create mints no store row', () => {
+    const { store, dispose } = makeStore();
+    store.ingestBoardsSnapshot(boardsSnapshot([boardRow('b1', 'ws1'), boardRow('b2', 'ws1')]));
+    flush();
+    // board-created carries a TEMP id — the echo's snapshot ingests the
+    // durable row, so the decode never writes a create.
+    store.writeWorkspaceOp(
+      {
+        kind: 'board-created',
+        board: boardRow('temp-1', 'ws1', { client_op: 'op-1' }),
+      },
+      '2026-01-02T00:00:00Z',
+    );
+    store.writeWorkspaceOp(
+      { kind: 'board-retired', boardId: 'b1', name: 'Board b1' },
+      '2026-01-02T00:00:00Z',
+    );
+    flush();
+    expect(store.boardById('temp-1')).toBeUndefined();
+    expect(store.boardById('b1')).toBeUndefined();
+    expect(store.boardsOfWorkspace('ws1').map((row) => row.id)).toEqual(['b2']);
+    dispose();
+  });
+
+  it('the board-route snapshot ingests its own board row; a denied placeholder never lands', () => {
+    const { store, dispose } = makeStore();
+    const snapshot = {
+      board: boardRow('b9', 'ws1'),
+      lists: [],
+      cards: [],
+      revision: 1,
+      myAccess: 'edit',
+      denied: false,
+    } as unknown as BoardSnapshot;
+    store.ingestBoardSnapshot(snapshot);
+    flush();
+    expect(store.boardById('b9')?.name).toBe('Board b9');
+    // An in-flight board rename guards the `board` key: the guarded row
+    // keeps the name the op already wrote over the snapshot's stale one.
+    store.writeBoards([boardRow('b9', 'ws1', { name: 'Op-renamed' })]);
+    flush();
+    store.ingestBoardSnapshot(
+      { ...snapshot, board: boardRow('b9', 'ws1', { name: 'Stale' }) } as BoardSnapshot,
+      new Set(['board']),
+    );
+    flush();
+    expect(store.boardById('b9')?.name).toBe('Op-renamed');
+    store.ingestBoardSnapshot({ ...snapshot, denied: true } as BoardSnapshot);
+    flush();
+    // The denied snapshot's placeholder row never lands: it is not the
+    // board — and it must not clobber a real row either.
+    expect(store.boardById('b9')?.name).toBe('Op-renamed');
+    dispose();
+  });
+
+  it('clear drops the boards too', () => {
+    const { store, dispose } = makeStore();
+    store.ingestBoardsSnapshot(boardsSnapshot([boardRow('b1', 'ws1')]));
+    flush();
+    store.clear();
+    flush();
+    expect(store.boardById('b1')).toBeUndefined();
+    expect(store.boardsOfWorkspace('ws1')).toEqual([]);
     dispose();
   });
 });

@@ -9,6 +9,7 @@ import { Show, createEffect, createMemo, createSignal, onCleanup, onSettled } fr
 import { ChatPrefMenu } from './ChatPrefMenu';
 import { markSeen } from '../../lib/seen';
 import { openCardScope } from '../../lib/open-scopes';
+import { useEntities } from '../../lib/entity-store';
 import { useOffline } from '../../lib/use-offline';
 import { OfflineNote } from '../OfflineNote';
 import { refusedOffline } from '../OfflineToast';
@@ -25,11 +26,27 @@ export function CardDrawer(props: CardDrawerProps) {
   // Swap-safe resolution: a card clicked mid-provisional carries a temp id;
   // the durable echo swaps it (same client_op, new id). Resolve by id first,
   // then by client_op — every server call and stream key uses the result.
-  const card = createMemo(
-    () =>
+  //
+  // Store first (#134 phase 2, the CardFace pattern, ui-data rule 1): the
+  // durable row is the ONE reference — a title, description, resolve or
+  // count change repaints the drawer in the frame the op (this device's
+  // or a peer's relay) writes it, with zero refetches. The threaded slice
+  // answers only for the two moments the store cannot have the row: a
+  // cold paint before any snapshot carrying the card merged, and a
+  // provisional (temp-id) row the echo has not ingested yet — the swap
+  // case keeps answering from the slice until its durable row's snapshot
+  // lands and a reopen resolves by id. Store first, snapshot fallback —
+  // never the reverse. The chips derive from the links (L2 rule 4) when
+  // the store row exists; a slice row still carries its embedded copies.
+  const entities = useEntities();
+  const card = createMemo(() => {
+    const durable = entities.cardById(props.cardId);
+    if (durable) return { ...durable, tags: entities.tagsOfCard(durable.id) };
+    return (
       props.cards.find((c) => c.id === props.cardId) ??
-      (props.clientOp ? props.cards.find((c) => c.client_op === props.clientOp) : undefined),
-  );
+      (props.clientOp ? props.cards.find((c) => c.client_op === props.clientOp) : undefined)
+    );
+  });
   // The RESOLVED id, as a memo (#244): the card object's identity churns
   // on every cards-store write (the fold lands fresh identities for the
   // same row), but the drawer's re-arm points — the two slices' engine

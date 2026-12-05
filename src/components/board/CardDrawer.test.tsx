@@ -70,7 +70,13 @@ import { CardDrawer } from './CardDrawer';
 import { EntityContext, createEntityStore } from '../../lib/entity-store';
 import { getCardComments, getCardEvents } from '../../lib/boards';
 import { markCardNotificationsSeen } from '../../lib/notifications';
-import type { BoardTopicSnapshot, CardEventRow, CardView, CommentRow } from '../../lib/boards';
+import type {
+  BoardTopicSnapshot,
+  BoardSnapshot,
+  CardEventRow,
+  CardView,
+  CommentRow,
+} from '../../lib/boards';
 
 // ── fixtures ──────────────────────────────────────────────────────────────
 
@@ -270,5 +276,130 @@ describe('CardDrawer re-arm discipline (#244)', () => {
     await settle();
     expect(getCardEvents).toHaveBeenCalledTimes(2);
     expect(getCardEvents).toHaveBeenLastCalledWith('c2');
+  });
+});
+
+// ── the drawer reads its card from the entity store (#134, phase 2) ──────
+// ui-data rule 1: the drawer resolves its row through `cardById` at render
+// time; the threaded slice is only the fallback for the moments the store
+// cannot have the row (cold paint, provisional temp id).
+
+describe('CardDrawer store-first card resolution (#134)', () => {
+  /** A durable board snapshot that ingests one card into the store. */
+  const durableSnapshot = (cards: CardView[]): BoardSnapshot =>
+    ({
+      board: {
+        id: 'b1',
+        name: 'Board',
+        owner_id: 'u1',
+        workspace_id: 'ws1',
+        created_at: '',
+        updated_at: '',
+        client_op: null,
+        description: '',
+        access_delegation: false,
+        retired_at: null,
+        retired_by: null,
+      },
+      lists: [
+        {
+          id: 'l1',
+          board_id: 'b1',
+          name: 'l1',
+          position: 1,
+          created_at: '',
+          client_op: null,
+          description: '',
+          deleted_at: null,
+          deleted_by: null,
+        },
+      ],
+      cards,
+      revision: 1,
+      myAccess: 'edit',
+      denied: false,
+    }) as unknown as BoardSnapshot;
+
+  const renderDrawer = (
+    store: ReturnType<typeof createEntityStore>,
+    cards: CardView[],
+    cardId = 'c1',
+    clientOp: string | null = null,
+  ) => {
+    const utils = render(() => (
+      <EntityContext value={store}>
+        <CardDrawer
+          cardId={cardId}
+          boardId="b1"
+          clientOp={clientOp}
+          cards={cards}
+          members={[]}
+          workspaceId="ws1"
+          workspaceTags={[]}
+          crossCards={[]}
+          canEdit={false}
+          boardName="Board"
+          accessDelegation={false}
+          isWsAdmin={false}
+          myWsRole={null}
+          myTeamAdmin={null}
+          onAccessGranted={() => {}}
+          onTeamAccessGranted={() => {}}
+          myId="u1"
+          myAvatar={null}
+          teams={[]}
+          myName="Me"
+          onClose={() => {}}
+          onResolve={() => {}}
+          onUpdate={() => {}}
+          onPostComment={() => {}}
+          onCommentFail={() => {}}
+          onCommentArrived={() => () => {}}
+          onOpenCardRef={() => {}}
+          onHover={() => {}}
+          panelWidth={{ width: () => null, dragging: () => false, startDrag: () => {} }}
+          onOpenCrossCard={() => {}}
+          onOpenTag={() => {}}
+        />
+      </EntityContext>
+    ));
+    mounted.push(() => utils.unmount());
+    return utils;
+  };
+
+  it('the store row wins over the slice, and an op write repaints in frame', async () => {
+    const store = createEntityStore();
+    store.ingestBoardSnapshot(durableSnapshot([card('c1', { title: 'Durable title' })]));
+    const utils = renderDrawer(
+      store,
+      // The slice still holds a STALE copy — the store row must answer.
+      [card('c1', { title: 'Stale slice title' })],
+    );
+    await settle();
+    expect(utils.getByText('Durable title')).toBeInTheDocument();
+    expect(utils.queryByText('Stale slice title')).not.toBeInTheDocument();
+
+    // The canonical read: a store write (the op path's decode) repaints
+    // the OPEN drawer with zero refetches — one flush, no engine churn.
+    store.writeBoardOp(
+      { kind: 'update-card', cardId: 'c1', title: 'Renamed in place' },
+      '2026-01-03T00:00:00Z',
+    );
+    flush();
+    expect(utils.getByText('Renamed in place')).toBeInTheDocument();
+  });
+
+  it('a provisional temp-id card still resolves from the slice (the swap case)', async () => {
+    const store = createEntityStore();
+    const utils = renderDrawer(
+      store,
+      // The provisional row: a temp id the store never carries, plus the
+      // durable echo (same client_op, durable id) the swap resolves to.
+      [card('temp-1', { client_op: 'op-1', title: 'Provisional' }), card('c1')],
+      'temp-1',
+      'op-1',
+    );
+    await settle();
+    expect(utils.getByText('Provisional')).toBeInTheDocument();
   });
 });
