@@ -150,6 +150,8 @@ export default defineConfig({
             'src/lib/use-offline.test.ts',
             'src/lib/search-query.test.ts',
             'src/lib/require-user.test.ts',
+            'src/lib/auth.test.ts',
+            'src/lib/push.test.ts',
             'src/lib/boards/search.test.ts',
             'src/lib/boards/paging.test.ts',
             'src/lib/boards/lists.test.ts',
@@ -159,6 +161,13 @@ export default defineConfig({
           alias: [
             // Tests run outside the turnkey server: the plugin's env module
             // is stubbed with the same contract (live process.env reads).
+            // The client half too — some server-project tests import lib
+            // modules whose graph reaches the client env (ADR-15: the
+            // schema's required vars must never be needed to run tests).
+            {
+              find: 'virtual:solid-env/client',
+              replacement: fileURLToPath(new URL('./vitest-env-client-stub.ts', import.meta.url)),
+            },
             {
               find: 'virtual:solid-env/server',
               replacement: fileURLToPath(new URL('./vitest-env-server-stub.ts', import.meta.url)),

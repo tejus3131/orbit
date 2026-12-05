@@ -23,6 +23,7 @@ import {
   createSupabaseServiceClient,
 } from '../server/supabase';
 import { requireFreshUser } from './require-user';
+import { removePushSubscription } from './push';
 import { offlineQuery, shellRenderHold } from './offline-query';
 import type { Database } from '../types/database.generated';
 
@@ -168,16 +169,32 @@ export const signIn = formAction(async (formData: FormData) => {
 });
 
 /**
+ * The shared body of both sign-out actions: the device's push row goes
+ * first — best-effort (#273), while the session can still name it — then
+ * the session itself. A removal failure must never block the sign-out:
+ * `removePushSubscription` swallows its own errors, and the `.catch`
+ * covers the transport between the two server functions. 'use server'
+ * keeps the push module out of the client graph; the form actions are
+ * its only production callers (tests drive it through the request
+ * scope, the same harness as boards/search.test.ts).
+ */
+export async function signOutBody(scope: 'local' | 'global', pushEndpoint: string): Promise<void> {
+  'use server';
+  await removePushSubscription(pushEndpoint).catch(() => {});
+  const supabase = createSupabaseRequestClient();
+  await supabase.auth.signOut({ scope });
+}
+
+/**
  * Sign out: ends ONLY this device's session and returns home. Local scope
  * by design (#238) — Supabase's `signOut` defaults to GLOBAL scope, which
  * used to revoke every session for the account from one device. The
  * global variant is a deliberate extra: "Sign out of all devices" in
  * profile settings (`signOutAllDevices`).
  */
-export const signOut = formAction(async () => {
+export const signOut = formAction(async (formData: FormData) => {
   'use server';
-  const supabase = createSupabaseRequestClient();
-  await supabase.auth.signOut({ scope: 'local' });
+  await signOutBody('local', String(formData.get('push_endpoint') ?? ''));
   throw redirect('/');
 });
 
@@ -188,12 +205,13 @@ export const signOut = formAction(async () => {
  *
  * MCP connections are `api_tokens` rows, not auth sessions: neither
  * sign-out touches them — they stay connected until revoked from
- * /profile.
+ * /profile. Other devices' push subscriptions are likewise untouched:
+ * this action removes only THIS browser's row (the sweep is a separate
+ * card's work).
  */
-export const signOutAllDevices = formAction(async () => {
+export const signOutAllDevices = formAction(async (formData: FormData) => {
   'use server';
-  const supabase = createSupabaseRequestClient();
-  await supabase.auth.signOut({ scope: 'global' });
+  await signOutBody('global', String(formData.get('push_endpoint') ?? ''));
   throw redirect('/');
 });
 

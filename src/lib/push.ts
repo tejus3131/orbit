@@ -38,3 +38,31 @@ export async function savePushSubscription(input: {
   if (error) throw orbitFromPostgrest(error) ?? new Error('Could not save that push subscription');
   return true;
 }
+
+/** How long the removal may take before sign-out stops waiting for it. */
+const REMOVAL_TIMEOUT_MS = 3_000;
+
+/** Remove ONE push-subscription row by endpoint — the sign-out half of
+ *  savePushSubscription (#273). The sign-out actions call this BEFORE the
+ *  session ends, while it can still name the row; the sign-out forms
+ *  carry the browser's endpoint in a hidden field. Never throws and
+ *  never hangs past its timeout: sign-out must always succeed, push is
+ *  the delivery nicety. RLS own-rows reaches the row (this browser's
+ *  last save made the signed-in user its owner); a row the caller can't
+ *  see just no-ops. */
+export async function removePushSubscription(endpoint: string): Promise<boolean> {
+  'use server';
+  if (!endpoint) return false;
+  try {
+    const supabase = createSupabaseRequestClient();
+    await Promise.race([
+      supabase.from('push_subscriptions').delete().eq('endpoint', endpoint),
+      new Promise((resolve) => setTimeout(resolve, REMOVAL_TIMEOUT_MS)),
+    ]);
+    return true;
+  } catch {
+    // Network down, endpoint already gone — the row lingers until the
+    // push service reports the endpoint dead (pushToUsers prunes those).
+    return false;
+  }
+}

@@ -7,6 +7,7 @@ import { Show, createMemo, createSignal } from 'solid-js';
 import { getMe, signOutAllDevices } from '../../lib/auth';
 import { cacheClear } from '../../lib/cache';
 import { outboxPurgeUser } from '../../lib/outbox-store';
+import { currentPushEndpoint, releaseLocalPushSubscription } from '../../lib/push-release';
 import { armSignOut } from '../../lib/session-events';
 import { useOffline } from '../../lib/use-offline';
 import { OfflineNote } from '../OfflineNote';
@@ -19,6 +20,10 @@ export function SecuritySection() {
     'idle',
   );
   const [signingOutEverywhere, setSigningOutEverywhere] = createSignal(false);
+  // #273 — the browser's push endpoint, captured when the confirm step
+  // opens so the form can carry it to the server action. Empty when push
+  // isn't set up (the removal then no-ops).
+  const [pushEndpoint, setPushEndpoint] = createSignal('');
 
   return (
     <Section title="Security">
@@ -60,9 +65,14 @@ export function SecuritySection() {
                 // user's next real end, the intent the failed attempt
                 // carried anyway.
                 armSignOut(me()?.id ?? '');
+                // #273 — the browser stops holding the subscription as
+                // the POST goes; the server row goes inside the action
+                // itself, ordered before the session ends. Best-effort.
+                void releaseLocalPushSubscription();
                 setSigningOutEverywhere(true);
               }}
             >
+              <input type="hidden" name="push_endpoint" value={pushEndpoint()} />
               <button
                 type="submit"
                 disabled={signingOutEverywhere() || offline()}
@@ -85,7 +95,11 @@ export function SecuritySection() {
           type="button"
           disabled={offline()}
           class="mt-3 w-fit rounded-lg border border-neutral-300 px-4 py-2 text-sm font-semibold hover:bg-neutral-50 disabled:opacity-60 dark:border-neutral-700 dark:hover:bg-neutral-800"
-          onClick={() => setConfirmSignOutEverywhere('confirm')}
+          onClick={() => {
+            setConfirmSignOutEverywhere('confirm');
+            // #273 — name the subscription while the confirm step opens.
+            void currentPushEndpoint().then(setPushEndpoint);
+          }}
         >
           Sign out of all devices…
         </button>
