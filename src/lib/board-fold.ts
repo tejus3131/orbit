@@ -25,7 +25,14 @@
 // re-snapshot; the stream periodically re-syncs (see boardStream); the
 // client engine's durable poll re-fetches every 20s regardless; and every
 // reconnect starts from a fresh full snapshot.
-import type { BoardSummary, BoardSnapshot, CardEventRow, CardView, ListRow } from './boards';
+import type {
+  BoardSummary,
+  BoardSnapshot,
+  CardEventRow,
+  CardRow,
+  CardView,
+  ListRow,
+} from './boards';
 
 /** One realtime event, narrowed to what the fold needs. The stream's
  *  channel handlers translate postgres_changes payloads into these. */
@@ -50,6 +57,12 @@ export type FoldEvent =
   /** cards INSERT/UPDATE, or a card-side row change (tags, assignees,
    *  comment stats): the card needs a fresh CardView fetch. */
   | { kind: 'card-touch'; id: string }
+  /** cards INSERT/UPDATE with the FULL new row in the payload (the rt v2
+   *  spike's typed envelope, card #133 — `{entity:'card', row}`): the
+   *  base row applies directly, no fetch. Join columns the row payload
+   *  doesn't carry (tags, assignees, comment stats) are preserved from
+   *  the view's current entry — their own events fold them. */
+  | { kind: 'card-row'; row: CardRow }
   /** cards DELETE — by old id. */
   | { kind: 'card-delete'; id: string }
   /** tags INSERT/UPDATE (workspace-scoped; tags are never deleted — the
@@ -92,6 +105,9 @@ export type FoldPlan = {
   listHides: Set<string>;
   /** Cards needing a fresh CardView (fetch, then fold). */
   cardTouches: Set<string>;
+  /** Cards whose full row shipped in the payload (the rt v2 envelope) —
+   *  applied directly, joins preserved, no fetch. */
+  cardRows: Map<string, CardRow>;
   cardDeletes: Set<string>;
   /** The vocabulary rows the burst carried, id → last event wins. */
   tagUpserts: Map<string, TagRow>;
@@ -119,6 +135,7 @@ export function planFold(events: FoldEvent[]): FoldPlan {
     listDeletes: new Set(),
     listHides: new Set(),
     cardTouches: new Set(),
+    cardRows: new Map(),
     cardDeletes: new Set(),
     tagUpserts: new Map(),
     cardTagOps: new Map(),
@@ -143,6 +160,9 @@ export function planFold(events: FoldEvent[]): FoldPlan {
         break;
       case 'card-touch':
         plan.cardTouches.add(event.id);
+        break;
+      case 'card-row':
+        plan.cardRows.set(event.row.id, event.row);
         break;
       case 'card-delete':
         plan.cardDeletes.add(event.id);
@@ -184,8 +204,11 @@ export function planFold(events: FoldEvent[]): FoldPlan {
     }
   }
   // A card deleted in the same burst as its change: the delete wins —
-  // nothing is fetched or kept for it.
-  for (const id of plan.cardDeletes) plan.cardTouches.delete(id);
+  // nothing is fetched, folded or kept for it.
+  for (const id of plan.cardDeletes) {
+    plan.cardTouches.delete(id);
+    plan.cardRows.delete(id);
+  }
   return plan;
 }
 
@@ -241,6 +264,30 @@ export function applyFold(draft: BoardSnapshot, plan: FoldPlan, views: CardView[
   // were the reason the delete was allowed at all.
   if (plan.listDeletes.size > 0) {
     draft.cards = draft.cards.filter((card) => !plan.listDeletes.has(card.list_id));
+  }
+
+  // Full rows from the payload (the rt v2 envelope): applied BEFORE the
+  // join rows below, so a card created in this burst exists by the time
+  // its attach/assignee/counter events fold onto it. Join columns the
+  // row payload doesn't carry keep the view's current values (a NEW card
+  // starts with empty joins — its join rows are their own events, in
+  // this or a later burst). New identity per the #243 wire contract: the
+  // row lands as a fresh object, unchanged cards keep theirs.
+  if (plan.cardRows.size > 0) {
+    const byId = new Map(draft.cards.map((card) => [card.id, card]));
+    const folded = new Map<string, CardView>();
+    for (const row of plan.cardRows.values()) {
+      const existing = byId.get(row.id);
+      folded.set(
+        row.id,
+        existing
+          ? { ...existing, ...row }
+          : { ...row, tags: [], assignees: [], comment_count: 0, last_comment_at: null },
+      );
+    }
+    draft.cards = draft.cards.map((card) => folded.get(card.id) ?? card).concat(
+      [...folded.values()].filter((card) => !byId.has(card.id)),
+    );
   }
 
   // Join rows fold in O(1) per op, no fetch (ADR-3). Applied BEFORE the
@@ -338,6 +385,7 @@ export function applyFold(draft: BoardSnapshot, plan: FoldPlan, views: CardView[
     plan.listDeletes.size > 0 ||
     plan.listUpserts.length > 0 ||
     plan.cardDeletes.size > 0 ||
+    plan.cardRows.size > 0 ||
     views.length > 0
   ) {
     sortCards(draft);
