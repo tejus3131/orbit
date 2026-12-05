@@ -15,16 +15,18 @@
 // slot (the sibling case would deadlock itself). Production rides
 // HTTP/2, which multiplexes; the local Node server does not.
 //
-// The two-tab journey runs FIRST and its sign-out revokes the owner's
-// server-side session — the storageState file's cookies are dead after
-// it. The next-user journey therefore starts from admin's untouched
-// storageState (the shared device story is the same for any first
-// user; only the next user's sign-in needs the real UI).
+// Every journey here ends a session, so every journey first signs in
+// a session of its own: the seeded storageState files are shared with
+// the rest of the suite (j11 sweeps as the owner; r126 binds as
+// admin), and a sign-out revokes the session a file holds for every
+// later spec that reads it. A fresh context signs in by the real
+// ceremony and ends only what it created — and the shared-device story
+// gains the sign-in a real shared device starts with.
 import { expect, test, type Page } from '@playwright/test';
 
 import { signInWithMagicLink } from './support/auth';
 import { gotoHydrated, openHome } from './support/board';
-import { authFile, BOARDS, ROLES, USERS } from './support/seed';
+import { BOARDS, ROLES, USERS } from './support/seed';
 
 /** The data cache's keys, straight from the shared per-origin store.
  *  Keys are scoped per user by prefix (`<userId>:…`, lib/cache.ts), so
@@ -65,21 +67,26 @@ async function cacheKeys(page: Page): Promise<string[]> {
 }
 
 test.describe('the sibling tabs (signed in as the owner)', () => {
-  test.use({ storageState: authFile('owner') });
-
   test('a sign-out in one tab reaches its sibling at once, leaving nothing on the device', async ({
-    page,
-    context,
+    browser,
   }) => {
+    // The session this journey ends is its own: the seeded storageState
+    // files are shared with the rest of the suite (j11 sweeps as the
+    // owner; r126 binds as admin), and a sign-out revokes the session a
+    // file holds for every later spec that reads it. A fresh context
+    // signs the owner in by the real ceremony and ends only that.
+    const context = await browser.newContext();
+    // Tab A — /profile: signed in, one live wire only (the inbox), so
+    // the sign-out POST keeps a connection slot beside the tabs' four.
+    const tabA = await context.newPage();
+    await signInWithMagicLink(tabA, ROLES.owner.email);
+    await gotoHydrated(tabA, '/profile');
+    await expect(tabA.getByRole('button', { name: ROLES.owner.name })).toBeVisible();
+
     // Tab B — the live board: the full signed-in surface, stream included.
     const tabB = await context.newPage();
     await gotoHydrated(tabB, `/b/${BOARDS.roadmap}`);
     await expect(tabB.locator('section[data-column]').first()).toBeVisible();
-
-    // Tab A — /profile: signed in, one live wire only (the inbox), so the
-    // sign-out POST keeps a connection slot beside the tabs' four.
-    await gotoHydrated(page, '/profile');
-    await expect(page.getByRole('button', { name: ROLES.owner.name })).toBeVisible();
 
     // The device's cache holds this user's entries before the sign-out
     // (the board's live view seeded its user-scoped key).
@@ -92,11 +99,11 @@ test.describe('the sibling tabs (signed in as the owner)', () => {
       .toBe(true);
 
     // Sign out in tab A.
-    await page.getByRole('button', { name: ROLES.owner.name }).click();
-    await page.getByRole('menuitem', { name: 'Sign out' }).click();
+    await tabA.getByRole('button', { name: ROLES.owner.name }).click();
+    await tabA.getByRole('menuitem', { name: 'Sign out' }).click();
 
     // The signing-out tab lands signed-out (its own path, #238).
-    await expect(page.getByRole('navigation').getByRole('link', { name: 'Sign in' })).toBeVisible();
+    await expect(tabA.getByRole('navigation').getByRole('link', { name: 'Sign in' })).toBeVisible();
 
     // The sibling flips within the same second — no click, no reload: the
     // broadcast (sent as the sign-out landed, never before) told it.
@@ -121,13 +128,17 @@ test.describe('the sibling tabs (signed in as the owner)', () => {
         message: 'no owner-scoped cache entry survives the sign-out',
       })
       .toEqual([]);
+    await context.close();
   });
 });
 
 test.describe('the shared device (signed in as admin)', () => {
-  test.use({ storageState: authFile('admin') });
-
-  test('the next user on this device reads only their own cache scope', async ({ page }) => {
+  test('the next user on this device reads only their own cache scope', async ({ browser }) => {
+    // Own session (see the sibling journey): the seeded admin file is
+    // r126's too — this journey ends only the session it created.
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    await signInWithMagicLink(page, ROLES.admin.email);
     await openHome(page);
     await expect(page.getByRole('button', { name: ROLES.admin.name })).toBeVisible();
 
@@ -157,5 +168,6 @@ test.describe('the shared device (signed in as admin)', () => {
       })
       .toBe(true);
     expect((await cacheKeys(page)).filter((key) => key.startsWith(adam))).toEqual([]);
+    await context.close();
   });
 });
