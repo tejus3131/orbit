@@ -7,13 +7,9 @@
 // toast. The dashboard's Updates strip and /notifications read the same
 // shared live query.
 import { For, Show, createMemo, createSignal, onCleanup, onSettled } from 'solid-js';
-import { liveQuery, useNavigate } from '@solidjs/router';
+import { useNavigate } from '@solidjs/router';
 
-import {
-  markNotificationSeen,
-  notificationsStream,
-  type NotificationRow,
-} from '../lib/notifications';
+import { markNotificationSeen, type NotificationRow } from '../lib/notifications';
 import {
   isChatRow,
   hrefToPath,
@@ -94,7 +90,10 @@ type Toast = NotificationRow & { key: string; text: string; busy?: boolean };
 export function NotificationFeed() {
   const navigate = useNavigate();
   const me = createMemo(() => getMe());
-  const inboxLive = liveQuery(notificationsStream, 'inbox');
+  // Card #293: the toast feed's source choice lives in the dynamically-
+  // imported notifications-rt module, beside the bell (the shared fork):
+  // flag ON the personal topic — notificationsStream is never invoked;
+  // flag OFF the exact v1 live channel, byte-identical (A7).
 
   const [toasts, setToasts] = createSignal<Toast[]>([]);
   let bootstrapped = false;
@@ -163,8 +162,14 @@ export function NotificationFeed() {
     void (async () => {
       try {
         // The adopt point (#241): the shell may unmount (sign-out) while
-        // the query resolves — nothing will ever pull that iterable.
-        const stream = cancellable(await inboxLive());
+        // the query resolves — nothing will ever pull that iterable. The
+        // source is chosen inside the dynamically-imported module — the
+        // shell's budget carries neither it nor the flags machinery.
+        const stream = cancellable(
+          await import('../lib/notifications-rt').then((m) =>
+            m.inboxSource(() => me()?.id ?? null),
+          ),
+        );
         if (disposed) {
           stream.cancel();
           return;

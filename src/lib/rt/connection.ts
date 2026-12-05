@@ -116,6 +116,20 @@ export type RtTransportOptions = {
   /** The D6 feed-changed notice: id-less, no read — the cached feed
    *  window may be stale; the existing debounced read answers it. */
   onFeedChanged?: () => void;
+  /** The consumer's OWN notice handling: when provided, D2's id-only
+   *  notices are delivered here per burst INSTEAD of the generic
+   *  targeted single-row read. The inbox is the designed consumer —
+   *  ADR-0030 D2 names its joined re-read (getMyInbox's display shape)
+   *  THE targeted read for notifications, so the transport's generic
+   *  read would be dead weight, not the A5 exception. */
+  onNotices?: (
+    notices: ReadonlyArray<{
+      entity: RtNoticeEntity;
+      id: string;
+      op: RtOp;
+      topicKind: RtTopicKind;
+    }>,
+  ) => void;
   /** A refused join (RLS denied the topic). Never retried silently. */
   onDenied?: (scope: RtScope) => void;
   /** The wire's connection state, per scope — the same three words the
@@ -290,6 +304,12 @@ export function createRtTransport(options: RtTransportOptions): RtTransport {
     noticeTimer = null;
     const batch = [...pendingNotices.values()];
     pendingNotices.clear();
+    // The consumer's own notice path: the burst is handed over whole —
+    // still coalesced (one entry per entity+id), never read here.
+    if (options.onNotices) {
+      options.onNotices(batch);
+      return;
+    }
     const foldEvents: FoldEvent[] = [];
     const rows: RtRowEvent[] = [];
     for (const notice of batch) {

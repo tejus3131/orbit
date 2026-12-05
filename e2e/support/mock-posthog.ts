@@ -45,9 +45,10 @@ export const WORKSPACE_FLAG_VALUES: Record<string, { enabled: boolean; variant: 
 const FORCED_FOR_DISTINCT_ID = USERS.mia;
 
 /** The distinct_ids the workspace journey's mock forces for: its admin
- *  observer and owner actor — the two contexts the two-context journey
- *  opens on the flag-on server. */
-export const WORKSPACE_FORCED_IDS = [USERS.adam, USERS.olivia];
+ *  observer, owner actor, and the inbox journey's invitee (Bea — her
+ *  contexts must evaluate the flag ON for the accept-elsewhere leg to
+ *  ride the personal topic, card #293). */
+export const WORKSPACE_FORCED_IDS = [USERS.adam, USERS.olivia, USERS.bea];
 
 /** Start the stand-in on a FIXED loopback port: the webServer can be
  *  reused across Playwright runs (reuseExistingServer), and its baked-in

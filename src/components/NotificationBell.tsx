@@ -3,14 +3,13 @@
 // unread-only (checked rows disappear), one-click mark-read everywhere
 // (optimistic, instant), and Grant/Deny right on access requests.
 import { For, Show, createMemo, createSignal, onCleanup, onSettled } from 'solid-js';
-import { liveQuery, useNavigate } from '@solidjs/router';
+import { useNavigate } from '@solidjs/router';
 
 import { Avatar } from './Avatar';
 import {
   getMyInboxPage,
   markInboxSeen,
   markNotificationSeen,
-  notificationsStream,
   type NotificationRow,
 } from '../lib/notifications';
 import {
@@ -32,7 +31,12 @@ import { AccessRequestActions, InviteActions, inviteTokenOf } from './AccessRequ
 export function NotificationBell() {
   const navigate = useNavigate();
   const me = createMemo(() => getMe());
-  const inboxLive = liveQuery(notificationsStream, 'inbox');
+  // Card #293: the inbox's source choice lives in the dynamically-
+  // imported notifications-rt module (the shell's budget carries no
+  // flags machinery): flag ON the personal topic (user:<uid>) —
+  // notificationsStream is never invoked, each id-only notice drives
+  // the ONE joined re-read; flag OFF the exact v1 live channel,
+  // byte-identical (A7). One path per mount — no third path (D8).
   // #241 — the shell owns this subscription for as long as it is signed
   // in: sign-out unmounts the bell (a route change to /sign-in), and a
   // raw for-await parks on the quiet inbox channel forever — the cancel
@@ -98,8 +102,13 @@ export function NotificationBell() {
         // transport failure leaves the saved rows standing — offline
         // the bell opens on what the predownload saved. The stream
         // adopts its source lazily and cancels it cleanly (#241's
-        // lifetime contract is built into the wrapper).
-        const stream = cachedStream('inbox', () => inboxLive());
+        // lifetime contract is built into the wrapper). The source
+        // itself is chosen inside the dynamically-imported module —
+        // the shell's budget carries neither it nor the flags
+        // machinery.
+        const stream = cachedStream('inbox', () =>
+          import('../lib/notifications-rt').then((m) => m.inboxSource(() => me()?.id ?? null)),
+        );
         if (disposed) {
           stream.cancel();
           return;

@@ -75,6 +75,7 @@ function makeTransport(
     authToken?: () => Promise<string | null>;
     catchUp?: (scope: RtScope, sinceRev: number) => void | Promise<void>;
     burstMs?: number;
+    onNotices?: Parameters<typeof createRtTransport>[0]['onNotices'];
   } = {},
 ) {
   const foldBatches: FoldEvent[][] = [];
@@ -88,6 +89,7 @@ function makeTransport(
     onFeedChanged: () => {
       feedChanged += 1;
     },
+    onNotices: over.onNotices,
     onDenied: (scope) => denied.push(scope),
     catchUp: over.catchUp,
     client: harness.client,
@@ -466,6 +468,38 @@ describe('D2 notices: one coalesced targeted read per row', () => {
       broadcast(harness, 0, { entity: 'board', id: 'b1', op: 'delete' });
       await vi.advanceTimersByTimeAsync(10);
       expect(foldBatches).toEqual([[{ kind: 'resync', trigger: 'board-delete' }]]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('the consumer-owned notice path (card #293): the burst is handed over whole, unread here', async () => {
+    vi.useFakeTimers();
+    try {
+      const harness = makeClient();
+      harness.rows.set('notifications:n1', { id: 'n1', kind: 'mention' });
+      const notices: Array<{ entity: string; id: string; op: string }> = [];
+      const { transport } = makeTransport(harness, {
+        burstMs: 10,
+        onNotices: (batch) => {
+          for (const notice of batch) notices.push(notice);
+        },
+      });
+      transport.acquire({ kind: 'user', id: 'u1' });
+      await vi.waitFor(() => expect(harness.channels.length).toBe(1));
+      harness.channels[0]!.status?.('SUBSCRIBED');
+      broadcast(harness, 0, { entity: 'notification', id: 'n1', op: 'insert' });
+      broadcast(harness, 0, { entity: 'notification', id: 'n1', op: 'update' });
+      broadcast(harness, 0, { entity: 'workspace_invite', id: 'i1', op: 'insert' });
+      await vi.advanceTimersByTimeAsync(10);
+      // Coalesced per row (two entries), delivered ONCE per burst — and
+      // the generic targeted read never ran (the consumer's joined
+      // re-read IS the D2 read; a second would be dead weight).
+      expect(notices).toEqual([
+        { entity: 'notification', id: 'n1', op: 'update', topicKind: 'user' },
+        { entity: 'workspace_invite', id: 'i1', op: 'insert', topicKind: 'user' },
+      ]);
+      expect(harness.calls.filter((call) => call.startsWith('read:')).length).toBe(0);
     } finally {
       vi.useRealTimers();
     }
