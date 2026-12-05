@@ -208,13 +208,25 @@ test('perf journey: dashboard → board → card → chat → back', async ({ pa
   //    so the chosen board's first open is still a genuinely COLD one
   //    (the probe boards' board-open marks stay in the buffer too —
   //    honest data, the artifact carries them).
+  //
+  //    The pointer never touches a tile (#139's tile-hover prefetch):
+  //    BoardCard warms the board snapshot onMouseEnter (PR #309), and
+  //    Playwright's .click() hovers first — a warm cache entry here
+  //    would fake the measured open. The probe clicks are synthetic
+  //    (dispatchEvent): the router intercepts the bubbled anchor click
+  //    exactly as it does a real one, but the pointer never moves. The
+  //    pointer also parks off the grid before the first probe — step 1
+  //    left it over the workspace picker's Open button, and Chromium
+  //    re-evaluates hover after layout changes, so the resting cursor
+  //    could land on a tile of the freshly rendered grid.
   let boardUrl = '';
   await timed('board-cold', async () => {
+    await page.mouse.move(0, 0);
     const links = page.locator('a[href^="/b/"]');
     const total = await links.count();
     if (total === 0) throw new Error(`perf journey: no boards — ${NEEDS_DATA}`);
     for (let i = 0; i < total; i++) {
-      await links.nth(i).click();
+      await links.nth(i).dispatchEvent('click');
       try {
         await expect(page.locator('article[data-card]').first()).toBeVisible({
           timeout: 5_000,
