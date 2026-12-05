@@ -4,32 +4,39 @@
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/tejus3131/orbit/badge)](https://scorecard.dev/viewer/?uri=github.com/tejus3131/orbit)
 [![Release](https://img.shields.io/github/v/release/tejus3131/orbit)](https://github.com/tejus3131/orbit/releases)
 
-Orbit is a team workspace: kanban boards, cards, realtime chat, and an
-MCP server that lets AI agents work _as team members_ — every agent action
-runs under the acting user's permissions and lands in the same timelines
-and notifications a human's would.
+**A shared workspace for people and AI agents.** → [orbit.tejusgupta.dev](https://orbit.tejusgupta.dev)
 
-Built on **SolidStart 2 + Supabase** (Postgres, RLS, Realtime), deployed
-to **Cloudflare Workers**.
+Orbit is a collaborative workspace for teams and AI agents. Organize work
+on boards, discuss it in chat, and connect agents through MCP (Model
+Context Protocol). People and agents work with shared context, while
+permissions and activity stay consistent across the workspace.
 
-## What's in the box
+**The problem it solves:** work is split three ways — the task board,
+the conversation about the task, and the AI tool doing part of it.
+People repeat instructions, lose track of changes, and can't see what
+an agent did or on whose authority. Orbit brings all three into one
+shared place ([product vision](docs/product/vision.md)).
 
-- **Boards → lists → cards** with drag-and-drop, tags, assignees,
-  priorities, and per-card timelines
-- **Realtime everything** — an outbox sync engine applies your edits
-  instantly, relays them to peers as provisional predictions, and
-  reconciles against the database echo. No spinners on mutations.
-- **Board chat + card comments** with markdown, @mentions (people, teams,
-  cards, boards, tags), and edit/delete with tombstones
-- **The MCP server** — connect Claude, Cursor, VS Code, or any MCP
-  client: OAuth-capable clients sign in through Orbit's consent page,
-  where you pick the workspaces and permissions the agent gets; a
-  manually minted personal access token works for the rest. Agents get a
-  permission-scoped subset of the same operations the web app has
-- **Cached reads** — boards (cards, card details, chat) and the
-  workspace pages (members, teams, tags, search) paint from an IndexedDB
-  cache on re-open while the network revalidates; other pages, including
-  the dashboard's board list, still load from the network
+## What you can do
+
+- **Organize the work** on kanban boards — lists, cards, tags,
+  assignees, and priorities, with a timeline on every card
+- **Discuss it where it lives** — board chat and card comments with
+  markdown, @mentions, and notifications; everyone sees changes the
+  moment they happen, with no spinners on edits
+- **Bring in agents, on your terms** — connect Claude, Cursor, VS Code,
+  or any MCP-compatible agent. OAuth-capable clients sign in through
+  Orbit's consent page, where you pick the workspaces and permissions
+  the agent gets; a manually minted personal access token works for the
+  rest. An agent never does more than the person who connected it, and
+  its actions show up in the same timelines and notifications as a
+  human's, marked as agent-made
+- **Get back to context fast** — boards and workspace pages reopen
+  instantly from a local cache and refresh in the background
+
+The full capability story, with the claim discipline behind every line
+above, is in [`docs/product/brand-guidelines.md`](docs/product/brand-guidelines.md)
+and [`docs/product/vision.md`](docs/product/vision.md).
 
 ## Project docs
 
@@ -76,6 +83,9 @@ to **Cloudflare Workers**.
   for documentation changes.
 
 ## Developing
+
+Orbit is built on SolidStart 2 + Supabase (Postgres, RLS, Realtime) and
+deployed to Cloudflare Workers. To run it locally:
 
 ```bash
 pnpm install
