@@ -12,10 +12,10 @@
 // writes the store. Views never write it.
 //
 // Scope: tags and the `card_tags` join rows (phase 1); cards and lists
-// (phase 2's first slice, #134); and the workspace roster — members,
-// teams, team memberships and board access (phase 2's third slice,
-// #134). Boards and counters join later; the shape below is the
-// pattern they follow.
+// (phase 2's first slice, #134); the workspace roster — members, teams,
+// team memberships and board access (phase 2's third slice, #134); and
+// board rows (phase 2's fourth slice, #134). Counters join later; the
+// shape below is the pattern they follow.
 //
 // Per-entity cache (ADR-2): every tag row write-throughs to the cache as
 // `tag:${id}` — the vocabulary is tiny, stable, and shared by every
@@ -29,10 +29,12 @@ import { createContext, createStore, useContext } from 'solid-js';
 
 import { cachePut } from './cache';
 import { captureSyncIngestMalformed } from './telemetry';
-import { cardGuard, listGuard, tagGuard } from './sync';
+import { BOARD_ENTITY, cardGuard, listGuard, tagGuard } from './sync';
+import { createWorkspaceSlices } from './entity-store-workspace';
 import type { BoardOpPayload } from './board-ops';
-import type { BoardSnapshot, CardView, ListRow } from './boards';
+import type { BoardSnapshot, BoardSummary, BoardsSnapshot, CardView, ListRow } from './boards';
 import type { Member, WorkspaceDetail } from './workspaces';
+import type { WorkspaceOpPayload } from './workspace-ops';
 
 /** A tag row — the workspace's shared vocabulary. Names are the mutable
  * part (a rename keeps every `tag:<uuid>` chip link alive); tags are
@@ -56,6 +58,12 @@ export type CardEntity = Omit<CardView, 'tags'>;
 /** A list row — immutable shape from the snapshot; renames patch the
  * one row in place. */
 export type ListEntity = ListRow;
+
+/** A board row — the one place a board's name, description, policy and
+ *  retire state live (#134 phase 2, fourth slice). Retired boards drop
+ *  out (the dashboard's live unit excludes them, #268; a revive
+ *  re-ingests the row from its snapshot). */
+export type BoardEntity = BoardSummary;
 
 /** A workspace member row — id-keyed by user id. The role is the
  * mutable part (a role change patches the one row in place). */
@@ -96,7 +104,10 @@ export type MemberPatch = { user_id: string } & Partial<Omit<Member, 'user_id'>>
 /** A partial team row, same contract. */
 export type TeamPatch = { id: string } & Partial<Omit<TeamEntity, 'id'>>;
 
-type State = {
+/** The store's shape — exported for the workspace-slice module
+ *  (`entity-store-workspace.ts`), which operates on the same state
+ *  through the same setter. */
+export type State = {
   /** tag id → row. The one place a tag's name lives. */
   tags: Record<string, TagEntity>;
   /** card id → tag id → join row. */
@@ -116,6 +127,11 @@ type State = {
   listCardIds: Record<string, Record<string, true>>;
   /** board id → list id → true. Same id-index shape. */
   boardListIds: Record<string, Record<string, true>>;
+  /** board id → row. The one place a board's name and policy live
+   *  (#134 phase 2, fourth slice). */
+  boards: Record<string, BoardEntity>;
+  /** workspace id → board id → true. */
+  workspaceBoardIds: Record<string, Record<string, true>>;
   /** member user id → row. The one place a member's role and profile
    * live (#134 phase 2, slice 3). */
   members: Record<string, MemberEntity>;
@@ -160,6 +176,11 @@ export type EntityStore = {
    * the store never carries (the echo's snapshot ingests the durable
    * row), and list/board ops have no reader yet. */
   writeBoardOp: (payload: BoardOpPayload, now: string) => void;
+  /** The workspace-op decode (the dashboard's ops, #134): a board
+   *  retire/delete drops the store row the same instant the view
+   *  applies. A create mints a TEMP id the store never carries — the
+   *  echo's snapshot ingests the durable row. */
+  writeWorkspaceOp: (payload: WorkspaceOpPayload, now: string) => void;
   /** Upsert member rows for one workspace. Partial rows patch single
    * fields (a role change carries id + role) and never blank what they
    * don't carry. `rebuild: true` (a full workspace detail) re-indexes
@@ -186,6 +207,16 @@ export type EntityStore = {
   ) => void;
   /** Patch one membership link: role upsert, `null` removes. */
   writeTeamMember: (teamId: string, userId: string, role: 'admin' | 'member' | null) => void;
+  /** Upsert board rows (#134, fourth slice). Rows carry their own
+   *  workspace id (the dashboard's snapshot spans workspaces);
+   *  `rebuild` (the dashboard's durable emission — the RLS-filtered
+   *  authority for every workspace it carries) recomputes every
+   *  workspace index from the rows, so boards that vanished (retired,
+   *  deleted, access lost) drop out. */
+  writeBoards: (rows: BoardSummary[], options?: { rebuild?: boolean }) => void;
+  /** Remove one board row and its index entries (the retire/delete op
+   *  path's decode). */
+  removeBoard: (boardId: string) => void;
   /** Upsert per-user access override rows for one workspace. `rebuild`
    * (a full workspace detail) re-indexes — overrides the snapshot no
    * longer carries drop out. */
@@ -214,6 +245,12 @@ export type EntityStore = {
   /** The card's durable row. Undefined for a provisional (temp-id) row —
    * the view's optimistic machinery owns those until the echo. */
   cardById: (id: string) => CardEntity | undefined;
+  /** The board's durable row (#134, fourth slice). */
+  boardById: (id: string) => BoardEntity | undefined;
+  /** The workspace's boards, newest-activity first (the dashboard
+   *  merge's own order). Retired boards are absent — the live unit
+   *  excludes them (#268). */
+  boardsOfWorkspace: (workspaceId: string) => BoardEntity[];
   /** The list's cards, position-sorted (the view merge's own order,
    * `sortBoardDraft`). Resolved cards stay — the view filters them, the
    * store keeps the rows (a resolved card is hidden, not gone, 0059). */
@@ -245,6 +282,12 @@ export type EntityStore = {
    * this snapshot's — the op already wrote the store, and the snapshot's
    * read predates that write. */
   ingestBoardSnapshot: (snapshot: BoardSnapshot, keep?: ReadonlySet<string>) => void;
+  /** The dashboard's durable emission (#134, fourth slice): the
+   *  RLS-filtered board list across the viewer's workspaces, newest
+   *  activity first. `keep` is the engine's in-flight guard set
+   *  (#243) — board ops guard RAW board ids (the registry's
+   *  `guardsForBoardsOp` mints raw, like members today). */
+  ingestBoardsSnapshot: (snapshot: BoardsSnapshot, keep?: ReadonlySet<string>) => void;
   /** A durable workspace detail: the full tag vocabulary, re-indexed.
    *  `keep` is the engine's in-flight guard set (#243): a relayed rename
    *  the snapshot's read predates must not revert the store — a guarded
@@ -261,6 +304,8 @@ export function createEntityStore(): EntityStore {
     lists: {},
     listCardIds: {},
     boardListIds: {},
+    boards: {},
+    workspaceBoardIds: {},
     members: {},
     workspaceMemberIds: {},
     teams: {},
@@ -397,188 +442,6 @@ export function createEntityStore(): EntityStore {
     });
   };
 
-  // ── members, teams, memberships, access (#134 phase 2, slice 3) ─────
-  // The same identity-stable merge the cards run: a re-ingested detail
-  // must not churn references for every selector watching a row. These
-  // rows are memory-only (no cache write-through, like cards and
-  // lists): the workspace detail's own cache entry (`ws-detail:<id>`)
-  // carries the roster, and no surface reads a member before its
-  // detail snapshot lands. The partial-row merge means the op path can
-  // patch a single field (a role change) without the full row.
-  const sameMember = (a: MemberEntity, b: MemberEntity) =>
-    a.role === b.role &&
-    a.display_name === b.display_name &&
-    a.username === b.username &&
-    a.email === b.email &&
-    a.avatar_url === b.avatar_url &&
-    a.created_at === b.created_at;
-
-  const sameTeam = (a: TeamEntity, b: TeamEntity) =>
-    a.workspace_id === b.workspace_id && a.name === b.name && a.description === b.description;
-
-  /** Index an entity id under its workspace id set, replacing the set
-   * on rebuild (the snapshot is authoritative for the workspace). */
-  const indexUnder = (
-    index: Record<string, Record<string, true>>,
-    workspaceId: string,
-    ids: string[],
-    rebuild?: boolean,
-  ) => {
-    if (!workspaceId) return;
-    const set: Record<string, true> = rebuild ? {} : { ...index[workspaceId] };
-    for (const id of ids) set[id] = true;
-    index[workspaceId] = set;
-  };
-
-  const writeMembers: EntityStore['writeMembers'] = (workspaceId, rows, options) => {
-    const ids: string[] = [];
-    setState((draft) => {
-      for (const row of rows) {
-        const existing = draft.members[row.user_id];
-        const next: MemberEntity = existing
-          ? { ...existing, ...row }
-          : {
-              user_id: row.user_id,
-              role: row.role ?? 'member',
-              display_name: row.display_name ?? null,
-              username: row.username ?? null,
-              email: row.email ?? null,
-              avatar_url: row.avatar_url ?? null,
-              created_at: row.created_at ?? '',
-            };
-        ids.push(row.user_id);
-        if (existing && sameMember(existing, next)) continue; // identity-stable: no churn
-        draft.members[row.user_id] = next;
-      }
-      indexUnder(draft.workspaceMemberIds, workspaceId, ids, options?.rebuild);
-    });
-  };
-
-  const removeMember: EntityStore['removeMember'] = (userId) => {
-    setState((draft) => {
-      delete draft.members[userId];
-      for (const ids of Object.values(draft.workspaceMemberIds)) delete ids[userId];
-      // Every override the member held goes with them — a suffix match
-      // on the composite key (`${board}:${user}`); the workspace id is
-      // not known here, so the index entries drop by the same match.
-      for (const key of Object.keys(draft.boardAccess)) {
-        if (!key.endsWith(`:${userId}`)) continue;
-        delete draft.boardAccess[key];
-        for (const ids of Object.values(draft.workspaceAccessIds)) delete ids[key];
-      }
-    });
-  };
-
-  const writeTeams: EntityStore['writeTeams'] = (workspaceId, rows, options) => {
-    const ids: string[] = [];
-    setState((draft) => {
-      for (const row of rows) {
-        const existing = draft.teams[row.id];
-        const next: TeamEntity = existing
-          ? { ...existing, ...row }
-          : {
-              id: row.id,
-              workspace_id: workspaceId,
-              name: row.name ?? '',
-              description: row.description ?? '',
-            };
-        ids.push(row.id);
-        if (existing && sameTeam(existing, next)) continue; // identity-stable
-        draft.teams[row.id] = next;
-      }
-      indexUnder(draft.workspaceTeamIds, workspaceId, ids, options?.rebuild);
-    });
-  };
-
-  const removeTeam: EntityStore['removeTeam'] = (teamId) => {
-    setState((draft) => {
-      delete draft.teams[teamId];
-      for (const ids of Object.values(draft.workspaceTeamIds)) delete ids[teamId];
-      delete draft.teamMembers[teamId];
-      for (const key of Object.keys(draft.teamAccess)) {
-        if (!key.endsWith(`:${teamId}`)) continue;
-        delete draft.teamAccess[key];
-        for (const ids of Object.values(draft.workspaceTeamAccessIds)) delete ids[key];
-      }
-    });
-  };
-
-  const writeTeamMembers: EntityStore['writeTeamMembers'] = (teamId, rows, options) => {
-    setState((draft) => {
-      const current = draft.teamMembers[teamId];
-      const next: Record<string, TeamMemberLink> = options?.rebuild ? {} : { ...current };
-      for (const row of rows)
-        next[row.user_id] = { team_id: teamId, user_id: row.user_id, role: row.role };
-      if (
-        current !== undefined &&
-        Object.keys(current).length === Object.keys(next).length &&
-        Object.values(next).every((link) => current[link.user_id]?.role === link.role)
-      ) {
-        return; // identity-stable: no write, no churn
-      }
-      draft.teamMembers[teamId] = next;
-    });
-  };
-
-  const writeTeamMember: EntityStore['writeTeamMember'] = (teamId, userId, role) => {
-    setState((draft) => {
-      const current = draft.teamMembers[teamId];
-      if (role === null) {
-        if (current?.[userId] === undefined) return;
-        const next = { ...current };
-        delete next[userId];
-        draft.teamMembers[teamId] = next;
-        return;
-      }
-      const next = { ...current, [userId]: { team_id: teamId, user_id: userId, role } };
-      if (current?.[userId]?.role === role) return; // identity-stable
-      draft.teamMembers[teamId] = next;
-    });
-  };
-
-  /** Access rows: the same rebuild-scoped upsert for both the per-user
-   *  overrides and the per-team grants. Unlike tags, a dropped access
-   *  row's key is globally unique (board:user / board:team) — no other
-   *  surface links it — so a rebuild DELETES the rows the snapshot no
-   *  longer carries (a stale grant must never answer a read). */
-  const writeBoardAccess: EntityStore['writeBoardAccess'] = (workspaceId, rows, options) => {
-    setState((draft) => {
-      const prior = options?.rebuild
-        ? Object.keys(draft.workspaceAccessIds[workspaceId] ?? {})
-        : [];
-      const keys: string[] = [];
-      for (const row of rows) {
-        const key = `${row.board_id}:${row.user_id}`;
-        keys.push(key);
-        if (draft.boardAccess[key]?.access === row.access) continue; // identity-stable
-        draft.boardAccess[key] = row;
-      }
-      for (const key of prior) {
-        if (!keys.includes(key)) delete draft.boardAccess[key];
-      }
-      indexUnder(draft.workspaceAccessIds, workspaceId, keys, options?.rebuild);
-    });
-  };
-
-  const writeTeamAccess: EntityStore['writeTeamAccess'] = (workspaceId, rows, options) => {
-    setState((draft) => {
-      const prior = options?.rebuild
-        ? Object.keys(draft.workspaceTeamAccessIds[workspaceId] ?? {})
-        : [];
-      const keys: string[] = [];
-      for (const row of rows) {
-        const key = `${row.board_id}:${row.team_id}`;
-        keys.push(key);
-        if (draft.teamAccess[key]?.access === row.access) continue; // identity-stable
-        draft.teamAccess[key] = row;
-      }
-      for (const key of prior) {
-        if (!keys.includes(key)) delete draft.teamAccess[key];
-      }
-      indexUnder(draft.workspaceTeamAccessIds, workspaceId, keys, options?.rebuild);
-    });
-  };
-
   const writeBoardOp: EntityStore['writeBoardOp'] = (payload, now) => {
     // Reads before writes: every branch resolves its target row first, so
     // a guarded snapshot that lands mid-flight can never interleave.
@@ -660,6 +523,8 @@ export function createEntityStore(): EntityStore {
       draft.lists = {};
       draft.listCardIds = {};
       draft.boardListIds = {};
+      draft.boards = {};
+      draft.workspaceBoardIds = {};
       draft.members = {};
       draft.workspaceMemberIds = {};
       draft.teams = {};
@@ -710,52 +575,6 @@ export function createEntityStore(): EntityStore {
     return out.sort((a, b) => a.position - b.position);
   };
 
-  const memberById: EntityStore['memberById'] = (id) => state.members[id];
-
-  const membersOfWorkspace: EntityStore['membersOfWorkspace'] = (workspaceId) => {
-    const ids = state.workspaceMemberIds[workspaceId];
-    if (!ids) return [];
-    const out: MemberEntity[] = [];
-    for (const id of Object.keys(ids)) {
-      const member = state.members[id];
-      if (member) out.push(member);
-    }
-    // The detail merge's own order: joined-at, ascending.
-    return out.sort((a, b) => +new Date(a.created_at) - +new Date(b.created_at));
-  };
-
-  const teamById: EntityStore['teamById'] = (id) => state.teams[id];
-
-  const teamsOfWorkspace: EntityStore['teamsOfWorkspace'] = (workspaceId) => {
-    const ids = state.workspaceTeamIds[workspaceId];
-    if (!ids) return [];
-    const out: TeamEntity[] = [];
-    for (const id of Object.keys(ids)) {
-      const team = state.teams[id];
-      if (team) out.push(team);
-    }
-    // The detail merge's own order: name, ascending.
-    return out.sort((a, b) => a.name.localeCompare(b.name));
-  };
-
-  const teamMembersOf: EntityStore['teamMembersOf'] = (teamId) => {
-    const links = state.teamMembers[teamId];
-    if (!links) return [];
-    return Object.values(links); // insertion order — the server's
-  };
-
-  const accessOverrideFor: EntityStore['accessOverrideFor'] = (boardId, userId) =>
-    state.boardAccess[`${boardId}:${userId}`];
-
-  const teamAccessForBoard: EntityStore['teamAccessForBoard'] = (boardId) => {
-    const prefix = `${boardId}:`;
-    const out: TeamAccessEntity[] = [];
-    for (const [key, row] of Object.entries(state.teamAccess)) {
-      if (key.startsWith(prefix)) out.push(row);
-    }
-    return out;
-  };
-
   const ingestBoardSnapshot: EntityStore['ingestBoardSnapshot'] = (snapshot, keep) => {
     // This runs inside the engine's merge effect (sync.ts's
     // applyWithRetire), where a throw is uncaught: it halts the whole
@@ -783,6 +602,19 @@ export function createEntityStore(): EntityStore {
       return;
     }
     const workspaceId = snapshot.board.workspace_id ?? '';
+    // The board row itself joins the store (#134, fourth slice) — the
+    // dashboard resolves it by id. A denied snapshot's placeholder row
+    // (the EMPTY_BOARD shape) never lands: it is not the board. An
+    // in-flight board rename guards the literal `board` key (the
+    // registry's BOARD_ENTITY) — the guarded row keeps the name the op
+    // already wrote (#243).
+    if (!snapshot.denied && snapshot.board.id) {
+      const guarded =
+        keep?.has(BOARD_ENTITY) && state.boards[snapshot.board.id]
+          ? state.boards[snapshot.board.id]
+          : snapshot.board;
+      workspace.writeBoards([guarded]);
+    }
     const tagRows = new Map<string, TagRow>();
     for (const card of snapshot.cards) {
       for (const tag of card.tags) tagRows.set(tag.id, tag);
@@ -853,127 +685,28 @@ export function createEntityStore(): EntityStore {
     });
   };
 
-  const ingestWorkspaceDetail: EntityStore['ingestWorkspaceDetail'] = (detail, keep) => {
-    if (!detail.workspace.id) return;
-    // A guarded id stands in for its local row (#243): the snapshot's read
-    // may have started before the op's write landed, and its stale name
-    // must never clobber what the relay already wrote. Unknown guarded
-    // ids pass through untouched (nothing local to protect). Tags guard
-    // under their entity key (`tag:<id>`, #134 slice 3) — the pages that
-    // mint `tag-changed` read the store's tag rows.
-    const rows = keep
-      ? detail.tags.map((row) => (keep.has(tagGuard(row.id)) && state.tags[row.id]) || row)
-      : detail.tags;
-    writeTags(detail.workspace.id, rows, { rebuild: true });
-    // ── members, teams, memberships, access (#134 slice 3) ─────────────
-    // The detail is authoritative for the workspace it carries: every
-    // index rebuilds (entries that vanished drop out). A guarded row
-    // keeps its local value; the guard keys are the registry's
-    // (guardsForDetailOp): members and the access composite are still
-    // RAW ids (their surface switch holds the conversion — the
-    // members-page ops mint raw), teams and memberships already mint
-    // `team:`-prefixed keys, and tag keys arrive entity-keyed.
-    const wsId = detail.workspace.id;
-    writeMembers(
-      wsId,
-      keep
-        ? detail.members.map((m) => (keep.has(m.user_id) && state.members[m.user_id]) || m)
-        : detail.members,
-      { rebuild: true },
-    );
-    // Teams the detail no longer carries lost everything that hangs off
-    // them (the removeTeam op path drops the same): their membership
-    // links are meaningless without the row. The prior id set is read
-    // before writeTeams rebuilds the index — the rebuild erases it.
-    const priorTeamIds = Object.keys(state.workspaceTeamIds[wsId] ?? {});
-    writeTeams(
-      wsId,
-      keep
-        ? detail.teams.map((team) => (keep.has(`team:${team.id}`) && state.teams[team.id]) || team)
-        : detail.teams,
-      { rebuild: true },
-    );
-    for (const team of detail.teams) {
-      writeTeamMembers(
-        team.id,
-        keep
-          ? team.members.map(
-              (m) =>
-                (keep.has(`team:${team.id}:${m.user_id}`) &&
-                  state.teamMembers[team.id]?.[m.user_id]) ||
-                m,
-            )
-          : team.members,
-        { rebuild: true },
-      );
-    }
-    // Teams the detail no longer carries lost everything that hangs off
-    // them (the removeTeam op path drops the same): their membership
-    // links are meaningless without the row.
-    const carriedTeams = new Set(detail.teams.map((team) => team.id));
-    setState((draft) => {
-      for (const teamId of priorTeamIds) {
-        if (!carriedTeams.has(teamId)) delete draft.teamMembers[teamId];
-      }
-    });
-    writeBoardAccess(
-      wsId,
-      Object.entries(detail.access).map(([key, access]) => {
-        const at = key.lastIndexOf(':');
-        const row: BoardAccessEntity = {
-          board_id: key.slice(0, at),
-          user_id: key.slice(at + 1),
-          access,
-        };
-        // A guarded override keeps its local value (#243).
-        return (keep?.has(key) && state.boardAccess[key]) || row;
-      }),
-      { rebuild: true },
-    );
-    writeTeamAccess(
-      wsId,
-      Object.entries(detail.teamAccess).flatMap(([boardId, grants]) =>
-        grants.map((grant) => {
-          const key = `team-access:${boardId}:${grant.teamId}`;
-          const row: TeamAccessEntity = {
-            board_id: boardId,
-            team_id: grant.teamId,
-            access: grant.access,
-          };
-          return (keep?.has(key) && state.teamAccess[key]) || row;
-        }),
-      ),
-      { rebuild: true },
-    );
-  };
+  // The workspace-scoped slices (members, teams, memberships, access,
+  // boards — #134 slices 3–4) run on the same state through the same
+  // setter; the split is the file-size rule's (card #137), not a
+  // boundary: these are still the one store.
+  const workspace = createWorkspaceSlices({
+    state,
+    setState: (fn) => setState(fn),
+    writeTags,
+  });
 
   return {
     writeTags,
     writeCardTagLinks,
     writeBoardOp,
-    writeMembers,
-    removeMember,
-    writeTeams,
-    removeTeam,
-    writeTeamMembers,
-    writeTeamMember,
-    writeBoardAccess,
-    writeTeamAccess,
     clear,
     tagById,
     tagsOfCard,
     tagsOfWorkspace,
     cardById,
     cardsOfList,
-    memberById,
-    membersOfWorkspace,
-    teamById,
-    teamsOfWorkspace,
-    teamMembersOf,
-    accessOverrideFor,
-    teamAccessForBoard,
     ingestBoardSnapshot,
-    ingestWorkspaceDetail,
+    ...workspace,
   };
 }
 

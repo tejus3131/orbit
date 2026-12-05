@@ -30,19 +30,21 @@ The rule underneath it all:
 
 **Scope today:** the entity store carries tags, the `card_tags` join
 links, and (card #134, phase 2) the card and list rows with the
-membership index, plus (slice 3) the workspace roster — members, teams,
-team memberships and board access. The card surfaces read it: a face
-resolves its row by id (`cardById`), the card drawer resolves its open
-card the same way (store first; the threaded slice answers only for a
-cold paint or a provisional temp-id row), a board column resolves its
-membership through `cardsOfList`, and the members page resolves its
-roster through the workspace selectors (`membersOfWorkspace`,
-`teamsOfWorkspace`, `teamMembersOf`). The view keeps only its
-provisional (temp-id) rows, which the store cannot have until the echo
-ingests them. The drawer's board-wide reads (the `#` autocomplete, the
-markdown context's card numbers and cross-board refs) still reach views
-as snapshot slices, as do the dashboard's board list and the counters
-(read state); moving them into the store is the work L2's
+membership index, the board rows, plus (slice 3) the workspace roster —
+members, teams, team memberships and board access. The card surfaces
+read it: a face resolves its row by id (`cardById`), the card drawer
+resolves its open card the same way (store first; the threaded slice
+answers only for a cold paint or a provisional temp-id row), a board
+column resolves its membership through `cardsOfList`, the members page
+resolves its roster through the workspace selectors
+(`membersOfWorkspace`, `teamsOfWorkspace`, `teamMembersOf`), and the
+dashboard resolves its board list through `boardsOfWorkspace` (the
+view's provisional temp-id create rows ride along as the fallback). The
+view keeps only its provisional (temp-id) rows, which the store cannot
+have until the echo ingests them. The drawer's board-wide reads (the
+`#` autocomplete, the markdown context's card numbers and cross-board
+refs) and the counters (read state) still reach views as snapshot
+slices; moving them into the store is the work L2's
 [Known violations](./layers/l2-store.md) table tracks (card #134). The
 rules below are the contract every UI PR is held to now, and they bind
 each remaining entity the moment it joins

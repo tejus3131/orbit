@@ -331,7 +331,7 @@ export function captureSyncResync(input: { trigger: string; ms: number }): void 
  *  reports it: any occurrence is a wire or hydration bug to fix, never
  *  a shape to expect, so even one event is a bug report. */
 export function captureSyncIngestMalformed(input: {
-  shape: 'null' | 'no_board' | 'no_cards';
+  shape: 'null' | 'no_board' | 'no_cards' | 'no_boards';
 }): void {
   telemetryRuntime()?.capture('sync_ingest_malformed', { shape: input.shape });
 }

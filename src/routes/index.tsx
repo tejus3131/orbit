@@ -45,7 +45,10 @@ function BoardsDashboard(props: { profile: () => import('../lib/auth').MeProfile
     setShowNewBoard(false);
   };
 
-  const allBoards = () => engine.view().boards;
+  // Store-first (#134, fourth slice): the board rows resolve through the
+  // entity store's selectors (dashboard-sync's allBoards), with the
+  // view's provisional (temp-id) rows as the in-flight-create fallback.
+  const allBoards = sync.allBoards;
   /** The workspace's creation policy decides who sees the button —
    *  owners/admins always; team admins and members per the setting. */
   const currentWs = () => workspaces().find((w) => w.current);

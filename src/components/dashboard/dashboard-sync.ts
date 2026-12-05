@@ -47,6 +47,7 @@ import {
   WORKSPACE_QUEUE_KINDS,
 } from '../../lib/outbox-authors';
 import type { OutboxRecord } from '../../lib/outbox-store';
+import { useEntities } from '../../lib/entity-store';
 import { captureBoardCreated } from '../../lib/telemetry';
 import { useOpFailures } from '../../lib/op-failures';
 import { refusedOffline } from '../OfflineToast';
@@ -71,6 +72,10 @@ export type DashboardMember = {
 export function createDashboardSync() {
   const me = createMemo(() => getMe());
   const workspaces = createMemo(() => getMyWorkspaces());
+  // The store the dashboard's board rows normalize into (#134, fourth
+  // slice): the list the route shows resolves through the store's
+  // selectors, not the threaded view slice.
+  const entities = useEntities();
   // The failures tray (#121): unresolved board create/delete failures
   // stay listed app-wide until retried or dismissed.
   const failures = useOpFailures();
@@ -125,6 +130,9 @@ export function createDashboardSync() {
     },
     status: () => boardsLive.status(),
     refresh: async () => await getBoardsSnapshot(),
+    // #134 (fourth slice) — every durable boards emission normalizes
+    // into the entity store; the engine's guard set rides along (#243).
+    ingest: (snapshot, keep) => entities.ingestBoardsSnapshot(snapshot, keep),
   });
   // #251 — the dashboard has the same missed-echo window the board route
   // closes (see join-refresh.ts): one cheap refresh on every (re)join.
@@ -155,6 +163,24 @@ export function createDashboardSync() {
   );
 
   const currentWorkspaceId = () => workspaces().find((w) => w.current)?.id;
+  /** The workspace's boards, store-first (#134, fourth slice): the
+   *  store's rows are the one reference — a rename or retire lands in
+   *  the frame its op/relay writes. The view's provisional (temp-id)
+   *  rows — in-flight creates whose echo has not ingested yet — ride
+   *  along (the CardFace fallback rule). Newest activity on top, the
+   *  dashboard merge's own order, both halves. */
+  const allBoards = () => {
+    const wsId = currentWorkspaceId() ?? '';
+    const durable = entities.boardsOfWorkspace(wsId);
+    const durableIds = new Set(durable.map((row) => row.id));
+    const provisional = engine
+      .view()
+      .boards.filter((row) => row.workspace_id === wsId && !durableIds.has(row.id));
+    if (provisional.length === 0) return durable;
+    return [...durable, ...provisional].sort(
+      (a, b) => +new Date(b.updated_at) - +new Date(a.updated_at),
+    );
+  };
   /** The current workspace's members — board cards resolve avatars. */
   const [wsMembers, setWsMembers] = createSignal<DashboardMember[]>([]);
   createEffect(
@@ -202,6 +228,10 @@ export function createDashboardSync() {
         // the receiver's list already holds it, so no data is invented.
         if (raw.kind !== 'board-deleted' && raw.kind !== 'board-retired') return;
         const payload: BoardOpBoards = raw;
+        // #134 (fourth slice) — the relayed op's decode lands in the
+        // store first (the same order the board route's relay writes
+        // card rows): a store-reading surface repaints in this frame.
+        entities.writeWorkspaceOp(payload, new Date().toISOString());
         engine.applyRemote(
           {
             kind: payload.kind,
@@ -269,7 +299,13 @@ export function createDashboardSync() {
           describeWorkspaceOp(removed, {
             boardName: (id) => engine.view().boards.find((b) => b.id === id)?.name ?? null,
           }),
-        apply: (draft) => applyBoardsOp(draft, removed),
+        apply: (draft) => {
+          applyBoardsOp(draft, removed);
+          // #134 (fourth slice) — the replayed op's decode mirrors to the
+          // store (the replaySpec pattern): the view removal must not
+          // leave a ghost row the dashboard would resurrect.
+          entities.writeWorkspaceOp(removed, new Date().toISOString());
+        },
         send: () => deleteBoard(removed.boardId),
         echo: (durable) => echoBoardsOp(durable, removed),
       };
@@ -330,7 +366,14 @@ export function createDashboardSync() {
             boardName: (boardId) =>
               engine.view().boards.find((b) => b.id === boardId)?.name ?? null,
           }),
-        apply: (draft) => applyBoardsOp(draft, payload),
+        apply: (draft) => {
+          applyBoardsOp(draft, payload);
+          // #134 (fourth slice) — the store decode mirrors the view's
+          // optimistic removal (the same seam the board route's op specs
+          // use, `replaySpec`'s applyToStore): the dashboard reads the
+          // store, so a ghost row must not outlive the op.
+          entities.writeWorkspaceOp(payload, new Date().toISOString());
+        },
         // The queue-tracked send: an ACK deletes the record, a
         // transport failure parks, a refusal fails the op and keeps the
         // plain reason on the record.
@@ -406,6 +449,7 @@ export function createDashboardSync() {
     me,
     workspaces,
     currentWorkspaceId,
+    allBoards,
     engine,
     boardsLive,
     wsMembers,
