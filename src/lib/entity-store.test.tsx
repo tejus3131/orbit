@@ -780,3 +780,170 @@ describe('entity store — cards and lists', () => {
     dispose();
   });
 });
+
+// ── members, teams, memberships, access (#134 phase 2, slice 3) ────────────
+
+describe('entity store — members, teams, and access', () => {
+  afterEach(async () => {
+    cacheClear();
+    cacheSetUser('');
+    setTelemetryRuntimeForTests(null);
+    await settle();
+  });
+
+  /** A member row with a configurable joined-at (the roster's sort). */
+  const member = (id: string, role: 'owner' | 'admin' | 'member', joinedAt: string) => ({
+    user_id: id,
+    role,
+    display_name: id.toUpperCase(),
+    username: id,
+    email: `${id}@x.dev`,
+    avatar_url: null,
+    created_at: joinedAt,
+  });
+
+  /** A detail with the roster fixtures; tags ride along (ingest is one). */
+  const rosterDetail = (): WorkspaceDetail => ({
+    ...wsDetail([]),
+    members: [member('u1', 'owner', '2026-01-02'), member('u2', 'member', '2026-01-01')],
+    teams: [
+      {
+        id: 'team1',
+        name: 'Backend',
+        description: 'api',
+        members: [
+          { user_id: 'u1', role: 'admin' },
+          { user_id: 'u2', role: 'member' },
+        ],
+      },
+    ],
+    access: { 'b1:u2': 'view' },
+    teamAccess: { b1: [{ teamId: 'team1', access: 'edit' }] },
+  });
+
+  it('ingest normalizes the roster into id-keyed entities and derived links', () => {
+    const { store, dispose } = makeStore();
+    store.ingestWorkspaceDetail(rosterDetail());
+    flush();
+    expect(store.membersOfWorkspace('ws1').map((m) => m.user_id)).toEqual(['u2', 'u1']); // joined-at asc
+    expect(store.memberById('u1')?.role).toBe('owner');
+    expect(store.teamsOfWorkspace('ws1').map((t) => t.name)).toEqual(['Backend']);
+    expect(store.teamMembersOf('team1').map((l) => l.user_id)).toEqual(['u1', 'u2']);
+    expect(store.accessOverrideFor('b1', 'u2')?.access).toBe('view');
+    expect(store.teamAccessForBoard('b1').map((g) => g.team_id)).toEqual(['team1']);
+    dispose();
+  });
+
+  it('a role change is one row patch — the roster and the row move together', () => {
+    const { store, dispose } = makeStore();
+    store.ingestWorkspaceDetail(rosterDetail());
+    flush();
+    const before = store.memberById('u2');
+    store.writeMembers('ws1', [{ user_id: 'u2', role: 'admin' }]);
+    flush();
+    const after = store.memberById('u2');
+    expect(after?.role).toBe('admin');
+    expect(after?.email).toBe(before?.email); // the patch never blanks what it doesn't carry
+    expect(store.membersOfWorkspace('ws1').map((m) => m.user_id)).toEqual(['u2', 'u1']);
+    dispose();
+  });
+
+  it('unchanged re-ingests keep row identity — no selector churn', () => {
+    const { store, dispose } = makeStore();
+    store.ingestWorkspaceDetail(rosterDetail());
+    flush();
+    const before = store.memberById('u1');
+    const teamBefore = store.teamById('team1');
+    store.ingestWorkspaceDetail(rosterDetail());
+    flush();
+    expect(store.memberById('u1')).toBe(before);
+    expect(store.teamById('team1')).toBe(teamBefore);
+    dispose();
+  });
+
+  it('a re-ingested detail rebuilds the indexes — vanished rows drop out', () => {
+    const { store, dispose } = makeStore();
+    store.ingestWorkspaceDetail(rosterDetail());
+    flush();
+    const next = rosterDetail();
+    next.members = next.members.filter((m) => m.user_id !== 'u2');
+    next.teams = [];
+    next.access = {};
+    next.teamAccess = {};
+    store.ingestWorkspaceDetail(next);
+    flush();
+    expect(store.membersOfWorkspace('ws1').map((m) => m.user_id)).toEqual(['u1']);
+    expect(store.teamsOfWorkspace('ws1')).toEqual([]);
+    expect(store.teamMembersOf('team1')).toEqual([]);
+    expect(store.accessOverrideFor('b1', 'u2')).toBeUndefined();
+    expect(store.teamAccessForBoard('b1')).toEqual([]);
+    dispose();
+  });
+
+  it('guarded rows keep their local values — members raw, teams entity-keyed', () => {
+    const { store, dispose } = makeStore();
+    store.ingestWorkspaceDetail(rosterDetail());
+    flush();
+    // The relay ops land first: the store holds the new values.
+    store.writeMembers('ws1', [{ user_id: 'u2', role: 'admin' }]);
+    store.writeTeams('ws1', [{ id: 'team1', name: 'Platform' }]);
+    flush();
+    // Then the stale snapshot lands with the ops' guards still held.
+    store.ingestWorkspaceDetail(rosterDetail(), new Set(['u2', 'team:team1']));
+    flush();
+    expect(store.memberById('u2')?.role).toBe('admin'); // raw member guard
+    expect(store.teamById('team1')?.name).toBe('Platform'); // entity team guard
+    dispose();
+  });
+
+  it('removeMember drops the row, the index entry, and every access override', () => {
+    const { store, dispose } = makeStore();
+    store.ingestWorkspaceDetail(rosterDetail());
+    flush();
+    store.removeMember('u2');
+    flush();
+    expect(store.memberById('u2')).toBeUndefined();
+    expect(store.membersOfWorkspace('ws1').map((m) => m.user_id)).toEqual(['u1']);
+    expect(store.accessOverrideFor('b1', 'u2')).toBeUndefined();
+    dispose();
+  });
+
+  it('removeTeam drops the row, its links, and its access grants', () => {
+    const { store, dispose } = makeStore();
+    store.ingestWorkspaceDetail(rosterDetail());
+    flush();
+    store.removeTeam('team1');
+    flush();
+    expect(store.teamById('team1')).toBeUndefined();
+    expect(store.teamMembersOf('team1')).toEqual([]);
+    expect(store.teamAccessForBoard('b1')).toEqual([]);
+    expect(store.teamsOfWorkspace('ws1')).toEqual([]);
+    dispose();
+  });
+
+  it('membership patches upsert one link; null removes it', () => {
+    const { store, dispose } = makeStore();
+    store.ingestWorkspaceDetail(rosterDetail());
+    flush();
+    store.writeTeamMember('team1', 'u2', 'admin');
+    flush();
+    expect(store.teamMembersOf('team1').find((l) => l.user_id === 'u2')?.role).toBe('admin');
+    store.writeTeamMember('team1', 'u2', null);
+    flush();
+    expect(store.teamMembersOf('team1').map((l) => l.user_id)).toEqual(['u1']);
+    dispose();
+  });
+
+  it('clear drops the roster, teams and access too', () => {
+    const { store, dispose } = makeStore();
+    store.ingestWorkspaceDetail(rosterDetail());
+    flush();
+    store.clear();
+    flush();
+    expect(store.membersOfWorkspace('ws1')).toEqual([]);
+    expect(store.teamsOfWorkspace('ws1')).toEqual([]);
+    expect(store.accessOverrideFor('b1', 'u2')).toBeUndefined();
+    expect(store.teamAccessForBoard('b1')).toEqual([]);
+    dispose();
+  });
+});
