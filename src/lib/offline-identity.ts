@@ -19,6 +19,7 @@ import { isServer } from '@solidjs/web';
 
 import { cacheHoldForScope, cachePurge, cacheSetUser } from './cache';
 import { outboxPurgeUser } from './outbox-store';
+import { releaseLocalPushSubscription } from './push-release';
 import { armSignOut } from './session-events';
 import { browserClient } from './supabase-client';
 
@@ -364,6 +365,10 @@ export async function signOutLocally(
   // locally), and sibling tabs purge and flip at once. The broadcast
   // works without the network; it never leaves the browser.
   if (userId) armSignOut(userId);
+  // #273 — the browser's own push subscription goes with the session
+  // (the server row is removed separately, best-effort). Local and
+  // quick; it never blocks the sign-out.
+  void releaseLocalPushSubscription();
   await savedClear();
   cachePurge();
   if (userId) outboxPurgeUser(userId);
