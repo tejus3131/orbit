@@ -15,7 +15,9 @@
 #     the job fails on any diff, so the committed types cannot drift.
 #   deno typecheck + MCP contract tests — edge-function PRs (supabase/functions/)
 #   docs checks — Markdown changes, or any deleted/renamed file
-#   docker+Playwright journeys — UI, server or DB PRs (the e2e job)
+#   docker+Playwright smoke journeys — UI, server or DB PRs (the e2e
+#     job, #277): the PR tier is the @smoke subset; the full suite is
+#     sharded and runs in e2e-full (push → preview + nightly)
 #     + the network-condition matrix (its own project, sync/SW/cache
 #     paths only — the e2e job's gated step, card #151)
 # A docs-only PR runs lint+typecheck only (~15s).
@@ -409,16 +411,20 @@ jobs:
       - name: Docs checks
         run: pnpm --config.verify-deps-before-run=false docs:check
 
-  # Playwright journeys (e2e/) against a production build served by Node,
-  # on the same local Supabase stack the server job uses — magic links
-  # are read from the stack's Mailpit, so no provider credential exists
-  # anywhere in this job (ADR-15). Not a required check yet: it gates
+  # Playwright SMOKE journeys (the @smoke tier, #277) against a production
+  # build served by Node, on the same local Supabase stack the server job
+  # uses — magic links are read from the stack's Mailpit, so no provider
+  # credential exists anywhere in this job (ADR-15). The full suite is the
+  # PR's slowest gate (12–15 min), so it moved to the e2e-full workflow:
+  # every qualifying merge to preview runs it sharded (2 stacks in
+  # parallel, plus the canonical chain on its own stack) and the nightly
+  # run keeps the coverage current. Not a required check yet: it gates
   # nothing until it has a track record (docs/runbooks/ci-cd.md).
   e2e:
     needs: classify
     if: needs.classify.outputs.e2e == 'true' && github.event.pull_request.draft != true
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -445,10 +451,12 @@ jobs:
       - name: Start stack + run migrations + seed
         run: pnpm dev:stack && pnpm dev:reset
       # Builds the app and serves it on :3000 (playwright.config.ts
-      # webServer), then runs every journey; CI retries a failure once so
-      # a flake shows as "flaky" instead of red.
-      - name: E2E journeys (Playwright)
-        run: pnpm test:e2e
+      # webServer), then runs the @smoke journeys — the always-on tier
+      # (docs/guides/testing.md) that must stay fast; CI retries a failure
+      # once so a flake shows as "flaky" instead of red. The full suite
+      # lives in e2e-full (#277).
+      - name: E2E smoke journeys (Playwright)
+        run: pnpm test:e2e:smoke
       # The network-condition matrix (#151): its own Playwright project,
       # run only when the PR touches the paths it watches (the classify
       # `sync` output) — the throttled and fault-injected journeys must

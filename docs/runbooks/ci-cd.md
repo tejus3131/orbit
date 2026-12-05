@@ -48,8 +48,10 @@ worker and manifest, the MCP discovery documents, and an unauthenticated
 MCP call's refusal — before the release step: a red smoke blocks the
 tag, so the next deploy diffs from the last successful tag and re-ships
 the change that failed. CI's browser coverage remains the Playwright
-suite (`e2e` job, card #154; how to write one:
-[`guides/testing.md`](../guides/testing.md)), which runs against the
+suite in two tiers (#277): the quality `e2e` job runs the `@smoke` tier
+per PR, and the e2e-full workflow (W9) runs the full suite sharded on
+every qualifying merge to preview and nightly (how to write one:
+[`guides/testing.md`](../guides/testing.md)); both run against the
 local stack.
 
 - `main`, `preview`: protected, PR-only, all checks required.
@@ -82,7 +84,7 @@ server/DB code moved):
 | `client`    | UI paths (`src/**`, `public/**`, `env.ts`, `vite.config.ts`, `wrangler.jsonc`, `scripts/boot-worker.mjs`, the client job's own gate scripts `scripts/check-bundle.mjs` + `scripts/check-lighthouse.mjs` + `scripts/check-lighthouse.test.mjs` — #159), `package.json`, `pnpm-lock.yaml`; non-draft | `pnpm build` (repo-level public `PREVIEW_*` vars — PR runs have no environment context) + `pnpm check:bundle` (#138: per-route initial-JS budgets, measured from the build output — a route over its ceiling fails the PR; the table only ever shrinks) + `pnpm check:worker-boot` (boots the built Worker under `wrangler dev --local` with placeholder `--var` values — no secrets, no real Supabase URL — probes `/_shell`, `/sign-in` and an unknown path, and fails on a startup error or unexpected status: CI builds the Worker but the e2e job serves the build with Node, so a Worker-only boot break — a top-level `new URL(…, import.meta.url)` once stopped every workerd isolate at startup — shipped green before #253) + `pnpm check:lighthouse` (#159: boots the built Worker the same way and runs lockfile-pinned lighthouse against the public pages — `/`, `/sign-in`, `/contact`, `/docs/mcp`, `/legal/privacy` — with the pinned Playwright Chromium; LCP/CLS/TBT ceilings AND the four category-score floors (performance, accessibility, best-practices, SEO — each ≥ 0.9) in `scripts/check-lighthouse.mjs`, a page over one fails the PR) + `pnpm test:unit` (jsdom) | `preflight`                           |
 | `server`    | server/DB paths (incl. `supabase/seed.sql`, `supabase/tests/**`), non-draft                                                                                                                                                                                                                        | `pnpm dev:stack && pnpm dev:reset` (local Supabase: migrations + `seed.sql` fixtures) + `pnpm db:types:check` (regenerates `src/types/database.generated.ts` from the reset stack; any `git diff` fails the PR — #155, the types file can never drift from the schema) + `pnpm test:server` (node; db-guards also self-seeds) + `pnpm test:db` (pgTAP)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | `preflight:full`                      |
 | `functions` | `supabase/functions/**`, `supabase/migrations/**`, `supabase/tests/mcp_contract/**`, `scripts/run-mcp-contract.mjs`, non-draft                                                                                                                                                                     | `pnpm check:functions` (`deno check` + `deno lint` on the MCP function; `no-import-prefix` excluded — URL imports are the edge-function dependency pattern) + local stack (`pnpm dev:stack && pnpm dev:reset`) + `pnpm test:mcp` (the contract suite: serves the function, then calls every registry tool — happy output shape, invalid input → typed `ORB_` error, out-of-scope → `ORB_OUT_OF_SCOPE`, and `tools/list` snapshots per permission set; PATs are minted at run time)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | `preflight:full`                      |
-| `e2e`       | UI, server or DB paths (`src/**`, `public/**`, migrations, `config.toml`, `seed.sql`) plus `e2e/**`, `playwright.config.ts`, env/build config; non-draft                                                                                                                                           | `pnpm test:e2e:browsers` (Chromium headless shell + apt deps; binaries cached on the lockfile hash) + `pnpm dev:stack && pnpm dev:reset` + `pnpm test:e2e` (Playwright: builds the app, serves it on :3000, runs the journeys in `e2e/`; one retry in CI; report + traces + videos uploaded as the `playwright-report` artifact on failure). **Not a required check** until it has a track record. When the `sync` classify output is set (the sync engine/outbox — `src/lib/sync/**` and the persisted board outbox `src/lib/board-outbox/**`, both split by domain card #137 — the offline/connectivity verdict, the retry policy, the service worker, the client cache, their chip/tray/banner surfaces, or the matrix's own files — the network matrix's watch list, #151), the same job then runs `pnpm test:e2e:network` — the network-condition matrix's own Playwright project — so those PRs pay for the throttled and fault-injected journeys and ordinary PRs do not                                                                                                                                                                                                                | `preflight:full` + `test:e2e:network` |
+| `e2e`       | UI, server or DB paths (`src/**`, `public/**`, migrations, `config.toml`, `seed.sql`) plus `e2e/**`, `playwright.config.ts`, env/build config; non-draft                                                                                                                                           | `pnpm test:e2e:browsers` (Chromium headless shell + apt deps; binaries cached on the lockfile hash) + `pnpm dev:stack && pnpm dev:reset` + `pnpm test:e2e:smoke` (**the PR tier is the smoke subset, #277** — Playwright builds the app, serves it on :3000, runs the `@smoke` journeys; one retry in CI; report + traces + videos uploaded as the `playwright-report` artifact on failure; the **full** suite runs in e2e-full, W9 — sharded on every qualifying merge to preview, plus nightly). **Not a required check** until it has a track record. When the `sync` classify output is set (the sync engine/outbox — `src/lib/sync/**` and the persisted board outbox `src/lib/board-outbox/**`, both split by domain card #137 — the offline/connectivity verdict, the retry policy, the service worker, the client cache, their chip/tray/banner surfaces, or the matrix's own files — the network matrix's watch list, #151), the same job then runs `pnpm test:e2e:network` — the network-condition matrix's own Playwright project — so those PRs pay for the throttled and fault-injected journeys and ordinary PRs do not                                                          | `preflight:full` + `test:e2e:network` |
 
 Every job runs a `package.json` script, never an inline command, so CI
 and local cannot drift — to change what a job checks, change the script.
@@ -466,6 +468,43 @@ failure, same as the e2e job. **No PR trigger (ADR-15)** — scheduled
 and dispatched runs only; the job needs no credentials at all (the
 stack is local, sign-in links come from its Mailpit).
 Local equivalent: `pnpm test:e2e:network` (needs the local stack).
+
+### W9 — `e2e-full` (push → preview, cron nightly; workflow_dispatch)
+
+The full Playwright suite, sharded (#277) — the tier above the quality
+`e2e` job's `@smoke` PR gate. The PR smoke tier keeps per-PR feedback
+fast; this workflow is the guarantee that every journey still gates
+what ships: it runs on every qualifying merge to `preview` (i.e.
+before anything can reach a release PR to `main`) and nightly at
+02:27 UTC so coverage stays current even when no qualifying merge
+lands. A red run is fix-forward on preview, never a silent gap.
+
+- **`shard` (matrix 1..2):** Playwright's own `--shard=i/2` split of
+  the `chromium` project (`pnpm test:e2e:shard -- --shard=i/2`). Each
+  job builds its own production build on :3000 and its **own** local
+  Supabase stack (`dev:stack && dev:reset`) — journeys in different
+  shards are physically isolated and cannot resync each other's
+  observers, so sharding strengthens the quiet-fabric guarantees rather
+  than weakening them. The `setup` project runs in full in each shard
+  (it is a project dependency). `fail-fast: false` so one red shard
+  never cancels its sibling mid-run; each shard uploads its own
+  `playwright-report-shard-N` artifact on failure.
+- **`canonical`:** the measurement chain (J6's zero-refetch, r126's
+  exact push counts, the card-rename zero-observer wire) on its own
+  quiet stack via `pnpm test:e2e:canonical` — `E2E_CANONICAL_ONLY` drops
+  the chain's `chromium` dependency in `playwright.config.ts`, because
+  physical isolation replaces the wait-for-quiet ordering; the three
+  canonical files still serialize through their project dependency
+  chain exactly as a local `pnpm test:e2e` run orders them.
+- **No PR trigger (ADR-15):** push/scheduled/dispatched runs only.
+  The job needs no credentials at all — every stack is local, sign-in
+  links come from its Mailpit, same as the quality `e2e` job.
+- The perf journey (J10) stays where it was: `perf-nightly` (W6)
+  against deployed preview. The network matrix stays in the quality
+  `e2e` job (sync-path PRs) and `network-nightly` (W8).
+
+Local equivalent: `pnpm test:e2e` (the whole suite on one stack; sharding
+is a CI-only split).
 
 ## Wrangler environments
 
