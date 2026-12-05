@@ -57,22 +57,14 @@
 import { createEffect, flush, onCleanup } from 'solid-js';
 import { isServer } from '@solidjs/web';
 
-import type { BoardSnapshot } from './boards';
-import {
-  applyBoardOp,
-  describeBoardOp,
-  echoBoardOp,
-  guardsFor,
-  isIdempotentBoardOp,
-  tempIdsFor,
-  type BoardOpPayload,
-} from './board-ops';
-import type { Engine, OpSpec } from './sync';
-import { errorCodeOf } from './errors/catalogue';
-import { classifyFailure } from './retry-policy';
-import { refusalKeptByQueue, type RequeuedSend } from './refusal-surface';
-import { boardQueueSentence } from './board-queue-sentence';
-import { connectivity, onConnectivityChange } from './offline-state';
+import type { BoardSnapshot } from '../boards';
+import { echoBoardOp, guardsFor, isIdempotentBoardOp, type BoardOpPayload } from '../board-ops';
+import type { Engine } from '../sync';
+import { errorCodeOf } from '../errors/catalogue';
+import { classifyFailure } from '../retry-policy';
+import { refusalKeptByQueue, type RequeuedSend } from '../refusal-surface';
+import { boardQueueSentence } from '../board-queue-sentence';
+import { connectivity, onConnectivityChange } from '../offline-state';
 import {
   BOARD_QUEUE_KINDS,
   SINGLE_SENDER_KINDS,
@@ -95,8 +87,7 @@ import {
   isSending,
   takeRetry,
   wasCancelled,
-} from './outbox-authors';
-export { isTransportError } from './outbox-authors';
+} from '../outbox-authors';
 import {
   outboxBumpAttempts,
   outboxDepth,
@@ -106,7 +97,9 @@ import {
   outboxRemoveAsync,
   outboxUpdate,
   type OutboxRecord,
-} from './outbox-store';
+} from '../outbox-store';
+import { sendFor, type CardSends } from './sends';
+import { cardOpSpec, replaySpec, type BoardOutbox } from './spec';
 
 /** The board kinds this controller persists (#256: every authorable
  *  board write). 'delete-card' is a kept relay kind with no write path
@@ -123,47 +116,6 @@ const OUTBOX_WARN_AT = 400;
  *  the send), so the queue retries on its own until a pass sticks. */
 const PARK_RETRY_MS = 10_000;
 
-/** The server calls, injected so tests drive the drain without a
- *  database (the route passes the real ones from boards.ts). #256 adds
- *  the list/board/comment sends and the `expected` channel: what the
- *  user saw when they acted (a move's previous list, an update's
- *  previous values), threaded from the record through every send —
- *  #257's server-side conflict check consumes it. */
-export type CardSends = {
-  createCard: (listId: string, title: string, clientOp: string) => Promise<unknown>;
-  /** `expected` carries the previous list ({ list_id }) — #257 hands it
-   *  to the server's conflict check; today the server call ignores it. */
-  moveCard: (
-    cardId: string,
-    listId: string,
-    position: number,
-    expected?: { list_id?: string },
-  ) => Promise<unknown>;
-  /** `expected` carries the previous values of the changed fields —
-   *  #257 hands it to the server's conflict check. */
-  updateCard: (
-    cardId: string,
-    patch: Record<string, unknown>,
-    clientOp: string | null,
-    expected?: Record<string, unknown>,
-  ) => Promise<unknown>;
-  resolveCard: (cardId: string) => Promise<unknown>;
-  unresolveCard: (cardId: string) => Promise<unknown>;
-  createList: (boardId: string, name: string, clientOp: string) => Promise<unknown>;
-  updateList: (listId: string, patch: { name?: string; description?: string }) => Promise<unknown>;
-  deleteList: (listId: string) => Promise<unknown>;
-  updateBoard: (
-    boardId: string,
-    patch: { name?: string; description?: string; accessDelegation?: boolean },
-  ) => Promise<unknown>;
-  addComment: (
-    cardId: string,
-    body: string,
-    clientOp: string,
-    cardClientOp: string | null,
-  ) => Promise<unknown>;
-};
-
 /** The Web Locks API surface the drain uses (navigator.locks in
  *  production; a test double in vitest). */
 export interface LockManagerLike {
@@ -172,268 +124,6 @@ export interface LockManagerLike {
     options: { mode: 'exclusive' | 'shared' },
     callback: () => Promise<void>,
   ): Promise<void>;
-}
-
-export type BoardOutbox = {
-  /** Wrap a fresh op: persists the record (queueable kinds) with its
-   *  enqueue-time summary + expected state, and returns the engine
-   *  spec with settle tracking + park-on-transport attached. */
-  spec: (
-    payload: BoardOpPayload,
-    send: () => Promise<unknown>,
-    opId: string,
-    /** #256 — what the user saw when they acted (a move's previous
-     *  list, an update's previous field values); #257's server-side
-     *  conflict check consumes it. */
-    expected?: unknown,
-  ) => OpSpec<BoardSnapshot>;
-  /** Run a drain pass now (connectivity flips and the retry timer do
-   *  this in production; tests drive reconnection through it). */
-  kick: () => void;
-};
-
-/** Rebuild a board op's send from its stored record — the closures are
- *  never persisted, always rebuilt (the registry contract). The temp-id
- *  fallbacks mirror the live route exactly: an update on a provisional
- *  row sends the temp id plus its create's client_op, and
- *  mcp_update_card resolves the durable row by it. The view is optional
- *  (#256): the app drainer rebuilds sends without a mounted engine, and
- *  a replayed record carries the create's stamp itself. */
-export function sendFor(
-  record: OutboxRecord,
-  sends: CardSends,
-  view?: () => BoardSnapshot,
-  boardId?: () => string,
-): (() => Promise<unknown>) | undefined {
-  const payload = record.payload as BoardOpPayload;
-  if (typeof payload?.kind !== 'string') return undefined;
-  switch (payload.kind) {
-    case 'create-card':
-      return () => sends.createCard(payload.listId, payload.title, payload.clientOp);
-    case 'move-card': {
-      const expected = record.expected as { list_id?: string } | undefined;
-      // A move's fractional position is neighbour-RELATIVE by
-      // construction (the planner's midpoints), so the stored position
-      // IS the rebase against the current neighbours: unmoved cards
-      // still sort around it, moved ones took new positions elsewhere,
-      // and a rare tie heals on the next drag (ADR-0022's rebase rule).
-      return () =>
-        // #257 (ADR-0025): `expected` — the list the user saw the card in
-        // when they dragged it — rides the send; the server's
-        // compare-and-move refuses with CONFLICT when a teammate moved
-        // the card elsewhere first, keeping their placement.
-        sends.moveCard(payload.cardId, payload.listId, payload.position, expected);
-    }
-    case 'update-card':
-      return () => {
-        const clientOp =
-          payload.clientOp ??
-          view?.().cards.find((c) => c.id === payload.cardId)?.client_op ??
-          null;
-        const expected = record.expected as Record<string, unknown> | undefined;
-        return sends.updateCard(
-          payload.cardId,
-          {
-            ...(payload.title !== undefined ? { title: payload.title } : {}),
-            ...(payload.description !== undefined ? { description: payload.description } : {}),
-            ...(payload.priority !== undefined ? { priority: payload.priority } : {}),
-            ...(payload.tags !== undefined ? { tagIds: payload.tags.map((tag) => tag.id) } : {}),
-            ...(payload.assignees !== undefined ? { assignees: payload.assignees } : {}),
-          },
-          clientOp,
-          // #257 (ADR-0025): `expected` — the previous values of the
-          // changed fields — rides the send; the server compares and
-          // refuses with CONFLICT when a teammate changed one first,
-          // keeping their change.
-          expected,
-        );
-      };
-    case 'resolve-card':
-      return () =>
-        payload.resolved ? sends.resolveCard(payload.cardId) : sends.unresolveCard(payload.cardId);
-    case 'create-list':
-      return () =>
-        sends.createList(boardId ? boardId() : record.boardId, payload.name, payload.clientOp);
-    case 'update-list':
-      return () =>
-        sends.updateList(payload.listId, {
-          ...(payload.name !== undefined ? { name: payload.name } : {}),
-          ...(payload.description !== undefined ? { description: payload.description } : {}),
-        });
-    case 'delete-list':
-      return () => sends.deleteList(payload.listId);
-    case 'update-board':
-      return () =>
-        sends.updateBoard(boardId ? boardId() : record.boardId, {
-          ...(payload.name !== undefined ? { name: payload.name } : {}),
-          ...(payload.description !== undefined ? { description: payload.description } : {}),
-          ...(payload.accessDelegation !== undefined
-            ? { accessDelegation: payload.accessDelegation }
-            : {}),
-        });
-    case 'comment-created':
-      // The drawer's live send carried the card's create stamp when the
-      // card was provisional; the record keeps it (a superset of the
-      // registry payload — the panels store their send-only extras on
-      // it), so a takeover (the drain, the app drainer) resolves the
-      // card server-side exactly the same way.
-      return () =>
-        sends.addComment(
-          payload.cardId,
-          payload.body,
-          payload.clientOp,
-          (payload as { cardClientOp?: string | null }).cardClientOp ?? null,
-        );
-    default:
-      return undefined;
-  }
-}
-
-/** What an op writes (the engine's supersede rule): an update names its
- *  fields, so a priority change never drops a queued rename, and a list
- *  or board description change never drops a rename waiting to retry.
- * #256: a create names 'create' (a follow-up on the provisional row
- * parks behind it instead of superseding it), and each comment names
- * its OWN key — two comments on one card are two writes, neither may
- * drop the other. */
-function writesFor(payload: BoardOpPayload): string[] | undefined {
-  switch (payload.kind) {
-    case 'create-card':
-    case 'create-list':
-      return ['create'];
-    case 'move-card':
-      return ['place'];
-    case 'resolve-card':
-      return ['resolved'];
-    case 'update-card':
-      return (['title', 'description', 'priority', 'tags', 'assignees'] as const).filter(
-        (field) => payload[field] !== undefined,
-      );
-    case 'comment-created':
-      return [`comment:${payload.clientOp}`];
-    case 'update-list':
-      return (['name', 'description'] as const).filter((field) => payload[field] !== undefined);
-    case 'update-board':
-      return (['name', 'description', 'accessDelegation'] as const).filter(
-        (field) => payload[field] !== undefined,
-      );
-    default:
-      return undefined;
-  }
-}
-
-// ── the queue's plain sentences (#256) ──────────────────────────────────────
-// boardQueueSentence moved to lib/board-queue-sentence.ts (#267: this
-// file is under the file-size guard).
-
-/** Build the full engine spec for a card payload — the same registry
- *  closures the live route assembles in runOp. The create carries the
- *  ACK/echo resolvers (#230's awaits machinery) so a provisional edit
- *  parked behind it dispatches the moment the durable id mints; the
- *  edit on a provisional row awaits its create instead of superseding
- *  it — the offline create+edit queue then drains in order (#144). */
-export function cardOpSpec(
-  payload: BoardOpPayload,
-  view: () => BoardSnapshot,
-  send?: () => Promise<unknown>,
-): OpSpec<BoardSnapshot> {
-  const awaits =
-    payload.kind === 'update-card' && payload.awaitsCard ? [payload.awaitsCard] : undefined;
-  const resolveAck =
-    payload.kind === 'create-card'
-      ? (ack: unknown) => {
-          const durableId = typeof ack === 'string' ? ack : undefined;
-          return durableId ? { [payload.tempId]: durableId } : {};
-        }
-      : undefined;
-  const resolveIds =
-    payload.kind === 'create-card'
-      ? (durable: BoardSnapshot) => {
-          const found = durable.cards.find((c) => c.client_op === payload.clientOp)?.id;
-          return found ? { [payload.tempId]: found } : {};
-        }
-      : payload.kind === 'create-list'
-        ? // The list create's ACK carries no id (mcp_create_list answers
-          // ok-only), so the echo is the only place the durable id mints
-          // for the engine's parked follow-ups.
-          (durable: BoardSnapshot) => {
-            const found = durable.lists.find((l) => l.client_op === payload.clientOp)?.id;
-            return found ? { [payload.tempId]: found } : {};
-          }
-        : undefined;
-  return {
-    kind: payload.kind,
-    guards: guardsFor(payload),
-    tempIds: tempIdsFor(payload),
-    writes: writesFor(payload),
-    ...(awaits ? { awaits } : {}),
-    ...(resolveAck ? { resolveAck } : {}),
-    ...(resolveIds ? { resolveIds } : {}),
-    describe: () => describeBoardOp(payload, view()),
-    apply: (draft) => applyBoardOp(draft, payload, new Date().toISOString()),
-    ...(send ? { send } : {}),
-    echo: (durable) => echoBoardOp(durable, payload),
-    // #145 — only a write a replay can never duplicate auto-retries.
-    idempotent: isIdempotentBoardOp(payload),
-  };
-}
-
-/** #257 (ADR-0025) — the server compares only these fields; the guard a
- *  record's `expected` is narrowed to before it rides a send. Tags and
- *  assignees have no expected-value comparison yet (the server op
- *  takes none) — their captured values stay on the record for the
- *  day they do. */
-export function expectedGuard(
-  expected: unknown,
-): { title?: string; description?: string; priority?: string | null } | undefined {
-  if (!expected || typeof expected !== 'object') return undefined;
-  const source = expected as Record<string, unknown>;
-  const guard: { title?: string; description?: string; priority?: string | null } = {};
-  if (typeof source.title === 'string') guard.title = source.title;
-  if (typeof source.description === 'string') guard.description = source.description;
-  if (source.priority === null || typeof source.priority === 'string') {
-    guard.priority = source.priority as string | null;
-  }
-  return Object.keys(guard).length > 0 ? guard : undefined;
-}
-
-/** The rehydrate wrapper: a REPLAYED op may re-enter after its local
- *  apply already ran (the pre-reload apply survived in the loaded
- *  session, or the durable snapshot already carries the create). A
- *  create's re-apply would push a SECOND temp row — skip when the row
- *  is already there; a comment's re-apply would double-bump the card's
- *  count — skip when the count already carries it; every other kind's
- *  apply is an idempotent set. */
-function replaySpec(
-  payload: BoardOpPayload,
-  view: () => BoardSnapshot,
-  send: () => Promise<unknown>,
-): OpSpec<BoardSnapshot> {
-  const spec = cardOpSpec(payload, view, send);
-  // #267 rule 3 — a replayed op is a queued change by definition: a
-  // later refusal is the queue panel's alone, so the engine retires
-  // the op quietly (no toast, no tray — the revert still runs).
-  spec.requeuedSend = () => true;
-  if (payload.kind === 'create-card' || payload.kind === 'create-list') {
-    const rows = payload.kind === 'create-card' ? 'cards' : 'lists';
-    return {
-      ...spec,
-      apply: (draft) => {
-        if (draft[rows].some((row: { id: string }) => row.id === payload.tempId)) return;
-        applyBoardOp(draft, payload, new Date().toISOString());
-      },
-    };
-  }
-  if (payload.kind === 'comment-created') {
-    return {
-      ...spec,
-      apply: (draft) => {
-        if (echoBoardOp(draft, payload)) return;
-        applyBoardOp(draft, payload, new Date().toISOString());
-      },
-    };
-  }
-  return spec;
 }
 
 export function createBoardOutbox(options: {
