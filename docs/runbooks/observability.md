@@ -222,8 +222,9 @@ sync health — the cadence and the questions each tile answers are in
 
 ## Alerts
 
-Two alert definitions, both configured **in the PostHog project by the
-maintainer** (insight-based alerts with email subscriptions) — the repo
+Two alert definitions, both configured **in the PostHog project**
+(maintainer-delegated to the agent, 5 Dec — insight-based alerts with
+email subscriptions) — the repo
 owns the taxonomy and the thresholds below, not the live alert config:
 
 1. **Client error volume** — Trends, event `$exception`,
