@@ -138,13 +138,27 @@ export function SyncStatusChip(props: {
       </Show>
       <Show when={branches().offline}>
         {(offline) => (
-          <span
-            title="Your changes are safe — they sync when you reconnect"
-            class="flex items-center gap-1.5 rounded-full bg-amber-50 px-2 py-0.5 text-amber-600 dark:bg-amber-950 dark:text-amber-400"
-          >
-            <span class="h-1.5 w-1.5 rounded-full bg-amber-500" />
-            Offline · {offline().count} pending
-          </span>
+          <>
+            <span
+              title="Your changes are safe — they sync when you reconnect"
+              class="flex items-center gap-1.5 rounded-full bg-amber-50 px-2 py-0.5 text-amber-600 dark:bg-amber-950 dark:text-amber-400"
+            >
+              <span class="h-1.5 w-1.5 rounded-full bg-amber-500" />
+              Offline · {offline().count} pending
+            </span>
+            {/* #149 — offline is when the stamp matters: beside the
+                pending count, the watermark says how stale the reads
+                are. A separate span (not appended text) — journeys
+                address the pending count by its exact text. */}
+            <Show when={syncedAt()}>
+              <span
+                title="Last synced with the server"
+                class="text-xs text-neutral-400 dark:text-neutral-500"
+              >
+                Last synced {formatTime(syncedAt()!)}
+              </span>
+            </Show>
+          </>
         )}
       </Show>
       <Show when={branches().synced}>

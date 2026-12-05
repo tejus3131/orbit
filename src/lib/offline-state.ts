@@ -224,11 +224,64 @@ const watermarks = new Map<string, { revision: number; at: number }>();
 
 const watermarkListeners = new Set<(boardId: string) => void>();
 
+/** The watermarks survive a reload (#149): offline is exactly when a
+ *  reload happens, and the chip's "Synced HH:MM" must survive it. Only
+ *  ids and timestamps go to disk — never board content — the same
+ *  posture as the dashboard's `orb-recent-boards` list. */
+const WATERMARKS_KEY = 'orb-board-watermarks';
+const WATERMARKS_MAX = 20;
+
+function loadWatermarks(): void {
+  if (isServer) return;
+  try {
+    const raw = localStorage.getItem(WATERMARKS_KEY);
+    if (!raw) return;
+    const rows = JSON.parse(raw) as unknown;
+    if (!Array.isArray(rows)) return;
+    for (const row of rows) {
+      const boardId = (row as { boardId?: unknown }).boardId;
+      const revision = (row as { revision?: unknown }).revision;
+      const at = (row as { at?: unknown }).at;
+      if (
+        typeof boardId === 'string' &&
+        typeof revision === 'number' &&
+        typeof at === 'number' &&
+        !watermarks.has(boardId)
+      ) {
+        watermarks.set(boardId, { revision, at });
+      }
+    }
+  } catch {
+    // Blocked or corrupt storage — the chip just starts bare this
+    // session and re-stamps on the board's next durable merge.
+  }
+}
+
+function saveWatermarks(): void {
+  if (isServer) return;
+  try {
+    // Oldest-first stable sort, then reversed: newest stamps first, and
+    // among equal timestamps (a burst of opens in one ms) the LATER
+    // insertion — the more recently opened board — wins the cap.
+    const rows = [...watermarks.entries()]
+      .sort(([, a], [, b]) => a.at - b.at)
+      .reverse()
+      .slice(0, WATERMARKS_MAX)
+      .map(([boardId, wm]) => ({ boardId, ...wm }));
+    localStorage.setItem(WATERMARKS_KEY, JSON.stringify(rows));
+  } catch {
+    // Blocked storage — the stamp just won't survive a reload.
+  }
+}
+
+loadWatermarks();
+
 export function markBoardSynced(boardId: string, revision: number): void {
   const prev = watermarks.get(boardId);
   // Same revision → same state; only a NEW revision is a sync event.
   if (prev && prev.revision >= revision) return;
   watermarks.set(boardId, { revision, at: Date.now() });
+  saveWatermarks();
   for (const listener of watermarkListeners) listener(boardId);
 }
 
