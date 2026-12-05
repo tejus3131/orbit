@@ -104,8 +104,10 @@ SolidStart to their client model. Extend, don't replace.
 3. **Prefetch by journey.** Warm the cache where the user is _about_ to go:
    a notification arrives → its card, board and chats stream into the cache
    on `requestIdleCallback`; a board-grant arrives → the board snapshot
-   loads in the background; the dashboard → the most recently used boards.
-   Prefetch is always idle-time, always cancellable, never blocking.
+   loads in the background; the dashboard → the most recently used boards;
+   the pointer (#139) → a hovered board tile warms its snapshot, a hovered
+   card warms the two streams its drawer opens. Prefetch is always
+   idle-time, always cancellable, never blocking.
 4. **Bounded stores.** The cache is not "cache everything forever." It keeps
    what's open, what notifications point at, and the most recently used
    boards; everything else ages out (LRU + per-entity TTL). Heavy streams

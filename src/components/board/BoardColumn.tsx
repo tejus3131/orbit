@@ -6,6 +6,7 @@ import { CardFace } from './CardFace';
 import { PendingBadge } from '../PendingBadge';
 import { type RemoteDrag } from '../../lib/presence';
 import { type CardView, type ListRow } from '../../lib/boards';
+import { warmCardStreams } from '../../lib/prefetch';
 
 import { type Member } from '../../lib/workspaces';
 
@@ -346,6 +347,11 @@ export function BoardColumn(props: {
                   data-card
                   data-card-id={card.id}
                   draggable={props.canEdit ? 'true' : undefined}
+                  // The pointer journey (card #139): the drawer's two
+                  // streams warm while the card is under the cursor —
+                  // idle-time, deduped, warm-if-missing — so the click
+                  // paints the drawer from the cache.
+                  onMouseEnter={() => warmCardStreams(card.id)}
                   onDragStart={(event) => {
                     if (!props.canEdit) return;
                     const transfer = event.dataTransfer;
