@@ -3,7 +3,10 @@ import { isServer } from '@solidjs/web';
 import { For, Show, createEffect, createMemo, onSettled, onCleanup, createSignal } from 'solid-js';
 
 import { PasskeyPrompt } from '../components/PasskeyPrompt';
-import { Avatar } from '../components/Avatar';
+import { BoardCard } from '../components/dashboard/BoardCard';
+import { CreateWorkspaceCard } from '../components/dashboard/CreateWorkspaceCard';
+import { NewBoardModal } from '../components/dashboard/NewBoardModal';
+import { WorkspacePickerCard } from '../components/dashboard/WorkspacePickerCard';
 import { getMe } from '../lib/auth';
 import { brand } from '../lib/brand';
 import { signInHref } from '../lib/next-path';
@@ -13,9 +16,7 @@ import {
   deleteBoard,
   getBoardsSnapshot,
   EMPTY_BOARDS,
-  type BoardAccessInfo,
   type BoardsSnapshot,
-  type BoardSummary,
 } from '../lib/boards';
 import { createEngine, type OpSpec } from '../lib/sync';
 import { refreshOnJoin } from '../lib/join-refresh';
@@ -24,13 +25,7 @@ import { cachedStream, cacheGet, cachePut } from '../lib/cache';
 import { SeoHead } from '../lib/seo';
 import { landingJsonLd } from '../lib/json-ld';
 import type { WorkspaceDetail } from '../lib/workspaces';
-import {
-  getMyWorkspaces,
-  createWorkspace,
-  enterWorkspaceOrdered,
-  getWorkspaceSnapshot,
-  switchWorkspaceOrdered,
-} from '../lib/workspaces';
+import { getMyWorkspaces, enterWorkspaceOrdered, getWorkspaceSnapshot } from '../lib/workspaces';
 import { createWorkspaceRelay } from '../lib/workspace-relay';
 import { MembershipWatch } from '../components/MembershipWatch';
 import {
@@ -43,7 +38,6 @@ import {
   type BoardDeletedOp,
   type WorkspaceOpPayload,
 } from '../lib/workspace-ops';
-import { errorMessage } from '../lib/error-message';
 import {
   createQueueSurface,
   parksQueued,
@@ -518,81 +512,22 @@ function BoardsDashboard(props: { profile: () => import('../lib/auth').MeProfile
           <OfflineNote label="You’re offline: your boards are here to read" />
 
           <Show when={showNewBoard()}>
-            <div
-              class="fixed inset-0 z-50 flex items-center justify-center bg-neutral-950/40 p-4"
-              onClick={() => setShowNewBoard(false)}
-            >
-              <form
-                class="w-full max-w-md rounded-2xl border border-neutral-200 bg-white p-5 shadow-2xl dark:border-neutral-800 dark:bg-neutral-900"
-                onClick={(event) => event.stopPropagation()}
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  createFromModal();
-                }}
-              >
-                <h3 class="text-lg font-semibold">New board</h3>
-                <Show
-                  when={
-                    myTeams().length > 0 &&
-                    currentWs()?.role !== 'owner' &&
-                    currentWs()?.role !== 'admin'
-                  }
-                >
-                  <label class="mt-4 block text-xs font-semibold uppercase tracking-wider text-neutral-400">
-                    Team (its members get access)
-                  </label>
-                  <select
-                    class="mt-1 w-full text-sm"
-                    value={createTeamId()}
-                    onChange={(event) => setCreateTeamId(event.currentTarget.value)}
-                  >
-                    <option value="">Just me — no team</option>
-                    <For each={myTeams()}>
-                      {(team) => <option value={team.id}>@{team.name}</option>}
-                    </For>
-                  </select>
-                </Show>
-                <label class="mt-4 block text-xs font-semibold uppercase tracking-wider text-neutral-400">
-                  Name
-                </label>
-                <input
-                  class="mt-1 w-full"
-                  maxlength="80"
-                  placeholder="Q4 launch, Bug triage…"
-                  value={newName()}
-                  onInput={(event) => setNewName(event.currentTarget.value)}
-                  autofocus
-                />
-                <label class="mt-3 block text-xs font-semibold uppercase tracking-wider text-neutral-400">
-                  Description{' '}
-                  <span class="font-normal normal-case">(optional — what this board is for)</span>
-                </label>
-                <textarea
-                  class="mt-1 w-full"
-                  rows={3}
-                  maxlength="4000"
-                  placeholder="Scope, goals, links…"
-                  value={newDescription()}
-                  onInput={(event) => setNewDescription(event.currentTarget.value)}
-                />
-                <div class="mt-4 flex justify-end gap-2">
-                  <button
-                    type="button"
-                    class="rounded-lg px-3 py-1.5 text-sm font-medium text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800"
-                    onClick={() => setShowNewBoard(false)}
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={!newName().trim()}
-                    class="rounded-lg bg-indigo-600 px-4 py-1.5 text-sm font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
-                  >
-                    Create board
-                  </button>
-                </div>
-              </form>
-            </div>
+            <NewBoardModal
+              name={newName}
+              description={newDescription}
+              teamId={createTeamId}
+              onName={setNewName}
+              onDescription={setNewDescription}
+              onTeamId={setCreateTeamId}
+              myTeams={myTeams}
+              showTeamPicker={
+                myTeams().length > 0 &&
+                currentWs()?.role !== 'owner' &&
+                currentWs()?.role !== 'admin'
+              }
+              onClose={() => setShowNewBoard(false)}
+              onSubmit={createFromModal}
+            />
           </Show>
 
           <section>
@@ -667,254 +602,6 @@ function BoardsDashboard(props: { profile: () => import('../lib/auth').MeProfile
         </Show>
       </Show>
     </div>
-  );
-}
-
-/** The no-current-workspace state: pick one (or create) — leaving or
- *  deleting a workspace lands here instead of a dead dashboard. */
-function WorkspacePickerCard() {
-  const workspaces = createMemo(() => getMyWorkspaces());
-  const [busy, setBusy] = createSignal<string | null>(null);
-  const [pickError, setPickError] = createSignal<string | null>(null);
-  const pick = async (id: string) => {
-    if (busy()) return;
-    setBusy(id);
-    setPickError(null);
-    try {
-      const outcome = await switchWorkspaceOrdered(id);
-      // A superseded pick means a newer selection owns the outcome —
-      // don't refresh on its behalf.
-      if (outcome === 'superseded') return;
-      revalidate('workspaces');
-      revalidate('boards');
-    } catch (cause) {
-      setPickError(errorMessage(cause, 'Could not open that workspace'));
-    } finally {
-      setBusy(null);
-    }
-  };
-  return (
-    <section class="mt-10">
-      <h2 class="text-xs font-semibold uppercase tracking-wider text-neutral-400">
-        Your workspaces
-      </h2>
-      <p class="mt-1 text-sm text-neutral-500 dark:text-neutral-400">
-        You're not in a workspace right now — pick one to open its boards.
-      </p>
-      <Show when={pickError()}>
-        <p class="mt-1 text-sm text-red-500">{pickError()}</p>
-      </Show>
-      <ul class="mt-4 grid gap-3 sm:grid-cols-2">
-        <For each={workspaces()}>
-          {(workspace) => (
-            <li>
-              <button
-                type="button"
-                disabled={busy() !== null}
-                class="w-full rounded-2xl border border-neutral-200 bg-white p-4 text-left transition hover:border-indigo-300 hover:shadow-sm disabled:opacity-60 dark:border-neutral-800 dark:bg-neutral-900 dark:hover:border-indigo-700"
-                onClick={() => void pick(workspace.id)}
-              >
-                <p class="font-medium">{workspace.name}</p>
-                <p class="mt-1 text-xs capitalize text-neutral-400">
-                  {workspace.role}
-                  {workspace.team_admin_of.length > 0
-                    ? ` · admin of ${workspace.team_admin_of.length} team${workspace.team_admin_of.length === 1 ? '' : 's'}`
-                    : ''}
-                </p>
-                <p class="mt-2 text-xs font-semibold text-indigo-600 dark:text-indigo-400">
-                  {busy() === workspace.id ? 'Opening…' : 'Open →'}
-                </p>
-              </button>
-            </li>
-          )}
-        </For>
-        <li>
-          <CreateWorkspaceCard />
-        </li>
-      </ul>
-    </section>
-  );
-}
-
-/** The zero-workspace state: new accounts land here (no pre-created
- *  workspace anymore) — a single CTA to start one. */
-function CreateWorkspaceCard() {
-  const [name, setName] = createSignal('');
-  const [busy, setBusy] = createSignal(false);
-  const [error, setError] = createSignal<string | null>(null);
-
-  const create = async () => {
-    const submitted = name().trim();
-    if (!submitted || busy()) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const outcome = await enterWorkspaceOrdered(() => createWorkspace(submitted));
-      if (outcome !== 'superseded') {
-        revalidate('workspaces');
-        revalidate('boards');
-      } else {
-        // A newer intent owns the outcome and this card stays mounted —
-        // become usable again instead of stranding on "Creating…".
-        setBusy(false);
-      }
-    } catch (cause) {
-      setError(errorMessage(cause, 'Could not create the workspace'));
-      setBusy(false);
-    }
-  };
-
-  return (
-    <section class="mt-10 rounded-2xl border border-dashed border-neutral-300 bg-white p-8 text-center dark:border-neutral-700 dark:bg-neutral-900">
-      <p class="text-3xl">🗂️</p>
-      <h2 class="mt-3 text-lg font-semibold tracking-tight">Create your workspace</h2>
-      <p class="mx-auto mt-1 max-w-md text-sm text-neutral-500 dark:text-neutral-400">
-        A workspace holds your boards, teammates, and teams. If you were invited to one, accept the
-        invite from your email instead — you'll join exactly that.
-      </p>
-      <form
-        class="mx-auto mt-5 flex max-w-sm gap-2"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void create();
-        }}
-      >
-        <input
-          class="flex-1"
-          placeholder="e.g. Acme"
-          value={name()}
-          onInput={(event) => setName(event.currentTarget.value)}
-        />
-        <button
-          type="submit"
-          disabled={!name().trim() || busy()}
-          class="shrink-0 rounded-lg bg-indigo-600 px-4 py-1.5 text-sm font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
-        >
-          {busy() ? 'Creating…' : 'Create workspace'}
-        </button>
-      </form>
-      <Show when={error()}>
-        <p class="mt-2 text-sm text-red-500">{error()}</p>
-      </Show>
-    </section>
-  );
-}
-
-/** The unresolved boards list: the shape the filled masonry takes (a
- * few card shells), pulsing — honest "loading", never "empty". The
- * empty state waits for a resolved stream (#234). */
-function BoardCard(props: {
-  board: BoardSummary;
-  isTemp: boolean;
-  /** The board's owner + explicit members + teams (what the viewer sees). */
-  access: BoardAccessInfo | undefined;
-  members: {
-    user_id: string;
-    display_name: string | null;
-    email: string | null;
-    avatar_url: string | null;
-  }[];
-  /** The × only exists for the board's owner and workspace admins. */
-  canDelete: boolean;
-  confirming: boolean;
-  onAskDelete: () => void;
-  onDelete: () => void;
-}) {
-  const people = () =>
-    (props.access?.users ?? [])
-      .map((entry) => props.members.find((m) => m.user_id === entry.userId))
-      .filter((member): member is NonNullable<typeof member> => Boolean(member));
-  return (
-    <li
-      class={[
-        'group relative mb-3 break-inside-avoid rounded-2xl border border-neutral-200 bg-white p-4 transition dark:border-neutral-800 dark:bg-neutral-900',
-        {
-          'animate-pulse opacity-70': props.isTemp,
-          'hover:border-indigo-300 hover:shadow-sm dark:hover:border-indigo-700': !props.isTemp,
-        },
-      ]}
-    >
-      <Show
-        when={!props.isTemp}
-        fallback={<p class="font-medium text-neutral-400">{props.board.name}</p>}
-      >
-        <a href={`/b/${props.board.id}`} class="block">
-          <p class="font-medium leading-snug">{props.board.name}</p>
-          <Show when={props.board.description}>
-            <p class="mt-1.5 line-clamp-3 text-xs leading-relaxed text-neutral-500 dark:text-neutral-400">
-              {props.board.description}
-            </p>
-          </Show>
-          {/* Who's on this board: teams first, then people (avatars). */}
-          <div class="mt-3 flex flex-wrap items-center gap-1.5">
-            <For each={(props.access?.teams ?? []).slice(0, 3)}>
-              {(team) => (
-                <span class="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-700 dark:bg-amber-500/15 dark:text-amber-300">
-                  @{team.name}
-                </span>
-              )}
-            </For>
-            <Show when={(props.access?.teams.length ?? 0) > 3}>
-              <span class="text-[10px] text-neutral-400">
-                +{(props.access?.teams.length ?? 0) - 3}
-              </span>
-            </Show>
-            <span class="flex -space-x-1.5">
-              <For each={people().slice(0, 5)}>
-                {(member) => (
-                  <span
-                    class="rounded-full ring-2 ring-white dark:ring-neutral-900"
-                    title={member.display_name ?? member.email ?? 'member'}
-                  >
-                    <Avatar
-                      src={member.avatar_url}
-                      name={member.display_name}
-                      email={member.email}
-                      size="sm"
-                    />
-                  </span>
-                )}
-              </For>
-              <Show when={people().length > 5}>
-                <span class="flex h-7 w-7 items-center justify-center rounded-full bg-neutral-200 text-[10px] font-semibold text-neutral-600 ring-2 ring-white dark:bg-neutral-700 dark:text-neutral-200 dark:ring-neutral-900">
-                  +{people().length - 5}
-                </span>
-              </Show>
-            </span>
-          </div>
-          <p class="mt-2 text-[11px] text-neutral-400">
-            updated{' '}
-            {new Date(props.board.updated_at).toLocaleDateString(undefined, {
-              month: 'short',
-              day: 'numeric',
-            })}
-          </p>
-        </a>
-      </Show>
-      <Show
-        when={props.confirming}
-        fallback={
-          <Show when={props.canDelete}>
-            <button
-              type="button"
-              title="Delete board"
-              class="absolute right-3 top-3 hidden rounded-md px-1.5 text-neutral-300 hover:text-red-500 group-hover:block dark:text-neutral-600"
-              onClick={() => props.onAskDelete()}
-            >
-              ×
-            </button>
-          </Show>
-        }
-      >
-        <button
-          type="button"
-          class="absolute right-3 top-3 rounded-md bg-red-50 px-2 py-1 text-xs font-medium text-red-600 dark:bg-red-950 dark:text-red-400"
-          onClick={() => props.onDelete()}
-        >
-          Delete?
-        </button>
-      </Show>
-    </li>
   );
 }
 
