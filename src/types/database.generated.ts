@@ -899,6 +899,24 @@ isOneToOne: false
 "access_request_pending":
 { Args: { "p_board_id": string,"p_team_id": string,"p_user_id": string }; Returns: boolean
                            },
+"account_export_lists":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "board_id": string,
+"client_op": string | null,
+"created_at": string,
+"deleted_at": string | null,
+"deleted_by": string | null,
+"description": string,
+"id": string,
+"name": string,
+"position": number
+            }[]
+                          SetofOptions: {
+        from: "*"
+        to: "lists"
+        isOneToOne: false
+        isSetofReturn: true
+      } },
 "allocate_card_position":
 { Args: { "p_list_id": string }; Returns: number
                            },
