@@ -165,6 +165,28 @@ reference is compile-safe against its own rowtype):
   bump the revision; the envelope carries the committed value read at
   fire time.
 
+`0134_rt_v2_user_topic.sql` opens the **personal topic** `user:<uid>`
+(ADR-0030's payload table, D2 — card #287):
+
+- **Id-only notices, exactly `{entity, id, op}`** — no row, no `rev`
+  (the user scope is unversioned; the targeted RLS-scoped read is the
+  truth): `notifications` (entity `notification`, to the row's
+  `user_id`, insert/update/delete), a member's OWN `workspace_members`
+  rows (entity `workspace_member`, id is the workspace id — the
+  composite-PK rule), and `workspace_invites` addressed to them (entity
+  `workspace_invite`; create, revoke, and the accept-elsewhere
+  transition — the invitee's email resolves to their profile, the #140
+  parity). This is the database-layer replacement of the
+  `notificationsStream` and `myMembershipWatch` producers.
+- **A removal cannot revoke the personal topic**: it is keyed by the
+  user's own uid, so the same transaction that rotates the
+  workspace/board topics (0129) still lands the removal notice.
+- **Silent paths** (documented in the migration): an invite whose email
+  has no profile (pre-signup), an invite UPDATE that is not the accept
+  transition, and a recipient whose profile is already gone.
+- `workspaces` is NOT on the personal topic — the ADR assigns it to the
+  workspace topic only.
+
 Shape rules (pinned by `supabase/tests/38_rt_v2_board_triggers.test.sql`):
 
 - **Envelope** (lists, cards): `{entity, id, op, rev, row}` — `row` is

@@ -177,6 +177,26 @@ knows nothing about what the entities mean.
    paths bump 'presence' and 'relay' scope rows, while the browser
    grammar stays unversioned until the versioned client join (PR b).
 
+   The broadcast half of the data topics (ADR-0030 D2's payload table;
+   migrations 0130–0133, then 0134): AFTER row triggers `realtime.send`
+   typed envelopes — full row + `rev` where the topic's audience is at
+   least as wide as the table's SELECT policy, an **id-only notice**
+   `{entity, id, op}` where it is not — exception-guarded (a failed send
+   never fails the write, A3) and private (the topic is served through
+   RLS-authorized subscription only). The **personal topic**
+   `user:<uid>` (migration 0134, RT06) carries the id-only notices that
+   replace the `notificationsStream` and `myMembershipWatch` server
+   producers: notifications for their recipient, a member's OWN
+   workspace_members changes, and workspace_invites addressed to them
+   (create, revoke, and accept-elsewhere — the invitee's email resolves
+   to their profile). The user scope is unversioned and its notices
+   carry no `rev` (the targeted RLS-scoped read is the truth), so it is
+   keyed by the user's own uid and **a workspace removal cannot revoke
+   it**: the same transaction that rotates the workspace and board
+   topics (0129) still lands the removal notice on the removed person's
+   personal topic. `workspaces` is NOT assigned to the personal topic
+   (the ADR's payload table sends it on the workspace topic only).
+
 ## Known violations
 
 _Describes: current. Verified against the code on 2026-12-03._ The
