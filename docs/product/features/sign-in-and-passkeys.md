@@ -179,7 +179,7 @@ code.
 ## Known gaps
 
 - **Cross-device iCloud Keychain** isn't offered natively on iOS
-  (audit A-24, Flowdeck #35).
+  (audit A-24, card #35).
 - **The auth guard checks cookie presence only.** Verifying the JWT
   (`getClaims`) is a separate card. 58 `auth.getUser()` calls each make
   a network round trip (audit A-33).
