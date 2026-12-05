@@ -176,6 +176,9 @@ test('perf journey: dashboard → board → card → chat → back', async ({ pa
   const markerReadable = () =>
     page.evaluate(async () => {
       try {
+        // Version 1 and the 'entries' store mirror cache.ts's DB_NAME/
+        // VERSION/STORE — bump cache.ts's VERSION and this probe (and
+        // the clear below) degrade or no-op confusingly, so tie them.
         const db = await new Promise<IDBDatabase | null>((resolve) => {
           const request = indexedDB.open('orbit-cache', 1);
           request.onupgradeneeded = () => {
@@ -443,7 +446,10 @@ test('perf journey: dashboard → board → card → chat → back', async ({ pa
     // Row text is truncated per line: the log is public.
     if (!(await row.isVisible())) {
       const seen = await page
-        .getByRole('button', { name: /^(Show read|Hide read)$/ })
+        // The toggle's active label is 'Unread only' — 'Show read' is
+        // the inactive one (NotificationBell's setShowRead button), so
+        // both spellings must match or the flag prints backwards.
+        .getByRole('button', { name: /^(Show read|Unread only)$/ })
         .isVisible()
         .catch(() => false);
       const bellRows = await page
