@@ -96,6 +96,25 @@ function collectServerTiming(page: Page, into: ServerTimingEntry[]): void {
   });
 }
 
+/** The worker's Smart Placement verdict (ADR-0027): `cf-placement: remote-*`
+ *  = routed by placement (running near Supabase), `local-*` = ran near the
+ *  request. First worker-served response that carries it wins — it is a
+ *  property of the worker, not the request. Null when no response carried
+ *  it (static assets only, or the header absent). Carried in the artifact's
+ *  meta so every nightly answers "is placement active?" — the per-trip
+ *  ~300 ms the revalidate budget busts on (#314) is exactly what placement
+ *  exists to collapse, and the nightly's runner is the only multi-location
+ *  traffic preview ever gets. */
+function collectPlacement(page: Page): () => string | null {
+  let placement: string | null = null;
+  page.on('response', (res) => {
+    if (placement !== null) return;
+    const header = res.headers()['cf-placement'];
+    if (header !== undefined) placement = header;
+  });
+  return () => placement;
+}
+
 /** The journey's read of the app's own marks (recent = in record order). */
 async function readMarks(page: Page): Promise<JourneyMark[]> {
   return page.evaluate(
@@ -114,6 +133,7 @@ test('perf journey: dashboard → board → card → chat → back', async ({ pa
   await passCloudflareAccess(page.context(), appOrigin);
   const serverTiming: ServerTimingEntry[] = [];
   collectServerTiming(page, serverTiming);
+  const placementOf = collectPlacement(page);
   // Credential hygiene: the service-token headers belong to the app's
   // origin only (perf-auth.ts). This audit fails the run if a request to
   // any other origin (Supabase, third parties) ever carries them.
@@ -488,6 +508,7 @@ test('perf journey: dashboard → board → card → chat → back', async ({ pa
       base: new URL(page.url()).origin,
       at: new Date().toISOString(),
       ua: page.context().browser()?.browserType().name() ?? 'chromium',
+      placement: placementOf(),
     },
     budgets: BUDGETS,
     steps,
@@ -502,6 +523,7 @@ test('perf journey: dashboard → board → card → chat → back', async ({ pa
   console.log('\nperf journey (ms):');
   console.log('  steps:', JSON.stringify(steps));
   console.log('  marks:', marksLine(artifact.marks));
+  console.log('  placement:', artifact.meta.placement ?? '(no cf-placement header)');
   console.log(
     '  server:',
     artifact.server_timing
