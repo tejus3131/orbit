@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // The CI size check (card #137): no route over ROUTE_MAX lines, no
-// module over MODULE_MAX. Today's offenders sit in the ALLOW list with
-// the size they were at when the check landed — the list only ever
+// module over MODULE_MAX. The ALLOW list is empty — no module is
+// over the limit (#137 closed both offenders). Every entry names
+// the size it measured when the check landed — the list only ever
 // shrinks:
 //   - a listed file GREW → fail (shrink it first);
 //   - a NEW offender appears → fail (split it, or justify + allow it);
@@ -27,12 +28,7 @@ const TESTS = [/\.test\.[cm]?[jt]sx?$/, /\.spec\.[cm]?[jt]sx?$/, /^e2e\//];
 // here). Growing an entry needs a justification in the PR — removing a
 // fixed one needs none. When a file is split, delete its entry in the
 // same PR.
-const ALLOW = {
-  'src/lib/sync/engine.ts': {
-    lines: 1148,
-    why: 'the engine core (#137 split the fold/count seams out; the #134 entity-store payload work shrinks it next)',
-  },
-};
+const ALLOW = {};
 
 /** The limit a file answers to: routes are the reviewable-PR ceiling. */
 export function limitOf(file) {
