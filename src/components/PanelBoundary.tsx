@@ -38,6 +38,9 @@ const LABELS: Record<string, string> = {
   search: 'search results',
   profile: 'your profile',
   notifications: 'notifications',
+  team: 'this team',
+  decommissioned: 'the decommissioned notice',
+  'board-access': 'board access',
 };
 
 export type PanelBoundaryProps = ParentProps & {
