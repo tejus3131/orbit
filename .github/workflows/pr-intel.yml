@@ -32,7 +32,11 @@ name: pr-intel
 on:
   pull_request:
     branches: [main, preview]
-    types: [opened, synchronize, reopened, ready_for_review]
+    # `edited` is REQUIRED by the hotfix-gate (#304): a PR retitled or
+    # re-targeted after a green run must re-run the gates. It re-runs
+    # the other jobs too — cheap, and a retitle with no diff is
+    # exactly the state change the gate must see again.
+    types: [opened, synchronize, reopened, ready_for_review, edited]
   # The merge queue (#302): migration-guard is a REQUIRED check, so it
   # must report on a queued candidate's merge_group ref too — the
   # candidate can contain a migration ordering issue that only exists
@@ -395,3 +399,63 @@ jobs:
             } else {
               await github.rest.issues.createComment({ owner, repo, issue_number: pr.number, body });
             }
+
+  # The hotfix gate (#304): GitHub settings cannot express "only a
+  # codeowner may merge to main" on a personal repo (self-approval is
+  # blocked, merge queues are org-only), so the codeowner-only rule is
+  # enforced here. It runs on PRs to main ONLY (pull_request events;
+  # the base-ref guard below) — preview PRs are the normal pipeline.
+  #
+  # Fail-closed with three labeled surfaces (VIOLATION / INCONCLUSIVE /
+  # the annotation text) so an incident-time failure is legible in ten
+  # seconds — docs/runbooks/hotfix.md lists exactly when bypassing is
+  # expected. The check logic lives in scripts/check-hotfix-gate.mjs
+  # (unit tested); this job supplies the git context: CODEOWNERS at the
+  # MERGE BASE (never the head — a PR that rewrites CODEOWNERS must not
+  # authorize itself), the changed-file list, and the commit list.
+  hotfix-gate:
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.base.ref == 'main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # Read-only for every PR including forks — the gate needs nothing
+    # but the changed files, the commits, and /users lookups, and a
+    # fork must be gated exactly like a same-repo PR. Login resolution
+    # uses this run token (1,000/hr) NOT anonymous REST (60/hr shared
+    # per-IP pool on hosted runners — anonymous lookups spuriously
+    # hard-fail the gate).
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # the merge-base needs history
+
+      - name: Extract CODEOWNERS at the merge base (never the head)
+        run: |
+          git fetch origin main
+          base="$(git merge-base origin/main HEAD)"
+          if [ -z "$base" ] || ! git cat-file -e "$base" 2>/dev/null; then
+            echo "::error title=hotfix-gate VIOLATION::merge-base did not resolve against origin/main — refusing to run the gate blind"
+            exit 1
+          fi
+          if ! git show "$base:.github/CODEOWNERS" > "$RUNNER_TEMP/codeowners.base" 2>/dev/null; then
+            echo "::error title=hotfix-gate VIOLATION::no .github/CODEOWNERS at the merge base — an authorization source that does not exist fails closed. Add it in a separate PR."
+            exit 1
+          fi
+          echo "hotfix-gate: CODEOWNERS from $base (merge base)"
+
+      - name: Run the hotfix gate
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GH_REPOSITORY: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          PR_BASE_REF: ${{ github.event.pull_request.base.ref }}
+          PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          CODEOWNERS_FILE: ${{ runner.temp }}/codeowners.base
+        run: node scripts/check-hotfix-gate.mjs

@@ -167,6 +167,26 @@ check; the queue candidate can contain a migration that only collides
 against preview's moved tip — its diff base resolves from the event).
 The PR-writing jobs (labels, tool report, schema diff) stay
 pull_request-only: a queue ref has no PR to label or comment on.
+The `pull_request` trigger includes `edited` (#304): a retitled or
+re-targeted PR re-runs the gates — a green check must not survive a
+state change.
+
+**`hotfix-gate` (#304)** runs on PRs to `main` only. GitHub settings
+cannot express "only a codeowner may merge to main" on a personal repo
+(self-approval is blocked; queues are org-only), so the rule is
+enforced in CI: the PR author AND every commit author/committer must
+resolve to a CODEOWNERS owner of the changed paths, CODEOWNERS
+evaluated at the merge base (never the head — a PR that rewrites
+CODEOWNERS must not authorize itself), fail-closed on unparseable or
+unresolvable owners, and the PR must not edit `.github/workflows/**`
+(the head copy of a workflow is what executes — workflow changes can
+never self-authorize; land them via the bypass, conspicuously). The
+release PR (preview → main) is exempt from the per-commit and
+workflow-tripwire checks — preview's pipeline already gated both —
+but never from the owner checks. Failures surface as VIOLATION
+(deliberate) or INCONCLUSIVE (retry or bypass per
+[hotfix.md](./hotfix.md)). The logic lives in
+`scripts/check-hotfix-gate.mjs` (unit tested).
 
 Deterministic review aids; read-only except labels + two report
 comments (MCP tools, schema diff):
@@ -581,6 +601,41 @@ e2e-full` is what makes the check findable in the required-checks
 
 Local equivalent: `pnpm test:e2e` (the whole suite on one stack; sharding
 is a CI-only split).
+
+### W10 — `backport` (push → main)
+
+Every PR merged to main must reach preview, or the next release train
+regresses the fix (#304). For each PR in the push range, `git cherry
+origin/preview <merge-sha>` finds stranded patches; each gets a
+cherry-pick pushed to a `backport/#N` branch plus an ISSUE — never a
+bot PR, because GITHUB_TOKEN events trigger no workflow runs: a
+bot-opened PR would sit at "Expected — waiting for e2e-full" forever.
+The maintainer opens the PR from the branch next morning
+(maintainer-attributed → all checks run). Conflicts open an issue with
+the file list instead. `git cherry` patch-id semantics make a
+divergently-resolved fix show as unbackported on purpose — surface it,
+don't force it. Idempotent: existing `backport/#N` branches and open
+`backport`-labeled issues skip. Job token: `contents: write` (branch
+push only — rulesets cover main/preview), `issues: write`,
+`pull-requests: read`; no secrets; never fires on pull_request
+(ADR-15).
+
+### W11 — `ruleset-drift` (cron daily, workflow_dispatch)
+
+Asserts the settings the hotfix system depends on (#304): the required
+checks on both rulesets, the bypass list on Protect main (exactly the
+maintainer), the production environment (required reviewers, branch
+policy, no admin bypass), and — the blind spot — that every required
+check NAME is still reported by some workflow (a renamed gate leaves
+the ruleset green while every PR blocks at "Expected"). Failures label
+INFRA (API 403/5xx after retries — loud but not drift; never change
+settings in response) or DRIFT (restore the documented state, or
+update the tripwire's `EXPECTED_*` in the same deliberate edit).
+Transport: the built-in GITHUB_TOKEN (zero stored secrets; the
+endpoints are public-readable but anonymous REST shares a 60/hr
+per-IP pool on hosted runners). Scheduled workflows auto-disable
+after ~60 days of inactivity — this repo merges often; re-enable by
+hand if it ever lapses.
 
 ## Wrangler environments
 

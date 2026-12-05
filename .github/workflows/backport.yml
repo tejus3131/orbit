@@ -1,0 +1,64 @@
+# Backport automation (#304) — every hotfix that merges to main must
+# reach preview, or the next release train regresses the fix. Pressure
+# eats documented steps, so this is automation, not a runbook bullet.
+#
+# SHAPE (the round-3 reviews converged on this): the bot pushes the
+# cherry-pick BRANCH and opens an ISSUE — never a PR. A GITHUB_TOKEN
+# event triggers zero workflow runs, so a bot-opened backport PR would
+# sit at "Expected — waiting for e2e-full" forever: an unmergeable
+# zombie. The maintainer opens the PR from the branch next morning →
+# maintainer-attributed event → all checks run → mergeable through the
+# front door, no bypass needed.
+#
+# Runs on push → main ONLY (never pull_request — ADR-15: PR runs stay
+# zero-credential). The job token is the built-in GITHUB_TOKEN: it can
+# push non-protected branches (rulesets cover only main/preview), open
+# issues, and nothing else — it cannot merge, cannot deploy, sees no
+# secrets. Drift of this blast radius is what ruleset-drift.yml watches.
+name: backport
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read # Scorecard: the top level stays read-only; the job raises it
+
+concurrency:
+  group: backport
+  cancel-in-progress: false # two merges in quick succession both get their branches
+
+jobs:
+  cherry-pick:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # pushes the backport/#N branch (non-protected)
+      issues: write # opens the backport issue
+      pull-requests: read # lists merged PRs to find their merge commits
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # cherry-pick needs history on both sides
+
+      - name: Cherry-pick merged hotfixes to backport branches
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
+        run: |
+          # persist-credentials is false (Scorecard hardening), so raw
+          # git has no auth for the push. Wire gh as git's credential
+          # helper — the job token is the ONLY credential in play
+          # (contents: write above scopes exactly the branch push).
+          gh auth setup-git
+          # Hosted runners carry no git identity: cherry-pick would
+          # exit 128 ("Committer identity unknown") and land in the
+          # conflict handler. The bot identity is correct — the
+          # maintainer opens the PR from the branch next morning.
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          node scripts/backport.mjs
