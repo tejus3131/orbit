@@ -20,6 +20,7 @@ const stubs = vi.hoisted(() => ({
   passkeysSupported: true,
   autofillSupported: false,
   autofill: vi.fn(),
+  autofillAvailable: vi.fn(),
 }));
 
 vi.mock('../lib/auth', async () => {
@@ -35,7 +36,7 @@ vi.mock('../lib/passkey', () => ({
   passkeysSupported: () => stubs.passkeysSupported,
   signInWithPasskey: () => stubs.passkey(),
   passkeyAutofillSupported: () => stubs.autofillSupported,
-  passkeyAutofillAvailable: () => Promise.resolve(stubs.autofillSupported),
+  passkeyAutofillAvailable: (...args: unknown[]) => stubs.autofillAvailable(...args),
   signInWithPasskeyAutofill: (...args: unknown[]) => stubs.autofill(...args),
 }));
 
@@ -72,6 +73,9 @@ beforeEach(() => {
   stubs.provider.mockReset();
   stubs.passkey.mockReset();
   stubs.autofill.mockReset();
+  stubs.autofillAvailable
+    .mockReset()
+    .mockImplementation(() => Promise.resolve(stubs.autofillSupported));
   stubs.passkeysSupported = true;
   // Autofill is off by default so the conditional request never runs in
   // the screen's other tests; the autofill tests below opt in.
@@ -263,6 +267,51 @@ describe('the sign-in screen', () => {
       stubs.autofill.mockResolvedValue({ ok: true });
       renderSignIn();
       await waitFor(() => expect(window.location.pathname).toBe('/b/roadmap-9'));
+    });
+
+    // The stop must hold even when it lands while the screen is still
+    // awaiting the availability probe: a ceremony started after a stop
+    // (a take-over click, the screen unmounting) could never be aborted
+    // — against an e2e virtual authenticator it stays pending forever
+    // and tears the browser context down at close. So a stop LATCHES:
+    // the late probe resolves into a refusal, never a new WebAuthn call.
+    describe('a stop that lands mid-probe latches (no late ceremony)', () => {
+      /** Hold the availability probe open, like a real async probe. */
+      let releaseProbe = (): void => {};
+      function holdProbe(): void {
+        stubs.autofillAvailable.mockImplementationOnce(
+          () =>
+            new Promise<boolean>((resolve) => {
+              releaseProbe = () => resolve(true);
+            }),
+        );
+      }
+
+      it('never starts the conditional request after the passkey button takes over', async () => {
+        stubs.autofillSupported = true;
+        stubs.autofill.mockImplementation(() => new Promise<{ ok: boolean }>(() => {}));
+        stubs.passkey.mockResolvedValue({ ok: false, cancelled: true });
+        holdProbe();
+        const screen = renderSignIn();
+
+        // The button takes over BEFORE the probe answers: nothing has
+        // been registered yet, so this stop is the latch itself.
+        fireEvent.click(screen.getByRole('button', { name: /Sign in with a passkey/ }));
+        releaseProbe();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        expect(stubs.autofill).not.toHaveBeenCalled();
+      });
+
+      it('never starts the conditional request after the screen unmounts', async () => {
+        stubs.autofillSupported = true;
+        stubs.autofill.mockImplementation(() => new Promise<{ ok: boolean }>(() => {}));
+        holdProbe();
+        renderSignIn();
+        cleanup();
+        releaseProbe();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        expect(stubs.autofill).not.toHaveBeenCalled();
+      });
     });
   });
 });

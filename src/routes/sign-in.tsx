@@ -120,17 +120,25 @@ export default function SignIn() {
   // ceremony. A successful pick signs in through the same path as the
   // button; everything else stays quiet (a dismissal is a non-event,
   // and only a failure the user actually caused surfaces inline).
+  // `autofillStopped` latches every stop: a stop landing mid-probe (or
+  // mid-challenge-fetch) must hold, or a late start begins a fresh
+  // ceremony no one can abort — against an e2e virtual authenticator
+  // that ever-pending request tears the browser context down at close.
   let autofillAbort: AbortController | undefined;
+  let autofillStopped = false;
 
   function stopAutofill(): void {
+    autofillStopped = true;
     autofillAbort?.abort();
     autofillAbort = undefined;
   }
 
   const startAutofill = async () => {
-    if (autofillAbort || !passkeyAutofillSupported() || !browserClient()) return;
+    if (autofillStopped || autofillAbort || !passkeyAutofillSupported() || !browserClient()) return;
     if (!(await passkeyAutofillAvailable())) return;
-    if (autofillAbort) return; // superseded while the probe ran
+    // The probe yielded: an explicit flow may have taken over (or the
+    // screen unmounted) meanwhile — never start a ceremony then.
+    if (autofillStopped || autofillAbort) return;
     const controller = new AbortController();
     autofillAbort = controller;
     const result = await signInWithPasskeyAutofill(controller.signal);
