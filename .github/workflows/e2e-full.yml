@@ -117,7 +117,7 @@ jobs:
       - name: Start stack + run migrations + seed
         run: pnpm dev:stack && pnpm dev:reset
       # Builds the app and serves it on :3000 (playwright.config.ts
-      # webServer), then runs this shard's half of the functional
+      # webServer), then runs this shard's quarter of the functional
       # journeys; CI retries a failure once so a flake shows as "flaky".
       # pnpm forwards a literal `--` to the script, so
       # `pnpm test:e2e:shard -- --shard=N/4` made Playwright read the
