@@ -4,7 +4,7 @@
 **Status:** Active  
 **Owner:** Tejus Gupta <hello@tejusgupta.dev>  
 **Created:** 2026-11-26  
-**Last verified:** 2026-12-03  
+**Last verified:** 2026-12-05  
 **Describes:** target (Owns, May not, Rules, worked example) + current (Known violations)  
 **Review trigger:** the L1 boundary or event shape changes  
 **Purpose:** The L1 contract: typed row events between server and store.
@@ -125,6 +125,19 @@ knows nothing about what the entities mean.
    RLS, private and public alike. The server producers still join public
    channels, so the project's "Allow public access" setting stays on until
    they are private or gone.
+9. **Data topics are receive-only and live in one module** (ADR-0030,
+   D1/A6). A browser channel on the data-topic grammar
+   (`board:<id>:<v>`, `workspace:<id>:<v>`, `user:<uid>`) may exist only
+   in the v2 transport module (`src/lib/rt/connection.ts`) — ref-counted
+   per topic on the shared browser client, version-read before join,
+   rotated by the durable poll, refused joins surfaced (never silently
+   retried), revision gaps answered by exactly one catch-up call. Nothing
+   anywhere sends on a data-topic channel: only database triggers do
+   (A1 — `realtime_topic_allows` never admits the grammar).
+   `pnpm check:realtime` enforces both halves. (The v1 server producer's
+   unversioned public `board:<id>` postgres_changes channel in
+   `src/lib/boards/stream.ts` is not a data topic — the grammar's
+   version suffix is what the check keys on.)
 
    **Data topics are receive-only** (migration 0128; ADR-0030 D1). The
    data topics `board:<id>:<v>`, `workspace:<id>:<v>` and `user:<uid>`

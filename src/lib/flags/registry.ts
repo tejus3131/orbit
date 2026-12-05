@@ -46,14 +46,33 @@ export type VariantFlagDef = FlagMeta & {
 
 export type FlagDef = BooleanFlagDef | VariantFlagDef;
 
-// The registry is EMPTY right now — deliberately. Playground access is
-// environment-gated (ADR-17's amendment: preview deployments are already
-// Cloudflare-Access-gated to the maintainer, so VITE_APP_ENV decides —
-// production always 404s; no PostHog flag involved). A flag registers
-// here ONLY with the PR that consumes it: the redesign's release flags
-// arrive with the first redesigned surface, each carrying the full
-// metadata plus its removal task (docs/runbooks/posthog.md governs).
-export const FLAGS = {} as const satisfies Record<string, FlagDef>;
+// The registry was EMPTY until the rt v2 transport (card #288): the
+// first two entries are ADR-0030 D8's gate flags — the v2 transport
+// module (`src/lib/rt/connection.ts`) creates no channel at all while
+// they are off, so flag-off is byte-identical to today. The contract
+// card #296 deletes them WITH the old path — there is no third path.
+export const FLAGS = {
+  rt_v2_board: {
+    kind: 'boolean',
+    purpose: 'operational',
+    scope: 'user',
+    owner: 'Tejus Gupta <hello@tejusgupta.dev>',
+    expiry: 'removed with the rt v2 contract card #296 (ADR-0030 D8)',
+    fallback: false,
+    rollback:
+      'the v1 server producers (boardStream et al.) keep serving realtime; the v2 transport creates no board-topic channel',
+  },
+  rt_v2_workspace: {
+    kind: 'boolean',
+    purpose: 'operational',
+    scope: 'user',
+    owner: 'Tejus Gupta <hello@tejusgupta.dev>',
+    expiry: 'removed with the rt v2 contract card #296 (ADR-0030 D8)',
+    fallback: false,
+    rollback:
+      'the v1 server producers (workspaceStream et al.) keep serving realtime; the v2 transport creates no workspace-topic channel',
+  },
+} as const satisfies Record<string, FlagDef>;
 
 export type FlagKey = keyof typeof FLAGS;
 

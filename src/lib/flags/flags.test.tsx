@@ -31,10 +31,18 @@ beforeEach(() => {
 // ── the registry ──────────────────────────────────────────────────────────
 
 describe('the flag registry', () => {
-  it('is deliberately empty — flags register with the PR that consumes them', () => {
-    // Playground access is environment-gated (ADR-17's amendment), not a
-    // flag; the redesign's release flags arrive with their surfaces.
-    expect(Object.keys(FLAGS)).toEqual([]);
+  it('carries only the rt v2 gate flags — flags register with the PR that consumes them', () => {
+    // The transport module (card #288) is the first consumer: ADR-0030
+    // D8's two gate flags, default off, deleted with the contract card
+    // #296. Playground access is environment-gated (ADR-17's amendment),
+    // not a flag.
+    expect(Object.keys(FLAGS)).toEqual(['rt_v2_board', 'rt_v2_workspace']);
+    for (const key of Object.keys(FLAGS)) {
+      const def = FLAGS[key as keyof typeof FLAGS];
+      expect(def.kind).toBe('boolean');
+      expect(def.fallback).toBe(false); // flag off is byte-identical to today
+      expect(def.expiry).toContain('#296');
+    }
   });
 });
 
@@ -121,9 +129,17 @@ describe('resolveFlagDef with synthetic definitions (kinds the registry does not
 });
 
 describe('evaluateAllFlags', () => {
-  it('an empty registry resolves to an empty snapshot — provider failures are vacuously safe', () => {
-    expect(evaluateAllFlags(null, noWorkspace)).toEqual({});
-    expect(evaluateAllFlags({}, noWorkspace)).toEqual({});
+  it('a provider failure resolves every flag to its declared fallback (safe by declaration)', () => {
+    // The registry now carries the rt v2 gates (both boolean, fallback
+    // false) — a null evaluation serves exactly those fallbacks.
+    expect(evaluateAllFlags(null, noWorkspace)).toEqual({
+      rt_v2_board: false,
+      rt_v2_workspace: false,
+    });
+    expect(evaluateAllFlags({}, noWorkspace)).toEqual({
+      rt_v2_board: false,
+      rt_v2_workspace: false,
+    });
   });
 });
 
