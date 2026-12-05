@@ -101,7 +101,7 @@ export function chromePath() {
       ? [
           `${cache}/chromium-*/chrome-mac-*/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing`,
         ]
-      : [`${cache}/chromium-*/chrome-linux/chrome`];
+      : [`${cache}/chromium-*/chrome-linux64/chrome`, `${cache}/chromium-*/chrome-linux/chrome`];
   for (const pattern of patterns) {
     const found = globSync(pattern)[0];
     if (found) return found;
