@@ -3,6 +3,7 @@
 // uses, dimmed while offline (nothing on this page queues; #255).
 // Render-only: the selection and its debounced save stay with the
 // route (props in, events out).
+import { PanelBoundary } from '../PanelBoundary';
 import { PermissionPicker } from '../PermissionPicker';
 import { OfflineNote } from '../OfflineNote';
 import type { WorkspaceChoice } from '../../lib/mcp-auth';
@@ -14,20 +15,23 @@ export function ConnectionPermissions(props: {
   workspaces: WorkspaceChoice[];
   onChange: (next: PermissionSelection) => void;
 }) {
+  // L5 rule 7 (card #118): the picker sits in its own panel boundary.
   return (
-    <div class="mt-6">
-      <p class="mb-2 text-sm font-medium">What this connection can do</p>
-      <div
-        aria-disabled={props.offline ? 'true' : undefined}
-        class={{ 'pointer-events-none opacity-60': props.offline }}
-      >
-        <PermissionPicker
-          selection={props.selection}
-          workspaces={props.workspaces}
-          onChange={props.onChange}
-        />
+    <PanelBoundary name="permissions" route="connection">
+      <div class="mt-6">
+        <p class="mb-2 text-sm font-medium">What this connection can do</p>
+        <div
+          aria-disabled={props.offline ? 'true' : undefined}
+          class={{ 'pointer-events-none opacity-60': props.offline }}
+        >
+          <PermissionPicker
+            selection={props.selection}
+            workspaces={props.workspaces}
+            onChange={props.onChange}
+          />
+        </div>
+        <OfflineNote />
       </div>
-      <OfflineNote />
-    </div>
+    </PanelBoundary>
   );
 }
