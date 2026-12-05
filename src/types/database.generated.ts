@@ -487,14 +487,14 @@ isOneToOne: false
                   ]
                 },"events": {
                   Row: {
-                    "actor_id": string | null,"agent": boolean,"board_id": string,"card_id": string | null,"created_at": string,"detail": NonNullable<Json>,"entity_id": string,"entity_type": string,"id": number,"kind": string,"tag_ids": (string)[],"workspace_id": string | null
+                    "actor_id": string | null,"agent": boolean,"board_id": string,"card_id": string | null,"created_at": string,"detail": NonNullable<Json>,"entity_id": string,"entity_type": string,"id": number,"kind": string,"rev": number | null,"tag_ids": (string)[],"workspace_id": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "actor_id"?: string | null,"agent"?: boolean,"board_id": string,"card_id"?: string | null,"created_at"?: string,"detail"?: NonNullable<Json>,"entity_id": string,"entity_type": string,"id"?: never,"kind": string,"tag_ids"?: (string)[],"workspace_id"?: string | null
+                    "actor_id"?: string | null,"agent"?: boolean,"board_id": string,"card_id"?: string | null,"created_at"?: string,"detail"?: NonNullable<Json>,"entity_id": string,"entity_type": string,"id"?: never,"kind": string,"rev"?: number | null,"tag_ids"?: (string)[],"workspace_id"?: string | null
                   }
                   Update: {
-                    "actor_id"?: string | null,"agent"?: boolean,"board_id"?: string,"card_id"?: string | null,"created_at"?: string,"detail"?: NonNullable<Json>,"entity_id"?: string,"entity_type"?: string,"id"?: never,"kind"?: string,"tag_ids"?: (string)[],"workspace_id"?: string | null
+                    "actor_id"?: string | null,"agent"?: boolean,"board_id"?: string,"card_id"?: string | null,"created_at"?: string,"detail"?: NonNullable<Json>,"entity_id"?: string,"entity_type"?: string,"id"?: never,"kind"?: string,"rev"?: number | null,"tag_ids"?: (string)[],"workspace_id"?: string | null
                   }
                   Relationships: [
                     {
@@ -988,6 +988,9 @@ isOneToOne: false
                            },
 "auth_avatar_url":
 { Args: { "meta": Json }; Returns: string
+                           },
+"changes_since_board":
+{ Args: { "p_board_id": string,"p_limit"?: number,"p_since_rev": number }; Returns: Json
                            },
 "chat_audience_level":
 { Args: { "p_board_id": string,"p_card_id": string,"p_user_id": string }; Returns: string
