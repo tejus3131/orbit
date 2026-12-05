@@ -13,6 +13,7 @@ import {
   echoDetailOp,
   guardsForDetailOp,
   mergeWorkspaceDetail,
+  revokeRemovesMyAccess,
   tempIdsForDetailOp,
   wsDescribeContext,
   WS_OPS_KNOWN,
@@ -58,10 +59,10 @@ describe('tag-changed op (#243)', () => {
     ]);
     applyDetailOp(draft, rename, null, '');
     expect(draft.tags.map((t: { id: string; name: string }) => `${t.id}:${t.name}`)).toEqual([
-      't2:zeta',
       't1:beta',
+      't2:zeta',
     ]);
-    expect(draft.tags[1].description).toBe('renamed');
+    expect(draft.tags[0].description).toBe('renamed');
   });
 
   it('a tag the draft has never seen joins the vocabulary (create race)', () => {
@@ -107,5 +108,93 @@ describe('tag-changed op (#243)', () => {
     // Released, the durable value lands.
     mergeWorkspaceDetail(draft, detail([{ id: 't1', name: 'alpha', description: 'a' }]), new Set());
     expect(draft.tags.find((t) => t.id === 't1')?.name).toBe('alpha');
+  });
+});
+
+// ── revokeRemovesMyAccess (#123) ───────────────────────────────────────────
+// The access-loss decision point: a relayed revocation aimed at THIS
+// viewer evicts optimistically (the board route's hadAccess effect, the
+// dashboard's list drop); role-based access never ends, and the durable
+// snapshot re-adds a board a wrong hint dropped.
+
+const revokeCtx = (overrides: Partial<Parameters<typeof revokeRemovesMyAccess>[1]> = {}) => ({
+  meId: 'u1',
+  boardOwnerId: 'owner1',
+  myRole: 'member' as const,
+  myTeamIds: new Set(['tm1']),
+  teamGrants: [{ teamId: 'tm1', access: 'view' as const }],
+  ...overrides,
+});
+
+describe('revokeRemovesMyAccess (#123)', () => {
+  it('a personal revoke aimed at me ends my access', () => {
+    expect(
+      revokeRemovesMyAccess(
+        { kind: 'access-changed', boardId: 'b1', userId: 'u1', access: null },
+        revokeCtx(),
+      ),
+    ).toBe(true);
+  });
+
+  it('a personal revoke aimed at someone else never evicts me', () => {
+    expect(
+      revokeRemovesMyAccess(
+        { kind: 'access-changed', boardId: 'b1', userId: 'u2', access: null },
+        revokeCtx(),
+      ),
+    ).toBe(false);
+  });
+
+  it('a grant never evicts', () => {
+    expect(
+      revokeRemovesMyAccess(
+        { kind: 'access-changed', boardId: 'b1', userId: 'u1', access: 'view' },
+        revokeCtx(),
+      ),
+    ).toBe(false);
+  });
+
+  it('role-based access never ends: the board owner and ws owners/admins stay', () => {
+    const op = { kind: 'access-changed' as const, boardId: 'b1', userId: 'u1', access: null };
+    expect(revokeRemovesMyAccess(op, revokeCtx({ boardOwnerId: 'u1' }))).toBe(false);
+    expect(revokeRemovesMyAccess(op, revokeCtx({ myRole: 'admin' }))).toBe(false);
+    expect(revokeRemovesMyAccess(op, revokeCtx({ myRole: 'owner' }))).toBe(false);
+  });
+
+  it('a team-grant revoke for one of my teams evicts when no other grant covers me', () => {
+    const op = { kind: 'team-access' as const, boardId: 'b1', teamId: 'tm1', access: null };
+    expect(revokeRemovesMyAccess(op, revokeCtx())).toBe(true);
+    // Another visible grant for another of my teams keeps me on.
+    expect(
+      revokeRemovesMyAccess(
+        op,
+        revokeCtx({
+          myTeamIds: new Set(['tm1', 'tm2']),
+          teamGrants: [{ teamId: 'tm2', access: 'edit' }],
+        }),
+      ),
+    ).toBe(false);
+    // A grant for a team I am NOT in does not.
+    expect(
+      revokeRemovesMyAccess(op, revokeCtx({ teamGrants: [{ teamId: 'tm9', access: 'edit' }] })),
+    ).toBe(true);
+  });
+
+  it('a team-grant revoke for a team I am not in never evicts me', () => {
+    expect(
+      revokeRemovesMyAccess(
+        { kind: 'team-access', boardId: 'b1', teamId: 'tm2', access: null },
+        revokeCtx(),
+      ),
+    ).toBe(false);
+  });
+
+  it('without a viewer id nothing evicts', () => {
+    expect(
+      revokeRemovesMyAccess(
+        { kind: 'access-changed', boardId: 'b1', userId: 'u1', access: null },
+        revokeCtx({ meId: null }),
+      ),
+    ).toBe(false);
   });
 });

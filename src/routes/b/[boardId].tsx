@@ -88,7 +88,7 @@ function BoardPage(props: RouteProps<'/b/:boardId'> & { onSeeded: () => void }) 
   // them — every signal/effect/memo keeps its owner and creation order.
   const sync = createBoardSync(props);
   const ws = createWorkspaceSync(props, sync);
-  const ui = createBoardUi(props, sync);
+  const ui = createBoardUi(props, sync, ws);
   const ops = createBoardOps(props, sync);
   const actions = createBoardActions(props, sync, ws);
 

@@ -5,7 +5,7 @@
 // wiring file (L5 rule 6); called synchronously from the route's setup,
 // so every signal/effect/memo keeps its owner and creation order.
 import { liveQuery, revalidate, type RouteProps } from '@solidjs/router';
-import { createEffect } from 'solid-js';
+import { createEffect, createSignal } from 'solid-js';
 
 import { cachedStream } from '../../../lib/cache';
 import { createWorkspaceRelay } from '../../../lib/workspace-relay';
@@ -14,6 +14,7 @@ import {
   echoDetailOp,
   guardsForDetailOp,
   mergeWorkspaceDetail,
+  revokeRemovesMyAccess,
   tempIdsForDetailOp,
   WS_OPS_KNOWN,
   type WorkspaceOpPayload,
@@ -82,6 +83,14 @@ export function mirrorRosterToStore(
 
 export function createWorkspaceSync(props: RouteProps<'/b/:boardId'>, sync: BoardSync) {
   const { view, me, engine, entities, failures, navigate } = sync;
+
+  // #123 — the last access revocation aimed at this viewer. `n` counts so
+  // a repeated revoke of the same board still re-fires the lock-context
+  // prune in create-board-ui; null until one arrives.
+  const [accessRevoked, setAccessRevoked] = createSignal<{
+    boardId: string;
+    n: number;
+  } | null>(null);
 
   // ── workspace detail: members, roles, and per-board access overrides ──
   // Powers the settings drawer's grant UI. Durable snapshots arrive on the
@@ -241,6 +250,52 @@ export function createWorkspaceSync(props: RouteProps<'/b/:boardId'>, sync: Boar
             op.opId,
           );
         }
+        // #123 — a revocation aimed at ME ends my access in this frame.
+        // A personal revoke rides the flip above; a team-grant revoke
+        // flips nothing by itself, so the verdict flips the board
+        // engine's myAccess here (the same guarded hold) — the editing
+        // surface drops and the actions module's hadAccess effect evicts.
+        // The verdict is optimistic (the relay is a hint): a wrong one
+        // reverts on the durable snapshot, which re-adds what RLS still
+        // allows. The lock context also learns the revoked board's name
+        // must leave this viewer's visible set (#136's private chips).
+        if (
+          (payload.kind === 'access-changed' || payload.kind === 'team-access') &&
+          revokeRemovesMyAccess(payload, {
+            meId,
+            // The verdict asks about the OP's board: the current board's
+            // owner rides the view; any other board's, the store's row
+            // (absent when this viewer never opened it — the role and
+            // grant halves still decide).
+            boardOwnerId:
+              payload.boardId === props.params.boardId
+                ? view().board.owner_id || null
+                : (entities.boardById(payload.boardId)?.owner_id ?? null),
+            myRole: wsEngine.view().myRole,
+            myTeamIds: new Set(
+              wsEngine
+                .view()
+                .teams.filter((team) => team.members.some((m) => m.user_id === meId))
+                .map((team) => team.id),
+            ),
+            teamGrants: wsEngine.view().teamAccess[payload.boardId] ?? [],
+          })
+        ) {
+          if (payload.kind === 'team-access' && payload.boardId === props.params.boardId) {
+            engine.applyRemote(
+              {
+                kind: payload.kind,
+                guards: [ACCESS_ENTITY],
+                apply: (draft) => {
+                  draft.myAccess = null;
+                },
+                echo: (durable) => durable.myAccess === null,
+              },
+              `${op.opId}:revoke`,
+            );
+          }
+          setAccessRevoked({ boardId: payload.boardId, n: (accessRevoked()?.n ?? 0) + 1 });
+        }
         // Removed from the workspace while viewing: the page stops being ours.
         if (payload.kind === 'member-removed' && payload.userId === meId) {
           navigate('/');
@@ -254,7 +309,7 @@ export function createWorkspaceSync(props: RouteProps<'/b/:boardId'>, sync: Boar
     },
   );
 
-  return { wsEngine, wsRelay };
+  return { wsEngine, wsRelay, accessRevoked };
 }
 
 export type WorkspaceSync = ReturnType<typeof createWorkspaceSync>;
