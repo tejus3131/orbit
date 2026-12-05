@@ -123,8 +123,10 @@ test('offline reads: every cache-backed surface paints from the device, and noth
     await page.locator(`a[href="/b/${BOARDS.roadmap}"]`).first().click();
     await expect(card(page, 'Seed card 1')).toBeVisible({ timeout: 15_000 });
     // "Last synced" shown offline (#149): the header chip stamps the
-    // watermark this device saved on the warm visit.
-    await expect(page.getByText(/Synced \d{1,2}:\d{2}/).first()).toBeVisible();
+    // watermark this device saved on the warm visit. The stamp shares
+    // the synced span — "Synced HH:MM" online, "Last synced HH:MM"
+    // beside the offline pill — so match the shared tail.
+    await expect(page.getByText(/ynced \d{1,2}:\d{2}/).first()).toBeVisible();
     await expectNoLeakage(page);
   });
 
