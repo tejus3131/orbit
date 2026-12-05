@@ -887,6 +887,26 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"workspace_revisions": {
+                  Row: {
+                    "revision": number,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "revision"?: number,"workspace_id": string
+                  }
+                  Update: {
+                    "revision"?: number,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "workspace_revisions_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: true
+      referencedRelation: "workspaces"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"workspaces": {
                   Row: {
                     "board_creation": string,"created_at": string,"id": string,"invite_domains": (string)[],"name": string,"owner_id": string,"slug": string
