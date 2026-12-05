@@ -26,6 +26,7 @@ import {
 import { markBoardNotificationsSeen } from '../../../lib/notifications';
 import { openBoardChat } from '../../../lib/open-scopes';
 import { createPanelWidth } from '../../../lib/panel-width';
+import { grantGrowsBoardContext } from '../../../lib/workspace-ops';
 import type { BoardSync } from './create-board-sync';
 import type { WorkspaceSync } from './create-workspace-sync';
 
@@ -227,7 +228,12 @@ export function createBoardUi(
       });
       void getCrossBoardCards(wsId)
         .then((cards) => {
-          if (alive && view().board.workspace_id === wsId) setCrossCardsFor({ wsId, cards });
+          // A grant-path re-read (below) may land first for this
+          // workspace; the slower initial (pre-grant) answer must not
+          // overwrite it and re-lock the unlocked chips.
+          if (alive && view().board.workspace_id === wsId && crossCardsFor().wsId !== wsId) {
+            setCrossCardsFor({ wsId, cards });
+          }
         })
         .catch(() => {
           if (alive && crossCardsRetry() < 3)
@@ -262,7 +268,10 @@ export function createBoardUi(
       });
       void getWorkspaceBoardList(wsId)
         .then((boards) => {
-          if (alive && view().board.workspace_id === wsId) {
+          // A grant-path reconcile (below) may land first for this
+          // workspace; the slower initial (pre-grant) answer must not
+          // overwrite it and re-lock the unlocked board chips.
+          if (alive && view().board.workspace_id === wsId && workspaceBoardsFor().wsId !== wsId) {
             setWorkspaceBoardsFor({ wsId, boards });
           }
         })
@@ -278,9 +287,7 @@ export function createBoardUi(
   // re-lock, the # menu loses it) and its cards leave the cross-board
   // set (their chips re-lock too). The lists were one-shot RLS reads, so
   // without this a revoked board's NAME stayed visible — the leak the
-  // locked chips exist to prevent. A GRANT can't be applied here (the
-  // relay payload carries no board name) — the chip stays locked until
-  // the next workspace visit re-reads.
+  // locked chips exist to prevent.
   createEffect(
     () => ws?.accessRevoked() ?? null,
     (revoked) => {
@@ -293,6 +300,44 @@ export function createBoardUi(
         ...current,
         cards: current.cards.filter((card) => card.board_id !== revoked.boardId),
       }));
+    },
+  );
+  // #123 — the grant half: when the workspace detail's live board set
+  // GROWS (a grant just made this viewer able to see a board they
+  // couldn't — their workspace stream hears their own board_access row
+  // under RLS and re-reads the detail), the lock context reconciles to
+  // it in-frame: the granted board's name joins the board list (its
+  // chips unlock, the # menu gains it) with zero fetches — the rows rode
+  // the already-open websocket — and the cross-board card set re-reads
+  // ONCE per growth, because its rows were RLS-hidden from this viewer
+  // until the grant (their first lawful read, not a stale refetch). The
+  // durable stream carries the grant to exactly the affected viewer, so
+  // every grant path (drawer, mention, bell) lands here without an extra
+  // verdict on the relay. Growth-only by design: removal is the revoke
+  // prune above's job — reconciling removals against the detail would
+  // fight the stale-while-revalidate cache (a cached detail older than
+  // the one-shot lists would wrongly re-lock live chips until the fresh
+  // detail lands).
+  createEffect(
+    () => ({
+      wsId: view().board.workspace_id,
+      boards: ws?.wsEngine.view().boards ?? [],
+      context: workspaceBoardsFor(),
+    }),
+    ({ wsId, boards, context }) => {
+      if (!wsId || context.wsId !== wsId) return; // the one-shot fetch owns the initial load
+      const merged = grantGrowsBoardContext(context.boards, boards);
+      if (!merged) return;
+      setWorkspaceBoardsFor({ wsId, boards: merged });
+      let alive = true;
+      onCleanup(() => {
+        alive = false;
+      });
+      void getCrossBoardCards(wsId)
+        .then((cards) => {
+          if (alive && view().board.workspace_id === wsId) setCrossCardsFor({ wsId, cards });
+        })
+        .catch(() => {});
     },
   );
   // The clicked card's client_op: the drawer re-resolves the card when the

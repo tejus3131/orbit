@@ -11,8 +11,10 @@ import {
   applyDetailOp,
   describeWorkspaceOp,
   echoDetailOp,
+  grantGrowsBoardContext,
   guardsForDetailOp,
   mergeWorkspaceDetail,
+  openBoardAccessLost,
   revokeRemovesMyAccess,
   tempIdsForDetailOp,
   wsDescribeContext,
@@ -195,6 +197,99 @@ describe('revokeRemovesMyAccess (#123)', () => {
         { kind: 'access-changed', boardId: 'b1', userId: 'u1', access: null },
         revokeCtx({ meId: null }),
       ),
+    ).toBe(false);
+  });
+});
+
+// ── grantGrowsBoardContext (#123) ──────────────────────────────────────────
+// The grant-side half of the lock context: the workspace detail's live
+// board set grows the page's one-shot board list in-frame (a granted
+// board's chips unlock, the # menu gains it) — growth only, so the
+// stale-while-revalidate detail can never re-lock live chips.
+
+describe('grantGrowsBoardContext (#123)', () => {
+  const list = (ids: string[]) => ids.map((id) => ({ id, name: `board ${id}` }));
+
+  it('a granted board joins the context in-frame', () => {
+    expect(grantGrowsBoardContext(list(['b1', 'b2']), list(['b1', 'b2', 'b3']))).toEqual([
+      { id: 'b1', name: 'board b1' },
+      { id: 'b2', name: 'board b2' },
+      { id: 'b3', name: 'board b3' },
+    ]);
+  });
+
+  it('no growth — the context is untouched (null, no signal write)', () => {
+    expect(grantGrowsBoardContext(list(['b1']), list(['b1']))).toBeNull();
+    // The detail never having fewer boards than the context is the norm.
+    expect(grantGrowsBoardContext(list(['b1', 'b2']), list(['b1']))).toBeNull();
+  });
+
+  it('growth only: a board the detail lacks stays in the context', () => {
+    // A cached detail older than the one-shot list must not re-lock the
+    // chips the one-shot (RLS-fresh) read already unlocked.
+    expect(grantGrowsBoardContext(list(['b1', 'b2']), list(['b1']))).toBeNull();
+  });
+
+  it('an already-known board never re-enters the context', () => {
+    expect(grantGrowsBoardContext(list(['b1']), list(['b1', 'b1']))).toBeNull();
+  });
+
+  it('an empty context grows from the detail once the one-shot fetch lands', () => {
+    expect(grantGrowsBoardContext([], list(['b9']))).toEqual([{ id: 'b9', name: 'board b9' }]);
+  });
+});
+
+// ── openBoardAccessLost (#123) ─────────────────────────────────────────────
+// The in-frame 403 verdict for the OPEN board: the optimistic twin of
+// revokeRemovesMyAccess — a viewer who HAD access and now shows none on
+// the live view sees the 403 face instead of being navigated away.
+
+describe('openBoardAccessLost (#123)', () => {
+  it('a viewer who had access and now shows none sees the 403 face', () => {
+    expect(
+      openBoardAccessLost({ access: null, hadAccess: true, myRole: 'member', isBoardOwner: false }),
+    ).toBe(true);
+  });
+
+  it('a grant keeps the board live (and re-opens a lost board)', () => {
+    expect(
+      openBoardAccessLost({
+        access: 'view',
+        hadAccess: true,
+        myRole: 'member',
+        isBoardOwner: false,
+      }),
+    ).toBe(false);
+    expect(
+      openBoardAccessLost({
+        access: 'edit',
+        hadAccess: false,
+        myRole: 'member',
+        isBoardOwner: false,
+      }),
+    ).toBe(false);
+  });
+
+  it('a still-loading view has lost nothing', () => {
+    expect(
+      openBoardAccessLost({
+        access: null,
+        hadAccess: false,
+        myRole: 'member',
+        isBoardOwner: false,
+      }),
+    ).toBe(false);
+  });
+
+  it('role-based access never ends: the board owner and ws owners/admins stay', () => {
+    expect(
+      openBoardAccessLost({ access: null, hadAccess: true, myRole: 'member', isBoardOwner: true }),
+    ).toBe(false);
+    expect(
+      openBoardAccessLost({ access: null, hadAccess: true, myRole: 'admin', isBoardOwner: false }),
+    ).toBe(false);
+    expect(
+      openBoardAccessLost({ access: null, hadAccess: true, myRole: 'owner', isBoardOwner: false }),
     ).toBe(false);
   });
 });
