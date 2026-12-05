@@ -40,15 +40,20 @@
 import { createEffect, createSignal, runWithOwner, type Owner } from 'solid-js';
 
 import { cancellable, type CancellableStream } from '../cache';
-import { connectivity } from '../offline-state';
-import {
-  createRtTransport,
-  type RtRowEvent,
-  type RtScope,
-  type RtTransport,
-} from '../rt/connection';
+import type { RtRowEvent, RtScope, RtTransport } from '../rt/connection';
 import type { BoardAccessInfo, BoardsSnapshot } from './read';
 import type { BoardSummary } from './types';
+
+/** The browser-only transport seam (card #292): the wire's lazy ready
+ *  path imports these modules and injects them, so this module's static
+ *  graph stays just solid + cache — the '/' route's dynamic-import
+ *  manifest is one asset-path string per static dep chunk, and with the
+ *  transport (and its supabase client graph) behind the second import
+ *  the manifest measures ~0.15 KiB lighter (A9 forbids a budget raise). */
+type RtDeps = {
+  createRtTransport: typeof import('../rt/connection').createRtTransport;
+  connectivity: typeof import('../offline-state').connectivity;
+};
 
 /** The engine poll's cadence (engine-timings POLL_MS): the topic-version
  *  rotation check rides the same durable rhythm — a version change is a
@@ -76,6 +81,9 @@ export type DashboardRtOptions = {
    *  workspace's row changed (the workspace row rides its topic):
    *  revalidate the workspaces query and re-land a snapshot. */
   onMembershipChanged?: () => void;
+  /** The browser-only transport seam (see RtDeps): injected so the
+   *  transport's module graph stays behind the wire's lazy import. */
+  rtDeps: RtDeps;
 };
 
 export type DashboardRt = {
@@ -253,16 +261,16 @@ function applyRows(fork: Fork, rows: RtRowEvent[], options: DashboardRtOptions):
  *  forbids a raise) — so the route hands in its reactive closures and
  *  this module resolves the flag, builds the source flag-on, owns the
  *  topic-set effect (under the route's owner) and the disposal. Flag-off
- *  answers a wire whose sourceStream is null: the route serves its v1
- *  channel exactly as before (A7), and watch() flips true so the v1
- *  MembershipWatch mounts. The decision is per mount: flags only
- *  revalidate on an identity change (FlagSync), and an identity change
- *  arrives with fresh HTML. */
+ *  (or server render) sourceStream answers the v1 channel handed in as
+ *  `fallback`: the route serves it exactly as before (A7), and watch()
+ *  flips true so the v1 MembershipWatch mounts. The decision is per
+ *  mount: flags only revalidate on an identity change (FlagSync), and
+ *  an identity change arrives with fresh HTML. */
 export type DashboardWire = {
-  /** The durable source: the v2 fork's stream flag-on, null flag-off —
-   *  the consumer's cachedStream seeds its cache either way before this
-   *  resolves, so the open mark is unchanged. */
-  sourceStream: () => Promise<CancellableStream<BoardsSnapshot> | null>;
+  /** The durable source: the v2 fork's stream flag-on, the v1 channel
+   *  flag-off — the consumer's cachedStream seeds its cache either way
+   *  before this resolves, so the open mark is unchanged. */
+  sourceStream: () => Promise<AsyncIterable<BoardsSnapshot>>;
   /** The v2 wire word for the engine's status mapping — null while the
    *  v1 channel is the source (its own status word applies). */
   status: () => 'connected' | 'closed' | null;
@@ -281,19 +289,40 @@ export function createDashboardWire(options: {
   me: () => { id?: string | null } | null;
   workspaces: () => Array<{ id: string }>;
   resnapshot: () => Promise<BoardsSnapshot | null>;
+  /** The v1 channel, decided here (not in the route chunk) so the
+   *  flag-off branch costs the route nothing. */
+  fallback: () => AsyncIterable<BoardsSnapshot>;
+  /** The route's membership reaction: fired after the shared journey
+   *  the route runs (membershipChangedJourney) — the engine refresh. */
   onMembershipChanged?: () => void;
 }): DashboardWire {
   let rt: DashboardRt | null = null;
   const [decided, setDecided] = createSignal(false);
   const ready = (async () => {
+    // Server render serves the v1 seed exactly as before — the transport
+    // is browser-only and the SSR output must stay byte-identical (A7).
+    // (window, not @solidjs/web's isServer: a static @solidjs/web import
+    // would pin the web chunk into this module's dynamic-import manifest
+    // in the '/' route chunk — measured bytes A9 forbids spending.)
+    if (typeof window === 'undefined') {
+      setDecided(true);
+      return;
+    }
     const { flagValue, getFlagSnapshot } = await import('../flags/snapshot');
     const on = flagValue(await getFlagSnapshot(), 'rt_v2_workspace');
     if (!on) {
       setDecided(true);
       return;
     }
+    // The transport graph rides its own import (see RtDeps): flag-on
+    // only, parallel with nothing else pending at this point.
+    const [{ createRtTransport }, { connectivity }] = await Promise.all([
+      import('../rt/connection'),
+      import('../offline-state'),
+    ]);
     rt = createDashboardRt({
       enabled: () => true,
+      rtDeps: { createRtTransport, connectivity },
       meId: () => options.me()?.id ?? null,
       workspaceIds: () => options.workspaces().map((w) => w.id),
       resnapshot: options.resnapshot,
@@ -319,7 +348,7 @@ export function createDashboardWire(options: {
   return {
     sourceStream: async () => {
       await ready;
-      return rt?.streamSource() ?? null;
+      return rt ? rt.streamSource() : options.fallback();
     },
     status: () => (decided() ? (rt?.status() ?? null) : null),
     adopt: (snapshot) => rt?.adopt(snapshot),
@@ -368,7 +397,7 @@ export function createDashboardRt(options: DashboardRtOptions): DashboardRt {
       ? scope.id === options.meId()
       : options.workspaceIds().includes(scope.id));
 
-  const transport: RtTransport = createRtTransport({
+  const transport: RtTransport = options.rtDeps.createRtTransport({
     enabled: (scope) => allowed(scope),
     onFoldEvents: () => {}, // the dashboard has no board fold — the snapshot is the whole shape
     onRows: (rows) => {
@@ -454,7 +483,7 @@ export function createDashboardRt(options: DashboardRtOptions): DashboardRt {
       heldScopes = next;
     },
     active: () => serving && options.enabled(),
-    status: () => (connectivity() === 'offline' ? 'closed' : 'connected'),
+    status: () => (options.rtDeps.connectivity() === 'offline' ? 'closed' : 'connected'),
     dispose: () => {
       if (membershipTimer) clearTimeout(membershipTimer);
       membershipTimer = null;

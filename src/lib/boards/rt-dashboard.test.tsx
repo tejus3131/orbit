@@ -25,7 +25,13 @@ vi.mock('../cache', async (importOriginal) => {
 });
 
 import { createDashboardRt } from './rt-dashboard';
+import { createRtTransport } from '../rt/connection';
+import { connectivity } from '../offline-state';
 import type { BoardsSnapshot } from './read';
+
+/** The real transport + connectivity over the mocked client seam — the
+ *  same injection production's wire performs after its lazy imports. */
+const rtDeps = { createRtTransport, connectivity };
 
 type FakeChannel = {
   topic: string;
@@ -128,6 +134,7 @@ function makeRt(
   let memberships = 0;
   created = createDashboardRt({
     enabled,
+    rtDeps,
     meId: () => ME,
     workspaceIds: over.workspaceIds ?? (() => [WS]),
     resnapshot: async () => ctl.snapshot,
@@ -328,6 +335,7 @@ describe('flag on — the fold into the boards fork', () => {
     let createdRt: ReturnType<typeof createDashboardRt> | null = null;
     createdRt = createDashboardRt({
       enabled: () => true,
+      rtDeps,
       meId: () => ME,
       workspaceIds: () => [WS],
       resnapshot: async () => {

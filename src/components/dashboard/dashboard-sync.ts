@@ -108,15 +108,14 @@ export function createDashboardSync() {
   const [wire, setWire] = createSignal<
     import('../../lib/boards/rt-dashboard').DashboardWire | null
   >(null);
-  const wireP: Promise<import('../../lib/boards/rt-dashboard').DashboardWire | null> =
-    (async () => {
-      if (isServer) return null;
-      const { createDashboardWire } = await import('../../lib/boards/rt-dashboard');
-      const w = createDashboardWire({
+  const wireP: Promise<import('../../lib/boards/rt-dashboard').DashboardWire> =
+    import('../../lib/boards/rt-dashboard').then((m) => {
+      const w = m.createDashboardWire({
         owner: getOwner(),
         me,
         workspaces,
         resnapshot: () => getBoardsSnapshot(),
+        fallback: boardsLive,
         onMembershipChanged: () => {
           // MY membership row changed (joined, role change, removed) or a
           // joined workspace's row did — the exact journey the v1 watch
@@ -127,8 +126,8 @@ export function createDashboardSync() {
       });
       setWire(w);
       return w;
-    })();
-  onCleanup(() => void wireP.then((w) => w?.dispose()));
+    });
+  onCleanup(() => void wireP.then((w) => w.dispose()));
 
   // Warm opens paint from the cache first (the same contract the board
   // route gives board snapshots): the seed yields instantly, the live
@@ -144,13 +143,10 @@ export function createDashboardSync() {
         'boards',
         // The lazy decision: the v2 fork when the flag said on (the v1
         // accessor is never called — boardsStream is never invoked), the
-        // v1 channel exactly as before when it said off (sourceStream's
-        // null IS the v1 answer). Either way the cache seed has already
+        // v1 channel exactly as before when it said off (the wire hands
+        // the fallback itself). Either way the cache seed has already
         // painted (cachedStream seeds first).
-        () =>
-          wireP.then((w) =>
-            w ? w.sourceStream().then((source) => source ?? boardsLive()) : boardsLive(),
-          ),
+        () => wireP.then((w) => w.sourceStream()),
         'boards-revalidate',
         'dashboard-open',
       ),
