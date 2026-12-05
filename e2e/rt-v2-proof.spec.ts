@@ -179,7 +179,7 @@ test('row 7 — socket killed mid-burst: the board converges within 10 s via the
   page,
   browser,
 }) => {
-  test.setTimeout(180_000);
+  test.setTimeout(240_000); // the widened reconnect window (90 s) + burst + catch-up + restore
   const run = `rtproof-${Date.now() % 100000}`;
   const ownerState = authFile('owner');
 
@@ -264,26 +264,38 @@ test('row 7 — socket killed mid-burst: the board converges within 10 s via the
   });
   for (let i = 2; i <= 10; i++) await post(`${run} ${i}`);
 
-  // The reconnect: the block lifts and the transport's retry ladder
-  // (1s→2s→5s→10s→30s) re-opens the socket. The wait is a PROBE WRITE
-  // the observer must render, never a sleep: it proves the live wire
-  // again no matter which rung the backoff sits on, and its event
-  // arrives AFTER the rejoin — its revision jump past the missed burst
-  // is the gap that fires the catch-up (a heal write posted blindly can
-  // land before the rejoin and be missed exactly like the burst: the
-  // race CI's shard 4 caught, since the catch-up only fires on a live
-  // event's revision gap — connection.ts's onBroadcast).
+  // The reconnect: the block lifts and realtime-js's retry ladder
+  // ([1s, 2s, 5s, 10s], 10s fallback — capped at 10s per attempt) re-opens
+  // the socket within ~20s even on a slow runner. A probe posted BLIND at
+  // unblock time races the rejoin and is missed exactly like the burst
+  // (CI shard 4, twice): no event arrives after the rejoin, so nothing
+  // renders and the catch-up never fires. The probe is therefore posted
+  // REPEATEDLY until one lands after the rejoin and renders — the render
+  // proves the wire is live, and that event's revision jump past the
+  // missed burst is the gap that fires the catch-up (connection.ts's
+  // onBroadcast only fires it on a live event's revision gap). Probe
+  // bodies avoid the burst's run prefix so the convergence count below
+  // stays exactly 11.
   await page.evaluate(() => {
     const seam = (globalThis as { __wsTest?: { setBlocked(v: boolean): void } }).__wsTest;
     seam?.setBlocked(false);
   });
-  await post(`${run} 11`); // live if the wire is back, missed if not — healed either way
-  const probe = `rtproof-heal ${run}`;
-  await post(probe);
-  await expect(
-    page.locator('[data-msg-id]').filter({ hasText: probe }),
-    'the wire is live again: the probe write arrives',
-  ).toBeVisible({ timeout: 60_000 });
+  await post(`${run} 11`); // the burst's last write — healed via the catch-up if missed
+  let probeNo = 0;
+  await expect
+    .poll(
+      async () => {
+        probeNo += 1;
+        await post(`rtproof-heal probe ${probeNo}`);
+        return page.locator('[data-msg-id]').filter({ hasText: 'rtproof-heal probe' }).count();
+      },
+      {
+        timeout: 90_000,
+        intervals: [3_000],
+        message: 'the wire is live again: a probe posted after the rejoin arrives',
+      },
+    )
+    .toBeGreaterThanOrEqual(1);
   await expect
     .poll(() => catchUpCalls.length, {
       timeout: 30_000,
