@@ -25,6 +25,7 @@ import { resolveAccessRequest } from '../lib/access';
 import { getMe } from '../lib/auth';
 import { captureNotificationClicked } from '../lib/telemetry';
 import { warmNotificationTarget } from '../lib/prefetch';
+import { armNotifCardJourney } from '../lib/notif-journey';
 import { dndActive, insideWorkHours, refreshMyStatus } from '../lib/status';
 import { appName } from '../lib/brand';
 import { cancellable, type CancellableStream } from '../lib/cache';
@@ -118,6 +119,9 @@ export function NotificationFeed() {
     // the row was minted (the toast's own copy carries the same shape).
     captureNotificationClicked({ kind: toast.kind, createdAt: toast.created_at });
     void markNotificationSeen(toast.id).catch(() => {});
+    // The budgeted journey (card #139): a card row's click→open is one
+    // perf mark — the arrival already warmed the target on idle.
+    if (toast.card_id) armNotifCardJourney(toast.card_id);
     navigate(hrefToPath(notificationHref(toast)));
     dismiss(toast.key);
   };
