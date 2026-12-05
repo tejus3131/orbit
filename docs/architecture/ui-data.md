@@ -4,8 +4,9 @@
 **Status:** Active  
 **Owner:** Tejus Gupta <hello@tejusgupta.dev>  
 **Created:** 2026-11-27  
-**Last verified:** 2026-12-03  
-**Describes:** target (the wiring rules) + current (in force for tags; the other entities land with #134)  
+**Last verified:** 2026-12-05  
+**Describes:** target (the wiring rules) + current (in force: the store
+owns every entity, end to end)  
 **Review trigger:** store or entity-wiring contract changes  
 **Purpose:** How a view reads the store by id and stays live in one frame.
 
@@ -41,11 +42,15 @@ resolves its roster through the workspace selectors
 dashboard resolves its board list through `boardsOfWorkspace` (the
 view's provisional temp-id create rows ride along as the fallback). The
 view keeps only its provisional (temp-id) rows, which the store cannot
-have until the echo ingests them. The drawer's board-wide reads (the
-`#` autocomplete, the markdown context's card numbers and cross-board
-refs) and the counters (read state) still reach views as snapshot
-slices; moving them into the store is the work L2's
-[Known violations](./layers/l2-store.md) table tracks (card #134). The
+have until the echo ingests them. The counters closed the card (#134,
+final): each card's comment stats live on a `counterByCard` row (the
+ADR-7 `card_counters` entity — deliberately not cached, the rationale
+lives on the store's state field), the card faces' unseen badges derive
+from it, and the per-device seen half of the badge stays in the seen
+module (read state is not a server entity). What still reaches views as
+snapshot slices: the drawer's board-wide reads (the `#` autocomplete,
+the markdown context's card numbers and cross-board refs) — L2's
+[Known violations](./layers/l2-store.md) table tracks them. The
 rules below are the contract every UI PR is held to now, and they bind
 each remaining entity the moment it joins
 the
