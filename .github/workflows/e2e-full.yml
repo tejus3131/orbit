@@ -141,11 +141,18 @@ jobs:
   # The queue's single named check (#302): branch protection requires
   # one check name, and a matrix job reports as `shard (1)`/`shard (2)`
   # — unnameable in a required-checks list that must stay stable as the
-  # shard count changes. This job adds no runner minutes: it only waits
-  # for the shards and the canonical chain and reports their verdict as
-  # `e2e-full`. On push/nightly runs it is a no-op pass-through (the
-  # shard jobs' own conclusions are the run's evidence).
+  # shard count changes. A multi-job workflow names each check run after
+  # the JOB id, so the explicit `name:` below is what makes the check
+  # report as `e2e-full` — the name ci-cd.md and the ruleset flip both
+  # use. This job adds no runner minutes: it only waits for the shards
+  # and the canonical chain and reports their verdict. On push/nightly
+  # runs it is a no-op pass-through (the shard jobs' own conclusions
+  # are the run's evidence).
   gate:
+    # The check run's name MUST be `e2e-full`: the queue waits for every
+    # required check to report on the candidate ref, and a check named
+    # `gate` never would — every candidate would stall to timeout.
+    name: e2e-full
     needs: [shard, canonical]
     runs-on: ubuntu-latest
     timeout-minutes: 1

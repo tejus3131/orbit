@@ -183,21 +183,21 @@ jobs:
               - 'e2e/support/network.ts'
       # The merge queue's classify verdict (#302): no PR to diff on a
       # merge_group ref, so every output is true — the queued candidate
-      # runs the full gate. An expression-built env var is the one way
-      # to hand a computed value to steps.* outputs.
+      # runs the full gate. The step must run on BOTH events: a skipped
+      # step reports empty outputs, and empty is not 'true' — gating the
+      # verdict on merge_group only would silently skip every path-gated
+      # job on PR events (the PR's own run caught that). So: pass the
+      # filter's outputs through verbatim on pull_request, force 'true'
+      # on merge_group (the filter step is skipped there and its outputs
+      # are empty).
       - id: verdict
-        if: github.event_name == 'merge_group'
-        env:
-          QUEUE: ${{ github.event_name == 'merge_group' }}
         run: |
-          if [ "$QUEUE" = "true" ]; then
-            echo "ui=true" >> "$GITHUB_OUTPUT"
-            echo "server=true" >> "$GITHUB_OUTPUT"
-            echo "functions=true" >> "$GITHUB_OUTPUT"
-            echo "docs=true" >> "$GITHUB_OUTPUT"
-            echo "e2e=true" >> "$GITHUB_OUTPUT"
-            echo "sync=true" >> "$GITHUB_OUTPUT"
-          fi
+          echo "ui=${{ github.event_name == 'merge_group' && 'true' || steps.filter.outputs.ui }}" >> "$GITHUB_OUTPUT"
+          echo "server=${{ github.event_name == 'merge_group' && 'true' || steps.filter.outputs.server }}" >> "$GITHUB_OUTPUT"
+          echo "functions=${{ github.event_name == 'merge_group' && 'true' || steps.filter.outputs.functions }}" >> "$GITHUB_OUTPUT"
+          echo "docs=${{ github.event_name == 'merge_group' && 'true' || steps.filter.outputs.docs }}" >> "$GITHUB_OUTPUT"
+          echo "e2e=${{ github.event_name == 'merge_group' && 'true' || steps.filter.outputs.e2e }}" >> "$GITHUB_OUTPUT"
+          echo "sync=${{ github.event_name == 'merge_group' && 'true' || steps.filter.outputs.sync }}" >> "$GITHUB_OUTPUT"
 
   lint:
     runs-on: ubuntu-latest
