@@ -23,7 +23,7 @@ import { createTagFeed } from '../../../../components/tags/tag-feed';
 import { cachePut, cachedStream } from '../../../../lib/cache';
 import { useEntities } from '../../../../lib/entity-store';
 import { flagValue, useFlags } from '../../../../lib/flags/snapshot';
-import { createWorkspaceRt } from '../../../../lib/workspaces/rt-detail';
+import type { WorkspaceRt } from '../../../../lib/workspaces/rt-detail';
 import { useOffline } from '../../../../lib/use-offline';
 import { getMe } from '../../../../lib/auth';
 import { createEngine } from '../../../../lib/sync';
@@ -56,25 +56,33 @@ export default function TagPage(props: RouteProps<'/w/:workspaceId/tags/:tagId'>
   const rtV2 = () => flagValue(flags(), 'rt_v2_workspace');
   const [feedPing, setFeedPing] = createSignal(0);
   const me = createMemo(() => getMe());
-  const rt = createWorkspaceRt({
-    workspaceId: () => props.params.workspaceId,
-    enabled: rtV2,
-    meId: () => me()?.id ?? null,
-    onFeedChanged: () => setFeedPing((n) => n + 1),
+  // The v2 module is DYNAMICALLY imported — the same seam the board
+  // page's workspace half takes (the /b/:boardId budget's rule; the tag
+  // page's budget is tighter still): the flag is default-off, so the
+  // transport module's weight never rides the route chunk.
+  let rtP: Promise<WorkspaceRt> | null = null;
+  const rtFor = () =>
+    (rtP ??= import('../../../../lib/workspaces/rt-detail').then((m) =>
+      m.createWorkspaceRt({
+        workspaceId: () => props.params.workspaceId,
+        enabled: rtV2,
+        meId: () => me()?.id ?? null,
+        onFeedChanged: () => setFeedPing((n) => n + 1),
+      }),
+    ));
+  onCleanup(() => {
+    if (rtP) void rtP.then((r) => r.dispose());
   });
-  onCleanup(() => rt.dispose());
   // Declared before the engine: its ingest closure references the store.
   const entities = useEntities();
   const engine = createEngine<WorkspaceDetail>({
     streamSource: (key) =>
-      rtV2()
-        ? rt.streamSource(key)
-        : cachedStream(
-            `ws-detail:${key}`,
-            () => workspaceLive(key),
-            'ws-detail-revalidate',
-            'ws-detail-open',
-          ),
+      cachedStream(
+        `ws-detail:${key}`,
+        () => (rtV2() ? rtFor().then((r) => r.streamSource(key)) : workspaceLive(key)),
+        'ws-detail-revalidate',
+        'ws-detail-open',
+      ),
     key: () => props.params.workspaceId,
     empty: EMPTY_DETAIL,
     clone: (snapshot) => ({
@@ -97,12 +105,22 @@ export default function TagPage(props: RouteProps<'/w/:workspaceId/tags/:tagId'>
     // Guarded ids keep their local rows (#243 — a relayed rename a
     // snapshot's read predates must not revert the store).
     ingest: (detail, keep) => entities.ingestWorkspaceDetail(detail, keep),
-    status: () => (rtV2() ? rt.status() : workspaceLive.status(props.params.workspaceId)),
+    // rt.status's word, inline (the module is lazy): the hard offline
+    // verdict through useOffline — already on this page — is the same
+    // truth rt-detail's status reads (offline → closed, else connected).
+    status: () =>
+      rtV2()
+        ? offline()
+          ? 'closed'
+          : 'connected'
+        : workspaceLive.status(props.params.workspaceId),
     refresh: async () => {
       const snapshot = await getWorkspaceSnapshot(props.params.workspaceId);
       if (snapshot) {
         cachePut(`ws-detail:${props.params.workspaceId}`, snapshot);
-        rt.adopt(snapshot);
+        // Adopt into the fork only when the v2 source has run (rtP set);
+        // flag off skips entirely.
+        if (rtP) void rtP.then((r) => r.adopt(snapshot));
       }
       return snapshot ?? EMPTY_DETAIL;
     },

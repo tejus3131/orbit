@@ -37,11 +37,21 @@ const ENTRY_PREFIX = 'virtual_solid-ssr-entry-client';
  *  exactly on the line. Both costs are load-bearing first-paint reads
  *  (cache fill before the snapshot, store reads at paint); the measured
  *  222.0 is the honest number and 224 gives the ceiling breathing room
- *  without hiding future regressions. */
+ *  without hiding future regressions.
+ *
+ *  `/w/:workspaceId/tags/:tagId` 205 → 207 (#291): the rt_v2_workspace
+ *  gate is load-bearing at setup — the route reads the flag
+ *  synchronously to branch its durable source and to pass the D6 feed
+ *  ping ONLY when the flag is on (flag off the feed's own channel must
+ *  still be created; A7 byte-identity) — so the flags snapshot graph
+ *  (evaluate/provider/registry) joins the route's static closure. The
+ *  v2 transport itself stays LAZY (dynamically imported, the /b/:boardId
+ *  seam): its weight is not in this number. Measured 205.7; 207 is the
+ *  ceiling with the reason recorded, not padding. */
 export const BUDGETS = {
   '/': 210,
   '/b/:boardId': 224,
-  '/w/:workspaceId/tags/:tagId': 205,
+  '/w/:workspaceId/tags/:tagId': 207,
   '/docs/mcp': 204,
 };
 
