@@ -134,14 +134,30 @@ never overlap on the shared stack.
 The card-level canonical (`canonical-card-rename.spec.ts`, #134) joins
 the same chain: it renames a card on the very board J6 observes (the
 rename wakes J6's board topic through the fold), so it runs in its own
-project (`chromium-canonical-cards`) strictly after r126 — the three
-canonical files serialize, never overlap. Unlike J6's two journeys, its
-observer asserts a fully quiet wire: the rename's POST happens on a
-separate actor context, so a single observer fetch of ANY kind is a
-propagation read. (Its unit counterpart,
+project (`chromium-canonical-cards`) strictly after r126 — the canonical
+files serialize, never overlap. Unlike J6's two journeys, its observer
+asserts a fully quiet wire: the rename's POST happens on a separate
+actor context, so a single observer fetch of ANY kind is a propagation
+read. (Its unit counterpart,
 `src/components/members/member-rename-canonical.test.tsx`, covers the
-member display-name rename at the store's `writeMembers` path — there is
-no UI to rename another member, so no Playwright journey can drive one.)
+member display-name rename at the store's `writeMembers` path.)
+
+The member-level canonical (`canonical-member-rename.spec.ts`, #134's
+checklist "rename a member name: same") drives the one UI path that
+renames a member — the owner's own /profile form — and holds the two
+surfaces naming that member open on observing pages: the members-page
+roster row and a rendered @mention chip in board chat (both resolve the
+name from the entity store). It runs in its own project
+(`chromium-canonical-members`) strictly after the card journey — the
+four canonical files serialize, never overlap. Its zero-network
+criterion is currently RED by design: a display-name rename has no
+realtime propagation path to another viewer's page at all —
+`workspaceStream` binds no `profiles` changes, the workspace relay has
+no member-rename op, and the only path that eventually lands the new
+name is the engines' 20-second durable-poll refetch (a full snapshot
+re-read). The journey stands as the criterion's guard; the propagation
+work (a relayed rename op or a profiles binding, the tag-rename
+treatment) is what turns it green.
 
 J10 measures timings, so it gets the same treatment in reverse: it runs
 in its own project (`chromium-perf`, with its `perf-setup` sign-in) that
