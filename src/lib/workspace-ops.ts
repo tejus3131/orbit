@@ -99,6 +99,44 @@ export type TagChangedOp = {
   description: string;
 };
 
+/** The workspace's board-access decision point (#123): an access
+ *  revocation op — a personal override removed (`access-changed`, null)
+ *  or a team grant removed (`team-access`, null) — may end THIS viewer's
+ *  access to the board. The relay is a display hint, so the verdict only
+ *  ever EVICTS optimistically; the durable snapshot (RLS's own answer)
+ *  re-adds a board the hint was wrong about. What each surface knows:
+ *  the workspace role and the board's owner are reliable everywhere; the
+ *  team-grant list is only as complete as the surface's RLS-visible rows
+ *  (a plain member may see none), so a team-based "no" is best-effort. */
+export type RevokeContext = {
+  meId: string | null;
+  boardOwnerId: string | null;
+  myRole: WorkspaceRole | null;
+  myTeamIds: ReadonlySet<string>;
+  /** The team grants on this board the surface can see (the op's own
+   *  removal NOT yet subtracted). Unused for access-changed. */
+  teamGrants: ReadonlyArray<{ teamId: string; access: 'edit' | 'view' }>;
+};
+
+/** True when a relayed revocation ends this viewer's access to the board.
+ *  Role-based access (the board's owner, a workspace owner/admin) never
+ *  ends — an override's removal just lets the role speak. A team-grant
+ *  revocation ends it only when no other grant the viewer can see still
+ *  covers one of their teams. Grants (non-null access) never evict. */
+export function revokeRemovesMyAccess(
+  payload: AccessChangedOp | TeamAccessOp,
+  ctx: RevokeContext,
+): boolean {
+  if (payload.access !== null || !ctx.meId) return false;
+  if (ctx.boardOwnerId === ctx.meId) return false;
+  if (ctx.myRole === 'owner' || ctx.myRole === 'admin') return false;
+  if (payload.kind === 'access-changed') return payload.userId === ctx.meId;
+  if (!ctx.myTeamIds.has(payload.teamId)) return false;
+  return !ctx.teamGrants.some(
+    (grant) => grant.teamId !== payload.teamId && ctx.myTeamIds.has(grant.teamId),
+  );
+}
+
 export type WorkspaceOpPayload =
   | InviteCreatedOp
   | InviteRevokedOp

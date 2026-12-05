@@ -33,6 +33,7 @@ import {
   describeWorkspaceOp,
   echoBoardsOp,
   guardsForBoardsOp,
+  revokeRemovesMyAccess,
   tempIdsForBoardsOp,
   type BoardCreatedOp,
   type BoardDeletedOp,
@@ -226,7 +227,45 @@ export function createDashboardSync() {
         // to exactly the people who can see it, in a few hundred ms.
         // board-retired (#268) drops the row exactly like board-deleted —
         // the receiver's list already holds it, so no data is invented.
-        if (raw.kind !== 'board-deleted' && raw.kind !== 'board-retired') return;
+        if (raw.kind !== 'board-deleted' && raw.kind !== 'board-retired') {
+          // #123 — a personal access revocation aimed at ME takes the
+          // board off my list in this frame (the same removal a retire
+          // runs). The verdict is the registry's: role-based access never
+          // ends, so owners/admins keep the row (an override's removal
+          // lets the role speak) and the durable boards stream — whose
+          // binding hears MY grant rows — re-adds a board a wrong hint
+          // dropped. A team-grant revoke needs my full team roster, which
+          // the dashboard doesn't hold (only its admin teams) — those
+          // wait for the durable stream (the same latency every roster
+          // change here has).
+          if (
+            raw.kind === 'access-changed' &&
+            revokeRemovesMyAccess(raw, {
+              meId: me()?.id ?? null,
+              boardOwnerId:
+                entities.boardById(raw.boardId)?.owner_id ??
+                engine.view().boards.find((board) => board.id === raw.boardId)?.owner_id ??
+                null,
+              myRole: workspaces().find((workspace) => workspace.current)?.role ?? null,
+              myTeamIds: new Set<string>(),
+              teamGrants: [],
+            })
+          ) {
+            const payload: BoardDeletedOp = { kind: 'board-deleted', boardId: raw.boardId };
+            entities.writeWorkspaceOp(payload, new Date().toISOString());
+            engine.applyRemote(
+              {
+                kind: payload.kind,
+                guards: guardsForBoardsOp(payload),
+                tempIds: tempIdsForBoardsOp(payload),
+                apply: (draft) => applyBoardsOp(draft, payload),
+                echo: (durable) => echoBoardsOp(durable, payload),
+              },
+              op.opId,
+            );
+          }
+          return;
+        }
         const payload: BoardOpBoards = raw;
         // #134 (fourth slice) — the relayed op's decode lands in the
         // store first (the same order the board route's relay writes

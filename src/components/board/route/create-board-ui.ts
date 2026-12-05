@@ -27,8 +27,13 @@ import { markBoardNotificationsSeen } from '../../../lib/notifications';
 import { openBoardChat } from '../../../lib/open-scopes';
 import { createPanelWidth } from '../../../lib/panel-width';
 import type { BoardSync } from './create-board-sync';
+import type { WorkspaceSync } from './create-workspace-sync';
 
-export function createBoardUi(props: RouteProps<'/b/:boardId'>, sync: BoardSync) {
+export function createBoardUi(
+  props: RouteProps<'/b/:boardId'>,
+  sync: BoardSync,
+  ws?: WorkspaceSync,
+) {
   const { boardLive, view, me, presence } = sync;
 
   // Route param change (navigating board → board) keeps this component
@@ -266,6 +271,28 @@ export function createBoardUi(props: RouteProps<'/b/:boardId'>, sync: BoardSync)
             setTimeout(() => setBoardListRetry((n) => n + 1), 2000);
           }
         });
+    },
+  );
+  // #123 — an access revocation aimed at this viewer prunes the lock
+  // context in-frame: the revoked board leaves the board list (its chips
+  // re-lock, the # menu loses it) and its cards leave the cross-board
+  // set (their chips re-lock too). The lists were one-shot RLS reads, so
+  // without this a revoked board's NAME stayed visible — the leak the
+  // locked chips exist to prevent. A GRANT can't be applied here (the
+  // relay payload carries no board name) — the chip stays locked until
+  // the next workspace visit re-reads.
+  createEffect(
+    () => ws?.accessRevoked() ?? null,
+    (revoked) => {
+      if (!revoked) return;
+      setWorkspaceBoardsFor((current) => ({
+        ...current,
+        boards: current.boards.filter((board) => board.id !== revoked.boardId),
+      }));
+      setCrossCardsFor((current) => ({
+        ...current,
+        cards: current.cards.filter((card) => card.board_id !== revoked.boardId),
+      }));
     },
   );
   // The clicked card's client_op: the drawer re-resolves the card when the

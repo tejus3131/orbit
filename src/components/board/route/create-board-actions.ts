@@ -56,6 +56,35 @@ export function createBoardActions(
     },
   );
   const myRole = () => detail().myRole;
+  // Access-loss fall-back (#123): once this viewer HAD access to this
+  // board and the live board loses it — a revoked personal override or
+  // team grant flips the guarded myAccess (the relay's verdict in
+  // create-workspace-sync), or a denied durable snapshot says the same —
+  // fall back to the dashboard. Role-based access never ends (an
+  // override's removal lets the role speak), so the board's owner and
+  // workspace owners/admins stay. The flag resets per board, and only a
+  // snapshot for the CURRENT board can arm or evict: a board-to-board hop
+  // to a board this viewer cannot see is the 403 face's job, not an
+  // eviction (its first observation is the old board's access, mid-hop).
+  let hadAccessHere = false;
+  createEffect(
+    () => [props.params.boardId, view().board.id, view().myAccess] as const,
+    ([boardId, snapshotId, access], prev) => {
+      if (!prev || boardId !== prev[0]) hadAccessHere = false;
+      if (boardId !== snapshotId) return; // mid-hop — not this board's verdict
+      if (access) {
+        hadAccessHere = true;
+        return;
+      }
+      if (!hadAccessHere) return; // still loading — nothing lost yet
+      const role = detail().myRole;
+      if (role === 'owner' || role === 'admin') return;
+      if (view().board.owner_id === (me()?.id ?? '')) return;
+      revalidate('workspaces');
+      revalidate('boards');
+      navigate('/');
+    },
+  );
   const isWsAdmin = () => myRole() === 'owner' || myRole() === 'admin';
   // The retire right is the delete right (#268): the member creator or a
   // workspace owner/admin — the RPC re-checks the same ladder.
