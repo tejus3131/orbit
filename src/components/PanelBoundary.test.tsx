@@ -1,6 +1,6 @@
 // PanelBoundary (card #118): the per-panel error boundary's contract.
 // The acceptance core: a fault in ONE panel leaves the others
-// interactive, the error ID the user sees is the one the ui_error
+// interactive, the error ID the user sees is the one the boundary's $exception
 // telemetry event carries, and Retry heals the panel once the fault is
 // gone. Faults arrive through the dev-only ?fault=<panel> seam — the
 // same seam the e2e journey uses.
@@ -76,7 +76,7 @@ describe('PanelBoundary — one panel fails, the page lives', () => {
     await waitFor(() => expect(getByText(/board panel 1/)).toBeInTheDocument());
   });
 
-  it('captures one ui_error whose error_id is the ID the user sees', async () => {
+  it('captures one $exception whose error_id is the ID the user sees', async () => {
     const { runtime, captured } = fakeRuntime();
     setTelemetryRuntimeForTests(runtime);
     const { getByText, getByRole, queryByText } = render(() => (
@@ -85,7 +85,7 @@ describe('PanelBoundary — one panel fails, the page lives', () => {
       </PanelBoundary>
     ));
     await waitFor(() => expect(getByRole('alert')).toBeInTheDocument());
-    await waitFor(() => expect(captured.filter((c) => c.event === 'ui_error')).toHaveLength(1));
+    await waitFor(() => expect(captured.filter((c) => c.event === '$exception')).toHaveLength(1));
     // Details reveals the error ID…
     fireEvent.click(getByText('Details'));
     const shown = await waitFor(() => getByText(/Error ID:/));
@@ -93,7 +93,7 @@ describe('PanelBoundary — one panel fails, the page lives', () => {
     expect(id).toMatch(/^[\da-f-]{36}$/);
     // …and the telemetry event carries the SAME id, plus the panel/route
     // pair and the code — never the message text.
-    const [event] = captured.filter((c) => c.event === 'ui_error');
+    const [event] = captured.filter((c) => c.event === '$exception');
     expect(event.properties).toMatchObject({
       panel: 'chat',
       route: 'board',

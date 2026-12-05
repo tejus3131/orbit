@@ -8,7 +8,7 @@
 // Details. Retry re-mounts the panel's subtree — memos re-run and
 // settled fetches fire again — and the boundary also heals on its own
 // when the failed read lands later (<Errored> semantics). One
-// `ui_error` telemetry event per caught error, with the SAME error ID
+// sanitized `$exception` event per caught error, with the SAME error ID
 // the Details row shows.
 //
 // Fault seam: `?fault=<panel>` (with `name` matching the param) makes the

@@ -62,7 +62,7 @@ import '@fontsource-variable/inter';
 import './app.css';
 
 /** The app boundary's fallback face (card #118 tier 3, reported since
- * #122): the matching status page with the SAME error ID the ui_error
+ * #122): the matching status page with the SAME error ID the boundary's $exception
  * event carries — the tier-1/2 pattern, so a user report and the
  * telemetry line up at every level. Mounted once per caught error. */
 function AppBoundaryError(props: {

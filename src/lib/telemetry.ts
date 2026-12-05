@@ -32,6 +32,7 @@ import { env } from 'virtual:solid-env/client';
 
 import type { FlagClient } from './flags/client';
 import type { ErrorCode } from './errors/catalogue';
+import { stackFrames } from './errors/sanitize';
 import type { NotificationRow } from './notifications';
 import { setPerfSink } from './perf';
 
@@ -92,10 +93,11 @@ function initSdk(posthog: (typeof import('posthog-js'))['default'], key: string)
     capture_pageleave: true,
     // $exception autocapture is OFF (card #122): the SDK would send
     // the raw exception MESSAGE, which can carry card titles and
-    // emails. The sanitized path is ours — ui_error from the
-    // boundaries, client_error for unhandled errors/rejections
-    // (lib/errors/report.ts) — and replays stay masked by the config
-    // below.
+    // emails. The sanitized path is ours — $exception events built by
+    // hand from the allowlist (the boundary tiers and the unhandled
+    // paths, both emitted below in the SDK's ErrorTracking shape minus
+    // the message, via lib/errors/report.ts) — and replays stay masked
+    // by the config below.
     capture_exceptions: false,
     // Dead clicks are a friction signal; rage clicks ride the same
     // autocapture. Element text and attributes are masked everywhere:
@@ -345,15 +347,53 @@ export function errorRelease(): string {
   return env.VITE_RELEASE ?? 'dev';
 }
 
+/** The $exception event properties — the JS web SDK's ErrorTracking
+ * shape (posthog-js's `$exception_list` entry: type, mechanism,
+ * stacktrace.frames), with ONE deliberate deviation, card #122's whole
+ * point: the message NEVER travels, so the entry has no `value` and the
+ * event has no `$exception_message`. PostHog groups on type + frames;
+ * the allowlisted custom properties (route, code, error id, …) are what
+ * the dashboard tiles, alerts and the replay trigger filter on. The
+ * explicit `release` is errorRelease() — the 'dev' fallback covers
+ * builds without the CI tag, where the super property is null. */
+function exceptionProperties(input: {
+  name: string;
+  stack: string | null;
+  handled: boolean;
+  mechanismType: 'generic' | 'onerror' | 'onunhandledrejection';
+  custom: Record<string, unknown>;
+}): Record<string, unknown> {
+  const frames = stackFrames(input.stack);
+  return {
+    $exception_list: [
+      {
+        type: input.name,
+        ...(frames ? { stacktrace: { type: 'raw', frames } } : {}),
+        mechanism: {
+          handled: input.handled,
+          type: input.mechanismType,
+          synthetic: false,
+          exception_id: 0,
+        },
+      },
+    ],
+    $exception_level: 'error',
+    ...input.custom,
+    release: errorRelease(),
+  };
+}
+
 /** ui_error — an error boundary caught something (card #118, reported
  * through lib/errors/report.ts since #122): one event per caught
  * error, from the panel/route/app boundary that rendered the fallback.
  * The `error_id` is the SAME id the fallback shows the user (the
- * support handle), so a user report and the telemetry line up. The
- * allowlist is the whole contract — name, catalogue code, route
- * pattern, release, error id, and a stack only when its frame lines
- * carry no user content (sanitize.ts): never the message, a title, or
- * an email. */
+ * support handle), so a user report and the telemetry line up.
+ *
+ * The event is PostHog's `$exception` (the sanitized reporter's shape —
+ * see exceptionProperties): a boundary catch is the handled mechanism
+ * ('generic', handled: true). The custom allowlist — name, catalogue
+ * code, route pattern, release, error id — is the contract; never the
+ * message, a title, or an email. */
 export function captureUiError(input: {
   panel: string;
   route: string;
@@ -362,21 +402,29 @@ export function captureUiError(input: {
   name: string;
   stack: string | null;
 }): void {
-  telemetryRuntime()?.capture('ui_error', {
-    panel: input.panel,
-    route: input.route,
-    code: input.code,
-    error_id: input.errorId,
-    name: input.name,
-    stack: input.stack,
-    release: errorRelease(),
-  });
+  telemetryRuntime()?.capture(
+    '$exception',
+    exceptionProperties({
+      name: input.name,
+      stack: input.stack,
+      handled: true,
+      mechanismType: 'generic',
+      custom: {
+        panel: input.panel,
+        route: input.route,
+        code: input.code,
+        error_id: input.errorId,
+      },
+    }),
+  );
 }
 
 /** client_error — an error NO boundary caught (card #122): an unhandled
  * window error or rejection, reported by the sinks
- * startUnhandledErrorReporting installs. The same allowlist as
- * ui_error, plus the source; the message never travels. */
+ * startUnhandledErrorReporting installs. The same $exception shape as
+ * ui_error with the unhandled mechanism (handled: false, the SDK's
+ * 'onerror'/'onunhandledrejection' types), plus the `source`; the
+ * message never travels. */
 export function captureClientError(input: {
   source: 'window' | 'rejection';
   route: string;
@@ -385,15 +433,21 @@ export function captureClientError(input: {
   errorId: string;
   stack: string | null;
 }): void {
-  telemetryRuntime()?.capture('client_error', {
-    source: input.source,
-    route: input.route,
-    code: input.code,
-    name: input.name,
-    error_id: input.errorId,
-    stack: input.stack,
-    release: errorRelease(),
-  });
+  telemetryRuntime()?.capture(
+    '$exception',
+    exceptionProperties({
+      name: input.name,
+      stack: input.stack,
+      handled: false,
+      mechanismType: input.source === 'window' ? 'onerror' : 'onunhandledrejection',
+      custom: {
+        source: input.source,
+        route: input.route,
+        code: input.code,
+        error_id: input.errorId,
+      },
+    }),
+  );
 }
 
 // ── the auth state (a page_open property) ──────────────────────────────

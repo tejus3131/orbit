@@ -61,7 +61,7 @@ rolling its own:
    around every independent region (tier 1). A failure collapses that
    panel to a compact inline face ("Couldn't load chat · Retry ·
    Details"); everything else stays interactive. Retry re-mounts the
-   panel, and one `ui_error` telemetry event fires per catch, carrying
+   panel, and one sanitized `$exception` telemetry event fires per catch, carrying
    the same error ID the Details row shows.
 2. **Route** — `RouteBoundary` (`src/components/RouteBoundary.tsx`)
    sits inside the app shell around the route outlet (App.tsx wires it

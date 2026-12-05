@@ -180,5 +180,13 @@ export default defineConfig({
   build: {
     target: 'esnext',
     assetsInlineLimit: 0,
+    // Source maps for the CI upload (card #122): 'hidden' — .map files
+    // are emitted for the deploy workflows' hog step (deploy-preview /
+    // deploy-prod, between build and wrangler deploy) to inject chunk
+    // metadata into and upload, but the `//# sourceMappingURL` comment
+    // is NOT appended: a comment on every chunk pushed every route's
+    // first load over its check-bundle ceiling (nothing fetches a
+    // hidden map — it is an upload-only artifact).
+    sourcemap: 'hidden',
   },
 });

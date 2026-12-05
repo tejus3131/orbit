@@ -13,6 +13,8 @@ import { errorCodeOf } from '../lib/errors/catalogue';
 import { safeErrorName, sanitizeStack } from '../lib/errors/sanitize';
 import { routeNameOf } from '../lib/route-name';
 
+import { forwardServerException } from './exceptions';
+
 export type ServerLogLevel = 'info' | 'warn' | 'error';
 
 export type ServerLogLine = {
@@ -32,7 +34,13 @@ export type ServerLogLine = {
 
 /** Emit one structured line. Workers Logs captures console output
  * (observability.md — the server mirror); JSON keeps every field
- * greppable where the old free-form console.error string was not. */
+ * greppable where the old free-form console.error string was not.
+ *
+ * Every error line is also mirrored to PostHog as a `$exception` event
+ * (card #122) — the same request id stamps BOTH surfaces, so one error
+ * id finds the log line and the event (server/exceptions.ts). The
+ * forward is fire-and-forget and swallows its own failures: telemetry
+ * must never turn a failing request into a second one. */
 export function serverLog(level: ServerLogLevel, line: ServerLogLine): void {
   const payload = JSON.stringify({
     ts: new Date().toISOString(),
@@ -42,8 +50,15 @@ export function serverLog(level: ServerLogLevel, line: ServerLogLine): void {
     code: line.code ?? null,
     ...line.fields,
   });
-  if (level === 'error') console.error(payload);
-  else if (level === 'warn') console.warn(payload);
+  if (level === 'error') {
+    console.error(payload);
+    forwardServerException({
+      request_id: line.request_id ?? null,
+      route: line.route ?? null,
+      code: line.code ?? null,
+      ...line.fields,
+    });
+  } else if (level === 'warn') console.warn(payload);
   else console.log(payload);
 }
 
