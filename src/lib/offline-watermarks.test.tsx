@@ -5,11 +5,11 @@
 // imports the same module under isServer, where both walks no-op.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-type OfflineState = typeof import('./offline-state');
+type Watermarks = typeof import('./board-watermarks');
 
-async function fresh(): Promise<OfflineState> {
+async function fresh(): Promise<Watermarks> {
   vi.resetModules();
-  return import('./offline-state');
+  return import('./board-watermarks');
 }
 
 describe('board watermarks persist across a reload (#149)', () => {

@@ -6,7 +6,7 @@ import { onSettled } from 'solid-js';
 
 import { PendingBadge } from '../PendingBadge';
 import { SyncStatusChip } from '../SyncStatusChip';
-import { markBoardSynced } from '../../lib/offline-state';
+import { markBoardSynced } from '../../lib/board-watermarks';
 import { Row, ThemePair } from './GalleryParts';
 
 export function SyncChipGallery() {

@@ -12,13 +12,8 @@
 // enqueue ops) stay silent.
 import { Show, createEffect, createMemo, createSignal, onSettled } from 'solid-js';
 
-import {
-  boardWatermark,
-  connectivity,
-  onConnectivityChange,
-  onWatermarkChange,
-  type Connectivity,
-} from '../lib/offline-state';
+import { connectivity, onConnectivityChange, type Connectivity } from '../lib/offline-state';
+import { boardWatermark, onWatermarkChange } from '../lib/board-watermarks';
 import { syncChipState, type SyncChipState } from '../lib/sync-chip';
 
 function formatTime(at: number): string {
@@ -153,7 +148,7 @@ export function SyncStatusChip(props: {
             <Show when={syncedAt()}>
               <span
                 title="Last synced with the server"
-                class="text-xs text-neutral-400 dark:text-neutral-500"
+                class="text-neutral-400 dark:text-neutral-500"
               >
                 Last synced {formatTime(syncedAt()!)}
               </span>
