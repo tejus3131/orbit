@@ -98,6 +98,14 @@ jobs:
         uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
         with:
           version: 3.4.0
+      # The hosted runner's ephemeral port range (32768-60999) INCLUDES
+      # the stack's 54321-54324: a kernel-chosen outbound port can sit on
+      # one at the moment Docker binds it — an intermittent "address
+      # already in use" (hit twice on this PR: 54322, then 54324).
+      # Shrinking the range keeps 54321+ free for the stack's lifetime;
+      # 32768-54320 (~21k ports) is plenty for outbound connections.
+      - name: Reserve the stack's ports (shrink the ephemeral range)
+        run: sudo sysctl -w net.ipv4.ip_local_port_range="32768 54320"
       - name: Start stack + run migrations + seed
         run: pnpm dev:stack && pnpm dev:reset
       # Builds the app and serves it on :3000 (playwright.config.ts
@@ -145,6 +153,14 @@ jobs:
         uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
         with:
           version: 3.4.0
+      # The hosted runner's ephemeral port range (32768-60999) INCLUDES
+      # the stack's 54321-54324: a kernel-chosen outbound port can sit on
+      # one at the moment Docker binds it — an intermittent "address
+      # already in use" (hit twice on this PR: 54322, then 54324).
+      # Shrinking the range keeps 54321+ free for the stack's lifetime;
+      # 32768-54320 (~21k ports) is plenty for outbound connections.
+      - name: Reserve the stack's ports (shrink the ephemeral range)
+        run: sudo sysctl -w net.ipv4.ip_local_port_range="32768 54320"
       - name: Start stack + run migrations + seed
         run: pnpm dev:stack && pnpm dev:reset
       - name: E2E canonical chain (Playwright)
