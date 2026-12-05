@@ -6,7 +6,7 @@
 // face, the hover card and the failure toasts).
 import { Title } from '@solidjs/meta';
 import type { RouteProps } from '@solidjs/router';
-import { Show, createEffect, createSignal } from 'solid-js';
+import { Show, createEffect, createSignal, onSettled } from 'solid-js';
 
 import { requestSelfBoardAccess } from '../../lib/access';
 import { brand } from '../../lib/brand';
@@ -21,6 +21,7 @@ import { BoardColumns } from '../../components/board/route/BoardColumns';
 import { BoardHeader } from '../../components/board/route/BoardHeader';
 import { CardDrawerLayer } from '../../components/board/route/CardDrawerLayer';
 import { SidePanel } from '../../components/board/route/SidePanel';
+import { prefetchBoardPanels } from '../../components/board/route/lazy-panels';
 import { createBoardActions } from '../../components/board/route/create-board-actions';
 import { createBoardOps } from '../../components/board/route/create-board-ops';
 import { createBoardSync } from '../../components/board/route/create-board-sync';
@@ -102,6 +103,12 @@ function BoardPage(props: RouteProps<'/b/:boardId'> & { onSeeded: () => void }) 
       if (resolved) props.onSeeded();
     },
   );
+
+  // The panels' code warms on idle (card #138): the drawer, chat and
+  // settings are lazy chunks — the board's first paint never waits on
+  // them, and by the time a panel opens its chunk is local (perf rule
+  // 12; idle-time, so it never competes with user-triggered fetches).
+  onSettled(() => prefetchBoardPanels());
 
   return (
     <>

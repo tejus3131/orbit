@@ -143,3 +143,23 @@ Perf rows. This doc keeps the diagnosis, the rationale and the budgets.
 Cold opens are bounded by physics (browser → Worker → Supabase and back);
 the budget above is honest about that. Everything the user does a second
 time must be instant — that is the rule, and the cache is how we keep it.
+
+### First-load JS (per route, gzip)
+
+First load is the one thing the cache can't help (perf rule 9), so each
+measured route carries a ceiling, enforced by `pnpm check:bundle`
+([`scripts/check-bundle.mjs`](../../scripts/check-bundle.mjs), quality
+`client` job): the entry chunk's static import closure plus the route
+chunk's — dynamic imports and the chunks they pull are deliberately NOT
+initial JS. Ceilings only ever shrink; landing a split means landing the
+smaller number in the same PR. #138 set the first ceilings (from the
+322/386/318/316 KiB baseline: posthog-js moved to an idle dynamic import,
+the card drawer / chat / settings panels became lazy chunks, and
+marked + DOMPurify now ride the first markdown render):
+
+| Route                         | Ceiling (gzip KiB) |
+| ----------------------------- | ------------------ |
+| `/`                           | 210                |
+| `/b/:boardId`                 | 220                |
+| `/w/:workspaceId/tags/:tagId` | 205                |
+| `/docs/mcp`                   | 204                |
