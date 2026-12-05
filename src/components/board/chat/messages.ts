@@ -9,6 +9,7 @@ import { createEffect, createSignal, onCleanup } from 'solid-js';
 
 import { refusedOffline } from '../../OfflineToast';
 import { createEngine, type OpSpec } from '../../../lib/sync';
+import { stampBoardChatSeen } from '../../../lib/board-chat-seen';
 import { chatRowKey, mergeChatRows } from '../../../lib/chat-rows';
 import { chatSlice } from '../../../lib/board-slices';
 import { cachedStream, cancellable, cancelSignal } from '../../../lib/cache';
@@ -58,6 +59,20 @@ export function createBoardChatMessages(
     // keeps the channel (the router refcounts consumers).
     streamSource: (key) => {
       const signal = cancelSignal();
+      // #134 — the read state must not lag the panel's own paint. The
+      // composite's chat slice can re-deliver a row long after the panel
+      // showed it (the cached seed paints instantly; the topic's live
+      // yield rides the shared board connection and can land much later
+      // on a slow fabric), and until it does the 💬 dot counts a message
+      // the user has already read as unread — with the debounced server
+      // write firing from wherever the delivery finally lands. Every
+      // list the panel DELIVERS is seen: durable rows only (the server
+      // clock, never an optimistic echo's client stamp), and the
+      // monotonic gate in stampBoardChatSeen keeps a resync's
+      // re-delivery push-free.
+      const stampDelivered = (list: BoardMessageRow[]) => {
+        stampBoardChatSeen(key, list.length > 0 ? +new Date(list[list.length - 1]!.created_at) : 0);
+      };
       const stream = cachedStream(
         `board-chat:${key}`,
         // Perf mark: chat panel open → first value. Warm opens paint the
@@ -76,6 +91,7 @@ export function createBoardChatMessages(
             // the view-shaped snapshot happened to hold. Fire-and-forget —
             // the write never blocks the merge.
             void putChatPage(boardChatIndexKey(key), messageKey, list, CHAT_INDEX_MAX);
+            stampDelivered(list);
             yield { list };
           }
         })(),
@@ -97,7 +113,16 @@ export function createBoardChatMessages(
       mergeChatRows(draft, snapshot.list, keep, heldChatKey());
     },
     status: () => topicLive.status(props.boardId),
-    refresh: async () => ({ list: await getBoardChatSnapshot(props.boardId) }),
+    refresh: async () => {
+      const list = await getBoardChatSnapshot(props.boardId);
+      // The refresh path delivers durable rows too — same contract as
+      // the stream path above (#134).
+      stampBoardChatSeen(
+        props.boardId,
+        list.length > 0 ? +new Date(list[list.length - 1]!.created_at) : 0,
+      );
+      return { list };
+    },
   });
 
   // ── older pages (#225): the live slice carries the newest 100 ────────

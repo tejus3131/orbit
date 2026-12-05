@@ -97,6 +97,7 @@ The journeys, one file each:
 | `j4-chat-comments.spec.ts`        | J4 — chat mention, comment citation, edit, two-step delete                                                                                                          |
 | `j5-invite-access.spec.ts`        | J5 — invite accept joins live; blocked mention → access grant                                                                                                       |
 | `j6-tag-rename.spec.ts`           | J6 — one tag rename must reach the board chips and the tags hub with **zero** refetches; both journeys are known expected failures today                            |
+| `canonical-card-rename.spec.ts`   | the card-level canonical (#134): one card title rename reaches the board face, the open drawer and a board-chat citation chip with **zero** observer network calls  |
 | `j7-first-workspace.spec.ts`      | J7 — the first-run create: a brand-new user lands on the empty dashboard (#235); a failure keeps the form usable; no double submit                                  |
 | `j8-landmarks.spec.ts`            | J8 — one `<main>` on a full load of every route (#229); the board fits the viewport at 1440x900 and 390x844, on a full load and a client navigation (#236)          |
 | `j9-live-socket-lifetime.spec.ts` | J9 — only the current route's live requests stay open across dashboard and board navigation (#241)                                                                  |
@@ -128,6 +129,18 @@ observers; J6's rename wakes r126's board topic through the board
 stream's `tags` binding), so r126 runs in its own project
 (`chromium-canonical-bindings`) strictly after J6 — the two files may
 never overlap on the shared stack.
+
+The card-level canonical (`canonical-card-rename.spec.ts`, #134) joins
+the same chain: it renames a card on the very board J6 observes (the
+rename wakes J6's board topic through the fold), so it runs in its own
+project (`chromium-canonical-cards`) strictly after r126 — the three
+canonical files serialize, never overlap. Unlike J6's two journeys, its
+observer asserts a fully quiet wire: the rename's POST happens on a
+separate actor context, so a single observer fetch of ANY kind is a
+propagation read. (Its unit counterpart,
+`src/components/members/member-rename-canonical.test.tsx`, covers the
+member display-name rename at the store's `writeMembers` path — there is
+no UI to rename another member, so no Playwright journey can drive one.)
 
 J10 measures timings, so it gets the same treatment in reverse: it runs
 in its own project (`chromium-perf`, with its `perf-setup` sign-in) that

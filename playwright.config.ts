@@ -19,16 +19,19 @@ const REMOTE = process.env.BASE_URL ?? null;
 const baseURL = REMOTE ?? `http://localhost:${PORT}`;
 const stack = REMOTE ? null : localStack();
 
-// The canonical journeys (J6, r126) measure observer fetches, and the
-// perf journey (J10) measures timings — both need a quiet fabric, so each
-// runs in its own project, strictly after every other journey — see the
-// project definitions below. The two canonical files also measure EACH
-// OTHER as noise (J6's rename wakes the board topic through its `tags`
-// binding; r126's noise writes wake any open workspace-A page), so they
-// serialize as a two-project chain, never as parallel files.
+// The canonical journeys (J6, r126, the card-rename canonical) measure
+// observer fetches, and the perf journey (J10) measures timings — both need
+// a quiet fabric, so each runs in its own project, strictly after every
+// other journey — see the project definitions below. The three canonical
+// files also measure EACH OTHER as noise (J6's rename wakes the board topic
+// through its `tags` binding; r126's noise writes wake any open
+// workspace-A page; the card-rename journey writes on the same board J6
+// observes), so they serialize as a three-project chain, never as parallel
+// files.
 const J6_CANONICAL = /j6-tag-rename\.spec\.ts/;
 const R126_CANONICAL = /r126-scoped-bindings\.spec\.ts/;
-const CANONICAL = /(j6-tag-rename|r126-scoped-bindings)\.spec\.ts/;
+const CARDS_CANONICAL = /canonical-card-rename\.spec\.ts/;
+const CANONICAL = /(j6-tag-rename|r126-scoped-bindings|canonical-card-rename)\.spec\.ts/;
 const PERF_JOURNEY = /j10-perf-baseline\.spec\.ts/;
 // The network-condition matrix (#151): offline, slow 3G, flaky hops,
 // reconnect and expired sessions over the core journeys. Its own
@@ -134,6 +137,18 @@ export default defineConfig({
       use: { ...devices['Desktop Chrome'] },
       dependencies: ['chromium-canonical'],
       testMatch: R126_CANONICAL,
+    },
+    // The card-level canonical test (#134 closeout): a card title rename
+    // must reach the face, the open drawer and a board-chat citation chip
+    // with zero network calls beyond the rename's own POST. It writes on
+    // the same board J6 observes (a rename wakes J6's board topic through
+    // the fold), so it runs strictly after r126 in the same chain — the
+    // three canonical files may never overlap on the shared stack.
+    {
+      name: 'chromium-canonical-cards',
+      use: { ...devices['Desktop Chrome'] },
+      dependencies: ['chromium-canonical-bindings'],
+      testMatch: CARDS_CANONICAL,
     },
     // The network matrix's own project (#151): exists only under
     // E2E_NETWORK (`pnpm test:e2e:network`), so `pnpm test:e2e` — the
