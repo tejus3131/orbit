@@ -117,9 +117,9 @@ export const ACCESS_ENTITY = 'my-access';
 // snapshot whose read predates the op's write cannot revert it (#243).
 // Rows the entity store carries guard under their `type:id` key — the
 // same shape the cache and the workspace registry already use. Surfaces
-// still snapshot-shaped (the board's own row, access, members, tags,
-// chat) keep their raw sentinel keys until their surface switch. Temp
-// ids stay raw too: they mint identities — the view's provisional row
+// still snapshot-shaped (the board's own row, access, members, chat)
+// keep their raw sentinel keys until their surface switch. Temp ids
+// stay raw too: they mint identities — the view's provisional row
 // answers to the temp id, and the store never carries one — and the
 // dispatch's identity swap re-keys the guard when the durable id lands.
 
@@ -127,6 +127,11 @@ export const ACCESS_ENTITY = 'my-access';
 export const cardGuard = (id: string) => `card:${id}`;
 /** The guard key for a list row (`list:<id>`). */
 export const listGuard = (id: string) => `list:${id}`;
+/** The guard key for a tag row (`tag:<id>`) — the workspace registry
+ *  mints it for `tag-changed` ops (#134 slice 3): the tag pages and the
+ *  members page read the store's tag rows, so a rename's guard names
+ *  the store row like every other converted entity. */
+export const tagGuard = (id: string) => `tag:${id}`;
 /** The raw entity id a guard names: an entity key drops its `type:`
  *  prefix; a raw key (temp ids, `board`, chat message ids) is its own
  *  name. The surface-facing lookups (`isSaving`/`reverted`) compare on

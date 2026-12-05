@@ -6,11 +6,13 @@
 // keep), the draft patch, and the durable echo that retires the op.
 import { describe, expect, it } from 'vitest';
 
+import { tagGuard } from './sync';
 import {
   applyDetailOp,
   describeWorkspaceOp,
   echoDetailOp,
   guardsForDetailOp,
+  mergeWorkspaceDetail,
   tempIdsForDetailOp,
   wsDescribeContext,
   WS_OPS_KNOWN,
@@ -43,9 +45,9 @@ const rename: WorkspaceOpPayload = {
 };
 
 describe('tag-changed op (#243)', () => {
-  it('is a known op kind, guarded by its tag id, with no temp ids', () => {
+  it('is a known op kind, guarded by its entity key, with no temp ids', () => {
     expect(WS_OPS_KNOWN.has('tag-changed')).toBe(true);
-    expect(guardsForDetailOp(rename, null)).toEqual(['t1']);
+    expect(guardsForDetailOp(rename, null)).toEqual([tagGuard('t1')]);
     expect(tempIdsForDetailOp(rename)).toEqual([]);
   });
 
@@ -85,5 +87,25 @@ describe('tag-changed op (#243)', () => {
     expect(describeWorkspaceOp(rename, wsDescribeContext(detail([])))).toBe(
       'rename the tag to “beta”',
     );
+  });
+
+  it('the merge consults the guard on its entity key (#134 slice 3)', () => {
+    const draft = detail([
+      { id: 't1', name: 'beta', description: 'renamed' },
+      { id: 't2', name: 'zeta', description: '' },
+    ]);
+    // A stale snapshot whose read predates the op — the guard holds.
+    mergeWorkspaceDetail(
+      draft,
+      detail([
+        { id: 't1', name: 'alpha', description: 'a' },
+        { id: 't2', name: 'zeta', description: '' },
+      ]),
+      new Set([tagGuard('t1')]),
+    );
+    expect(draft.tags.find((t) => t.id === 't1')?.name).toBe('beta');
+    // Released, the durable value lands.
+    mergeWorkspaceDetail(draft, detail([{ id: 't1', name: 'alpha', description: 'a' }]), new Set());
+    expect(draft.tags.find((t) => t.id === 't1')?.name).toBe('alpha');
   });
 });

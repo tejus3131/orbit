@@ -5,7 +5,7 @@
 // This barrel re-exports the public surface — importers keep using
 // `~/lib/sync` unchanged.
 export type { Engine, OpSpec, PendingOp, SyncStatus } from './types';
-export { ACCESS_ENTITY, BOARD_ENTITY, cardGuard, guardEntity, listGuard } from './types';
+export { ACCESS_ENTITY, BOARD_ENTITY, cardGuard, guardEntity, listGuard, tagGuard } from './types';
 export { pendingOpCount, onPendingOpCountChange } from './pending-count';
 export { isDocumentRender } from './render-mode';
 export { createEngine } from './engine';

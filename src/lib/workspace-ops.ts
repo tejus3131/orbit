@@ -16,6 +16,7 @@
 // writes go through server functions under RLS, the echo retires ops the
 // database confirms, and anything unconfirmed silently reverts.
 import type { BoardsSnapshot, BoardSummary } from './boards';
+import { tagGuard } from './sync/types';
 import type { InviteRole, Member, WorkspaceDetail, WorkspaceRole } from './workspaces';
 
 /** Relay ops carry identity and display fields only; receivers read the
@@ -267,7 +268,10 @@ export function guardsForDetailOp(payload: WorkspaceOpPayload, meId: string | nu
       case 'board-revived':
         return [payload.boardId];
       case 'tag-changed':
-        return [payload.tagId];
+        // The entity key (#134 slice 3): the tag rows live in the store,
+        // so the rename's guard names the store row — a stale detail
+        // whose read predates the op can never revert it.
+        return [tagGuard(payload.tagId)];
       case 'ws-policy-changed':
         return ['ws-policy'];
       default:
@@ -477,14 +481,18 @@ export function echoDetailOp(
 
 /** Merge two keyed row lists: server rows first, guarded locals appended,
  *  identity-stable, snapshot-isolated (rows entering the view are copies
- *  — see sync.ts for why in-place edits poison durable snapshots). */
+ *  — see sync.ts for why in-place edits poison durable snapshots).
+ *  `guardKeyOf` maps a row to its GUARD key when the two differ (the
+ *  entity-keyed guards, #134): identity dedupes on the row key, the
+ *  keep set is consulted on the guard key. */
 export function keyedMerge<T extends Record<string, unknown>>(
   local: T[],
   server: T[],
   keep: ReadonlySet<string>,
   keyOf: (row: T) => string,
+  guardKeyOf: (row: T) => string = keyOf,
 ): T[] {
-  const kept = local.filter((row) => keep.has(keyOf(row)));
+  const kept = local.filter((row) => keep.has(guardKeyOf(row)));
   const keptIds = new Set(kept.map(keyOf));
   const prev = new Map(local.map((row) => [keyOf(row), row]));
   return [
@@ -521,14 +529,23 @@ export function mergeWorkspaceDetail(
     access[key] = value;
   }
   for (const key of keep) {
-    if (!key.includes(':')) continue;
+    // Only the access composite (`${boardId}:${userId}`) means something
+    // here; the entity-keyed guards (`tag:`, `team:`, `team-access:`)
+    // that ride the same keep set never name an access row.
+    if (!key.includes(':') || key.startsWith('tag:') || key.startsWith('team')) continue;
     if (draft.access[key] !== undefined) access[key] = draft.access[key];
     else delete access[key];
   }
-  // Tags: the workspace's shared vocabulary (keyed by id; rarely changes).
-  const wsTags = keyedMerge(draft.tags, snapshot.tags, keep, (t) => t.id).sort((a, b) =>
-    a.name.localeCompare(b.name),
-  );
+  // Tags: the workspace's shared vocabulary (keyed by id; rarely
+  // changes). The guards mint entity keys (#134 slice 3) — the keep set
+  // is consulted on `tag:<id>`, the dedupe on the row id.
+  const wsTags = keyedMerge(
+    draft.tags,
+    snapshot.tags,
+    keep,
+    (t) => t.id,
+    (t) => tagGuard(t.id),
+  ).sort((a, b) => a.name.localeCompare(b.name));
   if (draft.workspace.id === snapshot.workspace.id) {
     if (draft.workspace.name !== snapshot.workspace.name) {
       draft.workspace = { ...draft.workspace, name: snapshot.workspace.name };

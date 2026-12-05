@@ -29,7 +29,7 @@ import { createContext, createStore, useContext } from 'solid-js';
 
 import { cachePut } from './cache';
 import { captureSyncIngestMalformed } from './telemetry';
-import { cardGuard, listGuard } from './sync';
+import { cardGuard, listGuard, tagGuard } from './sync';
 import type { BoardOpPayload } from './board-ops';
 import type { BoardSnapshot, CardView, ListRow } from './boards';
 import type { Member, WorkspaceDetail } from './workspaces';
@@ -796,10 +796,11 @@ export function createEntityStore(): EntityStore {
     // Reads before writes: a guarded row keeps the value the op already
     // wrote (#243) — the snapshot's read may predate it. Guards are
     // entity keys (#134): a card guards `card:<id>`, a list
-    // `list:<id>` — the store row the in-flight write owns. (Tags keep
-    // raw ids: their guards mint on the snapshot-shaped workspace
-    // surface, which has not switched yet.) Unknown guarded ids pass
-    // through untouched (nothing local to protect). Unchanged rows keep
+    // `list:<id>`, a tag `tag:<id>` — the store row the in-flight write
+    // owns. Members and the access composite still guard raw (their
+    // surfaces' registry ops mint raw ids — the conversion follows each
+    // surface's switch). Unknown guarded ids pass through untouched
+    // (nothing local to protect). Unchanged rows keep
     // their references (the poll re-ingests the whole board every
     // cycle — churn here would re-run every watching selector).
     const boardId = snapshot.board.id;
@@ -857,9 +858,11 @@ export function createEntityStore(): EntityStore {
     // A guarded id stands in for its local row (#243): the snapshot's read
     // may have started before the op's write landed, and its stale name
     // must never clobber what the relay already wrote. Unknown guarded
-    // ids pass through untouched (nothing local to protect).
+    // ids pass through untouched (nothing local to protect). Tags guard
+    // under their entity key (`tag:<id>`, #134 slice 3) — the pages that
+    // mint `tag-changed` read the store's tag rows.
     const rows = keep
-      ? detail.tags.map((row) => (keep.has(row.id) && state.tags[row.id]) || row)
+      ? detail.tags.map((row) => (keep.has(tagGuard(row.id)) && state.tags[row.id]) || row)
       : detail.tags;
     writeTags(detail.workspace.id, rows, { rebuild: true });
     // ── members, teams, memberships, access (#134 slice 3) ─────────────

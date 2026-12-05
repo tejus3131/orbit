@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { createEffect, createRoot, flush } from 'solid-js';
 
 import { createEntityStore, type EntityStore, type TagEntity } from './entity-store';
-import { cardGuard, listGuard } from './sync';
+import { cardGuard, listGuard, tagGuard } from './sync';
 import { __testAge, cacheClear, cacheGet, cacheSetUser } from './cache';
 import { setTelemetryRuntimeForTests, type TelemetryRuntime } from './telemetry';
 import type { BoardSnapshot, CardView, ListRow } from './boards';
@@ -413,7 +413,7 @@ describe('entity store', () => {
     // Then the stale snapshot lands with the op's guard still held.
     store.ingestWorkspaceDetail(
       wsDetail([{ id: 't1', name: 'alpha', description: 'a' }]),
-      new Set(['t1']),
+      new Set([tagGuard('t1')]),
     );
     flush();
     expect(store.tagById('t1')?.name).toBe('beta');
@@ -423,7 +423,7 @@ describe('entity store', () => {
         { id: 't1', name: 'alpha', description: 'a' },
         { id: 't2', name: 'gamma', description: '' },
       ]),
-      new Set(['t1']),
+      new Set([tagGuard('t1')]),
     );
     flush();
     expect(store.tagById('t1')?.name).toBe('beta');
