@@ -33,7 +33,7 @@ export function createBoardActions(
   sync: BoardSync,
   ws: WorkspaceSync,
 ) {
-  const { view, me, engine, presence, navigate } = sync;
+  const { view, me, engine, presence, navigate, entities } = sync;
   const { wsEngine, wsRelay } = ws;
 
   const [settingsError, setSettingsError] = createSignal<string | null>(null);
@@ -273,6 +273,8 @@ export function createBoardActions(
    *  engine alone (one insert); this half never sends, so the echo retires
    *  it and a failure reverts it via commentFailed below. */
   const postComment = (payload: CommentOp, relayOpId: string) => {
+    // #134 — the store's row decodes the stats bump with the view's.
+    entities.writeBoardOp(payload, new Date().toISOString());
     engine.applyRemote(
       {
         kind: payload.kind,

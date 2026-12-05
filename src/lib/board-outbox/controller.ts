@@ -144,6 +144,10 @@ export function createBoardOutbox(options: {
    *  op's write truly failed. A transport PARK does not fire it — the
    *  edit is still queued and will land. */
   failRelay?: (opId: string) => void;
+  /** #134 — the entity store's op decode: every apply this controller
+   *  builds (fresh, replayed, adopted) writes the store row in the same
+   *  pass as the view. */
+  onOpApply?: (payload: BoardOpPayload, now: string) => void;
 }): BoardOutbox {
   const { engine, view, sends } = options;
   // SSR never queues, but the effects below are NOT gated by isServer:
@@ -466,6 +470,7 @@ export function createBoardOutbox(options: {
         // #267 — a replayed record already waited in the queue: a
         // later refusal is the queue panel's alone (rule 3).
         trackSend(record.id, payload, send, engineHolds(payload), () => true),
+        options.onOpApply,
       );
       spec.parkOnTransport = parkIfQueued(record.id);
       engine.replay(spec, record.id);
@@ -569,6 +574,7 @@ export function createBoardOutbox(options: {
           // #267 — an adopted record already waited in the queue: a
           // later refusal is the queue panel's alone (rule 3).
           trackSend(record.id, payload, send, engineHolds(payload), () => true),
+          options.onOpApply,
         );
         spec.parkOnTransport = parkIfQueued(record.id);
         engine.replay(spec, record.id);
@@ -748,7 +754,7 @@ export function createBoardOutbox(options: {
 
   return {
     spec: (payload, send, opId, expected) => {
-      const spec = cardOpSpec(payload, view);
+      const spec = cardOpSpec(payload, view, undefined, options.onOpApply);
       // #267 — a fresh op's first send is the author's action; after a
       // park, the drain's re-send is a queued change. Both the record's
       // fate and the engine's surface ask this at failure time.

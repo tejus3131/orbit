@@ -152,7 +152,10 @@ export function createBoardSync(props: RouteProps<'/b/:boardId'>) {
     // Phase 1 (ADR-1): every durable board snapshot lands its tag
     // rows and card_tags join rows in the entity store — the chips
     // below resolve names from it, not from their embedded copies.
-    (snap) => entities.ingestBoardSnapshot(snap),
+    // Phase 2 (#134): cards and lists normalize in the same pass, and
+    // the engine's guard set rides along — a guarded row keeps the
+    // value the op already wrote (#243).
+    (snap, keep) => entities.ingestBoardSnapshot(snap, keep),
   );
   const view = engine.view;
   const me = createMemo(() => getMe());
@@ -241,6 +244,10 @@ export function createBoardSync(props: RouteProps<'/b/:boardId'>) {
     // A true write failure drops the prediction on peers (a transport
     // park keeps it — the edit is still queued, #144).
     failRelay: (opId) => presence.broadcastOpFail(opId),
+    // #134 — the store decodes every card op the same instant the view
+    // applies it: the face resolves by id, so the optimistic value must
+    // live in the store too, and a guarded snapshot cannot revert it.
+    onOpApply: (payload, now) => entities.writeBoardOp(payload, now),
   });
   // The failures tray (#121): this page's unresolved failed writes stay
   // listed app-wide until retried or dismissed. Tracking dies with the
@@ -345,6 +352,11 @@ export function createBoardSync(props: RouteProps<'/b/:boardId'>) {
       if ('payload' in op && op.payload && typeof op.payload === 'object') {
         const payload = op.payload as BoardOpPayload;
         if (typeof payload.kind === 'string' && OPS_KNOWN.has(payload.kind)) {
+          // #134 — a relayed op's decode lands in the store first (the
+          // same order the workspace relay writes tag rows): the face
+          // resolving by id repaints in this frame, with the view's
+          // prediction as the provisional half until the echo.
+          entities.writeBoardOp(payload, new Date().toISOString());
           engine.applyRemote(
             {
               kind: payload.kind,

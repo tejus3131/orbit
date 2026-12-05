@@ -74,11 +74,15 @@ function writesFor(payload: BoardOpPayload): string[] | undefined {
  *  ACK/echo resolvers (#230's awaits machinery) so a provisional edit
  *  parked behind it dispatches the moment the durable id mints; the
  *  edit on a provisional row awaits its create instead of superseding
- *  it — the offline create+edit queue then drains in order (#144). */
+ *  it — the offline create+edit queue then drains in order (#144).
+ *  `applyToStore` is the entity store's L1 decode (#134): the apply
+ *  writes the view AND the store in the same pass, so a face resolving
+ *  by id never lags the optimistic value. */
 export function cardOpSpec(
   payload: BoardOpPayload,
   view: () => BoardSnapshot,
   send?: () => Promise<unknown>,
+  applyToStore?: (payload: BoardOpPayload, now: string) => void,
 ): OpSpec<BoardSnapshot> {
   const awaits =
     payload.kind === 'update-card' && payload.awaitsCard ? [payload.awaitsCard] : undefined;
@@ -113,7 +117,11 @@ export function cardOpSpec(
     ...(resolveAck ? { resolveAck } : {}),
     ...(resolveIds ? { resolveIds } : {}),
     describe: () => describeBoardOp(payload, view()),
-    apply: (draft) => applyBoardOp(draft, payload, new Date().toISOString()),
+    apply: (draft) => {
+      const now = new Date().toISOString();
+      applyBoardOp(draft, payload, now);
+      applyToStore?.(payload, now);
+    },
     ...(send ? { send } : {}),
     echo: (durable) => echoBoardOp(durable, payload),
     // #145 — only a write a replay can never duplicate auto-retries.
@@ -151,8 +159,9 @@ export function replaySpec(
   payload: BoardOpPayload,
   view: () => BoardSnapshot,
   send: () => Promise<unknown>,
+  applyToStore?: (payload: BoardOpPayload, now: string) => void,
 ): OpSpec<BoardSnapshot> {
-  const spec = cardOpSpec(payload, view, send);
+  const spec = cardOpSpec(payload, view, send, applyToStore);
   // #267 rule 3 — a replayed op is a queued change by definition: a
   // later refusal is the queue panel's alone, so the engine retires
   // the op quietly (no toast, no tray — the revert still runs).
@@ -163,7 +172,9 @@ export function replaySpec(
       ...spec,
       apply: (draft) => {
         if (draft[rows].some((row: { id: string }) => row.id === payload.tempId)) return;
-        applyBoardOp(draft, payload, new Date().toISOString());
+        const now = new Date().toISOString();
+        applyBoardOp(draft, payload, now);
+        applyToStore?.(payload, now);
       },
     };
   }
@@ -172,7 +183,11 @@ export function replaySpec(
       ...spec,
       apply: (draft) => {
         if (echoBoardOp(draft, payload)) return;
-        applyBoardOp(draft, payload, new Date().toISOString());
+        const now = new Date().toISOString();
+        applyBoardOp(draft, payload, now);
+        // The same skip guard covers the store: a replayed comment bumps
+        // the row once, exactly like the view's count.
+        applyToStore?.(payload, now);
       },
     };
   }
