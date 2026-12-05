@@ -1,8 +1,9 @@
 // The data-rights export: a machine-readable copy of everything the
 // account owns (GDPR Art. 15/20 — access + portability). One API route,
 // the request-scoped client only (RLS decides what the caller sees —
-// the export can never exceed the account's own reach), streamed as a
-// JSON download.
+// the export can never exceed the account's own reach; the one definer
+// read, the lists RPC 0124, is scope-pinned to the same reach), streamed
+// as a JSON download.
 import type { APIHandler, APIEvent } from 'filesystem-routing/api';
 
 import { createSupabaseRequestClient } from '../../../server/supabase';
@@ -49,11 +50,14 @@ export const GET: APIHandler = async (event: APIEvent) => {
       : { data: [] };
   const boardIds = ((boards ?? []) as { id: string }[]).map((b) => b.id);
 
-  // Cards + lists of those boards.
-  const { data: lists } =
-    boardIds.length > 0
-      ? await supabase.from('lists').select('*').in('board_id', boardIds)
-      : { data: [] };
+  // Lists via the definer RPC (0124, card #225): the lists SELECT
+  // policy (0115) hides soft-deleted rows from the request-scoped
+  // client, and the export must include them — cards keep their
+  // list_id references. The RPC's scope is pinned to the JWT subject
+  // (user_board_access), so the export still never exceeds the
+  // account's own reach. Cards of those boards stay a plain RLS read
+  // (a deletion never hides a card).
+  const { data: lists } = await supabase.rpc('account_export_lists');
   const { data: cards } =
     boardIds.length > 0
       ? await supabase.from('cards').select('*').in('board_id', boardIds)

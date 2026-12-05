@@ -8,11 +8,13 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 // The route imports the request-scoped client factory; tests swap it.
 const getUser = vi.fn();
 const from = vi.fn();
+const rpc = vi.fn();
 
 vi.mock('../../../server/supabase', () => ({
   createSupabaseRequestClient: () => ({
     auth: { getUser },
     from,
+    rpc,
   }),
 }));
 
@@ -35,6 +37,8 @@ function table(result: unknown) {
 beforeEach(() => {
   getUser.mockReset();
   from.mockReset();
+  rpc.mockReset();
+  rpc.mockResolvedValue({ data: [] });
 });
 
 describe('GET /api/account/export', () => {
@@ -56,10 +60,17 @@ describe('GET /api/account/export', () => {
         workspace_members: [{ workspace_id: 'w-1', role: 'owner', created_at: '2026-01-01' }],
         workspaces: [{ id: 'w-1', name: 'WS' }],
         boards: [{ id: 'b-1', workspace_id: 'w-1' }],
-        lists: [{ id: 'l-1', board_id: 'b-1' }],
         cards: [{ id: 'c-1', board_id: 'b-1' }],
       };
       return table(rows[name] ?? []);
+    });
+    // The lists section rides the definer RPC (0124), not a .from read.
+    rpc.mockResolvedValue({
+      data: [
+        { id: 'l-1', board_id: 'b-1', deleted_at: null },
+        // A soft-deleted list rides with its mark — the export's fix.
+        { id: 'l-2', board_id: 'b-1', deleted_at: '2026-12-01T00:00:00Z' },
+      ],
     });
     const response = (await GET({
       request: new Request('https://x.test/api/account/export'),
@@ -73,8 +84,20 @@ describe('GET /api/account/export', () => {
     expect(body.workspaces).toHaveLength(1);
     expect(body.memberships).toHaveLength(1);
     expect(body.boards).toHaveLength(1);
-    expect(body.lists).toHaveLength(1);
+    expect(body.lists).toHaveLength(2);
     expect(body.cards).toHaveLength(1);
+  });
+
+  it('reads lists through the definer RPC, never a plain lists query', async () => {
+    getUser.mockResolvedValue({
+      data: { user: { id: 'u-1', email: 'a@b.c', created_at: '2026-01-01' } },
+    });
+    from.mockImplementation(() => table([]));
+    await GET({ request: new Request('https://x.test/api/account/export') } as never);
+    expect(rpc).toHaveBeenCalledWith('account_export_lists');
+    // The lists SELECT policy (0115) hides soft-deleted rows — a plain
+    // read there is exactly the bug the RPC exists to fix (#225).
+    expect(from).not.toHaveBeenCalledWith('lists', expect.anything());
   });
 
   it('skips the workspace-scoped queries when the account has no memberships', async () => {
