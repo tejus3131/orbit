@@ -482,11 +482,14 @@ describe('the persisted outbox (#144)', () => {
   });
 
   it('a newer change to the same field replaces the queued one', async () => {
+    let online = false;
+    const patches: Record<string, unknown>[] = [];
     const h = makeHarness({
       initial: snapshot([card('c1', 'l1', 1)]),
       sends: {
-        updateCard: async () => {
-          throw new TypeError('Failed to fetch');
+        updateCard: async (_id, patch) => {
+          if (!online) throw new TypeError('Failed to fetch');
+          patches.push(patch as Record<string, unknown>);
         },
       },
     });
@@ -505,6 +508,72 @@ describe('the persisted outbox (#144)', () => {
         await settle();
       }
       expect((await listRecords()).map((r) => r.id)).toEqual(['op-b']);
+      // #145 — the drain re-sends only the newest intent: the dropped
+      // rename's captured value ('First') never leaves the queue, so
+      // the field's latest queued edit is what the server takes.
+      online = true;
+      h.outbox.kick();
+      await settle();
+      await settle();
+      expect(await listRecords()).toEqual([]);
+      expect(patches).toEqual([{ title: 'Second' }]);
+    } finally {
+      h.dispose();
+    }
+  });
+
+  it('a re-send after a second field edit carries the first field’s own latest value (#145)', async () => {
+    // The narrowed #145 case: a rename parked awaiting retry while a
+    // second field of the SAME card enqueues. The rename's re-send must
+    // carry its own captured title — the field's latest queued value —
+    // and the description edit must ride its own op, in queue order.
+    let online = false;
+    const patches: Record<string, unknown>[] = [];
+    const h = makeHarness({
+      initial: snapshot([card('c1', 'l1', 1)]),
+      sends: {
+        updateCard: async (_id, patch) => {
+          if (!online) throw new TypeError('Failed to fetch');
+          patches.push(patch as Record<string, unknown>);
+        },
+      },
+    });
+    try {
+      await settle();
+      const run = (
+        opId: string,
+        payload: Parameters<typeof h.outbox.spec>[0],
+        expected: unknown,
+      ) => {
+        const spec = h.outbox.spec(
+          payload,
+          () => h.sends.updateCard('c1', {}, null),
+          opId,
+          expected,
+        );
+        h.engine.mutate(spec, opId);
+      };
+      run('op-title', { kind: 'update-card', cardId: 'c1', title: 'Renamed' }, { title: 'c1' });
+      await settle(); // the rename parks (offline)
+      run(
+        'op-desc',
+        { kind: 'update-card', cardId: 'c1', description: 'Detail' },
+        { description: '' },
+      );
+      await settle(); // the description parks behind it
+      // Field-scoped supersede: the second field edit never drops the
+      // queued rename — both records wait.
+      expect((await listRecords()).map((r) => r.id)).toEqual(['op-title', 'op-desc']);
+      online = true;
+      h.outbox.kick();
+      await settle();
+      await settle();
+      expect(await listRecords()).toEqual([]);
+      // The re-sends go from the records (fromRecord → sendFor): the
+      // rename carries 'Renamed' and nothing of the description, the
+      // description carries 'Detail' and nothing of the rename — per
+      // ADR-0022, last-writer-wins BY FIELD.
+      expect(patches).toEqual([{ title: 'Renamed' }, { description: 'Detail' }]);
     } finally {
       h.dispose();
     }
