@@ -28,6 +28,15 @@ export function CardFace(props: { card: CardView; members: Member[]; onOpenDetai
   // same snapshot delivered both), from the slice when it does not —
   // the chips resolve their NAMES from the store either way (phase 1).
   const tags = () => (durable() ? entities.tagsOfCard(props.card.id) : props.card.tags);
+  // The unseen badge reads the store's counter row (#134 closeout, the
+  // ADR-7 `card_counters` entity) — the ONE reference for comment stats.
+  // The slice answers only for the cold-paint instant before any
+  // snapshot carrying the card has merged; the per-device seen half
+  // stays in lib/seen.ts (read state is not a server entity).
+  const unseen = () => {
+    const count = entities.counterByCard(props.card.id)?.comment_count ?? props.card.comment_count;
+    return unseenCount({ ...card(), comment_count: count });
+  };
   return (
     <>
       <p class="pr-5">{card().title}</p>
@@ -74,12 +83,12 @@ export function CardFace(props: { card: CardView; members: Member[]; onOpenDetai
           ☰ Details
         </button>
       </Show>
-      <Show when={unseenCount(card()) > 0}>
+      <Show when={unseen() > 0}>
         <span
           title="New comments — open the card to clear"
           class="mt-1.5 inline-flex items-center gap-1 rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-semibold text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300"
         >
-          💬 {unseenCount(card())} new
+          💬 {unseen()} new
         </span>
       </Show>
     </>

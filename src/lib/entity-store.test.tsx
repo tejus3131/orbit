@@ -649,6 +649,77 @@ describe('entity store — cards and lists', () => {
     dispose();
   });
 
+  it('ingest carries the ADR-7 counters as id-keyed entities (#134 closeout)', () => {
+    const { store, dispose } = makeStore();
+    const card = { ...cardAt('c1', 'l1', 1), comment_count: 3, last_comment_at: 't9' };
+    store.ingestBoardSnapshot(snapshotWith([listAt('l1', 1)], [card]));
+    flush();
+    expect(store.counterByCard('c1')).toEqual({
+      card_id: 'c1',
+      comment_count: 3,
+      last_comment_at: 't9',
+    });
+    // The card row carries no embedded copy — the counter is the ONE
+    // reference (the same rule that moved the tags off the row).
+    expect(store.cardById('c1')).not.toHaveProperty('comment_count');
+    // An unchanged re-ingest keeps the row's identity (the poll's whole-
+    // board re-ingest must not re-run every badge).
+    const before = store.counterByCard('c1');
+    store.ingestBoardSnapshot(snapshotWith([listAt('l1', 1)], [card]));
+    flush();
+    expect(store.counterByCard('c1')).toBe(before);
+    dispose();
+  });
+
+  it('ingest keeps a guarded cards COUNTER at its op value (#243)', () => {
+    const { store, dispose } = makeStore();
+    store.ingestBoardSnapshot(snapshotWith([listAt('l1', 1)], [cardAt('c1', 'l1', 1)]));
+    flush();
+    // The comment op lands first: the store's counter holds the bump.
+    store.writeBoardOp(
+      {
+        kind: 'comment-created',
+        tempId: 'm1',
+        cardId: 'c1',
+        body: 'hi',
+        author: 'u1',
+        authorId: 'u1',
+        avatarUrl: null,
+        createdAt: 't1',
+        clientOp: 'co1',
+        countBefore: 0,
+      },
+      'now',
+    );
+    flush();
+    // Then the stale snapshot (read before the comment) lands with the
+    // op's guard still held — the counter keeps the op's value, exactly
+    // like the card row it hangs off.
+    store.ingestBoardSnapshot(
+      snapshotWith([listAt('l1', 1)], [{ ...cardAt('c1', 'l1', 1), comment_count: 0 }]),
+      new Set([cardGuard('c1')]),
+    );
+    flush();
+    expect(store.counterByCard('c1')?.comment_count).toBe(1);
+    // The guard released, the durable state wins again.
+    store.ingestBoardSnapshot(
+      snapshotWith([listAt('l1', 1)], [{ ...cardAt('c1', 'l1', 1), comment_count: 0 }]),
+    );
+    flush();
+    expect(store.counterByCard('c1')?.comment_count).toBe(0);
+    dispose();
+  });
+
+  it('counters are not cached — the snapshot refills them for free (ADR-2, #135)', async () => {
+    const { store, dispose } = makeStore();
+    const card = { ...cardAt('c1', 'l1', 1), comment_count: 3, last_comment_at: 't9' };
+    store.ingestBoardSnapshot(snapshotWith([listAt('l1', 1)], [card]));
+    await settle();
+    expect(await cacheGet(`card:${'c1'}`)).not.toHaveProperty('comment_count');
+    expect(await cacheGet('counter:c1')).toBeFalsy();
+    dispose();
+  });
+
   it('ingest keeps a guarded list at its local value (entity-keyed guards)', () => {
     const { store, dispose } = makeStore();
     store.ingestBoardSnapshot(snapshotWith([listAt('l1', 1)], [cardAt('c1', 'l1', 1)]));
@@ -761,7 +832,14 @@ describe('entity store — cards and lists', () => {
       'now',
     );
     flush();
-    expect(store.cardById('c1')).toMatchObject({ comment_count: 1, last_comment_at: 't1' });
+    // The counter row is the ONE place the comment stats live — the card
+    // row carries no copy (one reference, L2 rule 1).
+    expect(store.counterByCard('c1')).toEqual({
+      card_id: 'c1',
+      comment_count: 1,
+      last_comment_at: 't1',
+    });
+    expect(store.cardById('c1')).not.toHaveProperty('comment_count');
     store.writeBoardOp(
       { kind: 'resolve-card', cardId: 'c1', resolved: true, at: 't2', by: 'u1' },
       'now',

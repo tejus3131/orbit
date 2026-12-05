@@ -41,7 +41,19 @@ export function CardDrawer(props: CardDrawerProps) {
   const entities = useEntities();
   const card = createMemo(() => {
     const durable = entities.cardById(props.cardId);
-    if (durable) return { ...durable, tags: entities.tagsOfCard(durable.id) };
+    if (durable) {
+      // The comment stats come from the counter row (#134 closeout) —
+      // the card row carries no copy (one reference, L2 rule 1); the
+      // drawer's downstream readers (the seen stamp, the comment
+      // guard's countBefore) re-join them here.
+      const counter = entities.counterByCard(durable.id);
+      return {
+        ...durable,
+        tags: entities.tagsOfCard(durable.id),
+        comment_count: counter?.comment_count ?? 0,
+        last_comment_at: counter?.last_comment_at ?? null,
+      };
+    }
     return (
       props.cards.find((c) => c.id === props.cardId) ??
       (props.clientOp ? props.cards.find((c) => c.client_op === props.clientOp) : undefined)

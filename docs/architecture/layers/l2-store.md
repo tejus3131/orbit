@@ -64,15 +64,14 @@ The client's database: one reference per entity, views derived from it.
 
 ## Known violations
 
-_Describes: current. Verified against the code on 2026-12-01._ The
+_Describes: current. Verified against the code on 2026-12-05._ The
 sections above are the **target** contract. This table lists where today's
 code breaks it, and the board card that fixes each one. A PR must not add
 a row here. A PR that fixes one removes its row.
 
 | Violation | Path | Fixing card |
 | --- | --- | --- |
-| The entity store holds tags, `card_tags` links, cards and lists, board rows, and the workspace roster — members, teams, team memberships, board access (card #134). `card_assignees` and counters still reach views as snapshot slices. | `src/lib/entity-store.ts:14` | #134 |
-| View-shaped cache keys remain ("May not: hold view-shaped blobs"; rule 5): `board:`, `board-chat:` and `ws-detail:`. Every entity row now caches per entity (ADR-2, card #135): `tag:`, `card:`, `list:`, `member:`, `team:` plus the join sets and workspace id indexes the cold paint derives from (`src/lib/entity-cache.ts`). | `src/components/board/route/create-board-sync.ts`, `src/components/board/route/create-board-ui.ts`, `src/routes/index.tsx:132` | #134 |
+| View-shaped cache keys remain ("May not: hold view-shaped blobs"; rule 5): `board:`, `board-chat:` and `ws-detail:`. Every entity row now caches per entity (ADR-2, card #135): `tag:`, `card:`, `list:`, `member:`, `team:` plus the join sets and workspace id indexes the cold paint derives from (`src/lib/entity-cache.ts`). The counters deliberately do not cache — derived, every-comment-fresh state the first snapshot refills for free (the rationale lives on the store's `counters` field). | `src/components/board/route/create-board-sync.ts`, `src/components/board/route/create-board-ui.ts`, `src/routes/index.tsx:132` | #134 |
 
 ## Worked example — the tag rename (target: after Phase 1)
 

@@ -13,9 +13,10 @@
 //
 // Scope: tags and the `card_tags` join rows (phase 1); cards and lists
 // (phase 2's first slice, #134); the workspace roster — members, teams,
-// team memberships and board access (phase 2's third slice, #134); and
-// board rows (phase 2's fourth slice, #134). Counters join later; the
-// shape below is the pattern they follow.
+// team memberships and board access (phase 2's third slice, #134); board
+// rows (phase 2's fourth slice, #134); and the ADR-7 comment counters
+// (#134 closeout). That closes the card: the store now owns every
+// entity the views resolve, end to end.
 //
 // Per-entity cache (ADR-2, #135): every changed entity row write-
 // throughs to the cache under its `type:id` key — the vocabulary, the
@@ -58,10 +59,20 @@ export type TagEntity = {
  * card's chips derive card → links → tags, never embedded names. */
 export type CardTagLink = { card_id: string; tag_id: string };
 
-/** A card row, minus the embedded tag chips — the tags derive from the
- * `card_tags` links (`tagsOfCard`), never a second copy on the row (the
- * same rule that moved tag names off event rows). */
-export type CardEntity = Omit<CardView, 'tags'>;
+/** A card row, minus the embedded tag chips AND the comment stats —
+ * the tags derive from the `card_tags` links (`tagsOfCard`) and the
+ * counts from the counter row (`counterByCard`), never a second copy
+ * on the row (the same rule that moved tag names off event rows). */
+export type CardEntity = Omit<CardView, 'tags' | 'comment_count' | 'last_comment_at'>;
+
+/** A `card_counters` row (ADR-7) — the trigger's materialized comment
+ * stats, keyed by card id. The unseen badge's ONE reference: the card
+ * row no longer embeds a copy, so a comment lands on exactly one row. */
+export type CardCounterEntity = {
+  card_id: string;
+  comment_count: number;
+  last_comment_at: string | null;
+};
 
 /** A list row — immutable shape from the snapshot; renames patch the
  * one row in place. */
@@ -125,8 +136,24 @@ export type State = {
    * re-sorts without touching the index. */
   workspaceTagIds: Record<string, Record<string, true>>;
   /** card id → row. The one place a card's title, position and stats
-   * live (#134 phase 2). */
+   * live (#134 phase 2) — stats means everything EXCEPT the comment
+   * counts, which live on the counter row below (one reference). */
   cards: Record<string, CardEntity>;
+  /** card id → the ADR-7 counter row (#134 closeout). Written at the
+   * two seams every entity uses — the snapshot ingest and the op path —
+   * and read through `counterByCard`. Deliberately NOT cached (ADR-2,
+   * #135): every board snapshot already carries each card's counter
+   * (the board read joins `card_counters`), so the store refills them
+   * for free on the first ingest — a separate cache entry would cost an
+   * IndexedDB write on every comment (the most frequently invalidated
+   * row in the app) to save nothing at cold paint, and a stale cached
+   * count is wrong in the one direction a badge must never be (a false
+   * "all seen" hides new comments). The per-device seen half of the
+   * badge stays in `lib/seen.ts`: read state is not a server entity —
+   * the store's write paths have no seam for a UI click, its `clear`
+   * (sign-out) must not drop markers the device still holds, and
+   * localStorage already persists them. */
+  counters: Record<string, CardCounterEntity>;
   /** list id → row. */
   lists: Record<string, ListEntity>;
   /** list id → card id → true. The membership index; `cardsOfList`
@@ -250,6 +277,11 @@ export type EntityStore = {
   /** The card's durable row. Undefined for a provisional (temp-id) row —
    * the view's optimistic machinery owns those until the echo. */
   cardById: (id: string) => CardEntity | undefined;
+  /** The card's ADR-7 counter row — the comment stats the unseen badge
+   *  derives from (#134 closeout). Undefined until a snapshot or a
+   *  comment op has landed for the card; the reading surface falls back
+   *  to its slice for exactly that moment. */
+  counterByCard: (id: string) => CardCounterEntity | undefined;
   /** The board's durable row (#134, fourth slice). */
   boardById: (id: string) => BoardEntity | undefined;
   /** The workspace's boards, newest-activity first (the dashboard
@@ -317,6 +349,7 @@ export function createEntityStore(): EntityStore {
     cardTags: {},
     workspaceTagIds: {},
     cards: {},
+    counters: {},
     lists: {},
     listCardIds: {},
     boardListIds: {},
@@ -444,8 +477,6 @@ export function createEntityStore(): EntityStore {
     a.number === b.number &&
     a.resolved_at === b.resolved_at &&
     a.resolved_by === b.resolved_by &&
-    a.comment_count === b.comment_count &&
-    a.last_comment_at === b.last_comment_at &&
     a.priority === b.priority &&
     a.assignees.length === b.assignees.length &&
     a.assignees.every((id, index) => id === b.assignees[index]);
@@ -533,11 +564,19 @@ export function createEntityStore(): EntityStore {
         return;
       }
       case 'comment-created': {
-        const existing = state.cards[payload.cardId];
-        if (!existing) return;
-        patchCard(payload.cardId, {
-          comment_count: (existing.comment_count ?? 0) + 1,
+        // The counter row is the ONE place the comment stats live — the
+        // card row carries no copy to patch (one reference, L2 rule 1).
+        // A provisional target (temp id) has no counter yet and no
+        // durable row: the echo's snapshot ingests both.
+        const existing = state.counters[payload.cardId];
+        if (!existing && !state.cards[payload.cardId]) return;
+        const next: CardCounterEntity = {
+          card_id: payload.cardId,
+          comment_count: (existing?.comment_count ?? 0) + 1,
           last_comment_at: payload.createdAt,
+        };
+        setState((draft) => {
+          draft.counters[payload.cardId] = next;
         });
         return;
       }
@@ -578,6 +617,7 @@ export function createEntityStore(): EntityStore {
       draft.cardTags = {};
       draft.workspaceTagIds = {};
       draft.cards = {};
+      draft.counters = {};
       draft.lists = {};
       draft.listCardIds = {};
       draft.boardListIds = {};
@@ -620,6 +660,8 @@ export function createEntityStore(): EntityStore {
   };
 
   const cardById: EntityStore['cardById'] = (id) => state.cards[id];
+
+  const counterByCard: EntityStore['counterByCard'] = (id) => state.counters[id];
 
   const cardsOfList: EntityStore['cardsOfList'] = (listId) => {
     const ids = state.listCardIds[listId];
@@ -698,10 +740,23 @@ export function createEntityStore(): EntityStore {
       (row) => (keep?.has(listGuard(row.id)) && state.lists[row.id]) || row,
     );
     const cardRows: CardEntity[] = snapshot.cards.map((card) => {
-      const { tags: _chips, ...row } = card;
+      const { tags: _chips, comment_count: _count, last_comment_at: _lastComment, ...row } = card;
       return (keep?.has(cardGuard(card.id)) && state.cards[card.id]) || row;
     });
+    // The counters ride the same pass (ADR-7): the snapshot's card rows
+    // carry the trigger's freshest stats. A guarded card's op already
+    // wrote the store's counter (comment-created lands before its echo)
+    // — the snapshot's read predates that write, so the store's value
+    // stays (#243, the same guard the card row obeys).
+    const counterRows: CardCounterEntity[] = snapshot.cards
+      .filter((card) => !(keep?.has(cardGuard(card.id)) && state.counters[card.id]))
+      .map((card) => ({
+        card_id: card.id,
+        comment_count: card.comment_count ?? 0,
+        last_comment_at: card.last_comment_at ?? null,
+      }));
     applyCardRows(boardId, listRows, cardRows, { rebuild: true });
+    applyCounterRows(counterRows);
   };
 
   /** Merge card and list rows into the store — the ingest pass and the
@@ -805,6 +860,33 @@ export function createEntityStore(): EntityStore {
     }
   };
 
+  /** The counter rows' writer (#134 closeout): identity-stable like the
+   *  card rows (the poll re-ingests the whole board every cycle — an
+   *  unchanged count must not re-run every badge), and deliberately
+   *  write-through-less: counters do not cache (the rationale lives on
+   *  the state field above). */
+  const applyCounterRows = (rows: CardCounterEntity[]) => {
+    const merged: CardCounterEntity[] = [];
+    let changed = false;
+    for (const row of rows) {
+      const existing = state.counters[row.card_id];
+      if (
+        existing &&
+        existing.comment_count === row.comment_count &&
+        existing.last_comment_at === row.last_comment_at
+      ) {
+        merged.push(existing);
+        continue;
+      }
+      merged.push(row);
+      changed = true;
+    }
+    if (!changed) return;
+    setState((draft) => {
+      for (const row of merged) draft.counters[row.card_id] = row;
+    });
+  };
+
   // The workspace-scoped slices (members, teams, memberships, access,
   // boards — #134 slices 3–4) run on the same state through the same
   // setter; the split is the file-size rule's (card #137), not a
@@ -837,6 +919,7 @@ export function createEntityStore(): EntityStore {
     tagsOfCard,
     tagsOfWorkspace,
     cardById,
+    counterByCard,
     cardsOfList,
     ingestBoardSnapshot: ingestBoardSnapshotLatched,
     ingestWorkspaceDetail: ingestWorkspaceDetailLatched,
