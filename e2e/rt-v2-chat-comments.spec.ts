@@ -122,16 +122,21 @@ test('chat, comments and timeline ride the board topic with zero boardStream rea
     await expect(editedRow).toBeVisible({ timeout: 10_000 });
     await expect(editedRow.getByText('(edited)', { exact: true })).toBeVisible();
 
-    await rowOf(olivia, edited).getByTitle('Delete message').click();
-    await rowOf(olivia, edited).getByRole('button', { name: 'Delete?' }).click();
     // The tombstone rides the id-only delete + the one trail read: the
     // body is gone, the deletion trail names the deleter. Earlier runs'
     // tombstones still line the page (the seed keeps them) — count, not
-    // presence.
+    // presence. The baseline is read BEFORE the delete is issued: after
+    // the confirm click this run's tombstone may already be folded into
+    // Mia's page (realtime beats the snapshot read — #313's flake: the
+    // received count sat exactly one below expected for the whole 10 s),
+    // and a polluted baseline makes +1 unreachable. Before the op fires,
+    // no tombstone for this run can exist, so the baseline is stable.
     const tombsBefore = await page
       .locator('[data-msg-id]')
       .filter({ hasText: 'deleted this message' })
       .count();
+    await rowOf(olivia, edited).getByTitle('Delete message').click();
+    await rowOf(olivia, edited).getByRole('button', { name: 'Delete?' }).click();
     await expect(page.locator('[data-msg-id]').filter({ hasText: edited })).toHaveCount(0, {
       timeout: 10_000,
     });
@@ -178,14 +183,17 @@ test('chat, comments and timeline ride the board topic with zero boardStream rea
     await expect(editedComment).toBeVisible({ timeout: 10_000 });
     await expect(editedComment.getByText('(edited)', { exact: true })).toBeVisible();
 
-    await commentRowOf(olivia, edited).getByTitle('Delete comment').click();
-    await commentRowOf(olivia, edited).getByRole('button', { name: 'Delete?' }).click();
     // Same count-not-presence rule as the chat tombstones: earlier runs'
-    // trails still line the drawer.
+    // trails still line the drawer. The baseline is read BEFORE the
+    // delete is issued (the chat step's #313 rule): after the confirm
+    // click this run's tombstone may already be folded in, and a
+    // polluted baseline makes +1 unreachable.
     const commentTombsBefore = await miaDrawer
       .locator('[data-comment-id]')
       .filter({ hasText: 'deleted this comment' })
       .count();
+    await commentRowOf(olivia, edited).getByTitle('Delete comment').click();
+    await commentRowOf(olivia, edited).getByRole('button', { name: 'Delete?' }).click();
     await expect(miaDrawer.locator('[data-comment-id]').filter({ hasText: edited })).toHaveCount(
       0,
       {
