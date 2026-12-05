@@ -336,9 +336,10 @@ board's drain, the authoring panels' (chat, card comments, the
 dashboard) and the **app-wide drainer** mounted once from `App.tsx`,
 which wakes on app start and every reconnect from any screen. A retryable
 failure re-sends on the backoff schedule (1s doubling to a 60s cap,
-equal-jittered — `lib/retry-policy.ts`), and a parked write holds a
-Background Sync tag (#145) so the browser re-drains on connectivity's
-return even when the tab's timers are throttled. A record
+equal-jittered — `lib/retry-policy.ts`). Background Sync is
+deliberately NOT used (5 Dec decision: offline is read-only) — a
+parked write re-drains on the page's own wakes (reconnect, focus,
+visibility, the backoff timer). A record
 whose authoring surface is live is never taken over (exactly-once: the
 ACK deletes the record before the lock releases).
 
@@ -392,11 +393,10 @@ phone width and in dark mode. Its states are pinned in
   (create, update, move, resolve) survive reload, tab close and crash
   (#144, ADR-0023). List, board, comment, chat and workspace ops still
   queue **in memory only** (audit A-41) — follow-up cards extend the
-  durable queue to them. Background Sync (#145) holds a one-off
-  `orbit-outbox-drain` tag for parked writes — the browser re-drains
-  when connectivity returns even with the tab's timers throttled, where
-  the browser ships SyncManager (Chromium; Safari and Firefox keep the
-  page-side wakes). The pending-count half of A-42 shipped with #146
+  durable queue to them. Background Sync is NOT used for the drain (5
+  Dec decision: offline is read-only) — parked writes re-drain on the
+  page's own wakes (reconnect, focus, visibility, the backoff timer).
+  The pending-count half of A-42 shipped with #146
   (the banner and chip); the capability-matrix tooltips (its other
   half) remain open.
 - **Only some surfaces are cached.** Search results and anything never

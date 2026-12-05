@@ -1786,6 +1786,48 @@ describe('#145: failure classification + backoff', () => {
     }
   });
 
+  it('a 30% packet loss still lands the write — eventually, once', async () => {
+    vi.useFakeTimers();
+    let h: ReturnType<typeof makeHarness> | undefined;
+    try {
+      h = makeHarness(snapshot([card('c1', 'l1', 1)]));
+      await tick();
+      // A seeded PRNG (mulberry32): a deterministic ~30%-drop sequence —
+      // every CI run sees the same weather, at a real random share.
+      let seed = 0x145;
+      const random = () => {
+        seed = (seed + 0x6d2b79f5) | 0;
+        let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+      let acked = 0;
+      const send = vi.fn(async () => {
+        // The packet drops at the transport level ~30% of the time.
+        if (random() < 0.3) throw new TypeError('Failed to fetch');
+        acked += 1;
+      });
+      h.engine.mutate(renameSpec(send));
+      await tick();
+      // Drive the backoff until the write lands — it must, whatever the
+      // loss share, because the schedule never gives up.
+      for (let i = 0; acked === 0 && i < 200; i += 1) {
+        await vi.advanceTimersByTimeAsync(500);
+      }
+      expect(acked).toBe(1); // the write landed
+      expect(send.mock.calls.length).toBeGreaterThan(1); // retries carried it there
+      expect(h.engine.failed()).toHaveLength(0); // never shown failed through the blips
+      // The echo retires the op — applied exactly once, never duplicated.
+      h.push(snapshot([card('c1', 'l1', 1, 'Renamed')]));
+      await tick();
+      expect(h.engine.ops()).toHaveLength(0);
+      expect(h.engine.view().cards.find((c) => c.id === 'c1')?.title).toBe('Renamed');
+    } finally {
+      h?.dispose();
+      vi.useRealTimers();
+    }
+  });
+
   it('the wait doubles on each failed attempt (1s, 2s, 4s)', async () => {
     vi.useFakeTimers();
     const random = vi.spyOn(Math, 'random').mockReturnValue(0.999);
