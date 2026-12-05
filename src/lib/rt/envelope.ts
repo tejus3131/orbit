@@ -44,6 +44,8 @@ export type RtEntity =
   | 'board_team_access'
   | 'team_member'
   | 'event'
+  | 'board_message'
+  | 'card_comment'
   | 'team'
   | 'workspace'
   | 'workspace_member'
@@ -93,8 +95,17 @@ function asEnvelope(raw: unknown): RtEnvelope | null {
   if (typeof entity !== 'string' || entity.length === 0) return null;
   // ADR-0030 § Envelope: every entity carries the row id EXCEPT the D6
   // feed-changed notice, which is id-less — the one stated decoder change.
+  // The id is a uuid string on most rows, but `event` rows carry the
+  // events table's bigint identity — a JSON NUMBER (0133's trigger sends
+  // new.id whole). Both shapes decode: the number is stringified, so the
+  // timeline's append-only log rides the same envelope contract.
   const rawId = value.id;
-  const id = typeof rawId === 'string' && rawId.length > 0 ? rawId : undefined;
+  const id =
+    typeof rawId === 'string' && rawId.length > 0
+      ? rawId
+      : typeof rawId === 'number' && Number.isFinite(rawId)
+        ? String(rawId)
+        : undefined;
   if (entity !== 'feed' && id === undefined) return null;
   if (typeof value.op !== 'string' || !OPS.has(value.op)) return null;
   const envelope: RtEnvelope = {

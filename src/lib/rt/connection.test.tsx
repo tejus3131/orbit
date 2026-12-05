@@ -601,6 +601,24 @@ describe('envelopeToOutcomes (the ADR payload table)', () => {
         .outcomes,
     ).toEqual([{ kind: 'fold', events: [{ kind: 'resync', trigger: 'access' }] }]);
 
+    // The composite half's full rows (card #290): the chat/comment/timeline
+    // surfaces' hub consumes them — row outcomes on the board topic, never
+    // fold events, never thrown. A delete ships id-only (0133's tombstone
+    // rule) — the row is empty, the hub keys on the id.
+    for (const entity of ['board_message', 'card_comment'] as const) {
+      const { outcomes, known } = envelopeToOutcomes(
+        { entity, id: 'm1', op: 'insert', row: { id: 'm1', user_id: 'u1' } },
+        'board',
+      );
+      expect(known).toBe(true);
+      expect(outcomes).toEqual([
+        { kind: 'row', entity, id: 'm1', op: 'insert', row: { id: 'm1', user_id: 'u1' } },
+      ]);
+      const gone = envelopeToOutcomes({ entity, id: 'm1', op: 'delete' }, 'board');
+      expect(gone.known).toBe(true);
+      expect(gone.outcomes).toEqual([{ kind: 'row', entity, id: 'm1', op: 'delete', row: {} }]);
+    }
+
     // The D6 feed-changed notice: id-less, a ping with no read.
     expect(envelopeToOutcomes({ entity: 'feed', op: 'update' }, 'workspace')).toEqual({
       outcomes: [{ kind: 'feed' }],

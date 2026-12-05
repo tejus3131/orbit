@@ -23,6 +23,7 @@ import {
 import { chatRowKey, mergeChatRows } from '../../../lib/chat-rows';
 import { commentsSlice as commentsSliceOver } from '../../../lib/board-slices';
 import { cachedStream, cancellable, cancelSignal, type CancelSignal } from '../../../lib/cache';
+import { boardTopicArm } from '../../../lib/rt/topic-arm';
 import {
   COMMENTS_INDEX_MAX,
   cardCommentsIndexKey,
@@ -101,7 +102,9 @@ export function createCardComments(
     commentsSliceOver({
       boardId: props.boardId,
       cardId,
-      topic: (boardId) => commentsTopic(boardId),
+      // Card #290 — the flag arm (see messages.ts): v2 hub when
+      // rt_v2_board is on, this file's v1 liveQuery handle when off.
+      topic: (boardId) => boardTopicArm(boardId, (b) => commentsTopic(b), signal),
       fetchPage: (id) => getCardComments(id, props.clientOp ?? null),
       signal,
     });

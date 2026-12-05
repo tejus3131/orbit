@@ -72,7 +72,7 @@ const NETWORK_JOURNEY = /net-matrix\.spec\.ts/;
 // The rt v2 board-surface journey (card #289): its own project against
 // the FLAG-ON server (:3100) — the only project whose baseURL points
 // there, so the forced flag value can never reach another journey.
-const RTV2_BOARD_JOURNEY = /rt-v2-board-surface\.spec\.ts/;
+const RTV2_BOARD_JOURNEY = /rt-v2-(board-surface|chat-comments)\.spec\.ts/;
 const RTV2_PORT = 3100;
 // Card #291's flag-forced workspace journey: the same pattern, one more
 // port — its own flag-on server (:3102) whose POSTHOG_* points at a
