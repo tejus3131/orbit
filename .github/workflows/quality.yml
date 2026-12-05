@@ -347,8 +347,12 @@ jobs:
       # port can collide with Docker's bind.
       - name: Reserve the stack's ports (shrink the ephemeral range)
         run: sudo sysctl -w net.ipv4.ip_local_port_range="32768 54320"
-      - name: Start stack + run migrations + seed
-        run: pnpm dev:stack && pnpm dev:reset
+      - name: Start stack (fresh init migrates + seeds)
+        # A fresh runner's `supabase start` initializes the volume,
+        # applies every migration and seeds seed.sql; the `db reset` CI
+        # used to run here redid all of it from scratch (#307) — reset
+        # is for a persistent local stack, not an ephemeral one.
+        run: pnpm dev:stack
       # DB-types drift gate (#155): regenerate from THIS branch's
       # migrations (the stack just reset), then fail on any diff — a
       # changed schema without a regenerated types file stops the PR
@@ -412,8 +416,12 @@ jobs:
       # Same reservation as the other stack jobs (#303).
       - name: Reserve the stack's ports (shrink the ephemeral range)
         run: sudo sysctl -w net.ipv4.ip_local_port_range="32768 54320"
-      - name: Start stack + run migrations + seed
-        run: pnpm --config.verify-deps-before-run=false dev:stack && pnpm --config.verify-deps-before-run=false dev:reset
+      - name: Start stack (fresh init migrates + seeds)
+        # A fresh runner's `supabase start` initializes the volume,
+        # applies every migration and seeds seed.sql; the `db reset` CI
+        # used to run here redid all of it from scratch (#307) — reset
+        # is for a persistent local stack, not an ephemeral one.
+        run: pnpm --config.verify-deps-before-run=false dev:stack
       # Serves the MCP function, runs the Deno contract suite, stops the
       # server it started (scripts/run-mcp-contract.mjs).
       - name: MCP contract tests (Deno, served function)
@@ -490,8 +498,12 @@ jobs:
       # port can collide with Docker's bind.
       - name: Reserve the stack's ports (shrink the ephemeral range)
         run: sudo sysctl -w net.ipv4.ip_local_port_range="32768 54320"
-      - name: Start stack + run migrations + seed
-        run: pnpm dev:stack && pnpm dev:reset
+      - name: Start stack (fresh init migrates + seeds)
+        # A fresh runner's `supabase start` initializes the volume,
+        # applies every migration and seeds seed.sql; the `db reset` CI
+        # used to run here redid all of it from scratch (#307) — reset
+        # is for a persistent local stack, not an ephemeral one.
+        run: pnpm dev:stack
       # Builds the app and serves it on :3000 (playwright.config.ts
       # webServer), then runs the network-condition matrix (#151) — its
       # own Playwright project of throttled/fault-injected journeys.

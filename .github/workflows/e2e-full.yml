@@ -114,8 +114,12 @@ jobs:
       # 32768-54320 (~21k ports) is plenty for outbound connections.
       - name: Reserve the stack's ports (shrink the ephemeral range)
         run: sudo sysctl -w net.ipv4.ip_local_port_range="32768 54320"
-      - name: Start stack + run migrations + seed
-        run: pnpm dev:stack && pnpm dev:reset
+      # A fresh runner's `supabase start` initializes the volume, applies
+      # every migration and seeds seed.sql; the `db reset` CI used to run
+      # here redid all of it from scratch (#307) — reset is for a
+      # persistent local stack, not an ephemeral one.
+      - name: Start stack (fresh init migrates + seeds)
+        run: pnpm dev:stack
       # Builds the app and serves it on :3000 (playwright.config.ts
       # webServer), then runs this shard's quarter of the functional
       # journeys; CI retries a failure once so a flake shows as "flaky".
@@ -173,8 +177,12 @@ jobs:
       # 32768-54320 (~21k ports) is plenty for outbound connections.
       - name: Reserve the stack's ports (shrink the ephemeral range)
         run: sudo sysctl -w net.ipv4.ip_local_port_range="32768 54320"
-      - name: Start stack + run migrations + seed
-        run: pnpm dev:stack && pnpm dev:reset
+      # A fresh runner's `supabase start` initializes the volume, applies
+      # every migration and seeds seed.sql; the `db reset` CI used to run
+      # here redid all of it from scratch (#307) — reset is for a
+      # persistent local stack, not an ephemeral one.
+      - name: Start stack (fresh init migrates + seeds)
+        run: pnpm dev:stack
       - name: E2E canonical chain (Playwright)
         run: pnpm test:e2e:canonical
       - name: Upload report, traces and videos

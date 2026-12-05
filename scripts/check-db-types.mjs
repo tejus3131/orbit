@@ -4,7 +4,7 @@
 // needs the local stack up); this script only fails — with the fix in the
 // message — when the regenerated file differs from the committed one, so a
 // schema change can never merge with stale RPC/table types. CI's `server`
-// job runs it right after `db reset` (docs/runbooks/ci-cd.md → W1).
+// job runs it right after the stack starts (docs/runbooks/ci-cd.md → W1).
 //
 // Usage: pnpm db:types:check   (part of the quality `server` job)
 import { execFileSync } from 'node:child_process';
