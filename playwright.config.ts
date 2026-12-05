@@ -1,5 +1,6 @@
 import { defineConfig, devices, type Project } from '@playwright/test';
 
+import { startMockPosthog } from './e2e/support/mock-posthog';
 import { localStack } from './e2e/support/stack';
 
 // The journeys run against a PRODUCTION build served by Node
@@ -18,6 +19,12 @@ const PORT = 3000;
 const REMOTE = process.env.BASE_URL ?? null;
 const baseURL = REMOTE ?? `http://localhost:${PORT}`;
 const stack = REMOTE ? null : localStack();
+// The flags stand-in (card #289): the webServer's POSTHOG_* env points at
+// it, so the flags runtime evaluates through the real provider path and
+// rt_v2_board is on for every journey — the flag-on surface is what the
+// suite exercises, deterministically. A deployed target (REMOTE) keeps
+// its own PostHog.
+const mockPosthog = REMOTE ? null : await startMockPosthog();
 
 // The canonical journeys (J6, r126, the card-rename canonical, the
 // member-rename canonical) measure observer fetches, and the perf journey
@@ -233,6 +240,11 @@ export default defineConfig({
             SUPABASE_URL: stack!.apiUrl,
             SUPABASE_PUBLISHABLE_KEY: stack!.publishableKey,
             SUPABASE_SECRET_KEY: stack!.secretKey,
+            // The flags stand-in (e2e/support/mock-posthog.ts): the key is
+            // a placeholder that satisfies the registry's length check —
+            // the mock answers every /flags POST with the same values.
+            POSTHOG_HOST: mockPosthog!.host,
+            POSTHOG_KEY: 'e2e-mock-flags-key-000000000000',
           },
         },
       }),
