@@ -23,6 +23,7 @@
 import type { BoardSnapshot, CardView } from '../../../lib/boards';
 import type { BoardTopicSnapshot } from '../../../lib/boards/stream';
 import type { RtClientLike } from '../../../lib/rt/connection';
+import type { ReplayResult } from './board-rt-v2-source';
 import { rtBoardSource } from '../../../lib/rt/source';
 import { cachedStream } from '../../../lib/cache';
 
@@ -40,6 +41,9 @@ export type RtV2BoardDeps = {
    *  module must not, per the L5 import gate, card #136). */
   fetchSnapshot?: (boardId: string) => Promise<BoardSnapshot>;
   fetchViews?: (boardId: string, cardIds: Set<string>) => Promise<CardView[]>;
+  /** The catch-up replay seam (card #280, test injection): omitted in
+   *  production — the RPC rides the browser client. */
+  changesSince?: (boardId: string, sinceRev: number) => Promise<ReplayResult>;
 };
 
 /**
