@@ -4,7 +4,13 @@
 // and the category-score floor (>= 0.9 per judged category).
 import { describe, expect, it } from 'vitest';
 
-import { PUBLIC_PAGES, categoriesOf, evaluate, evaluateCategories, metricsOf } from './check-lighthouse.mjs';
+import {
+  PUBLIC_PAGES,
+  categoriesOf,
+  evaluate,
+  evaluateCategories,
+  metricsOf,
+} from './check-lighthouse.mjs';
 
 const REPORT = {
   audits: {
