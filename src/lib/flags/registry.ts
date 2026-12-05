@@ -61,9 +61,12 @@ export type FlagDef = BooleanFlagDef | VariantFlagDef;
 // card #296 deletes them WITH the old path — there is no third path.
 //
 // The registry rides the shared entry chunk and /b/:boardId sits at its
-// bundle budget, so the shipped def carries ONLY the fields evaluation
-// reads, and the two structurally identical gates share one frozen def.
-// The contract's documentation fields live in FLAG_OWNERSHIP below —
+// bundle budget: the shipped def carries ONLY the fields evaluation
+// reads, the two structurally identical gates share one frozen def, and
+// the entry-closure consumers read FLAG_COUNT (a primitive the bundler
+// inlines) instead of FLAGS — importing the def map here would
+// materialize every def object in the entry chunk for a key count. The
+// contract's documentation fields live in FLAG_OWNERSHIP below —
 // type-checked per key, verbatim, but compiled out of every bundle
 // (nothing runtime-side imports it).
 const rtGate = {
@@ -76,6 +79,12 @@ export const FLAGS = {
   rt_v2_board: rtGate,
   rt_v2_workspace: rtGate,
 } as const satisfies Record<string, FlagDef>;
+
+/** The number of registered flags, for entry-closure consumers (FlagSync's
+ *  empty-registry guard) that must not pull the def map into the entry
+ *  chunk. A literal so the bundler inlines it; flags.test.tsx pins it to
+ *  Object.keys(FLAGS).length, so a registration that forgets it fails CI. */
+export const FLAG_COUNT = 2;
 
 /** The contract's ownership record, per flag key — the purpose/owner/
  *  expiry/rollback table the feature-flags standard requires every

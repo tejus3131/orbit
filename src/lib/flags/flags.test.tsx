@@ -22,7 +22,7 @@ import {
   type FlagSyncState,
 } from './client';
 import { readWorkspaceCandidate } from './snapshot';
-import { FLAGS, FLAG_OWNERSHIP } from './registry';
+import { FLAGS, FLAG_COUNT, FLAG_OWNERSHIP } from './registry';
 
 beforeEach(() => {
   clearFlagDiagnostics();
@@ -37,6 +37,9 @@ describe('the flag registry', () => {
     // #296. Playground access is environment-gated (ADR-17's amendment),
     // not a flag.
     expect(Object.keys(FLAGS)).toEqual(['rt_v2_board', 'rt_v2_workspace']);
+    // The entry chunk's budget: FlagSync reads the count as an inlined
+    // primitive, so the literal must never drift from the def map.
+    expect(FLAG_COUNT).toBe(Object.keys(FLAGS).length);
     for (const key of Object.keys(FLAGS)) {
       const def = FLAGS[key as keyof typeof FLAGS];
       expect(def.kind).toBe('boolean');
