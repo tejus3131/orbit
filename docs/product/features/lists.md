@@ -30,9 +30,14 @@ description, and remove empty ones."
   no card can be created, moved or reordered into it (trigger guards);
   the one exception is the same audit treatment every author column
   gets — deleting the deleter's account nulls `deleted_by`
-  (`0011`), and nothing else about the row changes. The only row-delete
-  bypass is the purge path (`orbit.purge`), used
-  when a whole board is purged.
+  (`0011`), and nothing else about the row changes. The sanctioned
+  row-delete bypass is the purge path (`orbit.purge`), used when a
+  whole board is purged; the hard-delete backstop (`guard_list_delete`,
+  latest in `0126`) matches the open-cards rule itself — it refuses
+  while an open card remains and steps aside once every card is
+  resolved (#225) — but the card capsule guard (`guard_card_delete`)
+  still refuses the list→cards cascade there, so even a stray hard
+  delete cannot erase resolved-card history; the row stays.
 - New boards start with To do / In progress / Done (`DEFAULT_LISTS`,
   `src/lib/boards/board.ts`).
 
