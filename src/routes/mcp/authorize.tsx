@@ -14,6 +14,7 @@ import { useLocation, useSearchParams } from '@solidjs/router';
 import { Show, createSignal } from 'solid-js';
 
 import { MembershipWatch } from '../../components/MembershipWatch';
+import { PanelBoundary } from '../../components/PanelBoundary';
 import { AuthorizeActions } from '../../components/authorize/AuthorizeActions';
 import {
   allEverythingSelection,
@@ -121,7 +122,11 @@ export default function McpAuthorizePage() {
         <span class="font-mono">{clientId() || 'Unknown client'}</span> wants access
       </h1>
 
-      <SignInGate valid={valid()} signedIn={session.signedIn()} signInUrl={signInUrl()} />
+      {/* Per-panel error boundaries (card #118): a thrown error in one
+          panel collapses only that panel, not the whole consent page. */}
+      <PanelBoundary name="sign-in-gate" route="authorize">
+        <SignInGate valid={valid()} signedIn={session.signedIn()} signInUrl={signInUrl()} />
+      </PanelBoundary>
       <Show
         when={valid() && session.signedIn() === true}
         fallback={
@@ -134,30 +139,34 @@ export default function McpAuthorizePage() {
           </p>
         }
       >
-        <ConsentCard
-          callbackHost={redirectHost()}
-          connectionName={name()}
-          suggestedName={suggestName()}
-          onNameInput={setName}
-          grantAll={session.grantAll()}
-          onGrantAll={session.setGrantAll}
-          permissions={session.permissions()}
-          workspaces={session.workspaces()}
-          onPermissionsChange={session.setPermissions}
-        />
-        <AuthorizeActions
-          callbackHost={redirectHost()}
-          loopback={loopback()}
-          confirmValue={hostConfirm()}
-          onConfirmInput={setHostConfirm}
-          error={error()}
-          signInUrl={signInUrl()}
-          denied={denied()}
-          busy={busy()}
-          hostConfirmed={hostConfirmed()}
-          onAllow={() => void allow()}
-          onDeny={deny}
-        />
+        <PanelBoundary name="consent" route="authorize">
+          <ConsentCard
+            callbackHost={redirectHost()}
+            connectionName={name()}
+            suggestedName={suggestName()}
+            onNameInput={setName}
+            grantAll={session.grantAll()}
+            onGrantAll={session.setGrantAll}
+            permissions={session.permissions()}
+            workspaces={session.workspaces()}
+            onPermissionsChange={session.setPermissions}
+          />
+        </PanelBoundary>
+        <PanelBoundary name="actions" route="authorize">
+          <AuthorizeActions
+            callbackHost={redirectHost()}
+            loopback={loopback()}
+            confirmValue={hostConfirm()}
+            onConfirmInput={setHostConfirm}
+            error={error()}
+            signInUrl={signInUrl()}
+            denied={denied()}
+            busy={busy()}
+            hostConfirmed={hostConfirmed()}
+            onAllow={() => void allow()}
+            onDeny={deny}
+          />
+        </PanelBoundary>
       </Show>
 
       <p class="mt-8 text-xs text-neutral-400">

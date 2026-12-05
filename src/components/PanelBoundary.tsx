@@ -48,6 +48,9 @@ const LABELS: Record<string, string> = {
   'mcp-setup': 'the client setup guide',
   'mcp-tools': 'the tool reference',
   'mcp-error-codes': 'the error codes',
+  'sign-in-gate': 'the sign-in prompt',
+  consent: 'the consent panel',
+  actions: 'the allow/deny actions',
 };
 
 export type PanelBoundaryProps = ParentProps & {
