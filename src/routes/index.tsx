@@ -3,7 +3,7 @@ import { isServer } from '@solidjs/web';
 import { For, Show, createEffect, createMemo, onSettled, onCleanup, createSignal } from 'solid-js';
 
 import { PasskeyPrompt } from '../components/PasskeyPrompt';
-import { Avatar } from '../components/Avatar';
+import { BoardCard } from '../components/dashboard/BoardCard';
 import { getMe } from '../lib/auth';
 import { brand } from '../lib/brand';
 import { signInHref } from '../lib/next-path';
@@ -13,9 +13,7 @@ import {
   deleteBoard,
   getBoardsSnapshot,
   EMPTY_BOARDS,
-  type BoardAccessInfo,
   type BoardsSnapshot,
-  type BoardSummary,
 } from '../lib/boards';
 import { createEngine, type OpSpec } from '../lib/sync';
 import { refreshOnJoin } from '../lib/join-refresh';
@@ -797,124 +795,6 @@ function CreateWorkspaceCard() {
         <p class="mt-2 text-sm text-red-500">{error()}</p>
       </Show>
     </section>
-  );
-}
-
-/** The unresolved boards list: the shape the filled masonry takes (a
- * few card shells), pulsing — honest "loading", never "empty". The
- * empty state waits for a resolved stream (#234). */
-function BoardCard(props: {
-  board: BoardSummary;
-  isTemp: boolean;
-  /** The board's owner + explicit members + teams (what the viewer sees). */
-  access: BoardAccessInfo | undefined;
-  members: {
-    user_id: string;
-    display_name: string | null;
-    email: string | null;
-    avatar_url: string | null;
-  }[];
-  /** The × only exists for the board's owner and workspace admins. */
-  canDelete: boolean;
-  confirming: boolean;
-  onAskDelete: () => void;
-  onDelete: () => void;
-}) {
-  const people = () =>
-    (props.access?.users ?? [])
-      .map((entry) => props.members.find((m) => m.user_id === entry.userId))
-      .filter((member): member is NonNullable<typeof member> => Boolean(member));
-  return (
-    <li
-      class={[
-        'group relative mb-3 break-inside-avoid rounded-2xl border border-neutral-200 bg-white p-4 transition dark:border-neutral-800 dark:bg-neutral-900',
-        {
-          'animate-pulse opacity-70': props.isTemp,
-          'hover:border-indigo-300 hover:shadow-sm dark:hover:border-indigo-700': !props.isTemp,
-        },
-      ]}
-    >
-      <Show
-        when={!props.isTemp}
-        fallback={<p class="font-medium text-neutral-400">{props.board.name}</p>}
-      >
-        <a href={`/b/${props.board.id}`} class="block">
-          <p class="font-medium leading-snug">{props.board.name}</p>
-          <Show when={props.board.description}>
-            <p class="mt-1.5 line-clamp-3 text-xs leading-relaxed text-neutral-500 dark:text-neutral-400">
-              {props.board.description}
-            </p>
-          </Show>
-          {/* Who's on this board: teams first, then people (avatars). */}
-          <div class="mt-3 flex flex-wrap items-center gap-1.5">
-            <For each={(props.access?.teams ?? []).slice(0, 3)}>
-              {(team) => (
-                <span class="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-700 dark:bg-amber-500/15 dark:text-amber-300">
-                  @{team.name}
-                </span>
-              )}
-            </For>
-            <Show when={(props.access?.teams.length ?? 0) > 3}>
-              <span class="text-[10px] text-neutral-400">
-                +{(props.access?.teams.length ?? 0) - 3}
-              </span>
-            </Show>
-            <span class="flex -space-x-1.5">
-              <For each={people().slice(0, 5)}>
-                {(member) => (
-                  <span
-                    class="rounded-full ring-2 ring-white dark:ring-neutral-900"
-                    title={member.display_name ?? member.email ?? 'member'}
-                  >
-                    <Avatar
-                      src={member.avatar_url}
-                      name={member.display_name}
-                      email={member.email}
-                      size="sm"
-                    />
-                  </span>
-                )}
-              </For>
-              <Show when={people().length > 5}>
-                <span class="flex h-7 w-7 items-center justify-center rounded-full bg-neutral-200 text-[10px] font-semibold text-neutral-600 ring-2 ring-white dark:bg-neutral-700 dark:text-neutral-200 dark:ring-neutral-900">
-                  +{people().length - 5}
-                </span>
-              </Show>
-            </span>
-          </div>
-          <p class="mt-2 text-[11px] text-neutral-400">
-            updated{' '}
-            {new Date(props.board.updated_at).toLocaleDateString(undefined, {
-              month: 'short',
-              day: 'numeric',
-            })}
-          </p>
-        </a>
-      </Show>
-      <Show
-        when={props.confirming}
-        fallback={
-          <Show when={props.canDelete}>
-            <button
-              type="button"
-              title="Delete board"
-              class="absolute right-3 top-3 hidden rounded-md px-1.5 text-neutral-300 hover:text-red-500 group-hover:block dark:text-neutral-600"
-              onClick={() => props.onAskDelete()}
-            >
-              ×
-            </button>
-          </Show>
-        }
-      >
-        <button
-          type="button"
-          class="absolute right-3 top-3 rounded-md bg-red-50 px-2 py-1 text-xs font-medium text-red-600 dark:bg-red-950 dark:text-red-400"
-          onClick={() => props.onDelete()}
-        >
-          Delete?
-        </button>
-      </Show>
-    </li>
   );
 }
 
