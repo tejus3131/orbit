@@ -207,7 +207,7 @@ describe('envelopeToFoldEvents', () => {
     expect(events).toEqual([{ kind: 'resync', trigger: 'access' }]);
   });
 
-  // 0135: a join-table DELETE carries OLD's row — the pairing column is
+  // 0137: a join-table DELETE carries OLD's row — the pairing column is
   // what lets the fold place the removal in O(1), no read.
   it('folds a row-carrying join delete to the O(1) removal events', () => {
     expect(
@@ -228,7 +228,7 @@ describe('envelopeToFoldEvents', () => {
     ).toEqual([{ kind: 'card-tag-detach', cardId: 'c1', tagId: 't1' }]);
   });
 
-  it('degrades a rowless join delete to a touch of its card (the 0135 deploy bridge)', () => {
+  it('degrades a rowless join delete to a touch of its card (the 0137 deploy bridge)', () => {
     // The envelope's id is the composite PK's leading column (card_id):
     // without the row the pairing column is unknowable — a fabricated
     // detach (id as the tag id) or a guessed user_id would corrupt the
@@ -240,7 +240,7 @@ describe('envelopeToFoldEvents', () => {
       { kind: 'card-touch', id: 'c1' },
     ]);
     // A non-delete envelope without its row still folds nothing (the
-    // pre-0135 rule — only the delete has the touch bridge).
+    // pre-0137 rule — only the delete has the touch bridge).
     expect(
       envelopeToFoldEvents({ entity: 'card_assignee', id: 'c1', op: 'insert' }).events,
     ).toEqual([]);

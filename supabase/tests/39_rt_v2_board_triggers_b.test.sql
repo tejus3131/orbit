@@ -264,12 +264,12 @@ delete from public.card_tags where card_id = (select id from cardf);
 select is(pg_temp.msgs(pg_temp.topic('board', (select web_id from twins)), 'delete',
                        (select id from cardf), 'card_tag'),
           1::bigint, 'card_tags delete: exactly ONE delete event');
--- 0135: a join-table delete carries OLD's row — the fold needs the
+-- 0137: a join-table delete carries OLD's row — the fold needs the
 -- pairing column (tag_id) a bare card_id cannot place.
 select ok(pg_temp.keys_are(pg_temp.last_payload(pg_temp.topic('board', (select web_id from twins)),
                                                 'delete', (select id from cardf), 'card_tag'),
                            pg_temp.join_envelope_keys()),
-          'card_tags delete: keys are exactly {entity, id, op, rev, row} (0135)');
+          'card_tags delete: keys are exactly {entity, id, op, rev, row} (0137)');
 select is(pg_temp.row_keys(pg_temp.last_payload(pg_temp.topic('board', (select web_id from twins)),
                                                  'delete', (select id from cardf), 'card_tag')),
           pg_temp.card_tag_row_keys(),
@@ -307,7 +307,7 @@ delete from public.card_assignees where card_id = (select id from cardf);
 select ok(pg_temp.keys_are(pg_temp.last_payload(pg_temp.topic('board', (select web_id from twins)),
                                                 'delete', (select id from cardf), 'card_assignee'),
                            pg_temp.join_envelope_keys()),
-          'card_assignees delete: keys are exactly {entity, id, op, rev, row} (0135)');
+          'card_assignees delete: keys are exactly {entity, id, op, rev, row} (0137)');
 select is(pg_temp.row_keys(pg_temp.last_payload(pg_temp.topic('board', (select web_id from twins)),
                                                  'delete', (select id from cardf), 'card_assignee')),
           pg_temp.card_assignee_row_keys(),

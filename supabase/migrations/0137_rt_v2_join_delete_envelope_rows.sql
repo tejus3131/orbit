@@ -1,4 +1,4 @@
--- 0135: rt v2 — join-table DELETE envelopes carry the old row (card
+-- 0137: rt v2 — join-table DELETE envelopes carry the old row (card
 -- #289's flag-on follow-up: the unassign/untag A5 break).
 --
 -- 0131 shipped join-table hard deletes as {entity, id, op, rev} — id
@@ -16,7 +16,7 @@
 -- makes OLD's columns available; these tables' PKs cover everything
 -- the fold reads). The client folds the delete through the existing
 -- card-assignee-set(assigned:false) / card-tag-detach events — O(1),
--- zero reads, exactly like the insert. 0135 is create-or-replace: no
+-- zero reads, exactly like the insert. 0137 is create-or-replace: no
 -- trigger re-creation, no table change, no data migration.
 --
 -- board_revisions and card_counters deletes stay rowless: a
@@ -94,7 +94,7 @@ begin
 
   if TG_OP = 'DELETE' then
     v_op := 'delete';
-    -- 0135: the join tables carry OLD's row — the fold needs the
+    -- 0137: the join tables carry OLD's row — the fold needs the
     -- pairing columns (tag_id / user_id) a bare card_id cannot place.
     -- The column lists are the pinned insert/update sets, read from
     -- OLD (the row as it left). board_revisions/card_counters keep the

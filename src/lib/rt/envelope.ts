@@ -180,7 +180,7 @@ export function envelopeToFoldEvents(
       if (!cardId) return { events: [], known: true };
       if (!tagId) {
         // A rowless DELETE (an old-shape envelope in flight across the
-        // 0135 deploy) carries only the card id: the fold cannot place
+        // 0137 deploy) carries only the card id: the fold cannot place
         // WHICH tag left, so it re-reads exactly this card's views —
         // the fold's small query, never a guessed detach, never a
         // full snapshot.
@@ -211,7 +211,7 @@ export function envelopeToFoldEvents(
       if (!cardId) return { events: [], known: true };
       if (!userId) {
         // A rowless DELETE (an old-shape envelope in flight across the
-        // 0135 deploy): the fold cannot place WHICH assignee left, so
+        // 0137 deploy): the fold cannot place WHICH assignee left, so
         // it re-reads exactly this card's views — the fold's small
         // query, never a guessed removal, never a full snapshot.
         if (op === 'delete') return { events: [{ kind: 'card-touch', id: cardId }], known: true };
