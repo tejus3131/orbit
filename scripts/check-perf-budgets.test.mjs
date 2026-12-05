@@ -84,4 +84,48 @@ describe('evaluate', () => {
     });
     expect(failures).toHaveLength(1);
   });
+
+  // The wire allowance (#314): on a distant deployment the revalidate
+  // mark measures one fetch wave + one realtime join across the
+  // worker↔Supabase wire — physics, not the app. The allowance derives
+  // from the artifact's own cold opens so it adapts per night.
+  describe('revalidate wire allowance', () => {
+    const slowWire = [
+      { label: 'board-open', duration: 555, warm: false },
+      { label: 'boards-revalidate', duration: 450 },
+      { label: 'board-revalidate', duration: 555 },
+    ];
+
+    it('lifts the revalidate ceiling on a slow wire, carrying the derivation', () => {
+      const { rows, failures } = evaluate(slowWire);
+      expect(failures).toEqual([]);
+      const row = rows.find((r) => r.label === 'board-revalidate');
+      expect(row.budgetBase).toBe(300);
+      expect(row.wireAllowance).toBe(Math.ceil(555 * 1.25));
+      expect(row.budget).toBe(Math.ceil(555 * 1.25));
+    });
+
+    it('still trips a stream-path wave regression on a slow wire', () => {
+      // An extra serialized wave in the stream inflates the mark but
+      // not the cold-open anchor (different code path) — the tripwire's
+      // teeth, wire-adjusted.
+      const { failures } = evaluate([...slowWire, { label: 'board-revalidate', duration: 1_100 }]);
+      expect(failures.map((f) => f.label)).toEqual(['board-revalidate']);
+    });
+
+    it('keeps the absolute ceiling on a fast wire — the allowance never loosens', () => {
+      const { failures } = evaluate([
+        { label: 'board-open', duration: 66, warm: false },
+        { label: 'boards-revalidate', duration: 350 },
+      ]);
+      expect(failures).toHaveLength(1);
+      expect(failures[0]).toMatchObject({ label: 'boards-revalidate', budget: 300 });
+    });
+
+    it('judges revalidate absolutely when the artifact has no cold opens', () => {
+      const { empty, failures } = evaluate([{ label: 'boards-revalidate', duration: 100 }]);
+      expect(empty).toBe(true);
+      expect(failures).toEqual([]);
+    });
+  });
 });

@@ -57,26 +57,54 @@ export function p95(values) {
 
 /** Group the journey's marks into class·label rows and judge each
  *  against its budget. Rows carry the samples' count and worst value so
- *  the report explains itself. */
+ *  the report explains itself.
+ *
+ *  The revalidate row carries a WIRE allowance (#314): its absolute
+ *  ceiling (300 ms) was calibrated where the worker↔Supabase wire is
+ *  ~0 ms (the local stack). On a distant deployment the mark measures
+ *  one fetch wave + one realtime join across that wire — the same
+ *  physics the cold-open ceiling already admits ("bounded by physics")
+ *  — and no app change can beat it. The allowance derives from the
+ *  artifact ITSELF: the night's slowest cold open is what the same
+ *  wire, same night, demonstrably delivered for the same fetch class
+ *  (the query path), so the stream path must not cost more than
+ *  1.25 × that. The anchor is the QUERY path while the judged mark is
+ *  the STREAM path — an app regression (an extra serialized wave in
+ *  the stream) inflates the mark but not the anchor, so it still
+ *  trips, on any wire. On a fast wire 1.25 × cold ≤ 300 and the
+ *  absolute ceiling stands unchanged: the allowance only ever binds
+ *  when the absolute ceiling is physically unsatisfiable that night. */
 export function evaluate(marks, budgets = DEFAULT_BUDGETS) {
+  const WIRE_ALLOWANCE = 1.25;
   const grouped = new Map();
+  let wireWave = null;
   for (const mark of marks) {
     const klass = classifyMark(mark.label, mark.warm);
     if (!klass) continue;
+    if (klass === 'cold_open_ms') {
+      wireWave = Math.max(wireWave ?? 0, mark.duration);
+    }
     const key = `${klass}·${mark.label}`;
     if (!grouped.has(key)) grouped.set(key, { klass, label: mark.label, values: [] });
     grouped.get(key).values.push(mark.duration);
   }
+  const effectiveBudget = (klass, ceiling) => {
+    if (klass !== 'revalidate_ms' || wireWave === null) return { budget: ceiling, allowance: null };
+    const allowance = Math.ceil(wireWave * WIRE_ALLOWANCE);
+    return { budget: Math.max(ceiling, allowance), allowance };
+  };
   const rows = [...grouped.values()]
     .map(({ klass, label, values }) => {
       const worst = p95(values);
-      const budget = budgets[klass];
+      const { budget, allowance } = effectiveBudget(klass, budgets[klass]);
       return {
         klass,
         label,
         count: values.length,
         worst,
         budget,
+        budgetBase: budgets[klass],
+        wireAllowance: allowance,
         ok: worst !== null && budget !== undefined && worst <= budget,
       };
     })
@@ -117,9 +145,14 @@ if (process.argv[1] && import.meta.url === `file://${path.resolve(process.argv[1
     console.log(`check:perf: ${file} (${rows.length} budgeted label rows)`);
     for (const row of rows) {
       const mark = row.ok ? 'ok' : 'OVER';
+      const note =
+        row.wireAllowance !== null && row.budget > row.budgetBase
+          ? ` (base ${row.budgetBase} + wire)`
+          : '';
       console.log(
         `${mark.padEnd(4)} ${row.klass.padEnd(15)} ${row.label.padEnd(22)} ` +
-          `${Math.round(row.worst).toString().padStart(6)} ms p95 · n=${row.count} · budget ${row.budget} ms`,
+          `${Math.round(row.worst).toString().padStart(6)} ms p95 · n=${row.count} · ` +
+          `budget ${row.budget} ms${note}`,
       );
     }
     if (empty) {
