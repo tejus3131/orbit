@@ -12,7 +12,7 @@ import { SmartTextarea } from '../SmartTextarea';
 import { tombstoneLine } from '../lines';
 import { chatRowKey } from '../../../lib/chat-rows';
 import { renderMarkdown, type MarkdownContext } from '../../../lib/markdown';
-import { createWindowList } from '../../../lib/windowed-list';
+import { createWindowList } from '../../../lib/create-window-list';
 import type { CardView, CrossCard } from '../../../lib/boards';
 import type { Member, TeamView } from '../../../lib/workspaces';
 import type { Engine } from '../../../lib/sync';

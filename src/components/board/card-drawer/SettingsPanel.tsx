@@ -12,7 +12,7 @@ import { SmartTextarea } from '../SmartTextarea';
 import { TagInput } from '../TagInput';
 import { useOffline } from '../../../lib/use-offline';
 import { renderMarkdown, type MarkdownContext } from '../../../lib/markdown';
-import { createWindowList } from '../../../lib/windowed-list';
+import { createWindowList } from '../../../lib/create-window-list';
 import type { CardEventRow, CardView, CrossCard } from '../../../lib/boards';
 import type { Member, TeamView } from '../../../lib/workspaces';
 import type { CardDrawerProps } from './types';

@@ -11,10 +11,10 @@ import {
   LIST_WINDOW_OVERSCAN,
   LIST_WINDOW_SIZE,
   LIST_WINDOW_THRESHOLD,
-  createWindowList,
   windowForScroll,
   windowRange,
 } from './windowed-list';
+import { createWindowList } from './create-window-list';
 
 describe('windowRange', () => {
   it('clamps a raw window to the list bounds', () => {

@@ -7,7 +7,7 @@ import { For, Show } from 'solid-js';
 import { Avatar } from '../Avatar';
 import { PanelBoundary } from '../PanelBoundary';
 import { PriorityPill } from '../PriorityPill';
-import { createWindowList } from '../../lib/windowed-list';
+import { createWindowList } from '../../lib/create-window-list';
 import type { SearchHit } from '../../lib/boards';
 import type { WorkspaceDetail } from '../../lib/workspaces';
 
