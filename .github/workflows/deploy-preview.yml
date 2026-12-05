@@ -246,10 +246,38 @@ jobs:
       #     mapped stacks stay NOT MET (docs/runbooks/posthog.md).
       #
       # hog (the PostHog CLI) installs before the guarded upload step;
-      # cheap + action-cached, so it runs regardless of the secret guard.
-      - uses: PostHog/setup-hog@2ba71d7be6836a4140f4a16a3e98860c709f1986 # v1
-        with:
-          version: '1'
+      # it runs regardless of the secret guard. PostHog/setup-hog is NOT
+      # in this repo's action allow-list (only GitHub-owned actions and a
+      # fixed pattern set — an unlisted action fails the run at startup
+      # with zero jobs), so the CLI downloads in a plain step: pinned to
+      # an exact version, checksum fetched from the hog GitHub release
+      # AND compared against the pinned digest (the same chain of trust
+      # setup-hog uses; a moved upstream checksum refuses to run).
+      - name: Install hog (PostHog CLI)
+        run: |
+          version=1.1.1
+          file=hog-linux-x64.tar.gz
+          pinned=8cc4a8549f30bf38650a8c721e0c33562f50610450e482a9b0525cf16a9e3bac
+          dir="$RUNNER_TEMP/hog-$version"
+          sums="$RUNNER_TEMP/hog-$version-SHA256SUMS"
+          curl --proto '=https' --tlsv1.2 -fsSL --retry 3 --retry-all-errors --connect-timeout 10 \
+            -o "$sums" "https://github.com/PostHog/posthog/releases/download/hog/v$version/SHA256SUMS"
+          expected=$(awk -v f="$file" '$2 == f { print $1 }' "$sums")
+          if [ "$expected" != "$pinned" ]; then
+            echo "::error title=hog checksum moved::hog $version $file now hashes to $expected in the GitHub release; re-pin deliberately after reviewing the release."
+            exit 1
+          fi
+          mkdir -p "$dir"
+          curl --proto '=https' --tlsv1.2 -fsSL --retry 3 --retry-all-errors --connect-timeout 10 \
+            -o "$dir/$file" "https://releases.posthog.com/hog/v$version/$file"
+          actual=$(sha256sum <"$dir/$file" | awk '{ print $1 }')
+          if [ "$actual" != "$pinned" ]; then
+            echo "::error title=hog checksum mismatch::$file doesn't match the pinned digest of hog $version."
+            exit 1
+          fi
+          tar -xzf "$dir/$file" -C "$dir"
+          echo "$dir" >>"$GITHUB_PATH"
+          echo "HOG_NO_UPDATE_CHECK=1" >>"$GITHUB_ENV"
 
       - name: Upload source maps to PostHog
         if: needs.changes.outputs.worker == 'true'
