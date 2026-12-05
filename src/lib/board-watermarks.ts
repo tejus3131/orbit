@@ -14,18 +14,20 @@
 // degrades to a bare chip that re-stamps on the board's next durable
 // merge — the try/catch IS the guard, there is no isServer branch.
 
-/** boardId → { revision, at } — bounded by the open-board set (a
- *  handful of entries). */
-const watermarks = new Map<string, { revision: number; at: number }>();
+type Watermark = { revision: number; at: number };
 
-const watermarkListeners = new Set<(boardId: string) => void>();
+const STORAGE_KEY = 'orb-board-watermarks';
+
+/** boardId → watermark. Bounded by the open-board set (a handful of
+ *  entries); storage keeps the 20 most recently opened boards. */
+let watermarks = new Map<string, Watermark>();
+
+const listeners = new Set<(boardId: string) => void>();
 
 try {
-  for (const [boardId, wm] of JSON.parse(localStorage.getItem('orb-board-watermarks') ?? '[]') as [
-    string,
-    { revision: number; at: number },
-  ][])
-    if (wm && typeof wm.revision === 'number') watermarks.set(boardId, wm);
+  // The stored format IS Map's entry format — construct straight from it.
+  // A missing key reads as null, which degrades to the bare map below.
+  watermarks = new Map(JSON.parse(localStorage.getItem(STORAGE_KEY) as string));
 } catch {
   // Server, blocked storage, or corrupt JSON — start bare, re-stamp live.
 }
@@ -36,24 +38,35 @@ export function markBoardSynced(boardId: string, revision: number): void {
   if (prev && prev.revision >= revision) return;
   watermarks.set(boardId, { revision, at: Date.now() });
   try {
-    // Oldest-first, keep the newest 20; among equal-ms stamps the later
-    // insertion (the more recently opened board) wins.
-    localStorage.setItem(
-      'orb-board-watermarks',
-      JSON.stringify([...watermarks.entries()].sort(([, a], [, b]) => a.at - b.at).slice(-20)),
-    );
+    // Cap at 20, newest-opened kept: Map iteration is insertion order, so
+    // among equal-ms stamps the later insertion wins.
+    localStorage.setItem(STORAGE_KEY, JSON.stringify([...watermarks].slice(-20)));
   } catch {
     // Blocked storage — the stamp just won't survive a reload.
   }
-  for (const listener of watermarkListeners) listener(boardId);
+  for (const listener of listeners) listener(boardId);
 }
 
 /** The watermark for one board, or null when it never synced. */
-export function boardWatermark(boardId: string): { revision: number; at: number } | null {
+export function boardWatermark(boardId: string): Watermark | null {
   return watermarks.get(boardId) ?? null;
 }
 
-export function onWatermarkChange(listener: (boardId: string) => void): () => void {
-  watermarkListeners.add(listener);
-  return () => watermarkListeners.delete(listener);
+/** The board header's seam wiring: this board's stamp plus a
+ *  board-scoped change subscription, in the shape SyncStatusChip's
+ *  `watermark` prop expects (#149). The stamp reads the map directly —
+ *  a missing or malformed `at` is falsy, and the chip's bare "Synced"
+ *  face is exactly the degradation it already handles. */
+export function watermarkSeam(boardId: string): {
+  at: () => number | null | undefined;
+  onChange: (listener: () => void) => () => void;
+} {
+  return {
+    at: () => watermarks.get(boardId)?.at,
+    onChange(listener) {
+      const scoped = (changed: string) => changed === boardId && listener();
+      listeners.add(scoped);
+      return () => listeners.delete(scoped);
+    },
+  };
 }

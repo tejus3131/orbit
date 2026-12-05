@@ -49,8 +49,8 @@ export function SyncStatusChip(props: {
    *  off — the watermark module then never enters their routes'
    *  initial bundles (see lib/board-watermarks' header note). */
   watermark?: {
-    /** The stamp's time, or null when this board never synced. */
-    at: () => number | null;
+    /** The stamp's time — nullish when this board never synced. */
+    at: () => number | null | undefined;
     /** Fires when this board's watermark changes. */
     onChange: (listener: () => void) => () => void;
   };
@@ -68,7 +68,7 @@ export function SyncStatusChip(props: {
   // scope), then kept fresh by the listener — the same wiring the old
   // chip carried. The watermark arrives through the seam (#149), so
   // the chip itself stays decoupled from the module that stores it.
-  const [syncedAt, setSyncedAt] = createSignal<number | null>(null);
+  const [syncedAt, setSyncedAt] = createSignal<number | null | undefined>(null);
   onSettled(() => {
     const watermark = props.watermark;
     if (!watermark) return;
@@ -112,6 +112,16 @@ export function SyncStatusChip(props: {
     };
   });
 
+  // The stamp's text — the same getter the compiler would memoize, kept
+  // explicit so the read happens once per stamp.
+  const stamp = createMemo(() => {
+    const at = syncedAt();
+    return at ? `${branches().offline ? 'Last synced' : 'Synced'} ${formatTime(at)}` : 'Synced';
+  });
+  // The stamp shows on the synced face always, and on the offline face
+  // only once a stamp exists (how stale the reads are).
+  const stampVisible = () => branches().synced || (branches().offline && syncedAt() != null);
+
   return (
     <>
       <span role="status" aria-live="polite" class="sr-only">
@@ -152,14 +162,12 @@ export function SyncStatusChip(props: {
           pending count it reads "Last synced" — how stale the reads are.
           ONE span, not one per state: same classes, same title, and the
           stamp-less "Synced" face stays. */}
-      <Show when={branches().synced || (branches().offline && syncedAt())}>
+      <Show when={stampVisible()}>
         <span
           class="text-neutral-400 dark:text-neutral-500"
           title={syncedAt() ? 'Last synced with the server' : 'Everything is synced'}
         >
-          {syncedAt()
-            ? `${branches().offline ? 'Last synced' : 'Synced'} ${formatTime(syncedAt()!)}`
-            : 'Synced'}
+          {stamp()}
         </span>
       </Show>
     </>

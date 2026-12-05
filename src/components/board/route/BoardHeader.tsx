@@ -6,7 +6,7 @@
 // every read still happens through the same accessors.
 import { For, Show } from 'solid-js';
 
-import { boardWatermark, onWatermarkChange } from '../../../lib/board-watermarks';
+import { watermarkSeam } from '../../../lib/board-watermarks';
 import { presenceColor } from '../../../lib/presence';
 import { useOffline } from '../../../lib/use-offline';
 import { SyncStatusChip } from '../../SyncStatusChip';
@@ -170,13 +170,7 @@ export function BoardHeader(props: {
           }
           failed={() => props.failures.list().length}
           onOpenFailures={() => props.failures.open()}
-          watermark={{
-            at: () => boardWatermark(props.boardId)?.at ?? null,
-            onChange: (listener) =>
-              onWatermarkChange((boardId) => {
-                if (boardId === props.boardId) listener();
-              }),
-          }}
+          watermark={watermarkSeam(props.boardId)}
         />
         <Show when={props.view().lists.length > 0 || props.view().cards.length > 0}>
           <span>
