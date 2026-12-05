@@ -152,6 +152,7 @@ export default defineConfig({
             'src/lib/require-user.test.ts',
             'src/lib/boards/search.test.ts',
             'src/lib/boards/paging.test.ts',
+            'src/lib/boards/lists.test.ts',
             'src/lib/errors/status-variant.test.ts',
             'src/routes/**/*.test.ts',
           ],

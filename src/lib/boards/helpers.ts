@@ -47,6 +47,25 @@ export function cleanBody(value: unknown, what: string): string {
   return text;
 }
 
+/** #272: list descriptions REFUSE over 2,000, never cut — the same
+ *  refuse-never-cut rule cleanBody carries for comment/chat bodies
+ *  (#225), one cap over. The MCP edge schema caps agents at the same
+ *  2,000 (boards.ts maxLength) and the SQL op would left() anything
+ *  longer, so this is the web's half of keeping every surface identical.
+ *  Code points, as the database's char_length counts them. */
+export const LIST_DESCRIPTION_MAX = 2000;
+
+/** The over-length message for a list description — the count against
+ *  the limit, so the editing surface can show it before sending. Null
+ *  when the text fits. */
+export function listDescriptionError(value: unknown): string | null {
+  const length = [...String(value ?? '')].length;
+  if (length <= LIST_DESCRIPTION_MAX) return null;
+  return `List description must be at most 2,000 characters (this one is ${length.toLocaleString(
+    'en-US',
+  )}) — shorten it and try again`;
+}
+
 export async function requireUser(supabase: ReturnType<typeof createSupabaseRequestClient>) {
   // Board content is everyday territory: the shared local gate (card
   // #127) verifies the token's signature and expiry without an Auth
