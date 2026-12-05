@@ -27,7 +27,13 @@ import {
   subscribeQueue,
   type QueuedAction,
 } from './offline-queue';
-import { claimAuthor, hasLiveAuthor, trackAuthorSend } from './outbox-authors';
+import {
+  QueuedTransportError,
+  claimAuthor,
+  hasLiveAuthor,
+  isSending,
+  trackAuthorSend,
+} from './outbox-authors';
 import {
   __setOutboxBackend,
   outboxEnqueue,
@@ -343,5 +349,56 @@ describe('trackAuthorSend (#251)', () => {
     const [record] = await outboxListAll('u1');
     expect(record?.state).toBe('failed');
     expect(record?.reason).toBe('The workspace is full');
+  });
+
+  // #270 — the mid-send drop flake, deterministic: the queue snapshot
+  // derives 'sending' live from the in-flight set, but only store
+  // changes poke its refresh. A send that parks (the fetch aborts,
+  // e2e/support/network.ts's dropMidSend) makes NO store change for the
+  // unmarked kinds — so the snapshot froze at 'sending' and the queue
+  // panel's Cancel (hidden while 'sending') never reappeared.
+  it('a mid-send drop parks the row back to waiting — the panel’s Cancel reappears (#270)', async () => {
+    await seed({
+      id: 'ms-card',
+      kind: 'create-card',
+      payload: { kind: 'create-card', tempId: 't-ms' },
+    });
+    // The enqueue poke's refresh has run: the row reads waiting.
+    await freshQueue('ms-card');
+    claimAuthor('ms-card');
+    let rejectSend: ((error: unknown) => void) | undefined;
+    const send = trackAuthorSend({
+      userId: () => 'u1',
+      opId: 'ms-card',
+      // The dispatch holds on the wire until the drop.
+      send: () => new Promise((_, reject) => (rejectSend = reject)),
+    });
+    const inFlight = send();
+    // A store change while the dispatch is on the wire: the refresh it
+    // pokes must see the row sending — the state the snapshot then
+    // holds when the drop lands.
+    await seed({ id: 'ms-other', kind: 'move-card' });
+    const sending = await freshQueue(
+      'ms-card',
+      (queue) => queue.find((action) => action.id === 'ms-card')?.state === 'sending',
+    ).catch((error) => {
+      throw new Error(`the on-wire refresh never saw 'sending': ${String(error.message)}`);
+    });
+    expect(sending.find((action) => action.id === 'ms-card')?.state).toBe('sending');
+    // The connection drops mid-send: the fetch rejects with the abort
+    // shape ("Failed to fetch" — the tracker's verdict may lag the
+    // failure, so the shape alone must classify it) and the outbox
+    // parks the record.
+    rejectSend?.(new TypeError('Failed to fetch'));
+    await expect(inFlight).rejects.toBeInstanceOf(QueuedTransportError);
+    // The in-flight entry is gone…
+    expect(isSending('ms-card')).toBe(false);
+    // …and the row must come back as waiting — Cancel visible again.
+    // On the bug the snapshot froze at 'sending' forever.
+    const queue = await freshQueue(
+      'ms-card',
+      (seen) => seen.find((action) => action.id === 'ms-card')?.state === 'waiting',
+    );
+    expect(queue.find((action) => action.id === 'ms-card')?.state).toBe('waiting');
   });
 });
