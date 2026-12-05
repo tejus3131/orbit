@@ -129,15 +129,28 @@ async function main() {
       );
   }
 
-  const bypass = (detailed['Protect main'].bypass_actors ?? []).map(
-    (a) => a.actor?.login ?? String(a.actor?.id ?? '?'),
-  );
+  // The REST bypass_actors payload carries actor_id/actor_type (no
+  // login), so resolve each EXPECTED login to its numeric id and
+  // compare ids — name-shaped and id-shaped payloads both work.
+  const expectedBypassIds = new Set();
+  for (const login of expectedBypass) {
+    const u = await api(`/users/${login}`);
+    if (u.__notFound)
+      fail(
+        'DRIFT',
+        `expected bypass actor @${login} does not resolve — update the tripwire's EXPECTED_BYPASS_ON_MAIN in the same edit as the ruleset change.`,
+      );
+    expectedBypassIds.add(String(u.id));
+  }
+  const bypass = detailed['Protect main'].bypass_actors ?? [];
+  const bypassIds = bypass.map((a) => String(a.actor_id ?? a.actor?.id ?? a.actor?.login ?? '?'));
   const bypassMatches =
-    bypass.length === expectedBypass.length && expectedBypass.every((b) => bypass.includes(b));
+    bypassIds.length === expectedBypassIds.size &&
+    [...expectedBypassIds].every((id) => bypassIds.includes(id));
   if (!bypassMatches) {
     fail(
       'DRIFT',
-      `"Protect main" bypass list is [${bypass.join(', ') || 'EMPTY'}] but the docs say exactly [${expectedBypass.join(', ')}]. The bypass actor is the 2am escape hatch (hotfix.md) — an EMPTY list just blocks hotfix PRs; an unexpected entry is a merged-away authorization boundary.`,
+      `"Protect main" bypass list is [${bypass.map((a) => `${a.actor_type}:${a.actor_id}`).join(', ') || 'EMPTY'}] but the docs say exactly [${expectedBypass.join(', ')}]. The bypass actor is the 2am escape hatch (hotfix.md) — an EMPTY list just blocks hotfix PRs; an unexpected entry is a merged-away authorization boundary.`,
     );
   }
 

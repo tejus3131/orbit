@@ -180,9 +180,12 @@ evaluated at the merge base (never the head — a PR that rewrites
 CODEOWNERS must not authorize itself), fail-closed on unparseable or
 unresolvable owners, and the PR must not edit `.github/workflows/**`
 (the head copy of a workflow is what executes — workflow changes can
-never self-authorize; land them via the bypass, conspicuously).
-Failures surface as VIOLATION (deliberate) or INCONCLUSIVE (retry or
-bypass per [hotfix.md](./hotfix.md)). The logic lives in
+never self-authorize; land them via the bypass, conspicuously). The
+release PR (preview → main) is exempt from the per-commit and
+workflow-tripwire checks — preview's pipeline already gated both —
+but never from the owner checks. Failures surface as VIOLATION
+(deliberate) or INCONCLUSIVE (retry or bypass per
+[hotfix.md](./hotfix.md)). The logic lives in
 `scripts/check-hotfix-gate.mjs` (unit tested).
 
 Deterministic review aids; read-only except labels + two report

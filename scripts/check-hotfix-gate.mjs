@@ -23,7 +23,7 @@
 // `\ `-escaped spaces) — the second grammar the repo owns, unit tested
 // like the title grammar (scripts/commit-conventions.mjs).
 
-import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 // Unit tests import the grammar above; the main() below must only run
@@ -227,7 +227,7 @@ async function main() {
     // a clean parse with a non-empty owner set.
     let codeowners;
     try {
-      codeowners = parseCodeowners(execFileSync('cat', [ev.codeownersFile], { encoding: 'utf8' }));
+      codeowners = parseCodeowners(readFileSync(ev.codeownersFile, 'utf8'));
     } catch (e) {
       violation(
         `CODEOWNERS at the merge base is missing or unparseable — the gate fails closed. ${e.message}`,
@@ -252,16 +252,21 @@ async function main() {
 
     // --- changed files -------------------------------------------------
     const { files, truncated } = await paginate(`/pulls/${ev.prNumber}/files`, 100, 3000);
-    if (files.truncated)
+    if (truncated)
       inconclusive(
         'the PR changes more than 3000 files — the gate cannot review it; split the PR or bypass deliberately.',
       );
 
+    const plumbing = isPlumbingPr(ev);
+
     // --- (d) tamper tripwire --------------------------------------------
+    // Exempt the plumbing PR: preview's pipeline already gated its
+    // workflow edits, and the release train must NOT normalize bypass
+    // use — that is the discipline hotfix.md builds.
     const workflowEdits = files
       .map((f) => f.filename)
       .filter((p) => p.startsWith('.github/workflows/'));
-    if (workflowEdits.length > 0) {
+    if (workflowEdits.length > 0 && !plumbing) {
       violation(
         `this PR modifies ${workflowEdits.join(', ')} — workflow changes can never self-authorize (the head copy of a workflow is what executes). Land it via the ruleset bypass so the change is conspicuous, per hotfix.md.`,
       );
@@ -275,14 +280,16 @@ async function main() {
     }
 
     // --- (b) PR author is an owner of every changed path ----------------
+    // Owners OF THE CHANGED PATHS — not every login in the file: with
+    // `* @alice` and `/docs/ @bob`, alice cannot merge a docs change.
     const unowned = [];
+    const pathOwners = new Set(); // union of user owners of the changed paths
     for (const f of files) {
       const owners = ownersForPath(codeowners, f.filename);
       const { logins, nonUser } = userLogins(owners ?? []);
       for (const nu of nonUser) nonUserOwners.add(nu);
-      if (logins.length === 0 && (owners ?? []).length > 0 && nonUser.length > 0)
-        unowned.push(f.filename);
-      else if (!owners) unowned.push(f.filename);
+      for (const l of logins) pathOwners.add(l);
+      if (!owners || (logins.length === 0 && nonUser.length > 0)) unowned.push(f.filename);
     }
     if (unowned.length > 0) {
       violation(
@@ -305,9 +312,9 @@ async function main() {
       );
     }
 
-    if (!allLogins.has(ev.author)) {
+    if (!pathOwners.has(ev.author)) {
       violation(
-        `PR author @${ev.author} is not a CODEOWNERS owner of the changed paths (owners: ${[...allLogins].join(', ')}). Fork PRs from non-owners cannot merge to main.`,
+        `PR author @${ev.author} is not a CODEOWNERS owner of the changed paths (owners of these paths: ${[...pathOwners].join(', ') || 'none'}). Fork PRs from non-owners cannot merge to main.`,
       );
     }
 
@@ -317,9 +324,9 @@ async function main() {
     // PR EXCEPT the protected-branch plumbing PR (same structural
     // predicate as scripts/check-pr-title.mjs; conditions a/b/d above
     // still apply to it).
-    if (isPlumbingPr(ev)) {
+    if (plumbing) {
       console.log(
-        'hotfix-gate: plumbing PR (preview → main) — per-commit authorship check skipped; conditions a/b/d applied.',
+        'hotfix-gate: plumbing PR (preview → main) — per-commit authorship and workflow-tripwire checks skipped (preview gated them); conditions a/b applied.',
       );
     } else {
       const commits = await paginate(`/pulls/${ev.prNumber}/commits`, 100, 3000);
@@ -369,8 +376,8 @@ async function main() {
       );
       out.push(...chunk);
       if (chunk.length < per) break;
-      if (out.length >= cap) {
-        truncated = out.length > cap;
+      if (out.length > cap) {
+        truncated = true;
         break;
       }
     }

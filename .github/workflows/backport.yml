@@ -49,4 +49,10 @@ jobs:
           GH_REPO: ${{ github.repository }}
           BEFORE: ${{ github.event.before }}
           AFTER: ${{ github.sha }}
-        run: node scripts/backport.mjs
+        run: |
+          # persist-credentials is false (Scorecard hardening), so raw
+          # git has no auth for the push. Wire gh as git's credential
+          # helper — the job token is the ONLY credential in play
+          # (contents: write above scopes exactly the branch push).
+          gh auth setup-git
+          node scripts/backport.mjs
