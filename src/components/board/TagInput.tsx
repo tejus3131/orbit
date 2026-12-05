@@ -2,17 +2,26 @@
 // so the route stays a wiring file (L5 rule 6).
 import { For, Show, createSignal } from 'solid-js';
 
+import { useEntities } from '../../lib/entity-store';
 import { findOrCreateTag } from '../../lib/boards';
 
 /** The tag input: chips backed by the workspace's shared vocabulary.
  *  Existing tags autocomplete by name; a NEW name opens a tiny inline
  *  form that takes a description with it (the "what is this tag for"
- *  the vocabulary deserves) — then it's created and attached. */
+ *  the vocabulary deserves) — then it's created and attached.
+ *  The vocabulary resolves from the entity store (#136, ui-data rule 1):
+ *  `tagsOfWorkspace` is the one place a tag's name lives, so a rename
+ *  (or a create on another surface) re-sorts these suggestions in one
+ *  frame — the workspaceTags prop stays only as the presentational
+ *  fallback for the instant before the workspace snapshot lands. */
 export function TagInput(props: {
-  workspaceTags: { id: string; name: string; description?: string }[];
+  workspaceTags?: { id: string; name: string; description?: string }[];
   workspaceId: string;
   onAdd: (tag: { id: string; name: string }) => void;
 }) {
+  const entities = useEntities();
+  const vocabulary = () =>
+    props.workspaceId ? entities.tagsOfWorkspace(props.workspaceId) : (props.workspaceTags ?? []);
   const [draft, setDraft] = createSignal('');
   const [open, setOpen] = createSignal(false);
   const [busy, setBusy] = createSignal(false);
@@ -22,12 +31,14 @@ export function TagInput(props: {
 
   const suggestions = () => {
     const q = draft().trim().toLowerCase().replace(/^#/, '');
-    return props.workspaceTags.filter((tag) => !q || tag.name.includes(q)).slice(0, 5);
+    return vocabulary()
+      .filter((tag) => !q || tag.name.includes(q))
+      .slice(0, 5);
   };
   /** Does the typed name already exist? (then no create flow needed) */
   const exists = () => {
     const clean = draft().trim().toLowerCase().replace(/^#/, '').replace(/\s+/g, '-');
-    return clean !== '' && props.workspaceTags.some((tag) => tag.name === clean);
+    return clean !== '' && vocabulary().some((tag) => tag.name === clean);
   };
   /** Open the create-with-description form for the typed name. */
   const openCreate = () => {
@@ -42,7 +53,10 @@ export function TagInput(props: {
     if (!clean || busy()) return;
     setBusy(true);
     try {
-      const existing = props.workspaceTags.find((tag) => tag.name === clean);
+      // Store first (ui-data rule 4's reverse never happens): the create
+      // RPC is the only server round-trip here — an existing name is
+      // answered entirely from the store's vocabulary.
+      const existing = vocabulary().find((tag) => tag.name === clean);
       const tag = existing ?? (await findOrCreateTag(props.workspaceId, clean, description()));
       props.onAdd(tag);
       setDraft('');

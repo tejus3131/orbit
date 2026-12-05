@@ -16,6 +16,9 @@ export function Composer(props: {
   cards: CardView[];
   crossCards: CrossCard[];
   workspaceTags: { id: string; name: string }[];
+  /** The board's workspace — the composer's # menu reads the tag
+   *  vocabulary from the entity store when it's present (#136). */
+  workspaceId: string;
   workspaceBoards?: { id: string; name: string }[];
   boardId: string;
   boardName: string;
@@ -54,6 +57,7 @@ export function Composer(props: {
           teams={props.teams}
           cards={props.cards}
           workspaceTags={props.workspaceTags}
+          workspaceId={props.workspaceId}
           crossCards={props.crossCards}
           workspaceBoards={props.workspaceBoards}
           boardName={props.boardName}

@@ -28,6 +28,9 @@ export function ChatPanel(props: {
   workspaceBoards?: { id: string; name: string }[];
   boardName: string;
   workspaceTags: { id: string; name: string }[];
+  /** The board's workspace — the composer's # menu reads the tag
+   *  vocabulary from the entity store when it's present (#136). */
+  workspaceId: string;
   myId: string | null;
   comments: CommentRow[];
   loadingEarlier: boolean;
@@ -275,6 +278,7 @@ export function ChatPanel(props: {
                                 teams={props.teams}
                                 cards={props.cards}
                                 workspaceTags={props.workspaceTags}
+                                workspaceId={props.workspaceId}
                                 crossCards={props.crossCards}
                                 workspaceBoards={props.workspaceBoards}
                                 boardName={props.boardName}
@@ -442,6 +446,7 @@ export function ChatPanel(props: {
               teams={props.teams}
               cards={props.cards}
               workspaceTags={props.workspaceTags}
+              workspaceId={props.workspaceId}
               crossCards={props.crossCards}
               workspaceBoards={props.workspaceBoards}
               boardName={props.boardName}

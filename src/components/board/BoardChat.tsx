@@ -60,6 +60,7 @@ export function BoardChat(props: BoardChatProps) {
         crossCards={props.crossCards}
         workspaceBoards={props.workspaceBoards}
         workspaceTags={props.workspaceTags}
+        workspaceId={props.workspaceId}
         boardId={props.boardId}
         boardName={props.boardName}
         canEditMsg={messages.canEditMsg}
@@ -100,6 +101,7 @@ export function BoardChat(props: BoardChatProps) {
           cards={props.cards}
           crossCards={props.crossCards}
           workspaceTags={props.workspaceTags}
+          workspaceId={props.workspaceId}
           workspaceBoards={props.workspaceBoards}
           boardId={props.boardId}
           boardName={props.boardName}

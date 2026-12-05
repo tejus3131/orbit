@@ -484,6 +484,7 @@ export function CardDrawer(props: CardDrawerProps) {
             workspaceBoards={props.workspaceBoards}
             boardName={props.boardName}
             workspaceTags={props.workspaceTags}
+            workspaceId={props.workspaceId}
             myId={props.myId}
             comments={chat.comments()}
             loadingEarlier={chat.loadingEarlier()}

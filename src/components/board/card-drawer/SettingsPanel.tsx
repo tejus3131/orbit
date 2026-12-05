@@ -311,6 +311,7 @@ export function SettingsPanel(props: {
               teams={props.teams}
               cards={props.cards}
               workspaceTags={props.workspaceTags}
+              workspaceId={props.workspaceId}
               crossCards={props.crossCards}
               workspaceBoards={props.workspaceBoards}
               boardName={props.boardName}
