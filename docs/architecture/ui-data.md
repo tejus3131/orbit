@@ -28,13 +28,17 @@ The rule underneath it all:
 > copy, a change to the entity never reaches it, and the canonical test
 > fails ("a one-row change updates every surface in one frame").
 
-**Scope today:** the entity store carries tags and the `card_tags` join
-links — every tag surface (chips, the tag hub, the per-tag page) reads it
-through `tagById`. Cards, members, teams, and boards still reach views as
-snapshot slices; moving them into the store is the work L2's
-[Known violations](./layers/l2-store.md) table tracks (card #134). The
-rules below are the contract every UI PR is held to now, and they bind each
-remaining entity the moment it joins the store.
+**Scope today:** the entity store carries tags, the `card_tags` join
+links, and (card #134, phase 2) the card and list rows with the
+membership index. The card surfaces read it: a face resolves its row by
+id (`cardById`), and a board column resolves its membership through
+`cardsOfList` — the view keeps only its provisional (temp-id) rows,
+which the store cannot have until the echo ingests them. Members, teams,
+and boards still reach views as snapshot slices; moving them into the
+store is the work L2's [Known violations](./layers/l2-store.md) table
+tracks (card #134). The rules below are the contract every UI PR is held
+to now, and they bind each remaining entity the moment it joins the
+store.
 
 ## Rule 1 — components read the store by id, never a props-threaded slice
 

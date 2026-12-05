@@ -457,7 +457,7 @@ describe('the persisted outbox (#144)', () => {
       await run('op-priority', { kind: 'update-card', cardId: 'c1', priority: 'high' });
       // A teammate's relayed change to the same card drops none of them.
       h.engine.applyRemote(
-        { kind: 'update-card', guards: ['c1'], apply: () => {}, echo: () => false },
+        { kind: 'update-card', guards: ['card:c1'], apply: () => {}, echo: () => false },
         'op-peer',
       );
       await settle();

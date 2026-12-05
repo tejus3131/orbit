@@ -59,11 +59,23 @@ export function createEngineDispatch<S extends object>(
     }
     // The guard must follow the identity swap: after the create's echo
     // adopts the durable id onto the provisional row, that row answers
-    // to the NEW id — hold both until this op retires, or the merge
-    // would hand the row to the durable snapshot mid-flight.
+    // to the NEW id — hold both shapes until this op retires, or the
+    // merge would hand the row to the durable snapshot mid-flight. The
+    // durable key keeps its guard's shape (#134): a guard naming the
+    // temp id as an entity key (`card:<temp>`) swaps to `card:<durable>`
+    // (the store row the op now owns); a raw temp guard swaps raw, as
+    // before.
     const swapped = [...(spec.awaits ?? [])]
-      .map((tempId) => ctx.resolvedIds.get(tempId))
-      .filter((guard): guard is string => !!guard)
+      .flatMap((tempId) => {
+        const durableId = ctx.resolvedIds.get(tempId);
+        if (!durableId) return [];
+        const shaped = (spec.guards ?? [])
+          .filter((guard) => guard === tempId || guard.endsWith(`:${tempId}`))
+          .map((guard) =>
+            guard === tempId ? durableId : guard.slice(0, guard.length - tempId.length) + durableId,
+          );
+        return shaped.length > 0 ? shaped : [durableId];
+      })
       .filter((guard) => !(spec.guards ?? []).includes(guard));
     if (swapped.length > 0) {
       ctx.setOps((draft) => {

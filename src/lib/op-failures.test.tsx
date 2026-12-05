@@ -376,7 +376,7 @@ describe('the failures tray (#121)', () => {
 
     engine.mutate({
       kind: 'update-card',
-      guards: ['c1'],
+      guards: ['card:c1'],
       describe: () => describeBoardOp(BOARD_SAMPLES['update-card'], base()),
       apply: (draft) => {
         const card = draft.cards.find((c) => c.id === 'c1');
@@ -427,7 +427,7 @@ describe('the failures tray (#121)', () => {
     // properties survive the round-trip — name, code, message.
     engine.mutate({
       kind: 'update-card',
-      guards: ['c1'],
+      guards: ['card:c1'],
       describe: () => describeBoardOp(BOARD_SAMPLES['update-card'], base()),
       apply: (draft) => {
         const card = draft.cards.find((c) => c.id === 'c1');
@@ -485,7 +485,7 @@ describe('the failures tray (#121)', () => {
     // lie the user could act on (close the tab, trust the queue).
     engine.mutate({
       kind: 'update-card',
-      guards: ['c1'],
+      guards: ['card:c1'],
       describe: () => describeBoardOp(BOARD_SAMPLES['update-card'], base()),
       apply: (draft) => {
         const card = draft.cards.find((c) => c.id === 'c1');

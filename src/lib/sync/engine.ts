@@ -58,6 +58,7 @@ import { createEngineSweep } from './engine-sweep';
 import { createEngineStream } from './engine-stream';
 import { POLL_MS, SWEEP_MS } from './engine-timings';
 import type { SyncContext } from './engine-context';
+import { guardEntity } from './types';
 import type { Engine, OpSpec, PendingOp } from './types';
 
 // ── the global outbox registry (the SW update flow's counter) ─────────────
@@ -161,8 +162,12 @@ function createEngineBody<S extends object>(
   // animation plays exactly once per revert.
   const [reverted, setReverted] = createStore<{ ids: Record<string, true> }>({ ids: {} });
   const REVERT_FLASH_MS = 2_500;
+  // Guards are entity keys (#134): the flash registry keys on the RAW
+  // entity id the surfaces look up (`engine.reverted(cardId)`), so each
+  // key decodes on its way in — a raw key (temp ids, sentinels) is its
+  // own name.
   const markReverted = (ids: string[]) => {
-    const fresh = ids.filter((id) => id !== '' && !reverted.ids[id]);
+    const fresh = ids.map(guardEntity).filter((id) => id !== '' && !reverted.ids[id]);
     if (fresh.length === 0) return;
     setReverted((draft) => {
       for (const id of fresh) draft.ids[id] = true;
@@ -661,7 +666,13 @@ function createEngineBody<S extends object>(
     dismiss,
     refresh: stream.refreshNow,
     isSaving: (entityId: string) =>
-      ops.list.some((op) => op.status === 'inFlight' && !op.remote && op.guards.includes(entityId)),
+      // Guards are entity keys (#134); the surface asks by raw id.
+      ops.list.some(
+        (op) =>
+          op.status === 'inFlight' &&
+          !op.remote &&
+          op.guards.some((guard) => guardEntity(guard) === entityId),
+      ),
     /** A locally created entity whose real id hasn't been echoed yet —
      *  local or provisional (the shimmer marks not-yet-durable rows). */
     isTemp: (entityId: string) =>

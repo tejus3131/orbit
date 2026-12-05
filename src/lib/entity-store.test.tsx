@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { createEffect, createRoot, flush } from 'solid-js';
 
 import { createEntityStore, type EntityStore, type TagEntity } from './entity-store';
+import { cardGuard, listGuard } from './sync';
 import { __testAge, cacheClear, cacheGet, cacheSetUser } from './cache';
 import { setTelemetryRuntimeForTests, type TelemetryRuntime } from './telemetry';
 import type { BoardSnapshot, CardView, ListRow } from './boards';
@@ -617,22 +618,62 @@ describe('entity store — cards and lists', () => {
     dispose();
   });
 
-  it('ingest keeps a guarded card at its local value (#243)', () => {
+  it('ingest keeps a guarded card at its local value (#243, entity-keyed guards)', () => {
     const { store, dispose } = makeStore();
     store.ingestBoardSnapshot(snapshotWith([listAt('l1', 1)], [cardAt('c1', 'l1', 1)]));
     flush();
     // The op lands first: the store holds the optimistic patch.
     store.writeBoardOp({ kind: 'update-card', cardId: 'c1', title: 'renamed' }, 'now');
     flush();
-    // Then the stale snapshot lands with the op's guard still held.
+    // Then the stale snapshot lands with the op's guard still held —
+    // the engine's keep set carries the ENTITY key (`card:<id>`, #134),
+    // the store row the in-flight write owns.
     store.ingestBoardSnapshot(
       snapshotWith([listAt('l1', 1)], [cardAt('c1', 'l1', 1)]),
-      new Set(['c1']),
+      new Set([cardGuard('c1')]),
     );
     flush();
     expect(store.cardById('c1')?.title).toBe('renamed');
     // The guard released, the durable state wins again.
     store.ingestBoardSnapshot(snapshotWith([listAt('l1', 1)], [cardAt('c1', 'l1', 1)]));
+    flush();
+    expect(store.cardById('c1')?.title).toBe('card c1');
+    dispose();
+  });
+
+  it('ingest keeps a guarded list at its local value (entity-keyed guards)', () => {
+    const { store, dispose } = makeStore();
+    store.ingestBoardSnapshot(snapshotWith([listAt('l1', 1)], [cardAt('c1', 'l1', 1)]));
+    flush();
+    const local = store.cardsOfList('l1');
+    // A stale snapshot lands while a list op holds the guard: the local
+    // row stays (same shape as the card guard, `list:<id>`).
+    store.ingestBoardSnapshot(
+      snapshotWith([{ ...listAt('l1', 1), name: 'Stale' }], [cardAt('c1', 'l1', 1)]),
+      new Set([listGuard('l1')]),
+    );
+    flush();
+    expect(store.cardsOfList('l1')).toEqual(local);
+    // Released, the durable (renamed) row lands.
+    store.ingestBoardSnapshot(
+      snapshotWith([{ ...listAt('l1', 1), name: 'Stale' }], [cardAt('c1', 'l1', 1)]),
+    );
+    flush();
+    expect(store.cardsOfList('l1')).not.toBe(local);
+    dispose();
+  });
+
+  it('a raw temp id in the keep set guards nothing durable (creates ingest through)', () => {
+    const { store, dispose } = makeStore();
+    store.ingestBoardSnapshot(snapshotWith([listAt('l1', 1)], [cardAt('c1', 'l1', 1)]));
+    flush();
+    // A create's guard is its raw temp id — the store never carries a
+    // provisional row, so the echo's durable row must INGEST even while
+    // the create is in flight.
+    store.ingestBoardSnapshot(
+      snapshotWith([listAt('l1', 1)], [cardAt('c1', 'l1', 1)]),
+      new Set(['temp-1']),
+    );
     flush();
     expect(store.cardById('c1')?.title).toBe('card c1');
     dispose();

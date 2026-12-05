@@ -112,6 +112,30 @@ export const BOARD_ENTITY = 'board';
  *  the snapshot's value (the viewer↔editor switch). */
 export const ACCESS_ENTITY = 'my-access';
 
+// ── entity-keyed guard keys (#134, L3 rule 6) ──────────────────────────
+// A guard names the STORE ROW the in-flight write owns (L2), so a
+// snapshot whose read predates the op's write cannot revert it (#243).
+// Rows the entity store carries guard under their `type:id` key — the
+// same shape the cache and the workspace registry already use. Surfaces
+// still snapshot-shaped (the board's own row, access, members, tags,
+// chat) keep their raw sentinel keys until their surface switch. Temp
+// ids stay raw too: they mint identities — the view's provisional row
+// answers to the temp id, and the store never carries one — and the
+// dispatch's identity swap re-keys the guard when the durable id lands.
+
+/** The guard key for a card row (`card:<id>`). */
+export const cardGuard = (id: string) => `card:${id}`;
+/** The guard key for a list row (`list:<id>`). */
+export const listGuard = (id: string) => `list:${id}`;
+/** The raw entity id a guard names: an entity key drops its `type:`
+ *  prefix; a raw key (temp ids, `board`, chat message ids) is its own
+ *  name. The surface-facing lookups (`isSaving`/`reverted`) compare on
+ *  raw ids, so callers never see the key shape. */
+export const guardEntity = (guard: string) => {
+  const at = guard.indexOf(':');
+  return at === -1 ? guard : guard.slice(at + 1);
+};
+
 export type Engine<S> = {
   view: () => S;
   status: () => SyncStatus;

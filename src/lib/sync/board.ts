@@ -6,7 +6,7 @@ import type { Accessor } from 'solid-js';
 
 import type { BoardSnapshot } from '../boards';
 import { createEngine } from './engine';
-import { ACCESS_ENTITY, BOARD_ENTITY } from './types';
+import { ACCESS_ENTITY, BOARD_ENTITY, cardGuard, listGuard } from './types';
 import type { Engine } from './types';
 
 /** True when both arrays hold the same item identities, same order. */
@@ -31,6 +31,11 @@ function mergeRows<T extends { id: string }>(
   local: T[],
   server: T[],
   keep: ReadonlySet<string>,
+  /** The entity guard key for a durable row (#134): an op guards the
+   *  store row it owns under `type:<id>`, and the same key protects the
+   *  view row (local-wins-until-echo). Temp ids guard raw — the
+   *  provisional row answers to the temp id itself. */
+  guardKey: (id: string) => string,
 ): T[] {
   // A guarded provisional row whose create has landed is the same row
   // under its durable id (matched by the create's stamp): keeping it and
@@ -39,7 +44,7 @@ function mergeRows<T extends { id: string }>(
   const stampOf = (row: T) => (row as { client_op?: string | null }).client_op;
   const landed = new Map(server.filter((row) => stampOf(row)).map((row) => [stampOf(row), row]));
   const kept = local
-    .filter((row) => keep.has(row.id))
+    .filter((row) => keep.has(row.id) || keep.has(guardKey(row.id)))
     .map((row) => {
       const durable = stampOf(row) ? landed.get(stampOf(row)) : undefined;
       if (!durable || durable.id === row.id) return row;
@@ -95,11 +100,11 @@ function mergeBoardSnapshot(
   snapshot: BoardSnapshot,
   keep: ReadonlySet<string>,
 ) {
-  const lists = mergeRows(draft.lists, snapshot.lists, keep).sort(
+  const lists = mergeRows(draft.lists, snapshot.lists, keep, listGuard).sort(
     (a, b) => a.position - b.position,
   );
   const listIndex = new Map(lists.map((list, index) => [list.id, index]));
-  const cards = mergeRows(draft.cards, snapshot.cards, keep).sort(
+  const cards = mergeRows(draft.cards, snapshot.cards, keep, cardGuard).sort(
     (a, b) =>
       (listIndex.get(a.list_id) ?? 0) - (listIndex.get(b.list_id) ?? 0) || a.position - b.position,
   );

@@ -71,7 +71,7 @@ a row here. A PR that fixes one removes its row.
 
 | Violation | Path | Fixing card |
 | --- | --- | --- |
-| The entity store holds only tags and `card_tags` links. Cards, lists, members, teams, boards, `card_assignees` and counters still reach views as snapshot slices. | `src/lib/entity-store.ts:12` | #134 |
+| The entity store holds tags, `card_tags` links, cards and lists (card #134). Members, teams, boards, `card_assignees` and counters still reach views as snapshot slices. | `src/lib/entity-store.ts:12` | #134 |
 | View-shaped cache keys remain ("May not: hold view-shaped blobs"; rule 5): `board:`, `board-chat:` and `ws-detail:`. Only tags are cached per entity (`tag:${id}`). | `src/components/board/route/create-board-sync.ts`, `src/components/board/route/create-board-ui.ts`, `src/routes/index.tsx:132` | #134 |
 
 ## Worked example — the tag rename (target: after Phase 1)
