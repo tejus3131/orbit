@@ -103,7 +103,7 @@ alter publication supabase_realtime add table public.widgets;
   [add-an-entity.md](./add-an-entity.md) §3). The revision event is what
   lets the client's revision-gated poll and cache know something changed.
 
-### The v2 broadcast path (0130: lists, cards, boards — 0131: the join tables, counters, access notices, tags, team_members)
+### The v2 broadcast path (0130: lists, cards, boards — 0131: the join tables, counters, access notices, tags, team_members — 0132: the workspace topic — 0133: comments, chat, events)
 
 `postgres_changes` above is still how every producer binds **today**. In
 parallel, ADR-0030's typed broadcast path exists for the board's own
@@ -142,6 +142,28 @@ id, op, rev, row}` event per workspace the person belongs to, each on
 - **The feed-changed notice** (D6): the tags trigger also emits an
   id-less `{entity: 'feed', op}` notice on the same topic; no feed
   content ever rides it.
+
+`0133_rt_v2_board_triggers_c.sql` finishes the board topic
+(`0131`'s shape — one function per table, so every `new.<col>`
+reference is compile-safe against its own rowtype):
+
+- **`card_comments`** (entity `card_comment`) and **`board_messages`**
+  (entity `board_message`): full row + `rev` on the board topic. The
+  0057 tombstone flip (`delete_comment` / `delete_board_message` set
+  `deleted_at`) ships as `op: 'delete'` with **no row**; a tombstone
+  touched again is silent; the tombstone columns (`deleted_at`,
+  `deleted_by`, `deleted_as`, `deleted_as_team_id`) are never
+  broadcast. A hard-delete cascade (a card/board purge) emits one
+  delete per row on a live board; a dead board is skipped.
+- **`events`** (entity `event`): full row + `rev`, **AFTER INSERT
+  only** — the log is append-only (ADR-0004) and D4's replay source.
+  The envelope `id` is the bigint identity (the monotonic cursor),
+  not a uuid. `detail` rides whole: the `events_select` policy admits
+  the full row to every board reader, so the payload is exactly as
+  wide as the SELECT policy — and the table's `workspace_id` column
+  stays off the wire (the ADR's narrower list wins). `events` does not
+  bump the revision; the envelope carries the committed value read at
+  fire time.
 
 Shape rules (pinned by `supabase/tests/38_rt_v2_board_triggers.test.sql`):
 
