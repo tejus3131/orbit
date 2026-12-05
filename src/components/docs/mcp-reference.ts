@@ -141,8 +141,8 @@ export const TOOLS: { name: string; args: string; returns: string; note?: string
   {
     name: 'merge_tags',
     args: 'source_tag_id, target_tag_id',
-    returns: '—',
-    note: 'moves every link to the target and removes the source (the one deliberate removal); owners/admins only. Tags are otherwise never deleted — rename instead',
+    returns: 'cards_moved, references_rewritten',
+    note: 'moves every card link to the target, retargets every tag: chip href citing the source to the target in chat, comments and descriptions (labels stay), then removes the source (the one deliberate removal); owners/admins only. Tags are otherwise never deleted — rename instead',
   },
   {
     name: 'move_card',

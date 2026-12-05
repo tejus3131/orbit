@@ -29,9 +29,12 @@ works like a topic."
   latest in `0085`). Deletes are refused with "rename the tag or clear
   its description instead". The MCP `delete_tag` op was removed.
 - **Merge** (MCP only, admins): moves every card from the source to the
-  target, then deletes the source through the purge path
-  (`merge_tags` in `mcp_exec`, `0085`). The tags must be in the same
-  workspace and must differ.
+  target, retargets every `[label](tag:<uuid>)` chip href citing the
+  source to the target in chat, comments and descriptions (labels stay
+  as written; tombstoned rows are left as history; `0127`), then deletes
+  the source through the purge path (`merge_tags` in `mcp_exec`,
+  `0085` / `0122` / `0127`). The tags must be in the same workspace and
+  must differ.
 - RLS on `tags` / `card_tags` was only **enabled** in `0040`. Before that
   the policies existed but didn't apply.
 
