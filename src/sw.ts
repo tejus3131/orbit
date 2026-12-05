@@ -117,6 +117,13 @@ self.addEventListener('message', (event) => {
     // applies on its next navigation (it owns that decision); nothing
     // to do here beyond acknowledging — kept as a protocol hook so the
     // worker can later prefetch the new build's assets while waiting.
+  } else if (data?.type === 'orbit-purge-images') {
+    // #114 — a session just ended in a tab. The image cache holds user
+    // content (avatars, board card #51); on a shared device none of it
+    // may outlive the session — the same rule the page's data cache
+    // follows on sign-out (UserMenu, lib/offline-identity.ts). The
+    // whole named cache goes; the next image fetch reopens it empty.
+    event.waitUntil(caches.delete(IMAGE_CACHE));
   }
 });
 

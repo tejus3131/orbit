@@ -19,6 +19,12 @@ import { isShellDocument } from './lib/offline-query';
 import { connectivity, onConnectivityChange } from './lib/offline-state';
 import { flushPendingSignOut, pendingSignOut } from './lib/offline-identity';
 import { mountOfflineQueue } from './lib/offline-queue';
+import {
+  armSignOut,
+  broadcastSessionEnded,
+  homeLandingSettled,
+  onSessionEnded,
+} from './lib/session-events';
 import { swNavigated, ensureServiceWorker } from './lib/sw-update';
 import { StatusPage } from './components/StatusPage';
 import { RouteBoundary } from './components/RouteBoundary';
@@ -41,7 +47,8 @@ import { installOfflineBoardGuard } from './lib/offline-board-guard';
 import { InstallCard } from './components/InstallCard';
 import { PerfPanel } from './components/PerfPanel';
 import { perfActive } from './lib/perf';
-import { cachePersist, cacheSetUser } from './lib/cache';
+import { cachePersist, cachePurge, cacheSetUser } from './lib/cache';
+import { outboxPurgeUser } from './lib/outbox-store';
 import { installUnloadGuard } from './lib/unload-guard';
 import { appName } from './lib/brand';
 import { EntityContext, createEntityStore } from './lib/entity-store';
@@ -183,16 +190,62 @@ export default function App() {
         // bounce) cannot seed the next user's warm opens with the
         // previous user's content.
         let lastUserId: string | undefined;
+        // #114 — set when a sibling broadcast an explicit sign-out of
+        // THIS tab's user: after the revalidation flips the session read,
+        // land on the signed-out home — the same place the signing-out
+        // tab itself lands (the redirect in its action).
+        let homeOnSessionEnd = false;
         createEffect(
           () => me()?.id ?? '',
           (id) => {
             if (lastUserId !== undefined && lastUserId !== id) {
               entities.clear();
               failures.clear();
+              // #114 — the session that filled this tab's memory just
+              // ended, by whichever path. Sibling tabs that are parked
+              // on a quiet stream may not hear it from the server for
+              // up to an access token's hour — this is the at-once
+              // word, and it speaks the strong truth when this tab's
+              // sign-out armed it (the arm is consumed here).
+              if (lastUserId) broadcastSessionEnded(lastUserId);
+              if (homeOnSessionEnd) {
+                homeOnSessionEnd = false;
+                navigate('/');
+              }
             }
             lastUserId = id;
+            // #114 — a new session begins: whatever home landing the
+            // previous end armed has long since happened.
+            if (id) homeLandingSettled();
             cacheSetUser(id);
           },
+        );
+        // #114 — a sibling tab ended this user's session: this tab
+        // still holds the signed-in surface in memory, and the cookies
+        // it would need to learn the truth on its own are already gone.
+        // An explicit sign-out purges this tab's copy of the ended
+        // session's data too — the data cache and the queued writes go
+        // in every tab, not just the signing-out one (ADR-0022 pt 6) —
+        // and arms this tab's own flip, so its echo to further siblings
+        // speaks the same explicit truth instead of a weaker duplicate.
+        // A mere expiry keeps them (ADR-0022: offline reloads paint
+        // from the cache); #251 carries each page the rest of the way
+        // when its own stream refuses. The user-id effect above clears
+        // the entity store and lands the tab on home as the read flips.
+        onSettled(() =>
+          onSessionEnded(({ userId, explicit }) => {
+            if (me()?.id !== userId) return;
+            if (explicit) {
+              cachePurge();
+              outboxPurgeUser(userId);
+              armSignOut(userId);
+              homeOnSessionEnd = true;
+            }
+            // The session read answers for the whole chrome — the flip
+            // effect above (and the #251 machinery under any live
+            // route) finishes the job from here.
+            revalidate();
+          }),
         );
         // SPA navigations never trigger the browser's SW update check —
         // each app-route navigation asks the registration to check here.

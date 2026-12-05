@@ -17,8 +17,9 @@
 // happen BEFORE anything else uses it.
 import { isServer } from '@solidjs/web';
 
-import { cacheClear, cacheHoldForScope, cacheSetUser } from './cache';
+import { cacheHoldForScope, cachePurge, cacheSetUser } from './cache';
 import { outboxPurgeUser } from './outbox-store';
+import { armSignOut } from './session-events';
 import { browserClient } from './supabase-client';
 
 const DB_NAME = 'orbit-offline';
@@ -357,8 +358,14 @@ export async function signOutLocally(
   endSession: EndSession,
 ): Promise<void> {
   markPendingSignOut(scope);
+  // #114 — the offline sign-out is as explicit as the online one: arm
+  // the broadcast here; it fires when this tab's revalidate flips the
+  // session read (instantly — the pending flag makes the read answer
+  // locally), and sibling tabs purge and flip at once. The broadcast
+  // works without the network; it never leaves the browser.
+  if (userId) armSignOut(userId);
   await savedClear();
-  cacheClear();
+  cachePurge();
   if (userId) outboxPurgeUser(userId);
   keepAuthCookies();
   clearSupabaseSession();
