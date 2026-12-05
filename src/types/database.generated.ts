@@ -1148,6 +1148,9 @@ isOneToOne: false
 "mcp_resolve_card":
 { Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
                            },
+"mcp_retarget_tag_references":
+{ Args: { "p_source_tag_id": string,"p_target_tag_id": string,"p_workspace_id": string }; Returns: Json
+                           },
 "mcp_revive_board":
 { Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
                            },

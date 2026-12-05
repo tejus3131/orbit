@@ -59,11 +59,12 @@ select is(array(select proname::text from per_op where prosecdef order by 1),
             'mcp_add_team_member',
             'mcp_remove_team_member',
             'mcp_resolve_access_request',
+            'mcp_retarget_tag_references',
             'mcp_set_board_access',
             'mcp_set_board_team_access',
             'mcp_update_member_role'
           ]::text[],
-          'only the notification-writing ops are SECURITY DEFINER (0111: their rows name other people, so they state the caller checks themselves)');
+          'only the notification-writing ops are SECURITY DEFINER (0111: their rows name other people, so they state the caller checks themselves) — plus 0127''s reference retarget (a merge rewrites OTHER members'' chip hrefs, which author-only RLS would refuse; the 0046 dismiss pattern, its own owner/admin guard checked against the caller''s claims)');
 
 -- The caller guard: a per-op call must act as its own JWT subject.
 set local role authenticated;
