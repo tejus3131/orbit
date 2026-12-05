@@ -17,6 +17,10 @@ date."
   current workspace. Results only include cards on the current
   workspace's boards that the caller can see; MCP results only include
   rows the caller can see across their workspaces (`0042_global_search.sql`).
+  Web search also excludes retired boards (#268) — a retired board's cards
+  exist but stay out of the default search until it's revived; MCP
+  reads keep seeing them (an agent can still be pointed at one, the
+  same way a link still opens it).
 - **Web (`searchCards`, `src/lib/boards/search.ts`), cards only:**
   - a bare integer or `#N` is a card-number lookup: cards carrying
     that number first, then the usual text matches. Card numbers are

@@ -485,11 +485,9 @@ describe('the local/fresh split under a revoked session', () => {
     expect(from).not.toHaveBeenCalled();
   });
 
-  it('a permanent board delete refuses the session at once', async () => {
+  it('a board retire (the deleteBoard entry) refuses the session at once', async () => {
     const boardId = '44444444-4444-4444-4444-444444444444';
-    await expect(runInScope(() => deleteBoard(boardId, true))).rejects.toThrowError(
-      'Sign in first',
-    );
+    await expect(runInScope(() => deleteBoard(boardId))).rejects.toThrowError('Sign in first');
     expect(getUser).toHaveBeenCalled();
   });
 

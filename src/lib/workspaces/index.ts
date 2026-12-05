@@ -11,7 +11,7 @@ export type {
   WorkspaceDetail,
   WorkspaceRole,
 } from './types';
-export { WORKSPACE_COOKIE } from './types';
+export { WORKSPACE_COOKIE, EMPTY_DETAIL } from './types';
 
 export {
   getMyWorkspaces,
@@ -36,7 +36,6 @@ export {
   updateBoardCreation,
   updateInviteDomains,
   deleteWorkspace,
-  purgeAllBoards,
 } from './settings';
 
 export { inviteMember, revokeInvite, acceptInvite } from './invites';

@@ -31,6 +31,7 @@ const detail = (): WorkspaceDetail => ({
   members: [member()],
   invites: [],
   boards: [{ id: BOARD_ID, name: 'Roadmap' }],
+  retiredBoards: [],
   access: {},
   tags: [],
   teams: [],
@@ -46,7 +47,7 @@ const harness = (over: { isWsAdmin: boolean; accessDelegation: boolean }) => {
       board={{ name: 'Roadmap', description: '', owner_id: 'owner-1' }}
       canEdit={over.isWsAdmin}
       isWsAdmin={over.isWsAdmin}
-      canDelete={over.isWsAdmin}
+      canRetire={over.isWsAdmin}
       accessDelegation={over.accessDelegation}
       onToggleDelegation={onToggleDelegation}
       detail={detail()}
@@ -60,7 +61,7 @@ const harness = (over: { isWsAdmin: boolean; accessDelegation: boolean }) => {
       onEffectiveAccess={() => null}
       onIsGrantable={() => false}
       onChangeAccess={vi.fn()}
-      onDelete={vi.fn()}
+      onRetire={vi.fn()}
       onClose={vi.fn()}
       cardCount={0}
       resolvedCards={[] as CardView[]}

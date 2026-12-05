@@ -37,7 +37,7 @@ const ALLOW = {
     why: 'the persisted-outbox controller (#144/#145 semantics); deliberately frozen, not in #137 scope',
   },
   'src/routes/index.tsx': {
-    lines: 640,
+    lines: 635,
     why: 'the dashboard; #137 remaining (the cards, workspace cards and the new-board modal are extracted — the engine wiring and the masonry section are left)',
   },
 };

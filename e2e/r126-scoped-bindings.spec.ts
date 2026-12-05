@@ -194,15 +194,16 @@ async function createBoard(page: Page, boardName: string): Promise<void> {
   await expect(page.getByRole('link', { name: boardName })).toBeVisible();
 }
 
-/** Delete a board card from the dashboard (owner × → Delete?). The ×
+/** Retire a board card from the dashboard (owner × → Retire?). The ×
  *  is `hidden` until the card's `group-hover` — and click() waits for
  *  visibility BEFORE moving the mouse, so it can never reveal the
- *  button itself: hover the card first. */
-async function deleteBoardCard(page: Page, boardName: string): Promise<void> {
+ *  button itself: hover the card first. #268 — retire replaced delete;
+ *  a journey's fresh board holds no cards, so the precondition holds. */
+async function retireBoardCard(page: Page, boardName: string): Promise<void> {
   const boardCard = page.locator('li').filter({ hasText: boardName });
   await boardCard.hover();
-  await boardCard.getByTitle('Delete board').click();
-  await boardCard.getByRole('button', { name: 'Delete?' }).click();
+  await boardCard.getByTitle('Retire board').click();
+  await boardCard.getByRole('button', { name: 'Retire?' }).click();
   await expect(page.getByRole('link', { name: boardName })).toHaveCount(0);
 }
 
@@ -235,18 +236,19 @@ async function restoreSeed(
         await expect(demote).toHaveCount(0);
       }
     }
-    // The noise board: delete it if a journey died between create and
-    // delete; either way a fresh load must no longer list it. (The × is
-    // hover-only — reveal it before asking whether it's there.)
+    // The noise board: retire it if a journey died between create and
+    // retire; either way a fresh load must no longer list it (retired
+    // boards leave the dashboard). (The × is hover-only — reveal it
+    // before asking whether it's there.)
     if (options.boardName) {
       await openWorkspace(page, 'Seed Alpha');
       const boardCard = page.locator('li').filter({ hasText: options.boardName });
       if ((await boardCard.count()) > 0) {
         await boardCard.hover();
-        const deleteBoard = boardCard.getByTitle('Delete board');
-        if (await deleteBoard.isVisible()) {
-          await deleteBoard.click();
-          await boardCard.getByRole('button', { name: 'Delete?' }).click();
+        const retireBoard = boardCard.getByTitle('Retire board');
+        if (await retireBoard.isVisible()) {
+          await retireBoard.click();
+          await boardCard.getByRole('button', { name: 'Retire?' }).click();
         }
       }
       await expect(page.getByRole('link', { name: options.boardName })).toHaveCount(0);
@@ -328,7 +330,7 @@ test('workspace A noise never reaches a workspace B viewer', async ({ browser })
     await test.step('a board create and delete in A', async () => {
       await openWorkspace(olivia, 'Seed Alpha');
       await createBoard(olivia, boardName);
-      await deleteBoardCard(olivia, boardName);
+      await retireBoardCard(olivia, boardName);
     });
 
     // Let any (wrong) propagation land inside the window before judging.
@@ -406,7 +408,7 @@ test('a teammate’s board change reaches the dashboard live, exactly once', asy
     await test.step('the delete arrives too (replica identity full)', async () => {
       const baseAfterCreate = await boardsPushes(page);
       const fetched = collectRefetches(page);
-      await deleteBoardCard(olivia, boardName);
+      await retireBoardCard(olivia, boardName);
       await expect(page.getByRole('link', { name: boardName })).toHaveCount(0);
       await page.waitForTimeout(1_500);
       // The DELETE's old record must carry workspace_id for the filter

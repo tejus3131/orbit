@@ -214,9 +214,12 @@ export function createBoardOps(props: RouteProps<'/b/:boardId'>, sync: BoardSync
 
   // Viewers see the board without the editing surface: no mutation UI, no
   // drag; their effective access comes with every snapshot. Offline is
-  // the same surface for everyone: read-only.
+  // the same surface for everyone: read-only. So is a retired board
+  // (#268) — the database refuses every write; the UI just stops
+  // offering them.
   const offline = useOffline();
-  const canEdit = () => view().myAccess === 'edit' && !offline();
+  const canEdit = () =>
+    view().myAccess === 'edit' && !offline() && view().board.retired_at === null;
 
   return {
     addCard,

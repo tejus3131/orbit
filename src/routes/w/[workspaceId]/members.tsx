@@ -21,6 +21,7 @@ import {
 import {
   getWorkspaceSnapshot,
   workspaceStream,
+  EMPTY_DETAIL,
   type InviteRole,
   type WorkspaceDetail,
 } from '../../../lib/workspaces';
@@ -35,21 +36,9 @@ import { MembersList } from '../../../components/members/MembersList';
 import { TeamsSection } from '../../../components/members/TeamsSection';
 import { InviteAllowlist } from '../../../components/members/InviteAllowlist';
 import { BoardCreationPolicy } from '../../../components/members/BoardCreationPolicy';
+import { RetiredBoards } from '../../../components/members/RetiredBoards';
 import { DangerZone } from '../../../components/members/DangerZone';
 import { inviteRow } from '../../../components/members/invite-row';
-
-const EMPTY_DETAIL: WorkspaceDetail = {
-  workspace: { id: '', name: '', invite_domains: [], board_creation: 'team_admins' },
-  myRole: null,
-  members: [],
-  invites: [],
-  boards: [],
-  access: {},
-  tags: [],
-  teams: [],
-  deactivatedTeams: [],
-  teamAccess: {},
-};
 
 export default function MembersPage(props: RouteProps<'/w/:workspaceId/members'>) {
   const navigate = useNavigate();
@@ -79,6 +68,7 @@ export default function MembersPage(props: RouteProps<'/w/:workspaceId/members'>
       tags: snapshot.tags.slice(),
       teams: snapshot.teams.map((team) => ({ ...team, members: team.members.slice() })),
       deactivatedTeams: snapshot.deactivatedTeams.slice(),
+      retiredBoards: snapshot.retiredBoards.slice(),
       teamAccess: Object.fromEntries(
         Object.entries(snapshot.teamAccess).map(([key, value]) => [key, value.slice()]),
       ),
@@ -274,16 +264,17 @@ export default function MembersPage(props: RouteProps<'/w/:workspaceId/members'>
                 onRelayTeamOp={relayTeamOp}
               />
 
+              <RetiredBoards
+                boards={data().retiredBoards}
+                admin={isAdmin()}
+                onRelay={relayTeamOp}
+              />
+
               <DangerZone
                 workspaceId={props.params.workspaceId}
                 workspaceName={data().workspace.name}
-                boardCount={data().boards.length}
                 myRole={data().myRole}
                 onError={setError}
-                onBoardsPurged={async () => {
-                  await engine.refresh();
-                  revalidate('boards');
-                }}
               />
             </>
           )}

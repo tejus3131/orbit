@@ -55,6 +55,8 @@ const base = (): BoardSnapshot => ({
     client_op: null,
     description: '',
     access_delegation: false,
+    retired_at: null,
+    retired_by: null,
   },
   lists: [
     {
@@ -182,10 +184,14 @@ const WS_SAMPLES: Record<WorkspaceOpPayload['kind'], WorkspaceOpPayload> = {
       updated_at: '',
       client_op: 'co-4',
       access_delegation: false,
+      retired_at: null,
+      retired_by: null,
       description: '',
     },
   },
   'board-deleted': { kind: 'board-deleted', boardId: 'b2' },
+  'board-retired': { kind: 'board-retired', boardId: 'b2', name: 'Design' },
+  'board-revived': { kind: 'board-revived', boardId: 'b2', name: 'Design' },
   'team-created': { kind: 'team-created', teamId: 't1', name: 'Core', description: '' },
   'team-deleted': { kind: 'team-deleted', teamId: 't1' },
   'team-member': { kind: 'team-member', teamId: 't1', userId: 'u2', role: 'admin' },

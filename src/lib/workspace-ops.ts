@@ -45,6 +45,13 @@ export type AccessChangedOp = {
 };
 export type BoardCreatedOp = { kind: 'board-created'; board: BoardSummary };
 export type BoardDeletedOp = { kind: 'board-deleted'; boardId: string };
+/** A board left the live surfaces (#268): off the dashboard and pickers,
+ *  read-only, everything kept. `name` rides the payload because the
+ *  receiver's snapshot may not hold the row anymore. */
+export type BoardRetiredOp = { kind: 'board-retired'; boardId: string; name: string };
+/** A retired board came back (#268) — revivable by the same people who
+ *  could retire it. */
+export type BoardRevivedOp = { kind: 'board-revived'; boardId: string; name: string };
 export type TeamCreatedOp = {
   kind: 'team-created';
   teamId: string;
@@ -85,6 +92,8 @@ export type WorkspaceOpPayload =
   | AccessChangedOp
   | BoardCreatedOp
   | BoardDeletedOp
+  | BoardRetiredOp
+  | BoardRevivedOp
   | TeamCreatedOp
   | TeamDeletedOp
   | TeamMemberOp
@@ -104,6 +113,8 @@ export const WS_OPS_KNOWN: ReadonlySet<string> = new Set<WorkspaceOpPayload['kin
   'access-changed',
   'board-created',
   'board-deleted',
+  'board-retired',
+  'board-revived',
   'team-created',
   'team-deleted',
   'team-member',
@@ -167,7 +178,12 @@ export const DESCRIBE_WS_OP: WsOpDescribers = {
       : `set ${who} to ${p.access} access${on && ` on ${on}`}`;
   },
   'board-created': (p) => `create board “${p.board.name}”`,
-  'board-deleted': (p, ctx) => `delete board ${quoted(ctx.boardName?.(p.boardId), 'that board')}`,
+  // The dashboard's delete button is a retire underneath (#268) — the
+  // queued kind keeps its name (outbox vocabulary), the sentence tells
+  // the person what actually happens.
+  'board-deleted': (p, ctx) => `retire board ${quoted(ctx.boardName?.(p.boardId), 'that board')}`,
+  'board-retired': (p) => `retire board ${quoted(p.name, 'that board')}`,
+  'board-revived': (p) => `revive board ${quoted(p.name, 'that board')}`,
   'team-created': (p) => `create team “${p.name}”`,
   'team-deleted': (p, ctx) => `delete team ${quoted(ctx.teamName?.(p.teamId), 'that team')}`,
   'team-member': (p, ctx) => {
@@ -228,6 +244,10 @@ export function guardsForDetailOp(payload: WorkspaceOpPayload, meId: string | nu
         return [`team:${payload.teamId}:${payload.userId}`];
       case 'team-access':
         return [`team-access:${payload.boardId}:${payload.teamId}`];
+      // The revived row's one-frame home (#268): until the durable
+      // snapshot carries it, the merge must not drop it back out.
+      case 'board-revived':
+        return [payload.boardId];
       case 'ws-policy-changed':
         return ['ws-policy'];
       default:
@@ -340,6 +360,22 @@ export function applyDetailOp(
       }
       return;
     }
+    // #268 — a revive is the one board op this surface applies itself:
+    // the row is already in retiredBoards (no invention), so it returns
+    // to the live list in one frame. A retire rides the durable stream
+    // (the boards wake is wired) — applying it here would fight a
+    // pre-retire snapshot merge for the row.
+    case 'board-revived': {
+      const retired = draft.retiredBoards.find((b) => b.id === payload.boardId);
+      if (!retired) return;
+      draft.retiredBoards = draft.retiredBoards.filter((b) => b.id !== payload.boardId);
+      if (!draft.boards.some((b) => b.id === payload.boardId)) {
+        draft.boards = [...draft.boards, { id: retired.id, name: retired.name }].sort((a, b) =>
+          a.name.localeCompare(b.name),
+        );
+      }
+      return;
+    }
     default:
       return; // board ops live on the dashboard engine, not this snapshot
   }
@@ -396,6 +432,8 @@ export function echoDetailOp(
           JSON.stringify(durable.workspace.invite_domains) ===
             JSON.stringify(payload.inviteDomains))
       );
+    case 'board-revived':
+      return durable.boards.some((b) => b.id === payload.boardId);
     default:
       return false;
   }
@@ -490,6 +528,7 @@ export function mergeWorkspaceDetail(
   }
   draft.teams = teams;
   draft.deactivatedTeams = snapshot.deactivatedTeams.slice();
+  draft.retiredBoards = snapshot.retiredBoards.slice();
   draft.teamAccess = teamAccess;
 }
 
@@ -500,6 +539,7 @@ export function guardsForBoardsOp(payload: WorkspaceOpPayload): string[] {
     case 'board-created':
       return [payload.board.id];
     case 'board-deleted':
+    case 'board-retired':
       return [payload.boardId];
     default:
       return [];
@@ -519,6 +559,9 @@ export function applyBoardsOp(draft: BoardsSnapshot, payload: WorkspaceOpPayload
       }
       return;
     case 'board-deleted':
+    // A retire leaves the live list the same way (#268) — the row is
+    // gone from view either way, and the durable stream confirms it.
+    case 'board-retired':
       draft.boards = draft.boards.filter((b) => b.id !== payload.boardId);
       return;
     default:
@@ -531,6 +574,7 @@ export function echoBoardsOp(durable: BoardsSnapshot, payload: WorkspaceOpPayloa
     case 'board-created':
       return durable.boards.some((b) => b.client_op === payload.board.client_op);
     case 'board-deleted':
+    case 'board-retired':
       return !durable.boards.some((b) => b.id === payload.boardId);
     default:
       return false;

@@ -103,9 +103,9 @@ export default function McpDocsPage() {
           <code>invite_member</code>.
         </li>
         <li>
-          Destructive tools (<code>delete_board</code>, <code>delete_list</code>) match the web
-          app's own permission checks. Cards are never deleted — a board holding them purges only
-          with <code>force: true</code>.
+          End-of-life tools (<code>delete_board</code> retires, <code>revive_board</code> restores)
+          match the web app's own permission checks. Cards are never deleted — a board that holds
+          work keeps it, read-only, until someone revives the board.
         </li>
       </ul>
 

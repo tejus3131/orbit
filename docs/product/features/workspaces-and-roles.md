@@ -56,9 +56,11 @@ email domains can be invited."
   Reinvite button and MCP `invite_member` both re-upsert the row with a
   fresh window (the link is unchanged). The members page badges expired
   invites. Only workspace owners and admins can write invite rows.
-- **Delete guard** (`guard_workspace_delete`, latest in `0085`): refuses
-  while other members remain or while any board holds cards. Owners purge
-  boards first (`purge_workspace_boards`).
+- **Delete guard** (`guard_workspace_delete`, latest in `0119`): refuses
+  while other members remain or while any board holds work — a card or a
+  chat message (`#268`). The bulk purge left the settings page with it:
+  boards retire instead (nothing lost, revivable), and a workspace
+  deletes only when its boards hold nothing a person made.
 - **Teams** (`0023`, `0025`): name 1–60 characters. Team role `admin` |
   `member`. Workspace owners/admins create teams, and team admins manage
   membership. A team with members can't be deleted
@@ -88,7 +90,7 @@ Notifications of kind `invite`, `role_changed`, `team_added`,
   error and keeps the typed name; the submit shows its pending state
   and can't be double-sent (#235, held by the J7 journeys).
 - `/w/[workspaceId]/members`: roster, roles, invites, teams, policy,
-  allowlist, danger zone.
+  allowlist, retired boards (Revive, `#268`), danger zone.
 - `/w/[workspaceId]/t/[teamId]`: a team page.
 - `/invite/[token]`: accept an invite after sign-in.
 - Signed-out visits to `/w/…` redirect to sign-in and come back

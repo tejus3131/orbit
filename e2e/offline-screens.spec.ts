@@ -174,13 +174,18 @@ test('offline board settings are read only, access controls included', async ({ 
   await page.locator('section[data-column]').first().waitFor({ state: 'visible', timeout: 15_000 });
   await ctx.setOffline(true);
 
-  // The settings drawer opens from cache: access, delegation and delete
-  // disable with the why, and the board's own writing is read only too
+  // The settings drawer opens from cache: access and delegation disable
+  // with the why, the retire section states its precondition (Roadmap
+  // has open cards), and the board's own writing is read only too
   // (ADR-0026).
   await page.getByTitle('Board settings — name, description, member access').click();
   await expect(page.getByText('Access on this board')).toBeVisible();
   await expect(page.getByRole('button', { name: 'None', exact: true }).first()).toBeDisabled();
-  await expect(page.getByRole('button', { name: 'Delete this board' })).toBeDisabled();
+  // #268 — delete became retire. Roadmap still has open cards, so the
+  // section's honest offline state is its precondition message: there
+  // is no control to disable — nothing retires an unsettled board.
+  await expect(page.getByText('Retire this board')).toBeVisible();
+  await expect(page.getByText(/retires only when none of its cards is still open/)).toBeVisible();
   await expect(page.getByText(NOTE).first()).toBeVisible();
 
   const details = page.getByText('Details', { exact: true }).locator('xpath=ancestor::section[1]');

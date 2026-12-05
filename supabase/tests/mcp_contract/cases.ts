@@ -27,6 +27,7 @@ export const ALL_TOOLS: string[] = [
   'create_board',
   'rename_board',
   'delete_board',
+  'revive_board',
   'update_board',
   'create_list',
   'rename_list',
@@ -215,7 +216,18 @@ export const CASES: Record<string, ToolCases> = {
     happy: {
       args: () => ({ board_id: world.boardDel }),
       check: (d) => {
-        assert(d.deleted === true && d.board_id === world.boardDel, 'delete payload mismatch');
+        // #268 — the op retires: nothing is removed, the note says so.
+        assert(d.retired === true && d.board_id === world.boardDel, 'retire payload mismatch');
+      },
+    },
+    invalid: { args: () => ({ board_id: missingId() }), code: 'NOT_FOUND' },
+    scope: { args: () => ({ board_id: world.board2 }), token: 'readOnly', code: 'OUT_OF_SCOPE' },
+  },
+  revive_board: {
+    happy: {
+      args: () => ({ board_id: world.boardRev }),
+      check: (d) => {
+        assert(d.revived === true && d.board_id === world.boardRev, 'revive payload mismatch');
       },
     },
     invalid: { args: () => ({ board_id: missingId() }), code: 'NOT_FOUND' },

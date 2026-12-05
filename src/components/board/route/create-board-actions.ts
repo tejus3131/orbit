@@ -1,7 +1,7 @@
 // Extracted from the board route (card #137): the settings drawer's
 // half of the page — the workspace-detail memo and role gates, the
 // workspace op author path (wsRunOp) and its relay mirrors, the
-// effective-access resolver, the board delete flow, and the comment
+// effective-access resolver, the board retire flow, and the comment
 // relay halves (postComment/commentFailed). A helper module (not a
 // component) so the route stays a wiring file (L5 rule 6); called
 // synchronously from the route's setup, so every signal/effect/memo
@@ -9,7 +9,7 @@
 import { revalidate, type RouteProps } from '@solidjs/router';
 import { createEffect, createMemo, createSignal } from 'solid-js';
 
-import { deleteBoard } from '../../../lib/boards';
+import { retireBoard as retireBoardServer } from '../../../lib/boards';
 import { errorMessage } from '../../../lib/error-message';
 import { ACCESS_ENTITY } from '../../../lib/sync';
 import {
@@ -57,7 +57,9 @@ export function createBoardActions(
   );
   const myRole = () => detail().myRole;
   const isWsAdmin = () => myRole() === 'owner' || myRole() === 'admin';
-  const canDeleteBoard = () => view().board.owner_id === (me()?.id ?? '') || isWsAdmin();
+  // The retire right is the delete right (#268): the member creator or a
+  // workspace owner/admin — the RPC re-checks the same ladder.
+  const canRetireBoard = () => view().board.owner_id === (me()?.id ?? '') || isWsAdmin();
   /** The viewer's workspace delete role on this board (owners/admins may
    *  delete others' messages — not edit them; 0057). */
   const myWsRole = () => {
@@ -240,23 +242,28 @@ export function createBoardActions(
   const isGrantable = (_member: Member) => true;
 
   const [deleting, setDeleting] = createSignal(false);
-  /** purge = the deliberate end-of-life (0061): only the settings drawer
-   *  passes it, after a typed confirmation when cards are involved. */
-  const removeBoard = async (purge = false) => {
+  /** Retire this board (#268): off the live surfaces, read-only, nothing
+   *  lost — the server refuses while any card is still open, and the
+   *  RPC re-checks the right (creator or ws owner/admin). */
+  const retireBoard = async () => {
     setSettingsError(null);
     setDeleting(true);
     try {
-      await deleteBoard(props.params.boardId, purge || undefined);
-      // Relay-after-ack (server-minted identity): open dashboards drop the
-      // board instantly; the durable echo covers everyone else.
+      await retireBoardServer(props.params.boardId);
+      // Relay-after-ack (server-minted identity): open dashboards drop
+      // the board in one frame; the durable echo covers everyone else.
       wsRelay.broadcastOp({
         opId: crypto.randomUUID(),
-        payload: { kind: 'board-deleted', boardId: props.params.boardId },
+        payload: {
+          kind: 'board-retired',
+          boardId: props.params.boardId,
+          name: view().board.name,
+        },
       });
       navigate('/');
     } catch (error) {
       setDeleting(false);
-      setSettingsError(errorMessage(error, 'Could not delete the board'));
+      setSettingsError(errorMessage(error, 'Could not retire the board'));
     }
   };
 
@@ -290,7 +297,7 @@ export function createBoardActions(
     setSettingsError,
     detail,
     isWsAdmin,
-    canDeleteBoard,
+    canRetireBoard,
     myWsRole,
     myTeamAdminOnBoard,
     changeAccess,
@@ -300,7 +307,7 @@ export function createBoardActions(
     effectiveAccess,
     isGrantable,
     deleting,
-    removeBoard,
+    retireBoard,
     postComment,
     commentFailed,
   };
