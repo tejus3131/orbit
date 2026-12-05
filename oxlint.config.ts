@@ -21,6 +21,13 @@ export default defineConfig({
       rules: { 'no-console': 'off' },
     },
     {
+      // The e2e journeys print their measurement lines for the CI run
+      // log (the workflow's summary reads them — j10's perf journey);
+      // same class as scripts/**.
+      files: ['e2e/**'],
+      rules: { 'no-console': 'off' },
+    },
+    {
       // The loggers own the console — the emit primitives everything
       // else must call instead (see the rule above).
       files: ['src/lib/logger.ts', 'src/server/logger.ts', 'supabase/functions/mcp/logger.ts'],
