@@ -66,8 +66,15 @@ async function call(path, options = {}) {
     },
   });
   if (!res.ok) {
+    // The upstream body joins the message: the seed's own logs carry no
+    // identity (the emails ride request bodies, never our log lines),
+    // and GoTrue's 4xx bodies name the refusal (invalid email, signup
+    // disabled, …) without ever echoing the password — without it this
+    // failure was undiagnosable from the run log alone.
+    const body = await res.text();
     throw new Error(
-      `seed-perf-mention: ${options.method ?? 'GET'} ${path.split('?')[0]} → ${res.status}`,
+      `seed-perf-mention: ${options.method ?? 'GET'} ${path.split('?')[0]} → ${res.status}` +
+        (body ? `: ${body.slice(0, 300)}` : ''),
     );
   }
   const text = await res.text();
