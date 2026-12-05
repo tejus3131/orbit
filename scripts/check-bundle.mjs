@@ -1,0 +1,139 @@
+#!/usr/bin/env node
+// The bundle budget check (card #138): per-route initial JS, measured
+// from the build output (dist/client). No budget is a budget that is
+// always exceeded — so the table below is a ceiling with a number on
+// it, and it only ever shrinks:
+//   - a route over its budget → fail (split it first);
+//   - a route comfortably under its budget → "shrink the table"
+//     (lower the entry in the same PR that shrank it).
+// The measurement is derived from the build output the way a browser
+// sees it: the entry chunk's static import closure plus the route
+// chunk's static import closure (dynamic imports and the chunks they
+// pull are deliberately NOT initial JS — that is the point of lazy()).
+// Run it after `pnpm build` (the quality workflow's client job does).
+
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { gzipSync } from 'node:zlib';
+import path from 'node:path';
+
+const DIST_ASSETS = 'dist/client/assets';
+const ENTRY_PREFIX = 'virtual_solid-ssr-entry-client';
+
+/** The routes with a first-load budget (gzip KiB). `/w/:id/tags/:tagId`
+ *  is the tag hub; `/docs/mcp` is the docs route. */
+export const BUDGETS = {
+  '/': 325,
+  '/b/:boardId': 390,
+  '/w/:workspaceId/tags/:tagId': 320,
+  '/docs/mcp': 318,
+};
+
+// Minified module graph: double-quoted specifiers are static imports
+// (`import{a}from"./x.js"`, `import"./y.js"`, `export{a}from"./x.js"`);
+// backticked `import(`./x.js`)` are dynamic and stay lazy.
+const STATIC_RE = /(?:from|import)"([^"]+)"/g;
+const DYNAMIC_ROUTE_RE = /build:\(\)=>\w+\(\(\)=>import\(`\.\/([^`]+)`\)[^{]*?,path:`([^`]+)`/g;
+
+function readChunks() {
+  if (!existsSync(DIST_ASSETS)) {
+    console.error('check:bundle: no build output — run `pnpm build` first.');
+    process.exit(1);
+  }
+  const chunks = new Map();
+  for (const name of readdirSync(DIST_ASSETS)) {
+    if (!name.endsWith('.js')) continue;
+    const file = path.join(DIST_ASSETS, name);
+    const code = readFileSync(file, 'utf8');
+    chunks.set(name, {
+      raw: code.length,
+      gz: gzipSync(code).length,
+      statics: [...code.matchAll(STATIC_RE)].map((m) => m[1]),
+      code,
+    });
+  }
+  if (chunks.size === 0) {
+    console.error('check:bundle: no JS chunks found — run `pnpm build` first.');
+    process.exit(1);
+  }
+  return chunks;
+}
+
+function entryChunkOf(chunks) {
+  const name = [...chunks.keys()].find((n) => n.startsWith(ENTRY_PREFIX));
+  if (!name) {
+    console.error(`check:bundle: entry chunk (${ENTRY_PREFIX}*) not found.`);
+    process.exit(1);
+  }
+  return name;
+}
+
+/** path → route chunk, from the file-routes table compiled into the
+ *  entry chunk (`build:()=>…import(`./chunk.js`)…,path:`…`). */
+export function routeChunksOf(chunks, entry) {
+  const routes = new Map();
+  const scan = (name) => {
+    const chunk = chunks.get(name);
+    if (!chunk) return;
+    for (const match of chunk.code.matchAll(DYNAMIC_ROUTE_RE)) {
+      routes.set(match[2], match[1]);
+    }
+  };
+  scan(entry);
+  for (const dep of chunks.get(entry).statics) scan(dep);
+  return routes;
+}
+
+/** The static import closure of a chunk (itself included). Specifiers
+ *  are relative ('./x.js'); the map is keyed by file name. */
+export function closureOf(chunks, root) {
+  const seen = new Set();
+  const stack = [root];
+  while (stack.length > 0) {
+    const name = stack.pop();
+    if (!name || seen.has(name) || !chunks.has(name)) continue;
+    seen.add(name);
+    for (const dep of chunks.get(name).statics) stack.push(dep.replace(/^\.\//, ''));
+  }
+  return seen;
+}
+
+export function initialFor(chunks, entry, routeChunk) {
+  const files = closureOf(chunks, entry);
+  if (routeChunk) for (const f of closureOf(chunks, routeChunk)) files.add(f);
+  let raw = 0;
+  let gz = 0;
+  for (const f of files) {
+    raw += chunks.get(f).raw;
+    gz += chunks.get(f).gz;
+  }
+  return { files: [...files].sort(), raw, gz };
+}
+
+const chunks = readChunks();
+const entry = entryChunkOf(chunks);
+const routes = routeChunksOf(chunks, entry);
+
+let failed = false;
+for (const [routePath, budgetKiB] of Object.entries(BUDGETS)) {
+  const routeChunk = routes.get(routePath);
+  if (!routeChunk) {
+    console.error(`check:bundle: route ${routePath} not found in the build output.`);
+    failed = true;
+    continue;
+  }
+  const { raw, gz, files } = initialFor(chunks, entry, routeChunk);
+  const budget = Math.round(budgetKiB * 1024);
+  const mark = gz <= budget ? 'ok' : 'OVER';
+  if (gz > budget) failed = true;
+  console.log(
+    `${mark.padEnd(4)} ${routePath.padEnd(30)} ${(gz / 1024).toFixed(1).padStart(7)} KiB gz` +
+      ` / ${(raw / 1024).toFixed(0).padStart(5)} KiB raw · budget ${budgetKiB} KiB · ${files.length} chunks`,
+  );
+  if (gz > budget) {
+    for (const f of initialFor(chunks, entry, routeChunk).files) {
+      console.log(`       ${f} (${(chunks.get(f).gz / 1024).toFixed(1)} KiB gz)`);
+    }
+  }
+}
+
+if (failed) process.exit(1);

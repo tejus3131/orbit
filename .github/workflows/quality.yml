@@ -245,6 +245,12 @@ jobs:
         env:
           VITE_SUPABASE_URL: ${{ vars.PREVIEW_SUPABASE_URL }}
           VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.PREVIEW_SUPABASE_PUBLISHABLE_KEY }}
+      # Bundle budgets (#138): the build above IS the measurement — no
+      # extra tooling, the per-route initial-JS ceilings in
+      # scripts/check-bundle.mjs are checked against this artifact.
+      # No secrets: reads dist/client only.
+      - name: Bundle budgets
+        run: pnpm check:bundle
       # Boot check (#253): CI built the Worker but nothing ran it — e2e
       # serves the build with Node — so a Worker-only boot break (a
       # top-level `new URL(…, import.meta.url)` once stopped every
