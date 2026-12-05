@@ -195,8 +195,11 @@ jobs:
     # a red shard would leave this check green-or-invisible and the
     # PR mergeable. !cancelled() runs the gate even when a shard
     # failed, so the step below can turn that into a red check. Do
-    # not "simplify" this away.
-    if: ${{ !cancelled() }}
+    # not "simplify" this away. The draft half keeps a draft PR from
+    # showing a green e2e-full for a suite that skipped (draft guard
+    # upstream) — skipped reads as success to branch protection, and
+    # to a human skimming checks the same way.
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.draft != true) }}
     runs-on: ubuntu-latest
     timeout-minutes: 1
     steps:

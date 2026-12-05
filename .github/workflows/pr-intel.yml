@@ -356,6 +356,11 @@ jobs:
       # flags, so no drift is possible) — this job needs neither pnpm
       # nor node_modules: pr-intel runs on the runner's stock node, like
       # the migration guard does.
+      # Same reservation as the other stack jobs (#303): keep the
+      # runner's ephemeral range off the stack's 54321-54324.
+      - name: Reserve the stack's ports (shrink the ephemeral range)
+        if: steps.migrations.outputs.added == 'true'
+        run: sudo sysctl -w net.ipv4.ip_local_port_range="32768 54320"
       - name: Start local Supabase stack
         if: steps.migrations.outputs.added == 'true'
         run: supabase start

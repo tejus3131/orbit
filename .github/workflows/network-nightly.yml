@@ -54,6 +54,9 @@ jobs:
         uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
         with:
           version: 3.4.0
+      # Same reservation as the other stack jobs (#303).
+      - name: Reserve the stack's ports (shrink the ephemeral range)
+        run: sudo sysctl -w net.ipv4.ip_local_port_range="32768 54320"
       - name: Start stack + run migrations + seed
         run: pnpm dev:stack && pnpm dev:reset
       # The matrix's own Playwright project (E2E_NETWORK,
