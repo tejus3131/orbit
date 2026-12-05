@@ -115,7 +115,7 @@ export default function McpAuthorizePage() {
     <main class="mx-auto max-w-xl px-4 py-10">
       <MembershipWatch />
       <Title>Authorize agent — {brand.name}</Title>
-      <p class="text-xs font-semibold uppercase tracking-wider text-indigo-500">
+      <p class="text-xs font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
         Connect your AI agent
       </p>
       <h1 class="mt-1 text-2xl font-bold tracking-tight">

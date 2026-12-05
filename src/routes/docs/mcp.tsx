@@ -19,7 +19,7 @@ export default function McpDocsPage() {
         description={`Connect AI agents to ${brand.name} over the Model Context Protocol — boards, cards, chat, workspaces, under your permissions.`}
         path="/docs/mcp"
       />
-      <p class="text-xs font-semibold uppercase tracking-wider text-indigo-500">
+      <p class="text-xs font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
         {brand.name} docs
       </p>
       <h1 class="mt-1 text-2xl font-bold tracking-tight">Connect your AI agents (MCP)</h1>

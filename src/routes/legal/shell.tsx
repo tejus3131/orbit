@@ -17,11 +17,11 @@ export function LegalPage(props: {
     <main class="mx-auto max-w-3xl px-4 py-10">
       <SeoHead title={props.title} description={props.description} path={props.path} />
       <h1 class="text-2xl font-semibold tracking-tight">{props.title}</h1>
-      <p class="mt-1 text-xs text-neutral-400">Effective {props.updated}</p>
+      <p class="mt-1 text-xs text-neutral-500 dark:text-neutral-400">Effective {props.updated}</p>
       <div class="mt-6 space-y-6 text-sm leading-relaxed text-neutral-700 dark:text-neutral-300">
         {props.children}
       </div>
-      <p class="mt-10 border-t border-neutral-200 pt-4 text-xs text-neutral-400 dark:border-neutral-800">
+      <p class="mt-10 border-t border-neutral-200 pt-4 text-xs text-neutral-500 dark:text-neutral-400 dark:border-neutral-800">
         Questions about this page?{' '}
         <a href="/contact" class="text-indigo-600 underline dark:text-indigo-400">
           Contact us

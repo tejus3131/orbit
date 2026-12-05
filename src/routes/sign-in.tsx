@@ -187,7 +187,7 @@ export default function SignIn() {
               </p>
             </Show>
             <Show when={cancelled()}>
-              <p class="text-xs text-neutral-400">
+              <p class="text-xs text-neutral-500 dark:text-neutral-400">
                 Cancelled — nothing was signed in. Try again, or use the email link.
               </p>
             </Show>
@@ -209,7 +209,7 @@ export default function SignIn() {
 
           <div class="mt-4 flex items-center gap-3">
             <span class="h-px flex-1 bg-neutral-200 dark:bg-neutral-800" />
-            <span class="text-xs text-neutral-400">or</span>
+            <span class="text-xs text-neutral-500 dark:text-neutral-400">or</span>
             <span class="h-px flex-1 bg-neutral-200 dark:bg-neutral-800" />
           </div>
 
@@ -246,7 +246,7 @@ export default function SignIn() {
           </For>
         </Show>
       </div>
-      <p class="mt-4 text-center text-xs text-neutral-400">
+      <p class="mt-4 text-center text-xs text-neutral-500 dark:text-neutral-400">
         Sessions persist — you won't need a new link every visit. By continuing you accept the{' '}
         <a href="/legal/terms" class="underline hover:text-neutral-600 dark:hover:text-neutral-300">
           Terms

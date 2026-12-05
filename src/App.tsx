@@ -112,7 +112,7 @@ function AppBoundaryError(props: {
 
 function RouteLoading() {
   return (
-    <div role="status" class="p-6 text-sm text-neutral-400">
+    <div role="status" class="p-6 text-sm text-neutral-500 dark:text-neutral-400">
       Loading…
     </div>
   );
