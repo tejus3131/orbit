@@ -332,6 +332,10 @@ export function BoardColumn(props: {
       <Show when={!props.collapsed}>
         <div
           data-cards-scroll
+          // Keyboard-reachable (#181/axe scrollable-region-focusable): a
+          // windowed long column is a real scroll region — arrows and
+          // PgUp/PgDn must move it without a pointer.
+          tabindex="0"
           class="flex flex-1 flex-col gap-2 overflow-y-auto p-2.5"
           onScroll={onCardsScroll}
         >
@@ -583,6 +587,22 @@ export function BoardColumn(props: {
                 const title = String(new FormData(form).get('title') ?? '').trim();
                 if (title) {
                   props.onSubmitAdd(title);
+                  // A local add lands at the column's END — on a windowed
+                  // long column (#139) that can sit below the rendered
+                  // window, so the user who just submitted would not see
+                  // their own card appear. Scroll the region to the new
+                  // card; onScroll recomputes the window over it. Peer
+                  // adds never scroll: only the writer follows their own
+                  // write. Two frames: the engine's optimistic row paints
+                  // first, then the scroll lands on it.
+                  requestAnimationFrame(() =>
+                    requestAnimationFrame(() => {
+                      const el = document.querySelector<HTMLElement>(
+                        `[data-column="${props.list.id}"] [data-cards-scroll]`,
+                      );
+                      if (el) el.scrollTop = el.scrollHeight;
+                    }),
+                  );
                   if (keepOpen()) {
                     form.reset();
                     form.querySelector('textarea')?.focus();
