@@ -7,6 +7,7 @@ import { Show, createMemo, createSignal } from 'solid-js';
 import { getMe, signOutAllDevices } from '../../lib/auth';
 import { cacheClear } from '../../lib/cache';
 import { outboxPurgeUser } from '../../lib/outbox-store';
+import { armSignOut } from '../../lib/session-events';
 import { useOffline } from '../../lib/use-offline';
 import { OfflineNote } from '../OfflineNote';
 import { Section } from './Section';
@@ -51,6 +52,14 @@ export function SecuritySection() {
                 // Queued edits must never replay under another
                 // account (ADR-0022): purged like the menu's sign-out.
                 outboxPurgeUser(me()?.id ?? '');
+                // #114: arm the strong broadcast exactly as the menu's
+                // sign-out does — at submit, before the POST. The
+                // message still goes out only when the session read
+                // confirms the end (session-events owns the ordering);
+                // a failed POST leaves the arm speaking for this same
+                // user's next real end, the intent the failed attempt
+                // carried anyway.
+                armSignOut(me()?.id ?? '');
                 setSigningOutEverywhere(true);
               }}
             >
