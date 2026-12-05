@@ -10,6 +10,7 @@ import { PriorityPill } from '../../PriorityPill';
 import { TagChip } from '../../TagChip';
 import { SmartTextarea } from '../SmartTextarea';
 import { TagInput } from '../TagInput';
+import { useOffline } from '../../../lib/use-offline';
 import { renderMarkdown, type MarkdownContext } from '../../../lib/markdown';
 import type { CardEventRow, CardView, CrossCard } from '../../../lib/boards';
 import type { Member, TeamView } from '../../../lib/workspaces';
@@ -41,6 +42,11 @@ export function SettingsPanel(props: {
   onUpdate: CardDrawerProps['onUpdate'];
   events: CardEventRow[];
   timelineRows: CardEventRow[];
+  /** #225 — the drawer page holds the newest 100 trail rows; older
+   *  pages load on demand (the comments' "Load earlier" shape). */
+  loadingEarlier: boolean;
+  noMoreEarlier: boolean;
+  loadEarlier: () => Promise<void>;
   /** #260 — offline and this card's activity page was never delivered
    *  (live or saved): the placeholder says "needs a connection" instead
    *  of pretending the card has no history. */
@@ -49,6 +55,9 @@ export function SettingsPanel(props: {
   onBodyClick: (event: MouseEvent) => void;
   onBodyHover: (event: MouseEvent) => void;
 }) {
+  // Older trail pages are server reads — hidden offline, like the
+  // chat's "Load earlier" (nothing that can't be done stays silent).
+  const offline = useOffline();
   return (
     <div class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-5 py-3">
       {/* title — the card's name is edited here, not in the header */}
@@ -359,6 +368,22 @@ export function SettingsPanel(props: {
             </Show>
           }
         >
+          {/* #225 — the trail reads oldest→newest, so older pages go on
+              top; the button hides once the trail ran out. */}
+          <div class="flex items-center gap-2">
+            <Show when={!props.loadingEarlier && !props.noMoreEarlier && !offline()}>
+              <button
+                type="button"
+                class="text-[11px] font-medium text-indigo-500 hover:text-indigo-600 dark:text-indigo-400"
+                onClick={() => void props.loadEarlier()}
+              >
+                ↑ Load earlier
+              </button>
+            </Show>
+            <Show when={props.loadingEarlier}>
+              <span class="text-[11px] text-neutral-400">Loading…</span>
+            </Show>
+          </div>
           <ol
             class="orb-timeline flex flex-col gap-1 border-l border-neutral-200 pl-3 dark:border-neutral-700"
             onClick={props.onBodyClick}

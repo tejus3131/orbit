@@ -93,22 +93,33 @@ async function attachInviteStatus(client: Client, rows: NotificationRow[]): Prom
   }
 }
 
-/** My inbox with everything a row's display needs (actor, card, board). */
-export async function getMyInbox(): Promise<NotificationRow[]> {
-  'use server';
-  const supabase = createSupabaseRequestClient();
-  const user = await requireUser(supabase);
-  if (!user) throw new AuthRequiredError();
-  const { data, error } = await supabase
-    .from('notifications')
-    .select(
-      'id, kind, card_id, board_id, actor_id, subject_id, subject_team_id, body, created_at, seen_at, agent, href, actor_profile:profiles!notifications_actor_id_fkey(display_name), subject_profile:profiles!notifications_subject_id_fkey(display_name), subject_team:teams!notifications_subject_team_id_fkey(name), cards!card_id(number, title), boards!board_id(name)',
-    )
-    .eq('user_id', user.id)
-    .order('created_at', { ascending: false })
-    .limit(50);
-  if (error) throw new Error(error.message);
-  const rows = (data ?? []).map((row): NotificationRow => ({
+/** The inbox read's shared SELECT + row mapping (getMyInbox, the live
+ *  snapshot, and #225's older pages all ship the same display shape). */
+const INBOX_SELECT =
+  'id, kind, card_id, board_id, actor_id, subject_id, subject_team_id, body, created_at, seen_at, agent, href, actor_profile:profiles!notifications_actor_id_fkey(display_name), subject_profile:profiles!notifications_subject_id_fkey(display_name), subject_team:teams!notifications_subject_team_id_fkey(name), cards!card_id(number, title), boards!board_id(name)';
+
+type InboxRaw = {
+  id: string;
+  kind: string;
+  card_id: string | null;
+  board_id: string | null;
+  actor_id: string | null;
+  subject_id: string | null;
+  subject_team_id: string | null;
+  body: string | null;
+  created_at: string;
+  seen_at: string | null;
+  agent: boolean | null;
+  href: string | null;
+  actor_profile: { display_name: string | null } | null;
+  subject_profile: { display_name: string | null } | null;
+  subject_team: { name: string | null } | null;
+  cards: { number: number | null; title: string | null } | null;
+  boards: { name: string | null } | null;
+};
+
+function mapInboxRows(data: InboxRaw[]): NotificationRow[] {
+  return data.map((row): NotificationRow => ({
     id: row.id,
     kind: row.kind as NotificationRow['kind'],
     card_id: row.card_id,
@@ -118,22 +129,63 @@ export async function getMyInbox(): Promise<NotificationRow[]> {
     subject_team_id: row.subject_team_id ?? null,
     href: row.href ?? null,
     invite_status: null,
-    subject_team_name:
-      (row.subject_team as unknown as { name: string | null } | null)?.name ?? null,
+    subject_team_name: row.subject_team?.name ?? null,
     body: row.body,
     created_at: row.created_at,
     seen_at: row.seen_at,
     agent: row.agent ?? false,
-    actor_name:
-      (row.actor_profile as unknown as { display_name: string | null } | null)?.display_name ??
-      null,
-    subject_name:
-      (row.subject_profile as unknown as { display_name: string | null } | null)?.display_name ??
-      null,
-    card_number: (row.cards as unknown as { number: number | null } | null)?.number ?? null,
-    card_title: (row.cards as unknown as { title: string | null } | null)?.title ?? null,
-    board_name: (row.boards as unknown as { name: string | null } | null)?.name ?? null,
+    actor_name: row.actor_profile?.display_name ?? null,
+    subject_name: row.subject_profile?.display_name ?? null,
+    card_number: row.cards?.number ?? null,
+    card_title: row.cards?.title ?? null,
+    board_name: row.boards?.name ?? null,
   }));
+}
+
+/** My inbox with everything a row's display needs (actor, card, board). */
+export async function getMyInbox(): Promise<NotificationRow[]> {
+  'use server';
+  const supabase = createSupabaseRequestClient();
+  const user = await requireUser(supabase);
+  if (!user) throw new AuthRequiredError();
+  const { data, error } = await supabase
+    .from('notifications')
+    .select(INBOX_SELECT)
+    .eq('user_id', user.id)
+    .order('created_at', { ascending: false })
+    .limit(50);
+  if (error) throw new Error(error.message);
+  const rows = mapInboxRows((data ?? []) as InboxRaw[]);
+  await attachInviteStatus(supabase, rows);
+  return rows;
+}
+
+/** One older inbox page (#225): the newest `limit` (50) rows strictly
+ *  BEFORE the cursor in (created_at, id) order — the composite cursor
+ *  (both columns from the oldest row already loaded) keeps a
+ *  same-instant fan-out (one transaction's rows share created_at) from
+ *  straddling a page boundary: `created_at.lt` alone would skip the
+ *  rest of that instant's group. */
+export async function getMyInboxPage(
+  before: { createdAt: string; id: string },
+  limit = 50,
+): Promise<NotificationRow[]> {
+  'use server';
+  const supabase = createSupabaseRequestClient();
+  const user = await requireUser(supabase);
+  if (!user) throw new AuthRequiredError();
+  const { data, error } = await supabase
+    .from('notifications')
+    .select(INBOX_SELECT)
+    .eq('user_id', user.id)
+    .or(
+      `and(created_at.eq."${before.createdAt}",id.lt."${before.id}"),created_at.lt."${before.createdAt}"`,
+    )
+    .order('created_at', { ascending: false })
+    .order('id', { ascending: false })
+    .limit(limit);
+  if (error) throw new Error(error.message);
+  const rows = mapInboxRows((data ?? []) as InboxRaw[]);
   await attachInviteStatus(supabase, rows);
   return rows;
 }
@@ -217,38 +269,12 @@ export const notificationsStream = live(async function* (): AsyncGenerator<Notif
   async function snapshot(): Promise<NotificationRow[]> {
     const { data, error } = await supabase
       .from('notifications')
-      .select(
-        'id, kind, card_id, board_id, actor_id, subject_id, subject_team_id, body, created_at, seen_at, agent, href, actor_profile:profiles!notifications_actor_id_fkey(display_name), subject_profile:profiles!notifications_subject_id_fkey(display_name), subject_team:teams!notifications_subject_team_id_fkey(name), cards!card_id(number, title), boards!board_id(name)',
-      )
+      .select(INBOX_SELECT)
       .eq('user_id', userId)
       .order('created_at', { ascending: false })
       .limit(50);
     if (error) throw new Error(error.message);
-    const rows = (data ?? []).map((row): NotificationRow => ({
-      id: row.id,
-      kind: row.kind as NotificationRow['kind'],
-      card_id: row.card_id,
-      board_id: row.board_id,
-      actor_id: row.actor_id,
-      subject_id: row.subject_id ?? null,
-      subject_team_id: row.subject_team_id ?? null,
-      href: row.href ?? null,
-      invite_status: null,
-      subject_team_name:
-        (row.subject_team as unknown as { name: string | null } | null)?.name ?? null,
-      body: row.body,
-      created_at: row.created_at,
-      seen_at: row.seen_at,
-      actor_name:
-        (row.actor_profile as unknown as { display_name: string | null } | null)?.display_name ??
-        null,
-      subject_name:
-        (row.subject_profile as unknown as { display_name: string | null } | null)?.display_name ??
-        null,
-      card_number: (row.cards as unknown as { number: number | null } | null)?.number ?? null,
-      card_title: (row.cards as unknown as { title: string | null } | null)?.title ?? null,
-      board_name: (row.boards as unknown as { name: string | null } | null)?.name ?? null,
-    }));
+    const rows = mapInboxRows((data ?? []) as InboxRaw[]);
     // Profiles are only readable between WORKSPACE peers, so an actor the
     // recipient doesn't share a workspace with (an inviter, a cross-board
     // stranger) embeds as null. Names are the notification's whole story —

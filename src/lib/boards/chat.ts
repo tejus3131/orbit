@@ -41,6 +41,44 @@ export type BoardMessageRow = {
 export const chatSeq = (row: { seq?: number | null; created_at: string }): number =>
   row.seq != null ? row.seq : Number.MAX_SAFE_INTEGER;
 
+const CHAT_SELECT =
+  'id, body, created_at, edited_at, deleted_at, deleted_by, deleted_as, deleted_as_team_id, seq, client_op, user_id, agent, profiles!board_messages_user_id_fkey(display_name, avatar_url)';
+
+type ChatRaw = {
+  id: string;
+  body: string;
+  created_at: string;
+  edited_at: string | null;
+  deleted_at: string | null;
+  deleted_by: string | null;
+  deleted_as: string | null;
+  deleted_as_team_id: string | null;
+  seq: number;
+  client_op: string | null;
+  user_id: string;
+  agent: boolean | null;
+  profiles: { display_name: string | null; avatar_url: string | null } | null;
+};
+
+function mapChatRows(rows: ChatRaw[]): BoardMessageRow[] {
+  return rows.map((row) => ({
+    id: row.id,
+    body: row.deleted_at ? '' : row.body,
+    created_at: row.created_at,
+    edited_at: row.edited_at,
+    deleted_at: row.deleted_at,
+    deleted_by: row.deleted_by,
+    deleted_as: (row.deleted_as as BoardMessageRow['deleted_as']) ?? null,
+    deleted_as_team_id: row.deleted_as_team_id,
+    seq: row.seq,
+    agent: row.agent ?? false,
+    client_op: row.client_op,
+    author_id: row.user_id ?? null,
+    avatar_url: row.profiles?.avatar_url ?? null,
+    author: row.profiles?.display_name ?? 'Someone',
+  }));
+}
+
 export async function boardChatSnapshot(
   supabase: ReturnType<typeof createSupabaseRequestClient>,
   boardId: string,
@@ -48,35 +86,35 @@ export async function boardChatSnapshot(
   const startedAt = Date.now();
   const { data, error } = await supabase
     .from('board_messages')
-    .select(
-      'id, body, created_at, edited_at, deleted_at, deleted_by, deleted_as, deleted_as_team_id, seq, client_op, user_id, agent, profiles!board_messages_user_id_fkey(display_name, avatar_url)',
-    )
+    .select(CHAT_SELECT)
     .eq('board_id', boardId)
     .order('seq', { ascending: false })
     .limit(100);
   if (error) throw new Error(error.message);
   warnSlow(startedAt, `board chat snapshot (${boardId})`);
-  return (data ?? [])
-    .slice()
-    .reverse()
-    .map((row) => ({
-      id: row.id,
-      body: row.deleted_at ? '' : row.body,
-      created_at: row.created_at,
-      edited_at: row.edited_at,
-      deleted_at: row.deleted_at,
-      deleted_by: row.deleted_by,
-      deleted_as: (row.deleted_as as BoardMessageRow['deleted_as']) ?? null,
-      deleted_as_team_id: row.deleted_as_team_id,
-      seq: row.seq,
-      agent: row.agent ?? false,
-      client_op: row.client_op,
-      author_id: row.user_id ?? null,
-      avatar_url:
-        (row.profiles as { display_name: string | null; avatar_url: string | null } | null)
-          ?.avatar_url ?? null,
-      author: (row.profiles as { display_name: string | null } | null)?.display_name ?? 'Someone',
-    }));
+  return mapChatRows((data ?? []).slice().reverse());
+}
+
+/** One older chat page (#225): only messages with a LOWER send sequence
+ *  than the oldest row already loaded — the same cursor shape as the
+ *  drawer's comments (getCardComments' `before`), page size 100 (the
+ *  live window's cap, so each click pages a full window). */
+export async function getBoardChatPage(
+  boardId: string,
+  before: number,
+  limit = 100,
+): Promise<BoardMessageRow[]> {
+  'use server';
+  const supabase = createSupabaseRequestClient();
+  const { data, error } = await supabase
+    .from('board_messages')
+    .select(CHAT_SELECT)
+    .eq('board_id', assertId(boardId, 'board id'))
+    .lt('seq', before)
+    .order('seq', { ascending: false })
+    .limit(limit);
+  if (error) throw new Error(error.message);
+  return mapChatRows((data ?? []).slice().reverse());
 }
 
 /** The board's chat as a one-shot snapshot (the sync engine's refresh). */

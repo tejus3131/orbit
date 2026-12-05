@@ -2,7 +2,7 @@
 // change to this card. The engine rides only the settings tab; the hook
 // is called once from the drawer so signal/effect/memo ownership stays
 // with the drawer (a pure move, no behaviour change).
-import { createMemo } from 'solid-js';
+import { createMemo, createSignal } from 'solid-js';
 import { liveQuery } from '@solidjs/router';
 
 import { createEngine } from '../../../lib/sync';
@@ -91,7 +91,41 @@ export function createCardTimeline(
     status: () => topicLive.status(props.boardId),
     refresh: async () => ({ list: await getCardEvents(cardIdNow()) }),
   });
-  const events = () => timelineEngine.view().list;
+  // #225 — the drawer page is the newest 100 trail rows; older pages
+  // load on demand and live OUTSIDE the engine (the comments pattern):
+  // the live slice keeps owning the newest window, the merged accessor
+  // appends. The trail is id-ascending, so each older page prepends.
+  const OLDER_PAGE = 100;
+  const [older, setOlder] = createSignal<CardEventRow[]>([]);
+  const [loadingEarlier, setLoadingEarlier] = createSignal(false);
+  const [noMoreEarlier, setNoMoreEarlier] = createSignal(false);
+  const loadEarlier = async () => {
+    if (loadingEarlier() || noMoreEarlier()) return;
+    // The oldest row already loaded — an older page sits below it.
+    const loaded = [...older(), ...timelineEngine.view().list];
+    const oldest = loaded[0]?.id;
+    if (oldest === undefined) {
+      setNoMoreEarlier(true);
+      return;
+    }
+    setLoadingEarlier(true);
+    try {
+      const page = await getCardEvents(cardIdNow(), oldest, OLDER_PAGE);
+      const seen = new Set(loaded.map((row) => row.id));
+      setOlder((rows) => [...page.filter((row) => !seen.has(row.id)), ...rows]);
+      if (page.length < OLDER_PAGE) setNoMoreEarlier(true);
+    } catch {
+      // best effort — the button stays for another try
+    } finally {
+      setLoadingEarlier(false);
+    }
+  };
+  const events = () => {
+    const seen = new Set<number>();
+    return [...older(), ...timelineEngine.view().list].filter((row) =>
+      seen.has(row.id) ? false : (seen.add(row.id), true),
+    );
+  };
   // The timeline's rows re-slice when the workspace's tag vocabulary
   // changes: <For>'s callback is an untracked scope, so the chips' name
   // lookups inside eventLine never re-run on a rename by themselves. A
@@ -101,5 +135,5 @@ export function createCardTimeline(
     void props.workspaceTags.length;
     return events().slice();
   });
-  return { events, timelineRows, timelineEngine };
+  return { events, timelineRows, timelineEngine, loadingEarlier, noMoreEarlier, loadEarlier };
 }

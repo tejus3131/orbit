@@ -19,6 +19,7 @@ import {
   chatSeq,
   deleteBoardMessage,
   editBoardMessage,
+  getBoardChatPage,
   getBoardChatSnapshot,
   postBoardMessage,
   type BoardMessageRow,
@@ -81,6 +82,41 @@ export function createBoardChatMessages(
     status: () => topicLive.status(props.boardId),
     refresh: async () => ({ list: await getBoardChatSnapshot(props.boardId) }),
   });
+
+  // ── older pages (#225): the live slice carries the newest 100 ────────
+  // The comments pattern: loaded older pages live OUTSIDE the engine's
+  // snapshot (the topic only ever carries the newest window), the merged
+  // accessor appends them below it. Edit/delete of an older row applies
+  // optimistically in the `older` signal (see the two ops below).
+  const OLDER_PAGE = 100;
+  const [older, setOlder] = createSignal<BoardMessageRow[]>([]);
+  const [loadingEarlier, setLoadingEarlier] = createSignal(false);
+  const [noMoreEarlier, setNoMoreEarlier] = createSignal(false);
+  const dedup = (rows: BoardMessageRow[]) => {
+    const seen = new Set<string>();
+    return rows.filter((row) => (seen.has(row.id) ? false : (seen.add(row.id), true)));
+  };
+  const loadEarlier = async () => {
+    if (loadingEarlier() || noMoreEarlier()) return;
+    // The oldest seq already loaded — a durable address only: an
+    // all-provisional window has nothing to page below yet.
+    const oldest = messages()[0]?.seq;
+    if (oldest == null) {
+      setNoMoreEarlier(true);
+      return;
+    }
+    setLoadingEarlier(true);
+    try {
+      const page = await getBoardChatPage(props.boardId, oldest, OLDER_PAGE);
+      setOlder((rows) => [...page, ...rows]);
+      if (page.length < OLDER_PAGE) setNoMoreEarlier(true);
+    } catch {
+      // best effort — the button stays for another try
+    } finally {
+      setLoadingEarlier(false);
+    }
+  };
+  const messages = () => dedup([...older(), ...engine.view().list]);
 
   // ── the durable queue for this panel's posts (#256) ──────────────────
   // A chat message survives the panel closing and the tab dying: the
@@ -297,8 +333,16 @@ export function createBoardChatMessages(
     if (refusedOffline()) return;
     const clientOp = editClientOp;
     const editedAt = new Date().toISOString();
+    // An older-page row (#225) lives outside the engine's snapshot —
+    // the optimistic swap + the revert target the `older` signal.
+    const prev = older().find((row) => row.id === id) ?? null;
     setEditingId(null);
     setEditingKey(null);
+    if (prev) {
+      setOlder((rows) =>
+        rows.map((row) => (row.id === id ? { ...row, body, edited_at: editedAt } : row)),
+      );
+    }
     engine.mutate({
       kind: 'message-edited',
       guards: [id],
@@ -315,11 +359,16 @@ export function createBoardChatMessages(
           row.edited_at = editedAt;
         }
       },
-      send: (resolved) => editBoardMessage(resolved[id] ?? id, body),
+      send: (resolved) =>
+        editBoardMessage(resolved[id] ?? id, body).catch((error) => {
+          if (prev) setOlder((rows) => rows.map((row) => (row.id === id ? prev : row)));
+          throw error;
+        }),
       echo: (durable) =>
-        clientOp !== null
+        (clientOp !== null
           ? durable.list.some((row) => row.client_op === clientOp && row.body === body)
-          : durable.list.some((row) => row.id === id && row.body === body),
+          : durable.list.some((row) => row.id === id && row.body === body)) ||
+        (prev ? older().some((row) => row.id === id && row.body === body) : false),
     });
   };
   /** Optimistic delete: the row becomes a tombstone in place (who deleted
@@ -331,6 +380,21 @@ export function createBoardChatMessages(
     if (refusedOffline()) return;
     const as = deleteAsFor(message);
     const at = new Date().toISOString();
+    // An older-page row (#225) lives outside the engine's snapshot —
+    // the tombstone + the revert target the `older` signal.
+    const prevOlder = older();
+    const hadOlder = prevOlder.some((row) => row.id === message.id);
+    const tombstone = (row: BoardMessageRow): BoardMessageRow => ({
+      ...row,
+      body: '',
+      deleted_at: at,
+      deleted_by: props.myId,
+      deleted_as: as.role,
+      deleted_as_team_id: as.teamId,
+    });
+    if (hadOlder) {
+      setOlder((rows) => rows.map((row) => (row.id === message.id ? tombstone(row) : row)));
+    }
     engine.mutate({
       kind: 'message-deleted',
       guards: [message.id],
@@ -350,13 +414,20 @@ export function createBoardChatMessages(
           row.body = '';
         }
       },
-      send: (resolved) => deleteBoardMessage(resolved[message.id] ?? message.id),
+      send: (resolved) =>
+        deleteBoardMessage(resolved[message.id] ?? message.id).catch((error) => {
+          if (hadOlder) setOlder(prevOlder);
+          throw error;
+        }),
       echo: (durable) =>
-        message.client_op !== null
+        (message.client_op !== null
           ? durable.list.some(
               (row) => row.client_op === message.client_op && Boolean(row.deleted_at),
             )
-          : durable.list.some((row) => row.id === message.id && Boolean(row.deleted_at)),
+          : durable.list.some((row) => row.id === message.id && Boolean(row.deleted_at))) ||
+        (hadOlder
+          ? older().some((row) => row.id === message.id && Boolean(row.deleted_at))
+          : false),
     });
   };
   /** Two-step delete: the first click arms ("Delete?"), the second fires.
@@ -376,6 +447,10 @@ export function createBoardChatMessages(
 
   return {
     engine,
+    messages,
+    loadingEarlier,
+    noMoreEarlier,
+    loadEarlier,
     draft,
     setDraft,
     post,

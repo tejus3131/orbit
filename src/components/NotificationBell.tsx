@@ -7,6 +7,7 @@ import { liveQuery, useNavigate } from '@solidjs/router';
 
 import { Avatar } from './Avatar';
 import {
+  getMyInboxPage,
   markInboxSeen,
   markNotificationSeen,
   notificationsStream,
@@ -22,6 +23,7 @@ import { isRowSeen, markSeenOptimistic } from '../lib/inbox-seen';
 import { stampBoardChatSeen } from '../lib/board-chat-seen';
 import { markSeen } from '../lib/seen';
 import { cachedStream, type CancellableStream } from '../lib/cache';
+import { useOffline } from '../lib/use-offline';
 import { getMe } from '../lib/auth';
 import { captureNotificationClicked } from '../lib/telemetry';
 import { AccessRequestActions, InviteActions, inviteTokenOf } from './AccessRequestActions';
@@ -45,6 +47,39 @@ export function NotificationBell() {
   const [query, setQuery] = createSignal('');
   const [showRead, setShowRead] = createSignal(false);
   const [showChat, setShowChat] = createSignal(false);
+
+  // ── older pages (#225): the live inbox carries the newest 50 ─────────
+  // Older pages load on demand into `older` (each page newest-first,
+  // appended older-than-the-last) and the merged pool feeds every
+  // section — live rows win on the (defensive) id dedupe.
+  const PAGE = 50;
+  const offline = useOffline();
+  const [older, setOlder] = createSignal<NotificationRow[]>([]);
+  const [loadingMore, setLoadingMore] = createSignal(false);
+  const [noMore, setNoMore] = createSignal(false);
+  const allRows = () => {
+    const seen = new Set<string>();
+    return [...rows(), ...older()].filter((row) =>
+      seen.has(row.id) ? false : (seen.add(row.id), true),
+    );
+  };
+  const loadMore = async () => {
+    if (offline() || loadingMore() || noMore()) return;
+    const pool = allRows();
+    const oldest = pool[pool.length - 1];
+    if (!oldest) return;
+    setLoadingMore(true);
+    try {
+      const page = await getMyInboxPage({ createdAt: oldest.created_at, id: oldest.id }, PAGE);
+      setOlder((pages) => [...pages, ...page]);
+      if (page.length < PAGE) setNoMore(true);
+    } catch {
+      // best effort — the button stays for another try
+    } finally {
+      setLoadingMore(false);
+    }
+  };
+
   // Answers given from the panel, by notification id — an invite stays
   // locked in its answered state even across bell re-opens (the invite
   // itself and the workspace membership live server-side).
@@ -90,7 +125,7 @@ export function NotificationBell() {
     };
   });
 
-  const nonChat = () => rows().filter((row) => !isChatRow(row));
+  const nonChat = () => allRows().filter((row) => !isChatRow(row));
   const unread = () => nonChat().filter((row) => !isRowSeen(row));
   const shown = () => {
     const q = query().trim().toLowerCase();
@@ -99,7 +134,7 @@ export function NotificationBell() {
     );
     return list.slice(0, 40);
   };
-  const chatRows = () => rows().filter((row) => isChatRow(row) && !isRowSeen(row));
+  const chatRows = () => allRows().filter((row) => isChatRow(row) && !isRowSeen(row));
   const chatCount = () => chatRows().length;
 
   const openRow = (row: NotificationRow) => {
@@ -269,7 +304,7 @@ export function NotificationBell() {
                                   const token = inviteTokenOf(row);
                                   setInviteAnswers((current) => {
                                     const next = { ...current, [row.id]: state };
-                                    for (const other of rows()) {
+                                    for (const other of allRows()) {
                                       if (other.id !== row.id && inviteTokenOf(other) === token) {
                                         next[other.id] = state;
                                       }
@@ -356,6 +391,26 @@ export function NotificationBell() {
                       }}
                     </For>
                   </ul>
+                </Show>
+              </div>
+            </Show>
+
+            {/* #225 — the live inbox carries the newest 50; older pages
+                load on demand. The affordance hides when the inbox ran
+                out (and offline, like the other surfaces' reads). */}
+            <Show when={!offline() && !noMore() && allRows().length > 0}>
+              <div class="flex justify-center border-t border-neutral-100 px-4 py-3 dark:border-neutral-800">
+                <Show
+                  when={!loadingMore()}
+                  fallback={<span class="text-xs text-neutral-400">Loading…</span>}
+                >
+                  <button
+                    type="button"
+                    class="text-xs font-medium text-indigo-600 hover:underline dark:text-indigo-400"
+                    onClick={() => void loadMore()}
+                  >
+                    ↓ Load older notifications
+                  </button>
                 </Show>
               </div>
             </Show>

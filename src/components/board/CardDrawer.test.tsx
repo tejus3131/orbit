@@ -51,6 +51,7 @@ vi.mock('../../lib/boards', () => ({
   boardStream: vi.fn(() => topic.stream()),
   getCardComments: vi.fn(async () => []),
   getCardEvents: vi.fn(async () => []),
+  getBoardChatPage: vi.fn(async () => []),
   addComment: vi.fn(),
   editComment: vi.fn(),
   deleteComment: vi.fn(),

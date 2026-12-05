@@ -19,6 +19,15 @@ import type { ChatSnapshot } from './types';
 
 export function MessageList(props: {
   engine: Engine<ChatSnapshot>;
+  /** The merged list (#225): the live slice's newest window plus any
+   *  loaded older pages, newest last. The engine stays the edit/delete
+   *  + pending-marker surface for the newest window's rows. */
+  messages: ChatSnapshot['list'];
+  /** #225 — older pages load on demand (hidden offline, like the
+   *  drawer's ChatPanel). */
+  loadingEarlier: boolean;
+  noMoreEarlier: boolean;
+  loadEarlier: () => Promise<void>;
   /** The scroll container's element — the panel owns the auto-follow
    *  and deep-link anchor effects (chat/scroll). */
   scrollerRef: (el: HTMLDivElement) => void;
@@ -55,7 +64,7 @@ export function MessageList(props: {
   return (
     <div ref={props.scrollerRef} class="min-h-0 flex-1 overflow-y-auto px-4 py-3">
       <Show
-        when={props.engine.view().list.length > 0}
+        when={props.messages.length > 0}
         fallback={
           <Show
             when={offline() && !props.engine.resolved()}
@@ -74,8 +83,25 @@ export function MessageList(props: {
           </Show>
         }
       >
+        {/* #225 — the trail reads oldest→newest, so the load-earlier
+            affordance sits above the list; it hides once the history
+            ran out (and offline, with the shared reason below). */}
+        <div class="flex justify-center pb-2">
+          <Show when={!props.loadingEarlier && !props.noMoreEarlier && !offline()}>
+            <button
+              type="button"
+              class="text-[11px] font-medium text-indigo-500 hover:text-indigo-600 dark:text-indigo-400"
+              onClick={() => void props.loadEarlier()}
+            >
+              ↑ Load earlier
+            </button>
+          </Show>
+          <Show when={props.loadingEarlier}>
+            <span class="text-[11px] text-neutral-400">Loading…</span>
+          </Show>
+        </div>
         <ul class="flex flex-col gap-3">
-          <For each={props.engine.view().list}>
+          <For each={props.messages}>
             {(message) => {
               const mine = () => message.author_id !== null && message.author_id === props.myId;
               return (
@@ -273,7 +299,7 @@ export function MessageList(props: {
             any older page) wait for a connection: the shared note
             under the list is why, where the affordances went. The
             empty case needs no second note — its honest face says it. */}
-        <Show when={props.engine.view().list.length > 0}>
+        <Show when={props.messages.length > 0}>
           <OfflineNote />
         </Show>
       </Show>

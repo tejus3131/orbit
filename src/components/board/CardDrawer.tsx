@@ -148,7 +148,8 @@ export function CardDrawer(props: CardDrawerProps) {
   };
 
   // ── the activity timeline: every change to this card ────────────────
-  const { events, timelineRows, timelineEngine } = createCardTimeline(props, { cardIdNow, tab });
+  const { events, timelineRows, timelineEngine, loadingEarlier, noMoreEarlier, loadEarlier } =
+    createCardTimeline(props, { cardIdNow, tab });
   // #260 — offline, an empty timeline is only "everything lands here"
   // when this card's page was ever delivered (live or saved); otherwise
   // the placeholder says the honest thing (needs a connection).
@@ -444,6 +445,9 @@ export function CardDrawer(props: CardDrawerProps) {
             onUpdate={props.onUpdate}
             events={events()}
             timelineRows={timelineRows()}
+            loadingEarlier={loadingEarlier()}
+            noMoreEarlier={noMoreEarlier()}
+            loadEarlier={loadEarlier}
             activityNeedsConnection={activityNeedsConnection()}
             markdownContext={markdownContext}
             onBodyClick={onBodyClick}
