@@ -78,7 +78,8 @@ describe('patternMatches', () => {
     expect(patternMatches('/docs/', 'docs/runbooks/ci-cd.md')).toBe(true);
     expect(patternMatches('/docs/', 'src/docs/readme.md')).toBe(false); // `/docs/` is rooted
     expect(patternMatches('docs/', 'src/docs/readme.md')).toBe(false); // a trailing slash still anchors (per spec)
-    expect(patternMatches('docs', 'src/docs/readme.md')).toBe(false); // basename dir match would be a file named docs
+    expect(patternMatches('docs', 'src/docs/readme.md')).toBe(true); // slash-less → the basename, dir included, anywhere
+    expect(patternMatches('docs', 'src/docs.md')).toBe(false); // not a name match
     expect(patternMatches('readme.md', 'src/docs/readme.md')).toBe(true); // slash-less → basename anywhere
   });
 
