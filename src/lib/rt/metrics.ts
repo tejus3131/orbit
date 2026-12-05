@@ -106,7 +106,7 @@ export function resetSpikeNumbers(): void {
   for (const key of Object.keys(numbers) as (keyof RtSpikeNumbers)[]) {
     const value = numbers[key];
     if (Array.isArray(value)) value.length = 0;
-    else numbers[key] = 0;
+    else (numbers[key] as number) = 0;
   }
   lastCardEventAt.clear();
 }

@@ -18,9 +18,11 @@ import { isServer } from '@solidjs/web';
 
 export const RT_SPIKE_COOKIE = 'rt_spike';
 
-/** What the URL asks: true (?rt=1), false (?rt=0), or null (no param). */
+/** What the URL asks: true (?rt=1), false (?rt=0), or null (no param).
+ *  Accepts a search string or a full path+search. */
 export function rtParam(search: string): boolean | null {
-  const value = new URLSearchParams(search).get('rt');
+  const query = search.includes('?') ? search.slice(search.indexOf('?')) : search;
+  const value = new URLSearchParams(query).get('rt');
   if (value === '1') return true;
   if (value === '0') return false;
   return null;
