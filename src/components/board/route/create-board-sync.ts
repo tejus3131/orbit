@@ -13,6 +13,7 @@ import { useEntities } from '../../../lib/entity-store';
 import { perfTrack } from '../../../lib/perf';
 import { cachedStream, cacheGet, cachePut } from '../../../lib/cache';
 import { signInHref } from '../../../lib/next-path';
+import { homeLandingPending } from '../../../lib/session-events';
 import { trackRecentBoard, warmBoardActive } from '../../../lib/prefetch';
 import { markBoardSynced } from '../../../lib/offline-state';
 import { createBoardPresence } from '../../../lib/presence';
@@ -163,7 +164,15 @@ export function createBoardSync(props: RouteProps<'/b/:boardId'>) {
   createEffect(
     () => engine.sessionExpired(),
     (expired) => {
-      if (expired) window.location.assign(signInHref(location.pathname + location.search));
+      if (!expired) return;
+      // #114 — an explicit session end heard from a sibling lands this
+      // tab on the signed-out home (App's flip effect carries it
+      // there); the sign-in bounce with a return path is for the
+      // quieter ends — expiry, a revoke noticed on a read — where
+      // coming back to THIS board is the point.
+      window.location.assign(
+        homeLandingPending() ? '/' : signInHref(location.pathname + location.search),
+      );
     },
   );
   // The persisted outbox (#144, #256): every queueable board op —

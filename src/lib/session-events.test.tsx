@@ -10,7 +10,14 @@
 // page with no service worker at all stays silent instead of throwing.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { __testReset, armSignOut, broadcastSessionEnded, onSessionEnded } from './session-events';
+import {
+  __testReset,
+  armSignOut,
+  broadcastSessionEnded,
+  homeLandingPending,
+  homeLandingSettled,
+  onSessionEnded,
+} from './session-events';
 
 const CHANNEL = 'orbit-session';
 
@@ -43,6 +50,32 @@ describe('session-events (#114)', () => {
     broadcastSessionEnded('u1'); // the session read flipped: the end is real
     await settle();
     expect(heard).toEqual([{ type: 'session-ended', userId: 'u1', explicit: true }]);
+  });
+
+  it('an explicit end heard by a sibling leaves a home landing pending until the next session begins', async () => {
+    const dispose = onSessionEnded(() => {});
+    disposers.push(dispose);
+    // The sibling's own tab posts (a channel never delivers to its
+    // sender — the ear here is this tab's).
+    const peer = sibling();
+    siblings.push(peer);
+    peer.postMessage({ type: 'session-ended', userId: 'u1', explicit: true });
+    await settle();
+    // The sibling's flip is imminent: the board route's sign-in bounce
+    // must yield to the home landing.
+    expect(homeLandingPending()).toBe(true);
+    homeLandingSettled();
+    expect(homeLandingPending()).toBe(false);
+  });
+
+  it('a weak end leaves no home landing', async () => {
+    const dispose = onSessionEnded(() => {});
+    disposers.push(dispose);
+    const peer = sibling();
+    siblings.push(peer);
+    peer.postMessage({ type: 'session-ended', userId: 'u1', explicit: false }); // expiry-shaped
+    await settle();
+    expect(homeLandingPending()).toBe(false);
   });
 
   it('the armed strong message is spoken exactly once', async () => {

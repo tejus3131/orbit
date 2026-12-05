@@ -45,6 +45,26 @@ const PURGE_IMAGES = 'orbit-purge-images';
  *  which is the message the failed sign-out intended to send anyway. */
 let armedSignOut: string | null = null;
 
+/** #114 — true from the moment this tab hears an explicit
+ *  session-ended broadcast until its next session read flips to a
+ *  user: the flip the tab is about to observe lands on the signed-out
+ *  home, so a guarded route's sign-in bounce (the board route's
+ *  expired-session redirect) must yield to it. Cleared when a new
+ *  session begins — while signed out no guarded route can fire (there
+ *  is no session left to expire), so the flag cannot outlive its
+ *  moment. */
+let homeLanding = false;
+
+/** True while an explicit session end is landing this tab on home. */
+export function homeLandingPending(): boolean {
+  return homeLanding;
+}
+
+/** A new session began — the home landing, if any, has happened. */
+export function homeLandingSettled(): void {
+  homeLanding = false;
+}
+
 let channel: BroadcastChannel | null = null;
 
 function bus(): BroadcastChannel | null {
@@ -89,6 +109,7 @@ export function broadcastSessionEnded(userId: string): void {
  *  per-tab lifetime by design; tests reset it). */
 export function __testReset(): void {
   armedSignOut = null;
+  homeLanding = false;
 }
 
 /** The sibling's ear. `handler` runs with the ended user's id and
@@ -104,6 +125,9 @@ export function onSessionEnded(handler: (ended: SessionEndedMessage) => void): (
       typeof data.userId === 'string' &&
       typeof data.explicit === 'boolean'
     ) {
+      // #114 — the explicit end this tab just heard lands it on home;
+      // the board route's sign-in bounce reads this to yield.
+      if (data.explicit) homeLanding = true;
       handler(data);
     }
   };

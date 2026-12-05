@@ -19,7 +19,12 @@ import { isShellDocument } from './lib/offline-query';
 import { connectivity, onConnectivityChange } from './lib/offline-state';
 import { flushPendingSignOut, pendingSignOut } from './lib/offline-identity';
 import { mountOfflineQueue } from './lib/offline-queue';
-import { armSignOut, broadcastSessionEnded, onSessionEnded } from './lib/session-events';
+import {
+  armSignOut,
+  broadcastSessionEnded,
+  homeLandingSettled,
+  onSessionEnded,
+} from './lib/session-events';
 import { swNavigated, ensureServiceWorker } from './lib/sw-update';
 import { StatusPage } from './components/StatusPage';
 import { RouteBoundary } from './components/RouteBoundary';
@@ -209,6 +214,9 @@ export default function App() {
               }
             }
             lastUserId = id;
+            // #114 — a new session begins: whatever home landing the
+            // previous end armed has long since happened.
+            if (id) homeLandingSettled();
             cacheSetUser(id);
           },
         );
