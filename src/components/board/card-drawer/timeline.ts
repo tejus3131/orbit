@@ -9,6 +9,7 @@ import { createEngine } from '../../../lib/sync';
 import { boardStream, getCardEvents, type CardEventRow } from '../../../lib/boards';
 import { timelineSlice as timelineSliceOver } from '../../../lib/board-slices';
 import { cachedStream, cancellable, cancelSignal, type CancelSignal } from '../../../lib/cache';
+import { boardTopicArm } from '../../../lib/rt/topic-arm';
 import type { CardDrawerProps } from './types';
 
 // LIVE (phase 3, ADR-4): the events log streams its own rows and the
@@ -40,7 +41,9 @@ export function createCardTimeline(
     timelineSliceOver({
       boardId: props.boardId,
       cardId,
-      topic: (boardId) => topicLive(boardId),
+      // Card #290 — the flag arm (see messages.ts): v2 hub when
+      // rt_v2_board is on, this file's v1 liveQuery handle when off.
+      topic: (boardId) => boardTopicArm(boardId, (b) => topicLive(b), signal),
       fetchPage: (id) => getCardEvents(id),
       signal,
     });

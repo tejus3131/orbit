@@ -15,14 +15,15 @@ import {
   stampBoardChatSeen,
   hydrateBoardChatSeen,
 } from '../../../lib/board-chat-seen';
-import { cachePut, cancellable, type CancellableStream } from '../../../lib/cache';
+import { cachePut, cancellable, cancelSignal, type CancellableStream } from '../../../lib/cache';
 import {
   getCrossBoardCards,
   getWorkspaceBoardList,
   type BoardMessageRow,
-  type BoardTopicSnapshot,
   type CrossCard,
 } from '../../../lib/boards';
+import { boardTopicArm } from '../../../lib/rt/topic-arm';
+import type { TopicComposite } from '../../../lib/board-slices';
 import { markBoardNotificationsSeen } from '../../../lib/notifications';
 import { settleNotifCardJourney } from '../../../lib/notif-journey';
 import { openBoardChat } from '../../../lib/open-scopes';
@@ -467,7 +468,7 @@ export function createBoardUi(
   // and the chat panel hold their own), and a raw for-await parks on the
   // quiet channel forever — leaving the route without this cancel kept
   // the wire open after every board visit.
-  let chatDotOwned: CancellableStream<BoardTopicSnapshot> | null = null;
+  let chatDotOwned: CancellableStream<TopicComposite> | null = null;
   let chatDotDisposed = false;
   onCleanup(() => {
     chatDotDisposed = true;
@@ -487,7 +488,15 @@ export function createBoardUi(
       try {
         // The adopt point (#241): the route may leave while the query
         // resolves — nothing will ever pull that iterable; close it.
-        const stream = cancellable(await boardLive(props.params.boardId));
+        // Card #290 — the flag arm: rt_v2_board on → the v2 hub's
+        // composite (the transport's rows via the board engine's one
+        // socket); off → the same v1 liveQuery handle as before. The
+        // dot's cancel cascade fires the arm's signal either way.
+        const dotSignal = cancelSignal();
+        const stream = cancellable(
+          await boardTopicArm(props.params.boardId, (id) => boardLive(id), dotSignal),
+          () => dotSignal.fire(),
+        );
         if (chatDotDisposed) {
           stream.cancel();
           return;

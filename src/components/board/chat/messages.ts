@@ -14,6 +14,7 @@ import { stampBoardChatSeen } from '../../../lib/board-chat-seen';
 import { chatRowKey, mergeChatRows } from '../../../lib/chat-rows';
 import { chatSlice } from '../../../lib/board-slices';
 import { cachedStream, cancellable, cancelSignal } from '../../../lib/cache';
+import { boardTopicArm } from '../../../lib/rt/topic-arm';
 import {
   CHAT_INDEX_MAX,
   boardChatIndexKey,
@@ -79,7 +80,16 @@ export function createBoardChatMessages(
         // Perf mark: chat panel open → first value. Warm opens paint the
         // cached page instantly (cachedStream owns the mark), the live
         // value revalidates and refreshes the cache.
-        () => chatSlice({ boardId: key, topic: (id) => topicLive(id), signal }),
+        // Card #290 — the topic accessor is the flag arm: rt_v2_board on
+        // → the board topic's v2 hub (the transport's rows, one socket);
+        // off → this file's own v1 liveQuery handle, byte-identical. The
+        // slices are topic-agnostic — both arms feed them unchanged.
+        () =>
+          chatSlice({
+            boardId: key,
+            topic: (id) => boardTopicArm(id, (b) => topicLive(b), signal),
+            signal,
+          }),
         'board-chat-revalidate',
         'board-chat-open',
       );
