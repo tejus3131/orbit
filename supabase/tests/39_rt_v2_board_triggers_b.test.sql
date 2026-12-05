@@ -9,8 +9,9 @@
 -- compared to a pinned list, so a new column cannot leak silently (A2).
 -- The access notices are exactly {entity, id, op} — no row, no rev (D2's
 -- five-table spec; the key set PR a pinned for the boards notice). The
--- workspace rows (tags, team_members) carry NO rev — D3's workspace
--- counter is not built yet, and the envelope's rev is optional. A failed
+-- workspace rows (tags, team_members) carry D3's rev — the workspace
+-- revision counter (0132) replaced the "no rev" pin this suite held
+-- while D3 was unbuilt. A failed
 -- send never fails the write (A3, the suite 38 invoker-flip guard, now
 -- over all four new trigger functions). Rev equals board_revisions for
 -- the board-topic row entities. Writes through the web server-function
@@ -166,10 +167,10 @@ create function pg_temp.notice_keys() returns text[] language sql as $$
   select array['entity','id','op']
 $$;
 create function pg_temp.ws_envelope_keys() returns text[] language sql as $$
-  select array['entity','id','op','row'] -- no rev: D3's counter is not built yet
+  select array['entity','id','op','rev','row'] -- rev: D3's counter (0132)
 $$;
 create function pg_temp.ws_delete_keys() returns text[] language sql as $$
-  select array['entity','id','op']
+  select array['entity','id','op','rev'] -- rev: D3's counter (0132)
 $$;
 create function pg_temp.card_tag_row_keys() returns text[] language sql as $$
   select array['board_id','card_id','tag_id']
@@ -422,7 +423,7 @@ select ok(pg_temp.keys_are(pg_temp.last_payload(
                              pg_temp.topic('workspace', '5eed0000-0000-4000-8001-00000000000a'::uuid),
                              'insert', (select tag_id from tagf), 'tag'),
                            pg_temp.ws_envelope_keys()),
-          'tags insert: envelope keys are exactly {entity, id, op, row} — no rev (D3 pending)');
+          'tags insert: envelope keys are exactly {entity, id, op, rev, row} (D3''s counter, 0132)');
 select is(pg_temp.row_keys(pg_temp.last_payload(
                              pg_temp.topic('workspace', '5eed0000-0000-4000-8001-00000000000a'::uuid),
                              'insert', (select tag_id from tagf), 'tag')),
@@ -449,7 +450,7 @@ select ok(pg_temp.keys_are(pg_temp.last_payload(
                              pg_temp.topic('workspace', '5eed0000-0000-4000-8001-00000000000a'::uuid),
                              'delete', (select tag_id from tagf), 'tag'),
                            pg_temp.ws_delete_keys()),
-          'tags delete: keys are exactly {entity, id, op} — no row, no rev');
+          'tags delete: keys are exactly {entity, id, op, rev} — no row (D3''s counter, 0132)');
 
 -- ── 7. team_members: full row on the workspace topic, NO rev ──────────
 -- create_team seated Olivia (a workspace member); add_team_member adds
@@ -465,7 +466,7 @@ select ok(pg_temp.keys_are(pg_temp.last_payload(
                              pg_temp.topic('workspace', '5eed0000-0000-4000-8001-00000000000a'::uuid),
                              'insert', (select id from teamf), 'team_member'),
                            pg_temp.ws_envelope_keys()),
-          'team_members insert: envelope keys are exactly {entity, id, op, row} — no rev');
+          'team_members insert: envelope keys are exactly {entity, id, op, rev, row} (D3''s counter, 0132)');
 select is(pg_temp.row_keys(pg_temp.last_payload(
                              pg_temp.topic('workspace', '5eed0000-0000-4000-8001-00000000000a'::uuid),
                              'insert', (select id from teamf), 'team_member')),
