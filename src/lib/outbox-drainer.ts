@@ -28,6 +28,7 @@ import { connectivity, onConnectivityChange } from './offline-state';
 import { isTransportFailure } from './errors/network';
 import { errorCodeOf } from './errors/catalogue';
 import { backoffDelayMs, classifyFailure } from './retry-policy';
+import { registerOutboxSync } from './background-sync';
 import { expectedGuard, sendFor, type CardSends } from './board-outbox';
 import type { BoardOpPayload } from './board-ops';
 import {
@@ -186,6 +187,10 @@ export function createOutboxDrainer(userId: () => string | null | undefined): {
     attempts.set(id, attempt);
     clearTimeout(retryTimer);
     retryTimer = setTimeout(kick, Math.max(backoffDelayMs(attempt), retryAfterMs));
+    // A parked write may outlive this tab's timers (a backgrounded tab
+    // throttles them): hold a Background Sync tag so the browser wakes
+    // the drain when connectivity returns (#145). Best-effort.
+    void registerOutboxSync();
   }
 
   /** One pass: send every unowned, unrefused, unheld record in order. */
@@ -277,20 +282,36 @@ export function createOutboxDrainer(userId: () => string | null | undefined): {
   }
 
   // The wake-ups: app start (this mount, when online), every reconnect
-  // from any screen, focus/visibility, and queue retries/cancels.
-  const stopListening = onConnectivityChange(() => kick());
+  // from any screen, focus/visibility, and queue retries/cancels. The
+  // connectivity flip also (re)holds the Background Sync tag (#145) —
+  // the browser's own wake when connectivity returns, covering a tab
+  // whose timers are throttled. And the SW's sync event forwards the
+  // same wake as a message: the tag fired, now the ONE drainer drains.
+  const stopListening = onConnectivityChange(() => {
+    kick();
+    void registerOutboxSync();
+  });
   const stopPoke = registerQueuePoke(kick);
   const wake = () => kick();
   const onVisible = () => {
     if (document.visibilityState === 'visible') wake();
   };
+  const onSwMessage = (event: MessageEvent) => {
+    if ((event.data as { type?: string } | null)?.type === 'orbit-drain-outbox') kick();
+  };
   addEventListener('focus', wake);
   document.addEventListener('visibilitychange', onVisible);
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.addEventListener('message', onSwMessage);
+  }
   kick();
   onCleanup(() => {
     clearTimeout(retryTimer);
     removeEventListener('focus', wake);
     document.removeEventListener('visibilitychange', onVisible);
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.removeEventListener('message', onSwMessage);
+    }
     stopListening();
     stopPoke();
   });

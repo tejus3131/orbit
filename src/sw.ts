@@ -21,6 +21,10 @@
  *  5. `message`: the page-driven update protocol — SKIP_WAITING on the
  *     page's explicit request, and an outbox-drained notice so a waiting
  *     update applies as soon as edits are safe.
+ *  6. `sync`: the Background Sync tag the page holds for the outbox
+ *     (#145) — on the browser's own connectivity-recovered wake, forward
+ *     the drain kick to a live window (the queue is page code; the one
+ *     page drainer owns the sending).
  *
  * The update contract lives in src/lib/sw-update.ts (the page half); the
  * cache-name version and the asset manifest are stamped at build time by
@@ -368,6 +372,30 @@ async function staleWhileRevalidateImage(request: Request): Promise<Response> {
   }
   return response;
 }
+
+// ── background sync (#145) — the browser's own drain wake ────────────────
+// The page holds a one-off `orbit-outbox-drain` tag whenever a write is
+// parked (lib/background-sync.ts, wired from the drainer's retryable
+// park and the connectivity flip). The browser fires the tag when
+// connectivity returns, even if the tab's timers are throttled. The
+// outbox is page code — the event forwards the kick to a live window
+// and the ONE page drainer sends; no window open is harmless (the next
+// app load's start drain covers the queue, and the tag has answered).
+const OUTBOX_SYNC_TAG = 'orbit-outbox-drain';
+
+// lib.dom's event map has no `sync` entry (the type lives outside the
+// standard event map) — the minimal surface this handler touches.
+type SyncEventLike = { tag: string; waitUntil(promise: Promise<unknown>): void };
+
+self.addEventListener('sync', (event) => {
+  const sync = event as unknown as SyncEventLike;
+  if (sync.tag !== OUTBOX_SYNC_TAG) return;
+  sync.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windows) => {
+      for (const client of windows) client.postMessage({ type: 'orbit-drain-outbox' });
+    }),
+  );
+});
 
 // ── push — carried over unchanged (push shipped first) ───────────────────
 self.addEventListener('push', (event) => {
