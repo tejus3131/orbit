@@ -1,6 +1,10 @@
 import { defineConfig, devices, type Project } from '@playwright/test';
 
-import { startMockPosthog, WORKSPACE_FLAG_VALUES } from './e2e/support/mock-posthog';
+import {
+  startMockPosthog,
+  WORKSPACE_FLAG_VALUES,
+  WORKSPACE_FORCED_IDS,
+} from './e2e/support/mock-posthog';
 import { localStack } from './e2e/support/stack';
 
 // The journeys run against a PRODUCTION build served by Node
@@ -41,7 +45,7 @@ const mockPosthog = REMOTE ? null : await startMockPosthog();
 // answers (rt_v2_workspace on for Adam + Olivia, the journey's seats).
 const rtv2WsMockPosthog = REMOTE
   ? null
-  : await startMockPosthog(WORKSPACE_FLAG_VALUES, undefined, 43112);
+  : await startMockPosthog(WORKSPACE_FLAG_VALUES, WORKSPACE_FORCED_IDS, 43112);
 
 // The canonical journeys (J6, r126, the card-rename canonical, the
 // member-rename canonical) measure observer fetches, and the perf journey

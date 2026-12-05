@@ -47,7 +47,7 @@ const FORCED_FOR_DISTINCT_ID = USERS.mia;
 /** The distinct_ids the workspace journey's mock forces for: its admin
  *  observer and owner actor — the two contexts the two-context journey
  *  opens on the flag-on server. */
-const WORKSPACE_FORCED_IDS = [USERS.adam, USERS.olivia];
+export const WORKSPACE_FORCED_IDS = [USERS.adam, USERS.olivia];
 
 /** Start the stand-in on a FIXED loopback port: the webServer can be
  *  reused across Playwright runs (reuseExistingServer), and its baked-in
