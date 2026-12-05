@@ -20,6 +20,22 @@
 // are the viewer's, so a workspace she does not belong to is invisible
 // to her channel.
 //
+// Journey 1b (the snapshot count — the card's remaining acceptance
+// criterion, "a team change in workspace A causes 0 snapshots for
+// viewers of workspace B"): the same two-context shape, judged on
+// SNAPSHOTS. The re-snapshot for a stream wake happens server-side
+// inside the already-open stream, so the browser can never see the
+// fetch itself — its shadows are exactly two, and the journey asserts
+// both zero: the SSE push (journey 1's probe) and any client-initiated
+// snapshot fetch (collectSnapshots — the drift poll's getBoardsSnapshot
+// INCLUDED, its phase pinned first so the measured window cannot
+// contain a legitimate poll). Zero on both counts is the complete
+// browser-side proof that zero snapshots reached the viewer; a
+// server-side logcursor count would measure attempts, not delivery.
+// (The pin comes before the actor exists: the actor's setup and writes
+// must both fit the ~20s gap, and a page that idles through a pin meets
+// its own 20s poll — or a hidden-tab rAF freeze — mid-journey.)
+//
 // Journey 2 (arrival): the same writes inside the VIEWER'S workspace
 // must still arrive — live, in place, and exactly once. A board another
 // person creates appears on the viewer's dashboard without a navigation,
@@ -105,6 +121,31 @@ function collectRefetches(page: Page, watchBoardPoll = false): () => string[] {
   return () => {
     page.off('request', onRequest);
     return seen;
+  };
+}
+
+/** The observer's SNAPSHOT fetches — every client-initiated read of a
+ *  whole snapshot (getBoardsSnapshot, getBoardSnapshot,
+ *  getWorkspaceSnapshot). Unlike collectRefetches it deliberately COUNTS
+ *  the engines' 20s drift poll: the snapshot-count journey pins the
+ *  poll's phase first (one fetch observed → the next ~20s out), so
+ *  inside the measured window any snapshot fetch at all is propagation,
+ *  never drift. Each call DRAINS: it returns what it saw since the last
+ *  call and clears — the pinned poll's own fetch must not leak into the
+ *  window's judgment. */
+function collectSnapshots(page: Page): () => string[] {
+  const seen: string[] = [];
+  const onRequest = (request: { url: () => string; resourceType: () => string }) => {
+    if (request.resourceType() === 'websocket') return;
+    const url = request.url();
+    if (!url.includes('/_server/') && !url.includes(':54321')) return;
+    if (!url.includes('Snapshot')) return;
+    seen.push(url.replace(/^https?:\/\/[^/]+/, '').split('?')[0]);
+  };
+  page.on('request', onRequest);
+  return () => {
+    page.off('request', onRequest);
+    return seen.splice(0);
   };
 }
 
@@ -229,11 +270,17 @@ async function restoreSeed(
   const page = await ctx.newPage();
   try {
     // The team role: demote Adam back to a normal member if a journey
-    // left him a team admin.
+    // left him a team admin. The members list renders AFTER hydration
+    // (the ws-detail query streams in), so the row's own controls must
+    // be waited for — an instant isVisible() here raced the render,
+    // silently skipped the demote and left the seed with Adam promoted
+    // (the leak the r126 snapshot journey hung on).
     if (options.team) {
       await gotoHydrated(page, `/w/${WORKSPACE_ALPHA}/t/${TEAMS.platform}`);
       const adamRow = page.locator('li').filter({ hasText: 'Adam Admin' });
       const demote = adamRow.getByTitle('Make a normal member');
+      const promote = adamRow.getByTitle('Make a team admin');
+      await expect(promote.or(demote).first()).toBeVisible();
       if (await demote.isVisible()) {
         await demote.click();
         await expect(demote).toHaveCount(0);
@@ -357,6 +404,99 @@ test('workspace A noise never reaches a workspace B viewer', async ({ browser })
     // The demote (another A write) runs AFTER the window is judged. On
     // success the noise board was deleted in-journey; the fresh-load
     // check still guards that the delete was durable.
+    if (failed) await restoreSeed(browser, { team: true, boardName }).catch(() => {});
+    else await restoreSeed(browser, { team: true, boardName });
+  }
+});
+
+// Journey 1b: the snapshot count. See the header comment — the same
+// noise writes as journey 1, judged on snapshots instead of refetches.
+test('a team change in workspace A causes 0 snapshots for a workspace B viewer', async ({
+  browser,
+}) => {
+  test.setTimeout(150_000);
+  const run = Date.now().toString(36);
+  const boardName = `E2E snap ${run}`;
+
+  // The viewer: Bea, exactly journey 1's context (Mia belongs to both
+  // workspaces, so her bindings legitimately span A; Bea's do not).
+  const viewerCtx = await browser.newContext({
+    storageState: { cookies: [], origins: [] },
+    serviceWorkers: 'block',
+  });
+  const page = await viewerCtx.newPage();
+  await page.addInitScript(BOARDS_PUSH_INIT);
+  await choseWorkspace(page, WORKSPACE_BETA);
+  await signInWithMagicLink(page, BEA.email);
+  await expect(page).toHaveURL('/');
+  await expect(page.getByRole('link', { name: 'Beta board' })).toBeVisible();
+  // The J6 settle: the baseline below must start on a quiet page.
+  await page.waitForTimeout(3_500);
+  const baselinePushes = await boardsPushes(page);
+
+  // The collector starts BEFORE the pin — it must see it, so the drain
+  // below can flush exactly the pinned fetch.
+  const snapshots = collectSnapshots(page);
+
+  // Pin the viewer's drift poll: one fetch observed, the next ~20s out —
+  // the actor setup (~3s) and the writes + settle (~12s) below both land
+  // inside that gap. The actor is ONE page navigated between the two
+  // write surfaces, exactly journey 1's flow: a context with two tabs
+  // has a hidden one, and a hidden tab's clicks hang (the stability
+  // check waits for animation frames a hidden page never paints). The
+  // actor pages are created after the pin and written to immediately.
+  await page
+    .waitForRequest((request) => request.url().includes('getBoardsSnapshot'), {
+      timeout: 30_000,
+    })
+    .catch(() => {});
+
+  const actorCtx = await browser.newContext({
+    storageState: authFile('owner'),
+    serviceWorkers: 'block',
+  });
+  const olivia = await actorCtx.newPage();
+  await gotoHydrated(olivia, `/w/${WORKSPACE_ALPHA}/t/${TEAMS.platform}`);
+
+  snapshots(); // drain the pinned fetch
+
+  let failed = false;
+  try {
+    await test.step('the team_members write in A', async () => {
+      const adamRow = olivia.locator('li').filter({ hasText: 'Adam Admin' });
+      await expect(adamRow).toBeVisible();
+      await adamRow.getByTitle('Make a team admin').click();
+      // The demote button appearing is the write's arrival on the
+      // ACTOR's side — the noise itself, not something the viewer sees.
+      await expect(adamRow.getByTitle('Make a normal member')).toBeVisible();
+    });
+
+    await test.step('the board create and delete in A', async () => {
+      await openWorkspace(olivia, 'Seed Alpha');
+      await createBoard(olivia, boardName);
+      await retireBoardCard(olivia, boardName);
+    });
+
+    // Let any (wrong) propagation land inside the window before judging.
+    await page.waitForTimeout(2_500);
+    const fetched = snapshots();
+    expect(
+      fetched,
+      `workspace B viewer fetched snapshots during workspace A noise: ${fetched.join(' | ')}`,
+    ).toEqual([]);
+    // The wire shadow corroborates: a re-snapshot yields exactly one
+    // push (journeys 2 and 3 pin that ratio), so zero pushes means no
+    // re-snapshot was delivered either.
+    const pushes = (await boardsPushes(page)) - baselinePushes;
+    expect(pushes, 'boardsStream pushed values during workspace A noise').toBe(0);
+    // Her own workspace stayed live and correct throughout.
+    await expect(page.getByRole('link', { name: 'Beta board' })).toBeVisible();
+  } catch (error) {
+    failed = true;
+    throw error;
+  } finally {
+    await actorCtx.close().catch(() => {});
+    await viewerCtx.close().catch(() => {});
     if (failed) await restoreSeed(browser, { team: true, boardName }).catch(() => {});
     else await restoreSeed(browser, { team: true, boardName });
   }
