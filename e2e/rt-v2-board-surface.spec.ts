@@ -1,6 +1,8 @@
 // Card #289's journey: with rt_v2_board on (forced deterministically —
 // the webServer's POSTHOG_* env points at the mock /flags stand-in,
-// e2e/support/mock-posthog.ts), the board surface's live changes ride
+// e2e/support/mock-posthog.ts, which scopes the forcing to this
+// journey's signed-in viewer by distinct_id — the other journeys
+// evaluate the registry fallbacks), the board surface's live changes ride
 // the board topic through the v2 transport, folded into the EXISTING
 // fold and store. A viewer's page observes a teammate's card create,
 // edit, assign, tag, move and resolve arrive in-frame with ZERO

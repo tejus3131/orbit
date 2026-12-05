@@ -6,10 +6,10 @@
 // synchronously from the route's setup, so every signal/effect/memo
 // keeps the owner and creation order it always had.
 import { liveQuery, useLocation, useNavigate, type RouteProps } from '@solidjs/router';
-import { createEffect, createMemo } from 'solid-js';
+import { createEffect, createMemo, untrack } from 'solid-js';
 import { isServer } from '@solidjs/web';
 
-import { flagValue, useFlags } from '../../../lib/flags/snapshot';
+import { flagValue, getFlagSnapshot, type FlagSnapshot } from '../../../lib/flags/snapshot';
 import { boardSurfaceSource } from './create-board-rt-source';
 
 import { noteEngagementEdit } from '../../InstallCard';
@@ -128,25 +128,40 @@ export function createBoardSync(props: RouteProps<'/b/:boardId'>) {
   // boardStream producer itself keeps running either way (the drawer's
   // composite slices consume it) — this card retires only the BOARD
   // slice's re-yielded snapshots, not the producer (card #296).
-  const flags = useFlags();
+  //
+  // The read is also failure-proof, and that is not defensive padding:
+  // the flags query is an offline-wrapped read (#254) whose transport
+  // failure PROPAGATES when nothing was ever saved — the honest face
+  // for a read the visitor depends on. The board surface depends on no
+  // flag, so a failed, pending or offline evaluation must read as the
+  // registry's fallback too. The engine AWAITS its source factory
+  // (engine-stream.ts's pull: `await streamSource(...)`), so the flag
+  // is awaited here, inside the factory: it settles before the arm is
+  // decided (no source re-creation when a pending snapshot lands — one
+  // source per generation, Solid 2.0), a rejection is the fallback,
+  // and a throw can never take the stream memo down. The offline-
+  // predownload journey caught the tracked-read version painting an
+  // empty board exactly that way.
   const engine = createBoardEngine(
     // Perf mark: board open → first snapshot (docs/architecture/performance.md budget).
     // The cached stream owns the mark: the cached seed paints instantly on
     // a warm open (stamped warm), the first live value ends a cold one;
     // every live yield refreshes the cache.
-    (boardId) =>
-      boardSurfaceSource(
+    async (boardId) => {
+      const snapshot = await Promise.resolve(getFlagSnapshot()).catch(() => undefined);
+      return boardSurfaceSource(
         boardId,
         (id) => boardLive(id),
         {
-          v2: !isServer && flagValue(flags(), 'rt_v2_board'),
+          v2: !isServer && flagValue(snapshot, 'rt_v2_board'),
           spike: rtSpikeEnabled(),
         },
         // The v2 source's snapshot fetch is injected here rather than
         // imported there: the L5 import gate (#136) — this controller
         // file is on the ratchet's allow-list, the source module is not.
         { fetchSnapshot: getBoardSnapshot },
-      ),
+      );
+    },
     () => props.params.boardId,
     EMPTY,
     () => boardLive.status(props.params.boardId),

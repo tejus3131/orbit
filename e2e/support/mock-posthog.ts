@@ -5,13 +5,32 @@
 // account, no network, and no app-side override mechanism. Every
 // registered flag not listed here resolves to its declared fallback,
 // exactly as the contract reads a missing value.
+//
+// The forcing is SCOPED to the journey that owns it: the card #289
+// board-surface journey's signed-in viewer. The provider sends the
+// authenticated user's UUID as the evaluation's distinct_id
+// (src/lib/flags/provider.ts), so the mock keys the forced values on
+// it — every other signed-in user and every anonymous evaluation gets
+// the registry fallbacks, and the suite's other journeys exercise the
+// flag-off surface, byte-identical to preview (A7). Forcing every
+// journey instead was tried and was wrong: the latency and refetch
+// journeys (r126, access-grant-live) measure the flag-off surface by
+// contract, and a flag-on transport there breaks their assertions.
 import http from 'node:http';
 
-/** The evaluated values the mock always answers with. */
+import { USERS } from './seed';
+
+/** The evaluated values the mock answers with — for the forced viewer
+ *  only (below). */
 export const E2E_FLAG_VALUES: Record<string, { enabled: boolean; variant: string | null }> = {
   // The card under test: the board surface consumes the board topic.
   rt_v2_board: { enabled: true, variant: null },
 };
+
+/** The distinct_id the forced values answer for: the rt v2 board-
+ *  surface journey's primary viewer (Mia, the seeded member — its
+ *  storageState is authFile('member')). */
+const FORCED_FOR_DISTINCT_ID = USERS.mia;
 
 /** Start the stand-in on a FIXED loopback port: the webServer can be
  *  reused across Playwright runs (reuseExistingServer), and its baked-in
@@ -33,8 +52,23 @@ export async function startMockPosthog(): Promise<{ host: string }> {
   const port = Number(host.slice(host.lastIndexOf(':') + 1));
   const server = http.createServer((request, response) => {
     if (request.url?.startsWith('/flags')) {
-      response.writeHead(200, { 'content-type': 'application/json' });
-      response.end(JSON.stringify({ flags: E2E_FLAG_VALUES }));
+      // The identity rides the POST body (provider.ts's contract). An
+      // unreadable body evaluates as anonymous — the fallbacks.
+      let raw = '';
+      request.on('data', (chunk) => {
+        raw += chunk;
+      });
+      request.on('end', () => {
+        let distinctId: unknown = null;
+        try {
+          distinctId = JSON.parse(raw)?.distinct_id ?? null;
+        } catch {
+          // fall through — the fallbacks answer
+        }
+        const flags = distinctId === FORCED_FOR_DISTINCT_ID ? E2E_FLAG_VALUES : {};
+        response.writeHead(200, { 'content-type': 'application/json' });
+        response.end(JSON.stringify({ flags }));
+      });
       return;
     }
     // The server's analytics capture posts batches at the same host —

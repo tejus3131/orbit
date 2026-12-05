@@ -68,7 +68,12 @@ function mergeRows<T extends { id: string }>(
 
 /** The board engine: the original snapshot shape + its merge. */
 export function createBoardEngine(
-  streamSource: (boardId: string) => AsyncIterable<BoardSnapshot>,
+  /** May return a promise (the engine's pull awaits it): a source
+   *  whose arm depends on an async evaluation (the board surface's
+   *  flag, #289) resolves before the stream consumes it. */
+  streamSource: (
+    boardId: string,
+  ) => AsyncIterable<BoardSnapshot> | Promise<AsyncIterable<BoardSnapshot>>,
   boardId: Accessor<string>,
   empty: BoardSnapshot,
   status?: () => string,

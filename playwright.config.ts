@@ -20,10 +20,13 @@ const REMOTE = process.env.BASE_URL ?? null;
 const baseURL = REMOTE ?? `http://localhost:${PORT}`;
 const stack = REMOTE ? null : localStack();
 // The flags stand-in (card #289): the webServer's POSTHOG_* env points at
-// it, so the flags runtime evaluates through the real provider path and
-// rt_v2_board is on for every journey — the flag-on surface is what the
-// suite exercises, deterministically. A deployed target (REMOTE) keeps
-// its own PostHog.
+// it, so the flags runtime evaluates through the real provider path, and
+// the mock scopes rt_v2_board to the board-surface journey's signed-in
+// viewer (by distinct_id — see mock-posthog.ts). The suite's other
+// journeys evaluate the registry fallbacks — the flag-off surface,
+// byte-identical to preview — so the latency/refetch journeys (r126,
+// access-grant-live, j3, the canonicals) verify A7 in CI. A deployed
+// target (REMOTE) keeps its own PostHog.
 const mockPosthog = REMOTE ? null : await startMockPosthog();
 
 // The canonical journeys (J6, r126, the card-rename canonical, the

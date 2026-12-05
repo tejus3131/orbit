@@ -74,7 +74,11 @@ const enginePending = new Map<number, number>();
  * page and the dashboard's board list run this same machinery.
  */
 export function createEngine<S extends object>(options: {
-  streamSource: (key: string) => AsyncIterable<S>;
+  /** May return a promise (the pull awaits it): a source whose arm
+   *  depends on an async evaluation (the board surface's flag, #289)
+   *  resolves before the stream consumes it — one source per
+   *  generation, never re-created. */
+  streamSource: (key: string) => AsyncIterable<S> | Promise<AsyncIterable<S>>;
   key: Accessor<string>;
   empty: S;
   /** Fold the durable snapshot into the view. `keep` = entities to protect. */
@@ -111,7 +115,7 @@ export function createEngine<S extends object>(options: {
 }
 
 function createEngineBody<S extends object>(
-  streamSource: (key: string) => AsyncIterable<S>,
+  streamSource: (key: string) => AsyncIterable<S> | Promise<AsyncIterable<S>>,
   boardId: Accessor<string>,
   empty: S,
   merge: (draft: S, snapshot: S, keep: ReadonlySet<string>) => void,

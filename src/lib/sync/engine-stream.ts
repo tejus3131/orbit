@@ -19,7 +19,7 @@ import type { SyncStatus } from './types';
 type CloseableSource<S> = AsyncIterable<S> & { cancel?: () => void };
 
 export function createEngineStream<S extends object>(options: {
-  streamSource: (key: string) => AsyncIterable<S>;
+  streamSource: (key: string) => AsyncIterable<S> | Promise<AsyncIterable<S>>;
   boardId: Accessor<string>;
   /** Fresh-identity copy of a snapshot (replay passes need one). */
   clone: (snapshot: S) => S;
