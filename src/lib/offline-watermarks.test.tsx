@@ -24,11 +24,11 @@ describe('board watermarks persist across a reload (#149)', () => {
       revision: 7,
       at: expect.any(Number),
     });
-    const rows = JSON.parse(localStorage.getItem('orb-board-watermarks') ?? '[]') as Array<{
-      boardId: string;
-      revision: number;
-    }>;
-    expect(rows).toEqual([{ boardId: 'board-1', revision: 7, at: expect.any(Number) }]);
+    const rows = JSON.parse(localStorage.getItem('orb-board-watermarks') ?? '[]') as [
+      string,
+      { revision: number },
+    ][];
+    expect(rows).toEqual([['board-1', { revision: 7, at: expect.any(Number) }]]);
   });
 
   it('a fresh module load (a reload) reads the saved stamps back', async () => {
@@ -53,12 +53,13 @@ describe('board watermarks persist across a reload (#149)', () => {
     // must keep the most recently OPENED boards, not a stable-sort's
     // first twenty.
     for (let i = 0; i < 25; i++) state.markBoardSynced(`board-${i}`, 1);
-    const rows = JSON.parse(localStorage.getItem('orb-board-watermarks') ?? '[]') as Array<{
-      boardId: string;
-    }>;
+    const rows = JSON.parse(localStorage.getItem('orb-board-watermarks') ?? '[]') as [
+      string,
+      { revision: number },
+    ][];
     expect(rows.length).toBeLessThanOrEqual(20);
-    expect(rows.some((row) => row.boardId === 'board-24')).toBe(true);
-    expect(rows.some((row) => row.boardId === 'board-0')).toBe(false);
+    expect(rows.some(([boardId]) => boardId === 'board-24')).toBe(true);
+    expect(rows.some(([boardId]) => boardId === 'board-0')).toBe(false);
   });
 
   it('corrupt storage reads as no stamps, never a crash', async () => {

@@ -231,50 +231,32 @@ const watermarkListeners = new Set<(boardId: string) => void>();
 const WATERMARKS_KEY = 'orb-board-watermarks';
 const WATERMARKS_MAX = 20;
 
-function loadWatermarks(): void {
-  if (isServer) return;
-  try {
-    const raw = localStorage.getItem(WATERMARKS_KEY);
-    if (!raw) return;
-    const rows = JSON.parse(raw) as unknown;
-    if (!Array.isArray(rows)) return;
-    for (const row of rows) {
-      const boardId = (row as { boardId?: unknown }).boardId;
-      const revision = (row as { revision?: unknown }).revision;
-      const at = (row as { at?: unknown }).at;
-      if (
-        typeof boardId === 'string' &&
-        typeof revision === 'number' &&
-        typeof at === 'number' &&
-        !watermarks.has(boardId)
-      ) {
-        watermarks.set(boardId, { revision, at });
-      }
-    }
-  } catch {
-    // Blocked or corrupt storage — the chip just starts bare this
-    // session and re-stamps on the board's next durable merge.
-  }
-}
-
 function saveWatermarks(): void {
   if (isServer) return;
   try {
-    // Oldest-first stable sort, then reversed: newest stamps first, and
-    // among equal timestamps (a burst of opens in one ms) the LATER
-    // insertion — the more recently opened board — wins the cap.
+    // Oldest-first, keep the newest cap; among equal-ms stamps the
+    // later insertion (the more recently opened board) wins.
     const rows = [...watermarks.entries()]
       .sort(([, a], [, b]) => a.at - b.at)
-      .reverse()
-      .slice(0, WATERMARKS_MAX)
-      .map(([boardId, wm]) => ({ boardId, ...wm }));
+      .slice(-WATERMARKS_MAX);
     localStorage.setItem(WATERMARKS_KEY, JSON.stringify(rows));
   } catch {
     // Blocked storage — the stamp just won't survive a reload.
   }
 }
 
-loadWatermarks();
+if (!isServer) {
+  try {
+    for (const [boardId, wm] of JSON.parse(localStorage.getItem(WATERMARKS_KEY) ?? '[]') as [
+      string,
+      { revision: number; at: number },
+    ][])
+      if (wm && typeof boardId === 'string' && typeof wm.revision === 'number')
+        watermarks.set(boardId, wm);
+  } catch {
+    // Corrupt or blocked storage — the next durable merge re-stamps.
+  }
+}
 
 export function markBoardSynced(boardId: string, revision: number): void {
   const prev = watermarks.get(boardId);
