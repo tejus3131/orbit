@@ -82,6 +82,31 @@ describe('decodeRtEnvelope', () => {
     });
   });
 
+  it("decodes the event row's bigint identity id (a JSON number)", () => {
+    // The events trigger (0133) sends `new.id` whole — the events table's
+    // bigint identity, a JSON NUMBER, not the uuid string the other
+    // entities carry. The envelope's id stringifies; a dropped decode
+    // here would silently starve every flag-on timeline (card #290's
+    // journey caught it: chat and comments arrived, events never did).
+    expect(
+      decodeRtEnvelope({
+        entity: 'event',
+        id: 437,
+        op: 'insert',
+        rev: 12,
+        row: { id: 437, kind: 'assignees', card_id: 'k1' },
+      }),
+    ).toEqual({
+      entity: 'event',
+      id: '437',
+      op: 'insert',
+      rev: 12,
+      row: { id: 437, kind: 'assignees', card_id: 'k1' },
+    });
+    // A non-finite number is still not an id.
+    expect(decodeRtEnvelope({ entity: 'event', id: Number.NaN, op: 'insert' })).toBeNull();
+  });
+
   it('returns null (a counted decode miss) for malformed payloads', () => {
     expect(decodeRtEnvelope(null)).toBeNull();
     expect(decodeRtEnvelope('nope')).toBeNull();
