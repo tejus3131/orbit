@@ -151,6 +151,29 @@ store wins forever.
 const label = entities.tagById(item.id)?.name ?? item.name ?? 'tag';
 ```
 
+## Workspace surfaces: one durable stream, one flag-gated live topic
+
+The members, team, tag and search surfaces read the workspace roster the
+same way card faces read the store: their engine ingests every durable
+landing into the entity store, and the views resolve rows by id. What keeps
+those landings coming is a single live path per surface — never two:
+
+- The v1 path: the workspace live stream re-runs the full workspace read
+  when its channel moves. It is the default while the release flag is off.
+- The v2 path (flag on): workspace-topic events fold into the same durable
+  shape the stream already delivered, and the full read stops re-running
+  per change. Full rows patch the fork; the five narrow tables arrive as
+  id-only notices whose one targeted, RLS-scoped re-read answers them (a
+  non-admin's read may answer nothing — the UI never assumes invite rows);
+  the feed-changed notice carries no entity id and only pings the tag
+  feed's existing debounced re-read; a revision gap triggers exactly one
+  re-snapshot through the existing snapshot path.
+
+The flag does not fork the vocabulary: both paths feed the same engine
+folds and the same store, so flipping it changes where updates come from,
+never what a view reads. A change behind a flag must not add a second
+selector, a second store, or a second fold.
+
 ## URL state — what belongs where
 
 Three homes for state, one each:

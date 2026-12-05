@@ -6,11 +6,13 @@
 // route's setup, so every signal/effect/memo keeps the owner and
 // creation order it always had.
 import { liveQuery, useNavigate, type RouteProps } from '@solidjs/router';
-import { createEffect, createMemo } from 'solid-js';
+import { createEffect, createMemo, onCleanup } from 'solid-js';
 
 import { getMe } from '../../../lib/auth';
 import { useEntities } from '../../../lib/entity-store';
+import { flagValue, useFlags } from '../../../lib/flags/snapshot';
 import { createEngine } from '../../../lib/sync';
+import { createWorkspaceRt } from '../../../lib/workspaces/rt-detail';
 import { createWorkspaceRelay } from '../../../lib/workspace-relay';
 import {
   applyDetailOp,
@@ -50,18 +52,36 @@ export function createMembersSync(props: RouteProps<'/w/:workspaceId/members'>) 
     },
   );
 
+  // ── the rt v2 workspace source (card #291) ────────────────────────────
+  // Flag ON: the workspace topic (via the transport module) folds into the
+  // existing detail folds — workspaceStream is never invoked, so no change
+  // re-runs the full workspace read. Flag OFF: `rt` stays inert (the
+  // transport's gate creates no channel; the v1 stream below runs exactly
+  // as before — A7, no third path).
+  const flags = useFlags();
+  const rtV2 = () => flagValue(flags(), 'rt_v2_workspace');
+  const rt = createWorkspaceRt({
+    workspaceId: () => props.params.workspaceId,
+    enabled: rtV2,
+    meId: () => me()?.id ?? null,
+    onSelfRemoved: () => navigate('/'),
+  });
+  onCleanup(() => rt.dispose());
+
   // One shared live channel: durable snapshots via the SSE producer, provisional ops via the relay.
   const workspaceLive = liveQuery(workspaceStream, 'workspace');
   const engine = createEngine<WorkspaceDetail>({
     // Stale-while-revalidate like the board page's roster engine — same cache
     // key (ws-detail:<id>): a board visit warms this page and vice versa.
     streamSource: (key) =>
-      cachedStream(
-        `ws-detail:${key}`,
-        () => workspaceLive(key),
-        'ws-detail-revalidate',
-        'ws-detail-open',
-      ),
+      rtV2()
+        ? rt.streamSource(key)
+        : cachedStream(
+            `ws-detail:${key}`,
+            () => workspaceLive(key),
+            'ws-detail-revalidate',
+            'ws-detail-open',
+          ),
     key: () => props.params.workspaceId,
     empty: EMPTY_DETAIL,
     clone: (snapshot) => ({
@@ -84,12 +104,15 @@ export function createMembersSync(props: RouteProps<'/w/:workspaceId/members'>) 
     // members, teams, memberships and access normalize on every durable
     // merge, and guarded rows keep the values the ops already wrote.
     ingest: (detail, keep) => entities.ingestWorkspaceDetail(detail, keep),
-    status: () => workspaceLive.status(props.params.workspaceId),
+    status: () => (rtV2() ? rt.status() : workspaceLive.status(props.params.workspaceId)),
     // The durable poll keeps the roster cache warm. EMPTY — no access or a
     // failed read — never writes: a wrong empty seed is a flash of missing members.
     refresh: async () => {
       const snapshot = await getWorkspaceSnapshot(props.params.workspaceId);
-      if (snapshot) cachePut(`ws-detail:${props.params.workspaceId}`, snapshot);
+      if (snapshot) {
+        cachePut(`ws-detail:${props.params.workspaceId}`, snapshot);
+        rt.adopt(snapshot);
+      }
       return snapshot ?? EMPTY_DETAIL;
     },
   });

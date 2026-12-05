@@ -3,7 +3,7 @@
 // does the same); every kind of EDITING lives on the per-tag page.
 import { Title } from '@solidjs/meta';
 import { type RouteProps, liveQuery } from '@solidjs/router';
-import { For, Show, createEffect, createMemo, createSignal } from 'solid-js';
+import { For, Show, createEffect, createMemo, createSignal, onCleanup } from 'solid-js';
 
 import { createEngine } from '../../../../lib/sync';
 import {
@@ -17,6 +17,8 @@ import {
 } from '../../../../lib/workspace-ops';
 import { findOrCreateTag } from '../../../../lib/boards';
 import { getTagCardCounts } from '../../../../lib/tags';
+import { flagValue, useFlags } from '../../../../lib/flags/snapshot';
+import { createWorkspaceRt } from '../../../../lib/workspaces/rt-detail';
 import {
   getWorkspaceSnapshot,
   workspaceStream,
@@ -35,16 +37,30 @@ import { PanelBoundary } from '../../../../components/PanelBoundary';
 
 export default function TagsPage(props: RouteProps<'/w/:workspaceId/tags'>) {
   const workspaceLive = liveQuery(workspaceStream, 'workspace');
+  // The rt v2 workspace source (card #291): flag ON the topic folds into
+  // the same detail folds and workspaceStream is never invoked; flag OFF
+  // the v1 stream below runs untouched (A7).
+  const flags = useFlags();
+  const rtV2 = () => flagValue(flags(), 'rt_v2_workspace');
+  const me = createMemo(() => getMe());
+  const rt = createWorkspaceRt({
+    workspaceId: () => props.params.workspaceId,
+    enabled: rtV2,
+    meId: () => me()?.id ?? null,
+  });
+  onCleanup(() => rt.dispose());
   // Declared before the engine: its ingest closure references the store.
   const entities = useEntities();
   const engine = createEngine<WorkspaceDetail>({
     streamSource: (key) =>
-      cachedStream(
-        `ws-detail:${key}`,
-        () => workspaceLive(key),
-        'ws-detail-revalidate',
-        'ws-detail-open',
-      ),
+      rtV2()
+        ? rt.streamSource(key)
+        : cachedStream(
+            `ws-detail:${key}`,
+            () => workspaceLive(key),
+            'ws-detail-revalidate',
+            'ws-detail-open',
+          ),
     key: () => props.params.workspaceId,
     empty: EMPTY_DETAIL,
     clone: (snapshot) => ({
@@ -68,10 +84,13 @@ export default function TagsPage(props: RouteProps<'/w/:workspaceId/tags'>) {
     // Guarded ids keep their local rows (#243 — a relayed rename a
     // snapshot's read predates must not revert the store).
     ingest: (detail, keep) => entities.ingestWorkspaceDetail(detail, keep),
-    status: () => workspaceLive.status(props.params.workspaceId),
+    status: () => (rtV2() ? rt.status() : workspaceLive.status(props.params.workspaceId)),
     refresh: async () => {
       const snapshot = await getWorkspaceSnapshot(props.params.workspaceId);
-      if (snapshot) cachePut(`ws-detail:${props.params.workspaceId}`, snapshot);
+      if (snapshot) {
+        cachePut(`ws-detail:${props.params.workspaceId}`, snapshot);
+        rt.adopt(snapshot);
+      }
       return snapshot ?? EMPTY_DETAIL;
     },
   });
@@ -95,7 +114,6 @@ export default function TagsPage(props: RouteProps<'/w/:workspaceId/tags'>) {
   // frame, and the detail draft's row holds as a provisional until the
   // durable poll echoes it. The stream itself no longer re-reads for a
   // rename, so there is nothing else to hear it through.
-  const me = createMemo(() => getMe());
   const relay = createWorkspaceRelay(
     () => props.params.workspaceId,
     () => me(),

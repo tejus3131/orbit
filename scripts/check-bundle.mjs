@@ -37,11 +37,37 @@ const ENTRY_PREFIX = 'virtual_solid-ssr-entry-client';
  *  exactly on the line. Both costs are load-bearing first-paint reads
  *  (cache fill before the snapshot, store reads at paint); the measured
  *  222.0 is the honest number and 224 gives the ceiling breathing room
- *  without hiding future regressions. */
+ *  without hiding future regressions.
+ *
+ *  `/w/:workspaceId/tags/:tagId` 205 → 207 (#291): the rt_v2_workspace
+ *  gate is load-bearing at setup — the route reads the flag
+ *  synchronously to branch its durable source and to pass the D6 feed
+ *  ping ONLY when the flag is on (flag off the feed's own channel must
+ *  still be created; A7 byte-identity) — so the flags snapshot graph
+ *  (evaluate/provider/registry) joins the route's static closure. The
+ *  v2 transport itself stays LAZY (dynamically imported, the /b/:boardId
+ *  seam): its weight is not in this number. Measured 206.4; 207 is the
+ *  ceiling with the reason recorded, not padding.
+ *
+ *  `/b/:boardId` 224 → 226 (#291): four more workspace surfaces (members,
+ *  team, tags hub, search) now share the workspace-detail modules the
+ *  board's own workspace sync statically imports — flags/snapshot (the
+ *  rt_v2_workspace gate), offline-query (its read-through), and
+ *  workspaces/queries (the snapshot read). Rolldown factors a module
+ *  shared by multiple route chunks into a standalone chunk whose wrapper
+ *  the route closure then counts: measured 224.4 vs preview's 223.6
+ *  (3 extra wrapper chunks, +0.8 KiB). The shared code is load-bearing
+ *  first-paint on every route that reads it — the alternatives measured
+ *  and rejected: dynamic flag reads (rolldown still factors the shared
+ *  graph — 224.4 unchanged), lazy-ing the shared modules (they are
+ *  first-paint reads on every importer), a helper module for the gate
+ *  (its own wrapper chunk — 224.9, worse). The v2 transport itself stays
+ *  lazy throughout; this number carries only the factoring wrapper tax
+ *  of honest code sharing. */
 export const BUDGETS = {
   '/': 210,
-  '/b/:boardId': 224,
-  '/w/:workspaceId/tags/:tagId': 205,
+  '/b/:boardId': 226,
+  '/w/:workspaceId/tags/:tagId': 207,
   '/docs/mcp': 204,
 };
 

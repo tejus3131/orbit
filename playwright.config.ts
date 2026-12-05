@@ -1,6 +1,10 @@
 import { defineConfig, devices, type Project } from '@playwright/test';
 
-import { startMockPosthog } from './e2e/support/mock-posthog';
+import {
+  startMockPosthog,
+  WORKSPACE_FLAG_VALUES,
+  WORKSPACE_FORCED_IDS,
+} from './e2e/support/mock-posthog';
 import { localStack } from './e2e/support/stack';
 
 // The journeys run against a PRODUCTION build served by Node
@@ -37,6 +41,11 @@ const stack = REMOTE ? null : localStack();
 //   project overrides baseURL), so no other journey can see the forced
 //   value. A deployed target (REMOTE) keeps its own PostHog.
 const mockPosthog = REMOTE ? null : await startMockPosthog();
+// Card #291's second stand-in: the workspace flag-on server's /flags
+// answers (rt_v2_workspace on for Adam + Olivia, the journey's seats).
+const rtv2WsMockPosthog = REMOTE
+  ? null
+  : await startMockPosthog(WORKSPACE_FLAG_VALUES, WORKSPACE_FORCED_IDS, 43112);
 
 // The canonical journeys (J6, r126, the card-rename canonical, the
 // member-rename canonical) measure observer fetches, and the perf journey
@@ -65,6 +74,12 @@ const NETWORK_JOURNEY = /net-matrix\.spec\.ts/;
 // there, so the forced flag value can never reach another journey.
 const RTV2_BOARD_JOURNEY = /rt-v2-board-surface\.spec\.ts/;
 const RTV2_PORT = 3100;
+// Card #291's flag-forced workspace journey: the same pattern, one more
+// port — its own flag-on server (:3102) whose POSTHOG_* points at a
+// second mock answering WORKSPACE_FLAG_VALUES for the journey's two
+// seats. The default suite never leaves :3000.
+const RTV2_WORKSPACE_JOURNEY = /rt-v2-workspace-surface\.spec\.ts/;
+const RTV2_WS_PORT = 3102;
 
 // The perf projects (J10) exist only under E2E_PERF/BASE_URL — and they
 // record nothing but their numbers: a trace, video or failure
@@ -127,7 +142,13 @@ export default defineConfig({
       // J6 and J10 run in their own projects below; so does the
       // network matrix — and the rt v2 board-surface journey rides the
       // flag-on server's own project.
-      testIgnore: [CANONICAL, PERF_JOURNEY, NETWORK_JOURNEY, RTV2_BOARD_JOURNEY],
+      testIgnore: [
+        CANONICAL,
+        PERF_JOURNEY,
+        NETWORK_JOURNEY,
+        RTV2_BOARD_JOURNEY,
+        RTV2_WORKSPACE_JOURNEY,
+      ],
     },
     // The rt v2 board-surface journey (card #289): the flag-on server's
     // project. Its baseURL is :3100 — the server whose POSTHOG_* env
@@ -143,6 +164,22 @@ export default defineConfig({
             use: { ...devices['Desktop Chrome'], baseURL: `http://localhost:${RTV2_PORT}` },
             dependencies: ['setup'],
             testMatch: RTV2_BOARD_JOURNEY,
+          },
+        ]),
+    // The rt v2 workspace-surface journey (card #291): the workspace
+    // flag-on server's project, the board journey's pattern one port
+    // up. Its baseURL is :3102 — the server whose POSTHOG_* env points
+    // at the workspace mock — so rt_v2_workspace evaluates ON for the
+    // journey's two seats and OFF for every other project. Exists only
+    // with a local webServer (REMOTE targets keep their own PostHog).
+    ...(REMOTE
+      ? []
+      : [
+          {
+            name: 'chromium-rtv2-workspace',
+            use: { ...devices['Desktop Chrome'], baseURL: `http://localhost:${RTV2_WS_PORT}` },
+            dependencies: ['setup'],
+            testMatch: RTV2_WORKSPACE_JOURNEY,
           },
         ]),
     // The measurement journeys (J6's fetch counts, r126's push counts)
@@ -303,6 +340,25 @@ export default defineConfig({
               SUPABASE_PUBLISHABLE_KEY: stack!.publishableKey,
               SUPABASE_SECRET_KEY: stack!.secretKey,
               POSTHOG_HOST: mockPosthog!.host,
+              POSTHOG_KEY: 'e2e-mock-flags-key-000000000000',
+            },
+          },
+          // Card #291's workspace flag-on server: the same wait-for-
+          // build pattern (:3000 signals the build), one port up, its
+          // POSTHOG_* at the workspace mock. Serves ONLY the
+          // chromium-rtv2-workspace project.
+          {
+            command: `sh -c 'until curl -sf http://localhost:${PORT} >/dev/null 2>&1; do sleep 1; done; PORT=${RTV2_WS_PORT} pnpm start'`,
+            url: `http://localhost:${RTV2_WS_PORT}`,
+            reuseExistingServer: !process.env.CI,
+            timeout: 240_000,
+            stdout: 'ignore',
+            stderr: 'pipe',
+            env: {
+              SUPABASE_URL: stack!.apiUrl,
+              SUPABASE_PUBLISHABLE_KEY: stack!.publishableKey,
+              SUPABASE_SECRET_KEY: stack!.secretKey,
+              POSTHOG_HOST: rtv2WsMockPosthog!.host,
               POSTHOG_KEY: 'e2e-mock-flags-key-000000000000',
             },
           },

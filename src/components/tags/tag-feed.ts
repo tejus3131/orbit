@@ -18,6 +18,13 @@ export function createTagFeed(options: {
   workspaceId: Accessor<string>;
   tag: Accessor<TagEntity | null>;
   offline: Accessor<boolean>;
+  /** The rt v2 D6 feed-changed ping (card #291): present ONLY when the
+   *  rt_v2_workspace flag is on — the feed's own postgres_changes
+   *  channel then stays uncreated, and each ping drives the same
+   *  debounced window re-read below. The ping carries no entity id (the
+   *  transport injects a message uuid; RT05) — it means only "re-read
+   *  the feed query". */
+  feedPing?: Accessor<number>;
 }) {
   // ── filters: search through the entries + a time window ─────────────
   // The input is debounced: the feed resets on the settled value, not on
@@ -162,7 +169,24 @@ export function createTagFeed(options: {
       }
     }, 500);
   };
+  // D6 (card #291): the v2 ping's effect lives at hook setup (an owner
+  // context); the channel below is created only without the ping — one
+  // path only (ADR-0030).
+  if (options.feedPing) {
+    const ping = options.feedPing;
+    let seenPing = 0;
+    createEffect(
+      () => ping(),
+      (value) => {
+        if (value > seenPing) {
+          seenPing = value;
+          refreshWindow();
+        }
+      },
+    );
+  }
   onSettled(() => {
+    if (options.feedPing) return () => undefined;
     const client = browserClient();
     if (!client) return () => undefined;
     // card_tags covers add/remove events; cards UPDATEs (drags) are

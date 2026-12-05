@@ -1,19 +1,14 @@
 import { Title } from '@solidjs/meta';
-import { liveQuery, useSearchParams } from '@solidjs/router';
-import { Show, createEffect, createMemo, createSignal, onCleanup } from 'solid-js';
+import { useSearchParams } from '@solidjs/router';
+import { createEffect, createMemo, createSignal } from 'solid-js';
 
 import { SearchFilterBar, type SearchResolved } from '../components/search/SearchFilterBar';
 import { SearchResults } from '../components/search/SearchResults';
+import { createDetailLive } from '../components/search/create-detail-live';
 import { MembershipWatch } from '../components/MembershipWatch';
 import { searchCards, type SearchHit } from '../lib/boards';
 import { brand } from '../lib/brand';
-import {
-  getMyWorkspaces,
-  getWorkspaceSnapshot,
-  workspaceStream,
-  type WorkspaceDetail,
-} from '../lib/workspaces';
-import { cacheGet, cachePut, cachedStream, type CancellableStream } from '../lib/cache';
+import { getMyWorkspaces, type WorkspaceDetail } from '../lib/workspaces';
 import { useOffline } from '../lib/use-offline';
 
 /**
@@ -33,59 +28,15 @@ export default function SearchPage() {
 
   // Members + tags for the filter bar — LIVE: access changes (grants,
   // revokes, invites) reshape the filter options and the results without
-  // a refresh (the stream re-yields, the search re-runs).
+  // a refresh (the stream re-yields, the search re-runs). The rt v2
+  // branch lives with the subscription (create-detail-live.ts).
   const [detail, setDetail] = createSignal<WorkspaceDetail | null>(null);
-  const workspaceLive = liveQuery(workspaceStream, 'ws-search');
-  // #241 — this page owns one live roster subscription at a time: the
-  // effect run a workspace switch displaces, and the unmount itself, both
-  // cancel the stream they replace (a raw for-await parks on a quiet
-  // channel forever — the channel's wire would otherwise outlive the
-  // route that opened it).
-  // The roster loads before it subscribes, so each run also checks it is
-  // still the newest: a run overtaken by a switch or an unmount while it
-  // awaited must not subscribe at all.
-  let owned: CancellableStream<WorkspaceDetail> | null = null;
-  let latestRun = 0;
-  onCleanup(() => {
-    latestRun += 1;
-    owned?.cancel();
+  const [dirty, setDirty] = createSignal(true);
+  createDetailLive({
+    workspaceId,
+    setDetail,
+    setDirty: () => setDirty(true),
   });
-  createEffect(
-    () => workspaceId(),
-    (id, prev) => {
-      if (!id) return;
-      if (id !== prev) {
-        setDetail(null);
-        setDirty(true);
-      }
-      const run = ++latestRun;
-      void (async () => {
-        owned?.cancel(); // the displaced run's subscription releases now
-        // Roster cache first (any board/members/team/search visit warms
-        // the same key): the filter bar paints its people instantly, the
-        // fetches behind revalidate and write back.
-        const cached = await cacheGet<WorkspaceDetail>(`ws-detail:${id}`);
-        if (run !== latestRun) return;
-        if (cached) setDetail(cached);
-        const first = await getWorkspaceSnapshot(id).catch(() => null);
-        if (run !== latestRun) return;
-        if (first) {
-          setDetail(first);
-          cachePut(`ws-detail:${id}`, first);
-        }
-        const stream = cachedStream(`ws-detail:${id}`, () => workspaceLive(id));
-        owned = stream;
-        try {
-          for await (const next of stream) {
-            setDetail(next);
-            setDirty(true);
-          }
-        } catch {
-          // the live feed is a nice-to-have; the snapshot stands alone
-        }
-      })();
-    },
-  );
 
   const [searchParams, setSearchParams] = useSearchParams<{
     tag?: string;
@@ -106,7 +57,6 @@ export default function SearchPage() {
   const [boards, setBoards] = createSignal<string[]>([]);
   const [hits, setHits] = createSignal<SearchHit[]>([]);
   const [busy, setBusy] = createSignal(false);
-  const [dirty, setDirty] = createSignal(true);
 
   // Deep link: /search?tag=backend preselects that tag.
   createEffect(
