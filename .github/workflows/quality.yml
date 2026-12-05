@@ -73,6 +73,18 @@ jobs:
               # the build emits, and wrangler.jsonc is what it emits from.
               - 'wrangler.jsonc'
               - 'scripts/boot-worker.mjs'
+              # The client job's own gate scripts: a change to a gate must
+              # re-run the job that gate lives in (#159 — the lighthouse
+              # gate shipped green on a PR that never ran it).
+              # check:bundle and check:lighthouse run here (below);
+              # check-lighthouse.test.mjs runs in test:unit (the client
+              # vitest project includes scripts/*.test.mjs). NOTE:
+              # scripts/check-perf-budgets.mjs is deliberately absent —
+              # it gates perf-nightly (a scheduled run, no paths-filter),
+              # not this job.
+              - 'scripts/check-bundle.mjs'
+              - 'scripts/check-lighthouse.mjs'
+              - 'scripts/check-lighthouse.test.mjs'
               - 'package.json'
               - 'pnpm-lock.yaml'
             server:
