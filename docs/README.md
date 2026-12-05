@@ -69,7 +69,7 @@ was last verified against the code. The rules are in
 - [Development setup](./runbooks/dev-setup.md) — local stack, commands, MCP connections
 - [Observability](./runbooks/observability.md) — event taxonomy and the free-tier budget
 - [PostHog](./runbooks/posthog.md) — settings, environments, flag governance
-- [Rollback](./runbooks/rollback.md) · [Backup & restore](./runbooks/backup-restore.md) · [Rotate secrets](./runbooks/rotate-secrets.md) · [Incident response](./runbooks/incident.md)
+- [Hotfix](./runbooks/hotfix.md) · [Rollback](./runbooks/rollback.md) · [Backup & restore](./runbooks/backup-restore.md) · [Rotate secrets](./runbooks/rotate-secrets.md) · [Incident response](./runbooks/incident.md)
 
 ## `research/` — dated, frozen evidence
 

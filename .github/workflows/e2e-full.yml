@@ -1,34 +1,53 @@
-# The FULL Playwright suite, sharded (#277) — the tier above the PR
-# smoke gate (quality.yml's e2e job). Runs on every qualifying merge to
-# preview and nightly, so every journey still gates what ships before
-# the release PR: a red run here is fix-forward on preview, never a
-# silent gap.
+# The FULL Playwright suite, sharded (#277/#303) — the PR-level e2e
+# gate (the merge queue is unavailable for personal-account repos, so
+# the suite itself moved to the PR: a regression in ANY journey fails
+# the PR before merge, never the branch after). Runs on every PR to
+# preview (replacing quality.yml's smoke-tier e2e job), every merge to
+# preview (push — belt and braces until PR-level has a track record),
+# and nightly: every journey gates every merge, not just releases.
 #
 # Sharding is Playwright's own --shard split of the `chromium` project
-# across two jobs — each on its OWN local Supabase stack (each job runs
-# `supabase start && db reset`), so journeys in different shards are
-# physically isolated and cannot resync each other's observers. The
-# canonical chain (J6 → r126 → card-rename) keeps its single quiet
-# fabric: its own job, its own stack — E2E_CANONICAL_ONLY swaps the
-# chain's `chromium` dependency for `setup` (the sign-in states)
-# in playwright.config.ts.
+# across four jobs — each on its OWN local Supabase stack (each job
+# runs `supabase start && db reset`), so journeys in different shards
+# are physically isolated and cannot resync each other's observers.
+# Four, not #277's two: the suite halves again per doubling, and the
+# PR wall-clock target (≤ 6 min) needs the extra split — the stack
+# setup is a fixed ~2 min per shard, so more shards stop paying off
+# past ~6. The canonical chain (J6 → r126 → card-rename) keeps its
+# single quiet fabric: its own job, its own stack — E2E_CANONICAL_ONLY
+# swaps the chain's `chromium` dependency for `setup` (the sign-in
+# states) in playwright.config.ts.
 #
-# Zero provider credentials (ADR-15): push/scheduled runs only, no
-# environment, and every stack is local — PR runs never see this
-# workflow. Every job runs a package.json script, never an inline
+# Zero provider credentials (ADR-15): every trigger — pull_request,
+# push, scheduled, dispatched, merge_group (inert groundwork for a
+# future org transfer) — no environment, and every stack is local.
 # command, same contract as quality.yml.
 name: e2e-full
 
 on:
+  # The PR-level e2e gate (#303): every PR to preview runs the FULL
+  # sharded suite before merge — this is the check branch protection
+  # names (`e2e-full`, the gate job below). This is the merge-queue
+  # fallback: personal-account repos have no queue, so the suite moved
+  # to the PR instead of the candidate ref. Quality.yml's smoke-tier
+  # e2e job retired in the same change (superseded — every journey now
+  # gates the PR; @smoke stays for fast local runs).
+  #
+  # `main` is in the list for HOTFIX PRs (rollback.md §5): a hotfix
+  # branch's diff has never been e2e-tested anywhere (it's cut from
+  # main/a tag, patched under pressure), so it must run the suite
+  # before shipping straight to prod. Release PRs pay a redundant
+  # ~6 min run — the price of one uniform rule; a broken hotfix is far
+  # costlier. Direct pushes to main are ruleset-forbidden, so PR-to-
+  # main is the only path that can ever reach prod untested.
+  pull_request:
+    branches: [preview, main]
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
-    branches: [preview]
-  # The merge queue (#302): branch protection requires ONE named
-  # check, so the queue names `e2e-full` and the gate job below
-  # aggregates the shards + canonical behind it. A queued candidate
-  # runs the full suite BEFORE merging — a non-smoke regression fails
-  # the PR in the queue, never the branch after merge. The push trigger
-  # above stays until the queue has a track record; it is then a
-  # redundant duplicate of this one and drops.
+    branches: [preview] # belt-and-braces until PR-level has a track record
+  # Inert groundwork (#302): merge_group fires only if the repo ever
+  # moves to an org and the queue is enabled — the triggers cost
+  # nothing while dormant.
   merge_group:
     branches: [preview]
   schedule:
@@ -40,21 +59,30 @@ permissions:
 
 concurrency:
   group: e2e-full-${{ github.ref }}
-  cancel-in-progress: false # a merge queue heals; never cancel mid-shard
+  # PR runs cancel their stale pushes (a new push supersedes); merges
+  # and nightlies never cancel mid-shard — a red run heals forward.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # The functional journeys, split across two stacks. Playwright's
+  # The functional journeys, split across four stacks. Playwright's
   # --shard distributes the selected project's files deterministically;
   # the `setup` project (sign-in states) runs in full in each shard
   # because it is a project dependency, and each shard's stack is its
   # own, so both sign in against their own seeded database.
   shard:
+    # Drafts skip the suite (same convention as quality's gates): a
+    # draft's pushes shouldn't burn five runner-minutes apiece; marking
+    # ready fires ready_for_review and the suite runs.
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
       fail-fast: false # a red shard must not cancel its sibling mid-run
+      # Four shards (#303): the suite halves per doubling and the PR
+      # wall-clock target is ≤ 6 min; stack setup (~2 min) bounds the
+      # payoff of going higher.
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -78,13 +106,29 @@ jobs:
         uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
         with:
           version: 3.4.0
-      - name: Start stack + run migrations + seed
-        run: pnpm dev:stack && pnpm dev:reset
+      # The hosted runner's ephemeral port range (32768-60999) INCLUDES
+      # the stack's 54321-54324: a kernel-chosen outbound port can sit on
+      # one at the moment Docker binds it — an intermittent "address
+      # already in use" (hit twice on this PR: 54322, then 54324).
+      # Shrinking the range keeps 54321+ free for the stack's lifetime;
+      # 32768-54320 (~21k ports) is plenty for outbound connections.
+      - name: Reserve the stack's ports (shrink the ephemeral range)
+        run: sudo sysctl -w net.ipv4.ip_local_port_range="32768 54320"
+      # A fresh runner's `supabase start` initializes the volume, applies
+      # every migration and seeds seed.sql; the `db reset` CI used to run
+      # here redid all of it from scratch (#307) — reset is for a
+      # persistent local stack, not an ephemeral one.
+      - name: Start stack (fresh init migrates + seeds)
+        run: pnpm dev:stack
       # Builds the app and serves it on :3000 (playwright.config.ts
-      # webServer), then runs this shard's half of the functional
+      # webServer), then runs this shard's quarter of the functional
       # journeys; CI retries a failure once so a flake shows as "flaky".
-      - name: E2E shard ${{ matrix.shard }}/2 (Playwright)
-        run: pnpm test:e2e:shard -- --shard=${{ matrix.shard }}/2
+      # pnpm forwards a literal `--` to the script, so
+      # `pnpm test:e2e:shard -- --shard=N/4` made Playwright read the
+      # flag as a positional file filter — every "shard" ran the whole
+      # suite. Call playwright directly so the flag parses.
+      - name: E2E shard ${{ matrix.shard }}/4 (Playwright)
+        run: pnpm exec playwright test --project=chromium --shard=${{ matrix.shard }}/4
       - name: Upload report, traces and videos
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -102,6 +146,7 @@ jobs:
   # three files serialize through their project dependency chain, same
   # as a local `pnpm test:e2e` run.
   canonical:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -124,8 +169,20 @@ jobs:
         uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
         with:
           version: 3.4.0
-      - name: Start stack + run migrations + seed
-        run: pnpm dev:stack && pnpm dev:reset
+      # The hosted runner's ephemeral port range (32768-60999) INCLUDES
+      # the stack's 54321-54324: a kernel-chosen outbound port can sit on
+      # one at the moment Docker binds it — an intermittent "address
+      # already in use" (hit twice on this PR: 54322, then 54324).
+      # Shrinking the range keeps 54321+ free for the stack's lifetime;
+      # 32768-54320 (~21k ports) is plenty for outbound connections.
+      - name: Reserve the stack's ports (shrink the ephemeral range)
+        run: sudo sysctl -w net.ipv4.ip_local_port_range="32768 54320"
+      # A fresh runner's `supabase start` initializes the volume, applies
+      # every migration and seeds seed.sql; the `db reset` CI used to run
+      # here redid all of it from scratch (#307) — reset is for a
+      # persistent local stack, not an ephemeral one.
+      - name: Start stack (fresh init migrates + seeds)
+        run: pnpm dev:stack
       - name: E2E canonical chain (Playwright)
         run: pnpm test:e2e:canonical
       - name: Upload report, traces and videos
@@ -138,25 +195,38 @@ jobs:
             test-results/
           retention-days: 7
 
-  # The queue's single named check (#302): branch protection requires
-  # one check name, and a matrix job reports as `shard (1)`/`shard (2)`
-  # — unnameable in a required-checks list that must stay stable as the
-  # shard count changes. A multi-job workflow names each check run after
-  # the JOB id, so the explicit `name:` below is what makes the check
-  # report as `e2e-full` — the name ci-cd.md and the ruleset flip both
-  # use. This job adds no runner minutes: it only waits for the shards
-  # and the canonical chain and reports their verdict. On push/nightly
-  # runs it is a no-op pass-through (the shard jobs' own conclusions
-  # are the run's evidence).
+  # The PR-level required check (#303): branch protection needs ONE
+  # check name, and a matrix job reports as `shard (1)`…`shard (4)` —
+  # names that change with the shard count. A multi-job workflow names
+  # each check run after the JOB id, so the explicit `name:` below is
+  # what makes the check report as `e2e-full` — the name ci-cd.md and
+  # the ruleset's required-check list both use. This job adds no runner
+  # minutes: it only waits for the shards and the canonical chain and
+  # reports their verdict. On push/nightly runs it is a no-op
+  # pass-through (the shard jobs' own conclusions are the run's
+  # evidence).
   gate:
-    # The check run's name MUST be `e2e-full`: the queue waits for every
-    # required check to report on the candidate ref, and a check named
-    # `gate` never would — every candidate would stall to timeout.
+    # The check run's name MUST be `e2e-full`: required-check lists name
+    # the check, and `gate` is unfindable in the picker.
     name: e2e-full
     needs: [shard, canonical]
+    # A needed job's failure SKIPS its dependents by default, and a
+    # skipped required check reads as PASSING to branch protection —
+    # a red shard would leave this check green-or-invisible and the
+    # PR mergeable. !cancelled() runs the gate even when a shard
+    # failed, so the step below can turn that into a red check. Do
+    # not "simplify" this away. The draft half keeps a draft PR from
+    # showing a green e2e-full for a suite that skipped (draft guard
+    # upstream) — skipped reads as success to branch protection, and
+    # to a human skimming checks the same way.
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.draft != true) }}
     runs-on: ubuntu-latest
     timeout-minutes: 1
     steps:
       - name: Report the gate
         run: |
+          if [[ "true" == "${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}" ]]; then
+            echo "a shard or the canonical chain failed or was cancelled"
+            exit 1
+          fi
           echo "shards + canonical all green"

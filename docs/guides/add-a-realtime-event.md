@@ -103,7 +103,7 @@ alter publication supabase_realtime add table public.widgets;
   [add-an-entity.md](./add-an-entity.md) §3). The revision event is what
   lets the client's revision-gated poll and cache know something changed.
 
-### The v2 broadcast path (0130: lists, cards, boards — 0131: the join tables, counters, access notices, tags, team_members)
+### The v2 broadcast path (0130: lists, cards, boards — 0131: the join tables, counters, access notices, tags, team_members — 0132: the workspace topic — 0133: comments, chat, events)
 
 `postgres_changes` above is still how every producer binds **today**. In
 parallel, ADR-0030's typed broadcast path exists for the board's own
@@ -142,6 +142,50 @@ id, op, rev, row}` event per workspace the person belongs to, each on
 - **The feed-changed notice** (D6): the tags trigger also emits an
   id-less `{entity: 'feed', op}` notice on the same topic; no feed
   content ever rides it.
+
+`0133_rt_v2_board_triggers_c.sql` finishes the board topic
+(`0131`'s shape — one function per table, so every `new.<col>`
+reference is compile-safe against its own rowtype):
+
+- **`card_comments`** (entity `card_comment`) and **`board_messages`**
+  (entity `board_message`): full row + `rev` on the board topic. The
+  0057 tombstone flip (`delete_comment` / `delete_board_message` set
+  `deleted_at`) ships as `op: 'delete'` with **no row**; a tombstone
+  touched again is silent; the tombstone columns (`deleted_at`,
+  `deleted_by`, `deleted_as`, `deleted_as_team_id`) are never
+  broadcast. A hard-delete cascade (a card/board purge) emits one
+  delete per row on a live board; a dead board is skipped.
+- **`events`** (entity `event`): full row + `rev`, **AFTER INSERT
+  only** — the log is append-only (ADR-0004) and D4's replay source.
+  The envelope `id` is the bigint identity (the monotonic cursor),
+  not a uuid. `detail` rides whole: the `events_select` policy admits
+  the full row to every board reader, so the payload is exactly as
+  wide as the SELECT policy — and the table's `workspace_id` column
+  stays off the wire (the ADR's narrower list wins). `events` does not
+  bump the revision; the envelope carries the committed value read at
+  fire time.
+
+`0134_rt_v2_user_topic.sql` opens the **personal topic** `user:<uid>`
+(ADR-0030's payload table, D2 — card #287):
+
+- **Id-only notices, exactly `{entity, id, op}`** — no row, no `rev`
+  (the user scope is unversioned; the targeted RLS-scoped read is the
+  truth): `notifications` (entity `notification`, to the row's
+  `user_id`, insert/update/delete), a member's OWN `workspace_members`
+  rows (entity `workspace_member`, id is the workspace id — the
+  composite-PK rule), and `workspace_invites` addressed to them (entity
+  `workspace_invite`; create, revoke, and the accept-elsewhere
+  transition — the invitee's email resolves to their profile, the #140
+  parity). This is the database-layer replacement of the
+  `notificationsStream` and `myMembershipWatch` producers.
+- **A removal cannot revoke the personal topic**: it is keyed by the
+  user's own uid, so the same transaction that rotates the
+  workspace/board topics (0129) still lands the removal notice.
+- **Silent paths** (documented in the migration): an invite whose email
+  has no profile (pre-signup), an invite UPDATE that is not the accept
+  transition, and a recipient whose profile is already gone.
+- `workspaces` is NOT on the personal topic — the ADR assigns it to the
+  workspace topic only.
 
 Shape rules (pinned by `supabase/tests/38_rt_v2_board_triggers.test.sql`):
 

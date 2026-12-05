@@ -1,0 +1,66 @@
+# Ruleset drift tripwire (#304) — daily assert that the hotfix
+# system's settings still say what the docs say they say. A ruleset
+# edit, an un-reverted 2am change, or a renamed check name would
+# otherwise fail SILENTLY: the ruleset stays green while every PR sits
+# at "Expected — waiting for <check>" forever. This tripwire makes
+# drift loud.
+#
+# Transport: the built-in GITHUB_TOKEN (contents: read — zero STORED
+# secrets, ADR-15's intent intact; the endpoints are public-readable
+# but anonymous REST shares a 60/hr per-IP pool on hosted runners and
+# would cry 403-wolf). Errors classify:
+#   INFRA — API 403/5xx after retries: fail loud, but it is NOT drift;
+#           do not "fix" settings in response to an INFRA failure.
+#   DRIFT — the settings genuinely differ from EXPECTED_* below.
+#
+# NOTE: scheduled workflows auto-disable after ~60 days of repo
+# inactivity — the cron fires daily, and this repo merges often, so the
+# clock resets constantly; if it ever lapses, re-enable by hand
+# (Actions → this workflow → Enable).
+#
+# The EXPECTED_* list below is the single source of truth the flip
+# step updates (docs/runbooks/ci-cd.md → "The ruleset flip"): adding
+# `hotfix-gate` to the required list happens in the same edit that
+# adds it here.
+name: ruleset-drift
+
+on:
+  schedule:
+    - cron: '41 4 * * *' # daily, after the 03:41 network-nightly
+  workflow_dispatch:
+
+permissions:
+  contents: read # reads workflow files from the checkout for the name cross-assert
+  actions: read # the /environments/production GET (its documented requirement on
+  # non-public reads; harmless and read-only on this public repo, and free
+  # versus a day-one INFRA red that teaches ignoring the tripwire)
+
+concurrency:
+  group: ruleset-drift
+  cancel-in-progress: false
+
+env:
+  # The single source of truth for the ruleset state (ci-cd.md →
+  # "The ruleset flip"): the flip landed 2026-12-05 — hotfix-gate is
+  # required on main and the maintainer is the sole bypass actor.
+  EXPECTED_REQUIRED_ON_MAIN: e2e-full,hotfix-gate
+  EXPECTED_REQUIRED_ON_PREVIEW: e2e-full
+  # The sole bypass actor (hotfix.md — the 2am escape hatch). The
+  # script also asserts the actor's bypass_mode is `pull_request`
+  # when the list is visible: `always` would open direct pushes.
+  EXPECTED_BYPASS_ON_MAIN: tejus3131
+
+jobs:
+  assert:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Assert rulesets + environment + workflow names
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: node scripts/check-ruleset-drift.mjs

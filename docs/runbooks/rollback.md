@@ -198,8 +198,10 @@ Supabase credentials, and agents don't hold those.
    `api_tokens`).
 
 5. **Database:** if a migration is the cause, write the forward fix
-   (section 3) and ship it as a hotfix PR to `main`. If data was
-   destroyed, go to [backup-restore.md](./backup-restore.md).
+   (section 3) and ship it as a hotfix PR to `main` — the whole path
+   (who may ship it, its gates, the bypass escape hatch, the automatic
+   backport) is [hotfix.md](./hotfix.md). If data was destroyed, go to
+   [backup-restore.md](./backup-restore.md).
 6. **Make the revert durable.** A dashboard rollback isn't recorded in
    git. The next deploy that touches the Worker paths will re-ship
    whatever is on `main`. Land the revert PR (section 2) straight away.
