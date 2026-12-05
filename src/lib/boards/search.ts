@@ -109,9 +109,11 @@ export async function searchCards(
   // Assignee facet: union of the selected people's cards; '__none' (the
   // "Unassigned" leading option) adds cards with no assignees. The pure
   // "assigned to these people" case rides the card_assignees pre-fetch
-  // below; the mixed union (people + Unassigned) rides one `or()` across
-  // the embed — matched-assignee rows OR the anti-join (no rows at all,
-  // PostgREST's `embed is null`) — so it narrows BEFORE the cap (#225).
+  // below; the mixed union (people + Unassigned) rides one `or()` — the
+  // people's card ids at the root plus the embed anti-join (no rows at
+  // all, PostgREST's `embed is null`) — so it narrows BEFORE the cap
+  // (#225). PostgREST accepts no embed column inside `or=()`, so the
+  // ids ride the root `id`.
   const assigneeIds = [
     ...(filters.assigneeIds ?? []),
     ...(filters.assigneeId ? [filters.assigneeId] : []),
@@ -127,7 +129,16 @@ export async function searchCards(
       .in('user_id', assigneeIds);
     assignedCardIds = [...new Set((mine ?? []).map((row) => row.card_id as string))];
   } else if (assigneeIds.length > 0 && includeUnassigned) {
-    assigneeUnion = `card_assignees.user_id.in.(${assigneeIds.join(',')}),card_assignees.is.null`;
+    // The union narrows BEFORE the cap too: the people's cards by id
+    // (the same pre-fetch as the pure case — PostgREST takes no embed
+    // column inside or=(); probed: PGRST100) OR the embed anti-join for
+    // the unassigned half. An empty id list parses (`in.()`), so the
+    // degenerate case keeps one shape.
+    const { data: mine } = await supabase
+      .from('card_assignees')
+      .select('card_id')
+      .in('user_id', assigneeIds);
+    assigneeUnion = `id.in.(${[...new Set((mine ?? []).map((row) => row.card_id as string))].join(',')}),card_assignees.is.null`;
   }
   // Tag facet: a card matches when it carries ANY selected tag. Applied
   // as a parent-row filter on the embedded card_tags, so it narrows
