@@ -141,6 +141,15 @@ async function* v2BoardStream(
     // snapshot's own `denied` verdict owns the page's 403 face.
     onDenied: (scope) =>
       logDebug('rt-v2', 'board_topic_join_denied', { board: scope.id.slice(0, 8) }),
+    // The chip's status source (card #289's follow-up): the v2
+    // transport IS the board's wire when this source drives the board —
+    // the v1 producer never opens — so its connection state is what the
+    // Offline chip reads. The route controller's seam forwards the words
+    // into the engine's wireStatus (the same vocabulary the v1
+    // liveQuery speaks).
+    onStatus: (scope, status) => {
+      if (scope.kind === 'board') deps.onWireStatus?.(status);
+    },
     ...(deps.client ? { client: deps.client } : {}),
     ...(deps.readVersions ? { readVersions: deps.readVersions } : {}),
     ...(deps.authToken ? { authToken: deps.authToken } : {}),
