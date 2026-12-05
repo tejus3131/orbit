@@ -1413,4 +1413,51 @@ describe('entity store — cold paint hydration', () => {
     expect(store.memberById('u2')?.role).toBe('admin');
     dispose();
   });
+
+  it('hydration after a snapshot ingested is a no-op — the store is authoritative', async () => {
+    const first = makeStore();
+    first.store.ingestWorkspaceDetail(wsRoster());
+    flush();
+    await settle();
+    first.dispose();
+
+    const second = makeStore();
+    // The detail lands FIRST (a cached snapshot emission, a fast
+    // revalidate) — the rebuild prunes u2 (they left). The hydration
+    // fired before it must not resurrect them: its fill checks the
+    // latch the ingest set, and never runs.
+    second.store.ingestWorkspaceDetail({
+      ...wsRoster(),
+      members: [memberRow('u1', 'owner', '2026-01-02')],
+    });
+    flush();
+    await second.store.hydrateWorkspaceFromCache('ws1');
+    flush();
+    expect(second.store.membersOfWorkspace('ws1').map((m) => m.user_id)).toEqual(['u1']);
+    second.dispose();
+  });
+
+  it('a hydration racing the snapshot lands before it or not at all — never after', async () => {
+    const first = makeStore();
+    first.store.ingestWorkspaceDetail(wsRoster());
+    flush();
+    await settle();
+    first.dispose();
+
+    const second = makeStore();
+    // Fire the hydration and ingest the pruning detail in the same tick:
+    // the cache reads settle AFTER the ingest, so the fill that would
+    // re-add u2 from the rows it read runs against a LATCHED scope —
+    // the latch (set by the ingest) stops it.
+    const hydration = second.store.hydrateWorkspaceFromCache('ws1');
+    second.store.ingestWorkspaceDetail({
+      ...wsRoster(),
+      members: [memberRow('u1', 'owner', '2026-01-02')],
+    });
+    flush();
+    await hydration;
+    flush();
+    expect(second.store.membersOfWorkspace('ws1').map((m) => m.user_id)).toEqual(['u1']);
+    second.dispose();
+  });
 });

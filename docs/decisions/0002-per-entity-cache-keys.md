@@ -36,7 +36,11 @@ only). The write-through mirrors exactly what the merge landed (a
 guarded row caches the op's value, never the snapshot's older read), a
 durable merge deletes what it supersedes, and cold paint hydrates
 fill-only from the cache while a snapshot is in flight (the board and
-members routes; `src/lib/entity-cache.ts`). View-shaped keys remain:
+members routes; `src/lib/entity-cache.ts`). Hydration is latched per
+scope: once a snapshot has ingested for a board or workspace, hydration
+for that scope is a no-op — the store is authoritative and live from
+the first ingest, and a late fill would only resurrect rows the
+snapshot's rebuild deleted. View-shaped keys remain:
 `board:`
 (`src/components/board/route/create-board-sync.ts`), `board-chat:`
 (`src/components/board/route/create-board-ui.ts`) and `ws-detail:` (`src/routes/index.tsx:132`

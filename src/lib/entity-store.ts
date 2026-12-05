@@ -304,8 +304,8 @@ export type EntityStore = {
    *  fire-and-forget, never blocks the open. Fill-only: a row the store
    *  holds is newer by construction and is never regressed (checks run
    *  inside the draft, so a snapshot queued just ahead is respected).
-   *  The snapshot's own merge replaces the cached rows in the pass it
-   *  already owns. */
+   *  Once a snapshot has been ingested for the scope, hydration is a
+   *  no-op — the store is authoritative and live from then on. */
   hydrateBoardFromCache: (boardId: string) => Promise<void>;
   /** The workspace roster's cold paint (same contract). */
   hydrateWorkspaceFromCache: (workspaceId: string) => Promise<void>;
@@ -549,10 +549,30 @@ export function createEntityStore(): EntityStore {
     }
   };
 
+  // ── cold paint latches (ADR-2, #135) ──────────────────────────────────
+  // Hydration is only meaningful BEFORE the first snapshot for its scope:
+  // the cache is a stale read of an older state, and the store becomes
+  // authoritative the instant a durable snapshot ingests (its merge
+  // rebuilds the scope's indexes and prunes what vanished). A fill that
+  // lands after that ingest would resurrect rows the snapshot deleted —
+  // a member the roster pruned re-enters through the cache (the cache's
+  // row entry survives a rebuild that only re-indexes). So each snapshot
+  // ingest LATCHES its scope, and both the entry point and the fill's
+  // final application check the latch: a hydration racing a snapshot
+  // either lands before it (the snapshot's merge replaces the cached
+  // rows in the pass it already owns) or not at all. The store is live
+  // from the first ingest — realtime and polls keep it fresh — so the
+  // cache has nothing left to add.
+  const latched = new Set<string>();
+  const boardLatch = (boardId: string) => `board:${boardId}`;
+  const wsLatch = (workspaceId: string) => `ws:${workspaceId}`;
+
   const clear: EntityStore['clear'] = () => {
     // Memory rows only — the sign-out path's cachePurge owns the cached
     // half (the store is user-scoped exactly like the cache, L2 rule 6,
-    // and a purge holds writes off until the next scope arrives).
+    // and a purge holds writes off until the next scope arrives). The
+    // latches reset with the rows: the next scope's snapshot re-latches.
+    latched.clear();
     setState((draft) => {
       draft.tags = {};
       draft.cardTags = {};
@@ -795,6 +815,18 @@ export function createEntityStore(): EntityStore {
     writeTags,
   });
 
+  // ── the latched ingest wrappers (the snapshot paths above) ────────────
+  const ingestBoardSnapshotLatched: EntityStore['ingestBoardSnapshot'] = (snapshot, keep) => {
+    ingestBoardSnapshot(snapshot, keep);
+    const boardId = snapshot?.board?.id;
+    if (boardId) latched.add(boardLatch(boardId));
+  };
+
+  const ingestWorkspaceDetailLatched: EntityStore['ingestWorkspaceDetail'] = (detail, keep) => {
+    workspace.ingestWorkspaceDetail(detail, keep);
+    if (detail?.workspace?.id) latched.add(wsLatch(detail.workspace.id));
+  };
+
   return {
     ...workspace,
     writeTags,
@@ -806,9 +838,24 @@ export function createEntityStore(): EntityStore {
     tagsOfWorkspace,
     cardById,
     cardsOfList,
-    ingestBoardSnapshot,
-    hydrateBoardFromCache: (boardId) => hydrateBoardFromCache(boardId, setState),
-    hydrateWorkspaceFromCache: (workspaceId) => hydrateWorkspaceFromCache(workspaceId, setState),
+    ingestBoardSnapshot: ingestBoardSnapshotLatched,
+    ingestWorkspaceDetail: ingestWorkspaceDetailLatched,
+    hydrateBoardFromCache: (boardId) => {
+      const latch = boardLatch(boardId);
+      if (!boardId || latched.has(latch)) return Promise.resolve();
+      return hydrateBoardFromCache(boardId, (recipe) => {
+        if (latched.has(latch)) return;
+        setState(recipe);
+      });
+    },
+    hydrateWorkspaceFromCache: (workspaceId) => {
+      const latch = wsLatch(workspaceId);
+      if (!workspaceId || latched.has(latch)) return Promise.resolve();
+      return hydrateWorkspaceFromCache(workspaceId, (recipe) => {
+        if (latched.has(latch)) return;
+        setState(recipe);
+      });
+    },
   };
 }
 
