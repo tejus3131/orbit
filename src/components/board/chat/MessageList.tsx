@@ -38,6 +38,9 @@ export function MessageList(props: {
   crossCards: CrossCard[];
   workspaceBoards?: { id: string; name: string }[];
   workspaceTags: { id: string; name: string }[];
+  /** The board's workspace — the edit composer's # menu reads the tag
+   *  vocabulary from the entity store when it's present (#136). */
+  workspaceId: string;
   boardId: string;
   boardName: string;
   canEditMsg: (message: ChatSnapshot['list'][number]) => boolean;
@@ -245,6 +248,7 @@ export function MessageList(props: {
                               teams={props.teams}
                               cards={props.cards}
                               workspaceTags={props.workspaceTags}
+                              workspaceId={props.workspaceId}
                               crossCards={props.crossCards}
                               workspaceBoards={props.workspaceBoards}
                               boardName={props.boardName}

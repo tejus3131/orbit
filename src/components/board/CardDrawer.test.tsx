@@ -277,6 +277,158 @@ describe('CardDrawer re-arm discipline (#244)', () => {
     expect(getCardEvents).toHaveBeenCalledTimes(2);
     expect(getCardEvents).toHaveBeenLastCalledWith('c2');
   });
+
+  it('a store rename repaints the rendered markdown in one frame (#136)', async () => {
+    // The comments/timeline fetches stay (their verdicts live in the PR
+    // body); what #136 removes is the NAME COPY: the drawer's markdown
+    // context now resolves tags/members/teams from the entity store, so
+    // ONE store write re-renders every rendered body — no refetch, no
+    // detail re-snapshot (docs/architecture/ui-data.md rule 2).
+    const store = createEntityStore();
+    store.writeTags('ws1', [{ id: 't1', name: 'olddesign' }]);
+
+    vi.mocked(getCardComments).mockImplementation(async () => [
+      comment('cm1', 'look at [#olddesign](tag:t1) please'),
+    ]);
+
+    const [cards, setCards] = createStore<{ list: CardView[] }>({
+      list: [card('c1', { tags: [{ id: 't1', name: 'olddesign' }] })],
+    });
+    const utils = render(() => (
+      <EntityContext value={store}>
+        <CardDrawer
+          cardId="c1"
+          boardId="b1"
+          clientOp={null}
+          cards={cards.list}
+          members={[]}
+          workspaceId="ws1"
+          workspaceTags={[]}
+          crossCards={[]}
+          canEdit={false}
+          boardName="Board"
+          accessDelegation={false}
+          isWsAdmin={false}
+          myWsRole={null}
+          myTeamAdmin={null}
+          onAccessGranted={() => {}}
+          onTeamAccessGranted={() => {}}
+          myId="u1"
+          myAvatar={null}
+          teams={[]}
+          myName="Me"
+          onClose={() => {}}
+          onResolve={() => {}}
+          onUpdate={() => {}}
+          onPostComment={() => {}}
+          onCommentFail={() => {}}
+          onCommentArrived={() => () => {}}
+          onOpenCardRef={() => {}}
+          onHover={() => {}}
+          panelWidth={{ width: () => null, dragging: () => false, startDrag: () => {} }}
+          onOpenCrossCard={() => {}}
+          onOpenTag={() => {}}
+        />
+      </EntityContext>
+    ));
+    mounted.push(() => utils.unmount());
+    await settle();
+    expect(utils.container.querySelector('[data-tag-id="t1"]')?.textContent).toContain('olddesign');
+
+    // The canonical test: one store write — as a teammate's tag-changed
+    // relay would land it — updates the rendered chip in the same frame.
+    store.writeTags('ws1', [{ id: 't1', name: 'newdesign' }]);
+    flush();
+    expect(utils.container.querySelector('[data-tag-id="t1"]')?.textContent).toContain('newdesign');
+    // And nothing re-fetched: the rename rode the store, not a re-read.
+    expect(getCardComments).toHaveBeenCalledTimes(1);
+    expect(getCardEvents).not.toHaveBeenCalled();
+  });
+
+  it('a store rename repaints the activity trail in one frame, via the chip components (#136)', async () => {
+    // The trail's chips read the store (timeline-text's TagRefChip /
+    // PersonRefChip components — tracked JSX scopes, ui-data rule 3):
+    // one store write repaints chip and actor with no re-fetch.
+    const store = createEntityStore();
+    store.writeTags('ws1', [{ id: 't1', name: 'oldtag' }]);
+    store.writeMembers('ws1', [
+      {
+        user_id: 'u2',
+        role: 'member',
+        display_name: 'Robin',
+        username: null,
+        email: 'robin@example.test',
+        avatar_url: null,
+        created_at: '',
+      },
+    ]);
+
+    vi.mocked(getCardEvents).mockImplementation(async () => [
+      {
+        id: 7,
+        kind: 'tags',
+        detail: { added: [{ id: 't1', name: 'oldtag' }] },
+        actor_id: 'u2',
+        card_id: 'c1',
+        created_at: '2026-01-02T00:00:00Z',
+        agent: false,
+      },
+    ]);
+    vi.mocked(getCardComments).mockImplementation(async () => []);
+
+    const [cards] = createStore<{ list: CardView[] }>({ list: [card('c1')] });
+    const utils = render(() => (
+      <EntityContext value={store}>
+        <CardDrawer
+          cardId="c1"
+          boardId="b1"
+          clientOp={null}
+          cards={cards.list}
+          members={[]}
+          workspaceId="ws1"
+          workspaceTags={[]}
+          crossCards={[]}
+          canEdit={false}
+          boardName="Board"
+          accessDelegation={false}
+          isWsAdmin={false}
+          myWsRole={null}
+          myTeamAdmin={null}
+          onAccessGranted={() => {}}
+          onTeamAccessGranted={() => {}}
+          myId="u1"
+          myAvatar={null}
+          teams={[]}
+          myName="Me"
+          onClose={() => {}}
+          onResolve={() => {}}
+          onUpdate={() => {}}
+          onPostComment={() => {}}
+          onCommentFail={() => {}}
+          onCommentArrived={() => () => {}}
+          onOpenCardRef={() => {}}
+          onHover={() => {}}
+          panelWidth={{ width: () => null, dragging: () => false, startDrag: () => {} }}
+          onOpenCrossCard={() => {}}
+          onOpenTag={() => {}}
+        />
+      </EntityContext>
+    ));
+    mounted.push(() => utils.unmount());
+    await settle();
+    utils.getByRole('button', { name: '⚙ Settings' }).click();
+    await settle();
+    expect(getCardEvents).toHaveBeenCalledTimes(1);
+    expect(utils.container.querySelector('[data-tag-id="t1"]')?.textContent).toContain('oldtag');
+    expect(utils.getByText('Robin')).toBeInTheDocument();
+
+    // The canonical test: one store write repaints the trail — chip and
+    // actor — in the same frame, with no re-fetch of the event page.
+    store.writeTags('ws1', [{ id: 't1', name: 'newtag' }]);
+    flush();
+    expect(utils.container.querySelector('[data-tag-id="t1"]')?.textContent).toContain('newtag');
+    expect(getCardEvents).toHaveBeenCalledTimes(1);
+  });
 });
 
 // ── the drawer reads its card from the entity store (#134, phase 2) ──────

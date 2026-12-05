@@ -126,14 +126,11 @@ export function createCardTimeline(
       seen.has(row.id) ? false : (seen.add(row.id), true),
     );
   };
-  // The timeline's rows re-slice when the workspace's tag vocabulary
-  // changes: <For>'s callback is an untracked scope, so the chips' name
-  // lookups inside eventLine never re-run on a rename by themselves. A
-  // fresh array makes For rebuild the rows, and the rebuild resolves
-  // the CURRENT names (renamed tags update the trail live).
-  const timelineRows = createMemo(() => {
-    void props.workspaceTags.length;
-    return events().slice();
-  });
+  // The rows pass through as-is: the name lookups live in TimelineRow's
+  // internal memos (#136, ui-data rule 3 option 1), which track the
+  // store reads per row — a rename repaints the trail without the
+  // re-slice dance the old length-keyed memo attempted (a length never
+  // changes on a rename, so it never fired for the case it existed for).
+  const timelineRows = createMemo(() => events().slice());
   return { events, timelineRows, timelineEngine, loadingEarlier, noMoreEarlier, loadEarlier };
 }

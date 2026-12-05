@@ -27,8 +27,58 @@ import {
   type WorkspaceDetail,
 } from '../../../lib/workspaces';
 import { ACCESS_ENTITY, createEngine } from '../../../lib/sync';
+import type { EntityStore } from '../../../lib/entity-store';
 import type { BoardSync } from './create-board-sync';
 import { EMPTY_DETAIL } from '../../../lib/workspaces/types';
+
+/** The roster mirror (#136, the members page's pattern): a relayed
+ *  roster op's row effect lands in the entity store the same instant it
+ *  lands in the engine draft — the drawer's markdown contexts resolve
+ *  members and teams from the store, so a teammate's roster change must
+ *  reach it without waiting for the durable snapshot. Access ops are
+ *  deliberately not mirrored: the store's override rows have no single-row
+ *  revoke path, and the drawer's access reads still ride the detail
+ *  (removing that split is the L2 table's next entry, not this card's). */
+export function mirrorRosterToStore(
+  entities: EntityStore,
+  wsId: string,
+  payload: WorkspaceOpPayload,
+): void {
+  switch (payload.kind) {
+    case 'member-joined':
+      entities.writeMembers(wsId, [
+        {
+          user_id: payload.userId,
+          role: payload.role,
+          display_name: payload.displayName,
+          username: null,
+          email: null,
+          avatar_url: payload.avatarUrl,
+          created_at: new Date().toISOString(),
+        },
+      ]);
+      return;
+    case 'member-role':
+      entities.writeMembers(wsId, [{ user_id: payload.userId, role: payload.role }]);
+      return;
+    case 'member-removed':
+      entities.removeMember(payload.userId);
+      return;
+    case 'team-created':
+      entities.writeTeams(wsId, [
+        { id: payload.teamId, name: payload.name, description: payload.description },
+      ]);
+      return;
+    case 'team-deleted':
+      entities.removeTeam(payload.teamId);
+      return;
+    case 'team-member':
+      entities.writeTeamMember(payload.teamId, payload.userId, payload.role);
+      return;
+    default:
+      return; // access/invite/policy/tag ops have no roster row here
+  }
+}
 
 export function createWorkspaceSync(props: RouteProps<'/b/:boardId'>, sync: BoardSync) {
   const { view, me, engine, entities, failures, navigate } = sync;
@@ -143,15 +193,25 @@ export function createWorkspaceSync(props: RouteProps<'/b/:boardId'>, sync: Boar
       if ('payload' in op && op.payload && typeof op.payload === 'object') {
         const payload = op.payload as WorkspaceOpPayload;
         if (!WS_OPS_KNOWN.has(payload.kind)) return;
+        // The relay is per workspace (the accessor above), so every op
+        // here belongs to the board's workspace.
+        const wsId = view().board.workspace_id ?? '';
         // A tag rename lands in the entity store first (#243): the chips
         // resolve names from the store (L2's typed row event), so every
         // chip moves in this frame — the draft patch below covers the
-        // picker and mention surfaces that still read the detail.
+        // settings surfaces that still read the detail.
         if (payload.kind === 'tag-changed') {
           entities.writeTags(payload.workspaceId, [
             { id: payload.tagId, name: payload.name, description: payload.description },
           ]);
         }
+        // The roster mirror (#136, the members page's pattern): a relayed
+        // roster op's row effect lands in the entity store the same
+        // instant it lands in the draft — the drawer's markdown contexts
+        // resolve members and teams from the store, so a teammate's
+        // rename or membership change must reach it without waiting for
+        // the durable snapshot (the canonical test: one row, one frame).
+        mirrorRosterToStore(entities, wsId, payload);
         const meId = me()?.id ?? null;
         wsEngine.applyRemote(
           {
