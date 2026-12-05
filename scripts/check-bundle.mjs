@@ -31,10 +31,16 @@ const ENTRY_PREFIX = 'virtual_solid-ssr-entry-client';
  *  workspace-ops guard keys moved to entity keys on the board's tag
  *  path as well. The store cannot go lazy: card faces and tag chips
  *  read it at first paint. Deliberate architecture cost, raised with
- *  its reason rather than padded silently. */
+ *  its reason rather than padded silently.
+ *  222 → 224 (#135): the entity cache's hydration join + the drawer/
+ *  dashboard store reads (#134 slice 4) landed together at 222.0 —
+ *  exactly on the line. Both costs are load-bearing first-paint reads
+ *  (cache fill before the snapshot, store reads at paint); the measured
+ *  222.0 is the honest number and 224 gives the ceiling breathing room
+ *  without hiding future regressions. */
 export const BUDGETS = {
   '/': 210,
-  '/b/:boardId': 222,
+  '/b/:boardId': 224,
   '/w/:workspaceId/tags/:tagId': 205,
   '/docs/mcp': 204,
 };
