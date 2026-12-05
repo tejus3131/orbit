@@ -15,11 +15,11 @@
 #     the job fails on any diff, so the committed types cannot drift.
 #   deno typecheck + MCP contract tests — edge-function PRs (supabase/functions/)
 #   docs checks — Markdown changes, or any deleted/renamed file
-#   docker+Playwright smoke journeys — UI, server or DB PRs (the e2e
-#     job, #277): the PR tier is the @smoke subset; the full suite is
-#     sharded and runs in e2e-full (push → preview + nightly)
-#     + the network-condition matrix (its own project, sync/SW/cache
-#     paths only — the e2e job's gated step, card #151)
+#   docker+network-condition matrix — sync-path PRs only (the
+#     network-matrix job, #151/#303): the throttled/fault-injected
+#     journeys stay path-gated because they quadruple runtime
+#   the FULL sharded e2e suite gates every PR as e2e-full (the
+#     e2e-full workflow, #303) — not a job in this workflow
 # A docs-only PR runs lint+typecheck only (~15s).
 #
 # Every job runs a package.json script, never an inline command, so CI
@@ -35,14 +35,14 @@ on:
     # — without this type the full checks never run for drafted PRs and
     # branch protection shows pending checks forever.
     types: [opened, synchronize, reopened, ready_for_review]
-  # The merge queue (#302): a queued candidate is a merge_group ref
-  # (head = the PR, base = preview's current tip), and GitHub runs the
-  # REQUIRED checks against that combined ref before merging — this is
-  # how a non-smoke e2e regression fails the PR in the queue instead of
-  # reddening preview after merge. The PR-event classify answers "what
-  # changed in the PR"; on a queue ref that question is wrong — the
-  # candidate is the PR plus everything already merged since it was
-  # approved, so classify reports all-true and every gate runs.
+  # merge_group (#302) is INERT groundwork: the merge queue is
+  # unavailable for personal-account repos, so no candidate ref is ever
+  # built — this trigger costs nothing while dormant and starts working
+  # the day the repo moves to an org with the queue enabled. If it ever
+  # fires, classify reports all-true there (no PR to diff — the
+  # candidate is the PR plus everything merged since approval) and
+  # every gate runs; on PR events the verdict passes the filter's
+  # real outputs through unchanged.
   merge_group:
     branches: [preview]
 
@@ -66,7 +66,6 @@ jobs:
       server: ${{ steps.verdict.outputs.server }}
       functions: ${{ steps.verdict.outputs.functions }}
       docs: ${{ steps.verdict.outputs.docs }}
-      e2e: ${{ steps.verdict.outputs.e2e }}
       sync: ${{ steps.verdict.outputs.sync }}
     steps:
       # No checkout: paths-filter lists changed files via the API on
@@ -140,22 +139,8 @@ jobs:
               - 'scripts/check-docs.mjs'
               - 'package.json'
               - deleted|renamed: '**'
-            # Playwright journeys: anything the browser, the server or
-            # the seeded database can change, plus the suite itself.
-            e2e:
-              - 'src/**'
-              - 'public/**'
-              - 'supabase/migrations/**'
-              - 'supabase/config.toml'
-              - 'supabase/seed.sql'
-              - 'e2e/**'
-              - 'playwright.config.ts'
-              - 'env.ts'
-              - 'vite.config.ts'
-              - 'package.json'
-              - 'pnpm-lock.yaml'
             # The network-condition matrix (#151) runs as its own project
-            # (`pnpm test:e2e:network`, the e2e job's gated step): the
+            # (`pnpm test:e2e:network`, the network-matrix job's run): the
             # sync engine + outbox, the offline/connectivity verdict,
             # the retry policy, the service worker, the client cache and
             # the surfaces that render their state are what it watches.
@@ -196,7 +181,6 @@ jobs:
           echo "server=${{ github.event_name == 'merge_group' && 'true' || steps.filter.outputs.server }}" >> "$GITHUB_OUTPUT"
           echo "functions=${{ github.event_name == 'merge_group' && 'true' || steps.filter.outputs.functions }}" >> "$GITHUB_OUTPUT"
           echo "docs=${{ github.event_name == 'merge_group' && 'true' || steps.filter.outputs.docs }}" >> "$GITHUB_OUTPUT"
-          echo "e2e=${{ github.event_name == 'merge_group' && 'true' || steps.filter.outputs.e2e }}" >> "$GITHUB_OUTPUT"
           echo "sync=${{ github.event_name == 'merge_group' && 'true' || steps.filter.outputs.sync }}" >> "$GITHUB_OUTPUT"
 
   lint:

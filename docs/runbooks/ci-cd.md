@@ -532,7 +532,13 @@ its network-matrix leg lives on as quality's `network-matrix` job.
   than weakening them. The `setup` project runs in full in each shard
   (it is a project dependency). `fail-fast: false` so one red shard
   never cancels its sibling mid-run; each shard uploads its own
-  `playwright-report-shard-N` artifact on failure.
+  `playwright-report-shard-N` artifact on failure. Every job that
+  starts a stack first shrinks the runner's ephemeral port range
+  (`sysctl net.ipv4.ip_local_port_range=32768 54320`, same in
+  quality's stack jobs): the default range (32768-60999) includes
+  the stack's 54321-54324, and a kernel-chosen outbound port can
+  collide with Docker's bind ("address already in use" — hit twice
+  before the fix).
 - **`canonical`:** the measurement chain (J6's zero-refetch, r126's
   exact push counts, the card-rename zero-observer wire) on its own
   quiet stack via `pnpm test:e2e:canonical` — `E2E_CANONICAL_ONLY`
