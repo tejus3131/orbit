@@ -2,14 +2,15 @@
 
 /* Self-hosted Inter Variable (latin subset, public/fonts/): the same
    family @fontsource-variable/inter shipped, now preloaded from our own
-   origin (Document.tsx) so the first paint has the real face. The
-   size-adjust fallback metrics keep the swap from reflowing — the
-   fallback stack renders at Inter's proportions while the real face
-   loads. */
+   origin (Document.tsx) so the first paint has the real face.
+   font-display: optional keeps the real face in the first paint when the
+   ~100 ms block window is met (it is, with the preload), and never
+   swap-repaints when it is not — one LCP candidate, always in FCP's
+   frame (Lighthouse's simulate branch is deterministic again). */
 @font-face {
   font-family: 'Inter Variable';
   font-style: normal;
-  font-display: swap;
+  font-display: optional;
   font-weight: 100 900;
   src: url('/fonts/inter-latin-wght-normal.woff2') format('woff2-variations');
   size-adjust: 100%;
