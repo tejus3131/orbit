@@ -33,12 +33,8 @@ const ALLOW = {
     why: 'the engine core (#137 split the fold/count seams out; the #134 entity-store payload work shrinks it next)',
   },
   'src/lib/board-outbox.ts': {
-    lines: 1112,
+    lines: 1100,
     why: 'the persisted-outbox controller (#144/#145 semantics); deliberately frozen, not in #137 scope',
-  },
-  'src/routes/index.tsx': {
-    lines: 635,
-    why: 'the dashboard; #137 remaining (the cards, workspace cards and the new-board modal are extracted — the engine wiring and the masonry section are left)',
   },
 };
 
