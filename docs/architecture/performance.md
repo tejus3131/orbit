@@ -187,6 +187,14 @@ marked + DOMPurify now ride the first markdown render):
 | Route                         | Ceiling (gzip KiB) |
 | ----------------------------- | ------------------ |
 | `/`                           | 210                |
-| `/b/:boardId`                 | 220                |
+| `/b/:boardId`                 | 224                |
 | `/w/:workspaceId/tags/:tagId` | 205                |
 | `/docs/mcp`                   | 204                |
+
+`/b/:boardId` has been raised twice since #138 set it: → 222 (#134
+slice 3 — the L2 store now normalizes the workspace roster the board
+route's own sync ingests) and → 224 (#135 — the entity cache's
+hydration join plus the drawer/dashboard store reads landed together
+at 222.0, exactly on the line; both are load-bearing first-paint
+reads). The reasoned history lives in `scripts/check-bundle.mjs`,
+where the number lives.
