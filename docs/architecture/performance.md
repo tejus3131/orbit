@@ -158,6 +158,19 @@ regression. The journey itself asserts instrumentation only (a
 wall-clock bound there would flake); the budget step is the tripwire.
 Ceilings only ever shrink, like the JS table below.
 
+First load also carries a lab gate: `pnpm check:lighthouse`
+([`scripts/check-lighthouse.mjs`](../../scripts/check-lighthouse.mjs), #159)
+runs in the quality `client` job on every UI PR — the built Worker
+served by `wrangler dev --local` with placeholder vars (the public pages
+make no Supabase call), lighthouse driving the pinned Playwright
+Chromium across `/`, `/sign-in`, `/contact`, `/docs/mcp` and
+`/legal/privacy`. Ceilings (LCP ≤ 2.4 s, CLS ≤ 0.05, TBT ≤ 200 ms — TBT
+is INP's lab proxy) were set from the first measured run (#159: LCP
+912–920 ms, CLS 0.000, TBT ≤ 8 ms) and sit at the Core Web Vitals
+"good" boundaries with runner headroom, not at the baseline. Lab numbers
+are orientation, not truth — the field-side signal is the app's own
+marks above and the telemetry sink.
+
 ### First-load JS (per route, gzip)
 
 First load is the one thing the cache can't help (perf rule 9), so each
