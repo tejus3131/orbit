@@ -108,10 +108,11 @@ function tokenize(line) {
  */
 export function patternMatches(pattern, path) {
   const dirPattern = pattern.endsWith('/');
+  // Anchoring is decided BEFORE stripping the root slash: `/docs/` is
+  // a ROOT pattern (must not match src/docs/…), while `docs/` matches
+  // at any depth (per the CODEOWNERS spec).
+  const anchored = pattern.slice(1).includes('/');
   const p = (dirPattern ? pattern.slice(0, -1) : pattern).replace(/^\//, ''); // CODEOWNERS patterns are rooted; repo paths are not
-  // A pattern with a `/` anywhere matches from the root; without one it
-  // matches the basename in any directory (per the CODEOWNERS spec).
-  const anchored = p.includes('/');
   const regex = globToRegex(p, anchored, dirPattern);
   return regex.test(path);
 }

@@ -74,6 +74,14 @@ describe('patternMatches', () => {
     expect(patternMatches('/src/*.ts', 'src/lib/app.ts')).toBe(false);
   });
 
+  it('directory patterns are root-anchored (any slash anchors); slash-less patterns match by basename anywhere', () => {
+    expect(patternMatches('/docs/', 'docs/runbooks/ci-cd.md')).toBe(true);
+    expect(patternMatches('/docs/', 'src/docs/readme.md')).toBe(false); // `/docs/` is rooted
+    expect(patternMatches('docs/', 'src/docs/readme.md')).toBe(false); // a trailing slash still anchors (per spec)
+    expect(patternMatches('docs', 'src/docs/readme.md')).toBe(false); // basename dir match would be a file named docs
+    expect(patternMatches('readme.md', 'src/docs/readme.md')).toBe(true); // slash-less → basename anywhere
+  });
+
   it('`**` spans segments', () => {
     expect(patternMatches('src/**/*.ts', 'src/lib/deep/cache.ts')).toBe(true);
     expect(patternMatches('src/**/*.ts', 'lib/cache.ts')).toBe(false);

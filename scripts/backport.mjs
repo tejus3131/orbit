@@ -66,7 +66,7 @@ async function main() {
       '--base',
       'main',
       '--limit',
-      '30',
+      '100', // created-desc window: wide enough that a weeks-old hotfix is not silently missed
       '--json',
       'number,title,mergeCommit,url',
     ]),

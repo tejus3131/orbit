@@ -55,4 +55,10 @@ jobs:
           # helper — the job token is the ONLY credential in play
           # (contents: write above scopes exactly the branch push).
           gh auth setup-git
+          # Hosted runners carry no git identity: cherry-pick would
+          # exit 128 ("Committer identity unknown") and land in the
+          # conflict handler. The bot identity is correct — the
+          # maintainer opens the PR from the branch next morning.
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           node scripts/backport.mjs

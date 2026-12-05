@@ -57,8 +57,9 @@ push` applies **all pending migrations**, not just yours — check the
    backlog first.
 4. **PR to `main`** — title `hotfix: …` or `fix(…): …` (the grammar is
    enforced by pr-title; the title is convention, not authorization).
-   The required gates run: quality, migration-guard, **e2e-full** (the
-   full sharded suite, ~6 min) and **hotfix-gate**.
+   The required gates run: classify, lint/format/knip + client/server/
+   functions (quality), migration-guard, **e2e-full** (the full sharded
+   suite, ~6 min) and **hotfix-gate**.
 5. **Merge** (merge commit — main's ruleset allows nothing else).
 6. **Deploy** — deploy-prod runs; **the production approval click is
    the last human gate.** Merged ≠ live: nobody else deploys it for
@@ -86,9 +87,11 @@ gh pr merge <N> --merge --admin
 
 - Bypassing skips **pending checks too**. **Never bypass a running
   suite** — that ships untested code; only bypass a _read_ failure.
-- Bypassing skips the **whole ruleset**, including require-PR — a
-  direct `git push origin main` also becomes possible while the bypass
-  list contains you. The production approval click still gates deploys.
+- The bypass actor is configured with **`bypass_mode: pull_request`**
+  — it permits `gh pr merge --admin` but does NOT open direct pushes
+  to main. (An `always`-mode actor would make `git push origin main`
+  possible too — do not configure that.) The production approval click
+  still gates deploys regardless.
 - There is **no API-queryable bypass record** on a personal account
   (the audit log is org/enterprise-only). The morning-after trail is:
   the merged PR's checks tab, the rules insights page, and
@@ -105,7 +108,13 @@ anything else):
 - **workflow-change PRs** — by design: hotfix-gate fails any PR that
   edits `.github/workflows/**`, because the head copy of a workflow is
   what executes; land such PRs through the bypass so the change is
-  conspicuous;
+  conspicuous. This includes the **routine release PR whenever the
+  release cycle touched CI** (most cycles do): the release PR carries
+  preview's workflow edits to main and merges via `--admin`, by design
+  — that is the normal path for CI changes, not an erosion of it;
+- **unowned-path files** — a changed path whose CODEOWNERS rule has
+  only team/email owners (which authorize nothing on a personal repo)
+  is a VIOLATION by fail-closed design; fix the rule or bypass;
 - **gate/CODEOWNERS self-repair** — a broken CODEOWNERS fails the gate
   on the very PR that fixes it; same for the gate's own workflow.
 

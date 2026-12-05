@@ -31,6 +31,9 @@ on:
 
 permissions:
   contents: read # reads workflow files from the checkout for the name cross-assert
+  actions: read # the /environments/production GET (its documented requirement on
+  # non-public reads; harmless and read-only on this public repo, and free
+  # versus a day-one INFRA red that teaches ignoring the tripwire)
 
 concurrency:
   group: ruleset-drift
