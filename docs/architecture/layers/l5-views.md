@@ -27,7 +27,11 @@ lives in — this contract is what makes the redesign safe.
 
 - Fetch. A component that calls a server function for data is a bug —
   it reads selectors (L2). The only permitted direct calls are
-  user-triggered mutations through the sync engine (L3).
+  user-triggered mutations through the sync engine (L3). Card #136
+  landed the CI gate: `scripts/check-server-imports.mjs` (part of
+  `pnpm lint`) resolves every component import to its declaration and
+  fails on a `'use server'` body; its allow-list is the shrinking
+  backlog of the per-area fix PRs.
 - Hold server state. Duplicated entity copies in component signals are
   the bug class this layer exists to end.
 - Append to routes. New UI becomes its own module (performance-rules 9).

@@ -27,7 +27,7 @@
     "test:e2e:canonical": "E2E_CANONICAL_ONLY=1 playwright test --project=chromium-canonical --project=chromium-canonical-bindings --project=chromium-canonical-cards",
     "test:e2e:browsers": "playwright install --with-deps --only-shell chromium",
     "test:browsers:lighthouse": "playwright install --with-deps chromium",
-    "lint": "oxlint src scripts && node scripts/check-realtime.mjs && node scripts/check-errors.mjs && node scripts/check-auth-guards.mjs && node scripts/check-write-path.mjs && node scripts/check-file-sizes.mjs",
+    "lint": "oxlint src scripts && node scripts/check-realtime.mjs && node scripts/check-errors.mjs && node scripts/check-auth-guards.mjs && node scripts/check-write-path.mjs && node scripts/check-server-imports.mjs && node scripts/check-file-sizes.mjs",
     "typecheck": "tsc --noEmit",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
