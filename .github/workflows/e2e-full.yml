@@ -9,8 +9,9 @@
 # `supabase start && db reset`), so journeys in different shards are
 # physically isolated and cannot resync each other's observers. The
 # canonical chain (J6 → r126 → card-rename) keeps its single quiet
-# fabric: its own job, its own stack, no `chromium` dependency
-# (E2E_CANONICAL_ONLY in playwright.config.ts).
+# fabric: its own job, its own stack — E2E_CANONICAL_ONLY swaps the
+# chain's `chromium` dependency for `setup` (the sign-in states)
+# in playwright.config.ts.
 #
 # Zero provider credentials (ADR-15): push/scheduled runs only, no
 # environment, and every stack is local — PR runs never see this

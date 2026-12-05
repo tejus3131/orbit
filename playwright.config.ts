@@ -120,8 +120,13 @@ export default defineConfig({
         // E2E_CANONICAL_ONLY (pnpm test:e2e:canonical) runs the chain on
         // its OWN stack (the e2e-full workflow's canonical job, #277):
         // physical isolation replaces the wait-for-quiet ordering, so the
-        // `chromium` dependency drops there — and only there.
-        ...(process.env.E2E_CANONICAL_ONLY ? [] : ['chromium']),
+        // `chromium` dependency drops there — and `setup` takes its
+        // place: the chain reaches the sign-in states only THROUGH
+        // `chromium` normally, so dropping it alone left the canonical
+        // job without e2e/.auth/*.json (the first e2e-full run caught
+        // exactly that: every canonical journey died on a missing
+        // storage state).
+        ...(process.env.E2E_CANONICAL_ONLY ? ['setup'] : ['chromium']),
         // The matrix writes to the shared boards too — it must be quiet
         // before the canonical journeys measure.
         ...(process.env.E2E_NETWORK ? ['chromium-network'] : []),
