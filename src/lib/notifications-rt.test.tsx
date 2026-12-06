@@ -90,8 +90,8 @@ const settled = (): Promise<void> => new Promise((resolve) => setTimeout(resolve
 
 let created: ReturnType<typeof createInboxRt> | null = null;
 
-function makeRt(enabled: () => boolean) {
-  created = createInboxRt({ enabled, meId: () => ME });
+function makeRt() {
+  created = createInboxRt({ meId: () => ME });
   return created;
 }
 
@@ -111,18 +111,9 @@ const pull = async (stream: ReturnType<ReturnType<typeof createInboxRt>['stream'
   return { iterator, first };
 };
 
-describe('the flag gate (D8/A7)', () => {
-  it('flag off: pulling the stream creates no channel and reads nothing', async () => {
-    const rt = makeRt(() => false);
-    const stream = rt.stream();
-    const { first } = await pull(stream);
-    expect(first.done).toBe(true);
-    expect(ctl.channels).toEqual([]);
-    await stream.cancel?.();
-  });
-
+describe('the session gate', () => {
   it('signed out (no id): empty stream, nothing joined', async () => {
-    const rt = createInboxRt({ enabled: () => true, meId: () => null });
+    const rt = createInboxRt({ meId: () => null });
     const stream = rt.stream();
     const { first } = await pull(stream);
     expect(first.done).toBe(true);
@@ -131,10 +122,10 @@ describe('the flag gate (D8/A7)', () => {
   });
 });
 
-describe('flag on — the personal topic drives the re-read', () => {
+describe('the personal topic drives the re-read', () => {
   it('joins user:<uid> (unversioned), lands the seed, and one notice burst is ONE re-read', async () => {
     const { getMyInbox } = await import('./notifications');
-    const rt = makeRt(() => true);
+    const rt = makeRt();
     const stream = rt.stream();
     const { iterator, first } = await pull(stream);
     expect(first.done).toBe(false);
@@ -171,7 +162,7 @@ describe('flag on — the personal topic drives the re-read', () => {
 
   it('an invite notice wakes the re-read (the #140 status parity); a membership notice does not', async () => {
     const { getMyInbox } = await import('./notifications');
-    const rt = makeRt(() => true);
+    const rt = makeRt();
     const stream = rt.stream();
     const { iterator, first } = await pull(stream);
     expect(first.done).toBe(false);
@@ -194,7 +185,7 @@ describe('flag on — the personal topic drives the re-read', () => {
 
   it('two consumers share one channel and the fork — a burst is one read for both', async () => {
     const { getMyInbox } = await import('./notifications');
-    const rt = makeRt(() => true);
+    const rt = makeRt();
     const a = rt.stream();
     const b = rt.stream();
     const ia = a[Symbol.asyncIterator]();
@@ -222,8 +213,8 @@ describe('flag on — the personal topic drives the re-read', () => {
 
 describe('the shared wrapper (the components\u2019 entry)', () => {
   it('two inboxRtStream consumers share one fork; cancels unwind cleanly', async () => {
-    const a = inboxRtStream({ enabled: () => true, meId: () => ME });
-    const b = inboxRtStream({ enabled: () => true, meId: () => ME });
+    const a = inboxRtStream({ meId: () => ME });
+    const b = inboxRtStream({ meId: () => ME });
     const ia = a[Symbol.asyncIterator]();
     const ib = b[Symbol.asyncIterator]();
     const firstA = await ia.next();

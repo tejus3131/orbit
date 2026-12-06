@@ -1,5 +1,6 @@
 // The board surface's rt v2 source (card #289): the generator the board
-// engine consumes when the rt_v2_board flag is on — the initial snapshot
+// engine consumes in the browser (the rt_v2_board flag was removed by
+// #296) — the initial snapshot
 // via the existing server-function fetch (unchanged), then the board
 // topic through the transport module (src/lib/rt/connection.ts, the ONE
 // place a browser joins a data topic — A6), whose outcomes are already
@@ -7,16 +8,16 @@
 // applyFold into the engine's snapshot, whose merge ingests the EXISTING
 // entity store (A5: one fold, one store, no second path).
 //
-// What stays the engine's contract on both flag states (A7): the route
+// What stays the engine's contract (A7): the route
 // wraps this source in the SAME cachedStream the v1 slice uses — cache
 // writes on every yield, the warm cached paint, the board-open mark —
 // and the 20 s revision-gated poll, the outbox, the guards and the
 // presence relay are the engine's own, unchanged.
 //
 // Honest degradation, the fold's own rule (the server stream runs the
-// same arm): a card-touch fold — an attach whose tag name the module
-// could not resolve (it decodes without a tag-vocabulary seam; the
-// vocabulary rides the workspace topic, not this one) — resolves through
+// same arm): a card-touch fold — an attach whose tag name the board's
+// own chips cannot resolve (the full vocabulary rides the workspace
+// topic, not this one) — resolves through
 // the fold's designed small query, fresh CardViews for exactly the
 // touched cards (lib/boards/read.ts's fetchCardViews is its server twin;
 // this is its browser twin, riding the RLS-scoped PostgREST reads the
@@ -24,11 +25,9 @@
 // name, never a full re-snapshot for one attach.
 //
 // Bundle: this module is DYNAMICALLY imported by the seam
-// (create-board-rt-source.ts) — the flag is default-off, so its weight
-// never rides the /b/:boardId route chunk (#138's budget); the chunk is
-// fetched on the first flag-on stream construction. Everything it
-// statically imports (the transport, the fold, the browser client) the
-// route chunk already holds via the spike arm.
+// (create-board-rt-source.ts) — so its weight never rides the
+// /b/:boardId route chunk (#138's budget); the chunk is fetched on the
+// first stream construction.
 import { isServer } from '@solidjs/web';
 
 import { type BoardSnapshot, type CardRow, type CardView } from '../../../lib/boards';
@@ -89,11 +88,11 @@ async function* v2BoardStream(
   // fetch here is a wiring bug, thrown loud — never an implicit import.
   const fetchSnapshot = deps.fetchSnapshot;
   if (!fetchSnapshot) throw new Error('rt v2 board source requires deps.fetchSnapshot');
-  // The v2 surface is client-only (the spike's gate rule, kept): the
+  // The v2 surface is client-only: the
   // server document render consumes the first value — the plain
   // snapshot — and the browser re-pulls the transport-backed source
-  // after hydration. The route's seam reads the flag with the same
-  // isServer branch, so this is belt and braces, not a second gate.
+  // after hydration. The route's seam takes the same isServer branch,
+  // so this is belt and braces, not a second gate.
   if (isServer) {
     recordSnapshot();
     yield await fetchSnapshot(boardId);
@@ -112,11 +111,22 @@ async function* v2BoardStream(
     wake?.();
   };
 
+  // The tag vocabulary the attach decode resolves against: the chips the
+  // board already shows (v1's stream kept the same map). A tag no card
+  // on this board carries yet still degrades to the card-touch read.
+  let latest: BoardSnapshot | undefined;
+  const tagNameOf = (tagId: string): string | undefined => {
+    for (const card of latest?.cards ?? [])
+      for (const tag of card.tags) if (tag.id === tagId) return tag.name;
+    return undefined;
+  };
+
   const transport = createRtTransport({
-    // The flag was decided before this source existed (the route's
-    // seam): every scope this transport sees is a flag-on scope.
+    // The route's seam chose this source before it existed: every scope
+    // this transport sees is this board's.
     enabled: () => true,
     onFoldEvents,
+    tagNameOf,
     // The board topic ships fold entities (list, card, card_tag,
     // card_assignee, card_counter, revision), id-only notices, and the
     // three full-row surface entities (board_message, card_comment,
@@ -192,6 +202,7 @@ async function* v2BoardStream(
     let first: BoardSnapshot | undefined;
     while (first === undefined) first = await snapSafe();
     let current: BoardSnapshot = first;
+    latest = current;
     yield current;
 
     while (true) {
@@ -242,6 +253,7 @@ async function* v2BoardStream(
             recordSnapshot();
             current = await snapSafe();
             recordFold(Date.now() - startedAt);
+            latest = current;
             yield current;
             continue;
           }
@@ -256,6 +268,7 @@ async function* v2BoardStream(
         }
       }
       recordFold(Date.now() - startedAt);
+      latest = current;
       yield current;
     }
   } finally {

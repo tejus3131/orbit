@@ -4,8 +4,8 @@
 // ref-counted (two consumers of one topic share one channel; the last
 // release removes it), decoded into the EXISTING vocabulary (the board
 // fold's FoldEvents and the entity store's rows — no second fold, no
-// second store), and wired to no surface yet: the flag gate (D8) keeps
-// every channel uncreated until a consumer card flips it on.
+// second store). Each consumer's `enabled` scope gate decides which
+// topics it may hold; a refused scope creates no channel at all.
 //
 // Lifecycle rules, each from the ADR or the card:
 //  * Session before subscribe — the token is on the socket BEFORE
@@ -50,8 +50,9 @@ import {
   type RtNoticeEntity,
   type RtOp,
   type RtTopicKind,
+  type TagNameOf,
 } from './envelope';
-import { recordDecodeMiss, recordEvent, recordJoin, sampleJoinMs } from './metrics';
+import { recordDecodeMiss, recordEvent, recordJoin } from './metrics';
 
 /** The topic grammar (ADR-0030): board/workspace topics carry the version
  *  suffix; user topics are unversioned. */
@@ -120,8 +121,8 @@ export type RtClientLike = {
 };
 
 export type RtTransportOptions = {
-  /** The flag gate (D8). False = the v2 path does not exist for the
-   *  scope: no channel, no version read, no notice read — nothing (A7). */
+  /** The consumer's scope gate. False = this transport does not hold the
+   *  scope: no channel, no version read, no notice read — nothing. */
   enabled: (scope: RtScope) => boolean;
   /** The board fold's events (the existing FoldEvent vocabulary). */
   onFoldEvents: (events: FoldEvent[]) => void;
@@ -171,6 +172,10 @@ export type RtTransportOptions = {
   authToken?: () => Promise<string | null>;
   /** The burst window for notice coalescing (the fold's 80 ms). */
   burstMs?: number;
+  /** The consumer's tag vocabulary: a card_tag attach whose name it
+   *  resolves folds as a chip in place; without one it degrades to a
+   *  card-touch (the fold's one small card read). */
+  tagNameOf?: TagNameOf;
 };
 
 /** D2's targeted reads: explicit column lists (A2 — never wider than the
@@ -481,7 +486,6 @@ export function createRtTransport(options: RtTransportOptions): RtTransport {
         if (status === 'SUBSCRIBED') {
           const ms = Date.now() - startedAt;
           recordJoin(ms);
-          sampleJoinMs(ms);
           state.subscribed = true;
           state.rejoined = false;
           options.onStatus?.(state.scope, 'connected');
@@ -547,7 +551,7 @@ export function createRtTransport(options: RtTransportOptions): RtTransport {
       return; // dropped and counted, never thrown
     }
     recordEvent(envelopeBytes(envelope));
-    const { outcomes, known } = envelopeToOutcomes(envelope, state.scope.kind);
+    const { outcomes, known } = envelopeToOutcomes(envelope, state.scope.kind, options.tagNameOf);
     if (!known) return; // received-but-unfoldable, the spike's rule
     // The revision cursor: a jump past the next transaction is a gap —
     // exactly one catch-up while it is in flight, then rearm.
@@ -585,7 +589,7 @@ export function createRtTransport(options: RtTransportOptions): RtTransport {
   // ── the public surface ────────────────────────────────────────────────
   const acquire = (scope: RtScope): void => {
     if (disposed) return;
-    // The flag gate first: flag off means NO channel exists at all (D8).
+    // The scope gate first: a refused scope means NO channel exists at all.
     if (!options.enabled(scope)) return;
     const key = scopeKey(scope);
     const existing = states.get(key);
@@ -725,6 +729,7 @@ const ROW_ENTITIES: ReadonlySet<string> = new Set([
 export function envelopeToOutcomes(
   envelope: RtEnvelope,
   topicKind: RtTopicKind,
+  tagNameOf?: TagNameOf,
 ): { outcomes: RtOutcome[]; known: boolean } {
   const { entity, op } = envelope;
   const id = envelope.id ?? '';
@@ -753,6 +758,6 @@ export function envelopeToOutcomes(
   // The board-side data plane (list, card, card_tag, card_assignee,
   // card_counter, revision) — and a board-topic team_member, which the
   // spike folds as a visibility resync.
-  const { events, known } = envelopeToFoldEvents(envelope);
+  const { events, known } = envelopeToFoldEvents(envelope, tagNameOf);
   return { outcomes: events.length > 0 ? [{ kind: 'fold', events }] : [], known };
 }

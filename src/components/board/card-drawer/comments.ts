@@ -102,8 +102,8 @@ export function createCardComments(
     commentsSliceOver({
       boardId: props.boardId,
       cardId,
-      // Card #290 — the flag arm (see messages.ts): v2 hub when
-      // rt_v2_board is on, this file's v1 liveQuery handle when off.
+      // Card #290 — the topic arm (see messages.ts): the v2 hub in the
+      // browser, this file's v1 liveQuery handle for the server render.
       topic: (boardId) => boardTopicArm(boardId, (b) => commentsTopic(b), signal),
       fetchPage: (id) => getCardComments(id, props.clientOp ?? null),
       signal,

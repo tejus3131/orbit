@@ -1,11 +1,10 @@
-// The board topic's flag arm (card #290): the ONE place a composite
-// surface chooses between the v1 producer (the boardStream liveQuery
-// handle the route owns) and the rt v2 hub (lib/rt/board-topic.ts).
-// The flag is read FIRST and the hub is dynamically imported ONLY on
-// the flag-on branch — with rt_v2_board off nothing of the v2 half is
-// ever loaded or touched (A7: the v1 path is byte-identical, the flag
-// read is the only extra code it runs; ADR-17: a pending snapshot
-// serves the registry's fallback, never a guess).
+// The board topic's arm (card #290, the flag removed by #296): the ONE
+// place a composite surface chooses between the server render's v1
+// producer (the boardStream liveQuery handle the route owns) and the rt
+// v2 hub (lib/rt/board-topic.ts). The browser always takes the hub —
+// dynamically imported, so it never rides a route chunk; the server
+// document render has no transport, so the v1 producer's SSR face is the
+// only one there.
 //
 // Async is safe at every call site: the slices await the topic accessor
 // (board-slices.ts) and the chat dot awaits before its first pull, so
@@ -13,13 +12,12 @@
 import { isServer } from '@solidjs/web';
 
 import type { CancelSignal } from '../cache';
-import { flagValue, getFlagSnapshot } from '../flags/snapshot';
 import type { TopicComposite } from '../board-slices';
 import type { RtRowEvent } from './connection';
 
 export async function boardTopicArm(
   boardId: string,
-  /** The v1 accessor — the consumer's own liveQuery handle, untouched. */
+  /** The server render's accessor — the consumer's own liveQuery handle. */
   v1: (id: string) => AsyncIterable<TopicComposite>,
   /** The owner's cancel — the hub's composite parks against it (#241). */
   signal: CancelSignal,
@@ -28,8 +26,6 @@ export async function boardTopicArm(
   // face is the only one there (the v2 surface is client-only, the
   // board source's own gate).
   if (isServer) return v1(boardId);
-  const snapshot = await Promise.resolve(getFlagSnapshot()).catch(() => undefined);
-  if (!flagValue(snapshot, 'rt_v2_board')) return v1(boardId);
   const hub = await import('./board-topic');
   return hub.rtV2TopicFor(boardId).composite(signal);
 }
@@ -37,9 +33,7 @@ export async function boardTopicArm(
 // ── the route's lazy wiring ────────────────────────────────────────────
 // The controller (create-board-sync) needs four hub touches — the row
 // dispatch, the gap arm, the author resolver, the retirement. All are
-// lazily imported here, so with the flag off the hub module is never
-// even fetched (the dispatch only fires while the v2 transport runs,
-// which only happens flag-on).
+// lazily imported here, so the hub module stays out of the route chunk.
 
 /** The row dispatch the board source's deps carry — rows land in the
  *  board's hub once a first import resolves (microtask FIFO keeps

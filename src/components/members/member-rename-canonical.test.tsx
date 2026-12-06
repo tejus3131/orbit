@@ -46,8 +46,13 @@ vi.mock('@solidjs/router', () => ({
   },
 }));
 
-vi.mock('../lib/workspaces', () => ({
-  workspaceStream: vi.fn(() => topic.stream()),
+// The topic arm (card #290; #296 removed its flag) picks the v2 hub in the
+// browser and the liveQuery handle only under the server render. This
+// test drives the drawer's comment slice from one pushed composite, so
+// the arm is held on the liveQuery handle — the slices are topic-agnostic
+// (board-slices.ts); what is under test is the store's one-write repaint.
+vi.mock('../../lib/rt/topic-arm', () => ({
+  boardTopicArm: async (id: string, v1: (boardId: string) => AsyncIterable<unknown>) => v1(id),
 }));
 
 vi.mock('../../lib/boards', () => ({

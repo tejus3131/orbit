@@ -488,10 +488,10 @@ export function createBoardUi(
       try {
         // The adopt point (#241): the route may leave while the query
         // resolves — nothing will ever pull that iterable; close it.
-        // Card #290 — the flag arm: rt_v2_board on → the v2 hub's
-        // composite (the transport's rows via the board engine's one
-        // socket); off → the same v1 liveQuery handle as before. The
-        // dot's cancel cascade fires the arm's signal either way.
+        // Card #290 — the topic arm: the v2 hub's composite in the
+        // browser (the transport's rows via the board engine's one
+        // socket); the same v1 liveQuery handle for the server render.
+        // The dot's cancel cascade fires the arm's signal either way.
         const dotSignal = cancelSignal();
         const stream = cancellable(
           await boardTopicArm(props.params.boardId, (id) => boardLive(id), dotSignal),

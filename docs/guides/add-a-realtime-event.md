@@ -38,15 +38,15 @@ Browser-to-browser (never trusted, latency only):
   ws-relay-<id>        workspace ops relay       src/lib/workspace-relay.ts
 ```
 
-### Producers today
+### Producers today (the server render's and fallbacks' v1 face)
+
+Since card #296 the browser's live path is the rt v2 topics (§ 3 onward); the producers below serve only the server render's first value and the dashboard's unreachable-chunk fallback. `workspaceStream` and `notificationsStream` no longer exist — workspace roster/tag/team changes ride the `workspace:<id>` topic (a trigger notice + a fold in `src/lib/workspaces/rt-detail.ts`) and inbox changes ride `user:<uid>` (`src/lib/notifications-rt.ts`).
 
 | Producer (file)                                       | Channel                 | Bindings                                                                                                                                                                                                                                                                                                             | On change                                             |
 | ----------------------------------------------------- | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
 | `boardStream` (`src/lib/boards/stream.ts`)            | `board:<id>`            | lists, cards, boards, board_access, board_team_access, board_messages, board_revisions, events (filtered by board); tags (by workspace); team_members (own `user_id`); card_tags, card_assignees, card_comments, card_counters (unfiltered — the rule-3 named exception, `docs/architecture/layers/l1-transport.md`) | fold, or re-snapshot on `resync` and every 20th batch |
 | `boardsStream` (`src/lib/boards/stream.ts`)           | `boards:all`            | boards, board_access, teams, board_team_access (the viewer's workspaces, `in`-chunked); boards (owner's legacy workspace-less rows); workspace_members, team_members (own `user_id`) — built by `dashboardBindings` (`src/lib/realtime-scopes.ts`)                                                                   | re-snapshot                                           |
-| `workspaceStream` (`src/lib/workspaces/streams.ts`)   | `ws-delta:<id>`         | workspace_members, workspace_invites, workspaces, tags, teams, boards (filtered); board_access, team_members, board_team_access (by the `workspace_id` 0095 denormalized onto them)                                                                                                                                  | re-snapshot                                           |
 | `myMembershipWatch` (`src/lib/workspaces/streams.ts`) | `my-memberships:<user>` | own workspace_members rows; workspaces UPDATE (the viewer's workspaces, `in`-chunked)                                                                                                                                                                                                                                | yields `'removed' \| 'changed'`                       |
-| `notificationsStream` (`src/lib/notifications.ts`)    | `inbox`                 | notifications filtered by `user_id`                                                                                                                                                                                                                                                                                  | re-snapshot (50 rows)                                 |
 
 Every producer follows the same shape (copy it):
 
@@ -68,9 +68,9 @@ Every producer follows the same shape (copy it):
 | The change is…                                 | Put it in                                                                  |
 | ---------------------------------------------- | -------------------------------------------------------------------------- |
 | a row on a board (or a card on it)             | `boardStream`, as a fold event                                             |
-| workspace roster, invites, tags, teams, access | `workspaceStream` (re-snapshot)                                            |
+| workspace roster, invites, tags, teams, access | the `workspace:<id>` topic (trigger notice + fold in `rt-detail.ts`)       |
 | the dashboard's board list                     | `boardsStream` (re-snapshot)                                               |
-| something for one user only                    | `notificationsStream`-style, filtered by `user_id`                         |
+| something for one user only                    | the personal `user:<uid>` topic (`notifications-rt.ts`)                    |
 | an instant hint before the write lands         | the op relay (board-ops / workspace-ops), **plus** a durable binding above |
 
 A new producer (a new channel per viewer) is an RFC trigger
@@ -177,7 +177,7 @@ reference is compile-safe against its own rowtype):
   `workspace_invite`; create, revoke, and the accept-elsewhere
   transition — the invitee's email resolves to their profile, the #140
   parity). This is the database-layer replacement of the
-  `notificationsStream` and `myMembershipWatch` producers.
+  former `notificationsStream` (removed by #296) and `myMembershipWatch` producers.
 - **A removal cannot revoke the personal topic**: it is keyed by the
   user's own uid, so the same transaction that rotates the
   workspace/board topics (0129) still lands the removal notice.
@@ -285,7 +285,7 @@ straight from the payload.
 
 ## 5. Re-snapshot producers
 
-For `workspaceStream` / `boardsStream`, add a `.on(...)` with
+For `boardsStream` (the dashboard's server-render/fallback producer), add a `.on(...)` with
 `control.onChanged` and extend the loader (`loadWorkspaceDetail`,
 `boardsSnapshot`). Any matching change re-reads the whole snapshot after
 a 120 ms debounce. **Filter the binding.** An unfiltered binding here

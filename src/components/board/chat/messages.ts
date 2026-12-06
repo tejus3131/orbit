@@ -80,9 +80,9 @@ export function createBoardChatMessages(
         // Perf mark: chat panel open → first value. Warm opens paint the
         // cached page instantly (cachedStream owns the mark), the live
         // value revalidates and refreshes the cache.
-        // Card #290 — the topic accessor is the flag arm: rt_v2_board on
-        // → the board topic's v2 hub (the transport's rows, one socket);
-        // off → this file's own v1 liveQuery handle, byte-identical. The
+        // Card #290 — the topic accessor is the arm: the board topic's v2
+        // hub in the browser (the transport's rows, one socket); this
+        // file's own v1 liveQuery handle for the server render. The
         // slices are topic-agnostic — both arms feed them unchanged.
         () =>
           chatSlice({

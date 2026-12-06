@@ -1,11 +1,11 @@
-// The rt v2 inbox source (card #293, ADR-0030 D2 + RT06): flag ON the
-// personal topic replaces the v1 inbox channel — the transport joins
+// The rt v2 inbox source (card #293, ADR-0030 D2 + RT06): the personal
+// topic is the inbox's live channel (the v1 notificationsStream producer
+// was removed with card #296) — the transport joins
 // `user:<uid>` (0134's unversioned data topic, the receive gate 0128
 // built), and every id-only notice for `notification` or
 // `workspace_invite` drives the ONE targeted re-read: getMyInbox, the
 // joined display shape the ADR names as THE targeted read for
-// notifications. `notificationsStream` is never invoked, its
-// postgres_changes channels never created.
+// notifications.
 //
 // What rides `user:<uid>` (0134):
 //   * notification  — insert (a fresh row: bell count up, a toast),
@@ -20,25 +20,15 @@
 //     memberships (A7 parity — no behavior invented here).
 //
 // One fork, one read (A5): the bell and the feed share this module's
-// fork — the same way the v1 path shares the 'inbox' liveQuery channel
-// — so a notice burst is ONE re-read for every inbox surface, and two
+// fork — so a notice burst is ONE re-read for every inbox surface, and two
 // consumers share ONE `user:<uid>` channel (the transport ref-counts).
-//
-// Flag off (D8/A7): the stream is empty — no channel, no version read,
-// no notice handling, no re-read. Nothing here runs.
-import { liveQuery } from '@solidjs/router';
-
 import { cancellable, type CancellableStream } from './cache';
-import { getMyInbox, notificationsStream, type NotificationRow } from './notifications';
-import { getFlagSnapshot, flagValue } from './flags/snapshot';
+import { getMyInbox, type NotificationRow } from './notifications';
 import { createRtTransport, type RtTransport } from './rt/connection';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export type InboxRtOptions = {
-  /** The flag gate (D8). False: the stream is empty — the v1 live
-   *  channel is the only path (A7, byte-identical). */
-  enabled: () => boolean;
   /** The signed-in user (the personal topic's owner, 0128's gate).
    *  Null: empty stream — signed out is the components' state, not
    *  this module's. */
@@ -100,7 +90,7 @@ export function createInboxRt(options: InboxRtOptions): InboxRt {
   };
 
   const transport: RtTransport = createRtTransport({
-    enabled: (scope) => options.enabled() && scope.kind === 'user' && scope.id === options.meId(),
+    enabled: (scope) => scope.kind === 'user' && scope.id === options.meId(),
     onFoldEvents: () => {}, // the inbox folds nothing — the re-read is the whole answer
     onRows: () => {}, // the notice path is onNotices (below) — no generic reads run
     // The consumer's own notice path (the transport's generic single-row
@@ -121,7 +111,7 @@ export function createInboxRt(options: InboxRtOptions): InboxRt {
     };
     const generator = async function* (): AsyncGenerator<NotificationRow[]> {
       const meId = options.meId();
-      if (!meId || !UUID.test(meId) || !options.enabled()) return;
+      if (!meId || !UUID.test(meId)) return;
       refs += 1;
       const scope = { kind: 'user' as const, id: meId };
       transport.acquire(scope);
@@ -186,20 +176,13 @@ export function inboxRtStream(options: InboxRtOptions): CancellableStream<Notifi
   });
 }
 
-// ── the components' entry: the source chooser ──────────────────────────
-// The bell and the feed live in the app SHELL, whose bundle budget has
-// no room for the flags snapshot machinery — so the flag decision lives
-// HERE, in the dynamically-imported module (the components import only
-// this). Flag ON: the personal-topic stream. Flag OFF: the exact v1
-// source the components created before this card — liveQuery over
-// notificationsStream on the 'inbox' channel — byte-identical (A7), the
-// same sharing the v1 channel always had.
+// ── the components' entry ──────────────────────────────────────────────
+// The bell and the feed live in the app SHELL: they import only this
+// dynamically-imported module, so the shell's bundle carries none of the
+// transport. The personal topic is the inbox's only source since card
+// #296 removed the rt_v2_workspace flag and notificationsStream.
 export async function inboxSource(
   meId: () => string | null,
 ): Promise<AsyncIterable<NotificationRow[]>> {
-  const snapshot = await getFlagSnapshot();
-  if (flagValue(snapshot, 'rt_v2_workspace') === true) {
-    return inboxRtStream({ enabled: () => true, meId });
-  }
-  return liveQuery(notificationsStream, 'inbox')();
+  return inboxRtStream({ meId });
 }

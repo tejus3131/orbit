@@ -2,11 +2,8 @@
 // on cards someone follows become rows addressed to them. The dashboard's
 // Updates section reads the inbox; the app-level feed turns fresh rows
 // into toasts + sound (Slack-style).
-import { live } from '@solidjs/web/server-functions';
-
-import { producerControls } from './boards';
-import { createSupabaseRequestClient, createSupabaseServiceClient } from '../server/supabase';
-import { requireUser, requireFreshUser } from './require-user';
+import { createSupabaseRequestClient } from '../server/supabase';
+import { requireUser } from './require-user';
 import { AuthRequiredError } from './auth-required';
 import { logError } from './logger';
 import { inviteTokenOf } from './invite-link';
@@ -202,128 +199,6 @@ export async function markInboxSeen(): Promise<void> {
     .eq('user_id', user.id)
     .is('seen_at', null);
 }
-
-/** The inbox as a live source: first the current rows, then realtime. */
-export const notificationsStream = live(async function* (): AsyncGenerator<NotificationRow[]> {
-  'use server';
-  const supabase = createSupabaseRequestClient();
-  // Session must be resident before subscribing (the boardStream lesson):
-  // requireUser's getClaims loads it from the cookies.
-  const user = await requireUser(supabase);
-  if (!user) throw new AuthRequiredError();
-  const userId = user.id;
-  // The invite's live status needs one more thing: the invitee's email,
-  // the column workspace_invites rows are addressed by — the field
-  // requireUser deliberately does not expose (claims go stale until the
-  // token refreshes), so the fresh gate supplies it, once per producer.
-  // requireFreshUser folds EVERY failure into null (offline included);
-  // here that only means "no invite binding this session" — the inbox's
-  // own session gate above keeps its #251 semantics untouched.
-  const fresh = await requireFreshUser(supabase);
-  const inviteEmail = fresh?.email ?? '';
-
-  const control = producerControls();
-
-  const channel = supabase
-    .channel('inbox')
-    .on(
-      'postgres_changes',
-      {
-        event: '*',
-        schema: 'public',
-        table: 'notifications',
-        filter: `user_id=eq.${userId}`,
-      },
-      control.onChanged,
-    )
-    .on('system', {}, (payload: { status?: string; message?: string }) => {
-      if (payload?.status === 'error') {
-        logError('notificationsStream', 'realtime_system_error');
-      }
-    });
-
-  // The invite half of the reactivity (#140): an accept can happen away
-  // from this device — the email's accept link, another tab — and the
-  // only durable record is workspace_invites.status. This binding wakes
-  // the same debounced snapshot; the read below runs under the caller's
-  // JWT, where ws_invites_select scopes delivery to the invitee's own
-  // rows.
-  if (inviteEmail) {
-    channel.on(
-      'postgres_changes',
-      {
-        event: '*',
-        schema: 'public',
-        table: 'workspace_invites',
-        filter: `email=eq.${inviteEmail}`,
-      },
-      control.onChanged,
-    );
-  }
-
-  channel.subscribe((status, err) => {
-    if (err) logError('notificationsStream', 'channel_error', err);
-    if (status === 'TIMED_OUT') logError('notificationsStream', 'channel_timed_out');
-  });
-
-  async function snapshot(): Promise<NotificationRow[]> {
-    const { data, error } = await supabase
-      .from('notifications')
-      .select(INBOX_SELECT)
-      .eq('user_id', userId)
-      .order('created_at', { ascending: false })
-      .limit(50);
-    if (error) throw new Error(error.message);
-    const rows = mapInboxRows((data ?? []) as InboxRaw[]);
-    // Profiles are only readable between WORKSPACE peers, so an actor the
-    // recipient doesn't share a workspace with (an inviter, a cross-board
-    // stranger) embeds as null. Names are the notification's whole story —
-    // fill them from the service client (display names only).
-    const missing = [
-      ...new Set(
-        rows
-          .flatMap((row) => [
-            row.actor_name ? null : row.actor_id,
-            row.subject_name ? null : row.subject_id,
-          ])
-          .filter((id): id is string => typeof id === 'string' && id.length > 0),
-      ),
-    ];
-    if (missing.length > 0) {
-      const { data: names } = await createSupabaseServiceClient()
-        .from('profiles')
-        .select('id, display_name')
-        .in('id', missing);
-      const byId = new Map((names ?? []).map((entry) => [entry.id, entry.display_name]));
-      for (const row of rows) {
-        if (!row.actor_name && row.actor_id) row.actor_name = byId.get(row.actor_id) ?? null;
-        if (!row.subject_name && row.subject_id)
-          row.subject_name = byId.get(row.subject_id) ?? null;
-      }
-    }
-    await attachInviteStatus(supabase, rows);
-    return rows;
-  }
-
-  try {
-    yield await snapshot();
-    while (true) {
-      if (!control.pending) {
-        await new Promise<void>((resolve) => {
-          control.wake = resolve;
-        });
-      }
-      if (control.dead) return;
-      control.pending = false;
-      await new Promise((resolve) => setTimeout(resolve, 120));
-      if (!control.pending) {
-        yield await snapshot();
-      }
-    }
-  } finally {
-    void supabase.removeChannel(channel);
-  }
-});
 
 /** Mark one row read (a click-through). */
 export async function markNotificationSeen(id: string): Promise<void> {

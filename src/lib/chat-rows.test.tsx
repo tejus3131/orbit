@@ -142,6 +142,8 @@ describe('mergeChatRows', () => {
     mergeChatRows(draft, server, new Set(), 'op-1');
     expect(draft.list).toHaveLength(1);
     expect(draft.list[0]?.body).toBe('remote edit');
+    // In place: the editor still open on it keeps its DOM.
+    expect(draft.list[0]).toBe(existing);
   });
 
   it('a hold without a durable twin in the pass keeps nothing — a failed create still reverts', () => {

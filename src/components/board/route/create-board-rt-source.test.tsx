@@ -1,13 +1,11 @@
-// The rt v2 board surface's unit tests (card #289): the seam's arms —
-// flag off is byte-identical to today (the v1 slice, no channel, no v2
-// code) — and the flag-on behaviors the acceptance criteria name: the
-// transport join, the fold through the EXISTING vocabulary, the D2
-// targeted-read notices, the touch's card-view fetch (no snapshot), the
-// own echo replacing in place, the revision-gap catch-up firing exactly
-// once, and the route-leave lifetime. The client is a fake — the
-// transport's narrow seam keeps the database out of the unit scope. The
-// spike arm (?rt=1, a separate measurement flag) passes through the seam
-// untouched — it is lib/rt/source.ts's tested source, not re-tested here.
+// The rt v2 board surface's unit tests (card #289): the seam's two arms —
+// the server render keeps the v1 slice (no channel, no v2 code), the
+// browser takes the v2 source — and the behaviors the acceptance criteria
+// name: the transport join, the fold through the EXISTING vocabulary, the
+// D2 targeted-read notices, the touch's card-view fetch (no snapshot),
+// the own echo replacing in place, the revision-gap catch-up firing
+// exactly once, and the route-leave lifetime. The client is a fake — the
+// transport's narrow seam keeps the database out of the unit scope.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { BoardSnapshot, CardView } from '../../../lib/boards';
@@ -160,7 +158,7 @@ function makeHarness(initial: BoardSnapshot) {
     },
   };
   // The v1 arm's double: a live stream that yields the initial snapshot
-  // and parks — flag off, the engine must pull from THIS and nothing
+  // and parks — the server-render arm must pull from THIS and nothing
   // else may run.
   const v1Yields: number[] = [];
   const boardLive = async function* (): AsyncIterable<BoardTopicSnapshot> {
@@ -168,8 +166,7 @@ function makeHarness(initial: BoardSnapshot) {
     yield { ...initial, chat: [], commentPages: {}, newEvents: [] };
     await new Promise<void>(() => {}); // parks like a live channel
   };
-  const source = (v2: boolean) =>
-    boardSurfaceSource(boardId, boardLive, { v2, spike: false }, deps);
+  const source = (v2: boolean) => boardSurfaceSource(boardId, boardLive, { v2 }, deps);
   return { source, deps, fake, v1Yields, count: () => snapshotCount, viewCalls, views, boardId };
 }
 
@@ -199,8 +196,8 @@ beforeEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('the seam (flag off is today, byte for byte)', () => {
-  it('flag off: the v1 slice is the source; no channel, no transport, no v2 code', async () => {
+describe('the seam (the server render keeps the v1 slice)', () => {
+  it('the server-render arm: the v1 slice is the source; no channel, no transport, no v2 code', async () => {
     const h = makeHarness(snapshot());
     const stream: AsyncIterable<BoardSnapshot> = h.source(false);
     const iterator: AsyncIterator<BoardSnapshot, BoardSnapshot> = stream[Symbol.asyncIterator]();
@@ -213,7 +210,7 @@ describe('the seam (flag off is today, byte for byte)', () => {
   });
 });
 
-describe('flag on: join, fold-through, notices, echo, catch-up, lifetime', () => {
+describe('the v2 arm: join, fold-through, notices, echo, catch-up, lifetime', () => {
   it('joins the board topic and yields the initial snapshot from the existing path', async () => {
     const h = makeHarness(snapshot([card('c1')]));
     const stream: AsyncIterable<BoardSnapshot> = h.source(true);

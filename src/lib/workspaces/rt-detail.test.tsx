@@ -1,5 +1,4 @@
-// The rt v2 workspace source's unit tests (card #291): the flag gate
-// (flag off — no channel even when the source is pulled), the fold of
+// The rt v2 workspace source's unit tests (card #291): the fold of
 // workspace-topic rows into the WorkspaceDetail fork, the D2 invite
 // notice's display read (email never broadcast, only re-read under RLS;
 // a non-admin's null read paints nothing), the D6 feed notice never
@@ -114,11 +113,10 @@ const settled = (): Promise<void> => new Promise((resolve) => setTimeout(resolve
 
 let created: ReturnType<typeof createWorkspaceRt> | null = null;
 
-function makeRt(enabled: () => boolean, over: { onSelfRemoved?: () => void } = {}) {
+function makeRt(over: { onSelfRemoved?: () => void } = {}) {
   let feedChanged = 0;
   created = createWorkspaceRt({
     workspaceId: () => WS,
-    enabled,
     meId: () => ME,
     onFeedChanged: () => {
       feedChanged += 1;
@@ -141,25 +139,9 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-describe('the flag gate (D8/A7)', () => {
-  it('flag off: pulling the source creates no channel and reads nothing live', async () => {
-    const { rt } = makeRt(() => false);
-    const stream = rt.streamSource(WS);
-    const iterator = stream[Symbol.asyncIterator]();
-    const first = await iterator.next();
-    // The snapshot still lands (the durable path is the engine's business);
-    // the LIVE half is the transport's gate: nothing joined, nothing read.
-    expect(first.done).toBe(false);
-    expect(first.value.workspace.id).toBe(WS);
-    expect(ctl.channels).toEqual([]);
-    expect(ctl.reads).toEqual([]);
-    await stream.cancel?.();
-  });
-});
-
-describe('flag on — the fold into the detail fork', () => {
+describe('the fold into the detail fork', () => {
   it('joins the workspace topic (version before join), lands the snapshot, then folds a member row', async () => {
-    const { rt } = makeRt(() => true);
+    const { rt } = makeRt();
     const stream = rt.streamSource(WS);
     const iterator = stream[Symbol.asyncIterator]();
     const first = await iterator.next();
@@ -186,7 +168,7 @@ describe('flag on — the fold into the detail fork', () => {
   });
 
   it('folds a tag rename; the feed notice pings onFeedChanged and never upserts an entity', async () => {
-    const { rt, feedChanged } = makeRt(() => true);
+    const { rt, feedChanged } = makeRt();
     const stream = rt.streamSource(WS);
     const iterator = stream[Symbol.asyncIterator]();
     await iterator.next();
@@ -221,7 +203,7 @@ describe('flag on — the fold into the detail fork', () => {
 
   it('removes the viewer and hands the page onSelfRemoved when their own membership row deletes', async () => {
     const onSelfRemoved = vi.fn();
-    const { rt } = makeRt(() => true, { onSelfRemoved });
+    const { rt } = makeRt({ onSelfRemoved });
     const stream = rt.streamSource(WS);
     const iterator = stream[Symbol.asyncIterator]();
     await iterator.next();
@@ -255,7 +237,7 @@ describe('the D2 invite notice (email is never broadcast — only re-read under 
       // TOPIC never did (the trigger excludes it, D2).
       email: 'new@example.com',
     });
-    const { rt } = makeRt(() => true);
+    const { rt } = makeRt();
     const stream = rt.streamSource(WS);
     const iterator = stream[Symbol.asyncIterator]();
     await iterator.next();
@@ -287,7 +269,7 @@ describe('the D2 invite notice (email is never broadcast — only re-read under 
 
   it('a non-admin read answers null (RLS) — nothing is painted, nothing assumed', async () => {
     ctl.tables.delete('workspace_invites');
-    const { rt } = makeRt(() => true);
+    const { rt } = makeRt();
     const stream = rt.streamSource(WS);
     const iterator = stream[Symbol.asyncIterator]();
     await iterator.next();
@@ -306,7 +288,7 @@ describe('the composite access reads (one row event per row — grouped per burs
       { board_id: BOARD, user_id: U2, workspace_id: WS, access: 'edit' },
       { board_id: BOARD, user_id: ME, workspace_id: WS, access: 'view' },
     ]);
-    const { rt } = makeRt(() => true);
+    const { rt } = makeRt();
     const stream = rt.streamSource(WS);
     const iterator = stream[Symbol.asyncIterator]();
     await iterator.next();
@@ -319,10 +301,75 @@ describe('the composite access reads (one row event per row — grouped per burs
   });
 });
 
+describe('a grant that makes a board newly visible (#123)', () => {
+  it("re-reads the snapshot once so the board joins the viewer's boards list", async () => {
+    const { getWorkspaceSnapshot } = await import('./queries');
+    ctl.tables.set('board_access', [
+      { board_id: BOARD, user_id: ME, workspace_id: WS, access: 'view' },
+    ]);
+    const { rt } = makeRt();
+    const stream = rt.streamSource(WS);
+    const iterator = stream[Symbol.asyncIterator]();
+    const first = await iterator.next();
+    expect(first.value.boards.some((b: { id: string }) => b.id === BOARD)).toBe(false);
+    await vi.waitFor(() => expect(ctl.channels.length).toBe(1));
+    const before = vi.mocked(getWorkspaceSnapshot).mock.calls.length;
+    // The grant: RLS now shows the viewer the board, so the snapshot lists it.
+    ctl.snapshot = snapshot({ boards: [{ id: BOARD, name: 'Private' }] });
+    ctl.broadcast(0, { entity: 'board_access', id: BOARD, op: 'insert' });
+    await settled();
+    let boards: Array<{ id: string }> = [];
+    for (let i = 0; i < 3 && !boards.some((b) => b.id === BOARD); i++) {
+      boards = (await iterator.next()).value.boards;
+    }
+    expect(boards.some((b) => b.id === BOARD)).toBe(true);
+    expect(vi.mocked(getWorkspaceSnapshot).mock.calls.length - before).toBe(1);
+    await stream.cancel?.();
+  });
+});
+
+describe('a member joining (j5)', () => {
+  it('re-reads the snapshot once so the new row carries a name, not nulls', async () => {
+    const { getWorkspaceSnapshot } = await import('./queries');
+    const { rt } = makeRt();
+    const stream = rt.streamSource(WS);
+    const iterator = stream[Symbol.asyncIterator]();
+    await iterator.next();
+    await vi.waitFor(() => expect(ctl.channels.length).toBe(1));
+    const before = vi.mocked(getWorkspaceSnapshot).mock.calls.length;
+    const joined = {
+      user_id: U2,
+      role: 'member' as const,
+      display_name: 'Otto Outsider',
+      username: 'otto',
+      email: null,
+      avatar_url: null,
+      created_at: '2026-12-05T00:00:00Z',
+    };
+    ctl.snapshot = snapshot({ members: [joined] });
+    ctl.broadcast(0, {
+      entity: 'workspace_member',
+      id: WS,
+      op: 'insert',
+      row: { workspace_id: WS, user_id: U2, role: 'member', created_at: '2026-12-05T00:00:00Z' },
+    });
+    await settled();
+    let name: string | null = null;
+    for (let i = 0; i < 3 && name !== 'Otto Outsider'; i++) {
+      const next = await iterator.next();
+      name =
+        next.value.members.find((m: { user_id: string }) => m.user_id === U2)?.display_name ?? null;
+    }
+    expect(name).toBe('Otto Outsider');
+    expect(vi.mocked(getWorkspaceSnapshot).mock.calls.length - before).toBe(1);
+    await stream.cancel?.();
+  });
+});
+
 describe('the D3 revision-gap catch-up', () => {
   it('a revision jump resnapshots ONCE through the existing snapshot path and re-lands it', async () => {
     const { getWorkspaceSnapshot } = await import('./queries');
-    const { rt } = makeRt(() => true);
+    const { rt } = makeRt();
     const stream = rt.streamSource(WS);
     const iterator = stream[Symbol.asyncIterator]();
     await iterator.next();

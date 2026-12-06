@@ -56,14 +56,16 @@ _Describes: current. Verified against the code on 2026-12-01._
    (`createBoardEngine`, in `src/components/board/route/create-board-sync.ts`). Its source is
    `cachedStream('board:<id>', () => boardLive(id))` (`src/lib/cache.ts:274`):
    if IndexedDB holds the board, the view paints from it at once.
-   Behind the `rt_v2_board` flag (ADR-0030, card #289), the engine pulls
-   the v2 transport source instead (`create-board-rt-source.ts`): the
-   initial snapshot is the same server fetch, then the board topic
+   In the browser (ADR-0030, card #289; the `rt_v2_board` flag was
+   removed by #296), the engine pulls the v2 transport source instead
+   (`create-board-rt-source.ts`); the server render keeps the cached
+   `boardStream` slice. The
+   v2 source's initial snapshot is the same server fetch, then the board topic
    (joined through the rt v2 transport module, `src/lib/rt/connection.ts`)
    delivers the changes, decoded into the SAME fold vocabulary and merged
-   by the SAME engine. The `boardStream` producer keeps running either
-   way — the drawer's composite slices (timeline, comment pages, chat)
-   still consume it.
+   by the SAME engine. The drawer's composite slices (timeline, comment
+   pages, chat) consume the board topic's v2 hub in the browser; the
+   `boardStream` producer serves only the server render's first value.
 2. `boardLive` is `liveQuery(boardStream, 'board')`, which starts the
    server producer `boardStream` (`src/lib/boards/stream.ts`) under the
    caller's JWT. The producer:
@@ -82,8 +84,9 @@ _Describes: current. Verified against the code on 2026-12-01._
    rows (`entities.ingestBoardSnapshot`).
 4. Components render from the engine's view (snapshot slices) and resolve
    tag names through entity-store selectors.
-5. In the background, the route opens `workspaceStream` (the roster and
-   access for the settings drawer, `src/components/board/route/create-workspace-sync.ts`), the
+5. In the background, the route folds the workspace topic through the rt v2
+   workspace source (the roster and access for the settings drawer,
+   `src/components/board/route/create-workspace-sync.ts`), the
    board presence channel and the workspace relay. A 20s revision-gated
    poll (`POLL_MS`, `src/lib/sync/engine.ts`) backs up realtime.
 
@@ -116,28 +119,27 @@ _Describes: current. Verified against the code on 2026-12-01._
 
 ### Sequence: realtime delivery
 
-There are no shared topics yet. Every viewer gets their own server
-producers, and each producer holds its own Supabase socket subscribed to
-`postgres_changes`, so RLS is checked per change per subscriber.
+The browser reads through the rt v2 transport's shared topics (ADR-0030).
+The per-viewer server producers below remain only for the server render's
+first value and a few fallbacks; each holds its own Supabase socket
+subscribed to `postgres_changes`, so RLS is checked per change per
+subscriber.
 
-| Producer / channel         | Where                                             | What it binds                                                                                                                                                                                 | How it delivers                                                                                                                                                                                                                                                                                                                  |
-| -------------------------- | ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `boardStream`              | `src/lib/boards/stream.ts`                        | The board's tables (above). `team_members` binds the viewer's own rows; the card-side join tables bind **unfiltered** (L1 rule 3's named exception).                                          | Folds row events in memory; re-yields the whole snapshot. Access changes → `resync`. Behind `rt_v2_board` (ADR-0030, card #289) the BOARD slice of this producer is no longer consumed by the board engine — its composite slices still are, and the board engine reads the v2 board topic through the transport module instead. |
-| `boardsStream` (dashboard) | `src/lib/boards/stream.ts`                        | The viewer's workspaces' `boards`, `board_access`, `teams`, `board_team_access`; own `workspace_members` and `team_members` rows (built by `dashboardBindings`, `src/lib/realtime-scopes.ts`) | Any matching change → full re-snapshot of the viewer's boards                                                                                                                                                                                                                                                                    |
-| `workspaceStream`          | `src/lib/workspaces/streams.ts:20`                | Workspace-filtered members, invites, tags, teams, boards; `board_access`, `team_members`, `board_team_access` scoped by the `workspace_id` 0095 denormalized onto them                        | Any change → full `loadWorkspaceDetail` re-fetch (120ms debounce)                                                                                                                                                                                                                                                                |
-| `myMembershipWatch`        | `src/lib/workspaces/streams.ts:172`               | The viewer's `workspace_members` rows; `workspaces` UPDATE for the viewer's workspaces (`in`-chunked)                                                                                         | Signals `removed` / `changed`                                                                                                                                                                                                                                                                                                    |
-| `notificationsStream`      | `src/lib/notifications.ts:109`                    | The viewer's notifications                                                                                                                                                                    | Re-yields the inbox                                                                                                                                                                                                                                                                                                              |
-| Browser: board presence    | `src/lib/presence.ts:49`                          | Presence + broadcast (drag ghosts, op relay)                                                                                                                                                  | Display hints only                                                                                                                                                                                                                                                                                                               |
-| Browser: workspace relay   | `src/lib/workspace-relay.ts:30`                   | Broadcast of workspace ops                                                                                                                                                                    | Provisional ops                                                                                                                                                                                                                                                                                                                  |
-| Browser: theme sync        | `src/components/ThemeSync.tsx:53`                 | The viewer's profile row                                                                                                                                                                      | Applies the theme                                                                                                                                                                                                                                                                                                                |
-| Browser: tag feed          | `src/routes/w/[workspaceId]/tags/[tagId].tsx:241` | `board_messages`, `card_comments` (workspace-scoped), `card_tags` (this tag)                                                                                                                  | Any change → debounced (500ms) re-fetch of the feed window                                                                                                                                                                                                                                                                       |
+| Producer / channel         | Where                               | What it binds                                                                                                                                                                                 | How it delivers                                                                                                                                                                                                                                                                                                                  |
+| -------------------------- | ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `boardStream`              | `src/lib/boards/stream.ts`          | The board's tables (above). `team_members` binds the viewer's own rows; the card-side join tables bind **unfiltered** (L1 rule 3's named exception).                                          | Folds row events in memory; re-yields the whole snapshot. Access changes → `resync`. Behind `rt_v2_board` (ADR-0030, card #289) the BOARD slice of this producer is no longer consumed by the board engine — its composite slices still are, and the board engine reads the v2 board topic through the transport module instead. |
+| `boardsStream` (dashboard) | `src/lib/boards/stream.ts`          | The viewer's workspaces' `boards`, `board_access`, `teams`, `board_team_access`; own `workspace_members` and `team_members` rows (built by `dashboardBindings`, `src/lib/realtime-scopes.ts`) | Any matching change → full re-snapshot of the viewer's boards                                                                                                                                                                                                                                                                    |
+| `myMembershipWatch`        | `src/lib/workspaces/streams.ts:172` | The viewer's `workspace_members` rows; `workspaces` UPDATE for the viewer's workspaces (`in`-chunked)                                                                                         | Signals `removed` / `changed`                                                                                                                                                                                                                                                                                                    |
+| Browser: board presence    | `src/lib/presence.ts:49`            | Presence + broadcast (drag ghosts, op relay)                                                                                                                                                  | Display hints only                                                                                                                                                                                                                                                                                                               |
+| Browser: workspace relay   | `src/lib/workspace-relay.ts:30`     | Broadcast of workspace ops                                                                                                                                                                    | Provisional ops                                                                                                                                                                                                                                                                                                                  |
+| Browser: theme sync        | `src/components/ThemeSync.tsx:53`   | The viewer's profile row                                                                                                                                                                      | Applies the theme                                                                                                                                                                                                                                                                                                                |
 
-A signed-in viewer on a board page holds **3 server producers**
-(`boardStream`, `workspaceStream`, `notificationsStream` from the header
-bell in `src/App.tsx`) and **3 browser channels** (presence, workspace
-relay, theme): 6 realtime connections against a target of 2. On the
-dashboard it's `boardsStream`, `myMembershipWatch` and
-`notificationsStream`, plus the relay and theme channels.
+Since card #296 removed the `rt_v2_*` flags, the browser reads the board,
+workspace, dashboard and inbox through the rt v2 transport's ref-counted
+topics (`board:`, `workspace:`, `user:`); `boardStream` and `boardsStream`
+remain only as the server render's first value (and `boardsStream`,
+`myMembershipWatch` as the dashboard's unreachable-chunk fallback). The
+v1 `workspaceStream` and `notificationsStream` producers are gone.
 
 ### Sequence: an MCP request
 
@@ -176,14 +178,13 @@ Renaming a tag today:
   store, so every chip on an open board updates in one frame.
 - **Passes on the workspace stream.** Since #243 the rename travels as
   the workspace relay's targeted `tag-changed` op into the entity store
-  and the ws-detail drafts; `workspaceStream` binds tag INSERTs only, so
-  the rename re-runs no workspace read and pushes nothing (J6 —
+  and the ws-detail drafts; the workspace topic's tag row folds into the
+  detail fork, so the rename re-runs no workspace read (J6 —
   `e2e/j6-tag-rename.spec.ts` — asserts the zero criterion for real).
 - **Other one-row changes are still worse.** Any `team_members` change
   anywhere triggers a `resync` on every open board
   (`src/lib/boards/stream.ts`) and a re-snapshot on every dashboard
-  (`boardsStream`); every other `workspaceStream` binding still re-runs
-  the full `loadWorkspaceDetail` read per viewer. Those wait on the
+  (`boardsStream`, server-render only since #296). Those wait on the
   store/consolidation phase (#133/#134).
 
 ---

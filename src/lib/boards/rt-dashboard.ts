@@ -27,8 +27,9 @@
 // One fold, one store (A5): the fork patches the snapshot only — the
 // entity store is fed by the engine's existing ingest pass
 // (ingestBoardsSnapshot), exactly like a snapshot today. The v1 path
-// (boardsStream) is untouched: the consumer branches on the flag, and
-// flag off none of this runs (A7 — no channel, no fork pull).
+// (boardsStream) now serves only the server render's seed and the
+// unreachable-chunk fallback (card #296 removed the rt_v2_workspace
+// flag: the browser always takes this source).
 //
 // Channel count (ADR-0030 / the card): one channel per workspace the
 // viewer belongs to, plus one personal topic — Supabase's free tier
@@ -68,9 +69,6 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MEMBERSHIP_QUIET_MS = 200;
 
 export type DashboardRtOptions = {
-  /** The flag gate (D8). False: acquire is a no-op — no channel, no
-   *  version read, no notice read (the transport's own gate; A7). */
-  enabled: () => boolean;
   meId: () => string | null;
   /** The viewer's workspace ids (reactive): one topic each. */
   workspaceIds: () => string[];
@@ -100,8 +98,6 @@ export type DashboardRt = {
    *  per id plus the personal topic. Diffing internally — the effect
    *  over the workspaces query just hands the current truth in. */
   syncScopes: (workspaceIds: string[], meId: string | null) => void;
-  /** True when the v2 source is serving (the flag is on). */
-  active: () => boolean;
   /** The v2 wire word for the engine's status mapping: the connection
    *  tracks the device's connectivity (the poll bounds a degraded
    *  socket — the v1 wire's SSE status has no v2 equivalent). */
@@ -255,29 +251,28 @@ function applyRows(fork: Fork, rows: RtRowEvent[], options: DashboardRtOptions):
 
 // ── the source ───────────────────────────────────────────────────────────
 
-/** The dashboard's lazy v2 wiring (card #292): the flags snapshot graph
- *  and this transport module both stay OUT of the '/' route's initial
- *  closure — the budget has no room for the shared-chunk wrappers (A9
- *  forbids a raise) — so the route hands in its reactive closures and
- *  this module resolves the flag, builds the source flag-on, owns the
- *  topic-set effect (under the route's owner) and the disposal. Flag-off
- *  (or server render) sourceStream answers the v1 channel handed in as
- *  `fallback`: the route serves it exactly as before (A7), and watch()
- *  flips true so the v1 MembershipWatch mounts. The decision is per
- *  mount: flags only revalidate on an identity change (FlagSync), and
- *  an identity change arrives with fresh HTML. */
+/** The dashboard's lazy v2 wiring (card #292): the transport module stays
+ *  OUT of the '/' route's initial closure — the budget has no room for
+ *  it (A9 forbids a raise) — so the route hands in its reactive closures
+ *  and this module builds the source, owns the topic-set effect (under
+ *  the route's owner) and the disposal. The server render (no transport)
+ *  and a transport chunk that cannot load answer sourceStream with the v1
+ *  channel handed in as `fallback`, and watch() flips true so the v1
+ *  MembershipWatch mounts. The decision is per mount. */
 export type DashboardWire = {
-  /** The durable source: the v2 fork's stream flag-on, the v1 channel
-   *  flag-off — the consumer's cachedStream seeds its cache either way
-   *  before this resolves, so the open mark is unchanged. */
+  /** The durable source: the v2 fork's stream in the browser, the v1
+   *  channel under SSR or an unreachable chunk — the consumer's
+   *  cachedStream seeds its cache either way before this resolves, so
+   *  the open mark is unchanged. */
   sourceStream: () => Promise<AsyncIterable<BoardsSnapshot>>;
   /** The v2 wire word for the engine's status mapping — null while the
    *  v1 channel is the source (its own status word applies). */
   status: () => 'connected' | 'closed' | null;
-  /** The durable poll's re-land adopts into the fork (no-op flag-off). */
+  /** The durable poll's re-land adopts into the fork (no-op on the v1 fallback). */
   adopt: (snapshot: BoardsSnapshot) => void;
   /** True only when the decision said v1 — MembershipWatch's gate; the
-   *  watch never mounts flag-on, so myMembershipWatch is never invoked. */
+   *  watch never mounts on the v2 source, so myMembershipWatch is only
+   *  invoked on the fallback. */
   watch: () => boolean;
   dispose: () => void;
 };
@@ -289,8 +284,8 @@ export function createDashboardWire(options: {
   me: () => { id?: string | null } | null;
   workspaces: () => Array<{ id: string }>;
   resnapshot: () => Promise<BoardsSnapshot | null>;
-  /** The v1 channel, decided here (not in the route chunk) so the
-   *  flag-off branch costs the route nothing. */
+  /** The v1 channel for the server render and the unreachable-chunk
+   *  fallback. */
   fallback: () => AsyncIterable<BoardsSnapshot>;
   /** The route's membership reaction: fired after the shared journey
    *  the route runs (membershipChangedJourney) — the engine refresh. */
@@ -308,20 +303,12 @@ export function createDashboardWire(options: {
       setDecided(true);
       return;
     }
-    const { flagValue, getFlagSnapshot } = await import('../flags/snapshot');
-    const on = flagValue(await getFlagSnapshot(), 'rt_v2_workspace');
-    if (!on) {
-      setDecided(true);
-      return;
-    }
-    // The transport graph rides its own import (see RtDeps): flag-on
-    // only, parallel with nothing else pending at this point.
+    // The transport graph rides its own import (see RtDeps).
     const [{ createRtTransport }, { connectivity }] = await Promise.all([
       import('../rt/connection'),
       import('../offline-state'),
     ]);
     rt = createDashboardRt({
-      enabled: () => true,
       rtDeps: { createRtTransport, connectivity },
       meId: () => options.me()?.id ?? null,
       workspaceIds: () => options.workspaces().map((w) => w.id),
@@ -345,12 +332,10 @@ export function createDashboardWire(options: {
     );
     setDecided(true);
   };
-  // The decision never rejects into the engine's stream: an unreachable
-  // flags read (offline before the decision lands — the offlineQuery
-  // wrapper's cold-device rethrow, #254's contract — or a failed
-  // server-function call) must not change the offline face. Decide v1:
-  // the route serves its v1 channel and mounts the watch exactly as
-  // flag-off (A7). rt stays null.
+  // The decision never rejects into the engine's stream: a transport
+  // chunk that cannot load (offline before it was ever fetched) must not
+  // change the offline face. Decide v1: the route serves its v1 channel
+  // and mounts the watch. rt stays null.
   const ready = (async () => {
     try {
       await decide();
@@ -372,7 +357,6 @@ export function createDashboardWire(options: {
 
 export function createDashboardRt(options: DashboardRtOptions): DashboardRt {
   let fork: Fork | null = null;
-  let serving = false;
   let heldScopes = new Set<string>();
   let membershipTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -405,10 +389,7 @@ export function createDashboardRt(options: DashboardRtOptions): DashboardRt {
   };
 
   const allowed = (scope: RtScope): boolean =>
-    options.enabled() &&
-    (scope.kind === 'user'
-      ? scope.id === options.meId()
-      : options.workspaceIds().includes(scope.id));
+    scope.kind === 'user' ? scope.id === options.meId() : options.workspaceIds().includes(scope.id);
 
   const transport: RtTransport = options.rtDeps.createRtTransport({
     enabled: (scope) => allowed(scope),
@@ -431,7 +412,6 @@ export function createDashboardRt(options: DashboardRtOptions): DashboardRt {
 
   const source = (): CancellableStream<BoardsSnapshot> => {
     const f = forkFor();
-    serving = options.enabled();
     let cancelled = false;
     const cancel = () => {
       cancelled = true;
@@ -495,7 +475,6 @@ export function createDashboardRt(options: DashboardRtOptions): DashboardRt {
       }
       heldScopes = next;
     },
-    active: () => serving && options.enabled(),
     status: () => (options.rtDeps.connectivity() === 'offline' ? 'closed' : 'connected'),
     dispose: () => {
       if (membershipTimer) clearTimeout(membershipTimer);

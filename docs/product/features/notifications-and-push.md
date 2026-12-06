@@ -64,8 +64,8 @@ quiet, and each chat can be set to as loud or quiet as I like."
 ## Web surface
 
 - The bell and inbox (`NotificationBell.tsx`). The 50 most recent rows,
-  live through `notificationsStream` (`src/lib/notifications.ts`,
-  filtered by `user_id`). Deletes arrive live too — the table runs
+  live through the personal `user:<uid>` topic (`src/lib/notifications-rt.ts`;
+  the v1 `notificationsStream` was removed by #296). Deletes arrive live too — the table runs
   REPLICA IDENTITY FULL (`0091`), so a resolved access request leaves
   every admin's bell in-session, no reload (#232).
 - Invite rows show their durable state (#140): the stream also binds

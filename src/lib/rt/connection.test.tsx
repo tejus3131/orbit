@@ -805,6 +805,19 @@ describe('envelopeToOutcomes (the ADR payload table)', () => {
         'board',
       ).outcomes,
     ).toEqual([{ kind: 'fold', events: [{ kind: 'card-touch', id: 'c1' }] }]);
+    // With the consumer's vocabulary the attach folds as the chip — no read.
+    expect(
+      envelopeToOutcomes(
+        { entity: 'card_tag', id: 'j1', op: 'insert', row: { card_id: 'c1', tag_id: 't1' } },
+        'board',
+        (tagId) => (tagId === 't1' ? 'bug' : undefined),
+      ).outcomes,
+    ).toEqual([
+      {
+        kind: 'fold',
+        events: [{ kind: 'card-tag-attach', cardId: 'c1', tag: { id: 't1', name: 'bug' } }],
+      },
+    ]);
     expect(
       envelopeToOutcomes(
         { entity: 'card_assignee', id: 'a1', op: 'delete', row: { card_id: 'c1', user_id: 'u1' } },

@@ -17,8 +17,8 @@
 // One fold, one store (A5): the fork patches detail only — the entity
 // store is fed by the engine's existing ingest pass (ingestWorkspaceDetail)
 // when the generator's landing merges, exactly like a snapshot today. The
-// v1 path (workspaceStream) is untouched: the consumer branches on the
-// flag, and flag off none of this runs (A7 — no channel, no fork pull).
+// v1 stream (workspaceStream) no longer feeds these surfaces (card #296
+// removed the rt_v2_workspace flag): this source is the only path.
 //
 // Invite safety (D2): workspace_invites arrive as notices whose targeted
 // read carries no email (the transport's column list never names it). A
@@ -65,9 +65,6 @@ export type WorkspaceRtOptions = {
   /** The workspace this surface folds. An empty/non-uuid key ends the
    *  source quietly (the v1 stream's own rule — no bindings on ''). */
   workspaceId: () => string;
-  /** The flag gate (D8). False: acquire is a no-op — no channel, no
-   *  version read, no notice read (the transport's own gate; A7). */
-  enabled: () => boolean;
   meId: () => string | null;
   /** The D6 feed-changed notice: the cached feed window may be stale —
    *  the existing debounced read answers it (the tag page). */
@@ -90,9 +87,6 @@ export type WorkspaceRt = {
    *  engine's refresh/poll path) so the fork never re-delivers older
    *  state than the poll already landed. */
   adopt: (snapshot: WorkspaceDetail) => void;
-  /** True when the v2 source is serving (the flag is on) — the
-   *  consumer's status mapping and stream branch read this. */
-  active: () => boolean;
   /** The v2 wire word for the engine's status mapping: the connection
    *  tracks the device's connectivity (the poll bounds a degraded
    *  socket — the v1 stream's SSE status has no v2 equivalent). */
@@ -114,10 +108,14 @@ const bump = (fork: Fork) => {
   for (const wake of fork.waiters.splice(0)) wake();
 };
 
-const upsertMember = (d: WorkspaceDetail, row: Record<string, unknown>): void => {
+/** True when the row introduced a member the fork did not hold: the
+ *  member event carries no profile fields, so the caller re-reads the
+ *  snapshot for the name, username and avatar (the v1 stream re-read the
+ *  whole detail on a join). */
+const upsertMember = (d: WorkspaceDetail, row: Record<string, unknown>): boolean => {
   const userId = typeof row.user_id === 'string' ? row.user_id : null;
   const role = typeof row.role === 'string' ? (row.role as WorkspaceRole) : null;
-  if (!userId || !role) return;
+  if (!userId || !role) return false;
   const existing = d.members.find((m) => m.user_id === userId);
   if (existing) {
     if (existing.role !== role)
@@ -133,7 +131,9 @@ const upsertMember = (d: WorkspaceDetail, row: Record<string, unknown>): void =>
       created_at: typeof row.created_at === 'string' ? row.created_at : new Date().toISOString(),
     };
     d.members = [...d.members, member];
+    return true;
   }
+  return false;
 };
 
 const patchMemberDisplay = (d: WorkspaceDetail, row: Record<string, unknown>): void => {
@@ -321,8 +321,9 @@ const rebuildTeamAccess = (d: WorkspaceDetail, boardId: string, rows: unknown): 
  *  grouped by board first, so the rebuild sees the burst's full set and
  *  never wipes siblings (the read IS the visibility-shaped answer,
  *  ADR-0003). */
-function applyRows(fork: Fork, rows: RtRowEvent[], options: WorkspaceRtOptions): void {
+function applyRows(fork: Fork, rows: RtRowEvent[], options: WorkspaceRtOptions): boolean {
   let touched = false;
+  let needsSnapshot = false;
   const accessGroups = new Map<string, Record<string, unknown>[]>();
   const teamAccessGroups = new Map<string, Record<string, unknown>[]>();
   for (const event of rows) {
@@ -363,7 +364,7 @@ function applyRows(fork: Fork, rows: RtRowEvent[], options: WorkspaceRtOptions):
           touched = true;
         } else if (row) {
           const before = fork.detail.myRole;
-          upsertMember(fork.detail, row);
+          if (upsertMember(fork.detail, row)) needsSnapshot = true;
           if (typeof row.user_id === 'string' && row.user_id === options.meId()) {
             fork.detail.myRole =
               typeof row.role === 'string' ? (row.role as WorkspaceRole) : before;
@@ -444,6 +445,19 @@ function applyRows(fork: Fork, rows: RtRowEvent[], options: WorkspaceRtOptions):
   for (const [boardId, group] of accessGroups) {
     if (!UUID.test(boardId)) continue;
     rebuildBoardAccess(fork.detail, boardId, group);
+    // The viewer's OWN row for a board the detail doesn't list is a grant
+    // that just made the board visible (#123): the access map alone
+    // cannot carry that — the board's name and the boards list the lock
+    // context reconciles against come from the snapshot. The caller
+    // re-reads it once (the v1 stream re-read the whole detail here).
+    const me = options.meId();
+    if (
+      me &&
+      group.some((row) => row.user_id === me) &&
+      !fork.detail.boards.some((b) => b.id === boardId)
+    ) {
+      needsSnapshot = true;
+    }
     touched = true;
   }
   for (const [boardId, group] of teamAccessGroups) {
@@ -452,13 +466,17 @@ function applyRows(fork: Fork, rows: RtRowEvent[], options: WorkspaceRtOptions):
     touched = true;
   }
   if (touched) bump(fork);
+  return needsSnapshot;
 }
 
 // ── the source ───────────────────────────────────────────────────────────
 
+/** The coalescing window for the join/grant snapshot read — roughly the
+ *  board fold's burst window, short enough to stay inside the <1s grant bar. */
+const SNAPSHOT_BURST_MS = 80;
+
 export function createWorkspaceRt(options: WorkspaceRtOptions): WorkspaceRt {
   const forks = new Map<string, Fork>();
-  let serving = false;
 
   const forkFor = (key: string): Fork | null => {
     if (!UUID.test(key)) return null;
@@ -471,12 +489,12 @@ export function createWorkspaceRt(options: WorkspaceRtOptions): WorkspaceRt {
   };
 
   const transport: RtTransport = createRtTransport({
-    enabled: (scope) => options.enabled() && scope.kind === 'workspace',
+    enabled: (scope) => scope.kind === 'workspace',
     onFoldEvents: () => {}, // workspace surfaces fold through the fork, not the board fold
     onRows: (rows) => {
       const key = options.workspaceId();
       const fork = forks.get(key);
-      if (fork) applyRows(fork, rows, options);
+      if (fork && applyRows(fork, rows, options)) scheduleSnapshot(key);
     },
     onFeedChanged: () => options.onFeedChanged?.(),
     catchUp: (scope) => {
@@ -491,7 +509,18 @@ export function createWorkspaceRt(options: WorkspaceRtOptions): WorkspaceRt {
   // are trigger-bumped; the poll is the truth).
   const pollTimer = setInterval(() => void transport.poll(), POLL_MS);
 
+  // A join or a grant needs fields the row events don't carry (a member's
+  // name and avatar; a newly visible board's name). One snapshot read
+  // answers a whole burst of them, and any other resnapshot (the revision
+  // catch-up) supersedes a pending one — it reads the same state.
+  let snapshotTimer: ReturnType<typeof setTimeout> | undefined;
+  const scheduleSnapshot = (key: string) => {
+    clearTimeout(snapshotTimer);
+    snapshotTimer = setTimeout(() => void resnapshot(key), SNAPSHOT_BURST_MS);
+  };
+
   const resnapshot = async (key?: string): Promise<void> => {
+    clearTimeout(snapshotTimer);
     const wsId = key ?? options.workspaceId();
     if (!UUID.test(wsId)) return;
     const fork = forkFor(wsId);
@@ -505,7 +534,6 @@ export function createWorkspaceRt(options: WorkspaceRtOptions): WorkspaceRt {
   const source = (key: string): CancellableStream<WorkspaceDetail> => {
     const fork = forkFor(key);
     if (!fork) return cancellable({ async *[Symbol.asyncIterator]() {} });
-    serving = options.enabled();
     const scope = { kind: 'workspace' as const, id: key };
     transport.acquire(scope);
     let cancelled = false;
@@ -567,10 +595,10 @@ export function createWorkspaceRt(options: WorkspaceRtOptions): WorkspaceRt {
       fork.detail = snapshot;
       bump(fork);
     },
-    active: () => serving && options.enabled(),
     status: () => (connectivity() === 'offline' ? 'closed' : 'connected'),
     dispose: () => {
       clearInterval(pollTimer);
+      clearTimeout(snapshotTimer);
       transport.dispose();
       forks.clear();
     },

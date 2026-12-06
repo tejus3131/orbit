@@ -1,5 +1,5 @@
-// The rt v2 board topic's COMPOSITE half (card #290): with rt_v2_board
-// on, the board chat, the card comments and the card timeline consume
+// The rt v2 board topic's COMPOSITE half (card #290): in the browser
+// the board chat, the card comments and the card timeline consume
 // the board topic through THIS hub instead of the boardStream composite
 // — the transport (src/lib/rt/connection.ts) decodes each envelope, the
 // board source (board-rt-v2-source.ts) forwards the row outcomes here
@@ -31,10 +31,9 @@
 // generator — the v1 producer's stay-alive contract (#251); the cached
 // page the cachedStream painted holds the view meanwhile (#149).
 //
-// Flag off (A7): this module is never imported at all — the arm helper
-// (rt/topic-arm.ts) reads the flag FIRST and dynamically imports this
-// hub only on the flag-on branch, so the route chunk's weight is
-// unchanged and the v1 slice arm is byte-identical to today.
+// The arm helper (rt/topic-arm.ts) dynamically imports this hub, so the
+// route chunk's weight is unchanged; the server render keeps the v1
+// slice arm.
 import type { CancelSignal } from '../cache';
 import type { TopicComposite } from '../board-slices';
 import type { BoardMessageRow } from '../boards';

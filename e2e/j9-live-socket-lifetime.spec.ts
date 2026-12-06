@@ -20,7 +20,7 @@
 import { expect, test, type Page, type Request } from '@playwright/test';
 
 import { card, openWorkspace } from './support/board';
-import { BOARDS, WORKSPACE_ALPHA, authFile } from './support/seed';
+import { BOARDS, authFile } from './support/seed';
 
 test.use({ storageState: authFile('member') });
 
@@ -57,19 +57,17 @@ function liveTracker(page: Page) {
   };
 }
 
-/** The dashboard's live set: the boards engine's channel plus the app
- *  shell's notifications and the dashboard's membership watch. */
-const DASHBOARD_LIVE = ['boardsStream', 'myMembershipWatch', 'notificationsStream'];
-
-/** A board route's live set: the board engine's channel (the drawer and
- *  chat ride the same name+args — ADR-3 adds zero sockets), the roster's
- *  ws-detail channel, and the shell's notifications. The dashboard's
- *  channels are gone. */
-const boardLive = (boardId: string) => [
-  `boardStream:${boardId}`,
-  'notificationsStream',
-  `workspaceStream:${WORKSPACE_ALPHA}`,
-];
+/** Since #296 the browser holds NO `/_server/live/` wire on any of these
+ *  routes: the dashboard, the board (engine, drawer, chat, roster) and the
+ *  shell's inbox all ride the rt v2 transport's ref-counted websocket
+ *  topics (the v1 producers serve only the server render). The wire-level
+ *  contract this journey pins — a route leave leaves nothing of its own
+ *  open, nothing ever doubles — is therefore the empty set at every
+ *  stop; a regression that re-opens a v1 producer client-side shows up
+ *  here immediately. (The topic refcounts are unit-pinned:
+ *  src/lib/rt/connection.test.tsx.) */
+const DASHBOARD_LIVE: string[] = [];
+const boardLive = (_boardId: string): string[] => [];
 
 test('a route leave releases its live sockets — only the current route stays open (#241)', async ({
   page,

@@ -1,5 +1,4 @@
-// The rt v2 dashboard source's unit tests (card #292): the flag gate
-// (flag off — no channel even when the source is pulled), the topic set
+// The rt v2 dashboard source's unit tests (card #292): the topic set
 // (one workspace topic per membership plus the personal topic), the fold
 // of workspace-topic rows into the BoardsSnapshot fork (a board row's
 // targeted read result upserts and re-sorts; a null, deleted or retired
@@ -23,16 +22,6 @@ vi.mock('../cache', async (importOriginal) => {
     cachePut: vi.fn(async () => undefined),
   };
 });
-
-// The wire's offline-decision test mocks this module (top level: vitest
-// hoists mocks). The rt tests never touch it — createDashboardRt takes
-// its transport by injection and never reads a flag.
-vi.mock('../flags/snapshot', () => ({
-  getFlagSnapshot: vi.fn(async () => {
-    throw new Error('offline rethrow (#254)');
-  }),
-  flagValue: () => false,
-}));
 
 import { createDashboardRt } from './rt-dashboard';
 import { createRtTransport } from '../rt/connection';
@@ -135,7 +124,6 @@ const settled = (): Promise<void> => new Promise((resolve) => setTimeout(resolve
 let created: ReturnType<typeof createDashboardRt> | null = null;
 
 function makeRt(
-  enabled: () => boolean,
   over: {
     onMembershipChanged?: () => void;
     workspaceIds?: () => string[];
@@ -143,7 +131,6 @@ function makeRt(
 ) {
   let memberships = 0;
   created = createDashboardRt({
-    enabled,
     rtDeps,
     meId: () => ME,
     workspaceIds: over.workspaceIds ?? (() => [WS]),
@@ -180,24 +167,9 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-describe('the flag gate (D8/A7)', () => {
-  it('flag off: the topic set and the source create no channel', async () => {
-    const { rt } = makeRt(() => false);
-    rt.syncScopes([WS], ME);
-    const stream = rt.streamSource();
-    const iterator = stream[Symbol.asyncIterator]();
-    const first = await iterator.next();
-    expect(first.done).toBe(false);
-    await settled();
-    expect(ctl.channels).toEqual([]);
-    expect(ctl.reads).toEqual([]);
-    await stream.cancel?.();
-  });
-});
-
 describe('the topic set', () => {
-  it('flag on: one workspace topic plus the personal topic; a removed workspace releases its topic', async () => {
-    const { rt } = makeRt(() => true, { workspaceIds: () => [WS, WS2] });
+  it('one workspace topic plus the personal topic; a removed workspace releases its topic', async () => {
+    const { rt } = makeRt({ workspaceIds: () => [WS, WS2] });
     rt.syncScopes([WS, WS2], ME);
     await vi.waitFor(() => expect(ctl.channels.length).toBe(3));
     const topics = ctl.channels.map((c) => c.topic).sort();
@@ -208,9 +180,9 @@ describe('the topic set', () => {
   });
 });
 
-describe('flag on — the fold into the boards fork', () => {
+describe('the fold into the boards fork', () => {
   it('lands the snapshot, then a board create notice (the targeted read) upserts newest-first', async () => {
-    const { rt } = makeRt(() => true);
+    const { rt } = makeRt();
     const { iterator, stream } = await armed(rt);
     await vi.waitFor(() => expect(ctl.channels.length).toBe(2));
 
@@ -227,7 +199,7 @@ describe('flag on — the fold into the boards fork', () => {
   });
 
   it('a rename notice patches the row in place', async () => {
-    const { rt } = makeRt(() => true);
+    const { rt } = makeRt();
     const { iterator, stream } = await armed(rt);
     await vi.waitFor(() => expect(ctl.channels.length).toBe(2));
 
@@ -241,7 +213,7 @@ describe('flag on — the fold into the boards fork', () => {
   });
 
   it('a board the viewer cannot see (null read) or a retire/delete removes the row — nothing assumed', async () => {
-    const { rt } = makeRt(() => true);
+    const { rt } = makeRt();
     const { iterator, stream } = await armed(rt);
     await vi.waitFor(() => expect(ctl.channels.length).toBe(2));
 
@@ -270,7 +242,7 @@ describe('flag on — the fold into the boards fork', () => {
   });
 
   it("an access grant rebuilds that board's access info from the composite read, per row event", async () => {
-    const { rt } = makeRt(() => true);
+    const { rt } = makeRt();
     const { iterator, stream } = await armed(rt);
     await vi.waitFor(() => expect(ctl.channels.length).toBe(2));
 
@@ -309,7 +281,7 @@ describe('flag on — the fold into the boards fork', () => {
   });
 
   it("the personal topic's membership notice pings the consumer; the workspace topic's roster row never does", async () => {
-    const { rt, memberships } = makeRt(() => true);
+    const { rt, memberships } = makeRt();
     const { stream } = await armed(rt);
     await vi.waitFor(() => expect(ctl.channels.length).toBe(2));
     const wsChannel = ctl.channels.findIndex((c) => c.topic === `workspace:${WS}:1`);
@@ -344,7 +316,6 @@ describe('flag on — the fold into the boards fork', () => {
     const resnapshots: number[] = [];
     let createdRt: ReturnType<typeof createDashboardRt> | null = null;
     createdRt = createDashboardRt({
-      enabled: () => true,
       rtDeps,
       meId: () => ME,
       workspaceIds: () => [WS],
@@ -386,13 +357,17 @@ describe('flag on — the fold into the boards fork', () => {
 });
 
 describe('the dashboard wire', () => {
-  // The wire's decision is the '/' route's only new failure mode: an
-  // unreachable flags read (the offline contract's rethrow path on a
-  // cold offline device, #291's CI pair) must decide v1 — the route
-  // serves its v1 channel and mounts the watch exactly as flag-off
-  // (A7) — never reject into the engine's stream (which would reset
-  // the view after the cache seed painted and drop the board cards).
-  it('an unreachable flags read decides v1: the fallback serves and the watch mounts', async () => {
+  // The wire's decision is the '/' route's only new failure mode: a
+  // transport chunk that cannot load (a cold offline device that never
+  // fetched it) must decide v1 — the route serves its v1 channel and
+  // mounts the watch — never reject into the engine's stream (which
+  // would reset the view after the cache seed painted and drop the board
+  // cards).
+  it('an unreachable transport chunk decides v1: the fallback serves and the watch mounts', async () => {
+    vi.resetModules();
+    vi.doMock('../rt/connection', () => {
+      throw new Error('chunk load failed');
+    });
     const { createDashboardWire } = await import('./rt-dashboard');
     let fallbackServed = 0;
     const wire = createDashboardWire({
@@ -412,6 +387,31 @@ describe('the dashboard wire', () => {
     expect(fallbackServed).toBe(1); // the v1 channel IS the source
     expect(wire.watch()).toBe(true); // the v1 MembershipWatch mounts
     expect(wire.status()).toBe(null); // the v1 wire's own status word applies
+    wire.dispose();
+    vi.doUnmock('../rt/connection');
+    vi.resetModules();
+  });
+
+  it('in the browser the wire is the v2 fork — no v1 fallback, no watch', async () => {
+    const { createDashboardWire } = await import('./rt-dashboard');
+    let fallbackServed = 0;
+    const wire = createDashboardWire({
+      owner: null,
+      me: () => ({ id: ME }),
+      workspaces: () => [{ id: WS }],
+      resnapshot: async () => ctl.snapshot,
+      fallback: async function* () {
+        fallbackServed += 1;
+        yield { boards: [], access: {} };
+      },
+    });
+    const source = await wire.sourceStream();
+    const iterator = source[Symbol.asyncIterator]();
+    const first = await iterator.next();
+    expect(first.done).toBe(false);
+    expect(fallbackServed).toBe(0);
+    expect(wire.watch()).toBe(false);
+    expect(wire.status()).toBe('connected');
     wire.dispose();
   });
 });
