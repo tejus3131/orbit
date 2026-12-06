@@ -26,7 +26,12 @@
 //    D4's changesSinceBoard for boards) while it is in flight.
 //  * D2's five id-only entities never carry the row: the module performs
 //    the ONE targeted RLS-scoped read per row, coalesced per burst
-//    (three notices for one row in a burst = one read).
+//    (three notices for one row in a burst = one read). An EMPTY read
+//    answer is a fact, not a no-op (card #306): rows this transport
+//    delivered before now re-read as gone means access was removed —
+//    the affected scope gets its targeted resync (the catch-up seam),
+//    while a genuinely-empty read (nothing ever delivered) resyncs
+//    nothing. No blanket refetch (A5).
 //  * Receive-only (D1/A1): nothing here ever sends on a data topic.
 //    scripts/check-realtime.mjs enforces both halves.
 import type { FoldEvent } from '../board-fold';
@@ -280,9 +285,30 @@ export function createRtTransport(options: RtTransportOptions): RtTransport {
   const readVersions = options.readVersions ?? defaultReadVersions;
 
   // ── D2's coalesced targeted reads ─────────────────────────────────────
-  type PendingNotice = { entity: RtNoticeEntity; id: string; op: RtOp; topicKind: RtTopicKind };
+  type PendingNotice = {
+    entity: RtNoticeEntity;
+    id: string;
+    op: RtOp;
+    topicKind: RtTopicKind;
+    /** The topic the notice rode (card #306): the empty re-read's scoped
+     *  resync is fired for THIS scope, never a blanket call. */
+    scope: RtScope;
+    /** The scope's revision cursor at queue time (the catch-up seam's
+     *  sinceRev, the same shape a revision gap hands over). */
+    rev: number | null;
+  };
   const pendingNotices = new Map<string, PendingNotice>();
   let noticeTimer: ReturnType<typeof setTimeout> | null = null;
+  // The delivery ledger (card #306): which topic+entity+id keys this
+  // transport has delivered at least one read row for. An empty re-read
+  // for a ledgered key means access was removed (every row the viewer
+  // could see vanished between the burst and the fold); an empty
+  // re-read for an unledgered key is genuinely empty — nothing held,
+  // nothing to lose, no resync.
+  const seenRows = new Set<string>();
+  // The scoped resyncs in flight (the revision-gap rule): one per
+  // scope, never stacked.
+  const resyncInFlight = new Set<string>();
 
   const readNoticeRow = async (
     notice: RtNoticeEntity,
@@ -311,13 +337,20 @@ export function createRtTransport(options: RtTransportOptions): RtTransport {
     const batch = [...pendingNotices.values()];
     pendingNotices.clear();
     // The consumer's own notice path: the burst is handed over whole —
-    // still coalesced (one entry per entity+id), never read here.
+    // still coalesced (one entry per entity+id), never read here. The
+    // ledger's scope/rev fields stay internal (card #306) — the seam's
+    // shape is the four delivered fields.
     if (options.onNotices) {
-      options.onNotices(batch);
+      options.onNotices(
+        batch.map(({ entity, id, op, topicKind }) => ({ entity, id, op, topicKind })),
+      );
       return;
     }
     const foldEvents: FoldEvent[] = [];
     const rows: RtRowEvent[] = [];
+    // The burst's visibility losses (card #306): one scoped resync per
+    // affected scope, coalesced — never one per empty re-read.
+    const lostScopes = new Map<string, { scope: RtScope; rev: number | null }>();
     for (const notice of batch) {
       const result = await readNoticeRow(notice.entity, notice.id);
       const rowEvent = {
@@ -328,12 +361,31 @@ export function createRtTransport(options: RtTransportOptions): RtTransport {
         row: null as Record<string, unknown> | null,
       };
       if (Array.isArray(result)) {
-        for (const row of result) rows.push({ ...rowEvent, row });
-        // The composite reads are the visibility re-read: on a board page
-        // only a full re-snapshot answers them (the spike's access fold).
-        if (notice.topicKind === 'board') {
+        const ledgerKey = `${notice.topicKind}:${notice.entity}:${notice.id}`;
+        if (result.length > 0) {
+          seenRows.add(ledgerKey);
+          for (const row of result) rows.push({ ...rowEvent, row });
+          // The composite reads are the visibility re-read: on a board page
+          // only a full re-snapshot answers them (the spike's access fold).
+          if (notice.topicKind === 'board') {
+            foldEvents.push({ kind: 'resync', trigger: 'access' });
+          }
+        } else if (notice.topicKind === 'board') {
+          // The board page's own visibility is at stake — its access rows
+          // may have been revoked before any notice read delivered them —
+          // so its empty re-read always folds the resync, as it does today.
           foldEvents.push({ kind: 'resync', trigger: 'access' });
+        } else if (seenRows.delete(ledgerKey)) {
+          // Access removed (card #306): rows were delivered on this topic
+          // before and the re-read says every one of them is gone. There
+          // is nothing to fold — no row exists to carry the loss — so the
+          // scope gets its targeted resync (the consumer's own catch-up
+          // seam, the same scoped re-land a revision gap takes; A5 holds:
+          // a nonempty read still folds with no refetch).
+          lostScopes.set(scopeKey(notice.scope), { scope: notice.scope, rev: notice.rev });
         }
+        // else: genuinely empty for this viewer — nothing was ever
+        // delivered for the key, nothing held, no resync.
       } else {
         rows.push({ ...rowEvent, row: result });
         // A board notice's read IS the board row (the BoardSummary
@@ -348,6 +400,13 @@ export function createRtTransport(options: RtTransportOptions): RtTransport {
         }
       }
     }
+    for (const [key, lost] of lostScopes) {
+      if (resyncInFlight.has(key)) continue; // pending gap: one in flight, never stacked
+      resyncInFlight.add(key);
+      void Promise.resolve(options.catchUp?.(lost.scope, lost.rev ?? 0)).finally(() => {
+        resyncInFlight.delete(key);
+      });
+    }
     if (foldEvents.length > 0) options.onFoldEvents(foldEvents);
     if (rows.length > 0) options.onRows(rows);
   };
@@ -355,7 +414,14 @@ export function createRtTransport(options: RtTransportOptions): RtTransport {
   const queueNotice = (state: TopicState, entity: RtNoticeEntity, id: string, op: RtOp): void => {
     // The burst's coalesce key: entity + row id — three notices for one
     // row in one burst collapse to the one map entry, one read.
-    pendingNotices.set(`${entity}:${id}`, { entity, id, op, topicKind: state.scope.kind });
+    pendingNotices.set(`${entity}:${id}`, {
+      entity,
+      id,
+      op,
+      topicKind: state.scope.kind,
+      scope: state.scope,
+      rev: state.lastRev,
+    });
     if (noticeTimer) return;
     noticeTimer = setTimeout(() => void flushNotices(), burstMs);
   };
@@ -561,6 +627,8 @@ export function createRtTransport(options: RtTransportOptions): RtTransport {
     if (noticeTimer) clearTimeout(noticeTimer);
     noticeTimer = null;
     pendingNotices.clear();
+    seenRows.clear();
+    resyncInFlight.clear();
     unwatchAuth?.();
     for (const state of states.values()) {
       const channel = state.channel;
