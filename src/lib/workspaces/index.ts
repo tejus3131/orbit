@@ -16,9 +16,13 @@ export { WORKSPACE_COOKIE, EMPTY_DETAIL } from './types';
 export {
   getMyWorkspaces,
   getWorkspaceDetail,
+  getWorkspaceRevision,
   getWorkspaceSnapshot,
   myProfileForRelay,
 } from './queries';
+
+export { createRevisionGatedRefresh } from './revision-gate';
+export { createDetailPollRefresh } from './poll';
 
 export { workspaceStream, myMembershipWatch } from './streams';
 

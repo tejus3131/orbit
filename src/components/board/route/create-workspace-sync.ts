@@ -23,8 +23,8 @@ import {
   type WorkspaceOpPayload,
 } from '../../../lib/workspace-ops';
 import {
+  createDetailPollRefresh,
   getMyWorkspaces,
-  getWorkspaceSnapshot,
   reserveSwitchIntent,
   switchWorkspaceOrdered,
   workspaceStream,
@@ -176,15 +176,17 @@ export function createWorkspaceSync(props: RouteProps<'/b/:boardId'>, sync: Boar
           ? 'closed'
           : 'connected'
         : workspaceLive.status(view().board.workspace_id ?? ''),
-    refresh: async () => {
-      const wsId = view().board.workspace_id;
-      if (!wsId) return EMPTY_DETAIL;
-      const snapshot = await getWorkspaceSnapshot(wsId);
-      // Adopt into the fork only when the v2 source has run (rtP set):
-      // without a fork the adopt is a no-op — flag off skips entirely.
-      if (snapshot && rtP) void rtP.then((r) => r.adopt(snapshot));
-      return snapshot ?? EMPTY_DETAIL;
-    },
+    // The durable poll is revision-gated (card #308): each tick asks the
+    // O(1) workspace_revisions cursor first and only a moved (or
+    // unreadable) cursor takes the full snapshot path.
+    refresh: createDetailPollRefresh({
+      workspaceId: () => view().board.workspace_id ?? '',
+      onFetched: (_id, snapshot) => {
+        // Adopt into the fork only when the v2 source has run (rtP set):
+        // without a fork the adopt is a no-op — flag off skips entirely.
+        if (snapshot && rtP) void rtP.then((r) => r.adopt(snapshot));
+      },
+    }),
   });
   // The settings drawer's ops (access grants, invites) share the board
   // page's tray scope (#121). None of them is persisted (ADR-0022:
