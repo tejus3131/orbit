@@ -111,8 +111,8 @@ it asserts **zero** observer refetches, not just the end state. Since
 #243 both journeys pass for real: the rename reaches the board chips
 through `boardStream`'s in-memory fold and every other store reader
 through the workspace relay's targeted `tag-changed` op (one entity-store
-write, one frame); `workspaceStream` binds tag INSERTs only, so a rename
-re-runs no workspace read and pushes nothing, and the hub's counts query
+write, one frame); the workspace topic folds the tag row into the detail
+fork, so a rename re-runs no workspace read, and the hub's counts query
 keys on the tag id set, so it does not re-fire either. The journeys'
 assertions are the standing guard: any regression back to a re-read or a
 re-fired query turns them red again.
@@ -152,7 +152,7 @@ name from the entity store). It runs in its own project
 four canonical files serialize, never overlap. Its zero-network
 criterion is currently RED by design: a display-name rename has no
 realtime propagation path to another viewer's page at all —
-`workspaceStream` binds no `profiles` changes, the workspace relay has
+the workspace topic folds no display-name patch for it, the workspace relay has
 no member-rename op, and the only path that eventually lands the new
 name is the engines' 20-second durable-poll refetch (a full snapshot
 re-read). The journey stands as the criterion's guard; the propagation

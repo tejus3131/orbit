@@ -125,9 +125,10 @@ The pattern every live page uses (`search.tsx`, the board route):
    `src/lib/*.ts`) running under the caller's JWT. Never fetch from a
    component. L5 forbids it, and the existing exceptions are listed debt
    (audit A-37).
-2. **Live:** `liveQuery(producer, '<name>')` (`@solidjs/router`) over a
-   server `live()` producer such as `boardStream`, `workspaceStream`, or
-   `notificationsStream`. See
+2. **Live:** the rt v2 transport's topics (`board:`, `workspace:`,
+   `user:`) through a source module such as `lib/workspaces/rt-detail.ts`
+   (the server `live()` producers remain only for the server render's
+   first value). See
    [add-a-realtime-event.md](./add-a-realtime-event.md).
 3. **Writes:** go through a sync engine (`createEngine` /
    `createBoardEngine` in `src/lib/sync/`) and an op registry. See

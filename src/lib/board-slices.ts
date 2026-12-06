@@ -26,7 +26,7 @@ import type { BoardMessageRow, BoardTopicSnapshot, CardEventRow, CommentRow } fr
 export type TopicComposite = Pick<BoardTopicSnapshot, 'chat' | 'commentPages' | 'newEvents'>;
 
 /** The topic accessor's contract: sync (the v1 liveQuery handle) or
- *  promised (the v2 arm resolves the flag before choosing a hub). */
+ *  promised (the v2 arm imports its hub before yielding). */
 type TopicHandle = AsyncIterable<TopicComposite> | Promise<AsyncIterable<TopicComposite>>;
 type TopicAccessor = (boardId: string) => TopicHandle;
 

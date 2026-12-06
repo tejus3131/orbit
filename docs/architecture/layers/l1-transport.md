@@ -192,8 +192,8 @@ knows nothing about what the entities mean.
    never fails the write, A3) and private (the topic is served through
    RLS-authorized subscription only). The **personal topic**
    `user:<uid>` (migration 0134, RT06) carries the id-only notices that
-   replace the `notificationsStream` and `myMembershipWatch` server
-   producers: notifications for their recipient, a member's OWN
+   replace the former `notificationsStream` (removed by #296) and
+   `myMembershipWatch` server producers: notifications for their recipient, a member's OWN
    workspace_members changes, and workspace_invites addressed to them
    (create, revoke, and accept-elsewhere — the invitee's email resolves
    to their profile). The user scope is unversioned and its notices
@@ -213,9 +213,8 @@ a row here. A PR that fixes one removes its row.
 
 | Violation | Path | Fixing card |
 | --- | --- | --- |
-| More than one board + one workspace topic per viewer: a board viewer holds 3 server `live()` producers (`boardStream`, `workspaceStream`, `notificationsStream`) plus 3 browser channels (presence, workspace relay, theme). Each producer has its own Supabase socket. | `src/lib/boards/stream.ts`, `src/lib/workspaces/streams.ts:20`, `src/lib/notifications.ts:109`, `src/lib/presence.ts:49`, `src/lib/workspace-relay.ts:30`, `src/components/ThemeSync.tsx:53` | #133 |
-| Delivery is `postgres_changes` into per-viewer producers that re-yield whole snapshots, not typed row events on shared topics. `workspaceStream` and `boardsStream` re-fetch on every bound change — except the one the canonical test watches: a tag rename rides the workspace relay's targeted `tag-changed` op (#243), and `workspaceStream` binds tag INSERTs only. The remaining snapshot-yield changes still wait on #133. | `src/lib/workspaces/streams.ts:20`, `src/lib/boards/stream.ts` | #133 |
-| A surface opens its own channel (rule 4): the tag page subscribes `tag-events:<workspace>` and re-fetches its feed window. | `src/routes/w/[workspaceId]/tags/[tagId].tsx:241` | #133 |
+| More than one board + one workspace topic per viewer: a board viewer holds the v2 board, workspace and personal topics plus 3 browser channels (presence, workspace relay, theme). The v1 `workspaceStream` and `notificationsStream` producers were removed by #296; `boardStream` / `boardsStream` serve only the server render's first value. | `src/lib/rt/connection.ts`, `src/lib/presence.ts:49`, `src/lib/workspace-relay.ts:30`, `src/components/ThemeSync.tsx:53` | #133 |
+| Delivery on the server render and the dashboard's unreachable-chunk fallback is still `postgres_changes` into per-viewer producers that re-yield whole snapshots (`boardStream`, `boardsStream`, `myMembershipWatch`); the browser's live path is the v2 typed-row topics (#296). | `src/lib/boards/stream.ts`, `src/lib/workspaces/streams.ts` | #133 |
 
 ## Worked example — the tag rename (target: after Phase 4)
 

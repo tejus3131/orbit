@@ -127,12 +127,10 @@ const ALLOW = {
     'getWorkspaceBoardList',
     'markBoardNotificationsSeen',
   ],
-  'src/components/board/route/create-workspace-sync.ts': ['workspaceStream'],
   // Extracted from src/routes/search.tsx (card #291 — the file-size limit
   // forced the split; routes are out of this check's scope, components
   // are not). Carries the same two symbols the members/board wiring files
   // hold — no new fetch entered a component.
-  'src/components/search/create-detail-live.ts': ['getWorkspaceSnapshot', 'workspaceStream'],
   'src/components/connection/connection-autosave.ts': [
     'renameConnection',
     'updateConnectionPermissions',
@@ -153,18 +151,12 @@ const ALLOW = {
   'src/components/members/MembersList.tsx': ['removeMember', 'updateMemberRole'],
   'src/components/members/RetiredBoards.tsx': ['reviveBoard'],
   'src/components/members/TeamsSection.tsx': ['createTeam', 'deleteTeam', 'reinstateTeam'],
-  'src/components/members/route/create-members-sync.ts': ['workspaceStream'],
   'src/components/NotificationBell.tsx': [
     'getMyInboxPage',
     'markInboxSeen',
     'markNotificationSeen',
-    'notificationsStream',
   ],
-  'src/components/NotificationFeed.tsx': [
-    'markNotificationSeen',
-    'notificationsStream',
-    'resolveAccessRequest',
-  ],
+  'src/components/NotificationFeed.tsx': ['markNotificationSeen', 'resolveAccessRequest'],
   'src/components/profile/DangerZone.tsx': ['deleteAccount'],
   'src/components/profile/PictureNameSection.tsx': ['setAvatarUrl', 'updateProfile'],
   'src/components/profile/SecuritySection.tsx': ['signOutAllDevices'],

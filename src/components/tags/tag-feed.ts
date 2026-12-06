@@ -4,9 +4,8 @@
 // the route stays a wiring file (L5 rule 6). Pure code motion: the
 // states, effects, and the realtime channel are exactly what they were
 // when the feed lived in the route.
-import { createEffect, createMemo, createSignal, onCleanup, type Accessor } from 'solid-js';
+import { createEffect, createSignal, onCleanup, type Accessor } from 'solid-js';
 
-import { browserClient, realtimeAuthToken } from '../../lib/supabase-client';
 import { getTagEvents, pageSlices, type TagEventRow } from '../../lib/tags';
 import { errorMessage } from '../../lib/error-message';
 import type { TagEntity } from '../../lib/entity-store';
@@ -15,20 +14,13 @@ const PAGE = 30;
 
 export function createTagFeed(options: {
   tagId: Accessor<string>;
-  workspaceId: Accessor<string>;
   tag: Accessor<TagEntity | null>;
   offline: Accessor<boolean>;
   /** The rt v2 D6 feed-changed ping (card #291): each ping drives the
-   *  same debounced window re-read below. The ping carries no entity id
-   *  (the transport injects a message uuid; RT05) — it means only
-   *  "re-read the feed query". */
+   *  debounced window re-read below — the feed has no channel of its own
+   *  since #296. The ping carries no entity id (the transport injects a
+   *  message uuid; RT05) — it means only "re-read the feed query". */
   feedPing: Accessor<number>;
-  /** The rt_v2_workspace flag: on, the ping is the feed's live source and
-   *  its own postgres_changes channel stays uncreated. An accessor, read
-   *  only inside a computation: the flag is an async read, pending on a
-   *  fresh mount, and a pending read at setup re-runs the route forever
-   *  (card #317). */
-  pingActive: Accessor<boolean>;
 }) {
   // ── filters: search through the entries + a time window ─────────────
   // The input is debounced: the feed resets on the settled value, not on
@@ -128,9 +120,9 @@ export function createTagFeed(options: {
 
   // ── live: new events arrive without a reload ─────────────────────────
   // The feed is a union over several surfaces, so there is no single
-  // table to filter by tag — the page watches board_messages,
-  // card_comments, and card_tags (add/remove) broadly (RLS limits
-  // events to boards this viewer can see) and re-runs the loaded
+  // table to filter by tag — the workspace topic's D6 notice (board
+  // messages, card comments, card_tags add/remove; RLS limits events to
+  // boards this viewer can see) pings the page, which re-runs the loaded
   // window, debounced. Renames arrive through the workspace engine's
   // tags stream.
   let refreshTimer: ReturnType<typeof setTimeout> | undefined;
@@ -173,14 +165,12 @@ export function createTagFeed(options: {
       }
     }, 500);
   };
-  onCleanup(() => clearTimeout(refreshTimer));
-  // D6 (card #291): the ping only advances while the v2 transport runs,
-  // so its effect needs no flag gate; the channel below exists only with
-  // the flag off — one path only (ADR-0030). The memo keeps an unchanged
-  // flag from tearing the channel down and back up.
+  // D6 (card #291): the v2 ping's effect lives at hook setup (an owner
+  // context) — the feed's one live path (ADR-0030).
+  const ping = options.feedPing;
   let seenPing = 0;
   createEffect(
-    () => options.feedPing(),
+    () => ping(),
     (value) => {
       if (value > seenPing) {
         seenPing = value;
@@ -188,68 +178,7 @@ export function createTagFeed(options: {
       }
     },
   );
-  const pingActive = createMemo(() => options.pingActive());
-  createEffect(pingActive, (active) => {
-    if (active) return;
-    const client = browserClient();
-    if (!client) return;
-    // card_tags covers add/remove events; cards UPDATEs (drags) are
-    // deliberately not watched — a colleague rearranging a board would
-    // keep resetting the debounce.
-    //
-    // Every binding is scoped (card #126): the tag's own join rows by
-    // tag_id (exact — this tag only, and the PK carries tag_id so
-    // DELETEs evaluate), the chat and comment tables by the workspace
-    // 0095 denormalized onto them (a mention of THIS tag can only be
-    // written in THIS workspace's boards; board_messages runs FULL so
-    // a deleted message leaves the feed live, card_comments is
-    // soft-delete so UPDATEs always carry the scope). Like the channel
-    // name's workspaceId, the tag_id filter is fixed at subscribe —
-    // no UI path navigates tag→tag in place (the hub remounts this
-    // route), so a param change re-subscribes with it.
-    let channel: ReturnType<typeof client.channel> | null = null;
-    let disposed = false;
-    void realtimeAuthToken(client).then((token) => {
-      if (!token || disposed) return;
-      channel = client
-        .channel(`tag-events:${options.workspaceId()}`, { config: { private: true } })
-        .on(
-          'postgres_changes',
-          {
-            event: '*',
-            schema: 'public',
-            table: 'board_messages',
-            filter: `workspace_id=eq.${options.workspaceId()}`,
-          },
-          refreshWindow,
-        )
-        .on(
-          'postgres_changes',
-          {
-            event: '*',
-            schema: 'public',
-            table: 'card_comments',
-            filter: `workspace_id=eq.${options.workspaceId()}`,
-          },
-          refreshWindow,
-        )
-        .on(
-          'postgres_changes',
-          {
-            event: '*',
-            schema: 'public',
-            table: 'card_tags',
-            filter: `tag_id=eq.${options.tagId()}`,
-          },
-          refreshWindow,
-        )
-        .subscribe();
-    });
-    return () => {
-      disposed = true;
-      if (channel) void client.removeChannel(channel);
-    };
-  });
+  onCleanup(() => clearTimeout(refreshTimer));
 
   return {
     queryInput,

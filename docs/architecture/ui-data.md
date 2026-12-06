@@ -57,8 +57,8 @@ the
 store.
 
 **One live feed, one fold, one store.** How the feed arrives is a
-transport detail the views never see: behind the `rt_v2_board` flag
-(ADR-0030, card #289) the board engine's snapshots are built from the
+transport detail the views never see: in the browser (ADR-0030, card
+#289; the `rt_v2_board` flag was removed by #296) the board engine's snapshots are built from the
 rt v2 board topic instead of the `boardStream` producer's re-yields —
 but the events decode into the SAME fold vocabulary (`planFold`/
 `applyFold`), merge through the SAME engine, and ingest the SAME store.

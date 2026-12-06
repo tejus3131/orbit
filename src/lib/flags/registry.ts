@@ -54,59 +54,32 @@ export type VariantFlagDef = FlagMeta & {
 
 export type FlagDef = BooleanFlagDef | VariantFlagDef;
 
-// The registry was EMPTY until the rt v2 transport (card #288): the
-// first two entries are ADR-0030 D8's gate flags — the v2 transport
-// module (`src/lib/rt/connection.ts`) creates no channel at all while
-// they are off, so flag-off is byte-identical to today. The contract
-// card #296 deletes them WITH the old path — there is no third path.
+// The registry is EMPTY again: the two rt v2 gate flags (ADR-0030 D8)
+// were deleted with the v1 path they guarded (card #296) — there is no
+// third path. FlagKey is `never` until a flag registers, so a read of a
+// removed or misspelled key (`flagValue(snapshot, 'rt_v2_board')`) is a
+// TYPE error, never a runtime fallback.
 //
-// The registry rides the shared entry chunk and /b/:boardId sits at its
-// bundle budget: the shipped def carries ONLY the fields evaluation
-// reads, the two structurally identical gates share one frozen def, and
-// the entry-closure consumers read FLAG_COUNT (a primitive the bundler
-// inlines) instead of FLAGS — importing the def map here would
-// materialize every def object in the entry chunk for a key count. The
-// contract's documentation fields live in FLAG_OWNERSHIP below —
-// type-checked per key, verbatim, but compiled out of every bundle
-// (nothing runtime-side imports it).
-const rtGate = {
-  kind: 'boolean',
-  scope: 'user',
-  fallback: false,
-} as const satisfies Omit<BooleanFlagDef, 'purpose'>;
-
-export const FLAGS = {
-  rt_v2_board: rtGate,
-  rt_v2_workspace: rtGate,
-} as const satisfies Record<string, FlagDef>;
+// The registry rides the shared entry chunk: entry-closure consumers read
+// FLAG_COUNT (a primitive the bundler inlines) instead of FLAGS, so the
+// def objects never materialize there for a key count. A flag's
+// documentation fields live in FLAG_OWNERSHIP below — type-checked per
+// key, verbatim, but compiled out of every bundle (nothing runtime-side
+// imports it).
+export const FLAGS = {} as const satisfies Record<string, FlagDef>;
 
 /** The number of registered flags, for entry-closure consumers (FlagSync's
  *  empty-registry guard) that must not pull the def map into the entry
  *  chunk. A literal so the bundler inlines it; flags.test.tsx pins it to
  *  Object.keys(FLAGS).length, so a registration that forgets it fails CI. */
-export const FLAG_COUNT = 2;
+export const FLAG_COUNT = 0;
 
 /** The contract's ownership record, per flag key — the purpose/owner/
  *  expiry/rollback table the feature-flags standard requires every
  *  registered flag to carry. Compile-time only: keeping these strings
  *  out of the runtime object is what keeps the entry chunk (and every
  *  route's first-load budget) from paying for documentation. */
-export const FLAG_OWNERSHIP = {
-  rt_v2_board: {
-    purpose: 'operational',
-    owner: 'Tejus Gupta <hello@tejusgupta.dev>',
-    expiry: 'removed with the rt v2 contract card #296 (ADR-0030 D8)',
-    rollback:
-      'the v1 server producers (boardStream et al.) keep serving realtime; the v2 transport creates no board-topic channel',
-  },
-  rt_v2_workspace: {
-    purpose: 'operational',
-    owner: 'Tejus Gupta <hello@tejusgupta.dev>',
-    expiry: 'removed with the rt v2 contract card #296 (ADR-0030 D8)',
-    rollback:
-      'the v1 server producers (workspaceStream et al.) keep serving realtime; the v2 transport creates no workspace-topic channel',
-  },
-} as const satisfies Record<keyof typeof FLAGS, FlagOwnership>;
+export const FLAG_OWNERSHIP = {} as const satisfies Record<keyof typeof FLAGS, FlagOwnership>;
 
 export type FlagKey = keyof typeof FLAGS;
 

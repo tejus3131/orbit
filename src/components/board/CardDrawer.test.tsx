@@ -38,11 +38,6 @@ const topic = vi.hoisted(() => {
 vi.mock('@solidjs/router', () => ({
   useNavigate: () => () => {},
   useSearchParams: () => [{}, vi.fn()],
-  // The comments/timeline flag arm (card #290) pulls the flags snapshot,
-  // whose offline query rides the router's `query` — an empty values bag
-  // resolves every flag to its registry fallback (flag off, the v1 path
-  // the rest of this file pins).
-  query: () => () => Promise.resolve({ values: {} }),
   // The drawer subscribes through liveQuery(boardStream, 'board'); the
   // mock keeps the call shape (accessor + .status) on the mocked source.
   liveQuery: (source: (id: string) => AsyncIterable<unknown>) => {
@@ -50,6 +45,15 @@ vi.mock('@solidjs/router', () => ({
     access.status = () => 'connected';
     return access;
   },
+}));
+
+// The topic arm (card #290; #296 removed its flag) picks the v2 hub in the
+// browser and the liveQuery handle only under the server render. This
+// file pins the slices' re-arm discipline over the shared v1-shaped
+// subscriber wire, so the arm is held on that handle — the slices are
+// topic-agnostic (board-slices.ts), the discipline under test is theirs.
+vi.mock('../../lib/rt/topic-arm', () => ({
+  boardTopicArm: async (id: string, v1: (boardId: string) => AsyncIterable<unknown>) => v1(id),
 }));
 
 vi.mock('../../lib/boards', () => ({

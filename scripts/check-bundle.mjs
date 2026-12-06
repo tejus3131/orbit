@@ -75,7 +75,15 @@ const ENTRY_PREFIX = 'virtual_solid-ssr-entry-client';
  *  inlines different VITE_ var values than a local build) measures
  *  exactly 210.0 — on the line. The maintainer's explicit raise: the
  *  measured 210.0 is the honest number; 211 records it without
- *  padding. */
+ *  padding. *
+ *  #296 note: removing the rt_v2_* flags took the flags snapshot graph and
+ *  the v1 fallbacks out of these closures. A local build measures `/` 210.1,
+ *  `/b/:boardId` 218.5, `/w/:workspaceId/tags/:tagId` 203.9 (the two raised
+ *  budgets above no longer need their headroom). They are left as they are
+ *  here: CI's env-inlined band measures a little differently from a local
+ *  build, so tightening them back (tags 205, board 224) is a follow-up
+ *  once CI reports the post-#296 numbers.
+ */
 export const BUDGETS = {
   '/': 211,
   '/b/:boardId': 226,

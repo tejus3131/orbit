@@ -164,12 +164,6 @@ declare module "virtual:file-routes" {
       $$route: FileRouteEagerRef<Pick<typeof import("./src/routes/playground/index"), Extract<"route", keyof typeof import("./src/routes/playground/index")>>>;
     },
     {
-      path: "/playground/rt-spike";
-      page: true;
-      $component: FileRouteLazyRef<Pick<typeof import("./src/routes/playground/rt-spike"), Extract<"default", keyof typeof import("./src/routes/playground/rt-spike")>>>;
-      $$route: FileRouteEagerRef<Pick<typeof import("./src/routes/playground/rt-spike"), Extract<"route", keyof typeof import("./src/routes/playground/rt-spike")>>>;
-    },
-    {
       path: "/playground/tokens";
       page: true;
       $component: FileRouteLazyRef<Pick<typeof import("./src/routes/playground/tokens"), Extract<"default", keyof typeof import("./src/routes/playground/tokens")>>>;
@@ -375,14 +369,6 @@ declare module "virtual:file-routes" {
       page: true;
       $component: FileRouteLazyRef<Pick<typeof import("./src/routes/connection/[tokenId]"), Extract<"default", keyof typeof import("./src/routes/connection/[tokenId]")>>>;
       $$route?: undefined;
-      children?: undefined;
-    },
-    {
-      path: "/playground/rt-spike";
-      id: "/playground/rt-spike";
-      page: true;
-      $component: FileRouteLazyRef<Pick<typeof import("./src/routes/playground/rt-spike"), Extract<"default", keyof typeof import("./src/routes/playground/rt-spike")>>>;
-      $$route: FileRouteEagerRef<Pick<typeof import("./src/routes/playground/rt-spike"), Extract<"route", keyof typeof import("./src/routes/playground/rt-spike")>>>;
       children?: undefined;
     },
     {

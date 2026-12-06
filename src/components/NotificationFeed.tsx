@@ -90,10 +90,9 @@ type Toast = NotificationRow & { key: string; text: string; busy?: boolean };
 export function NotificationFeed() {
   const navigate = useNavigate();
   const me = createMemo(() => getMe());
-  // Card #293: the toast feed's source choice lives in the dynamically-
-  // imported notifications-rt module, beside the bell (the shared fork):
-  // flag ON the personal topic — notificationsStream is never invoked;
-  // flag OFF the exact v1 live channel, byte-identical (A7).
+  // Card #293: the toast feed's source lives in the dynamically-imported
+  // notifications-rt module, beside the bell (the shared fork): the
+  // personal topic, the only path since #296.
 
   const [toasts, setToasts] = createSignal<Toast[]>([]);
   let bootstrapped = false;
@@ -163,8 +162,8 @@ export function NotificationFeed() {
       try {
         // The adopt point (#241): the shell may unmount (sign-out) while
         // the query resolves — nothing will ever pull that iterable. The
-        // source is chosen inside the dynamically-imported module — the
-        // shell's budget carries neither it nor the flags machinery.
+        // source lives in the dynamically-imported module — the shell's
+        // budget does not carry it.
         const stream = cancellable(
           await import('../lib/notifications-rt').then((m) =>
             m.inboxSource(() => me()?.id ?? null),

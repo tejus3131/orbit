@@ -1,30 +1,23 @@
-// The board surface's rt v2 SEAM (card #289): which source the board
-// engine pulls. Flag off (`v2: false`) → the existing cached boardStream
-// slice, byte-identical to today; the spike (?rt=1, a separate
-// measurement flag) keeps its arm. Flag on → the SAME cachedStream
-// contract — cache writes on every yield, the warm cached paint, the
-// board-open mark — around the v2 transport source, which lives in
-// board-rt-v2-source.ts and is DYNAMICALLY imported here: the flag is
-// default-off, so the v2 module's weight never rides the /b/:boardId
+// The board surface's rt v2 SEAM (card #289; the rt_v2_board flag and the
+// ?rt=1 spike arm were removed by #296): which source the board engine
+// pulls. In the browser the SAME cachedStream contract — cache writes on
+// every yield, the warm cached paint, the board-open mark — wraps the v2
+// transport source, which lives in board-rt-v2-source.ts and is
+// DYNAMICALLY imported here so its weight never rides the /b/:boardId
 // route chunk (#138's budget); cachedStream's factory accepts a
-// promise-resolved iterable, so the lazy chunk's fetch is the only
-// flag-on cost, paid once (module caches).
+// promise-resolved iterable, so the lazy chunk's fetch is the only cost,
+// paid once (module caches). The server document render keeps the cached
+// boardStream slice (the transport is browser-only).
 //
 // The heavy module's behaviors (the transport join, the fold through the
 // EXISTING vocabulary, the D2 targeted reads, the touch's card-view
 // fetch, the own echo, the revision-gap catch-up, the route-leave
 // lifetime) are documented there; this file holds only the seam and the
 // dependency contract.
-// The spike arm, STATIC: it is today's default surface's live path (the
-// flag-agnostic latency journeys measure it), so its import cost and
-// its delivery latency are today's contract (A7 byte-identity includes
-// the latency profile) — it rides the route chunk exactly as before
-// this PR. Only the flag-on v2 source is lazy.
 import type { BoardSnapshot, CardView } from '../../../lib/boards';
 import type { BoardTopicSnapshot } from '../../../lib/boards/stream';
 import type { RtClientLike, RtRowEvent } from '../../../lib/rt/connection';
 import type { ReplayResult } from './board-rt-v2-source';
-import { rtBoardSource } from '../../../lib/rt/source';
 import { cachedStream } from '../../../lib/cache';
 
 /** The source's test seams (production: omitted — the transport module
@@ -60,15 +53,14 @@ export type RtV2BoardDeps = {
 
 /**
  * The route's seam (card #289): which source the board engine pulls.
- * Flag off (`v2: false`) → the existing cached boardStream slice,
- * byte-identical to today; the spike (?rt=1, a separate measurement
- * flag) keeps its arm. Flag on → the SAME cachedStream contract around
- * the v2 transport source, dynamically imported (see the header).
+ * `v2` (the browser) → the SAME cachedStream contract around the v2
+ * transport source, dynamically imported (see the header); otherwise
+ * (the server render) the existing cached boardStream slice.
  */
 export function boardSurfaceSource(
   boardId: string,
   boardLive: (id: string) => AsyncIterable<BoardTopicSnapshot>,
-  choice: { v2: boolean; spike: boolean },
+  choice: { v2: boolean },
   deps: RtV2BoardDeps = {},
 ): AsyncIterable<BoardSnapshot> {
   if (choice.v2)
@@ -78,7 +70,6 @@ export function boardSurfaceSource(
       'board-revalidate',
       'board-open',
     );
-  if (choice.spike) return rtBoardSource(boardId);
   return cachedStream(
     `board:${boardId}`,
     () => boardLive(boardId),

@@ -24,7 +24,7 @@ export {
 export { createRevisionGatedRefresh } from './revision-gate';
 export { createDetailPollRefresh } from './poll';
 
-export { workspaceStream, myMembershipWatch } from './streams';
+export { myMembershipWatch } from './streams';
 
 export {
   switchWorkspace,

@@ -84,7 +84,6 @@ a row here. A PR that fixes one removes its row.
 | Violation | Path | Fixing card |
 | --- | --- | --- |
 | Web writes don't go through per-op functions (rule 2, "May not: contain mutation logic"): `createWorkspace` (two-step bootstrap — the workspace row, then the owner membership) and `inviteMember` (Resend email side-effect) still write tables directly; every other card, board, list, tag, access, comment, chat, team, status, profile, workspace and member write goes through the per-op functions under the caller's JWT (#129–#132). `scripts/check-write-path.mjs` (part of `pnpm lint`) fails a PR that adds a new direct write outside its allow-listed exceptions. | `src/lib/workspaces/settings.ts` (`createWorkspace`), `src/lib/workspaces/invites.ts` (`inviteMember`) | #132 |
-| More producers per viewer than the target of one board + one workspace producer (rule 3): a board viewer holds three (`boardStream`, `workspaceStream`, `notificationsStream`). | `src/lib/boards/stream.ts`, `src/lib/workspaces/streams.ts:20`, `src/lib/notifications.ts:109` | #133 |
 | Page-shaped payloads with embedded display names ("May not"): `BoardSnapshot` cards carry their tags' names, and `WorkspaceDetail` is a page-shaped bundle. | `src/lib/boards/read.ts` (`snapshot()`), `src/lib/workspaces/queries.ts` (`loadWorkspaceDetail`) | #134 |
 
 ## Worked example — `updateTag` (target: after Phase 5)

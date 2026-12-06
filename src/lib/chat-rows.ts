@@ -149,7 +149,13 @@ export function mergeChatRows<T extends ChatRow>(
         // Identity-stable: an unchanged durable row keeps its view
         // object so <For> (keyed by reference) reuses the DOM —
         // compared per key (see sameRow), never by JSON string.
-        return old && sameRow(old, row) ? old : { ...row };
+        if (!old) return { ...row };
+        if (sameRow(old, row)) return old;
+        // A held row's content changes in place: the follow-up's echo
+        // (server edit stamp vs the optimistic one) lands while the
+        // editor is still open, and a fresh object would tear its DOM.
+        if (hold !== null && old.client_op === hold) return Object.assign(old, row);
+        return { ...row };
       }),
     ...adopted,
   ].sort((a, b) => chatSeq(a) - chatSeq(b) || +new Date(a.created_at) - +new Date(b.created_at));

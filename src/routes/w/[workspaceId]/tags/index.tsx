@@ -2,7 +2,7 @@
 // Listing, counting, and creating (any member — the composer's # menu
 // does the same); every kind of EDITING lives on the per-tag page.
 import { Title } from '@solidjs/meta';
-import { type RouteProps, liveQuery } from '@solidjs/router';
+import { type RouteProps } from '@solidjs/router';
 import { For, Show, createEffect, createMemo, createSignal, onCleanup } from 'solid-js';
 
 import { createEngine } from '../../../../lib/sync';
@@ -17,16 +17,14 @@ import {
 } from '../../../../lib/workspace-ops';
 import { findOrCreateTag } from '../../../../lib/boards';
 import { getTagCardCounts } from '../../../../lib/tags';
-import { flagValue, useFlags } from '../../../../lib/flags/snapshot';
 import { createWorkspaceRt } from '../../../../lib/workspaces/rt-detail';
 import {
   getWorkspaceSnapshot,
-  workspaceStream,
   EMPTY_DETAIL,
   type WorkspaceDetail,
 } from '../../../../lib/workspaces';
 import { errorMessage } from '../../../../lib/error-message';
-import { cachedStream, cachePut } from '../../../../lib/cache';
+import { cachePut } from '../../../../lib/cache';
 import { useEntities } from '../../../../lib/entity-store';
 import { getMe } from '../../../../lib/auth';
 import { createWorkspaceRelay } from '../../../../lib/workspace-relay';
@@ -36,31 +34,18 @@ import { OfflineNote } from '../../../../components/OfflineNote';
 import { PanelBoundary } from '../../../../components/PanelBoundary';
 
 export default function TagsPage(props: RouteProps<'/w/:workspaceId/tags'>) {
-  const workspaceLive = liveQuery(workspaceStream, 'workspace');
-  // The rt v2 workspace source (card #291): flag ON the topic folds into
-  // the same detail folds and workspaceStream is never invoked; flag OFF
-  // the v1 stream below runs untouched (A7).
-  const flags = useFlags();
-  const rtV2 = () => flagValue(flags(), 'rt_v2_workspace');
+  // The rt v2 workspace source (card #291, the only path since #296): the
+  // workspace topic folds into the detail folds, no workspaceStream.
   const me = createMemo(() => getMe());
   const rt = createWorkspaceRt({
     workspaceId: () => props.params.workspaceId,
-    enabled: rtV2,
     meId: () => me()?.id ?? null,
   });
   onCleanup(() => rt.dispose());
   // Declared before the engine: its ingest closure references the store.
   const entities = useEntities();
   const engine = createEngine<WorkspaceDetail>({
-    streamSource: (key) =>
-      rtV2()
-        ? rt.streamSource(key)
-        : cachedStream(
-            `ws-detail:${key}`,
-            () => workspaceLive(key),
-            'ws-detail-revalidate',
-            'ws-detail-open',
-          ),
+    streamSource: (key) => rt.streamSource(key),
     key: () => props.params.workspaceId,
     empty: EMPTY_DETAIL,
     clone: (snapshot) => ({
@@ -84,7 +69,7 @@ export default function TagsPage(props: RouteProps<'/w/:workspaceId/tags'>) {
     // Guarded ids keep their local rows (#243 — a relayed rename a
     // snapshot's read predates must not revert the store).
     ingest: (detail, keep) => entities.ingestWorkspaceDetail(detail, keep),
-    status: () => (rtV2() ? rt.status() : workspaceLive.status(props.params.workspaceId)),
+    status: () => rt.status(),
     refresh: async () => {
       const snapshot = await getWorkspaceSnapshot(props.params.workspaceId);
       if (snapshot) {

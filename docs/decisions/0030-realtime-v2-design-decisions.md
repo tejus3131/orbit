@@ -105,6 +105,16 @@ observability checks, not acceptance gates.
 card #296 deletes them with the old path. Flag off is identical to today;
 there is no third path.
 
+**Outcome (card #296):** both flags are deleted from the registry (it is
+empty again; a read of a removed key is a type error) and v2 is the only
+browser path at every former seam. The v1 `workspaceStream` and
+`notificationsStream` producers and the `?rt=1` spike (`lib/rt/source.ts`,
+`lib/rt/gate.ts`, `/playground/rt-spike`) are removed. `boardStream`,
+`boardsStream` and `myMembershipWatch` stay for what is not browser-live:
+the server render's first value (the transport is browser-only) and the
+dashboard's unreachable-chunk fallback — so `realtime-scopes.ts`, which
+they use, stays too.
+
 ### Envelope
 
 One envelope, specified once:

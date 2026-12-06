@@ -9,7 +9,6 @@ import { liveQuery, useLocation, useNavigate, type RouteProps } from '@solidjs/r
 import { createEffect, createMemo, createSignal, onCleanup, untrack } from 'solid-js';
 import { isServer } from '@solidjs/web';
 
-import { flagValue, getFlagSnapshot, type FlagSnapshot } from '../../../lib/flags/snapshot';
 import { boardSurfaceSource } from './create-board-rt-source';
 
 import { noteEngagementEdit } from '../../InstallCard';
@@ -57,7 +56,7 @@ import {
   type BoardOpPayload,
 } from '../../../lib/board-ops';
 import { createBoardEngine } from '../../../lib/sync';
-import { rtSpikeEnabled } from '../../../lib/rt/gate';
+import { useConnectivity } from '../../../lib/use-offline';
 import { refreshOnJoin } from '../../../lib/join-refresh';
 
 const EMPTY: BoardSnapshot = {
@@ -103,22 +102,36 @@ export function createBoardSync(props: RouteProps<'/b/:boardId'>) {
   // (SSR renders the first value and closes), reconnecting on the client.
   const boardLive = liveQuery(boardStream, 'board');
   // The wire status, ARM-AWARE (card #289's follow-up): the Offline chip
-  // must read the wire that actually carries the board. With the flag on
+  // must read the wire that actually carries the board. In the browser
   // the v2 source drives the board and the v1 producer never opens —
   // reading boardLive.status there pinned the chip on a dead wire
   // (Offline forever, even while data refreshed through the topic). So
-  // the source factory records which arm it chose, and the v2 arm
-  // reports the transport's connection words (the same vocabulary the
-  // v1 status speaks — engine-stream maps them onto the chip either
-  // way). Flag off: the accessor is today's, byte-identical (A7).
+  // the source factory records which arm it chose (the server render
+  // keeps the v1 producer's SSR face), and the v2 arm reports the
+  // transport's connection words (the same vocabulary the v1 status
+  // speaks — engine-stream maps them onto the chip either way).
   const [v2DrivesBoard, setV2DrivesBoard] = createSignal(false);
   // Starts 'connecting' — engine-stream maps the unknown word onto its
   // connecting state until the transport's first SUBSCRIBED lands.
   const [v2Wire, setV2Wire] = createSignal<'connected' | 'reconnecting' | 'closed' | 'connecting'>(
     'connecting',
   );
+  // The device's own offline verdict outranks the wire word: a board
+  // opened from cache while offline never connects a socket, so the v2
+  // wire would sit on 'connecting' and the chip would never say Offline
+  // (the v1 stream's status closed on its own failed fetch). The
+  // workspace engines read the same verdict for the same reason.
+  // Reactive on purpose: the verdict is read inside the engine's status
+  // computation, and while it says offline the wire signal is never
+  // read — a plain read would leave the chip with no dependency to
+  // re-run on when the network returns.
+  const connectivity = useConnectivity();
   const boardWireStatus = (): string =>
-    v2DrivesBoard() ? v2Wire() : boardLive.status(props.params.boardId);
+    v2DrivesBoard()
+      ? connectivity() === 'offline'
+        ? 'closed'
+        : v2Wire()
+      : boardLive.status(props.params.boardId);
   // The L2 entity store (phase 1): both engines normalize their durable
   // snapshots into it — every chip on this page resolves tag names from
   // it, so a rename re-renders them all in the frame it lands (the
@@ -153,51 +166,30 @@ export function createBoardSync(props: RouteProps<'/b/:boardId'>) {
       : undefined;
   });
   onCleanup(() => retireRtV2BoardTopics());
-  // The rt v2 seam (card #289, behind the rt_v2_board registry flag —
-  // the flags runtime, not the spike's ?rt=1 gate): with the flag off
-  // this is exactly today's source — the cached server-producer stream,
-  // untouched (A7: byte-identical, the flag read is the only extra code
-  // the off path executes). With the flag on — browser only, the spike
-  // gate's rule — the engine consumes the v2 transport source through
-  // the SAME cachedStream wrapper: the initial snapshot still rides
-  // getBoardSnapshot, the board topic takes over after, and the cache
-  // writes / warm paint / board-open mark are unchanged on both states.
-  // A flag snapshot still pending at open takes the registry's fallback
-  // (false — safe by definition, never a guess; ADR-17). The
-  // boardStream producer itself keeps running either way (the drawer's
-  // composite slices consume it) — this card retires only the BOARD
-  // slice's re-yielded snapshots, not the producer (card #296).
-  //
-  // The read is also failure-proof, and that is not defensive padding:
-  // the flags query is an offline-wrapped read (#254) whose transport
-  // failure PROPAGATES when nothing was ever saved — the honest face
-  // for a read the visitor depends on. The board surface depends on no
-  // flag, so a failed, pending or offline evaluation must read as the
-  // registry's fallback too. The engine AWAITS its source factory
-  // (engine-stream.ts's pull: `await streamSource(...)`), so the flag
-  // is awaited here, inside the factory: it settles before the arm is
-  // decided (no source re-creation when a pending snapshot lands — one
-  // source per generation, Solid 2.0), a rejection is the fallback,
-  // and a throw can never take the stream memo down. The offline-
-  // predownload journey caught the tracked-read version painting an
-  // empty board exactly that way.
+  // The rt v2 seam (card #289, the only browser path since #296 removed
+  // the rt_v2_board flag): in the browser the engine consumes the v2
+  // transport source through the SAME cachedStream wrapper — the initial
+  // snapshot still rides getBoardSnapshot, the board topic takes over
+  // after, and the cache writes / warm paint / board-open mark are
+  // unchanged. The server document render keeps the v1 producer's SSR
+  // face (the transport is browser-only). The boardStream producer
+  // itself keeps serving the drawer's composite slices on the server
+  // render only.
   const engine = createBoardEngine(
     // Perf mark: board open → first snapshot (docs/architecture/performance.md budget).
     // The cached stream owns the mark: the cached seed paints instantly on
     // a warm open (stamped warm), the first live value ends a cold one;
     // every live yield refreshes the cache.
     async (boardId) => {
-      const snapshot = await Promise.resolve(getFlagSnapshot()).catch(() => undefined);
-      const v2 = !isServer && flagValue(snapshot, 'rt_v2_board');
+      const v2 = !isServer;
       // The arm decision is the chip's source decision: record it so the
       // wireStatus accessor below reads the right wire (see the signals
-      // above). The v1/spike arms reset it — a board-to-board navigation
-      // between flag states must not leave the v2 wire words behind.
+      // above).
       setV2DrivesBoard(v2);
       return boardSurfaceSource(
         boardId,
         (id) => boardLive(id),
-        { v2, spike: rtSpikeEnabled() },
+        { v2 },
         // The v2 source's snapshot fetch is injected here rather than
         // imported there: the L5 import gate (#136) — this controller
         // file is on the ratchet's allow-list, the source module is not.
@@ -209,7 +201,7 @@ export function createBoardSync(props: RouteProps<'/b/:boardId'>) {
           // The composite half's wiring (card #290): the transport's
           // board_message / card_comment / event rows and the revision
           // gaps land in the board topic's hub — lazily imported (the
-          // arm module holds the flag-off byte-identity; see its header).
+          // arm module keeps the hub out of the route chunk; see its header).
           onRows: rtV2RowDispatch(boardId),
           onGap: rtV2GapArm(boardId),
         },

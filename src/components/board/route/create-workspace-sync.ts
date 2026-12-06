@@ -4,12 +4,11 @@
 // workspace relay. A helper module (not a component) so the route stays a
 // wiring file (L5 rule 6); called synchronously from the route's setup,
 // so every signal/effect/memo keeps its owner and creation order.
-import { liveQuery, revalidate, type RouteProps } from '@solidjs/router';
+import { revalidate, type RouteProps } from '@solidjs/router';
 import { createEffect, createSignal, onCleanup } from 'solid-js';
 
 import { cachedStream } from '../../../lib/cache';
 import { connectivity } from '../../../lib/offline-state';
-import { flagValue, useFlags } from '../../../lib/flags/snapshot';
 import type { WorkspaceRt } from '../../../lib/workspaces/rt-detail';
 import { createWorkspaceRelay } from '../../../lib/workspace-relay';
 import {
@@ -27,7 +26,6 @@ import {
   getMyWorkspaces,
   reserveSwitchIntent,
   switchWorkspaceOrdered,
-  workspaceStream,
   type WorkspaceDetail,
 } from '../../../lib/workspaces';
 import { ACCESS_ENTITY, createEngine } from '../../../lib/sync';
@@ -106,33 +104,28 @@ export function createWorkspaceSync(props: RouteProps<'/b/:boardId'>, sync: Boar
   // the board's workspace (null until the board snapshot lands — the engine
   // simply re-keys when it appears).
   //
-  // The rt v2 half (card #291): flag ON the workspace-topic events fold
-  // through the v2 source into the same detail folds and workspaceStream
-  // is never invoked — the board-topic lane is NOT touched here (its
-  // owner wires it). Flag OFF the v1 stream below runs exactly as before
-  // (A7). The v2 module is DYNAMICALLY imported — the seam RT08 set for
-  // the board source (the /b/:boardId budget): the flag is default-off,
-  // so the transport module's weight never rides the route chunk; the
-  // first flag-on source pull pays the chunk fetch, once (module caches).
-  const flags = useFlags();
-  const rtV2 = () => flagValue(flags(), 'rt_v2_workspace');
+  // The rt v2 half (card #291, the only path since #296): the
+  // workspace-topic events fold through the v2 source into the detail
+  // folds — the board-topic lane is NOT touched here (its owner wires
+  // it). The v2 module is DYNAMICALLY imported — the seam RT08 set for
+  // the board source (the /b/:boardId budget): the transport module's
+  // weight stays out of the route chunk; the first source pull pays the
+  // chunk fetch, once (module caches).
   let rtP: Promise<WorkspaceRt> | null = null;
   const rtFor = () =>
     (rtP ??= import('../../../lib/workspaces/rt-detail').then((m) =>
       m.createWorkspaceRt({
         workspaceId: () => view().board.workspace_id ?? '',
-        enabled: rtV2,
         meId: () => me()?.id ?? null,
       }),
     ));
   onCleanup(() => {
     if (rtP) void rtP.then((r) => r.dispose());
   });
-  const workspaceLive = liveQuery(workspaceStream, 'ws-detail');
   const wsEngine = createEngine<WorkspaceDetail>({
     // Stale-while-revalidate like the board itself (docs/architecture/performance.md,
     // layer 1): the cached roster paints members — names, avatars — the
-    // instant the page opens; the live producer revalidates behind it.
+    // instant the page opens; the live source revalidates behind it.
     // This is the fix for the reload flash on card #51: image BYTES were
     // instant in the service worker, but the roster carrying avatar_url
     // was a cold fetch, so every avatar showed the "?" fallback until it
@@ -140,7 +133,7 @@ export function createWorkspaceSync(props: RouteProps<'/b/:boardId'>, sync: Boar
     streamSource: (key) =>
       cachedStream(
         `ws-detail:${key}`,
-        () => (key && rtV2() ? rtFor().then((r) => r.streamSource(key)) : workspaceLive(key)),
+        () => rtFor().then((r) => r.streamSource(key)),
         'ws-detail-revalidate',
         'ws-detail-open',
       ),
@@ -170,12 +163,7 @@ export function createWorkspaceSync(props: RouteProps<'/b/:boardId'>, sync: Boar
     // rt.status's word, inline (the module is lazy): the connection
     // tracks the device's connectivity — the same expression rt-detail
     // answers with once its transport exists.
-    status: () =>
-      rtV2()
-        ? connectivity() === 'offline'
-          ? 'closed'
-          : 'connected'
-        : workspaceLive.status(view().board.workspace_id ?? ''),
+    status: () => (connectivity() === 'offline' ? 'closed' : 'connected'),
     // The durable poll is revision-gated (card #308): each tick asks the
     // O(1) workspace_revisions cursor first and only a moved (or
     // unreadable) cursor takes the full snapshot path.
@@ -183,7 +171,7 @@ export function createWorkspaceSync(props: RouteProps<'/b/:boardId'>, sync: Boar
       workspaceId: () => view().board.workspace_id ?? '',
       onFetched: (_id, snapshot) => {
         // Adopt into the fork only when the v2 source has run (rtP set):
-        // without a fork the adopt is a no-op — flag off skips entirely.
+        // without a fork the adopt is a no-op.
         if (snapshot && rtP) void rtP.then((r) => r.adopt(snapshot));
       },
     }),

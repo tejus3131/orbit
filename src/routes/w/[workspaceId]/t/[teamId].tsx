@@ -5,23 +5,21 @@
 // A wiring route (card #137): the engine, the missing-team verification
 // and the op plumbing live here; panels render from components/team/.
 import { Title } from '@solidjs/meta';
-import { liveQuery, useNavigate, type RouteProps } from '@solidjs/router';
+import { useNavigate, type RouteProps } from '@solidjs/router';
 import { Show, createEffect, createMemo, createSignal, onCleanup, onSettled } from 'solid-js';
 
 import { getMe } from '../../../../lib/auth';
 import { createEngine } from '../../../../lib/sync';
-import { flagValue, useFlags } from '../../../../lib/flags/snapshot';
 import { createWorkspaceRt } from '../../../../lib/workspaces/rt-detail';
 import {
   getWorkspaceSnapshot,
-  workspaceStream,
   EMPTY_DETAIL,
   type WorkspaceDetail,
 } from '../../../../lib/workspaces';
 import { mergeWorkspaceDetail } from '../../../../lib/workspace-ops';
 import { reinstateTeam, updateTeam } from '../../../../lib/teams';
 import { errorMessage } from '../../../../lib/error-message';
-import { cachedStream, cachePut } from '../../../../lib/cache';
+import { cachePut } from '../../../../lib/cache';
 import { brand } from '../../../../lib/brand';
 import { useOffline } from '../../../../lib/use-offline';
 import { TeamHeader } from '../../../../components/team/TeamHeader';
@@ -37,31 +35,17 @@ export default function TeamPage(props: RouteProps<'/w/:workspaceId/t/:teamId'>)
   // from the cached workspace detail.
   const offline = useOffline();
 
-  const workspaceLive = liveQuery(workspaceStream, 'workspace');
-  // The rt v2 workspace source (card #291): flag ON the topic folds into
-  // the same detail folds and workspaceStream is never invoked; flag OFF
-  // the v1 stream below runs untouched (A7).
-  const flags = useFlags();
-  const rtV2 = () => flagValue(flags(), 'rt_v2_workspace');
+  // The rt v2 workspace source (card #291, the only path since #296): the
+  // workspace topic folds into the detail folds, no workspaceStream.
   const rt = createWorkspaceRt({
     workspaceId: () => props.params.workspaceId,
-    enabled: rtV2,
     meId: () => me()?.id ?? null,
   });
   onCleanup(() => rt.dispose());
   const engine = createEngine<WorkspaceDetail>({
-    // Stale-while-revalidate like the board page's roster engine — the
-    // same cache key (ws-detail:<id>), so a board visit warms this page
-    // and vice versa. No more "?" avatars on reload.
-    streamSource: (key) =>
-      rtV2()
-        ? rt.streamSource(key)
-        : cachedStream(
-            `ws-detail:${key}`,
-            () => workspaceLive(key),
-            'ws-detail-revalidate',
-            'ws-detail-open',
-          ),
+    // The source owns the stale-while-revalidate seed (the shared
+    // ws-detail:<id> cache key — a board visit warms this page and vice versa).
+    streamSource: (key) => rt.streamSource(key),
     key: () => props.params.workspaceId,
     empty: EMPTY_DETAIL,
     clone: (snapshot) => ({
@@ -80,7 +64,7 @@ export default function TeamPage(props: RouteProps<'/w/:workspaceId/t/:teamId'>)
       ),
     }),
     merge: mergeWorkspaceDetail,
-    status: () => (rtV2() ? rt.status() : workspaceLive.status(props.params.workspaceId)),
+    status: () => rt.status(),
     // The durable poll keeps the roster cache warm (parity with the
     // board's refresh writeback). EMPTY — no access or a failed read —
     // never writes: a stale seed is recoverable, a wrong empty one is a

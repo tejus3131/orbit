@@ -95,8 +95,8 @@ Notifications of kind `invite`, `role_changed`, `team_added`,
 - `/invite/[token]`: accept an invite after sign-in.
 - Signed-out visits to `/w/…` redirect to sign-in and come back
   (`src/server/auth-guard.ts`, #105).
-- Live: `workspaceStream` re-snapshots the roster on member, invite,
-  team, and access changes. `myMembershipWatch` tells every page when
+- Live: the `workspace:<id>` topic folds member, invite, team, and
+  access changes into the roster (`src/lib/workspaces/rt-detail.ts`). `myMembershipWatch` tells every page when
   you're removed or your role changes.
 
 ## MCP surface
@@ -112,7 +112,7 @@ remove members, revoke invites, or change workspace settings.
 ## Network & failure behaviour
 
 Member and role changes relay to other open pages on `ws-relay-<id>`
-(`src/lib/workspace-ops.ts`) and are confirmed by `workspaceStream`.
+(`src/lib/workspace-ops.ts`) and are confirmed by the workspace topic's fold.
 Unconfirmed predictions revert. Server-side role checks throw readable
 errors (`friendlyError`); domain failures raise the error catalogue
 (`orb_raise`, `0097` — accept refusals carry `ORB_FORBIDDEN` /
