@@ -2,9 +2,13 @@
 # gate (the merge queue is unavailable for personal-account repos, so
 # the suite itself moved to the PR: a regression in ANY journey fails
 # the PR before merge, never the branch after). Runs on every PR to
-# preview (replacing quality.yml's smoke-tier e2e job), every merge to
-# preview (push — belt and braces until PR-level has a track record),
-# and nightly: every journey gates every merge, not just releases.
+# preview (replacing quality.yml's smoke-tier e2e job) and nightly:
+# every journey gates every merge, not just releases. The push-to-
+# preview re-run retired in #324: it re-tested a tree the PR already
+# passed, and each extra run of a racy journey only painted preview red
+# with no code change. The one case it covered — preview moving between
+# a PR's run and its merge (the rulesets don't require up-to-date
+# branches) — the nightly run on preview's tip catches within a day.
 #
 # Sharding is Playwright's own --shard split of the `chromium` project
 # across four jobs — each on its OWN local Supabase stack (each job
@@ -19,7 +23,7 @@
 # states) in playwright.config.ts.
 #
 # Zero provider credentials (ADR-15): every trigger — pull_request,
-# push, scheduled, dispatched, merge_group (inert groundwork for a
+# scheduled, dispatched, merge_group (inert groundwork for a
 # future org transfer) — no environment, and every stack is local.
 # command, same contract as quality.yml.
 name: e2e-full
@@ -43,8 +47,6 @@ on:
   pull_request:
     branches: [preview, main]
     types: [opened, synchronize, reopened, ready_for_review]
-  push:
-    branches: [preview] # belt-and-braces until PR-level has a track record
   # Inert groundwork (#302): merge_group fires only if the repo ever
   # moves to an org and the queue is enabled — the triggers cost
   # nothing while dormant.
@@ -59,8 +61,8 @@ permissions:
 
 concurrency:
   group: e2e-full-${{ github.ref }}
-  # PR runs cancel their stale pushes (a new push supersedes); merges
-  # and nightlies never cancel mid-shard — a red run heals forward.
+  # PR runs cancel their stale pushes (a new push supersedes); nightlies
+  # and dispatches never cancel mid-shard — a red run heals forward.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -202,7 +204,7 @@ jobs:
   # what makes the check report as `e2e-full` — the name ci-cd.md and
   # the ruleset's required-check list both use. This job adds no runner
   # minutes: it only waits for the shards and the canonical chain and
-  # reports their verdict. On push/nightly runs it is a no-op
+  # reports their verdict. On nightly/dispatched runs it is a no-op
   # pass-through (the shard jobs' own conclusions are the run's
   # evidence).
   gate:

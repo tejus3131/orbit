@@ -61,7 +61,7 @@ tag, so the next deploy diffs from the last successful tag and re-ships
 the change that failed. CI's browser coverage is the Playwright suite
 in two places (#277/#303): every PR runs the full suite sharded
 (`e2e-full`, W9) plus the path-gated network matrix (`network-matrix`,
-W1), and the merge/nightly runs keep the same suite (how to write
+W1), and the nightly run keeps the same suite on preview's tip (how to write
 one: [`guides/testing.md`](../guides/testing.md)); all against the
 local stack. The `@smoke` tag remains for fast LOCAL runs
 (`pnpm test:e2e:smoke`) — it no longer gates PRs.
@@ -542,23 +542,27 @@ and dispatched runs only; the job needs no credentials at all (the
 stack is local, sign-in links come from its Mailpit).
 Local equivalent: `pnpm test:e2e:network` (needs the local stack).
 
-### W9 — `e2e-full` (pull_request, merge_group, push → preview, pull_request → main; cron nightly; workflow_dispatch)
+### W9 — `e2e-full` (pull_request, merge_group, pull_request → main; cron nightly; workflow_dispatch)
 
 The full Playwright suite, sharded — now the PR-level required e2e
 gate (#303), not just the merge/nightly backstop. Every PR to preview
 runs the whole suite (four shards + the canonical chain, in parallel,
 all green required via the `gate` check `e2e-full`): a regression in
-ANY journey fails the PR before merge. The push (merge) and nightly
-02:27 UTC runs stay as belt-and-braces until PR-level has a track
-record. The former quality `e2e` smoke job retired in the same change;
+ANY journey fails the PR before merge. The nightly 02:27 UTC run
+re-tests preview's tip. The push-to-preview re-run retired in #324:
+the squash merge ships the tree the PR gate passed, so the re-run only
+re-rolled racy journeys and painted preview red with no code change.
+The one gap it closed — preview moving between a PR's run and its
+merge, since neither ruleset requires up-to-date branches — the
+nightly catches within a day. The former quality `e2e` smoke job retired in the same change;
 its network-matrix leg lives on as quality's `network-matrix` job.
 
 **`main` PRs (hotfixes and releases) run the suite too.** For hotfix
 PRs ([rollback.md §5](./rollback.md)) it is load-bearing: a hotfix
 branch's diff has never been e2e-tested anywhere, and it ships
 straight to prod — the suite is the only browser gate it gets. Release
-PRs pay a redundant run (every commit already passed the suite twice —
-its PR gate and preview's merge run); the cost is one uniform rule
+PRs pay a redundant run (every commit already passed the suite at its
+PR gate, and preview's tip nightly); the cost is one uniform rule
 (~6 min on a flow that already waits on approval) instead of a
 hotfix-only carve-out that the next reader must re-verify. The
 required-check flip: `e2e-full` joins BOTH rulesets' lists.
@@ -607,7 +611,7 @@ e2e-full` is what makes the check findable in the required-checks
   needed job failed or was cancelled — a needed job's failure skips its
   dependents by default, and a skipped required check reads as passing
   to branch protection, which would let a red shard merge.
-- **No credentials, on every trigger (ADR-15):** pull_request, push,
+- **No credentials, on every trigger (ADR-15):** pull_request,
   scheduled, dispatched AND merge_group runs — no environment, and
   every stack is local. The job needs no credentials at all — sign-in
   links come from its stacks' Mailpit, same as the quality
