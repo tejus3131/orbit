@@ -30,6 +30,12 @@ export const route = {
 const LATENCY_WAIT_MS = 5_000;
 
 export default function RtSpikePage() {
+  // null = not read yet (the SSR value). The gate is false on the server by
+  // design (gate.ts), so the first client render must agree with it or
+  // hydration claims the SSR fallback's nodes for the instrument branch and
+  // throws (the boundary then paints a status page below the dead markup).
+  // Read the real gate only after hydration, in onSettled below.
+  const [spikeOn, setSpikeOn] = createSignal<boolean | null>(null);
   const [boardId, setBoardId] = createSignal('');
   const [viewerOn, setViewerOn] = createSignal(false);
   const [snapshot, setSnapshot] = createSignal<BoardSnapshot | null>(null);
@@ -46,8 +52,9 @@ export default function RtSpikePage() {
     const stored = localStorage.getItem('rt-spike-board');
     if (stored) setBoardId(stored);
     // The ?rt=1 param the maintainer arrived with persists itself to the
-    // session cookie on this read — the page's flag check IS the gate.
-    rtSpikeEnabled();
+    // session cookie on this read — the page's flag check IS the gate. It
+    // runs here, not in render, so hydration starts from the SSR value.
+    setSpikeOn(rtSpikeEnabled());
   });
 
   onCleanup(() => {
@@ -157,13 +164,22 @@ export default function RtSpikePage() {
       />
 
       <Show
-        when={rtSpikeEnabled()}
+        when={spikeOn() === true}
         fallback={
-          <section class="rounded-orb-md border border-orb-line bg-orb-bg-1 p-orb-4 text-orb-sm">
-            The spike's v2 path is gated by the ?rt=1 flag. Reopen this page as{' '}
-            <code>/playground/rt-spike?rt=1</code> (the flag persists for the session), or add{' '}
-            <code>?rt=0</code> to turn it off again.
-          </section>
+          <Show
+            when={spikeOn() === false}
+            fallback={
+              <section class="rounded-orb-md border border-orb-line bg-orb-bg-1 p-orb-4 text-orb-sm text-orb-text-3">
+                Checking the spike flag…
+              </section>
+            }
+          >
+            <section class="rounded-orb-md border border-orb-line bg-orb-bg-1 p-orb-4 text-orb-sm">
+              The spike's v2 path is gated by the ?rt=1 flag. Reopen this page as{' '}
+              <code>/playground/rt-spike?rt=1</code> (the flag persists for the session), or add{' '}
+              <code>?rt=0</code> to turn it off again.
+            </section>
+          </Show>
         }
       >
         <section class="flex flex-wrap items-end gap-orb-3 rounded-orb-md border border-orb-line bg-orb-bg-1 p-orb-4">
