@@ -118,9 +118,14 @@ test('offline click on a never-opened board stays put and says why', async ({ br
   const ctx = await context(browser, 'member', false);
   const page = await ctx.newPage();
   await openHome(page);
+  // The live list must have painted first: hydration lands before the
+  // list answers, and a device that drops before then has no list and
+  // no link to click — the 60 s click timeout under CI load (#320).
+  const roadmap = page.locator(`a[href="/b/${BOARDS.roadmap}"]`).first();
+  await expect(roadmap).toBeVisible();
   await ctx.setOffline(true);
   await expect(page.getByText('Offline — read only until you reconnect')).toBeVisible();
-  await page.locator(`a[href="/b/${BOARDS.roadmap}"]`).first().click();
+  await roadmap.click();
 
   // #255 — nothing of this board is saved, so it does not open.
   await expect(page.getByText("You're offline — can't open this board")).toBeVisible();
