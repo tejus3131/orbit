@@ -2,7 +2,7 @@
 // eight readouts the RFC's pass/fail rows map onto, polled from the
 // spike's metrics store. Extracted from the route so the route stays
 // wiring (card #137's file-size rule).
-import { For, Show, createSignal, onCleanup, onSettled } from 'solid-js';
+import { For, Show, createSignal, onSettled } from 'solid-js';
 
 import { flushSpikeTelemetry, spikeNumbers, type RtSpikeNumbers } from '../../lib/rt/metrics';
 
@@ -18,10 +18,12 @@ export function SpikeNumbers() {
     const poll = setInterval(() => setNumbers({ ...spikeNumbers() }), 500);
     const pagehide = () => flushSpikeTelemetry();
     addEventListener('pagehide', pagehide);
-    onCleanup(() => {
+    // The cleanup is RETURNED, not registered with onCleanup — inside
+    // onSettled that call is forbidden and would throw mid-settle.
+    return () => {
       clearInterval(poll);
       removeEventListener('pagehide', pagehide);
-    });
+    };
   });
   const n = () => numbers();
   const fmt = (value: number | null) => (value === null ? '—' : String(value));
