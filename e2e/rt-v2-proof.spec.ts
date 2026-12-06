@@ -339,53 +339,42 @@ test('row 7 — socket killed mid-burst: the board converges within 10 s via the
 
   // The reconnect: the block lifts and realtime-js's retry ladder
   // ([1s, 2s, 5s, 10s], 10s fallback — capped at 10s per attempt) re-opens
-  // the socket within ~20s even on a slow runner. A probe posted BLIND at
-  // unblock time races the rejoin and is missed exactly like the burst
-  // (CI shard 4, twice): no event arrives after the rejoin, so nothing
-  // renders and the catch-up never fires. The probe is therefore posted
-  // REPEATEDLY until one lands after the rejoin and renders — the render
-  // proves the wire is live, and that event's revision jump past the
-  // missed burst is the gap that fires the catch-up (connection.ts's
-  // onBroadcast only fires it on a live event's revision gap). Probe
-  // bodies are unique per run (see below) so neither the convergence
-  // count below nor a retry is polluted.
+  // the socket within ~20s even on a slow runner. Round 5's instrumented
+  // CI log found the race that ends probe-posting at rendered>=1: the
+  // chat's re-seed arm (the read path — a re-joined channel cannot replay
+  // the broadcasts it missed) batch-rendered the missed probes ~18s after
+  // the socket re-opened, so rendered>=1 proved nothing about the wire.
+  // The catch-up fires ONLY on a LIVE event's revision gap past the
+  // cursor (connection.ts onBroadcast; the cursor survives the rejoin —
+  // join() never resets lastRev), so the journey keeps posting probes —
+  // every ~3s, until the catch-up itself answers — each probe a live
+  // post-rejoin event whose rev jump is the gap trigger. Probe bodies
+  // are unique per run (see below) so neither the convergence count nor
+  // a retry is polluted.
   await page.evaluate(() => {
     const seam = (globalThis as { __wsTest?: { setBlocked(v: boolean): void } }).__wsTest;
     seam?.setBlocked(false);
   });
   console.log(`[rt7] test: unblocked at +${Date.now() - t0}ms`);
   await post(`${run} 11`); // the burst's last write — healed via the catch-up if missed
-  // Probes carry the run id WITHOUT a trailing space after it (`${run}-p`)
-  // — unique per run, so a Playwright retry cannot count the previous
-  // attempt's leftover probes, and the convergence locator's `${run} `
-  // filter (run id + space) cannot count probes.
   let probeNo = 0;
   await expect
     .poll(
       async () => {
         probeNo += 1;
         await post(`rtproof-heal ${run}-p${probeNo}`);
-        const rendered = await page
-          .locator('[data-msg-id]')
-          .filter({ hasText: `${run}-p` })
-          .count();
         console.log(
-          `[rt7] test: probe ${probeNo} posted, rendered=${rendered} at +${Date.now() - t0}ms`,
+          `[rt7] test: probe ${probeNo} posted, catch-up calls=${catchUpCalls.length} at +${Date.now() - t0}ms`,
         );
-        return rendered;
+        return catchUpCalls.length;
       },
       {
-        timeout: 90_000,
+        timeout: 120_000,
         intervals: [3_000],
-        message: 'the wire is live again: a probe posted after the rejoin arrives',
+        message:
+          'the live post-rejoin probes drove the changes_since_board catch-up (a rev gap past the frozen cursor)',
       },
     )
-    .toBeGreaterThanOrEqual(1);
-  await expect
-    .poll(() => catchUpCalls.length, {
-      timeout: 30_000,
-      message: 'the dead wire drove the changes_since_board catch-up',
-    })
     .toBeGreaterThanOrEqual(1);
   const healedAt = catchUpCalls[0]!.at;
   await expect(
