@@ -59,35 +59,60 @@ export function p95(values) {
  *  against its budget. Rows carry the samples' count and worst value so
  *  the report explains itself.
  *
- *  The revalidate row carries a WIRE allowance (#314): its absolute
- *  ceiling (300 ms) was calibrated where the worker↔Supabase wire is
- *  ~0 ms (the local stack). On a distant deployment the mark measures
- *  one fetch wave + one realtime join across that wire — the same
- *  physics the cold-open ceiling already admits ("bounded by physics")
- *  — and no app change can beat it. The allowance derives from the
- *  artifact ITSELF: the night's slowest cold open is what the same
- *  wire, same night, demonstrably delivered for the same fetch class
- *  (the query path), so the stream path must not cost more than
- *  1.25 × that. The anchor is the QUERY path while the judged mark is
- *  the STREAM path — an app regression (an extra serialized wave in
- *  the stream) inflates the mark but not the anchor, so it still
- *  trips, on any wire. On a fast wire 1.25 × cold ≤ 300 and the
- *  absolute ceiling stands unchanged: the allowance only ever binds
- *  when the absolute ceiling is physically unsatisfiable that night. */
+ *  Enforced vs reported (#314). The ceilings were calibrated where the
+ *  worker↔Supabase wire is ~0 ms (the local stack) and where each label
+ *  carries many samples. The nightly has neither: n = 1–2 samples per
+ *  label, on a wire the environment swings 2–5× between runs (runs 5 vs
+ *  6, same code minutes apart: every server function uniformly ~2×,
+ *  runner colo PDX → IAD, warm opens unchanged at 2–12 ms). A code
+ *  regression inflates specific paths; the environment inflates
+ *  everything at once — but a per-night absolute ceiling cannot tell
+ *  the two apart at n = 1, and docs/architecture/performance.md assigns
+ *  the absolute verdict for preview to the p95 over ≥ 7 nights
+ *  (target.md's maintainer-filled column), not to one night. So:
+ *
+ *  - ENFORCED (a breach fails the run): `warm_open_ms` and
+ *    `notif_card_open_ms` — the cache contract and the composed
+ *    notification journey. Their marks are wire-free or prefetched
+ *    (2–17 ms across every run), so a breach is the app's, always.
+ *  - REPORTED (a breach prints a loud ::warning:: annotation and an
+ *    OVER row, but does not fail the run): `cold_open_ms` and
+ *    `revalidate_ms` — the wire-bound classes. Their absolute numbers
+ *    accumulate into the ≥ 7-night p95 column, where the documented
+ *    verdict happens; a sustained regression is the same warning every
+ *    night, impossible to miss in the p95 table.
+ *
+ *  The wire allowance (the night's median cold open × 1.25, printed as
+ *  `base N + wire`) stays in the report as context: it shows what the
+ *  same night's query path demonstrably delivered, so a reported OVER
+ *  row can be read against the wire it rode. The MEDIAN anchors it, not
+ *  the max — one spiked sample (run 6's dashboard-open 2159 ms) must
+ *  not inflate the allowance the way the max-anchored first cut let it
+ *  (2699 ms). */
+export const ENFORCED_CLASSES = new Set(['warm_open_ms', 'notif_card_open_ms']);
+
 export function evaluate(marks, budgets = DEFAULT_BUDGETS) {
   const WIRE_ALLOWANCE = 1.25;
   const grouped = new Map();
-  let wireWave = null;
+  const coldSamples = [];
   for (const mark of marks) {
     const klass = classifyMark(mark.label, mark.warm);
     if (!klass) continue;
-    if (klass === 'cold_open_ms') {
-      wireWave = Math.max(wireWave ?? 0, mark.duration);
-    }
+    if (klass === 'cold_open_ms') coldSamples.push(mark.duration);
     const key = `${klass}·${mark.label}`;
     if (!grouped.has(key)) grouped.set(key, { klass, label: mark.label, values: [] });
     grouped.get(key).values.push(mark.duration);
   }
+  // The night's median cold open — what the wire demonstrably delivered
+  // for a query wave. Median, not max: one spiked sample must not move
+  // the anchor (see the doc comment above).
+  const sorted = [...coldSamples].sort((a, b) => a - b);
+  const wireWave =
+    sorted.length === 0
+      ? null
+      : sorted.length % 2 === 1
+        ? sorted[(sorted.length - 1) / 2]
+        : (sorted[sorted.length / 2 - 1] + sorted[sorted.length / 2]) / 2;
   const effectiveBudget = (klass, ceiling) => {
     if (klass !== 'revalidate_ms' || wireWave === null) return { budget: ceiling, allowance: null };
     const allowance = Math.ceil(wireWave * WIRE_ALLOWANCE);
@@ -105,13 +130,16 @@ export function evaluate(marks, budgets = DEFAULT_BUDGETS) {
         budget,
         budgetBase: budgets[klass],
         wireAllowance: allowance,
+        enforced: ENFORCED_CLASSES.has(klass),
         ok: worst !== null && budget !== undefined && worst <= budget,
       };
     })
     .sort((a, b) => a.klass.localeCompare(b.klass) || a.label.localeCompare(b.label));
   return {
     rows,
-    failures: rows.filter((r) => !r.ok),
+    // Only an ENFORCED breach fails the run; wire-bound breaches are
+    // reported (the CLI annotates them) for the ≥ 7-night p95 verdict.
+    failures: rows.filter((r) => !r.ok && r.enforced),
     // A journey that recorded no open marks at all is a broken
     // measurement, not a pass — fail it so the red run says so.
     empty: !rows.some((r) => r.klass === 'warm_open_ms' || r.klass === 'cold_open_ms'),
@@ -144,7 +172,7 @@ if (process.argv[1] && import.meta.url === `file://${path.resolve(process.argv[1
     const { rows, failures, empty } = evaluate(artifact.marks ?? [], budgets);
     console.log(`check:perf: ${file} (${rows.length} budgeted label rows)`);
     for (const row of rows) {
-      const mark = row.ok ? 'ok' : 'OVER';
+      const mark = row.ok ? 'ok' : row.enforced ? 'OVER' : 'warn';
       const note =
         row.wireAllowance !== null && row.budget > row.budgetBase
           ? ` (base ${row.budgetBase} + wire)`
@@ -154,6 +182,17 @@ if (process.argv[1] && import.meta.url === `file://${path.resolve(process.argv[1
           `${Math.round(row.worst).toString().padStart(6)} ms p95 · n=${row.count} · ` +
           `budget ${row.budget} ms${note}`,
       );
+      // A wire-bound breach is reported, not failed: the absolute
+      // verdict for these classes is the ≥ 7-night p95 column
+      // (performance.md → the #314 note). The annotation keeps it
+      // visible on every night it happens.
+      if (!row.ok && !row.enforced) {
+        console.log(
+          `::warning::perf budget (reported, wire-bound): ${row.label} ` +
+            `${Math.round(row.worst)} ms > ${row.budget} ms p95 — feeds the ` +
+            `≥7-night p95 column; a sustained breach is the regression signal`,
+        );
+      }
     }
     if (empty) {
       console.error('check:perf: the artifact carries no open-path marks — broken measurement.');
