@@ -31,7 +31,14 @@ import {
 import { authFile, BOARDS } from './support/seed';
 import { stackSql } from './support/stack';
 
-test.use({ storageState: authFile('owner') });
+// The default page is the ROW-7 OBSERVER: a v2-wired member seat. The
+// rt v2 forcing mock admits MIA only (the flag's test targeting), so the
+// observer must be Mia — as the owner seat the page ran the v1 wire,
+// never joined the v2 board topic, and the catch-up was unreachable by
+// construction (the round-1..3 CI failures, root-caused from the
+// instrumented trace). Rows 5 and the forged-envelope journey build
+// their own contexts and are unaffected.
+test.use({ storageState: authFile('member') });
 test.use({ viewport: { width: 1440, height: 900 } });
 
 /** A page in its own context (its own socket, its own flags evaluation). */
@@ -340,23 +347,27 @@ test('row 7 — socket killed mid-burst: the board converges within 10 s via the
   // proves the wire is live, and that event's revision jump past the
   // missed burst is the gap that fires the catch-up (connection.ts's
   // onBroadcast only fires it on a live event's revision gap). Probe
-  // bodies avoid the burst's run prefix so the convergence count below
-  // stays exactly 11.
+  // bodies are unique per run (see below) so neither the convergence
+  // count below nor a retry is polluted.
   await page.evaluate(() => {
     const seam = (globalThis as { __wsTest?: { setBlocked(v: boolean): void } }).__wsTest;
     seam?.setBlocked(false);
   });
   console.log(`[rt7] test: unblocked at +${Date.now() - t0}ms`);
   await post(`${run} 11`); // the burst's last write — healed via the catch-up if missed
+  // Probes carry the run id WITHOUT a trailing space after it (`${run}-p`)
+  // — unique per run, so a Playwright retry cannot count the previous
+  // attempt's leftover probes, and the convergence locator's `${run} `
+  // filter (run id + space) cannot count probes.
   let probeNo = 0;
   await expect
     .poll(
       async () => {
         probeNo += 1;
-        await post(`rtproof-heal probe ${probeNo}`);
+        await post(`rtproof-heal ${run}-p${probeNo}`);
         const rendered = await page
           .locator('[data-msg-id]')
-          .filter({ hasText: 'rtproof-heal probe' })
+          .filter({ hasText: `${run}-p` })
           .count();
         console.log(
           `[rt7] test: probe ${probeNo} posted, rendered=${rendered} at +${Date.now() - t0}ms`,
