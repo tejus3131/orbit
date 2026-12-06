@@ -29,7 +29,7 @@ function makeClient() {
   const channels: FakeChannel[] = [];
   const removed: FakeChannel[] = [];
   const calls: string[] = [];
-  const rows = new Map<string, Record<string, unknown>>();
+  const rows = new Map<string, Record<string, unknown> | Array<Record<string, unknown>>>();
   const client: RtClientLike = {
     channel(topic: string) {
       calls.push(`channel:${topic}`);
@@ -49,14 +49,20 @@ function makeClient() {
       removed.push(channel as unknown as FakeChannel);
     },
     // The eq builder is thenable in the real client (the module awaits it
-    // for the composite reads); the fake models only what the tests drive
-    // (maybeSingle) and satisfies the seam by assertion.
+    // for the composite reads); the fake models both shapes — the
+    // thenable await answers the byBoard reads (arrays included),
+    // maybeSingle the single-row ones.
     from: ((table: string) => ({
       select: () => ({
         eq: (_column: string, value: string) => {
           calls.push(`read:${table}`);
           const data = rows.get(`${table}:${value}`) ?? null;
-          return { maybeSingle: async () => ({ data, error: null }) };
+          const result = { data, error: null };
+          return {
+            then: (onfulfilled: (value: { data: unknown; error: unknown }) => unknown) =>
+              onfulfilled(result),
+            maybeSingle: async () => result,
+          };
         },
         in: async () => ({ data: [], error: null }),
       }),
@@ -510,6 +516,171 @@ describe('D2 notices: one coalesced targeted read per row', () => {
         { entity: 'workspace_invite', id: 'i1', op: 'insert', topicKind: 'user' },
       ]);
       expect(harness.calls.filter((call) => call.startsWith('read:')).length).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('the empty re-read (card #306)', () => {
+  /** A workspace scope subscribed, with the composite access rows the
+   *  viewer can see delivered once (the ledger's "seen" state). */
+  async function seenWorkspace(
+    harness: Harness,
+    rows: Record<string, unknown> | Array<Record<string, unknown>>,
+  ) {
+    const catchUps: Array<{ scope: RtScope; sinceRev: number }> = [];
+    const { transport, foldBatches, rowBatches } = makeTransport(harness, {
+      burstMs: 10,
+      catchUp: (scope, sinceRev) => {
+        catchUps.push({ scope, sinceRev });
+      },
+    });
+    transport.acquire({ kind: 'workspace', id: 'w1' });
+    await vi.waitFor(() => expect(harness.channels.length).toBe(1));
+    harness.channels[0]!.status?.('SUBSCRIBED');
+    harness.rows.set('board_access:b1', rows);
+    broadcast(harness, 0, { entity: 'board_access', id: 'b1', op: 'update' });
+    await vi.advanceTimersByTimeAsync(10);
+    return { transport, catchUps, foldBatches, rowBatches };
+  }
+
+  it('access removed: an empty re-read after delivered rows fires the scope catch-up, no rows', async () => {
+    vi.useFakeTimers();
+    try {
+      const harness = makeClient();
+      const first = await seenWorkspace(harness, [
+        { board_id: 'b1', user_id: 'u2', access: 'edit' },
+      ]);
+      // The nonempty read folded as rows — no refetch (A5).
+      expect(first.rowBatches.length).toBe(1);
+      expect(first.catchUps).toEqual([]);
+      // Now every row the viewer could see is gone: the re-read is empty.
+      harness.rows.set('board_access:b1', []);
+      broadcast(harness, 0, { entity: 'board_access', id: 'b1', op: 'delete' });
+      await vi.advanceTimersByTimeAsync(10);
+      // The empty read delivered nothing and resynced THE AFFECTED SCOPE
+      // only — the consumer's own catch-up seam, not a blanket refetch.
+      expect(first.rowBatches.length).toBe(1);
+      expect(first.foldBatches).toEqual([]); // workspace surfaces fold through rows, not folds
+      expect(first.catchUps).toEqual([{ scope: { kind: 'workspace', id: 'w1' }, sinceRev: 0 }]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('genuinely empty: nothing was ever delivered for the key — no resync, nothing folded', async () => {
+    vi.useFakeTimers();
+    try {
+      const harness = makeClient();
+      // The viewer never held rows for this board (the read starts empty
+      // and stays empty — e.g. a roster the viewer cannot see at all).
+      const { catchUps, foldBatches, rowBatches } = await seenWorkspace(harness, []);
+      harness.rows.set('board_access:b1', []);
+      broadcast(harness, 0, { entity: 'board_access', id: 'b1', op: 'update' });
+      await vi.advanceTimersByTimeAsync(10);
+      expect(catchUps).toEqual([]);
+      expect(foldBatches).toEqual([]);
+      expect(rowBatches).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('the resync is scoped to the affected scope, never a blanket call', async () => {
+    vi.useFakeTimers();
+    try {
+      const harness = makeClient();
+      const catchUps: RtScope[] = [];
+      const { transport, rowBatches } = makeTransport(harness, {
+        burstMs: 10,
+        catchUp: (scope) => {
+          catchUps.push(scope);
+        },
+      });
+      transport.acquire({ kind: 'workspace', id: 'w1' });
+      transport.acquire({ kind: 'workspace', id: 'w2' });
+      await vi.waitFor(() => expect(harness.channels.length).toBe(2));
+      harness.channels[0]!.status?.('SUBSCRIBED');
+      harness.channels[1]!.status?.('SUBSCRIBED');
+      // Only w1's viewer ever saw rows for b1; only w1 loses them.
+      harness.rows.set('board_access:b1', [{ board_id: 'b1', user_id: 'u2', access: 'edit' }]);
+      broadcast(harness, 0, { entity: 'board_access', id: 'b1', op: 'update' });
+      await vi.advanceTimersByTimeAsync(10);
+      expect(rowBatches.length).toBe(1);
+      harness.rows.set('board_access:b1', []);
+      broadcast(harness, 0, { entity: 'board_access', id: 'b1', op: 'delete' });
+      await vi.advanceTimersByTimeAsync(10);
+      expect(catchUps).toEqual([{ kind: 'workspace', id: 'w1' }]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a resync already in flight is never stacked (the pending gap)', async () => {
+    vi.useFakeTimers();
+    try {
+      const harness = makeClient();
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const catchUps: RtScope[] = [];
+      const { transport, rowBatches } = makeTransport(harness, {
+        burstMs: 10,
+        catchUp: (scope) => {
+          catchUps.push(scope);
+          return gate;
+        },
+      });
+      transport.acquire({ kind: 'workspace', id: 'w1' });
+      await vi.waitFor(() => expect(harness.channels.length).toBe(1));
+      harness.channels[0]!.status?.('SUBSCRIBED');
+      harness.rows.set('board_access:b1', [{ board_id: 'b1', user_id: 'u2', access: 'edit' }]);
+      broadcast(harness, 0, { entity: 'board_access', id: 'b1', op: 'update' });
+      await vi.advanceTimersByTimeAsync(10);
+      // The loss: one scoped resync fires and stays in flight.
+      harness.rows.set('board_access:b1', []);
+      broadcast(harness, 0, { entity: 'board_access', id: 'b1', op: 'delete' });
+      await vi.advanceTimersByTimeAsync(10);
+      expect(catchUps).toEqual([{ kind: 'workspace', id: 'w1' }]);
+      // Rows return and vanish again while the first resync is still in
+      // flight — the second loss queues behind it, never stacks.
+      harness.rows.set('board_access:b1', [{ board_id: 'b1', user_id: 'u3', access: 'view' }]);
+      broadcast(harness, 0, { entity: 'board_access', id: 'b1', op: 'update' });
+      await vi.advanceTimersByTimeAsync(10);
+      expect(rowBatches.length).toBe(2);
+      harness.rows.set('board_access:b1', []);
+      broadcast(harness, 0, { entity: 'board_access', id: 'b1', op: 'delete' });
+      await vi.advanceTimersByTimeAsync(10);
+      expect(catchUps).toEqual([{ kind: 'workspace', id: 'w1' }]);
+      release();
+      await gate;
+      expect(catchUps).toEqual([{ kind: 'workspace', id: 'w1' }]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a board-topic empty re-read always folds the resync (unchanged); no catch-up call', async () => {
+    vi.useFakeTimers();
+    try {
+      const harness = makeClient();
+      const catchUps: RtScope[] = [];
+      const { transport, foldBatches } = makeTransport(harness, {
+        burstMs: 10,
+        catchUp: (scope) => {
+          catchUps.push(scope);
+        },
+      });
+      transport.acquire(board());
+      await vi.waitFor(() => expect(harness.channels.length).toBe(1));
+      harness.channels[0]!.status?.('SUBSCRIBED');
+      harness.rows.set('board_access:b1', []);
+      broadcast(harness, 0, { entity: 'board_access', id: 'b1', op: 'delete' });
+      await vi.advanceTimersByTimeAsync(10);
+      expect(foldBatches).toEqual([[{ kind: 'resync', trigger: 'access' }]]);
+      expect(catchUps).toEqual([]); // the fold IS the board page's resync
     } finally {
       vi.useRealTimers();
     }
