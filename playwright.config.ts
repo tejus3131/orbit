@@ -72,7 +72,9 @@ const NETWORK_JOURNEY = /net-matrix\.spec\.ts/;
 // The rt v2 board-surface journey (card #289): its own project against
 // the FLAG-ON server (:3100) — the only project whose baseURL points
 // there, so the forced flag value can never reach another journey.
-const RTV2_BOARD_JOURNEY = /rt-v2-(board-surface|chat-comments)\.spec\.ts/;
+// Card #294's proof journeys (revocation row 5, reconnect row 7, the
+// forged-envelope refusal — the @smoke one) ride the same project.
+const RTV2_BOARD_JOURNEY = /rt-v2-(board-surface|chat-comments|proof)\.spec\.ts/;
 const RTV2_PORT = 3100;
 // Card #291's flag-forced workspace journey, joined by card #293's
 // inbox journey (same flag, same two seats + Bea the invitee): the same
