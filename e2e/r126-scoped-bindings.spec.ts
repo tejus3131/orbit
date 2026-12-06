@@ -96,10 +96,12 @@ test.use({ storageState: authFile('admin') });
  *  dashboard engine), getBoardSnapshot + getBoardRevision (the board
  *  engine: its refresh is revision-gated, 0032 — the 20s poll's first
  *  read is the tiny revision cursor, and getBoardSnapshot runs only
- *  when the revision moved) and getWorkspaceSnapshot (the ws-detail
- *  engine) — its phase is independent of the writes these journeys
- *  measure, and the viewer writes nothing, so no echo-grace refresh
- *  can fire either. The one exception: with `watchBoardPoll` the board
+ *  when the revision moved) and getWorkspaceSnapshot + getWorkspaceRevision
+ *  (the ws-detail engine, the same revision-gated shape — #308; the
+ *  cursor read is the poll's tick, the snapshot runs only when the
+ *  workspace revision moved) — its phase is independent of the writes
+ *  these journeys measure, and the viewer writes nothing, so no
+ *  echo-grace refresh can fire either. The one exception: with `watchBoardPoll` the board
  *  engine's two requests are COUNTED — journey 3's removal windows
  *  pin that poll's phase first, so inside them the poll's own fetches
  *  are the discriminator (a chip that moved via the poll shows its
@@ -115,6 +117,7 @@ function collectRefetches(page: Page, watchBoardPoll = false): () => string[] {
     if (!watchBoardPoll && url.includes('getBoardSnapshot')) return;
     if (!watchBoardPoll && url.includes('getBoardRevision')) return;
     if (url.includes('getWorkspaceSnapshot')) return;
+    if (url.includes('getWorkspaceRevision')) return;
     seen.push(url.replace(/^https?:\/\/[^/]+/, '').split('?')[0]);
   };
   page.on('request', onRequest);
