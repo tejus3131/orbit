@@ -234,26 +234,20 @@ test('row 7 — socket killed mid-burst: the board converges within 10 s via the
     const ts = () => `+${Date.now() - t0}ms`;
     const log = (msg: string) => console.log(`[rt7] ${ts()} ${msg}`);
     const wire = (data: unknown): string => {
+      // Phoenix frames are ARRAYS: [joinRef, ref, topic, event, payload]
+      // (phoenix socket.js encodes with JSON.stringify of the array).
+      // Round 6's logger parsed objects — `!('event' in m)` is true for
+      // every array — and silently dropped ALL frames, healthy wire
+      // included. The raw payload (truncated) is logged, not cherry-
+      // picked fields: the catch-up decision reads envelopes with rev,
+      // and the join verdicts read phx_reply statuses.
       try {
         const m = typeof data === 'string' ? JSON.parse(data) : data;
-        if (!m || typeof m !== 'object' || !('event' in m)) return '';
-        const e = m as {
-          event: string;
-          topic?: string;
-          ref?: string;
-          payload?: { rev?: number; status?: string };
-        };
-        if (e.event === 'heartbeat') return '';
-        const rev = e.payload?.rev;
-        return [
-          e.event,
-          `topic=${e.topic}`,
-          `ref=${e.ref}`,
-          rev !== undefined ? `rev=${rev}` : '',
-          e.payload?.status ? `status=${e.payload.status}` : '',
-        ]
-          .filter(Boolean)
-          .join(' ');
+        if (!Array.isArray(m) || m.length < 4) return '';
+        const [, ref, topic, event, payload] = m;
+        if (event === 'heartbeat') return '';
+        const body = payload === undefined ? '' : ` ${JSON.stringify(payload).slice(0, 300)}`;
+        return `event=${event} topic=${topic} ref=${ref}${body}`;
       } catch {
         return '';
       }
