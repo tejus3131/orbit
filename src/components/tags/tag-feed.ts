@@ -4,7 +4,7 @@
 // the route stays a wiring file (L5 rule 6). Pure code motion: the
 // states, effects, and the realtime channel are exactly what they were
 // when the feed lived in the route.
-import { createEffect, createSignal, onCleanup, onSettled, type Accessor } from 'solid-js';
+import { createEffect, createMemo, createSignal, onCleanup, type Accessor } from 'solid-js';
 
 import { browserClient, realtimeAuthToken } from '../../lib/supabase-client';
 import { getTagEvents, pageSlices, type TagEventRow } from '../../lib/tags';
@@ -18,13 +18,17 @@ export function createTagFeed(options: {
   workspaceId: Accessor<string>;
   tag: Accessor<TagEntity | null>;
   offline: Accessor<boolean>;
-  /** The rt v2 D6 feed-changed ping (card #291): present ONLY when the
-   *  rt_v2_workspace flag is on — the feed's own postgres_changes
-   *  channel then stays uncreated, and each ping drives the same
-   *  debounced window re-read below. The ping carries no entity id (the
-   *  transport injects a message uuid; RT05) — it means only "re-read
-   *  the feed query". */
-  feedPing?: Accessor<number>;
+  /** The rt v2 D6 feed-changed ping (card #291): each ping drives the
+   *  same debounced window re-read below. The ping carries no entity id
+   *  (the transport injects a message uuid; RT05) — it means only
+   *  "re-read the feed query". */
+  feedPing: Accessor<number>;
+  /** The rt_v2_workspace flag: on, the ping is the feed's live source and
+   *  its own postgres_changes channel stays uncreated. An accessor, read
+   *  only inside a computation: the flag is an async read, pending on a
+   *  fresh mount, and a pending read at setup re-runs the route forever
+   *  (card #317). */
+  pingActive: Accessor<boolean>;
 }) {
   // ── filters: search through the entries + a time window ─────────────
   // The input is debounced: the feed resets on the settled value, not on
@@ -169,26 +173,26 @@ export function createTagFeed(options: {
       }
     }, 500);
   };
-  // D6 (card #291): the v2 ping's effect lives at hook setup (an owner
-  // context); the channel below is created only without the ping — one
-  // path only (ADR-0030).
-  if (options.feedPing) {
-    const ping = options.feedPing;
-    let seenPing = 0;
-    createEffect(
-      () => ping(),
-      (value) => {
-        if (value > seenPing) {
-          seenPing = value;
-          refreshWindow();
-        }
-      },
-    );
-  }
-  onSettled(() => {
-    if (options.feedPing) return () => undefined;
+  onCleanup(() => clearTimeout(refreshTimer));
+  // D6 (card #291): the ping only advances while the v2 transport runs,
+  // so its effect needs no flag gate; the channel below exists only with
+  // the flag off — one path only (ADR-0030). The memo keeps an unchanged
+  // flag from tearing the channel down and back up.
+  let seenPing = 0;
+  createEffect(
+    () => options.feedPing(),
+    (value) => {
+      if (value > seenPing) {
+        seenPing = value;
+        refreshWindow();
+      }
+    },
+  );
+  const pingActive = createMemo(() => options.pingActive());
+  createEffect(pingActive, (active) => {
+    if (active) return;
     const client = browserClient();
-    if (!client) return () => undefined;
+    if (!client) return;
     // card_tags covers add/remove events; cards UPDATEs (drags) are
     // deliberately not watched — a colleague rearranging a board would
     // keep resetting the debounce.
@@ -243,7 +247,6 @@ export function createTagFeed(options: {
     });
     return () => {
       disposed = true;
-      clearTimeout(refreshTimer);
       if (channel) void client.removeChannel(channel);
     };
   });

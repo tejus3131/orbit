@@ -180,15 +180,15 @@ export default function TagPage(props: RouteProps<'/w/:workspaceId/tags/:tagId'>
 
   const offline = useOffline();
   // The event capsule: its filter, pagination, and live-refresh signals.
-  // The D6 feed ping rides in only when the v2 flag is on — then the
-  // feed's own postgres_changes channel stays uncreated and the ping
-  // drives the same debounced window re-read.
+  // With the v2 flag on, the D6 feed ping drives the debounced window
+  // re-read and the feed's own postgres_changes channel stays uncreated.
   const feed = createTagFeed({
     tagId: () => props.params.tagId,
     workspaceId: () => props.params.workspaceId,
     tag,
     offline,
-    ...(rtV2() ? { feedPing } : {}),
+    feedPing,
+    pingActive: () => rtV2() === true,
   });
   // Editing (owners/admins): name and description.
   const edit = createTagEdit({
