@@ -14,9 +14,10 @@
 // getWorkspaceDetail reads — with ONE designed exception per burst: a
 // version change rotates the topic (A4, the poll is the truth), the
 // rejoin re-arms the stream, and the engine's refreshOnJoin (#251)
-// re-lands ONE full snapshot to close the missed-echo window. The
-// board's equivalent read is revision-gated (0032) — hence its zero;
-// the workspace refresh is not (card #307). So each journey asserts:
+// re-lands ONE full snapshot to close the missed-echo window. Both
+// engines' equivalent reads are revision-gated (0032 the board's,
+// 0132 the workspace's — #308): a quiet tick's cursor read is not a
+// detail read. So each journey asserts:
 // propagation in-frame within 10 s windows (far under the 20 s poll —
 // no change waited on a cadence refetch), and at most one
 // workspace-detail read in the measured window, which the rotation
@@ -51,6 +52,14 @@ async function pageAs(browser: Browser, state: string): Promise<Page> {
 const DETAIL_READ =
   /\/_server\/data\/(getWorkspaceSnapshot|getWorkspaceDetail|readWorkspaceDetail)/;
 
+/** The poll's tick signal (#308): the standing 20s poll's first read is
+ *  the tiny getWorkspaceRevision cursor (its refresh is revision-gated),
+ *  and the full detail read runs only when the revision moved — either
+ *  response marks one tick. The verdict (detailReads) still counts only
+ *  FULL detail reads: the cursor read is drift noise, never a re-read. */
+const POLL_TICK =
+  /\/_server\/data\/(getWorkspaceRevision|getWorkspaceSnapshot|getWorkspaceDetail|readWorkspaceDetail)/;
+
 /** Collect the observer's workspace-detail read URLs from `start` on. */
 function detailReads(page: Page): () => string[] {
   const seen: string[] = [];
@@ -72,13 +81,14 @@ function topicVersionReads(page: Page): () => number {
   return () => count;
 }
 
-/** Wait for the observer's NEXT workspace-detail read after `start` —
+/** Wait for the observer's NEXT poll tick (the revision cursor read, or
+ *  a full detail read when a tick's cursor had moved) after `start` —
  *  one tick of the standing 20 s poll (engine poll, or a transport D3
  *  resnapshot). The zero-read window opens right after it, so the
  *  standing cadence cannot fire inside the window. */
 function waitForPollTick(page: Page): Promise<void> {
   return page
-    .waitForResponse((res) => DETAIL_READ.test(res.url()), { timeout: 45_000 })
+    .waitForResponse((res) => POLL_TICK.test(res.url()), { timeout: 45_000 })
     .then(() => undefined);
 }
 
