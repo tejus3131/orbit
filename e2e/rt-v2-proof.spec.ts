@@ -358,9 +358,12 @@ test('row 7 — socket killed mid-burst: the board converges within 10 s via the
     )
     .toBeGreaterThanOrEqual(1);
   const healedAt = catchUpCalls[0]!.at;
+  // A regex, not `${run} `: a string hasText is whitespace-trimmed, so
+  // the trailing space vanishes and the filter also counts the probes
+  // (`rtproof-heal ${run}-pN`) — 12 rows the moment one renders (#319).
   await expect(
-    page.locator('[data-msg-id]').filter({ hasText: `${run} ` }),
-    `all 11 burst messages within 10 s of the catch-up (took ${Date.now() - healedAt} ms)`,
+    page.locator('[data-msg-id]').filter({ hasText: new RegExp(`${run} \\d`) }),
+    'all 11 burst messages within 10 s of the catch-up',
   ).toHaveCount(11, { timeout: 10_000 });
   console.log(
     `[rt-v2-proof] row 7: converged ${Date.now() - healedAt} ms after the catch-up call; catch-up calls: ${catchUpCalls.length}`,
