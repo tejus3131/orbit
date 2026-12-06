@@ -20,6 +20,10 @@
 //    arrived — the poll is the truth (A4: versions are trigger-bumped).
 //  * A refused join is surfaced (onDenied), never silently retried: one
 //    blind rejoin after a subscribed-then-errored channel, then denied.
+//    A SOCKET error is not a refusal: the blocked socket fans its error
+//    out per channel, and realtime-js's reconnect ladder re-subscribes
+//    the channel when the network heals. Counting those as refusals
+//    denied the topic permanently after two channel errors (#316).
 //  * A socket drop re-establishes (supabase-js re-subscribes the
 //    channel on socket reconnect); the first revision gap afterwards
 //    triggers EXACTLY ONE catch-up call (the injected changesSince —
@@ -85,7 +89,7 @@ export type RtChannelLike = {
     filter: { event: string },
     handler: (message: { payload: unknown }) => void,
   ): unknown;
-  subscribe(callback: (status: string) => void): unknown;
+  subscribe(callback: (status: string, err?: unknown) => void): unknown;
 };
 
 export type RtQueryResult = { data: unknown; error: unknown };
@@ -213,7 +217,8 @@ type TopicState = {
   denied: boolean;
   subscribed: boolean;
   /** A manual rejoin was attempted since the last SUBSCRIBED (the one
-   *  blind retry a drop gets before denial). */
+   *  blind retry a REFUSAL gets before denial; socket errors never
+   *  consume it). */
   rejoined: boolean;
   /** A join is in flight (the token/version awaits) — no second one. */
   joining: boolean;
@@ -221,6 +226,25 @@ type TopicState = {
   lastRev: number | null;
   /** A catch-up is in flight — gaps queue behind it, never stack. */
   catchUpPending: boolean;
+};
+
+/**
+ * Is this subscribe-callback error the server's phx_reply verdict (RLS
+ * denied the join) rather than a transport failure? realtime-js normalizes
+ * transport reasons (CloseEvent, Event, Error, string, undefined) into an
+ * Error whose cause is the raw event, while a join refusal wraps the reply
+ * payload as the cause (`new Error(message, { cause: payload })`). A DOM
+ * event carries `type` (and a CloseEvent a numeric `code`); a reply payload
+ * is a plain object. Only a refusal is denyable (#316).
+ */
+const isServerRefusal = (err: unknown): boolean => {
+  if (!(err instanceof Error)) return false;
+  const cause = err.cause;
+  if (!cause || typeof cause !== 'object') return false; // Error/string/undefined
+  const detail = cause as { type?: unknown; code?: unknown };
+  if (typeof detail.type === 'string') return false; // a DOM Event/CloseEvent
+  if (typeof detail.code === 'number') return false; // a CloseEvent/socket code
+  return true; // the phx_reply payload
 };
 
 export type RtTransport = {
@@ -452,7 +476,7 @@ export function createRtTransport(options: RtTransportOptions): RtTransport {
         onBroadcast(state, message?.payload);
       });
       const startedAt = Date.now();
-      channel.subscribe((status: string) => {
+      channel.subscribe((status: string, err?: unknown) => {
         if (state.channel !== channel || disposed) return; // a rotate replaced it
         if (status === 'SUBSCRIBED') {
           const ms = Date.now() - startedAt;
@@ -464,11 +488,16 @@ export function createRtTransport(options: RtTransportOptions): RtTransport {
           return;
         }
         if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
-          // Never subscribed, or subscribed-then-errored: exactly one
-          // blind rejoin either way (the version may have rotated past
-          // us) — a second failure is a refused join, surfaced and
-          // never silently retried.
           options.onStatus?.(state.scope, 'reconnecting');
+          // Only a phx_reply refusal is denyable. A socket error (the
+          // blocked transport fans out per channel) or a join timeout
+          // (no reply at all) is the reconnect ladder's job: the channel
+          // stays in place and realtime-js re-subscribes it when the
+          // socket heals (#316). Never deny on an outage.
+          if (status === 'TIMED_OUT' || !isServerRefusal(err)) return;
+          // A refused join: exactly one blind rejoin (the version may
+          // have rotated past us) — a second refusal is surfaced and
+          // never silently retried.
           if (state.rejoined) {
             deny(state);
           } else {
