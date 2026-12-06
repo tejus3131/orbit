@@ -6,9 +6,9 @@
 // wiring file (L5 rule 6); it is called synchronously from the route's
 // setup, so every signal/effect/memo keeps the owner and creation order
 // it always had.
-import { liveQuery, revalidate, useLocation } from '@solidjs/router';
+import { liveQuery, revalidate, useLocation, useNavigate } from '@solidjs/router';
 import { isServer } from '@solidjs/web';
-import { createEffect, createMemo, createSignal, onCleanup, onSettled } from 'solid-js';
+import { createEffect, createMemo, createSignal, getOwner, onCleanup, onSettled } from 'solid-js';
 
 import { getMe } from '../../lib/auth';
 import {
@@ -20,6 +20,7 @@ import {
   EMPTY_BOARDS,
   type BoardsSnapshot,
 } from '../../lib/boards';
+import { membershipChangedJourney } from '../../lib/workspaces/membership-journey';
 import { createEngine, type OpSpec } from '../../lib/sync';
 import { refreshOnJoin } from '../../lib/join-refresh';
 import { warmRecentBoards } from '../../lib/prefetch';
@@ -71,6 +72,7 @@ export type DashboardMember = {
  * just re-filters, no resubscribe.
  */
 export function createDashboardSync() {
+  const navigate = useNavigate();
   const me = createMemo(() => getMe());
   const workspaces = createMemo(() => getMyWorkspaces());
   // The store the dashboard's board rows normalize into (#134, fourth
@@ -91,6 +93,63 @@ export function createDashboardSync() {
   // One shared channel for the board list, request-scoped under SSR.
   const boardsLive = liveQuery(boardsStream, 'boards');
 
+  // ── the rt v2 dashboard source (card #292) ────────────────────────────
+  // Flag ON: the viewer's workspace topics plus the personal topic
+  // user:<uid> fold into the snapshot the engine already consumes —
+  // boardsStream is never invoked (the v1 accessor below is never
+  // called). Flag OFF: the v1 live channel runs exactly as before
+  // (A7). The whole v2 graph — the flag decision, the transport, the
+  // topic-set effect, the disposal — lives behind the dynamic import
+  // (createDashboardWire): the '/' budget has no room for the flags
+  // snapshot graph's shared-chunk wrappers (measured +0.8 KiB; A9
+  // forbids a raise), and the transport's weight never rides the route
+  // chunk (the seam RT08/RT11 set). cachedStream seeds the cache before
+  // the factory resolves, so the open mark is unchanged either way.
+  const [wire, setWire] = createSignal<
+    import('../../lib/boards/rt-dashboard').DashboardWire | null
+  >(null);
+  // The v1 wire, for the path where the lazy module itself is unreachable
+  // (a failed chunk fetch, the flags read dying with the page offline):
+  // the route serves its v1 channel and mounts the watch exactly as
+  // flag-off (A7 — an unreachable flag must not change the offline face).
+  const v1Wire = (): import('../../lib/boards/rt-dashboard').DashboardWire => ({
+    sourceStream: async () => boardsLive(),
+    status: () => null,
+    adopt: () => {},
+    watch: () => true,
+    dispose: () => {},
+  });
+  const wireP: Promise<import('../../lib/boards/rt-dashboard').DashboardWire> = (async () => {
+    try {
+      // The owner is captured synchronously: after the import's async
+      // gap the component's owner context is gone, and the wire's
+      // topic-set effect would register unowned (never disposed).
+      const owner = getOwner();
+      const m = await import('../../lib/boards/rt-dashboard');
+      const w = m.createDashboardWire({
+        owner,
+        me,
+        workspaces,
+        resnapshot: () => getBoardsSnapshot(),
+        fallback: boardsLive,
+        onMembershipChanged: () => {
+          // MY membership row changed (joined, role change, removed) or a
+          // joined workspace's row did — the exact journey the v1 watch
+          // ran, now on the personal topic's notice (no reload anywhere).
+          void membershipChangedJourney(navigate);
+          void engine.refresh();
+        },
+      });
+      setWire(w);
+      return w;
+    } catch {
+      const w = v1Wire();
+      setWire(w);
+      return w;
+    }
+  })();
+  onCleanup(() => void wireP.then((w) => w.dispose()));
+
   // Warm opens paint from the cache first (the same contract the board
   // route gives board snapshots): the seed yields instantly, the live
   // channel revalidates behind it, and every durable emission writes
@@ -101,7 +160,17 @@ export function createDashboardSync() {
     // the seed paints and cold when the wire does, the same contract
     // as every other open.
     streamSource: () =>
-      cachedStream('boards', () => boardsLive(), 'boards-revalidate', 'dashboard-open'),
+      cachedStream(
+        'boards',
+        // The lazy decision: the v2 fork when the flag said on (the v1
+        // accessor is never called — boardsStream is never invoked), the
+        // v1 channel exactly as before when it said off (the wire hands
+        // the fallback itself). Either way the cache seed has already
+        // painted (cachedStream seeds first).
+        () => wireP.then((w) => w.sourceStream()),
+        'boards-revalidate',
+        'dashboard-open',
+      ),
     key: () => 'boards',
     empty: EMPTY_BOARDS,
     clone: (snapshot) => ({ boards: snapshot.boards.slice(), access: snapshot.access }),
@@ -129,8 +198,15 @@ export function createDashboardSync() {
       }
       draft.access = snapshot.access;
     },
-    status: () => boardsLive.status(),
-    refresh: async () => await getBoardsSnapshot(),
+    status: () => wire()?.status() ?? boardsLive.status(),
+    refresh: async () => {
+      const snapshot = await getBoardsSnapshot();
+      // The durable poll's re-land adopts into the v2 fork too, so a
+      // poll landing between topic events never regresses the fork (the
+      // members route's adopt pattern).
+      wire()?.adopt(snapshot);
+      return snapshot;
+    },
     // #134 (fourth slice) — every durable boards emission normalizes
     // into the entity store; the engine's guard set rides along (#243).
     ingest: (snapshot, keep) => entities.ingestBoardsSnapshot(snapshot, keep),
@@ -491,6 +567,7 @@ export function createDashboardSync() {
     allBoards,
     engine,
     boardsLive,
+    watchGate: () => wire()?.watch() ?? false,
     wsMembers,
     addBoard,
     retireBoard,

@@ -379,6 +379,7 @@ describe('the workspace-side rows and the feed ping', () => {
           entity: 'team_member',
           id: 'tm1',
           op: 'update',
+          topicKind: 'workspace',
           row: { team_id: 't1', user_id: 'u1', role: 'admin' },
         },
       ],
@@ -430,6 +431,7 @@ describe('D2 notices: one coalesced targeted read per row', () => {
         entity: 'notification',
         id: 'n2',
         op: 'insert',
+        topicKind: 'user',
         row: { id: 'n2', kind: 'assignment' },
       });
     } finally {
@@ -449,7 +451,15 @@ describe('D2 notices: one coalesced targeted read per row', () => {
       broadcast(harness, 0, { entity: 'board', id: 'b1', op: 'update' });
       await vi.advanceTimersByTimeAsync(10);
       expect(rowBatches).toEqual([
-        [{ entity: 'board', id: 'b1', op: 'update', row: { id: 'b1', name: 'Renamed' } }],
+        [
+          {
+            entity: 'board',
+            id: 'b1',
+            op: 'update',
+            topicKind: 'board',
+            row: { id: 'b1', name: 'Renamed' },
+          },
+        ],
       ]);
       expect(foldBatches).toEqual([[{ kind: 'board-row', row: { id: 'b1', name: 'Renamed' } }]]);
     } finally {

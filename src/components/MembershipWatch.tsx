@@ -7,11 +7,12 @@
 // feel membership loss through their own streams ending instead.
 import { onCleanup, onSettled } from 'solid-js';
 import { createMemo } from 'solid-js';
-import { liveQuery, revalidate, useNavigate } from '@solidjs/router';
+import { liveQuery, useNavigate } from '@solidjs/router';
 
 import { cancellable, type CancellableStream } from '../lib/cache';
 import { getMe } from '../lib/auth';
-import { getMyWorkspaces, myMembershipWatch } from '../lib/workspaces';
+import { myMembershipWatch } from '../lib/workspaces';
+import { membershipChangedJourney } from '../lib/workspaces/membership-journey';
 
 export function MembershipWatch() {
   const navigate = useNavigate();
@@ -41,16 +42,7 @@ export function MembershipWatch() {
         }
         owned = stream;
         for await (const _event of stream) {
-          revalidate('workspaces');
-          revalidate('boards');
-          // The MCP permission caps (role + board-creation policy) re-read
-          // too: the consent and connection pages must not serve stale
-          // offerings after a role change or a policy change.
-          revalidate('my-ws-choices');
-          // Only bounce to the picker when there is no current workspace
-          // left — people on OTHER workspaces stay exactly where they are.
-          const list = await getMyWorkspaces();
-          if (!list.some((ws) => ws.current)) navigate('/');
+          await membershipChangedJourney(navigate);
         }
       } catch {
         // best effort — the next navigation revalidates anyway

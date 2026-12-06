@@ -63,9 +63,21 @@ const ENTRY_PREFIX = 'virtual_solid-ssr-entry-client';
  *  first-paint reads on every importer), a helper module for the gate
  *  (its own wrapper chunk — 224.9, worse). The v2 transport itself stays
  *  lazy throughout; this number carries only the factoring wrapper tax
- *  of honest code sharing. */
+ *  of honest code sharing.
+ *
+ *  `/` 210 → 211 (#292): the dashboard's rt v2 flag scaffolding rides
+ *  the route chunk while the v2 graph itself stays lazy (the seam
+ *  RT08/RT11 set, manifest minimized 12 → 8 dep strings): the v1 wire
+ *  fallback, the soft-fail decision belt (an unreachable flags read
+ *  must not reset the view after the cache seed paints — the offline
+ *  face is A7-sacred) and the watch gate are load-bearing flag-off
+ *  code, +0.4 KiB gz over base. CI's env-inlined band (the client job
+ *  inlines different VITE_ var values than a local build) measures
+ *  exactly 210.0 — on the line. The maintainer's explicit raise: the
+ *  measured 210.0 is the honest number; 211 records it without
+ *  padding. */
 export const BUDGETS = {
-  '/': 210,
+  '/': 211,
   '/b/:boardId': 226,
   '/w/:workspaceId/tags/:tagId': 207,
   '/docs/mcp': 204,

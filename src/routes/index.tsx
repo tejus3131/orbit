@@ -100,7 +100,14 @@ function BoardsDashboard(props: { profile: () => import('../lib/auth').MeProfile
 
   return (
     <div class="mt-8 space-y-10">
-      <MembershipWatch />
+      {/* The membership guard rides the v1 watch flag-off (the gate
+          lands with the lazy rt decision, card #292); flag-on the
+          dashboard's rt source answers MY membership changes from the
+          personal topic — the watch's channel would be a second
+          producer for the same journey. */}
+      <Show when={sync.watchGate()}>
+        <MembershipWatch />
+      </Show>
       <PasskeyPrompt profile={props.profile} />
 
       <Show when={workspaces().length > 0} fallback={<CreateWorkspaceCard />}>

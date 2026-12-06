@@ -78,8 +78,10 @@ const RTV2_PORT = 3100;
 // inbox journey (same flag, same two seats + Bea the invitee): the same
 // pattern, one more port — its own flag-on server (:3102) whose
 // POSTHOG_* points at a second mock answering WORKSPACE_FLAG_VALUES for
-// the journey's seats. The default suite never leaves :3000.
-const RTV2_WORKSPACE_JOURNEY = /rt-v2-(workspace-surface|inbox)\.spec\.ts/;
+// the journey's seats. Card #292's dashboard journey rides the same
+// server and mock — one regex covers all three files. The default suite
+// never leaves :3000.
+const RTV2_WORKSPACE_JOURNEY = /rt-v2-(workspace-surface|inbox|dashboard)\.spec\.ts/;
 const RTV2_WS_PORT = 3102;
 
 // The perf projects (J10) exist only under E2E_PERF/BASE_URL — and they
