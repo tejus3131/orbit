@@ -134,14 +134,14 @@ Perf rows. This doc keeps the diagnosis, the rationale and the budgets.
 
 "Fast" needs numbers, and the perf marks (Perf 0) measure them. Targets:
 
-| Path                                              | Budget                                                             |
-| ------------------------------------------------- | ------------------------------------------------------------------ |
-| Warm open of any cached view (paint from cache)   | ≤ 100 ms                                                           |
-| Warm open to interactive (composer usable)        | ≤ 200 ms                                                           |
-| Cold open of a panel (first visit, cache empty)   | ≤ 1.5 s p95                                                        |
-| Notification click → card open (prefetched, #139) | ≤ 200 ms                                                           |
-| Local mutation → visible to another viewer (echo) | ≤ 500 ms p95                                                       |
-| Delta apply (revalidate) on an open view          | ≤ 300 ms p95, with the wire allowance of [#314](#perf-marks-in-ci) |
+| Path                                              | Budget                                                                                |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| Warm open of any cached view (paint from cache)   | ≤ 100 ms                                                                              |
+| Warm open to interactive (composer usable)        | ≤ 200 ms                                                                              |
+| Cold open of a panel (first visit, cache empty)   | ≤ 1.5 s p95                                                                           |
+| Notification click → card open (prefetched, #139) | ≤ 200 ms                                                                              |
+| Local mutation → visible to another viewer (echo) | ≤ 500 ms p95                                                                          |
+| Delta apply (revalidate) on an open view          | ≤ 300 ms p95 (≥ 7 nights; per-night breaches are reported, [#314](#perf-marks-in-ci)) |
 
 The long-column criterion (card #139 — "a column with 1,000 cards scrolls
 at 60 fps on mid Android") is measured, CPU-throttled, by
@@ -169,26 +169,39 @@ regression. The journey itself asserts instrumentation only (a
 wall-clock bound there would flake); the budget step is the tripwire.
 Ceilings only ever shrink, like the JS table below.
 
-**The revalidate wire allowance (#314).** The 300 ms revalidate ceiling
-was calibrated where the worker↔Supabase wire is ~0 ms (the local
-stack); the cold-open ceiling is the row that is honest about the wire
-("bounded by physics" above). On a distant deployment the revalidate
-mark measures one fetch wave plus one realtime join across that wire —
-the preview nightlies measured 434–555 ms for marks whose app-side
-work is 1–5 ms (Server-Timing on the same runs), from a runner an
-ocean from the database, with Smart Placement structurally unable to
-help (Supabase fronts `*.supabase.co` with its own edge, so placement
-sees fast fetches and keeps the worker request-local — `cf-placement:
-local-*` every night, #314). No app change can beat that number, and a
-ceiling no environment can meet detects nothing. So the check derives
-the revalidate ceiling per artifact: `max(300, 1.25 × the night's
-slowest cold open)`. The anchor is the QUERY path (cold opens) while
-the judged mark is the STREAM path (revalidate) — an app regression
-(an extra serialized wave) inflates the mark but not the anchor, so it
-still trips on any wire; on a fast wire 1.25 × cold ≤ 300 and the
-absolute ceiling stands unchanged. The allowance is printed in the
-budget report (`base 300 + wire`) wherever it binds, so a red run
-always says which ceiling it hit.
+**Wire-bound marks are reported, not failed (#314).** The cold-open and
+revalidate ceilings were calibrated where the worker↔Supabase wire is
+~0 ms and labels carry many samples; the nightly has neither. It
+records n = 1–2 samples per label on a wire the environment swings
+2–5× between runs (preview dispatches of 2026-12-05, same code minutes
+apart: every server function uniformly ~2× slower, runner colo PDX →
+IAD, warm opens unchanged at 2–12 ms; `cf-placement: local-*` every
+night — Supabase fronts `*.supabase.co` with its own edge, so Smart
+Placement's analysis sees fast fetches and keeps the worker
+request-local, voiding ADR-0027's premise for these fetches). A code
+regression inflates specific paths; the environment inflates everything
+at once — a per-night absolute ceiling cannot tell the two apart at
+n = 1, and this doc already assigns the absolute verdict for preview to
+the p95 over ≥ 7 nights (the maintainer-filled column of
+[`target.md`](./target.md)). So `check:perf` splits the classes:
+
+- **Enforced — a breach fails the run:** warm opens (the cache
+  contract) and the notification journey (prefetched). Their marks are
+  wire-free, stable at 2–17 ms across every run; a breach is the app's,
+  always.
+- **Reported — a breach prints a `::warning::` annotation and a `warn`
+  row, and the run stays green:** cold opens and revalidates. Their
+  absolute numbers accumulate into the ≥ 7-night p95 column, where the
+  documented verdict happens; a sustained regression is the same
+  warning every night, impossible to miss in the table.
+
+The report also prints the night's wire allowance —
+`1.25 × the MEDIAN cold open` — as context beside each revalidate row
+(`base 300 + wire`): what the same night's query path demonstrably
+delivered, so a reported breach can be read against the wire it rode.
+The median anchors it, not the max: one spiked sample (run 6's
+dashboard-open 2159 ms) must not inflate the allowance the way the
+max-anchored first cut let it (2699 ms).
 
 First load also carries a lab gate: `pnpm check:lighthouse`
 ([`scripts/check-lighthouse.mjs`](../../scripts/check-lighthouse.mjs), #159)
