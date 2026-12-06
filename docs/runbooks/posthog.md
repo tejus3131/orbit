@@ -136,7 +136,15 @@ The browser SDK points at **our own origin** (`api_host` =
 middleware forwards ONLY the SDK's known endpoint families to
 `POSTHOG_HOST` — event ingest (`e`), `batch`, `decide`, client flag
 evaluation (`flags`), session recording (`s`), the v1 ingest API
-(`i/v0`), `surveys`, `trackers`, and the `/static/*` loader assets.
+(`i/v0`), `surveys`, `trackers`, the `/static/*` loader assets, and the
+`/array/<token>/config` remote-config probe the array.js loader makes at
+init (#318). The two asset families (`static`, `array`) forward to
+PostHog's **assets host** (`us-assets.i.posthog.com`, derived from
+`POSTHOG_HOST`), everything else to the ingestion host — the split
+PostHog's own Cloudflare proxy guide encodes. The leg's matching sits on
+the path AFTER the `/ingest` prefix: the SDK requests
+`/ingest/static/...` and `/ingest/array/...`, so a bare `/static/` check
+on the full pathname never fires (#318's 404s, fixed 2026-12).
 Why: most ad blockers match `*.posthog.com` by default, so direct
 delivery silently loses data; a same-domain path beats those lists
 (not every list — generic `/ingest` patterns exist — but the big win is
