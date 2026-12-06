@@ -330,6 +330,20 @@ test('row 7 — socket killed mid-burst: the board converges within 10 s via the
   // spans two channel errors, treating a socket-error fan-out as a
   // refused join; that is a transport-level defect to fix separately —
   // row 7 says "socket killed mid-burst", not "network partitioned").
+  // The still-reproducing mode (card #322, run 47614562896 vs the
+  // passing 47639430481 — identical kill, same ladder heal): on the
+  // failing run the wire log shows ZERO `broadcast` frames for the
+  // whole journey, including BEFORE the kill — the very first post
+  // (asserted visible on the observer in step one) never arrived and
+  // the test only kept going because the step's own visibility check
+  // raced past it. With no live event ever decoded, lastRev stays
+  // null, no revision gap can be detected, and the catch-up is
+  // unreachable by construction — the probe loop's "catch-up calls=0"
+  // is a symptom, not the defect. The re-subscribe healed fine
+  // (phx_join ok at +6014ms); the delivery did not. Next step: find
+  // why the subscribed channel hears nothing (a delivery-side gate or
+  // a frame shape the page wrapper's logger never surfaces), not bolt
+  // a catch-up trigger onto the reconnect path.
   // The catch-up fires ONLY on a LIVE event's revision gap past the
   // cursor (connection.ts onBroadcast; the cursor survives the rejoin —
   // join() never resets lastRev), so the journey posts probes — every
