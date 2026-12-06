@@ -362,8 +362,13 @@ describe('flag on: join, fold-through, notices, echo, catch-up, lifetime', () =>
       rev: 3,
       row: { id: 'c1', board_id: 'b1', list_id: 'l1', title: 'c1', position: 1 },
     });
-    await iterator.next();
-    expect(h.count()).toBe(2); // initial + the catch-up's one resnapshot
+    // The catch-up is async through the transport (gap → await replay →
+    // fold into the next burst), so pull the iterator until the resync
+    // yield lands instead of asserting right after the racy first yield.
+    await vi.waitFor(async () => {
+      await iterator.next();
+      expect(h.count()).toBe(2); // initial + the catch-up's one resnapshot
+    });
     // The cursor caught up: the next in-sequence revision fires nothing.
     broadcast(h, {
       entity: 'card',
