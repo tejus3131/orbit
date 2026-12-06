@@ -19,8 +19,22 @@ import {
 type FakeChannel = {
   topic: string;
   handler: ((message: { payload: unknown }) => void) | null;
-  status: ((status: string) => void) | null;
+  status: ((status: string, err?: unknown) => void) | null;
 };
+
+/** The server's phx_reply refusal: realtime-js wraps the reply payload as
+ *  the Error's cause (`new Error(message, { cause: error })`). */
+const refusal = (reason = 'unauthorized'): Error => new Error(reason, { cause: { reason } });
+
+/** A transport-level error as realtime-js normalizes it: a CloseEvent (code
+ *  + type), a transport Event (type), or a bare Error (heartbeat timeout). */
+const socketClosed = (): Error =>
+  new Error('socket closed: 1006', {
+    cause: { code: 1006, reason: 'abnormal closure', type: 'close' },
+  });
+const transportFailure = (): Error =>
+  new Error('channel error: transport failure', { cause: { type: 'error' } });
+const heartbeatTimeout = (): Error => new Error('heartbeat timeout');
 
 /** A fake client: records channel/topic calls, hands tests the channels
  *  to drive (statuses + broadcasts), and answers the targeted notice
@@ -202,17 +216,78 @@ describe('refused joins (the denied state)', () => {
     });
     transport.acquire(board());
     await vi.waitFor(() => expect(harness.channels.length).toBe(1));
-    harness.channels[0]!.status?.('CHANNEL_ERROR'); // the blind rejoin fires
+    harness.channels[0]!.status?.('CHANNEL_ERROR', refusal()); // the blind rejoin fires
     await vi.waitFor(() => expect(harness.channels.length).toBe(2));
-    harness.channels[1]!.status?.('CHANNEL_ERROR'); // refused again → denied
+    harness.channels[1]!.status?.('CHANNEL_ERROR', refusal()); // refused again → denied
     await settled();
     expect(denied).toEqual([board()]);
     expect(harness.channels.length).toBe(2);
     // A third error (the removed channel's tail) cannot re-join or re-deny.
-    harness.channels[1]!.status?.('CHANNEL_ERROR');
+    harness.channels[1]!.status?.('CHANNEL_ERROR', refusal());
     await settled();
     expect(harness.channels.length).toBe(2);
     expect(denied.length).toBe(1);
+  });
+});
+
+describe('a socket-level outage is retried, never counted as a refusal', () => {
+  it('two channel errors from a blocked socket do not deny; the topic rejoins after the block', async () => {
+    const harness = makeClient();
+    const denied: RtScope[] = [];
+    const statuses: string[] = [];
+    const transport = createRtTransport({
+      enabled: () => true,
+      onFoldEvents: () => {},
+      onRows: () => {},
+      onDenied: (scope) => denied.push(scope),
+      onStatus: (_scope, status) => statuses.push(status),
+      client: harness.client,
+      readVersions: async () => new Map(),
+      authToken: async () => 'tok',
+    });
+    transport.acquire(board());
+    await vi.waitFor(() => expect(harness.channels.length).toBe(1));
+    // The blocked socket fans its error out per channel, twice. Both are
+    // transport-level: the socket is gone, the server never answered.
+    harness.channels[0]!.status?.('CHANNEL_ERROR', socketClosed());
+    harness.channels[0]!.status?.('CHANNEL_ERROR', transportFailure());
+    await settled();
+    expect(denied).toEqual([]);
+    // The channel is left to realtime-js's reconnect ladder: no blind
+    // rejoin, no removal, no fresh channel while the socket is down.
+    expect(harness.removed).toEqual([]);
+    expect(harness.channels.length).toBe(1);
+    expect(statuses).toEqual(['reconnecting', 'reconnecting']);
+    // The network heals: realtime-js re-subscribes the SAME channel and
+    // the topic is live again — never permanently denied.
+    harness.channels[0]!.status?.('SUBSCRIBED');
+    expect(statuses).toEqual(['reconnecting', 'reconnecting', 'connected']);
+    harness.channels[0]!.status?.('CHANNEL_ERROR', refusal());
+    await vi.waitFor(() => expect(harness.channels.length).toBe(2));
+    expect(denied).toEqual([]); // a refusal after recovery still gets its one rejoin
+  });
+
+  it('a heartbeat timeout (a bare Error) is a socket error too', async () => {
+    const harness = makeClient();
+    const denied: RtScope[] = [];
+    const transport = createRtTransport({
+      enabled: () => true,
+      onFoldEvents: () => {},
+      onRows: () => {},
+      onDenied: (scope) => denied.push(scope),
+      client: harness.client,
+      readVersions: async () => new Map(),
+      authToken: async () => 'tok',
+    });
+    transport.acquire(board());
+    await vi.waitFor(() => expect(harness.channels.length).toBe(1));
+    harness.channels[0]!.status?.('CHANNEL_ERROR', heartbeatTimeout());
+    harness.channels[0]!.status?.('TIMED_OUT'); // no reply either: ambiguous, not a refusal
+    await settled();
+    expect(denied).toEqual([]);
+    expect(harness.channels.length).toBe(1);
+    harness.channels[0]!.status?.('SUBSCRIBED');
+    expect(harness.removed).toEqual([]);
   });
 });
 
@@ -255,17 +330,17 @@ describe('the wire status words (the Offline chip v2 source, card #289 follow-up
     });
     transport.acquire(board());
     await vi.waitFor(() => expect(harness.channels.length).toBe(1));
-    harness.channels[0]!.status?.('CHANNEL_ERROR'); // the blind rejoin
+    harness.channels[0]!.status?.('CHANNEL_ERROR', refusal()); // the blind rejoin
     await vi.waitFor(() => expect(harness.channels.length).toBe(2));
     expect(statuses).toEqual(['reconnecting']);
     harness.channels[1]!.status?.('SUBSCRIBED');
     expect(statuses).toEqual(['reconnecting', 'connected']);
     // A SUBSCRIBED re-arms the blind rejoin: the next error rejoins once
     // more, and THAT channel's failure (never subscribed) is the deny.
-    harness.channels[1]!.status?.('CHANNEL_ERROR');
+    harness.channels[1]!.status?.('CHANNEL_ERROR', refusal());
     await vi.waitFor(() => expect(harness.channels.length).toBe(3));
     expect(statuses).toEqual(['reconnecting', 'connected', 'reconnecting']);
-    harness.channels[2]!.status?.('TIMED_OUT'); // refused again → denied
+    harness.channels[2]!.status?.('CHANNEL_ERROR', refusal()); // refused again → denied
     await settled();
     // The TIMED_OUT word first (the wire is down), then the deny's
     // closed — never retried silently from here.
