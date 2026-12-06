@@ -274,6 +274,26 @@ export async function getWorkspaceSnapshot(workspaceId: string): Promise<Workspa
 }
 
 /**
+ * The workspace's revision cursor alone (migration 0132) — the durable
+ * poll's cheap first read (card #308): an unchanged workspace skips the
+ * full snapshot entirely (nine reads and the whole detail over the wire
+ * for one number). Null when the workspace — or the caller's membership
+ * in it — doesn't exist (RLS); the caller then takes the full path and
+ * gets the denied/empty answer it should.
+ */
+export async function getWorkspaceRevision(workspaceId: string): Promise<number | null> {
+  'use server';
+  const supabase = createSupabaseRequestClient();
+  const { data, error } = await supabase
+    .from('workspace_revisions')
+    .select('revision')
+    .eq('workspace_id', workspaceId)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  return data?.revision ?? null;
+}
+
+/**
  * The caller's own membership row for the invite-accept relay: the newly
  * joined member announces themselves to everyone viewing the members page.
  */

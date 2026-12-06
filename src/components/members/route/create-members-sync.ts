@@ -26,7 +26,7 @@ import {
   type WorkspaceOpPayload,
 } from '../../../lib/workspace-ops';
 import {
-  getWorkspaceSnapshot,
+  createDetailPollRefresh,
   workspaceStream,
   EMPTY_DETAIL,
   type InviteRole,
@@ -106,15 +106,16 @@ export function createMembersSync(props: RouteProps<'/w/:workspaceId/members'>) 
     ingest: (detail, keep) => entities.ingestWorkspaceDetail(detail, keep),
     status: () => (rtV2() ? rt.status() : workspaceLive.status(props.params.workspaceId)),
     // The durable poll keeps the roster cache warm. EMPTY — no access or a
-    // failed read — never writes: a wrong empty seed is a flash of missing members.
-    refresh: async () => {
-      const snapshot = await getWorkspaceSnapshot(props.params.workspaceId);
-      if (snapshot) {
-        cachePut(`ws-detail:${props.params.workspaceId}`, snapshot);
+    // failed read — never writes: a wrong empty seed is a flash of missing
+    // members. Revision-gated (card #308): the O(1) cursor ask decides
+    // which tick pays the full snapshot, the cache put and the fork adopt.
+    refresh: createDetailPollRefresh({
+      workspaceId: () => props.params.workspaceId,
+      onFetched: (id, snapshot) => {
+        cachePut(`ws-detail:${id}`, snapshot);
         rt.adopt(snapshot);
-      }
-      return snapshot ?? EMPTY_DETAIL;
-    },
+      },
+    }),
   });
   const detail = createMemo(() => (engine.view().workspace.id ? engine.view() : null));
   // The failures tray (#121): op failures stay listed app-wide until
