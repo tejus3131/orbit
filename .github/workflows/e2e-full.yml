@@ -11,13 +11,13 @@
 # branches) — the nightly run on preview's tip catches within a day.
 #
 # Sharding is Playwright's own --shard split of the `chromium` project
-# across four jobs — each on its OWN local Supabase stack (each job
+# across six jobs — each on its OWN local Supabase stack (each job
 # runs `supabase start && db reset`), so journeys in different shards
 # are physically isolated and cannot resync each other's observers.
-# Four, not #277's two: the suite halves again per doubling, and the
-# PR wall-clock target (≤ 6 min) needs the extra split — the stack
-# setup is a fixed ~2 min per shard, so more shards stop paying off
-# past ~6. The canonical chain (J6 → r126 → card-rename) keeps its
+# Six, because each stack runs one journey at a time (two together broke
+# each other: docs/guides/reliable-tests.md) and the PR wall-clock target is
+# ≤ 6 min; the ~2 min stack setup stops more shards paying off. The
+# canonical chain (J6 → r126 → card-rename) keeps its
 # single quiet fabric: its own job, its own stack — E2E_CANONICAL_ONLY
 # swaps the chain's `chromium` dependency for `setup` (the sign-in
 # states) in playwright.config.ts.
@@ -66,7 +66,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # The functional journeys, split across four stacks. Playwright's
+  # The functional journeys, split across six stacks. Playwright's
   # --shard distributes the selected project's files deterministically;
   # the `setup` project (sign-in states) runs in full in each shard
   # because it is a project dependency, and each shard's stack is its
@@ -80,11 +80,8 @@ jobs:
     timeout-minutes: 15
     strategy:
       fail-fast: false # a red shard must not cancel its sibling mid-run
-      # Four shards (#303): the suite halves per doubling and the PR
-      # wall-clock target is ≤ 6 min; stack setup (~2 min) bounds the
-      # payoff of going higher.
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -123,14 +120,16 @@ jobs:
       - name: Start stack (fresh init migrates + seeds)
         run: pnpm dev:stack
       # Builds the app and serves it on :3000 (playwright.config.ts
-      # webServer), then runs this shard's quarter of the functional
+      # webServer), then runs this shard's slice of the functional
       # journeys; CI retries a failure once so a flake shows as "flaky".
+      # A PR passes with a flaky journey; the nightly and dispatched runs
+      # fail on one, so it is fixed instead of piling up.
       # pnpm forwards a literal `--` to the script, so
-      # `pnpm test:e2e:shard -- --shard=N/4` made Playwright read the
+      # `pnpm test:e2e:shard -- --shard=N/6` made Playwright read the
       # flag as a positional file filter — every "shard" ran the whole
       # suite. Call playwright directly so the flag parses.
-      - name: E2E shard ${{ matrix.shard }}/4 (Playwright)
-        run: pnpm exec playwright test --project=chromium --shard=${{ matrix.shard }}/4
+      - name: E2E shard ${{ matrix.shard }}/6 (Playwright)
+        run: pnpm exec playwright test --project=chromium --shard=${{ matrix.shard }}/6 ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '--fail-on-flaky-tests' || '' }}
       - name: Upload report, traces and videos
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -186,7 +185,7 @@ jobs:
       - name: Start stack (fresh init migrates + seeds)
         run: pnpm dev:stack
       - name: E2E canonical chain (Playwright)
-        run: pnpm test:e2e:canonical
+        run: pnpm test:e2e:canonical ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '--fail-on-flaky-tests' || '' }}
       - name: Upload report, traces and videos
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -197,8 +196,79 @@ jobs:
             test-results/
           retention-days: 7
 
+  # New and changed journeys run three times with no retry, so a racy one
+  # fails its own PR rather than other people's later. A diff that only
+  # re-points the `test` import does not count as a change. Canonical,
+  # network and perf specs have no tests in `chromium` and are skipped.
+  repeat:
+    if: github.event_name == 'pull_request' && github.base_ref == 'preview' && github.event.pull_request.draft != true
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: List the changed journeys
+        id: changed
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          files=""
+          for f in $(git diff --name-only --diff-filter=AMR "$BASE_SHA"...HEAD -- 'e2e/*.spec.ts'); do
+            if git diff -U0 "$BASE_SHA"...HEAD -- "$f" | grep -E '^[+-]' | grep -vE '^(\+\+\+|---)' |
+              grep -qvE "^[+-]import .*from '(@playwright/test|\./support/test)';$"; then
+              files="$files $f"
+            fi
+          done
+          echo "files=$files" >> "$GITHUB_OUTPUT"
+          echo "changed journeys:${files:- none}"
+      - if: steps.changed.outputs.files != ''
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - if: steps.changed.outputs.files != ''
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - if: steps.changed.outputs.files != ''
+        run: pnpm install --frozen-lockfile
+      - if: steps.changed.outputs.files != ''
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+      - if: steps.changed.outputs.files != ''
+        name: Install Chromium (headless shell + OS deps)
+        run: pnpm test:e2e:browsers
+      - if: steps.changed.outputs.files != ''
+        name: Start local Supabase stack
+        uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
+        with:
+          version: 3.4.0
+      # Same port reservation and fresh-init stack as the shard job.
+      - if: steps.changed.outputs.files != ''
+        name: Reserve the stack's ports (shrink the ephemeral range)
+        run: sudo sysctl -w net.ipv4.ip_local_port_range="32768 54320"
+      - if: steps.changed.outputs.files != ''
+        name: Start stack (fresh init migrates + seeds)
+        run: pnpm dev:stack
+      - name: Repeat the changed journeys
+        if: steps.changed.outputs.files != ''
+        env:
+          FILES: ${{ steps.changed.outputs.files }}
+        run: pnpm exec playwright test --project=chromium --repeat-each=3 --retries=0 --pass-with-no-tests $FILES
+      - name: Upload report, traces and videos
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-report-repeat
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7
+
   # The PR-level required check (#303): branch protection needs ONE
-  # check name, and a matrix job reports as `shard (1)`…`shard (4)` —
+  # check name, and a matrix job reports as `shard (1)`…`shard (6)` —
   # names that change with the shard count. A multi-job workflow names
   # each check run after the JOB id, so the explicit `name:` below is
   # what makes the check report as `e2e-full` — the name ci-cd.md and
@@ -211,7 +281,7 @@ jobs:
     # The check run's name MUST be `e2e-full`: required-check lists name
     # the check, and `gate` is unfindable in the picker.
     name: e2e-full
-    needs: [shard, canonical]
+    needs: [shard, canonical, repeat]
     # A needed job's failure SKIPS its dependents by default, and a
     # skipped required check reads as PASSING to branch protection —
     # a red shard would leave this check green-or-invisible and the
@@ -228,7 +298,7 @@ jobs:
       - name: Report the gate
         run: |
           if [[ "true" == "${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}" ]]; then
-            echo "a shard or the canonical chain failed or was cancelled"
+            echo "a shard, the canonical chain or the repeat run failed or was cancelled"
             exit 1
           fi
-          echo "shards + canonical all green"
+          echo "shards, canonical and repeat all green"

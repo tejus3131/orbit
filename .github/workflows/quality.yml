@@ -468,7 +468,7 @@ jobs:
     # suite under `e2e-full` carries the browser gate).
     if: needs.classify.outputs.sync == 'true' && (github.event_name == 'merge_group' || github.event.pull_request.draft != true)
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
