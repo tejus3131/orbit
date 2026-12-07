@@ -393,6 +393,72 @@ describe('socket drop, reconnect and the catch-up call', () => {
   });
 });
 
+describe('an outage healed by the retry ladder (card #322, row 7)', () => {
+  it('keeps the cursor across the outage; the first live event past it calls catch-up once', async () => {
+    const harness = makeClient();
+    const catchUps: Array<[RtScope, number]> = [];
+    const { transport, denied } = makeTransport(harness, {
+      catchUp: (scope, sinceRev) => {
+        catchUps.push([scope, sinceRev]);
+      },
+    });
+    transport.acquire(board());
+    await vi.waitFor(() => expect(harness.channels.length).toBe(1));
+    const channel = harness.channels[0]!;
+    await vi.waitFor(() => expect(channel.status).not.toBeNull());
+    channel.status?.('SUBSCRIBED');
+    broadcast(harness, 0, { entity: 'card', id: 'c1', op: 'update', row: { id: 'c1' }, rev: 5 });
+    expect(catchUps).toEqual([]);
+
+    // The kill: the socket closes, then the ladder's early re-open attempts
+    // fail — a socket error per channel, never a refusal. Events committed
+    // meanwhile (revs 6-9) are never delivered here.
+    channel.status?.('CLOSED');
+    channel.status?.('CHANNEL_ERROR', socketClosed());
+    channel.status?.('CHANNEL_ERROR', transportFailure());
+    await settled();
+    expect(denied).toEqual([]);
+    expect(harness.channels.length).toBe(1); // no blind rejoin, no fresh channel
+
+    // The ladder heals: realtime-js re-subscribes the SAME channel. Healing
+    // alone is not a trigger (zero blind refetch) ...
+    channel.status?.('SUBSCRIBED');
+    await settled();
+    expect(catchUps).toEqual([]);
+
+    // ... the first live event past the cursor is: one catch-up, at the
+    // cursor held across the outage.
+    broadcast(harness, 0, { entity: 'card', id: 'c1', op: 'update', row: { id: 'c1' }, rev: 10 });
+    expect(catchUps).toEqual([[board(), 5]]);
+    broadcast(harness, 0, { entity: 'card', id: 'c1', op: 'update', row: { id: 'c1' }, rev: 11 });
+    expect(catchUps.length).toBe(1); // contiguous after the gap: nothing more
+  });
+
+  it('an outage in which nothing was committed is no gap: no catch-up at all', async () => {
+    const harness = makeClient();
+    const catchUps: number[] = [];
+    const { transport } = makeTransport(harness, {
+      catchUp: (_scope, sinceRev) => {
+        catchUps.push(sinceRev);
+      },
+    });
+    transport.acquire(board());
+    await vi.waitFor(() => expect(harness.channels.length).toBe(1));
+    const channel = harness.channels[0]!;
+    await vi.waitFor(() => expect(channel.status).not.toBeNull());
+    channel.status?.('SUBSCRIBED');
+    broadcast(harness, 0, { entity: 'card', id: 'c1', op: 'update', row: { id: 'c1' }, rev: 5 });
+    channel.status?.('CLOSED');
+    channel.status?.('CHANNEL_ERROR', socketClosed());
+    channel.status?.('SUBSCRIBED');
+    broadcast(harness, 0, { entity: 'card', id: 'c1', op: 'update', row: { id: 'c1' }, rev: 6 });
+    broadcast(harness, 0, { entity: 'card', id: 'c1', op: 'update', row: { id: 'c1' }, rev: 7 });
+    // The e2e's row 7 mistook exactly this for a defect when its burst
+    // happened to commit after the ladder's heal.
+    expect(catchUps).toEqual([]);
+  });
+});
+
 describe('rotation (the durable poll is the truth)', () => {
   it('a version change on the poll rejoins under the new name — no notice needed', async () => {
     const harness = makeClient();
