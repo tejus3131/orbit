@@ -1,3 +1,8 @@
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
   parseCodeowners,
@@ -150,5 +155,61 @@ describe('isPlumbingPr', () => {
     expect(
       isPlumbingPr({ baseRef: 'main', headRef: 'preview', headRepo: 'attacker/fork', repository }),
     ).toBe(false);
+  });
+});
+
+// The gate end to end, against a stubbed GitHub API (#325): a lookup sent
+// to the wrong URL 404s and fails every PR to main, which no unit test of
+// the pure helpers can see.
+describe('the gate run', () => {
+  const API = 'https://api.github.com';
+
+  function runGate(owner) {
+    const dir = mkdtempSync(path.join(tmpdir(), 'hotfix-gate-'));
+    const codeowners = path.join(dir, 'CODEOWNERS');
+    const stub = path.join(dir, 'stub.mjs');
+    writeFileSync(codeowners, `* @${owner}\n`);
+    const routes = {
+      [`${API}/repos/o/r/pulls/1`]: { changed_files: 1 },
+      [`${API}/repos/o/r/pulls/1/files?per_page=100&page=1`]: [{ filename: 'a.ts' }],
+      [`${API}/users/alice`]: { login: 'alice' },
+    };
+    writeFileSync(
+      stub,
+      `const routes = ${JSON.stringify(routes)};
+      globalThis.fetch = async (url) =>
+        new Response(JSON.stringify(routes[url] ?? {}), { status: url in routes ? 200 : 404 });`,
+    );
+    const result = spawnSync(
+      process.execPath,
+      ['--import', pathToFileURL(stub).href, 'scripts/check-hotfix-gate.mjs'],
+      {
+        encoding: 'utf8',
+        env: {
+          GITHUB_TOKEN: 'stub',
+          GH_REPOSITORY: 'o/r',
+          PR_NUMBER: '1',
+          PR_AUTHOR: owner,
+          PR_BASE_REF: 'main',
+          PR_HEAD_REF: 'preview',
+          PR_HEAD_REPO: 'o/r',
+          CODEOWNERS_FILE: codeowners,
+        },
+      },
+    );
+    rmSync(dir, { recursive: true, force: true });
+    return result;
+  }
+
+  it('passes an owner whose login exists', () => {
+    const { status, stderr } = runGate('alice');
+    expect(stderr).toBe('');
+    expect(status).toBe(0);
+  });
+
+  it('fails closed on a login that does not exist', () => {
+    const { status, stderr } = runGate('ghost');
+    expect(stderr).toMatch(/ghost which does not resolve/);
+    expect(status).toBe(1);
   });
 });
