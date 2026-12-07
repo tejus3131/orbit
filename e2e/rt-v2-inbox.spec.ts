@@ -177,9 +177,11 @@ test('tag page: chat, a comment and a tag attach refresh the capsule through the
   await gotoHydrated(page, tagPath);
   // The baseline AFTER the feed's first page lands (the Show fallback
   // renders nothing while the first read is in flight — a count read
-  // too early would see 0 and every later poll would mismatch).
+  // too early would see 0 and every later poll would mismatch). A fresh
+  // seed has nothing citing the tag, so the empty line counts as landed.
   const feedRows = page.locator('ul.mt-2.flex.flex-col > li');
-  await expect(feedRows.first()).toBeVisible({ timeout: 10_000 });
+  const nothingYet = page.getByText('Nothing has cited this tag yet');
+  await expect(feedRows.first().or(nothingYet)).toBeVisible({ timeout: 10_000 });
   const base = await feedRows.count();
 
   const olivia = await pageAs(browser, authFile('owner'));
