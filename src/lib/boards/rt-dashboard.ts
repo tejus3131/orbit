@@ -54,6 +54,7 @@ import type { BoardSummary } from './types';
 type RtDeps = {
   createRtTransport: typeof import('../rt/connection').createRtTransport;
   connectivity: typeof import('../offline-state').connectivity;
+  isAuthRequired: typeof import('../auth-required').isAuthRequired;
 };
 
 /** The engine poll's cadence (engine-timings POLL_MS): the topic-version
@@ -304,12 +305,13 @@ export function createDashboardWire(options: {
       return;
     }
     // The transport graph rides its own import (see RtDeps).
-    const [{ createRtTransport }, { connectivity }] = await Promise.all([
+    const [{ createRtTransport }, { connectivity }, { isAuthRequired }] = await Promise.all([
       import('../rt/connection'),
       import('../offline-state'),
+      import('../auth-required'),
     ]);
     rt = createDashboardRt({
-      rtDeps: { createRtTransport, connectivity },
+      rtDeps: { createRtTransport, connectivity, isAuthRequired },
       meId: () => options.me()?.id ?? null,
       workspaceIds: () => options.workspaces().map((w) => w.id),
       resnapshot: options.resnapshot,
@@ -426,7 +428,12 @@ export function createDashboardRt(options: DashboardRtOptions): DashboardRt {
         // The initial landing: the same full read the v1 stream's first
         // yield runs. cachedStream's seed (the consumer's wrapper) has
         // already painted the cache — this is the revalidate leg.
-        const snapshot = await options.resnapshot().catch(() => null);
+        // A refused session ends the stream, so the engine can send the
+        // visitor to sign-in (#251); any other failure waits for the poll.
+        const snapshot = await options.resnapshot().catch((error: unknown) => {
+          if (options.rtDeps.isAuthRequired(error)) throw error;
+          return null;
+        });
         if (cancelled) return;
         if (snapshot) {
           f.snapshot = cloneSnapshot(snapshot);

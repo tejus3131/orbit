@@ -26,11 +26,12 @@ vi.mock('../cache', async (importOriginal) => {
 import { createDashboardRt } from './rt-dashboard';
 import { createRtTransport } from '../rt/connection';
 import { connectivity } from '../offline-state';
+import { isAuthRequired } from '../auth-required';
 import type { BoardsSnapshot } from './read';
 
 /** The real transport + connectivity over the mocked client seam — the
  *  same injection production's wire performs after its lazy imports. */
-const rtDeps = { createRtTransport, connectivity };
+const rtDeps = { createRtTransport, connectivity, isAuthRequired };
 
 type FakeChannel = {
   topic: string;
