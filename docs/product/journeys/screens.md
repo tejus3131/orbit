@@ -5,123 +5,142 @@
 **Owner:** Tejus Gupta <hello@tejusgupta.dev>  
 **Created:** 2026-12-08  
 **Last verified:** 2026-12-08  
-**Describes:** target (lines marked "Today" were checked against the code)  
+**Describes:** target (lines marked "Today" were checked against the code or the feature specs)  
 **Review trigger:** a screen, panel or navigation entry changes  
-**Purpose:** Fix one home for everything and say what each screen holds, so no later design moves things around.
+**Purpose:** Decide where anything goes (left, top, middle, right or overlay) so no later screen invents its own place.
 
 Marks: **(new)** needs something Orbit does not have today.
 
-## The frame (signed in)
+## The placement rule
+
+Ask what the person is doing with the thing. The first "yes" wins.
+
+| Question                                    | It goes                | Examples                                            |
+| ------------------------------------------- | ---------------------- | --------------------------------------------------- |
+| Is it a place you **go to**?                | left pane              | Home, boards, People, Tags, you                     |
+| Is it about **where you are** right now?    | top bar                | back, title, who's here, filter, chat, search, bell |
+| Do you **work in it**?                      | middle                 | Home, a board, a tag, people, settings              |
+| Do you **look at it beside your work**?     | right panel            | a card, chat, notifications, search results         |
+| Do you **decide, then it's gone**?          | overlay                | command palette, menu, dialog                       |
+| Did something **happen that you can undo**? | toast, over the middle | "Finished #12 · Undo"                               |
+
+Three things never move: the left pane's order, the bell (far right) and
+search (just left of it).
+
+## The frame
 
 ```
-┌ left ──────────┬ top bar: ← → Board · Filter · Chat · Search · Bell ───┐
-│ Workspace      ├ middle ─────────────────────────┬ right panel ────────┤
-│ Boards         │ the board, or one page          │ one thing at a time │
-│ + New board    │                                 │ card · chat ·       │
-│ People · Tags  │                                 │ notifications ·     │
-│ You            │                                 │ search              │
-└────────────────┴─────────────────────────────────┴─────────────────────┘
+┌ left ──────────┬ ← →  Roadmap  (faces)   Filter Chat …  [ Search ⌘K ]  Bell ┐
+│ Acme ▾         ├ middle ──────────────────────────────┬ right panel ───────┤
+│ Home           │ the thing you work in                │ one thing at a time│
+│ Boards         │                                      │                    │
+│  Roadmap       │                                      │                    │
+│ + New board    │                                      │                    │
+│ People · Tags  │                                      │                    │
+│ You            │                                      │                    │
+└────────────────┴──────────────────────────────────────┴────────────────────┘
 ```
 
-| Thing                                         | Its one home                            | Shortcut           |
-| --------------------------------------------- | --------------------------------------- | ------------------ |
-| Switch workspace, workspace settings          | workspace name, top left                |                    |
-| Boards, new board                             | left pane                               | `[` hides the pane |
-| People and teams, tags                        | left pane                               |                    |
-| You: profile, status, theme, agents, sign out | bottom of the left pane                 |                    |
-| Search                                        | top right, opens in the panel **(new)** | `⌘K` / `Ctrl K`    |
-| Back and forward through where you were       | top bar, left **(new)**                 | `⌘[` `⌘]`          |
-| What happened                                 | bell, top right, opens in the panel     |                    |
-| Something didn't save, you're offline         | top bar, only while true                |                    |
+| Thing                                             | Its one home                      | Key          |
+| ------------------------------------------------- | --------------------------------- | ------------ |
+| Switch workspace, workspace settings              | workspace name, top of left pane  |              |
+| Home **(new)**                                    | left pane, first                  | `G` `H`      |
+| Boards, new board                                 | left pane                         | `[` hides it |
+| People and teams, tags                            | left pane                         |              |
+| Sprints (later, #198)                             | left pane, above Boards           |              |
+| You: profile, status, theme, agents, sign out     | bottom of left pane               |              |
+| Search and every action **(new)**                 | the search box, top right         | `⌘K`         |
+| What is waiting on you                            | bell, far right                   | `G` `N`      |
+| Back and forward through where you were **(new)** | top bar, left                     | browser keys |
+| Offline, saving, something didn't save            | top bar, only while true          |              |
+| Update ready, install Orbit                       | bottom of left pane, only if true |              |
 
-The left pane runs the full height with the workspace name at its top.
+Today: a top bar holds the logo, workspace switcher, failed-writes tray,
+bell and your menu. Boards are the page at `/`, search is the page at
+`/search`, and there is no shortcut for either.
 
-Today: the top bar holds the logo, workspace switcher, failed-writes
-tray, bell and your menu. Boards are a separate page at `/`, search is a
-separate page at `/search`, and there is no shortcut for either.
+## The middle: one page at a time
+
+| Page               | Address (proposed)             | Today                   |
+| ------------------ | ------------------------------ | ----------------------- |
+| Home               | `/home`                        | `/` (a list of boards)  |
+| Board              | `/b/:board`                    | same                    |
+| A card, expanded   | `/b/:board?card=:id&view=full` | none                    |
+| People and teams   | `/w/:ws/people`                | `/w/:ws/members`        |
+| One team           | `/w/:ws/teams/:team`           | `/w/:ws/t/:team`        |
+| Tags, one tag      | `/w/:ws/tags`, `…/tags/:tag`   | same                    |
+| A person           | `/w/:ws/people/:profile`       | `/u/:user`              |
+| Workspace settings | `/w/:ws/settings`              | inside the members page |
+| You                | `/me/:section`                 | `/profile`              |
+| One agent          | `/me/agents/:id`               | `/connection/:id`       |
+| All search results | `?find=…` on any page          | `/search`               |
+
+Old addresses keep working and forward to the new ones. Public pages
+(`/`, `/docs`, `/legal`, `/sign-in`, `/invite`, `/mcp/authorize`) have no
+panes.
 
 ## The right panel
 
 1. It holds **one** thing.
-2. A **card** or a **chat** is a place you stay in. **Notifications** and
-   **search** are glances: closing one brings back what you had.
-3. The panel header says where back goes ("← #12 · Roadmap").
-4. It stays open when you change boards. A card from another board names
-   its board.
-5. It sits beside the board and does not dim or block it. Today it covers
+2. **Places** stay until you close them: a card, a board's chat, a board's
+   settings, pinned search results. They survive switching boards. A card
+   from another board names its board.
+3. **Glances** sit on top and leave nothing behind: notifications, a peek
+   at a person, tag or team. Closing one brings back what was under it.
+4. It sits beside the middle and never dims or blocks it. Today it covers
    the board with a backdrop.
-6. `Esc` closes the top-most thing: a menu, then an edit, then the panel.
+5. Width is drag-resizable and remembered on the device, as today.
+6. `Esc` closes the top-most thing: menu, dialog, text field, glance,
+   panel.
 7. Text you typed is still there when you return.
 
-## Back returns to where you were **(new)**
+### Expand **(new)**
 
-Back means the last **state** of the app, not the last page: board, open
-card, its tab, filter and scroll position.
+A card or chat has an **Expand** button (`F`). It fills the middle and
+right; the left pane stays. The same button, `Esc` or back shrinks it.
+It is part of the address, so refresh and shared links keep it. Expanded,
+a card shows Details beside Comments instead of tabs.
 
-- Card A on board 1, then card B on board 2 from a notification: back
-  gives board 1 with card A on the same tab.
-- The top bar arrows, `⌘[` / `⌘]` and the phone or browser back gesture
-  all do this. The gesture leaves Orbit only when there is nothing left to
-  go back to.
-- Notifications and search are glances: they never become a step. Closing
-  a panel does not add one either.
-- Changing a tab or filter updates the current step instead of adding one.
-- Collapsing a list is a preference, not a step.
-- A step whose card or board you can no longer see says so.
+### Pinned results **(new)**
+
+"See all results" from the palette puts the results in the right panel.
+Picking one shows it **expanded in the middle**, while the list stays.
+`↑` `↓` walks the list.
+
+## What each screen holds
+
+| Screen             | Shows                                                               | Hidden until asked               |
+| ------------------ | ------------------------------------------------------------------- | -------------------------------- |
+| Home               | Continue, Needs you, Your cards, Jump back in, Around you           | settings                         |
+| Board              | lists, cards                                                        | settings, access, finished cards |
+| Card face          | number, title, priority, up to three of: people, comments, tags     | description, history             |
+| Card               | number, title, list, Finish, then **Details · Comments · Activity** | empty fields (one "+ add" line)  |
+| Chat               | messages, composer, how loud                                        | member list                      |
+| People             | members and roles, pending invites, teams, Invite                   | danger actions                   |
+| Person             | name, photo, status, teams, their open cards, activity              | email, unless you may see it     |
+| Tags               | tags with counts; one tag shows **Cards · History**                 |                                  |
+| You                | profile, notifications, appearance, security, agents, your data     | delete account                   |
+| Workspace settings | name, colour, rules, retired boards, history                        | delete workspace                 |
+
+Today the card has two tabs, **Chat** and **Settings**, and the title is
+only editable under Settings.
 
 ## Colour **(new)**
 
 Each workspace has one colour, butter yellow by default. The owner sets
-the workspace default; each member may pick their own. Building it changes the frozen
-tokens of [ADR-0016](../../decisions/0016-frozen-design-token-layer.md),
-so it needs a new decision record.
+the default; each member may pick their own. Surfaces are almost pure
+white or black with a faint trace of it; selected things are a grey; the
+bright colour is only for selection borders, main buttons and badges.
+Details are in the [RFC](../../rfcs/2026-12-ui-redesign-foundations.md).
 
-- Backgrounds and panels are almost pure white (light) or black (dark),
-  with only a faint trace of the colour. Dark gets the lightest touch.
-- Selected things (open card, current board, name chips) are a slightly
-  different gray, not a block of colour.
-- The bright accent appears only where it means something: the selection
-  bar or border, main buttons and notification badges.
+## Widths
 
-## What each screen holds
+| Window    | Left                       | Right panel       |
+| --------- | -------------------------- | ----------------- |
+| 1200+     | open                       | beside the middle |
+| 840–1199  | rail while the panel is on | beside the middle |
+| 600–839   | rail; opens over           | over the middle   |
+| under 600 | rail; opens over           | the whole screen  |
 
-| Screen             | Shows                                                                | Not shown until asked            |
-| ------------------ | -------------------------------------------------------------------- | -------------------------------- |
-| Board              | name, who is here, Filter, Chat, `…`, lists, cards                   | settings, access, finished cards |
-| Card face          | number, title, priority mark, up to three of: people, comments, tags | description, history             |
-| Card panel         | number, title, list, Finish, then **Details · Comments · Activity**  | empty fields (one "+ add" line)  |
-| Chat panel         | messages, composer, how loud                                         | member list                      |
-| People             | members and roles, pending invites, teams, Invite                    | danger actions                   |
-| Tags               | tags with card counts; one tag shows its cards and mentions          |                                  |
-| You                | name, photo, status, theme, notifications, passkeys, agents          | export, delete account           |
-| Workspace settings | name, colour, who creates boards, allowed email domains              | delete workspace                 |
-
-Today the card panel has two tabs, **Chat** and **Settings**: the title is
-only editable under Settings.
-
-## Where a link lands
-
-The same card opens on a different part depending on why you came.
-
-| You came from                       | Opens        | Highlights       |
-| ----------------------------------- | ------------ | ---------------- |
-| Clicking a card on the board        | Details      |                  |
-| Clicking its unread-comments mark   | Comments     | first unread     |
-| A card reference in text or chat    | Details      |                  |
-| "Assigned you"                      | Details      | the people field |
-| "Mentioned you" in a comment        | Comments     | that comment     |
-| "Mentioned you" in a description    | Details      | the mention      |
-| A new comment on your card          | Comments     | first unread     |
-| "Finished" or "reopened"            | Activity     | that line        |
-| Search match on title or number     | Details      |                  |
-| Search match in a comment **(new)** | Comments     | that comment     |
-| A chat mention or chat match        | board + Chat | that message     |
-
-Today notification links open the card or chat, not the exact comment or
-message.
-
-## Phone
-
-The middle is what you see. A slim rail at the side opens the left pane
-over it. The panel takes the whole screen, and the system Back gesture
-returns to the state before it. The top bar keeps Search and the bell.
+On a phone the middle is what you see. The rail opens the left pane. The
+top bar keeps back, search and the bell. There is no bottom tab bar.

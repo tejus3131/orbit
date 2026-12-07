@@ -19,6 +19,10 @@
 | **The bell**                       | it concerns you and you weren't looking                      |
 | **A push**                         | the bell, while you're away                                  |
 
+Every row that changes data also writes one history event
+([entities](./entities.md)); preferences do not. The full loop is in
+[Feel](./feel.md).
+
 Nobody is told about their own action. No toast for other people's board
 edits. An agent's action behaves the same and is marked agent.
 
@@ -77,27 +81,50 @@ today.
 | Mark all read | I'm caught up        | number clears                   |             | none              |
 | Set how loud  | less or more of this | the choice                      |             | change it         |
 
-## Moving around
+## Moving around and finding
 
-| Action      | You mean               | You see                              | Undo    |
-| ----------- | ---------------------- | ------------------------------------ | ------- |
-| Back †      | where I just was       | the same board, card, tab and scroll | forward |
-| Close panel | I'm done looking at it | the middle pane                      | back    |
+| Action             | You mean                | You see                              | Undo        |
+| ------------------ | ----------------------- | ------------------------------------ | ----------- |
+| Back †             | where I just was        | the same board, card, tab and scroll | forward     |
+| Close panel        | I'm done looking        | the middle                           | back        |
+| Expand, shrink     | focus, or see around it | the card fills, or sits beside       | same button |
+| Jump (`⌘K`)        | take me there           | the thing                            | back        |
+| See all results    | let me dig              | a lasting list beside the work       | close, back |
+| Filter             | only this               | fewer cards, chips with Clear        | Clear       |
+| Switch workspace   | the other team          | it, as I left it                     | back        |
+| Copy link          | point someone here      | "Link copied"                        |             |
+| Turn shortcuts off | stop surprises          | the switch                           | switch on   |
+
+## Files and planning (planned)
+
+| Action                  | You mean                 | You see                | Others see           | Bell                    | Undo                   |
+| ----------------------- | ------------------------ | ---------------------- | -------------------- | ----------------------- | ---------------------- |
+| Attach, remove a file   | show it, or take it back | progress, then preview | it appears or goes   | mentioned people        | remove; restore        |
+| Link cards              | this depends on that     | the relation           | it appears           | nobody until unblocked  | unlink                 |
+| Set due or estimate     | when, how big            | screen                 | updates              | assignees if due moves  | edit                   |
+| Start a sprint          | we begin                 | confirm with counts    | sprint is active     | people with cards in it | cancel the sprint      |
+| Complete a sprint       | we're done               | summary and choices    | report               | people with cards in it | none                   |
+| Tick a checklist step   | that bit is done         | tick, count            | updates              | nobody                  | untick                 |
+| Delete to trash         | remove it                | "Deleted · Undo"       | it leaves            | owners for a board      | restore for seven days |
+| Create a webhook or key | let a tool in            | the secret, once       | admins see it listed | owners                  | revoke                 |
 
 ## People and workspace
 
-| Action                      | You mean                 | You see               | Others see                                  | Bell                 | Undo                   |
-| --------------------------- | ------------------------ | --------------------- | ------------------------------------------- | -------------------- | ---------------------- |
-| Invite                      | join us                  | "Invite sent"         | pending row                                 | the invitee          | revoke                 |
-| Resend, revoke              | try again, or never mind | row updates           | row updates                                 | on resend            | invite again           |
-| Join                        | I'm in                   | the workspace         | member appears                              | the inviter †        | leave                  |
-| Decline                     | no thanks                | item shows "Declined" | still pending                               | the inviter †        | open the link again    |
-| Change a role               | more or less control     | row updates           | theirs updates                              | the person           | change back            |
-| Remove or leave             | the membership ends      | confirm               | member goes; their boards pass to the owner | the removed person † | invite again           |
-| Team add or remove          | group them               | row updates           | row updates                                 | the person           | reverse                |
-| Rename, rules, colour       | set the workspace        | screen                | updates                                     | nobody               | change back            |
-| Delete the workspace        | close it                 | type the name †       | gone                                        | nobody               | none                   |
-| Create, rename, merge a tag | shared words             | screen                | chips update                                | nobody               | rename; merge has none |
+| Action                      | You mean                 | You see                    | Others see           | Bell                 | Undo                   |
+| --------------------------- | ------------------------ | -------------------------- | -------------------- | -------------------- | ---------------------- |
+| Invite                      | join us                  | "Invite sent"              | pending row          | the invitee          | revoke                 |
+| Resend, revoke              | try again, or never mind | row updates                | row updates          | on resend            | invite again           |
+| Join                        | I'm in                   | the workspace              | member appears       | the inviter †        | leave                  |
+| Decline                     | no thanks                | item shows "Declined"      | still pending        | the inviter †        | open the link again    |
+| Change a role               | more or less control     | row updates                | theirs updates       | the person           | change back            |
+| Leave                       | I'm done here            | what stays and goes †      | marked former member | owners †             | invite again           |
+| Remove someone              | their membership ends    | what stays and goes †      | marked former member | the removed person † | invite again           |
+| Transfer ownership          | they run it now          | confirm                    | roles update         | the new owner        | they give it back      |
+| Ask to remove my name       | forget who I was         | "Deleted user"             | the same             | nobody               | none                   |
+| Team add or remove          | group them               | row updates                | row updates          | the person           | reverse                |
+| Rename, rules, colour       | set the workspace        | screen                     | updates              | nobody               | change back            |
+| Delete the workspace        | close it                 | checklist, type the name † | gone                 | nobody               | none                   |
+| Create, rename, merge a tag | shared words             | screen                     | chips update         | nobody               | rename; merge has none |
 
 ## You and agents
 

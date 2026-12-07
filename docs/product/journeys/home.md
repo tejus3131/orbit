@@ -1,0 +1,79 @@
+# Home
+
+**Type:** Plan  
+**Status:** Proposed  
+**Owner:** Tejus Gupta <hello@tejusgupta.dev>  
+**Created:** 2026-12-08  
+**Last verified:** 2026-12-08  
+**Describes:** target (lines marked "Today" were checked against the code or the feature specs)  
+**Review trigger:** the Home page, feed items or their sources change  
+**Purpose:** Design the first screen after signing in: what is waiting on you, your work, and what happened.
+
+Home is **new**. Today `/` is a list of the workspace's boards.
+
+**Wants:** "Does anything need me? Where was I? What changed?" in one
+screen, without reading walls of text.
+
+## Layout, top to bottom
+
+| Block            | Shows                                                           | You can                        |
+| ---------------- | --------------------------------------------------------------- | ------------------------------ |
+| **Continue**     | the last place you were: "#12 on Roadmap"                       | one click back                 |
+| **Needs you**    | unread bell items as cards, newest first, at most five          | reply, give access, join, open |
+| **Your cards**   | open cards assigned to you (later, to your teams), urgent first | finish, move, open             |
+| **Jump back in** | boards you used lately, each with what changed since you looked | open; pin a board              |
+| **Around you**   | a feed of what happened on things you can see                   | open, filter, scroll back      |
+
+Each block hides itself when empty, except Needs you, which says "You're
+caught up".
+
+## Needs you is the bell
+
+They are the same items with the same read state. Reading one here reads
+it there. Nothing else on Home ever notifies you.
+
+## Around you
+
+Cards, not log lines. Each has a face, one sentence, a small preview of
+the thing, and one action.
+
+| Item                           | Preview                                   | Action          |
+| ------------------------------ | ----------------------------------------- | --------------- |
+| comment or chat                | the last two messages                     | Reply           |
+| card finished                  | the card face, ticked                     | Reopen, Open    |
+| cards moved                    | "4 cards to Review" with the titles       | Open board      |
+| card created                   | card faces, grouped                       | Open            |
+| agent work                     | "Your agent changed 3 cards", each listed | Review          |
+| someone joined, a team changed | faces                                     | Say hello, Open |
+| board created or retired       | the board                                 | Open            |
+| sprint progress (later)        | a bar and what is blocked                 | Open sprint     |
+
+**Rules**
+
+- Group by thing and by a short time window; never one line per edit.
+- Leave out your own actions, **except** what your agents did: you did not
+  see those happen.
+- Newest first with day dividers, and a "You were last here" line.
+- Filter: **Everything · My boards · People · Agents**.
+- Infinite scroll back through history; back returns to the same spot.
+
+## Moments
+
+| Moment                  | Home shows                                                      |
+| ----------------------- | --------------------------------------------------------------- |
+| brand new workspace     | three steps: add a card, invite someone, connect an agent       |
+| just joined             | who invited you, the boards you can see, anything already yours |
+| nothing shared with you | "Ask for access", with who to ask                               |
+| quiet day               | "Nothing new since yesterday", and your cards                   |
+| offline                 | the saved Home, marked with its time                            |
+| one part fails          | that block says so with Retry; the rest works                   |
+| something arrives       | it slides in only if you are at the top, otherwise "3 new ↑"    |
+
+## What it needs
+
+- A history that covers the whole workspace ([entities](./entities.md)).
+- A per-person "last seen" mark per board and for Home.
+- One read that returns grouped feed items, so Home costs one request.
+
+Later, workspace dashboards (progress, who is busy, what is stuck) are
+built from the same history, not from new tracking.

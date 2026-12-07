@@ -1,24 +1,25 @@
 # RFC: UI redesign foundations — theme engine, tokens, frame, and interaction rules
 
-**Type:** Plan · **Status:** Draft · **Card:** #165 · **Author:** Claude, with Tejus Gupta · **Date:** 2026-12-08
+**Type:** Plan · **Status:** Proposed · **Card:** #165 · **Author:** Claude, with Tejus Gupta · **Date:** 2026-12-08
 **Owner:** Tejus Gupta <hello@tejusgupta.dev> · **Created:** 2026-12-08 · **Last verified:** 2026-12-08
 **Describes:** target (the proposal; "Current state" is current)
 **Review trigger:** a token, the theme engine, the frame, or an interaction rule changes
 **Purpose:** The base every redesigned screen is built on, agreed before any screen is built.
 
-> **On hold behind the journeys (2026-12-08).** The first visual and layout
-> directions were not accepted. [User journeys](../product/journeys/README.md)
-> are agreed first; where this proposal disagrees with them (the frame,
-> notifications, search, feedback), the journeys win and this gets rewritten.
+> **How this fits (2026-12-08).** [User journeys](../product/journeys/README.md)
+> say what Orbit does and where everything lives; read them first. This RFC
+> is the technical and visual base underneath. Where the two disagree, the
+> journeys win.
 
 ## Summary
 
-- **Look:** near black and white, with one soft accent colour. Butter yellow `#F4D249` is the default.
-- **Theme:** each workspace has a default colour; each member can override it for themselves. The whole UI is generated from that one colour, in light and dark.
-- **Frame:** three panes (left, middle, right). On a phone: a side rail, the middle screen, and a right pane that takes the screen.
-- **Feel:** instant, quiet, predictable. Motion and sound are rare and mean something.
-- **Speed:** the redesign adds no request to opening anything already seen, and no realtime connection.
-- This replaces the visual decisions of ADR-0016. When accepted it becomes a new ADR.
+- **Look:** near white or near black, with a faint trace of the workspace colour. Butter yellow is the default.
+- **Theme:** the owner sets the workspace colour; each member may override it. Everything is generated from one hue.
+- **Frame:** left, top, middle, right; the right panel expands over the middle.
+- **Memory:** back and refresh restore what you were looking at.
+- **History:** every entity keeps a timeline that outlives the people in it.
+- **Speed:** no new request to open anything already seen, and no new realtime connection.
+- This replaces the visual decisions of ADR-0016. When accepted it becomes new ADRs.
 
 ## Motivation
 
@@ -29,9 +30,9 @@
 
 ## Goals and non-goals
 
-**Goals:** tokens, theme engine, surfaces and layers, interaction states, motion, sound, typography, spacing, sizing, components, frame, feedback rules, UI code layers, performance rules.
+**Goals:** tokens, theme engine, surfaces, states, motion, type, spacing, components, UI code layers, and the foundations the journeys depend on.
 
-**Non-goals:** the design of each screen (next step, as prototypes), the search query model (#175 and the reminder card #327 disagree), brand assets and landing content (P7), new product features.
+**Non-goals:** the pixels of each screen, brand assets and landing content (P7), and the design of planned features beyond leaving room for them.
 
 ## Current state
 
@@ -55,23 +56,23 @@
 
 ## What we take from other design systems
 
-| Source                                                                                                                                                                                                                                                                                                              | Take                                                                                                          | Leave                                           |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
-| [MUI Paper](https://mui.com/material-ui/react-paper/), [dark mode](https://mui.com/material-ui/customization/dark-mode/)                                                                                                                                                                                            | Higher surfaces get lighter in dark mode; outlined (flat) is a first-class choice                             | 25 elevation steps                              |
-| [MUI z-index](https://mui.com/material-ui/customization/z-index/)                                                                                                                                                                                                                                                   | One central layer list, changed together                                                                      | Its numbers                                     |
-| [MUI Snackbar](https://mui.com/material-ui/react-snackbar/)                                                                                                                                                                                                                                                         | One at a time, `Esc` dismisses, never for critical information                                                | Stacking                                        |
-| [Material 3 state layers](https://github.com/material-components/material-web/blob/main/tokens/versions/v0_192/_md-sys-state.scss)                                                                                                                                                                                  | A fixed ladder: hover, pressed, dragged get progressively stronger                                            | Opacity overlays and ripple                     |
-| [Material colour roles](https://github.com/material-components/material-components-android/blob/master/docs/theming/Color.md)                                                                                                                                                                                       | Components use roles; every fill has a paired "on" colour; contrast comes from lightness                      | Tinted surfaces, secondary and tertiary accents |
-| [Radix Colors](https://www.radix-ui.com/colors/docs/palette-composition/understanding-the-scale)                                                                                                                                                                                                                    | Each step has one job; yellow and mint take dark text                                                         | 12 steps per hue                                |
-| [Linear](https://linear.app/now/how-we-redesigned-the-linear-ui)                                                                                                                                                                                                                                                    | Generate a theme from very few inputs, in a perceptual colour space; keep chrome neutral                      | A contrast input (later, if asked)              |
-| [Atlassian elevation](https://atlassian.design/foundations/elevation)                                                                                                                                                                                                                                               | Four surfaces: sunken, default, raised, overlay; surface and shadow always paired                             | Nine-level z-index                              |
-| [Carbon motion](https://carbondesignsystem.com/elements/motion/overview/)                                                                                                                                                                                                                                           | "Productive" motion by default, "expressive" only for key moments                                             | Six durations                                   |
-| [Primer](https://primer.style/product/getting-started/foundations/color-usage/)                                                                                                                                                                                                                                     | Raw values are never used in components                                                                       | Component-level tokens by default               |
-| [Vercel guidelines](https://vercel.com/design/guidelines)                                                                                                                                                                                                                                                           | Animate transform and opacity only; delay spinners; concentric radius; undo or roll back optimistic writes    | —                                               |
-| [NN/g response times](https://www.nngroup.com/articles/response-times-3-important-limits/), [skeletons](https://www.nngroup.com/articles/skeleton-screens/), [errors](https://www.nngroup.com/articles/error-message-guidelines/), [toasts](https://www.nngroup.com/articles/indicators-validations-notifications/) | 0.1s feels direct; nothing under 1s needs a loader; errors stay next to their source, never in a fading toast | —                                               |
-| [Apple HIG feedback](https://developer.apple.com/design/human-interface-guidelines/feedback), [audio](https://developer.apple.com/design/human-interface-guidelines/playing-audio)                                                                                                                                  | Several channels for feedback; confirm only significant things                                                | —                                               |
-| [WCAG 2.2](https://www.w3.org/WAI/WCAG22/Understanding/)                                                                                                                                                                                                                                                            | 4.5:1 text, 3:1 controls, 24px targets, a non-drag way to move things                                         | —                                               |
-| [Android window classes](https://developer.android.com/develop/ui/compose/layouts/adaptive/use-window-size-classes)                                                                                                                                                                                                 | Breakpoints at 600, 840, 1200                                                                                 | —                                               |
+| Source                                                                                                                                                                                                                                                                                                              | Take                                                                                                          | Leave                               |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
+| [MUI Paper](https://mui.com/material-ui/react-paper/), [dark mode](https://mui.com/material-ui/customization/dark-mode/)                                                                                                                                                                                            | Higher surfaces get lighter in dark mode; outlined (flat) is a first-class choice                             | 25 elevation steps                  |
+| [MUI z-index](https://mui.com/material-ui/customization/z-index/)                                                                                                                                                                                                                                                   | One central layer list, changed together                                                                      | Its numbers                         |
+| [MUI Snackbar](https://mui.com/material-ui/react-snackbar/)                                                                                                                                                                                                                                                         | One at a time, `Esc` dismisses, never for critical information                                                | Stacking                            |
+| [Material 3 state layers](https://github.com/material-components/material-web/blob/main/tokens/versions/v0_192/_md-sys-state.scss)                                                                                                                                                                                  | A fixed ladder: hover, pressed, dragged get progressively stronger                                            | Opacity overlays and ripple         |
+| [Material colour roles](https://github.com/material-components/material-components-android/blob/master/docs/theming/Color.md)                                                                                                                                                                                       | Components use roles; every fill has a paired "on" colour; contrast comes from lightness                      | Strong surface tints, extra accents |
+| [Radix Colors](https://www.radix-ui.com/colors/docs/palette-composition/understanding-the-scale)                                                                                                                                                                                                                    | Each step has one job; yellow and mint take dark text                                                         | 12 steps per hue                    |
+| [Linear](https://linear.app/now/how-we-redesigned-the-linear-ui)                                                                                                                                                                                                                                                    | Generate a theme from very few inputs, in a perceptual colour space; keep chrome neutral                      | A contrast input (later, if asked)  |
+| [Atlassian elevation](https://atlassian.design/foundations/elevation)                                                                                                                                                                                                                                               | Four surfaces: sunken, default, raised, overlay; surface and shadow always paired                             | Nine-level z-index                  |
+| [Carbon motion](https://carbondesignsystem.com/elements/motion/overview/)                                                                                                                                                                                                                                           | "Productive" motion by default, "expressive" only for key moments                                             | Six durations                       |
+| [Primer](https://primer.style/product/getting-started/foundations/color-usage/)                                                                                                                                                                                                                                     | Raw values are never used in components                                                                       | Component-level tokens by default   |
+| [Vercel guidelines](https://vercel.com/design/guidelines)                                                                                                                                                                                                                                                           | Animate transform and opacity only; delay spinners; concentric radius; undo or roll back optimistic writes    | —                                   |
+| [NN/g response times](https://www.nngroup.com/articles/response-times-3-important-limits/), [skeletons](https://www.nngroup.com/articles/skeleton-screens/), [errors](https://www.nngroup.com/articles/error-message-guidelines/), [toasts](https://www.nngroup.com/articles/indicators-validations-notifications/) | 0.1s feels direct; nothing under 1s needs a loader; errors stay next to their source, never in a fading toast | —                                   |
+| [Apple HIG feedback](https://developer.apple.com/design/human-interface-guidelines/feedback), [audio](https://developer.apple.com/design/human-interface-guidelines/playing-audio)                                                                                                                                  | Several channels for feedback; confirm only significant things                                                | —                                   |
+| [WCAG 2.2](https://www.w3.org/WAI/WCAG22/Understanding/)                                                                                                                                                                                                                                                            | 4.5:1 text, 3:1 controls, 24px targets, a non-drag way to move things                                         | —                                   |
+| [Android window classes](https://developer.android.com/develop/ui/compose/layouts/adaptive/use-window-size-classes)                                                                                                                                                                                                 | Breakpoints at 600, 840, 1200                                                                                 | —                                   |
 
 Material's own elevation and sound pages did not load, so nothing here rests on them. Earlier evidence in `docs/product/design-findings.md` (Linear, Notion, drag behaviour) still applies.
 
@@ -81,15 +82,14 @@ Material's own elevation and sound pages did not load, so nothing here rests on 
 
 **Input:** one hue (0–359). Nothing else.
 
-**Output:** the accent roles. Neutrals and status colours never change with the theme.
+**Output:** the accent roles, and the faint tint of the neutrals. Status colours never change with the theme.
 
 | Role                             | Job                                       | Light              | Dark   |
 | -------------------------------- | ----------------------------------------- | ------------------ | ------ |
 | `accent`                         | Primary button, checked control, progress | soft fill          | same   |
 | `accent-hover`, `accent-pressed` | Its states                                | 0.035, 0.07 darker | same   |
 | `on-accent`                      | Text and icons on the fill                | near black         | same   |
-| `accent-tint`                    | Selected row, active nav, entity chip     | L 0.955            | L 0.30 |
-| `accent-strong`                  | Focus ring, selection bar, control edge   | L 0.60             | L 0.80 |
+| `accent-strong`                  | Focus ring, selection bar and border      | L 0.59             | L 0.80 |
 | `accent-text`                    | Small accent labels                       | L 0.48             | L 0.85 |
 
 **Generation:** the fill takes the lightest lightness between 0.885 and 0.80 that can hold chroma 0.14; if none can, it takes 0.80 and the most chroma the screen can show. All other chroma values are capped to what the screen can show, so hues never shift by clipping.
@@ -133,25 +133,30 @@ Material's own elevation and sound pages did not load, so nothing here rests on 
 - Light and dark both are emitted, so switching mode stays pure CSS.
 - The theme follows the workspace of **what you are looking at**, not only the one selected in the switcher.
 - First paint: a device cookie holds the last applied colour and the pre-paint script applies it; the server render of a workspace or board page overrides it from the data. A deep link into another workspace must not flash; the prototype proves this.
-- Outside a workspace (landing, sign-in, profile) the theme is Butter.
+- Outside a workspace (landing, sign-in, account pages) the theme is Butter.
 
 ### 2. Neutrals and status colours
 
-| Role              | Light     | Dark      | Used for                                 |
-| ----------------- | --------- | --------- | ---------------------------------------- |
-| `surface-sunken`  | `#F7F6F3` | `#080706` | Left pane, rail, board column wells      |
-| `surface-base`    | `#FFFFFF` | `#0F0E0C` | Middle and right panes                   |
-| `surface-raised`  | `#FFFFFF` | `#181715` | Cards                                    |
-| `surface-overlay` | `#FFFFFF` | `#21201E` | Menus, dialogs, toasts, dragged card     |
-| `surface-hover`   | `#F1F0ED` | `#262523` | Hover                                    |
-| `surface-pressed` | `#E9E8E5` | `#2F2E2C` | Pressed                                  |
-| `line`            | `#E4E3E0` | `#2C2B29` | Separators (decorative)                  |
-| `line-strong`     | `#85837F` | `#7C7A76` | Control edges (3:1 or more)              |
-| `text`            | `#1A1814` | `#F0EEEB` | Primary                                  |
-| `text-2`          | `#575550` | `#B6B4B0` | Secondary                                |
-| `text-3`          | `#686661` | `#9D9B97` | Timestamps, placeholders (4.5:1 or more) |
+Neutrals carry the theme hue at a chroma so low it is felt more than seen; dark gets the least. Values are OKLCH lightness / chroma, with the workspace hue.
 
-The grays carry a very faint warmth. Status colours are fixed: danger (hue 25), warning (70), success (150), info (250), each with a text, tint and solid form. Priority and the eight tag hues are fixed too.
+| Token     | Light        | Dark         | Used for                                        |
+| --------- | ------------ | ------------ | ----------------------------------------------- |
+| `bg`      | .997 / .0015 | .145 / .0015 | The page                                        |
+| `surface` | .999 / .001  | .188 / .002  | Cards, inputs, popovers                         |
+| `bg-1`    | .977 / .004  | .170 / .002  | Left pane, wells                                |
+| `bg-2`    | .956 / .005  | .215 / .0025 | Hover, chips                                    |
+| `sel`     | .936 / .006  | .258 / .003  | Anything selected: a grey, never a colour block |
+| `line`    | .915 / .005  | .255 / .003  | Separators (decorative)                         |
+| `line-2`  | .855 / .006  | .330 / .004  | Secondary button and input borders              |
+| `text`    | .22 / .008   | .95 / .003   | Primary                                         |
+| `text-2`  | .45 / .008   | .72 / .004   | Secondary                                       |
+| `text-3`  | .515 / .008  | .64 / .004   | Timestamps, placeholders                        |
+
+**Checked** over all 360 hues: every text token reaches 4.5:1 and `accent-strong` 3:1 on `bg`, `surface`, `bg-1`, `bg-2` and `sel`, in both modes (`accent-strong` dark was checked at L .82). `line` and `line-2` are not 3:1, so an input also needs its fill, label and focus ring; confirm with an accessibility review.
+
+The prototype and the design-system page use `text-3` .54 and `accent-strong` .62 in light, which fall just short on `bg-2` and `sel`.
+
+Status colours are fixed: danger (hue 25), warning (70), success (150), info (250), each with text, tint and solid forms. Priority and the eight tag hues are fixed too.
 
 ### 3. Typography
 
@@ -230,7 +235,7 @@ Every interactive component has all that apply:
 | Hover (pointer devices only) | `surface-hover`, or `accent-hover` on fills; no motion     |
 | Pressed                      | One step stronger                                          |
 | Keyboard focus               | 2px `accent-strong` outline, 2px offset, never removed     |
-| Selected / current           | `accent-tint` **and** a bar, check or weight change        |
+| Selected / current           | `sel` grey **and** an accent bar, border or check          |
 | Disabled                     | Muted, and says why on hover or tap when it is not obvious |
 | Pending (not yet confirmed)  | A small sync mark; the item stays usable                   |
 | Failed                       | Danger line and icon on the item, with Retry and Discard   |
@@ -239,93 +244,35 @@ Every interactive component has all that apply:
 
 Entities in text (person, team, card, board, list, tag, priority) use one chip component everywhere (#264).
 
-### 7. Motion
+### 7. Motion, sound, feedback and the frame
 
-| Token         | Value                         | Use                             |
-| ------------- | ----------------------------- | ------------------------------- |
-| `dur-fast`    | 100ms                         | Press, toggle, checkbox         |
-| `dur-base`    | 200ms                         | Exits, displacement, popover in |
-| `dur-slow`    | 300ms                         | Pane and dialog entry           |
-| `ease-out`    | `cubic-bezier(.16,1,.3,1)`    | Entering                        |
-| `ease-panel`  | `cubic-bezier(.32,.72,0,1)`   | Panes and sheets                |
-| `ease-move`   | `cubic-bezier(.2,0,0,1)`      | Cards making room               |
-| `ease-spring` | `cubic-bezier(.45,1.45,.8,1)` | Completion only                 |
+These are behaviour, so they live with the journeys:
 
-| Moment                                                   | Motion                                                            |
-| -------------------------------------------------------- | ----------------------------------------------------------------- |
-| Hover, tab switch, menu open, typing, `⌘K`, board switch | None                                                              |
-| Right pane opens / closes                                | Slide and fade 300 / 200ms; the middle resizes once, not animated |
-| Clicking another card with the pane open                 | None; content swaps                                               |
-| Dialog                                                   | Fade and 4px rise, 200ms                                          |
-| Toast                                                    | Fade and slide, 200ms                                             |
-| Drag                                                     | Neighbours move 200ms; drop settles 330–550ms by distance         |
-| Someone else moves a card                                | The card glides to its new place                                  |
-| Card resolved                                            | One small spring pulse                                            |
+| Subject                                | Page                                                |
+| -------------------------------------- | --------------------------------------------------- |
+| The loop, states, speed, motion, sound | [Feel](../product/journeys/feel.md)                 |
+| Panes, placement, expand, widths       | [Where things live](../product/journeys/screens.md) |
+| History, restoring, deep links         | [Navigation](../product/journeys/navigation.md)     |
+| Palette, shortcuts, discovery          | [Commands](../product/journeys/commands.md)         |
 
-Animate only `transform` and `opacity`. Motion never blocks the next input. `prefers-reduced-motion` turns it all off, as today.
+Motion tokens: `dur-fast` 100ms, `dur-base` 200ms, `dur-slow` 300ms; `ease-out` `cubic-bezier(.16,1,.3,1)`, `ease-panel` `(.32,.72,0,1)`, `ease-move` `(.2,0,0,1)`, `ease-spring` `(.45,1.45,.8,1)` for completion only.
 
-### 8. Sound
+### 8. Foundations the journeys depend on
 
-| Sound   | When                            |
-| ------- | ------------------------------- |
-| Resolve | You resolve a card              |
-| Mention | A mention or assignment arrives |
-| Send    | Your chat message is sent       |
-| Refused | An action you took is rejected  |
+None of these exists today. Each needs its own RFC or ADR in the implementation plan.
 
-- Under 300ms, quiet, synthesised with Web Audio (no files to download).
-- **Off by default**, with one switch in the left pane's profile menu and per-sound choices in settings.
-- Silent under Do Not Disturb. Only one tab plays.
-- Browsers block audio until the first click or tap, so sound starts after that.
-- Never the only signal. No sound for hover, navigation, drag or other people's ordinary edits.
+| #   | Foundation                      | Because                                                                                               | Size |
+| --- | ------------------------------- | ----------------------------------------------------------------------------------------------------- | ---- |
+| 1   | Navigation and view memory      | back and refresh must restore inner scroll, panels and tabs; the router restores only the page scroll | M    |
+| 2   | Right panel with its own data   | a card from board A stays open on board B; today the drawer depends on the board's engine             | L    |
+| 3   | Command registry                | palette, menus, shortcuts, tooltips and `?` read one list, with permissions and offline rules         | M    |
+| 4   | Workspace history               | events need no board, an audience, and the same transaction as the change                             | L    |
+| 5   | Workspace profiles              | every reference to a person moves; revisits ADR-0024                                                  | XL   |
+| 6   | Home read and "last seen" marks | one grouped request for Home                                                                          | M    |
+| 7   | Paged chat and comments         | restoring a spot needs older pages; today 100 and 30                                                  | S    |
+| 8   | Preference storage              | collapsed lists, colour, sounds, shortcuts per account and workspace                                  | S    |
 
-### 9. The frame
-
-| Width     | Left                             | Middle         | Right           |
-| --------- | -------------------------------- | -------------- | --------------- |
-| 1200+     | Open, `[` collapses to rail      | Flexible       | Docked beside   |
-| 840–1199  | Rail when the right pane is open | Flexible       | Docked beside   |
-| 600–839   | Rail; expands over               | Full           | Over the middle |
-| Under 600 | Rail; expands over               | Default screen | Full screen     |
-
-**What lives where**
-
-- **Left:** workspace switcher, search (`⌘K`), notifications, home, boards, tags, people, settings, profile, connection status.
-- **Middle:** the page, with its own header holding that page's actions (board filters, board chat button).
-- **Right:** a card, board chat, or a detail view. One thing at a time.
-
-**Rules**
-
-1. Middle and right never cover the left pane (except the full-screen right pane on a phone).
-2. The right pane does not block the middle: scroll, click and drag keep working. No scrim when docked.
-3. It stays open when you change boards. Switching workspace closes it.
-4. Clicking another card swaps its content.
-5. What is open lives in the URL (`?card=`, `?panel=chat`). Left collapsed and pane widths are per device.
-6. **Close:** `×`, `Esc` and phone back do the same thing. If it was opened inside the app, go back; if it came from a link, go to the parent.
-7. **`Esc` order:** menu, then dialog, then the focused field, then the right pane, then the expanded left pane.
-8. Focus moves into a pane opened by keyboard and returns to the opener on close.
-9. Landing and sign-in have no panes.
-
-### 10. Feedback and UX rules
-
-| Situation                                                          | Response                                                          |
-| ------------------------------------------------------------------ | ----------------------------------------------------------------- |
-| Your change                                                        | Shows at once. No spinner, no success toast                       |
-| Still sending after 1s                                             | Pending mark on the item                                          |
-| Failed                                                             | On the item, plus the failures tray; stays until you act          |
-| Reversible but easy to do by mistake (resolve, move, unassign)     | "Done · Undo" toast, 8s                                           |
-| Destroys data or access (delete board or workspace, remove member) | Dialog that says what is lost; type the name for the biggest ones |
-| Something happened elsewhere                                       | Inbox badge; a toast only for mentions and assignments            |
-| Whole app state (offline, update ready)                            | Slim banner or left-pane chip                                     |
-
-- **Loading:** warm opens show content, never a loader. A first-ever open shows a skeleton after 200ms, kept at least 300ms.
-- **Empty:** every list says what it is for and offers one action. Empty, no match, error, offline and "cut off" look different.
-- **Errors:** plain words, what happened, what to do. Keep what the user typed. Catalogue: `docs/standards/errors.md`.
-- **Offline:** read only; every blocked action says so before you start.
-- **Toasts:** one at a time, bottom of the middle pane, dismissible, never for an error that needs action.
-- **Autosave:** with a quiet "Saved"; no Save buttons in the card pane.
-- **Keyboard:** `⌘K` palette, `/` search, `c` new card, `[` left pane, `Esc` close, `?` help. Single-letter keys are off inside text fields.
-- **Drag:** always has a "Move to…" alternative.
+Order: 1, 3 and 7 are independent and can start first; 4 before 5 is cheaper if events point at profiles from the start, so design them together.
 
 ### 11. Components
 
@@ -347,7 +294,9 @@ Each layer imports only from the ones above it.
 | Tokens             | Custom properties                                     | `src/styles/tokens.css`      |
 | Theme engine       | Hue to properties; pure                               | `src/lib/accent` (new)       |
 | Primitives         | Base and overlay components; no data                  | `src/components/ui/`         |
-| Frame              | Panes, overlay rules, shortcuts, toasts               | `src/components/frame` (new) |
+| Navigation         | History, view memory; the only code touching history  | `src/lib/nav` (new)          |
+| Commands           | One registry of actions                               | `src/lib/commands` (new)     |
+| Frame              | Panes, overlay rules, toasts                          | `src/components/frame` (new) |
 | Product components | Read the store by id (`docs/architecture/ui-data.md`) | `src/components/`            |
 | Routes             | Wiring only                                           | `src/routes/`                |
 
@@ -357,10 +306,10 @@ A lint check blocks raw palette classes and wrong-direction imports, first as wa
 
 - **The frame never remounts.** Left and right panes sit above the router outlet, so changing boards redraws only the middle.
 - **Views read the store by id** and write through the op registries. No new fetch paths.
-- **The right pane gets its own data.** A card from board A can stay open while board B is shown, so the pane cannot depend on the middle's board engine as the card drawer does today. It needs a board-scoped source shared by reference count on the existing socket. **This is the largest engineering item and comes first.**
+- **The right pane gets its own data** (foundation 2): a board-scoped source shared by reference count on the existing socket.
 - **Warm opens come from the cache** (performance rules 1 and 6); hovering a card or board warms it.
 - **Theme changes are CSS only:** no re-render, no refetch.
-- **Budgets:** interaction to next paint under 200ms at p75 (aim 100ms); warm pane open under 100ms; current bundle budgets (`scripts/check-bundle.mjs`) still hold; command palette, colour picker and settings load lazily; long lists stay windowed.
+- **Budgets:** interaction to next paint under 200ms at p75 (aim 100ms); warm pane open under 100ms; current bundle budgets (`scripts/check-bundle.mjs`) still hold; palette, colour picker, emoji picker and settings load lazily; long lists stay windowed.
 - Each new open path gets a perf mark.
 
 ## Security and isolation
@@ -375,30 +324,30 @@ WCAG 2.2 AA is the target. Automated: the contrast test over all hues, and the e
 
 ## Migration and rollout
 
-1. Prototype the whole journey with static data in the playground: landing, sign-in, empty dashboard, dashboard, board, card, tags, profile.
-2. You review it; this RFC changes until it feels right, then becomes an ADR and `docs/standards/design-system.md` is rewritten.
-3. Build: theme engine and tokens, primitives, right-pane data source, frame.
-4. Move surfaces one at a time behind a release flag (ADR-0017, #183). The old UI is the fallback until parity, then deleted.
+1. You review the journeys and this RFC.
+2. An implementation plan: the foundations above, then screens one at a time.
+3. Each surface ships behind a release flag (ADR-0017, #183); the old UI is the fallback until parity, then deleted.
 
-Old and new token names live side by side during the move. Database columns are additive, so rollback is turning the flag off.
+Old and new token names live side by side during the move. Colour columns are additive; the profile migration needs its own expand-and-contract plan.
 
 ## Alternatives considered
 
-| Option                                                   | Why not                                                               |
-| -------------------------------------------------------- | --------------------------------------------------------------------- |
-| Tint the whole UI with the theme colour (Material style) | Fights the black-and-white identity and makes contrast harder         |
-| Free colour picker (any lightness)                       | Users can make unreadable themes                                      |
-| Store a full palette per workspace                       | More data to migrate whenever the formula improves                    |
-| Derive everything in CSS from the hue                    | CSS cannot cap chroma per hue, so some hues would shift               |
-| Adopt MUI or another library                             | React-based or a look we would fight; we take the rules, not the code |
+| Option                                              | Why not                                                               |
+| --------------------------------------------------- | --------------------------------------------------------------------- |
+| Tint the whole UI strongly (Material style)         | Fights the near black-and-white identity and makes contrast harder    |
+| Fixed warm grays under every colour (earlier draft) | Clashes with cool workspace colours                                   |
+| Free colour picker (any lightness)                  | Users can make unreadable themes                                      |
+| Store a full palette per workspace                  | More data to migrate whenever the formula improves                    |
+| Derive everything in CSS from the hue               | CSS cannot cap chroma per hue, so some hues would shift               |
+| Adopt MUI or another library                        | React-based or a look we would fight; we take the rules, not the code |
 
 ## Open questions
 
-1. Faintly warm grays (proposed) or pure neutral black and white?
-2. Sounds off by default (proposed) or on?
-3. Should admins also change the workspace default colour, or only the owner (proposed)?
-4. A second typeface for the landing page, for identity?
-5. Is closing the right pane on workspace switch right?
+Product questions are in [Decisions](../product/journeys/decisions.md). Technical ones:
+
+1. A second typeface for the landing page?
+2. Should the right pane close when you switch workspace? The navigation page treats each workspace as keeping its own.
+3. Palette matching: in the browser over saved data first, then the server?
 
 ## Decision
 
