@@ -83,3 +83,25 @@ say "Move or finish 3 cards first" before they try. Reordering lists is
 | Let editors share too | owners and admins only                                                 |
 | Retire                | only with no open cards; read only afterwards, revivable, nothing lost |
 | Revive                | workspace settings                                                     |
+
+### W9 · Collapse a list **(new)**
+
+**Wants:** to stop seeing a stage they don't care about, without losing
+it. Collapse from the list header or its `…`.
+
+| Moment                 | Then                                              |
+| ---------------------- | ------------------------------------------------- |
+| collapsed              | a narrow strip: name, count, unread dot; no cards |
+| dropping a card on it  | the card moves in, the count goes up              |
+| `+` on the strip       | add a card without expanding                      |
+| someone else adds one  | the count moves                                   |
+| the open card is in it | the strip keeps the accent border                 |
+| expand                 | the list returns as it was                        |
+
+The choice is yours alone, remembered per workspace. Others see nothing.
+
+### N1 · Back to where you were **(new)**
+
+**Wants:** to follow something elsewhere and return to exactly what they
+were doing. Back restores board, card, tab, filter and scroll. The rules
+are in [Where things live](./screens.md#back-returns-to-where-you-were-new).

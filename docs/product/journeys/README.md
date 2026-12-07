@@ -61,7 +61,8 @@ visual design is chosen. Card #165.
 | W2  | Create a board                    | P3  | Tags                             |
 | W3  | Add a card                        | P4  | Workspace settings               |
 | W4  | Open and edit a card              | P5  | Your profile and status          |
-|     |                                   | P6  | Connect an agent                 |
+| W9  | Collapse a list                   | P6  | Connect an agent                 |
+| N1  | Back to where you were            |     |                                  |
 
 Failure journeys are F1–F9 in [When things go wrong](./trouble.md).
 

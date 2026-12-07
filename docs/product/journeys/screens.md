@@ -14,8 +14,8 @@ Marks: **(new)** needs something Orbit does not have today.
 ## The frame (signed in)
 
 ```
-┌ top bar:  [≡] Workspace · Board                     [Search ⌘K] [Bell] ┐
-├ left ──────────┬ middle ─────────────────────────┬ right panel ────────┤
+┌ left ──────────┬ top bar: ← → Board · Filter · Chat · Search · Bell ───┐
+│ Workspace      ├ middle ─────────────────────────┬ right panel ────────┤
 │ Boards         │ the board, or one page          │ one thing at a time │
 │ + New board    │                                 │ card · chat ·       │
 │ People · Tags  │                                 │ notifications ·     │
@@ -30,8 +30,11 @@ Marks: **(new)** needs something Orbit does not have today.
 | People and teams, tags                        | left pane                               |                    |
 | You: profile, status, theme, agents, sign out | bottom of the left pane                 |                    |
 | Search                                        | top right, opens in the panel **(new)** | `⌘K` / `Ctrl K`    |
+| Back and forward through where you were       | top bar, left **(new)**                 | `⌘[` `⌘]`          |
 | What happened                                 | bell, top right, opens in the panel     |                    |
 | Something didn't save, you're offline         | top bar, only while true                |                    |
+
+The left pane runs the full height with the workspace name at its top.
 
 Today: the top bar holds the logo, workspace switcher, failed-writes
 tray, bell and your menu. Boards are a separate page at `/`, search is a
@@ -42,13 +45,43 @@ separate page at `/search`, and there is no shortcut for either.
 1. It holds **one** thing.
 2. A **card** or a **chat** is a place you stay in. **Notifications** and
    **search** are glances: closing one brings back what you had.
-3. Something opened from a glance shows "← Notifications" or "← Search".
+3. The panel header says where back goes ("← #12 · Roadmap").
 4. It stays open when you change boards. A card from another board names
    its board.
 5. It sits beside the board and does not dim or block it. Today it covers
    the board with a backdrop.
 6. `Esc` closes the top-most thing: a menu, then an edit, then the panel.
 7. Text you typed is still there when you return.
+
+## Back returns to where you were **(new)**
+
+Back means the last **state** of the app, not the last page: board, open
+card, its tab, filter and scroll position.
+
+- Card A on board 1, then card B on board 2 from a notification: back
+  gives board 1 with card A on the same tab.
+- The top bar arrows, `⌘[` / `⌘]` and the phone or browser back gesture
+  all do this. The gesture leaves Orbit only when there is nothing left to
+  go back to.
+- Notifications and search are glances: they never become a step. Closing
+  a panel does not add one either.
+- Changing a tab or filter updates the current step instead of adding one.
+- Collapsing a list is a preference, not a step.
+- A step whose card or board you can no longer see says so.
+
+## Colour **(new)**
+
+Each workspace has one colour, butter yellow by default. The owner sets
+the workspace default; each member may pick their own. Building it changes the frozen
+tokens of [ADR-0016](../../decisions/0016-frozen-design-token-layer.md),
+so it needs a new decision record.
+
+- Backgrounds and panels are almost pure white (light) or black (dark),
+  with only a faint trace of the colour. Dark gets the lightest touch.
+- Selected things (open card, current board, name chips) are a slightly
+  different gray, not a block of colour.
+- The bright accent appears only where it means something: the selection
+  bar or border, main buttons and notification badges.
 
 ## What each screen holds
 
@@ -90,5 +123,5 @@ message.
 ## Phone
 
 The middle is what you see. A slim rail at the side opens the left pane
-over it. The panel takes the whole screen, and the system Back button
-closes it. The top bar keeps Search and the bell.
+over it. The panel takes the whole screen, and the system Back gesture
+returns to the state before it. The top bar keeps Search and the bell.

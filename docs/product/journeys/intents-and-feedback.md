@@ -40,18 +40,19 @@ today.
 
 ## Lists and boards
 
-| Action                   | You mean                   | You see                  | Others looking see                                | Bell                      | Undo           |
-| ------------------------ | -------------------------- | ------------------------ | ------------------------------------------------- | ------------------------- | -------------- |
-| Add or rename a list     | shape the work             | screen                   | updates                                           | nobody                    | rename, delete |
-| Delete an empty list     | we don't need this stage   | confirm, then screen     | disappears                                        | nobody                    | none           |
-| Create a board           | a new stream of work       | it opens                 | appears in their left pane                        | nobody                    | retire         |
-| Rename, describe a board | clearer                    | screen                   | updates                                           | nobody                    | edit again     |
-| Give or change access    | let them in, or limit them | the row changes          | theirs flips between edit and view, with a line † | the person                | change back    |
-| Remove access            | keep them out              | confirm                  | F5                                                | the person                | give again     |
-| Let editors share        | trust the editors          | switch                   | switch changes                                    | nobody                    | switch off     |
-| Retire                   | this is over               | confirm: nothing is lost | read only; leaves their pane                      | nobody                    | revive         |
-| Ask for access           | let me in                  | "Asked"                  |                                                   | owners and admins         | none           |
-| Grant or deny            | answer them                | item shows the answer    | other admins' item settles                        | the asker, and the person | change access  |
+| Action                    | You mean                   | You see                  | Others looking see                                | Bell                      | Undo           |
+| ------------------------- | -------------------------- | ------------------------ | ------------------------------------------------- | ------------------------- | -------------- |
+| Add or rename a list      | shape the work             | screen                   | updates                                           | nobody                    | rename, delete |
+| Delete an empty list      | we don't need this stage   | confirm, then screen     | disappears                                        | nobody                    | none           |
+| Create a board            | a new stream of work       | it opens                 | appears in their left pane                        | nobody                    | retire         |
+| Rename, describe a board  | clearer                    | screen                   | updates                                           | nobody                    | edit again     |
+| Give or change access     | let them in, or limit them | the row changes          | theirs flips between edit and view, with a line † | the person                | change back    |
+| Remove access             | keep them out              | confirm                  | F5                                                | the person                | give again     |
+| Let editors share         | trust the editors          | switch                   | switch changes                                    | nobody                    | switch off     |
+| Collapse or expand a list | I don't need this now      | a narrow strip           | nothing                                           | nobody                    | expand         |
+| Retire                    | this is over               | confirm: nothing is lost | read only; leaves their pane                      | nobody                    | revive         |
+| Ask for access            | let me in                  | "Asked"                  |                                                   | owners and admins         | none           |
+| Grant or deny             | answer them                | item shows the answer    | other admins' item settles                        | the asker, and the person | change access  |
 
 ## Talking
 
@@ -75,6 +76,13 @@ today.
 | Dismiss       | not now              | item leaves Unread              |             | find it under All |
 | Mark all read | I'm caught up        | number clears                   |             | none              |
 | Set how loud  | less or more of this | the choice                      |             | change it         |
+
+## Moving around
+
+| Action      | You mean               | You see                              | Undo    |
+| ----------- | ---------------------- | ------------------------------------ | ------- |
+| Back †      | where I just was       | the same board, card, tab and scroll | forward |
+| Close panel | I'm done looking at it | the middle pane                      | back    |
 
 ## People and workspace
 

@@ -17,9 +17,10 @@ Marks: **(new)** needs something Orbit does not have today.
 
 **Wants:** to know, without being pulled away.
 **Today:** a toast with a chime; clicking it navigates there at once.
-**Proposed:** the bell's number goes up and a small note shows under it
-for a few seconds: who, what, where. **Clicking opens the panel with that
-item expanded.** Your screen does not change.
+**Proposed:** the bell's number goes up and a small card shows over the
+middle pane: who, what, where. **Clicking expands that card where it is**,
+with Go to it and Dismiss. The right panel, your open card and its tab do
+not change.
 
 | If                                             | Then                                     |
 | ---------------------------------------------- | ---------------------------------------- |
@@ -33,6 +34,9 @@ item expanded.** Your screen does not change.
 **Wants:** "what needs me?" One list in the panel, newest first, unread
 marked, **Unread / All**. Several events on one card are one item ("Asha
 and 1 more on #12") **(new)**.
+
+Opening the bell borrows the right panel; closing it brings back what
+was there.
 
 **An item first expands where it is** **(new: showing context needs the
 comment and card read together)**:
@@ -61,12 +65,12 @@ there is no second section.
 
 **Wants:** to decide: now, or not.
 
-| Choice                               | Then                                                                                   |
-| ------------------------------------ | -------------------------------------------------------------------------------------- |
-| Go to it                             | the board changes if needed, the panel shows the exact spot, "← Notifications" returns |
-| Dismiss or close                     | you are exactly where you were                                                         |
-| Grant, deny, join, decline           | the item becomes the answer ("You gave Asha edit access")                              |
-| the thing is gone or no longer yours | the item says so; no broken page                                                       |
+| Choice                               | Then                                                                           |
+| ------------------------------------ | ------------------------------------------------------------------------------ |
+| Go to it                             | the board changes if needed, the panel shows the exact spot, back (N1) returns |
+| Dismiss or close                     | you are exactly where you were                                                 |
+| Grant, deny, join, decline           | the item becomes the answer ("You gave Asha edit access")                      |
+| the thing is gone or no longer yours | the item says so; no broken page                                               |
 
 ### K4 · A push on your device
 
@@ -100,6 +104,6 @@ cursor in the box.
 | nothing found        | "Nothing matches", offer to include finished cards                 |
 
 `↑ ↓` moves, `↵` opens. A card opens in the panel and the board behind
-does not change; "Show on board" moves there. "← Search" keeps the words
-and results. A board result switches the board. Offline: search what is
+does not change; "Show on board" moves there. Closing the card returns to
+the results with the words kept. A board result switches the board. Offline: search what is
 saved on the device, and say so **(new)**.
