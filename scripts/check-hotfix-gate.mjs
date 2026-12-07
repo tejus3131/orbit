@@ -231,7 +231,8 @@ async function main() {
     process.exit(1);
   }
 
-  const api = (p) => apiGet(`https://api.github.com/repos/${ev.repository}${p}`, token);
+  const github = (p) => apiGet(`https://api.github.com${p}`, token);
+  const api = (p) => github(`/repos/${ev.repository}${p}`);
 
   function violation(msg) {
     console.error(`::error title=hotfix-gate VIOLATION::${msg}`);
@@ -329,7 +330,8 @@ async function main() {
     );
     const dangling = [];
     for (const login of allLogins) {
-      const u = await api(`/users/${login}`);
+      // /users is not repo-scoped: under /repos it 404s for every login.
+      const u = await github(`/users/${login}`);
       if (u.__notFound) dangling.push(login);
     }
     if (dangling.length > 0) {
