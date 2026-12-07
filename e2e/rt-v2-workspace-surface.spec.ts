@@ -22,6 +22,8 @@
 // no change waited on a cadence refetch), and at most one
 // workspace-detail read in the measured window, which the rotation
 // refresh owns.
+// The observer's background polls are off (support/quiet.ts), so the
+// 20 s cadence cannot add a read to the window on a slow runner.
 // The role change runs on a member this journey creates and removes:
 // promoting a seeded one deletes their board grants.
 // Restoration: the invite is undone in-journey; the
@@ -31,6 +33,7 @@ import { expect, test, type Browser, type Page } from './support/test';
 
 import { gotoHydrated } from './support/board';
 import { createTempMember } from './support/fixtures';
+import { holdFor, muteBackgroundPolls, waitForQuiet } from './support/quiet';
 import { authFile, WORKSPACE_ALPHA } from './support/seed';
 
 test.use({ storageState: authFile('admin') });
@@ -55,14 +58,6 @@ async function pageAs(browser: Browser, state: string): Promise<Page> {
 const DETAIL_READ =
   /\/_server\/data\/(getWorkspaceSnapshot|getWorkspaceDetail|readWorkspaceDetail)/;
 
-/** The poll's tick signal (#308): the standing 20s poll's first read is
- *  the tiny getWorkspaceRevision cursor (its refresh is revision-gated),
- *  and the full detail read runs only when the revision moved — either
- *  response marks one tick. The verdict (detailReads) still counts only
- *  FULL detail reads: the cursor read is drift noise, never a re-read. */
-const POLL_TICK =
-  /\/_server\/data\/(getWorkspaceRevision|getWorkspaceSnapshot|getWorkspaceDetail|readWorkspaceDetail)/;
-
 /** Collect the observer's workspace-detail read URLs from `start` on. */
 function detailReads(page: Page): () => string[] {
   const seen: string[] = [];
@@ -84,25 +79,14 @@ function topicVersionReads(page: Page): () => number {
   return () => count;
 }
 
-/** Wait for the observer's NEXT poll tick (the revision cursor read, or
- *  a full detail read when a tick's cursor had moved) after `start` —
- *  one tick of the standing 20 s poll (engine poll, or a transport D3
- *  resnapshot). The zero-read window opens right after it, so the
- *  standing cadence cannot fire inside the window. */
-function waitForPollTick(page: Page): Promise<void> {
-  return page
-    .waitForResponse((res) => POLL_TICK.test(res.url()), { timeout: 45_000 })
-    .then(() => undefined);
-}
-
-/** Open the observer on a workspace surface: hydrate, wait for the
- *  initial detail read, confirm the v2 transport armed, let the open
- *  burst settle (hydration's pulls land in the first ~2 s), then wait
- *  out one poll tick. The returned collector starts AFTER the tick:
- *  from here on, every workspace-detail read is propagation-caused and
- *  fails the run. */
+/** Open the observer on a workspace surface with its background polls
+ *  off: hydrate, wait for the initial detail read, confirm the v2
+ *  transport armed, then wait until the page is quiet. The returned
+ *  collector starts there: from here on, every workspace-detail read is
+ *  propagation-caused and fails the run. */
 async function openObserver(page: Page, path: string): Promise<() => string[]> {
   const marker = topicVersionReads(page);
+  await muteBackgroundPolls(page);
   const initialRead = page.waitForResponse((res) => DETAIL_READ.test(res.url()), {
     timeout: 30_000,
   });
@@ -114,8 +98,7 @@ async function openObserver(page: Page, path: string): Promise<() => string[]> {
       message: 'the v2 transport read the topic version (the flag-on marker)',
     })
     .toBeGreaterThanOrEqual(1);
-  await page.waitForTimeout(3_000);
-  await waitForPollTick(page);
+  await waitForQuiet(page);
   return detailReads(page);
 }
 
@@ -147,7 +130,7 @@ test('members: a role change rides the topic with zero workspace-detail reads', 
       await expect(observerSelect).toHaveValue('member', { timeout: 10_000 });
     });
 
-    await page.waitForTimeout(1_500);
+    await holdFor(page, 1_500);
     const observed = reads();
     // ≤1: the version-rotation refresh's single re-land (see the header).
     expect(
@@ -190,7 +173,7 @@ test('members: an invite created and revoked rides the topic with zero workspace
     await expect(page.getByText(email)).toHaveCount(0, { timeout: 10_000 });
   });
 
-  await page.waitForTimeout(1_500);
+  await holdFor(page, 1_500);
   const observed = reads();
   // ≤1: the version-rotation refresh's single re-land (see the header).
   expect(
@@ -242,7 +225,7 @@ test('tags: a create and a rename ride the topic with zero workspace-detail read
     await expect(page.getByText(`#${name}`, { exact: true })).toHaveCount(0);
   });
 
-  await page.waitForTimeout(1_500);
+  await holdFor(page, 1_500);
   const observed = reads();
   // ≤1: the version-rotation refresh's single re-land (see the header).
   expect(
@@ -288,7 +271,7 @@ test('teams: a create and a membership ride the topic with zero workspace-detail
   await expect(page.getByRole('heading', { name: `@${teamName}` })).toBeVisible({
     timeout: 10_000,
   });
-  await page.waitForTimeout(3_000);
+  await waitForQuiet(page);
   const teamReads = detailReads(page);
 
   await test.step('add Mia to the team', async () => {
@@ -304,7 +287,7 @@ test('teams: a create and a membership ride the topic with zero workspace-detail
     });
   });
 
-  await page.waitForTimeout(1_500);
+  await holdFor(page, 1_500);
   const observed = teamReads();
   // ≤1: the version-rotation refresh's single re-land (see the header).
   expect(

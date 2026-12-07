@@ -113,3 +113,15 @@ export async function boardListSaved(page: Page): Promise<void> {
     )
     .toBe(true);
 }
+
+/** Wait until the board's side panels are downloaded. The board fetches
+ *  them in idle time, a moment after it renders: a journey with no service
+ *  worker that goes offline sooner cannot open them. */
+export async function boardPanelsLoaded(page: Page): Promise<void> {
+  await page.waitForFunction(() => {
+    const loaded = performance.getEntriesByType('resource').map((entry) => entry.name);
+    return ['CardDrawer', 'BoardChat', 'BoardSettings', 'SidePanel'].every((panel) =>
+      loaded.some((url) => url.includes(panel)),
+    );
+  });
+}

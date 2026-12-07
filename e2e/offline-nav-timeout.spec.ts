@@ -22,6 +22,7 @@
 // paused by the route resumes on `unroute`, which is how the
 // recovering-hop legs run.
 import { expect, test, type Browser, type BrowserContext, type Page } from './support/test';
+import { holdFor } from './support/quiet';
 
 import { boardListSaved, column, gotoHydrated, openHome } from './support/board';
 import { authFile, BOARDS, ROLES, WORKSPACE_ALPHA } from './support/seed';
@@ -171,7 +172,7 @@ test('lie-fi: network-only routes keep waiting — the budget never answers sign
   // /sign-in by now and the URL would have moved.
   const hung = hangNetwork(ctx);
   const navigation = page.goto('/sign-in');
-  await page.waitForTimeout(9_000);
+  await holdFor(page, 9_000);
   expect(page.url(), 'the navigation keeps waiting on the network').toBe(homeUrl);
 
   // The hop recovers: the paused fetch resumes (unroute continues the

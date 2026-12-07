@@ -12,12 +12,14 @@
 // fold's revision events keep the poll's cursor question answered from
 // the cache, and the transport's arming is visible in its
 // topic-version read.
+// The observer's background polls are off (support/quiet.ts).
 // Restoration: the card is resolved (resolved cards stay in the
 // capsule, the seed tolerates them) and the created list is left — the
 // seed's names carry the run id, so reruns never collide.
 import { expect, test, type Browser, type Page } from './support/test';
 
 import { card, column, gotoHydrated, scrollToCard } from './support/board';
+import { muteBackgroundPolls, waitForQuiet } from './support/quiet';
 import { authFile, BOARDS } from './support/seed';
 
 test.use({ storageState: authFile('member') });
@@ -61,6 +63,7 @@ test("a teammate's card changes arrive through the topic with zero snapshot read
     (res) => /\/_server\/data\/getBoardSnapshot/.test(res.url()),
     { timeout: 30_000 },
   );
+  await muteBackgroundPolls(page);
   await gotoHydrated(page, boardPath);
   await initialSnapshot;
   await expect(page.getByText('Seed card 4').first()).toBeVisible();
@@ -74,12 +77,10 @@ test("a teammate's card changes arrive through the topic with zero snapshot read
     })
     .toBeGreaterThanOrEqual(1);
 
-  // The open burst settles first: hydration's pulls, the #251
-  // refresh-on-join and the warm fetches all land in the first ~2 s —
-  // the criterion's "after initial load" starts after them. (The probe
-  // run showed all open reads inside the first 0.5 s.) From here on,
-  // every getBoardSnapshot is a propagation refetch and fails the run.
-  await page.waitForTimeout(3_000);
+  // The open burst settles first (hydration's pulls, the #251
+  // refresh-on-join, the warm fetches): from here on, every
+  // getBoardSnapshot is a propagation refetch and fails the run.
+  await waitForQuiet(page);
 
   // The Offline chip reads the wire that CARRIES the board (card #289's
   // follow-up): with the flag on that is the v2 transport, whose topic
@@ -185,6 +186,7 @@ test("a teammate's card changes arrive through the topic with zero snapshot read
 
   await test.step('move the card to To do', async () => {
     const renamed = `${title} renamed`;
+    await waitForQuiet(olivia);
     await card(olivia, renamed).dragTo(column(olivia, 'To do'));
     await scrollToCard(olivia, renamed);
     await expect(card(column(olivia, 'To do'), renamed)).toBeVisible();

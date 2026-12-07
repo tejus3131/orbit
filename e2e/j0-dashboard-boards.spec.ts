@@ -17,6 +17,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 
 import { expect, test, type Page } from './support/test';
+import { holdFor } from './support/quiet';
 
 import { gotoHydrated } from './support/board';
 import { signInWithMagicLink } from './support/auth';
@@ -271,7 +272,7 @@ test('a full load of a board route mounts exactly one <main>', async ({ browser 
   // Let the live channel join and the first revalidate land: #231's
   // throw fired on a snapshot emission, not on first paint, and it was
   // never a pageerror — the console assertion is what catches it.
-  await page.waitForTimeout(2_000);
+  await holdFor(page, 2_000);
   expect(pageErrors(), 'no uncaught errors on the board route').toEqual([]);
   expect(consoleErrors(), 'no console errors on the board route (#231)').toEqual([]);
   await context.close();

@@ -5,6 +5,7 @@
 // dashboard, a board and the members page, both as full loads and as
 // client navigations (a leave must not leave a second socket behind).
 import { expect, test, type Page } from './support/test';
+import { holdFor } from './support/quiet';
 
 import { card, openWorkspace } from './support/board';
 import { BOARDS, WORKSPACE_ALPHA, authFile } from './support/seed';
@@ -40,7 +41,7 @@ function wireTracker(page: Page) {
 async function expectOneSocket(page: Page, wire: ReturnType<typeof wireTracker>): Promise<void> {
   await expect.poll(wire.open, { timeout: 15_000 }).toBe(1);
   // Past the lazy hub chunks' joins (theme, inbox, surface topics).
-  await page.waitForTimeout(3_000);
+  await holdFor(page, 3_000);
   expect(wire.open()).toBe(1);
   expect(wire.peak()).toBe(1);
 }

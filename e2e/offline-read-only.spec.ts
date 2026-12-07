@@ -3,7 +3,14 @@
 // reconnect without a reload.
 import { expect, test, type Page } from './support/test';
 
-import { card, column, gotoHydrated, liveBoard, openWorkspace } from './support/board';
+import {
+  card,
+  column,
+  gotoHydrated,
+  liveBoard,
+  openWorkspace,
+  boardPanelsLoaded,
+} from './support/board';
 import { dropMidSend } from './support/network';
 import { BOARDS, authFile } from './support/seed';
 
@@ -42,6 +49,8 @@ test('offline: the board, its cards and chat read, and nothing can be changed', 
   await composer.click();
   await composer.fill('half-typed before the drop');
 
+  // The chat panel is opened offline below.
+  await boardPanelsLoaded(page);
   await context.setOffline(true);
 
   await test.step('the drawer: no composer, no resolve, and it says why', async () => {

@@ -21,11 +21,14 @@
 // fold's null-read removal rule (rt-dashboard's unit tests hold the
 // verdict; staging an invisible board here would need a second
 // workspace's private board to leak into the fixture).
+// The observer's background polls are off (support/quiet.ts), so the
+// 20 s cadence cannot add a read to the window on a slow runner.
 // Restoration: the created board is retired in-journey; its name carries
 // the run id, so reruns never collide (j6's precedent).
 import { expect, test, type Browser, type Page } from './support/test';
 
 import { gotoHydrated, openWorkspace } from './support/board';
+import { holdFor, muteBackgroundPolls, waitForQuiet } from './support/quiet';
 import { authFile } from './support/seed';
 
 test.use({ storageState: authFile('admin') });
@@ -64,22 +67,14 @@ function topicVersionReads(page: Page): () => number {
   return () => count;
 }
 
-/** Wait for the observer's NEXT boards read after `start` — one tick of
- *  the standing 20 s poll. The zero-read window opens right after it, so
- *  the standing cadence cannot fire inside the window. */
-function waitForPollTick(page: Page): Promise<void> {
-  return page
-    .waitForResponse((res) => BOARDS_READ.test(res.url()), { timeout: 45_000 })
-    .then(() => undefined);
-}
-
-/** Open the observer on the dashboard: hydrate, wait for the initial
- *  boards read, confirm the v2 transport armed, let the open burst
- *  settle (hydration's pulls land in the first ~2 s), then wait out one
- *  poll tick. The returned collector starts AFTER the tick: from here
- *  on, every boards read is propagation-caused and fails the run. */
+/** Open the observer on the dashboard with its background polls off:
+ *  hydrate, wait for the initial boards read, confirm the v2 transport
+ *  armed, then wait until the page is quiet. The returned collector starts
+ *  there: from here on, every boards read is propagation-caused and fails
+ *  the run. */
 async function openObserver(page: Page): Promise<() => string[]> {
   const marker = topicVersionReads(page);
+  await muteBackgroundPolls(page);
   const initialRead = page.waitForResponse((res) => BOARDS_READ.test(res.url()), {
     timeout: 30_000,
   });
@@ -91,8 +86,7 @@ async function openObserver(page: Page): Promise<() => string[]> {
       message: 'the v2 transport read the topic version (the flag-on marker)',
     })
     .toBeGreaterThanOrEqual(1);
-  await page.waitForTimeout(3_000);
-  await waitForPollTick(page);
+  await waitForQuiet(page);
   return boardsReads(page);
 }
 
@@ -137,7 +131,7 @@ test('boards: a create and a rename ride the topic with zero boards reads', asyn
     await expect(page.getByText(boardName, { exact: true })).toHaveCount(0);
   });
 
-  await page.waitForTimeout(1_500);
+  await holdFor(page, 1_500);
   const observed = reads();
   // ≤1: the version-rotation refresh's single re-land (see the header).
   expect(
@@ -175,6 +169,7 @@ test('boards: a retire removes the card in-frame with zero boards reads', async 
   const reads = await openObserver(page);
 
   const olivia = await pageAs(browser, authFile('owner'));
+  await muteBackgroundPolls(olivia);
   await openWorkspace(olivia, 'Seed Alpha');
   await olivia.getByRole('button', { name: '+ New board' }).click({ timeout: 10_000 });
   await olivia.getByPlaceholder('Q4 launch, Bug triage…').fill(boardName, { timeout: 10_000 });
@@ -183,10 +178,8 @@ test('boards: a retire removes the card in-frame with zero boards reads', async 
   // journey one's verdict; here it is the setup).
   const card = page.locator('a').filter({ has: page.getByText(boardName, { exact: true }) });
   await expect(card.first()).toBeVisible({ timeout: 10_000 });
-  // Her window opens just after one of her own poll ticks, like the
-  // observer's: otherwise the 20 s cadence can fire inside it and count
-  // as a second read.
-  await waitForPollTick(olivia);
+  // Her window opens once her own page is quiet, like the observer's.
+  await waitForQuiet(olivia);
   const oliviaReads = boardsReads(olivia);
 
   await test.step('retire the board from the dashboard card', async () => {
@@ -203,7 +196,7 @@ test('boards: a retire removes the card in-frame with zero boards reads', async 
     });
   });
 
-  await page.waitForTimeout(1_500);
+  await holdFor(page, 1_500);
   const observed = reads();
   expect(
     observed.length,

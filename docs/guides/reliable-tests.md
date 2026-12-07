@@ -20,6 +20,7 @@ is in [`testing.md`](./testing.md); this page is about not lying.
 | One journey at a time on each database                | `workers: 1` in [`playwright.config.ts`](../../playwright.config.ts) |
 | A journey leaves the shared seed as it found it       | the guard in [`e2e/support/test.ts`](../../e2e/support/test.ts)      |
 | Journeys take `test` from there, so the guard applies | `scripts/check-e2e.mjs` (part of `pnpm lint`)                        |
+| No journey sleeps with `waitForTimeout`               | `scripts/check-e2e.mjs`                                              |
 | A new or changed spec passes three times, no retry    | the `repeat` job in `e2e-full`                                       |
 | A flaky journey does not stay unnoticed               | nightly runs use `--fail-on-flaky-tests`                             |
 
@@ -49,8 +50,14 @@ whenever a test is added or the shard count moves.
 ## Wait for facts, not for time
 
 - Wait for something the app shows: a row, a badge clearing, a response.
-  `page.waitForTimeout` guesses how fast the machine is, and CI runners
-  are slower and uneven.
+  A fixed sleep guesses how fast the machine is, and CI runners are
+  slower and uneven. `waitForTimeout` is refused in journeys.
+- Before counting requests or reading a starting value, use
+  `waitForQuiet` from
+  [`e2e/support/quiet.ts`](../../e2e/support/quiet.ts). A badge read
+  before its data lands says 0.
+- `holdFor` (same file) is only for giving a thing that must **not**
+  happen the chance to happen, and for server rate limits.
 - Use web-first assertions (`await expect(locator).toBeVisible()`), which
   retry. A value read once with `locator.count()` or `isVisible()` and
   then compared does not.
@@ -59,12 +66,25 @@ whenever a test is added or the shard count moves.
   window. "Kill the socket and write before it reconnects" is a race;
   "block reconnects, write, then unblock" is not.
 
+## Before going offline or dragging
+
+- Cut the network only once the device holds what the next step needs.
+  The app downloads panels and saves lists a moment **after** the screen
+  renders: use `boardPanelsLoaded` or `boardListSaved` from
+  [`e2e/support/board.ts`](../../e2e/support/board.ts).
+- Drag only after `waitForQuiet`. A refresh that re-renders the card
+  mid-drag drops the drag without a word.
+
 ## Counting requests
 
 "Zero refetches" assertions are the most fragile and the most valuable.
 
-- Open the counting window only after the page is quiet: initial reads
-  done and one poll tick passed.
+- Call `muteBackgroundPolls` on the watched page **before** it loads.
+  The app re-reads on a 20 s timer, and a tick inside your window looks
+  exactly like a refetch your write caused. A test that passes only
+  because its window usually closes before the tick fails on a slow
+  runner.
+- Open the counting window after `waitForQuiet`.
 - Count only the observer's own requests, and only the kind you mean.
 - Count requests by when they were **sent**, not when they were
   answered. A read already on its way when you cut the network (or open
@@ -103,7 +123,8 @@ Treat "flaky" in a report as a failure you have not read yet.
 
 - [ ] Imports `test` from `./support/test`.
 - [ ] Creates what it mutates; cleanup is in a `finally`.
-- [ ] No fixed sleep stands in for a signal.
+- [ ] No `holdFor` stands in for a signal.
+- [ ] A request-counting journey mutes the polls and waits for quiet.
 - [ ] Passes alone on a fresh database, and with `--repeat-each=3`.
 - [ ] Fails when the behaviour it guards is broken. A test that cannot
       go red proves nothing.

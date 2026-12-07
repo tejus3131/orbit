@@ -4,6 +4,7 @@
 import { expect, test } from './support/test';
 
 import { card, column, gotoHydrated, openWorkspace } from './support/board';
+import { waitForQuiet } from './support/quiet';
 import { authFile } from './support/seed';
 
 test.use({ storageState: authFile('owner') });
@@ -71,6 +72,8 @@ test(
     });
 
     await test.step('drag the card to In progress, and it stays there', async () => {
+      // Quiet first: a refresh that re-renders the card mid-drag drops the drag.
+      await waitForQuiet(page);
       const saved = page.waitForResponse((res) => /\/_server\/data\/moveCard/.test(res.url()));
       await card(page, renamed).dragTo(column(page, 'In progress'));
       await expect(card(column(page, 'In progress'), renamed)).toBeVisible();
