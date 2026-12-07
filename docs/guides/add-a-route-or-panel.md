@@ -127,16 +127,15 @@ The pattern every live page uses (`search.tsx`, the board route):
    (audit A-37).
 2. **Live:** the rt v2 transport's topics (`board:`, `workspace:`,
    `user:`) through a source module such as `lib/workspaces/rt-detail.ts`
-   (the server `live()` producers remain only for the server render's
-   first value). See
+   (the server render reads one seed value, `src/lib/boards/seed.ts`). See
    [add-a-realtime-event.md](./add-a-realtime-event.md).
 3. **Writes:** go through a sync engine (`createEngine` /
    `createBoardEngine` in `src/lib/sync/`) and an op registry. See
    [add-a-mutation-or-mcp-op.md](./add-a-mutation-or-mcp-op.md).
 4. **Warm open:** wrap the stream with
-   `cachedStream('<key>', () => live(key), '<perf-mark>')` from
+   `cachedStream('<key>', () => source(key), '<perf-mark>')` from
    `src/lib/cache.ts`. The cached value paints immediately and the live
-   producer revalidates behind it. Wrap the first value with
+   source revalidates behind it. Wrap the first value with
    `perfFirstValue(..., '<route>-open')` (`src/lib/perf.ts`) so the open
    time shows up in `?perf=1` and telemetry. Budgets are in
    [performance-rules.md](../standards/performance-rules.md).
@@ -221,8 +220,7 @@ panel should:
   in light and dark mode.
 - The canonical test if the page shows entity names.
 - Offline: open the page, go offline, reload. App routes should paint the
-  shell. Writes queue in memory only today (card #144), so a reload
-  loses them.
+  saved data, read only (ADR-0026).
 - `pnpm preflight` (format, lint, typecheck, knip, unit tests, build).
 
 ## Checklist
