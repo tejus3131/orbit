@@ -288,6 +288,21 @@ test('row 7 — socket killed mid-burst: the board converges within 10 s via the
         });
         this.addEventListener('error', () => log('socket ERROR'));
         this.addEventListener('message', (ev) => {
+          // realtime-js (vsn 2) delivers broadcasts as BINARY frames; a
+          // text-only logger shows a healthy wire as silent (#322). Print
+          // a decoded head so topic + event stay greppable.
+          if (typeof ev.data !== 'string') {
+            void Promise.resolve(
+              ev.data instanceof Blob ? ev.data.arrayBuffer() : (ev.data as ArrayBuffer),
+            ).then((buf) => {
+              const bytes = new Uint8Array(buf);
+              const head = new TextDecoder()
+                .decode(bytes.slice(0, 160))
+                .replace(/[^\x20-\x7e]/g, '.');
+              log(`recv BINARY bytes=${bytes.length} head=${head}`);
+            });
+            return;
+          }
           const s = wire(ev.data);
           if (s) log(`recv ${s}`);
         });
