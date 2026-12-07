@@ -5,7 +5,7 @@
 **Owner:** Tejus Gupta <hello@tejusgupta.dev>  
 **Created:** 2026-11-26  
 **Last reviewed:** 2026-12-05  
-**Last verified:** 2026-12-05  
+**Last verified:** 2026-12-07  
 **Describes:** current  
 **Review trigger:** any workflow or deploy-matrix change (same-commit rule)  
 **Purpose:** The branch model, environments, workflows, and deploy matrix.
@@ -568,14 +568,12 @@ hotfix-only carve-out that the next reader must re-verify. The
 required-check flip: `e2e-full` joins BOTH rulesets' lists.
 
 - **`shard` (matrix 1..4):** Playwright's own `--shard=i/4` split of
-  the `chromium` project plus the flag-on `chromium-rtv2-board` project
-  (`pnpm exec playwright test --project=chromium
---project=chromium-rtv2-board --shard=i/4` — called directly, because
-  pnpm forwards a literal `--`
-  to the script and the flag would be read as a file filter). The
-  rt-v2 project (#289) rides the flag-on :3100 server — the only
-  webServer whose env carries the forcing PostHog mock — so the
-  flag-on board surface gates every PR. Each
+  the `chromium` project (`pnpm exec playwright test --project=chromium
+--shard=i/4` — called directly, because pnpm forwards a literal `--`
+  to the script and the flag would be read as a file filter). The rt v2
+  journeys (board, chat/comments, workspace, dashboard, inbox, proof) run
+  in this project like any other since #296 removed the `rt_v2_*` flags
+  and their forced-flag servers. Each
   job builds its own production build on :3000 and its **own** local
   Supabase stack (`dev:stack` — fresh-init migrates + seeds, #307) — journeys in different
   shards are physically isolated and cannot resync each other's
