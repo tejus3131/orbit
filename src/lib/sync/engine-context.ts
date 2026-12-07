@@ -32,6 +32,8 @@ export interface SyncContext<S extends object> {
   ops: { list: PendingOp[] };
   setOps: DraftSetter<{ list: PendingOp[] }>;
   specs: Map<string, OpSpec<S>>;
+  /** Terminally failed ops: their guards are released at once (#321). */
+  refused: Set<string>;
   /** #230 — follow-ups parked behind a create still minting their id. */
   parked: Map<string, OpSpec<S>>;
   /** #144 — in-flight ops with NO server call running (replayed or

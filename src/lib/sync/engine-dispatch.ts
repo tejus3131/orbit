@@ -171,8 +171,9 @@ export function createEngineDispatch<S extends object>(
         ctx.dismiss(id);
         return;
       }
-      // Mark failed (guards drop via status) and re-merge: the durable
-      // state wins again for this op's entities — that IS the revert.
+      // Mark failed (guards drop) and re-merge: the durable state wins
+      // again for this op's entities — that IS the revert.
+      ctx.refused.add(id);
       ctx.setOps((draft) => {
         const op = draft.list.find((entry) => entry.id === id);
         if (op && op.status === 'inFlight') {
@@ -238,6 +239,7 @@ export function createEngineDispatch<S extends object>(
         op.at = Date.now();
       }
     });
+    ctx.refused.delete(opId);
     ctx.resumed.add(opId);
     // The revert undid the local change on failure — re-apply it.
     ctx.setView((draft) => {

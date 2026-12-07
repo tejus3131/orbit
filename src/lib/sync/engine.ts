@@ -226,6 +226,10 @@ function createEngineBody<S extends object>(
   // reliably land.
 
   const specs = new Map<string, OpSpec<S>>();
+  /** Ops that failed for good. A plain set on purpose: the `failed`
+   *  status is a store write, which the revert's own merge may not read
+   *  yet, and a guard still held there keeps the refused value (#321). */
+  const refused = new Set<string>();
   // #230 — follow-ups behind pending creates. A create's echo resolves
   // the durable ids its temp ids minted (its resolveIds, read off the
   // retiring snapshot); a follow-up on the provisional row (an edit or
@@ -281,6 +285,7 @@ function createEngineBody<S extends object>(
     ops,
     setOps,
     specs,
+    refused,
     parked,
     held,
     resumed,
@@ -314,7 +319,7 @@ function createEngineBody<S extends object>(
   const keepSet = () => {
     const keep = new Set<string>();
     for (const op of ops.list) {
-      if (op.status !== 'inFlight') continue;
+      if (op.status !== 'inFlight' || refused.has(op.id)) continue;
       for (const id of op.guards) keep.add(id);
       for (const id of op.tempIds) keep.add(id);
     }
