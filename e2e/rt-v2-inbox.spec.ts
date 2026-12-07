@@ -18,6 +18,7 @@ import { expect, test, type Browser, type Page } from './support/test';
 
 import { card, gotoHydrated, liveBoard, scrollToCard } from './support/board';
 import { signInWithMagicLink } from './support/auth';
+import { waitForQuiet } from './support/quiet';
 import { authFile, BEA, BOARDS, TAGS, WORKSPACE_ALPHA } from './support/seed';
 
 test.use({ storageState: authFile('admin') });
@@ -69,11 +70,14 @@ test('bell: a mention and its read state ride the personal topic across two cont
   const v1A = v1InboxRequests(page);
   await gotoHydrated(page, '/');
   const countA = unreadCount(page);
+  // Quiet first: a badge read before the inbox lands says 0.
+  await waitForQuiet(page);
   const baseA = await countA();
   const b = await pageAs(browser, authFile('admin'));
   const v1B = v1InboxRequests(b);
   await gotoHydrated(b, '/');
   const countB = unreadCount(b);
+  await waitForQuiet(b);
   const baseB = await countB();
 
   const olivia = await pageAs(browser, authFile('owner'));
@@ -132,23 +136,28 @@ test('invite: an accept-elsewhere flips the badge in the other context', async (
   const b = await contextB.newPage();
   await gotoHydrated(b, '/');
 
+  // The newest invite row: an earlier run (a retry, a repeat) leaves its
+  // own accepted one below it.
+  const inviteRow = (page: Page) =>
+    page.locator('aside li').filter({ hasText: 'invited you to' }).first();
+
   await test.step('the invite row lands live in both contexts', async () => {
     for (const [label, context] of [
       ['A', a],
       ['B', b],
     ] as const) {
       await context.locator('button[title="Notifications"]').click();
-      await expect(
-        context.locator('aside').getByText('invited you to', { exact: false }),
-        `context ${label} invite row`,
-      ).toBeVisible({ timeout: 10_000 });
+      await expect(inviteRow(context), `context ${label} invite row`).toContainText(
+        'Tap to accept',
+        { timeout: 10_000 },
+      );
     }
   });
 
   await test.step('accepting in A flips B’s badge to Accepted in-frame', async () => {
-    await a.locator('aside').getByRole('button', { name: 'Accept', exact: true }).click();
+    await inviteRow(a).getByRole('button', { name: 'Accept', exact: true }).click();
     await expect(
-      b.locator('aside').getByText('Accepted ✓'),
+      inviteRow(b).getByText('Accepted ✓'),
       'context B invite badge (the accept happened in A)',
     ).toBeVisible({ timeout: 10_000 });
   });

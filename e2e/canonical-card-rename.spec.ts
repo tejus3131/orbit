@@ -26,6 +26,7 @@
 import { expect, test, type Browser, type Page } from './support/test';
 
 import { card, gotoHydrated, liveBoard } from './support/board';
+import { holdFor, muteBackgroundPolls, waitForQuiet } from './support/quiet';
 import { authFile, BOARDS } from './support/seed';
 
 test.use({ storageState: authFile('member') });
@@ -123,6 +124,7 @@ test('a card rename reaches the face, the drawer and the citation chip in one fr
   const renamed = `canonical-card-${run}`;
 
   // ── the observer's setup (writes BEFORE the measure window) ──────────
+  await muteBackgroundPolls(page);
   await gotoHydrated(page, `/b/${BOARDS.roadmap}`);
 
   // A board-chat message citing the card: a backlink chip naming it. The
@@ -158,13 +160,14 @@ test('a card rename reaches the face, the drawer and the citation chip in one fr
   await expect(drawer).toBeVisible();
   const headerTitle = drawer.locator('span.truncate');
   await expect(headerTitle).toHaveText(CARD_TITLE);
-  await page.waitForTimeout(3_500);
+  await waitForQuiet(page);
 
   // Observer 2: a second page of the SAME member, holding the chat panel
   // open on the citing message (via the board's own chat deep link). Its
   // own page loads (the chat fetch) must land BEFORE the window so nothing
   // is excused by load-time activity.
   const chatPage = await page.context().newPage();
+  await muteBackgroundPolls(chatPage);
   let chatSeen: () => Seen[] = () => [];
   try {
     await gotoHydrated(chatPage, `/b/${BOARDS.roadmap}?chat=${messageId}`);
@@ -174,7 +177,7 @@ test('a card rename reaches the face, the drawer and the citation chip in one fr
     const chatChip = chatMessage.locator('.orb-card-ref');
     await expect(chatMessage).toBeVisible();
     await expect(chatChip).toHaveText('Roadmap › Seed card 20');
-    await chatPage.waitForTimeout(3_500);
+    await waitForQuiet(chatPage);
 
     // ── the zero-network window on BOTH observers: everything their pages
     // fetch from here until every surface has moved (plus a settle) is a
@@ -223,7 +226,7 @@ test('a card rename reaches the face, the drawer and the citation chip in one fr
       await expect(chatChip).toHaveText(`Roadmap › ${renamed}`);
       expect(page.url()).toContain(`/b/${BOARDS.roadmap}`);
       // Let any late fetch land inside the window before judging.
-      await page.waitForTimeout(2_000);
+      await holdFor(page, 2_000);
 
       // THE CRITERION: zero network calls on EITHER observing page from
       // the rename's send onward. The repaint rode the entity store (the

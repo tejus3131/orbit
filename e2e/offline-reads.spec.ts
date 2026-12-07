@@ -18,7 +18,7 @@
 //
 // Nothing is written offline (no outbox rows, no seen marks): the walk
 // opens and reads, and leaves the seed as it found it.
-import { expect, test, type Page } from './support/test';
+import { expect, test, type Page, type Request } from './support/test';
 
 import { card, gotoHydrated, liveBoard } from './support/board';
 import { authFile, BOARDS, WORKSPACE_ALPHA } from './support/seed';
@@ -85,11 +85,18 @@ test('offline reads: every cache-backed surface paints from the device, and noth
   await expect(page.getByText('Olivia Owner')).toBeVisible();
 
   // ── the offline leg: zero successful network calls from here on ──────
+  // Only requests SENT after the cut count. The members page's own read
+  // may still be on its way when the network goes, and its answer
+  // landing afterwards says nothing about the offline app.
+  await context.setOffline(true);
+  const sentOffline = new Set<Request>();
+  page.on('request', (request) => sentOffline.add(request));
   const succeeded: string[] = [];
   page.on('response', (res) => {
-    if (res.status() < 400) succeeded.push(`${res.status()} ${res.url()}`);
+    if (sentOffline.has(res.request()) && res.status() < 400) {
+      succeeded.push(`${res.status()} ${res.url()}`);
+    }
   });
-  await context.setOffline(true);
 
   await test.step('roster: the members page keeps its rows', async () => {
     await expect(page.getByText('Olivia Owner')).toBeVisible();

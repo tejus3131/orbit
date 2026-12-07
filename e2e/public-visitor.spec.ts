@@ -14,6 +14,7 @@
 // the URL asked for, no document load may follow the first, and the
 // console must stay clean.
 import { expect, test, type Browser } from './support/test';
+import { holdFor } from './support/quiet';
 
 /** The public surfaces (#251): the dashboard (public by design — the
  *  signed-out CTA), the sign-in form, contact, the MCP docs, a legal
@@ -63,7 +64,7 @@ test('a no-cookie visitor keeps every public page, unredirected and unerrored (#
       // Hydration, the late queries and any (forbidden) document-load
       // redirect land here: a settled page cannot hide behind the
       // settle window.
-      await page.waitForTimeout(1500);
+      await holdFor(page, 1500);
 
       const landed = new URL(page.url());
       const stayed = landed.pathname === path;

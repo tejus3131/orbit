@@ -27,6 +27,7 @@
 import { expect, test, type Browser, type Page } from './support/test';
 
 import { gotoHydrated } from './support/board';
+import { holdFor, muteBackgroundPolls, waitForQuiet } from './support/quiet';
 import { authFile, BOARDS, ROLES, USERS, WORKSPACE_ALPHA } from './support/seed';
 
 test.use({ storageState: authFile('member') });
@@ -113,6 +114,7 @@ test('a member rename reaches the roster and the mention chip in one frame, with
   test.setTimeout(180_000);
 
   // ── the observer's setup (writes BEFORE the measure window) ──────────
+  await muteBackgroundPolls(page);
   await gotoHydrated(page, `/w/${WORKSPACE_ALPHA}/members`);
   const rosterRow = page.locator('li').filter({ hasText: VIC_EMAIL });
   await expect(rosterRow).toBeVisible();
@@ -151,13 +153,14 @@ test('a member rename reaches the roster and the mention chip in one frame, with
   // row either way.
   await gotoHydrated(page, `/w/${WORKSPACE_ALPHA}/members`);
   await expect(rosterRow.getByText(SEED_NAME, { exact: true })).toBeVisible();
-  await page.waitForTimeout(3_500);
+  await waitForQuiet(page);
 
   // Observer 2: a second page of the SAME member, holding the chat panel
   // open on the mentioning message (via the board's own chat deep link).
   // Its own page loads (the chat fetch) must land BEFORE the window so
   // nothing is excused by load-time activity.
   const chatPage = await page.context().newPage();
+  await muteBackgroundPolls(chatPage);
   let chatSeen: () => Seen[] = () => [];
   try {
     await gotoHydrated(chatPage, `/b/${BOARDS.roadmap}?chat=${messageId}`);
@@ -167,7 +170,7 @@ test('a member rename reaches the roster and the mention chip in one frame, with
     const chatChip = chatMessage.locator(`.orb-mention[data-user-id="${USERS.vic}"]`);
     await expect(chatMessage).toBeVisible();
     await expect(chatChip).toHaveText(`@${SEED_NAME}`);
-    await chatPage.waitForTimeout(3_500);
+    await waitForQuiet(chatPage);
 
     // ── the zero-network window on BOTH observers: everything their
     // pages fetch from the rename's send until every surface has moved
@@ -210,7 +213,7 @@ test('a member rename reaches the roster and the mention chip in one frame, with
       await expect(chatChip).toHaveText(`@${renamed}`);
       expect(page.url()).toContain('/members');
       // Let any late fetch land inside the window before judging.
-      await page.waitForTimeout(2_000);
+      await holdFor(page, 2_000);
 
       // THE CRITERION: zero network calls on EITHER observing page from
       // the rename's send onward. The repaint rode the entity store (the

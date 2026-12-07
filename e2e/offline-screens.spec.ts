@@ -15,7 +15,7 @@ import {
   type Page,
 } from './support/test';
 
-import { card, gotoHydrated, openHome } from './support/board';
+import { card, gotoHydrated, openHome, boardPanelsLoaded } from './support/board';
 import { authFile, BOARDS, WORKSPACE_ALPHA } from './support/seed';
 
 /** The shared "disabled, and why" note (src/components/OfflineNote). */
@@ -172,6 +172,7 @@ test('offline board settings are read only, access controls included', async ({ 
   await openHome(page);
   await page.locator(`a[href="/b/${BOARDS.roadmap}"]`).first().click();
   await page.locator('section[data-column]').first().waitFor({ state: 'visible', timeout: 15_000 });
+  await boardPanelsLoaded(page);
   await ctx.setOffline(true);
 
   // The settings drawer opens from cache: access and delegation disable

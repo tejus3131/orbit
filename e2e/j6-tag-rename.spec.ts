@@ -33,6 +33,7 @@
 import { expect, test, type Browser, type Page } from './support/test';
 
 import { card, gotoHydrated } from './support/board';
+import { holdFor, muteBackgroundPolls, waitForQuiet } from './support/quiet';
 import { authFile, BOARDS, TAGS, WORKSPACE_ALPHA } from './support/seed';
 
 test.use({ storageState: authFile('member') });
@@ -134,6 +135,7 @@ test('a tag rename reaches the board chips with zero refetches', async ({ page, 
   // app loads: the board page's own workspaceStream (ws-detail) is one
   // of the things this journey measures.
   await page.addInitScript(WS_PUSH_INIT);
+  await muteBackgroundPolls(page);
   await gotoHydrated(page, `/b/${BOARDS.roadmap}`);
   const faceChip = card(page, 'Seed card 20').getByText('#perf', { exact: true });
   await expect(faceChip).toBeVisible();
@@ -149,7 +151,7 @@ test('a tag rename reaches the board chips with zero refetches', async ({ page, 
   // '' to the board's workspace when the snapshot lands, and its
   // initial value pushes arrive here — so the baselines below start on
   // a quiet page and nothing is excused by load-time activity.
-  await page.waitForTimeout(3_500);
+  await waitForQuiet(page);
 
   // The actor renames in her own context (the per-tag page); Mia's
   // page stays put and must hear about it through realtime + the store.
@@ -185,7 +187,7 @@ test('a tag rename reaches the board chips with zero refetches', async ({ page, 
     await expect(drawerChip).toHaveCount(0);
     expect(page.url()).toContain(`/b/${BOARDS.roadmap}`);
     // Let any late fetch or push land inside the window before judging.
-    await page.waitForTimeout(1_500);
+    await holdFor(page, 1_500);
 
     // The whole criterion, both halves: boardStream folds the row and
     // (#243) the rename lands live under new identities, so the chips
@@ -220,6 +222,7 @@ test('a tag rename reaches the tags hub with zero refetches', async ({ page, bro
   // Observer: Mia already sitting on the hub (this test's page), with
   // the stream counter installed before the app loads.
   await page.addInitScript(WS_PUSH_INIT);
+  await muteBackgroundPolls(page);
   await gotoHydrated(page, `/w/${WORKSPACE_ALPHA}/tags`);
   const oldRow = page.locator('a').filter({ hasText: `#${TAGS.perf.name}` });
   await expect(oldRow).toBeVisible();
@@ -229,7 +232,7 @@ test('a tag rename reaches the tags hub with zero refetches', async ({ page, bro
   // then opens on a quiet, settled page: anything it catches is the
   // propagation's own shadow, so nothing is excused by pre-window
   // activity.
-  await page.waitForTimeout(3_500);
+  await waitForQuiet(page);
   const baselinePushes = await wsPushes(page);
   const fetched = collectRefetches(page);
 
@@ -254,7 +257,7 @@ test('a tag rename reaches the tags hub with zero refetches', async ({ page, bro
     });
     await expect(oldRow).toHaveCount(0);
     // Let any late fetch or push land inside the window before judging.
-    await page.waitForTimeout(2_000);
+    await holdFor(page, 2_000);
 
     // THE CRITERION, zero — not a budget, and nothing is excused by
     // pre-window activity: a settled hub fetches nothing, so whatever

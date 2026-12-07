@@ -36,6 +36,7 @@ import {
   removeSession,
   slow3G,
 } from './support/network';
+import { waitForQuiet } from './support/quiet';
 import { authFile, BOARDS, ROLES } from './support/seed';
 
 /** A fresh signed-in context — the journey owns its network condition. */
@@ -629,6 +630,10 @@ test('session removed: an in-app trip to the dashboard ends at sign-in, never th
 
   try {
     await openBoard(page);
+    // Let the board finish opening first. A session that dies while the
+    // page is still loading is a different race, and whether the device
+    // has saved its workspace choice by then depended on the machine.
+    await waitForQuiet(page);
 
     // The cookie jar is emptied while the tab stays open.
     await removeSession(context);
@@ -642,25 +647,11 @@ test('session removed: an in-app trip to the dashboard ends at sign-in, never th
     await page.waitForURL(/\/sign-in/, { timeout: 15_000 });
 
     // The ceremony returns to the dashboard (the root is the magic
-    // link's default landing), and the honest state is back. A fresh
-    // sign-in has no current workspace, so the dashboard shows the
-    // PICKER — the real workspaces listed under "Your workspaces",
-    // with its trailing create card as the healthy affordance. The
-    // FAKE was the zero-workspace CTA ALONE (the empty read replaced
-    // the whole dashboard), so the section heading and the real
-    // workspace buttons are the honest signals.
+    // link's default landing), and the honest state is back: the device
+    // kept its workspace choice, so the boards are there. The FAKE was
+    // the zero-workspace CTA over a dead read.
     await signInWithMagicLink(page, ROLES.member.email);
     await expect(page).toHaveURL(/\/$/, { timeout: 30_000 });
-    await expect(page.getByRole('heading', { name: 'Your workspaces' })).toBeVisible({
-      timeout: 25_000,
-    });
-    // Pick the workspace and the boards are back too. (Scoped to the
-    // picker's section: the nav switcher also carries the workspace
-    // name on its trigger.)
-    const picker = page
-      .locator('section')
-      .filter({ has: page.getByRole('heading', { name: 'Your workspaces' }) });
-    await picker.getByRole('button', { name: /Seed Alpha/ }).click();
     await expect(page.getByRole('link', { name: 'Roadmap' })).toBeVisible({ timeout: 25_000 });
   } finally {
     await context.close();

@@ -19,6 +19,7 @@
 // failure must never leave the seed revoked, which would refuse every
 // later journey's member join.
 import { expect, test, type Browser, type Page } from './support/test';
+import { holdFor } from './support/quiet';
 
 import { gotoHydrated, liveBoard } from './support/board';
 import {
@@ -118,9 +119,9 @@ test('row 5 — removing a member: 0 events to the removed client (rotate ignore
     // the receive gate denies every delivery past the bump.
     const removedBefore = removed.events.length;
     await writeCardTitle(ownerState, PRIVATE_CARD_1, `RT-proof after ${run} a`);
-    await olivia.waitForTimeout(2_000);
+    await holdFor(olivia, 2_000);
     await writeCardTitle(ownerState, PRIVATE_CARD_1, `RT-proof after ${run} b`);
-    await olivia.waitForTimeout(6_000);
+    await holdFor(olivia, 6_000);
     expect(
       removed.events.length,
       `the removed client received ${removed.events.length - removedBefore} event(s) after the commit`,

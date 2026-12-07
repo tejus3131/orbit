@@ -22,6 +22,7 @@
 import { writeFileSync } from 'node:fs';
 
 import { expect, test, type Page } from './support/test';
+import { holdFor } from './support/quiet';
 
 import { gotoHydrated, liveBoard } from './support/board';
 import { passCloudflareAccess } from './support/perf-auth';
@@ -233,7 +234,7 @@ test('perf journey: dashboard → board → card → chat → back', async ({ pa
     });
   let readable = await markerReadable();
   for (let waited = 0; !readable && waited < 30_000; waited += 1_000) {
-    await page.waitForTimeout(1_000);
+    await holdFor(page, 1_000);
     readable = await markerReadable();
   }
   if (!readable) {
@@ -446,7 +447,7 @@ test('perf journey: dashboard → board → card → chat → back', async ({ pa
       if (!(await loadOlder.isVisible())) {
         // No affordance: either the pool ran out (it hides then) or a
         // page is mid-load — wait out the load, then re-check once.
-        await page.waitForTimeout(1_000);
+        await holdFor(page, 1_000);
         if (!(await loadOlder.isVisible())) break;
       }
       walked += 1;
@@ -456,7 +457,7 @@ test('perf journey: dashboard → board → card → chat → back', async ({ pa
         waited < 10_000 && !(await row.isVisible()) && !(await loadOlder.isVisible());
         waited += 250
       ) {
-        await page.waitForTimeout(250);
+        await holdFor(page, 250);
       }
     }
     // Fail fast WITH the bell's state in the message: the next red run
