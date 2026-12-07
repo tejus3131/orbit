@@ -183,8 +183,10 @@ test('boards: a retire removes the card in-frame with zero boards reads', async 
   // journey one's verdict; here it is the setup).
   const card = page.locator('a').filter({ has: page.getByText(boardName, { exact: true }) });
   await expect(card.first()).toBeVisible({ timeout: 10_000 });
-  // The window opens after Olivia's own create settles.
-  await olivia.waitForTimeout(2_000);
+  // Her window opens just after one of her own poll ticks, like the
+  // observer's: otherwise the 20 s cadence can fire inside it and count
+  // as a second read.
+  await waitForPollTick(olivia);
   const oliviaReads = boardsReads(olivia);
 
   await test.step('retire the board from the dashboard card', async () => {

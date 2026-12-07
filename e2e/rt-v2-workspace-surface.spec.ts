@@ -22,12 +22,15 @@
 // no change waited on a cadence refetch), and at most one
 // workspace-detail read in the measured window, which the rotation
 // refresh owns.
-// Restoration: Mia's role and the invite are undone in-journey; the
+// The role change runs on a member this journey creates and removes:
+// promoting a seeded one deletes their board grants.
+// Restoration: the invite is undone in-journey; the
 // created tag and team are left — their names carry the run id, so
 // reruns never collide (j6's precedent).
 import { expect, test, type Browser, type Page } from '@playwright/test';
 
 import { gotoHydrated } from './support/board';
+import { createTempMember } from './support/fixtures';
 import { authFile, WORKSPACE_ALPHA } from './support/seed';
 
 test.use({ storageState: authFile('admin') });
@@ -122,33 +125,39 @@ test('members: a role change rides the topic with zero workspace-detail reads', 
 }) => {
   test.setTimeout(120_000);
   // Adam (admin) observes; Olivia (owner) writes. The admin's roster
-  // renders Mia's role as a live <select> on both sides.
-  const miaSelect = page.locator('select[aria-label="Role for Mia Member"]');
-  const reads = await openObserver(page, membersPath);
+  // renders the member's role as a live <select> on both sides.
+  const member = createTempMember(WORKSPACE_ALPHA);
+  try {
+    const select = `select[aria-label="Role for ${member.name}"]`;
+    const observerSelect = page.locator(select);
+    const reads = await openObserver(page, membersPath);
 
-  const olivia = await pageAs(browser, authFile('owner'));
-  await gotoHydrated(olivia, membersPath);
-  const oliviaSelect = olivia.locator('select[aria-label="Role for Mia Member"]');
+    const olivia = await pageAs(browser, authFile('owner'));
+    await gotoHydrated(olivia, membersPath);
+    const oliviaSelect = olivia.locator(select);
 
-  await test.step('promote Mia to admin', async () => {
-    await oliviaSelect.selectOption('admin', { timeout: 10_000 });
-    // The observer's roster row repaints from the folded member row.
-    await expect(miaSelect).toHaveValue('admin', { timeout: 10_000 });
-  });
+    await test.step('promote the member to admin', async () => {
+      await oliviaSelect.selectOption('admin', { timeout: 10_000 });
+      // The observer's roster row repaints from the folded member row.
+      await expect(observerSelect).toHaveValue('admin', { timeout: 10_000 });
+    });
 
-  await test.step('restore Mia to member', async () => {
-    await oliviaSelect.selectOption('member', { timeout: 10_000 });
-    await expect(miaSelect).toHaveValue('member', { timeout: 10_000 });
-  });
+    await test.step('demote them again', async () => {
+      await oliviaSelect.selectOption('member', { timeout: 10_000 });
+      await expect(observerSelect).toHaveValue('member', { timeout: 10_000 });
+    });
 
-  await page.waitForTimeout(1_500);
-  const observed = reads();
-  // ≤1: the version-rotation refresh's single re-land (see the header).
-  expect(
-    observed.length,
-    `workspace-detail reads during propagation: ${observed.join(' | ')}`,
-  ).toBeLessThanOrEqual(1);
-  await olivia.context().close();
+    await page.waitForTimeout(1_500);
+    const observed = reads();
+    // ≤1: the version-rotation refresh's single re-land (see the header).
+    expect(
+      observed.length,
+      `workspace-detail reads during propagation: ${observed.join(' | ')}`,
+    ).toBeLessThanOrEqual(1);
+    await olivia.context().close();
+  } finally {
+    member.remove();
+  }
 });
 
 test('members: an invite created and revoked rides the topic with zero workspace-detail reads', async ({
