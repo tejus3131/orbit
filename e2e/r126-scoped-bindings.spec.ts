@@ -66,7 +66,7 @@
 // strictly after every other journey has finished writing, J6's
 // canonical journeys included (this file's noise writes wake J6's
 // observers, and J6's rename reaches this file's board topic).
-import { expect, test, type Browser, type Page } from '@playwright/test';
+import { expect, test, type Browser, type Page } from './support/test';
 
 import { card, gotoHydrated, openWorkspace } from './support/board';
 import { signInWithMagicLink } from './support/auth';

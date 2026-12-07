@@ -1,7 +1,7 @@
 // Offline is read-only (ADR-0026): everything saved can be read, nothing
 // can be started, each place says why, and it all comes back on
 // reconnect without a reload.
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './support/test';
 
 import { card, column, gotoHydrated, liveBoard, openWorkspace } from './support/board';
 import { dropMidSend } from './support/network';

@@ -17,7 +17,7 @@
 // cancel discipline, src/lib/board-slices.test.tsx the shared-channel
 // refcount, src/lib/cache.test.tsx the cascade that reaches the
 // router's synchronous release.)
-import { expect, test, type Page, type Request } from '@playwright/test';
+import { expect, test, type Page, type Request } from './support/test';
 
 import { card, openWorkspace } from './support/board';
 import { BOARDS, authFile } from './support/seed';

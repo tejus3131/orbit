@@ -27,7 +27,7 @@
 // Restoration: the invite is undone in-journey; the
 // created tag and team are left — their names carry the run id, so
 // reruns never collide (j6's precedent).
-import { expect, test, type Browser, type Page } from '@playwright/test';
+import { expect, test, type Browser, type Page } from './support/test';
 
 import { gotoHydrated } from './support/board';
 import { createTempMember } from './support/fixtures';

@@ -15,7 +15,7 @@
 // comments are seeded, and Announcements' card 1 has one seeded
 // comment — so the reconnect half proves real rows arrive, not just a
 // re-render of the honest-empty face.
-import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { expect, test, type Browser, type BrowserContext, type Page } from './support/test';
 
 import { card, gotoHydrated, liveBoard, openHome } from './support/board';
 import { authFile, BOARDS, WORKSPACE_ALPHA } from './support/seed';

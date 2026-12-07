@@ -4,7 +4,7 @@
 // no v1 `/_server/live/` producer is ever requested. Walked on the
 // dashboard, a board and the members page, both as full loads and as
 // client navigations (a leave must not leave a second socket behind).
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './support/test';
 
 import { card, openWorkspace } from './support/board';
 import { BOARDS, WORKSPACE_ALPHA, authFile } from './support/seed';

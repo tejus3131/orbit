@@ -13,7 +13,7 @@
 // flow, and the route component is swept here through its unknown-token
 // error card — and visual-regression snapshots, which are
 // platform-dependent (the card's second half).
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './support/test';
 
 import { expectPageAccessible } from './support/a11y';
 import { gotoHydrated } from './support/board';

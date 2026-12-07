@@ -14,7 +14,7 @@
 // workspace topic pings the same debounced window re-read.
 // Restoration: Adam's mention row is marked read in-journey; Bea's
 // membership (the accepted invite joins her) is removed at the end.
-import { expect, test, type Browser, type Page } from '@playwright/test';
+import { expect, test, type Browser, type Page } from './support/test';
 
 import { card, gotoHydrated, liveBoard, scrollToCard } from './support/board';
 import { signInWithMagicLink } from './support/auth';

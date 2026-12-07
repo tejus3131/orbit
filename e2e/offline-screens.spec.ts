@@ -13,7 +13,7 @@ import {
   type BrowserContext,
   type Locator,
   type Page,
-} from '@playwright/test';
+} from './support/test';
 
 import { card, gotoHydrated, openHome } from './support/board';
 import { authFile, BOARDS, WORKSPACE_ALPHA } from './support/seed';

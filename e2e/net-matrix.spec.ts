@@ -24,7 +24,7 @@ import {
   type BrowserContext,
   type Locator,
   type Page,
-} from '@playwright/test';
+} from './support/test';
 
 import { card, column, gotoHydrated, liveBoard, scrollToCard } from './support/board';
 import { magicLinkFrom, messageIds, signInWithMagicLink } from './support/auth';

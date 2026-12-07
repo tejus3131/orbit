@@ -3,7 +3,7 @@
 // address within a second (max_frequency), so every sign-in running
 // concurrently in the chromium project uses its own address: Bea and
 // Adam here, whom the setup project never signs in.
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './support/test';
 
 import { signInWithMagicLink } from './support/auth';
 import { gotoHydrated } from './support/board';

@@ -12,7 +12,7 @@
 // connection, and mcp-authorize routes take tokens other journeys mint;
 // /playground is env-gated to preview builds and 404s in this build —
 // the 404 shell itself is covered via an unknown path.
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './support/test';
 
 import { column, gotoHydrated, openWorkspace } from './support/board';
 import { BOARDS, TAGS, TEAMS, USERS, WORKSPACE_ALPHA, authFile } from './support/seed';

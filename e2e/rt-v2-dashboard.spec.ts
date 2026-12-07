@@ -23,7 +23,7 @@
 // workspace's private board to leak into the fixture).
 // Restoration: the created board is retired in-journey; its name carries
 // the run id, so reruns never collide (j6's precedent).
-import { expect, test, type Browser, type Page } from '@playwright/test';
+import { expect, test, type Browser, type Page } from './support/test';
 
 import { gotoHydrated, openWorkspace } from './support/board';
 import { authFile } from './support/seed';

@@ -13,7 +13,7 @@
 // Every observation is content-based: the URL after the load must be
 // the URL asked for, no document load may follow the first, and the
 // console must stay clean.
-import { expect, test, type Browser } from '@playwright/test';
+import { expect, test, type Browser } from './support/test';
 
 /** The public surfaces (#251): the dashboard (public by design — the
  *  signed-out CTA), the sign-in form, contact, the MCP docs, a legal

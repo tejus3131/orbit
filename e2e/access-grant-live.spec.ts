@@ -14,7 +14,7 @@
 //
 // Both journeys restore the seed in a FRESH owner context (j5's rule: a
 // restore that fails on a green journey fails the test).
-import { expect, test, type Browser, type Page } from '@playwright/test';
+import { expect, test, type Browser, type Page } from './support/test';
 
 import { gotoHydrated, liveBoard } from './support/board';
 import { authFile, BOARDS, ROLES } from './support/seed';

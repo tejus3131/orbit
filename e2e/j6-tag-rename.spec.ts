@@ -30,7 +30,7 @@
 // rename wakes r126's board topic through the board stream's `tags`
 // binding — so the two files serialize as a project chain, r126
 // strictly after J6, and may never overlap on the shared stack.
-import { expect, test, type Browser, type Page } from '@playwright/test';
+import { expect, test, type Browser, type Page } from './support/test';
 
 import { card, gotoHydrated } from './support/board';
 import { authFile, BOARDS, TAGS, WORKSPACE_ALPHA } from './support/seed';

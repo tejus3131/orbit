@@ -17,7 +17,7 @@
 // and the focus included, is never torn down mid-edit. The swap-journey
 // tests below pin that deterministically: the post's server call is
 // HELD, which widens the provisional window to whatever the test needs.
-import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
+import { expect, test, type Locator, type Page, type Route } from './support/test';
 
 import { card, gotoHydrated, liveBoard } from './support/board';
 import { authFile, BOARDS, USERS } from './support/seed';

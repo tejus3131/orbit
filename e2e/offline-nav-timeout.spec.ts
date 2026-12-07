@@ -21,7 +21,7 @@
 // is awaited to its COMMIT, the moment the SW answers — and a request
 // paused by the route resumes on `unroute`, which is how the
 // recovering-hop legs run.
-import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { expect, test, type Browser, type BrowserContext, type Page } from './support/test';
 
 import { boardListSaved, column, gotoHydrated, openHome } from './support/board';
 import { authFile, BOARDS, ROLES, WORKSPACE_ALPHA } from './support/seed';

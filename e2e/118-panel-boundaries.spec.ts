@@ -13,7 +13,7 @@
 // PanelError mounts exactly once (verified: one ui_error per fault).
 // The same path carries REAL hydration-time errors in production, which
 // is why the seam fires there rather than deferring past hydration.
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './support/test';
 
 import { gotoHydrated } from './support/board';
 import { BOARDS, WORKSPACE_ALPHA, authFile } from './support/seed';

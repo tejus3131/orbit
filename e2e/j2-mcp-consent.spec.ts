@@ -4,7 +4,7 @@
 // page, is approved, exchanges the one-time code for a PAT over the app's
 // proxy, and the minted token works against the MCP endpoint. The consent
 // page's Deny path mints no code at all.
-import { expect, test } from '@playwright/test';
+import { expect, test } from './support/test';
 
 import { gotoHydrated } from './support/board';
 import { authorizeUrl, exchangeCode, mcpCall, pkce } from './support/mcp-client';

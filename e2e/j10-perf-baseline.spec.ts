@@ -21,7 +21,7 @@
 // journey pins its warm/cold pair as well.
 import { writeFileSync } from 'node:fs';
 
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './support/test';
 
 import { gotoHydrated, liveBoard } from './support/board';
 import { passCloudflareAccess } from './support/perf-auth';

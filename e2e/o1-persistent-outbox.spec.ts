@@ -12,7 +12,7 @@
 // The journey runs on the SEEDED Roadmap board (its lists exist; a
 // fresh board starts empty, and board/list creation is not this
 // card's slice).
-import { expect, test, type Route } from '@playwright/test';
+import { expect, test, type Route } from './support/test';
 
 import { card, column, gotoHydrated, scrollToCard } from './support/board';
 import { BOARDS, authFile } from './support/seed';
