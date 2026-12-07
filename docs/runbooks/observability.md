@@ -5,7 +5,7 @@
 **Owner:** Tejus Gupta <hello@tejusgupta.dev>  
 **Created:** 2026-11-26  
 **Last reviewed:** 2026-12-04  
-**Last verified:** 2026-12-05  
+**Last verified:** 2026-12-07  
 **Describes:** current  
 **Review trigger:** event taxonomy or free-tier budget changes  
 **Purpose:** What we measure, where it goes, and the free-tier budget.
@@ -24,14 +24,14 @@ quarterly decision cadence. Read both before adding any event.
 
 ## The stack
 
-| Tool                         | What it gives us                                                                                                                                                                            | Free tier                                                                                                                | Cost control                                                                                                                                                                                                     |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| PostHog Cloud                | product analytics, feature flags, experiments, session replay, exceptions                                                                                                                   | Free monthly allowances; feature flags include 1M requests. Group Analytics is paid and excluded by the $0 rule.         | Stay within free limits; lean taxonomy, sampled replays                                                                                                                                                          |
-| Workers Logs                 | server-side log lines from the leveled logger (`src/lib/logger.ts`, card #140): `[perf]` slow reads, realtime channel/system errors, push and event-log failures — all JSON, all warn/error | 0.5 GB/day ingestion, 7-day retention (the 2026-12-01 observability pricing; verified in [`capacity.md`](./capacity.md)) | the escape hatch is Axiom Personal (500GB/mo) if retention ever matters; the per-snapshot fold/resync traces are debug — dev/test only, compiled out of production, so a chatty producer never spends the budget |
-| `perf.ts` marks              | client-side p50/p95 per open path (the `?perf=1` panel)                                                                                                                                     | free (ours)                                                                                                              | a batched sink → PostHog counters, not one event per mark                                                                                                                                                        |
-| `Server-Timing`              | per server function: auth/db/total ms + the Supabase round-trip count (`src/server/server-timing.ts`)                                                                                       | free (a response header — devtools and the perf journey read it; nothing is sent per request)                            | timings + a count only, by URL-prefix classification — no SQL, ids or paths                                                                                                                                      |
-| `serverLog` + `X-Request-Id` | server 5xx lines: level, request id, route pattern, error code (`src/server/logger.ts`, card #122)                                                                                          | Workers Logs free tier (0.5 GB/day ingestion, 7-day retention)                                                           | structured JSON, the error ID echoed on the response — the raw error message never reaches the line (card text can ride in it); frame-only stacks                                                                |
-| `mcpLog` + `X-Request-Id`    | the MCP edge function's 5xx lines: level, request id, tool name, catalogue code (`supabase/functions/mcp/logger.ts`, card #122)                                                             | Supabase edge-function logs (platform-included)                                                                          | structured JSON, the request id echoed on the response — the ORB_ handle only, never the DB error's DETAIL text (it carries user content) or any tool arg                                                        |
+| Tool                         | What it gives us                                                                                                                                            | Free tier                                                                                                                | Cost control                                                                                                                                                                                                 |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| PostHog Cloud                | product analytics, feature flags, experiments, session replay, exceptions                                                                                   | Free monthly allowances; feature flags include 1M requests. Group Analytics is paid and excluded by the $0 rule.         | Stay within free limits; lean taxonomy, sampled replays                                                                                                                                                      |
+| Workers Logs                 | server-side log lines from the leveled logger (`src/lib/logger.ts`, card #140): `[perf]` slow reads, push and event-log failures — all JSON, all warn/error | 0.5 GB/day ingestion, 7-day retention (the 2026-12-01 observability pricing; verified in [`capacity.md`](./capacity.md)) | the escape hatch is Axiom Personal (500GB/mo) if retention ever matters; the per-snapshot fold/resync traces are debug — dev/test only, compiled out of production, so a chatty path never spends the budget |
+| `perf.ts` marks              | client-side p50/p95 per open path (the `?perf=1` panel)                                                                                                     | free (ours)                                                                                                              | a batched sink → PostHog counters, not one event per mark                                                                                                                                                    |
+| `Server-Timing`              | per server function: auth/db/total ms + the Supabase round-trip count (`src/server/server-timing.ts`)                                                       | free (a response header — devtools and the perf journey read it; nothing is sent per request)                            | timings + a count only, by URL-prefix classification — no SQL, ids or paths                                                                                                                                  |
+| `serverLog` + `X-Request-Id` | server 5xx lines: level, request id, route pattern, error code (`src/server/logger.ts`, card #122)                                                          | Workers Logs free tier (0.5 GB/day ingestion, 7-day retention)                                                           | structured JSON, the error ID echoed on the response — the raw error message never reaches the line (card text can ride in it); frame-only stacks                                                            |
+| `mcpLog` + `X-Request-Id`    | the MCP edge function's 5xx lines: level, request id, tool name, catalogue code (`supabase/functions/mcp/logger.ts`, card #122)                             | Supabase edge-function logs (platform-included)                                                                          | structured JSON, the request id echoed on the response — the ORB_ handle only, never the DB error's DETAIL text (it carries user content) or any tool arg                                                    |
 
 Local dev sends nothing (`import.meta.env.DEV` guard on the sink); the
 PostHog key is `VITE_`-prefixed — public by design. The project's
@@ -290,8 +290,7 @@ The realtime v2 RFC's § Performance budget rows are checked two ways
 (the RFC: rows 5 and 7 are proven by automated tests, the load-shaped
 rows by a maintainer-run script):
 
-- **The proof journeys** (`e2e/rt-v2-proof.spec.ts`, the flag-on
-  `chromium-rtv2-board` project, `pnpm test:e2e` / CI's e2e-full):
+- **The proof journeys** (`e2e/rt-v2-proof.spec.ts`, the `chromium` project, `pnpm test:e2e` / CI's e2e-full):
   row 5 — a settings-panel revocation delivers 0 events to the removed
   member's raw channel (a client that ignores rotate by construction)
   and the remaining member receives again ≤ 5 s; row 7 — a socket
@@ -343,12 +342,14 @@ rows by a maintainer-run script):
 4. **Instrument in the same PR** as the feature (the phase walkthrough
    step 7). An unmeasured path is a bug the next phase can't see.
 5. **Workers logs are the server mirror**: the logger's warn/error
-   lines (`[perf]` slow reads, realtime channel/system errors, push
-   failures) always emit — read them weekly (L4 rule 6); they are the
-   first place a `sync_resync` spike gets explained. The per-snapshot
-   fold/resync trace lines are debug (card #140): emitted in dev and
-   test, compiled out of production by the `import.meta.env.DEV` gate —
-   in production the `sync_resync` event is the spike signal, not the
-   console. `console.*` itself is lint-banned outside the two loggers
+   lines (`[perf]` slow reads, push failures) always emit — read them weekly (L4 rule 6); they are the
+   first place a `sync_resync` spike gets explained. Realtime has no
+   server producer since #296 (the v1 `live()` streams and their
+   channel/system-error and fold/resync log lines are gone): the browser
+   transport's own counters (`src/lib/rt/metrics.ts`) and the
+   `sync_resync` event are the realtime signals. Remaining debug traces
+   (card #140) are emitted in dev and test, compiled out of production by
+   the `import.meta.env.DEV` gate — in production the `sync_resync` event
+   is the spike signal, not the console. `console.*` itself is lint-banned outside the two loggers
    (`src/lib/logger.ts`, `src/server/logger.ts`; oxlint `no-console`
    is an error with no other exemption).

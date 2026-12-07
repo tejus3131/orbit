@@ -4,20 +4,22 @@
 **Status:** Active
 **Owner:** Tejus Gupta
 **Created:** 2026-12-01
-**Last verified:** 2026-12-05
+**Last verified:** 2026-12-07
 **Describes:** current
-**Purpose:** How a database change reaches every open screen today (server `live()` producers bound to `postgres_changes`, the board fold, client engines and relays) and how to add a new one without making the canonical test worse.
+**Purpose:** How a database change reaches every open screen (trigger-sent broadcasts on the v2 data topics, the transport and hub, client engines and relays) and how to add a new one without making the canonical test worse.
 
 > **The canonical test:** a one-row change updates every surface in one
 > frame, with zero refetches or resyncs (AGENTS.md). Each section below
-> says what a new binding costs against it.
+> says what a new event costs against it.
 
-**Today vs target:** ADR-3 targets typed broadcast events on one board
-topic and one workspace topic per viewer. Today live data is
-**`postgres_changes`**, subscribed **on the server** inside `live()`
-generators, and RLS is checked per change per subscriber. A viewer on a
-board page holds several channels (audit A-01 / A-36). Don't add a
-channel when an existing producer can carry the event.
+**Delivery is rt v2 (ADR-0030).** Database triggers `realtime.send` a
+private broadcast on `board:<id>:<v>`, `workspace:<id>:<v>` or
+`user:<uid>`; the browser's one transport (`src/lib/rt/connection.ts`,
+the only module that opens data-topic channels) decodes it and hands it
+to the consumer. There is no server `live()` producer and no
+`postgres_changes` binding anywhere in `src/` — `scripts/check-realtime.mjs`
+(part of `pnpm lint`) fails the build on either. Don't add a channel when
+an existing topic can carry the event.
 
 ---
 
@@ -25,89 +27,47 @@ channel when an existing producer can carry the event.
 
 ```
 Postgres row change
-  └─ supabase_realtime publication ── postgres_changes (RLS-filtered per subscriber)
-       └─ server live() producer (src/lib/*.ts, 'use server', caller's JWT)
-            ├─ boardStream: FoldEvent → debounce 80 ms → planFold/applyFold (in memory) → yield
-            └─ the others: wake → debounce 120 ms → re-read the whole snapshot → yield
-                 └─ client liveQuery(producer) → cachedStream (IndexedDB) → engine merge
-                      ├─ ingest → L2 entity store (tags, card_tags)
-                      └─ echo → retires pending ops (src/lib/sync/engine.ts)
+  └─ AFTER row trigger ── realtime.send(private) ── board:<id>:<v> | workspace:<id>:<v> | user:<uid>
+       └─ browser transport (src/lib/rt/connection.ts, one WebSocket via browserClient())
+            ├─ board rows  → decode to FoldEvent → planFold/applyFold (in memory) → engine merge
+            ├─ workspace rows → entity store writers + the detail folds (rt-detail.ts)
+            ├─ id-only notices → one targeted, RLS-scoped read (inbox, membership, profile, boards)
+            └─ echo → retires pending ops (src/lib/sync/engine.ts)
 
 Browser-to-browser (never trusted, latency only):
   presence-board-<id>  ops relay + presence     src/lib/presence.ts
   ws-relay-<id>        workspace ops relay       src/lib/workspace-relay.ts
 ```
 
-### Producers today (the server render's and fallbacks' v1 face)
-
-Since card #296 the browser's live path is the rt v2 topics (§ 3 onward); the producers below serve only the server render's first value and the dashboard's unreachable-chunk fallback. `workspaceStream` and `notificationsStream` no longer exist — workspace roster/tag/team changes ride the `workspace:<id>` topic (a trigger notice + a fold in `src/lib/workspaces/rt-detail.ts`) and inbox changes ride `user:<uid>` (`src/lib/notifications-rt.ts`).
-
-| Producer (file)                                       | Channel                 | Bindings                                                                                                                                                                                                                                                                                                             | On change                                             |
-| ----------------------------------------------------- | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
-| `boardStream` (`src/lib/boards/stream.ts`)            | `board:<id>`            | lists, cards, boards, board_access, board_team_access, board_messages, board_revisions, events (filtered by board); tags (by workspace); team_members (own `user_id`); card_tags, card_assignees, card_comments, card_counters (unfiltered — the rule-3 named exception, `docs/architecture/layers/l1-transport.md`) | fold, or re-snapshot on `resync` and every 20th batch |
-| `boardsStream` (`src/lib/boards/stream.ts`)           | `boards:all`            | boards, board_access, teams, board_team_access (the viewer's workspaces, `in`-chunked); boards (owner's legacy workspace-less rows); workspace_members, team_members (own `user_id`) — built by `dashboardBindings` (`src/lib/realtime-scopes.ts`)                                                                   | re-snapshot                                           |
-| `myMembershipWatch` (`src/lib/workspaces/streams.ts`) | `my-memberships:<user>` | own workspace_members rows; workspaces UPDATE (the viewer's workspaces, `in`-chunked)                                                                                                                                                                                                                                | yields `'removed' \| 'changed'`                       |
-
-Every producer follows the same shape (copy it):
-
-1. `'use server'`, then `createSupabaseRequestClient()`, then **await
-   `auth.getUser()` before subscribing**. Otherwise the socket joins
-   anonymously and RLS silently filters every event to nothing (comment
-   in `boardStream`).
-2. `const control = producerControls()`. Handlers call
-   `control.onChanged` (or `push(event)` in the board stream).
-3. Bind a `'system'` handler that logs `status === 'error'`. A binding
-   on a table that isn't in the publication shows up **only** there.
-4. Yield the current value first (the reconnect contract), then loop:
-   sleep until woken, return on `control.dead`, debounce, re-check
-   `pending`, yield.
-5. `finally { supabase.removeChannel(channel) }`.
+The server render has no transport: it reads each surface's snapshot once
+(`boardSeed` / `boardsSeed`, `src/lib/boards/seed.ts`) and the stream ends.
 
 ## 2. Adding an event: decide where it goes
 
-| The change is…                                 | Put it in                                                                  |
-| ---------------------------------------------- | -------------------------------------------------------------------------- |
-| a row on a board (or a card on it)             | `boardStream`, as a fold event                                             |
-| workspace roster, invites, tags, teams, access | the `workspace:<id>` topic (trigger notice + fold in `rt-detail.ts`)       |
-| the dashboard's board list                     | `boardsStream` (re-snapshot)                                               |
-| something for one user only                    | the personal `user:<uid>` topic (`notifications-rt.ts`)                    |
-| an instant hint before the write lands         | the op relay (board-ops / workspace-ops), **plus** a durable binding above |
+| The change is…                                 | Put it in                                                                   |
+| ---------------------------------------------- | --------------------------------------------------------------------------- |
+| a row on a board (or a card on it)             | the `board:<id>` topic: a trigger envelope + a fold event (§ 4)             |
+| workspace roster, invites, tags, teams, access | the `workspace:<id>` topic (trigger notice + fold in `rt-detail.ts`)        |
+| the dashboard's board list                     | the `workspace:<id>` board notices (`src/lib/boards/rt-dashboard.ts`)       |
+| something for one user only                    | the personal `user:<uid>` topic (`notifications-rt.ts`, `rt/user-watch.ts`) |
+| an instant hint before the write lands         | the op relay (board-ops / workspace-ops), **plus** a durable trigger above  |
 
-A new producer (a new channel per viewer) is an RFC trigger
+A new topic shape (a new channel per viewer) is an RFC trigger
 (`docs/process/README.md` §6: "any new realtime topic").
 
 ## 3. The database side
 
-```sql
-alter publication supabase_realtime add table public.widgets;
-```
+Every table that must reach a browser gets an AFTER row trigger that sends
+a typed envelope (full row + `rev`) or an id-only notice, exception-guarded
+(A3) and `private=true`. Never edit the `supabase_realtime` publication or
+a table's replica identity for delivery — nothing reads them any more.
+Attach `bump_board_revision` for board tables (see
+[add-an-entity.md](./add-an-entity.md) §3): the revision is what lets the
+client's revision-gated poll and the D4 catch-up know something changed.
 
-- **Filterable column.** `postgres_changes` filters on a column of the
-  row itself (`board_id=eq.<id>`, `workspace_id=eq.<id>`, `user_id=eq.<me>`
-  — one filter per binding; a viewer spanning several workspaces uses an
-  `in.(…)` chunk, `src/lib/realtime-scopes.ts`). If the table has no
-  scope column, denormalize one (0095 added `workspace_id` to
-  `team_members`, `board_access`, `board_team_access`, `board_messages`
-  and `card_comments` — a BEFORE INSERT trigger from the parent, the
-  parents' workspace is immutable). The card-side join tables are the
-  one named exception that stays unfiltered (L1 rule 3).
-- **DELETE payloads** carry only the old primary key by default. A
-  filter on a **non-key** column then cannot evaluate and Realtime
-  drops the DELETE (the #232 bug class) — set `REPLICA IDENTITY FULL`
-  on the table (0095 did: boards, teams, team_members, board_access,
-  board_team_access, board_messages; pinned in
-  `supabase/tests/04_invariants.test.sql`). Key-only filters evaluate
-  out of the PK and need nothing. Check what your handler reads from
-  `old` either way.
-- **Board revision.** Attach `bump_board_revision` (see
-  [add-an-entity.md](./add-an-entity.md) §3). The revision event is what
-  lets the client's revision-gated poll and cache know something changed.
+### The broadcast triggers (0130: lists, cards, boards — 0131: the join tables, counters, access notices, tags, team_members — 0132: the workspace topic — 0133: comments, chat, events — 0134/0139: the personal topic)
 
-### The v2 broadcast path (0130: lists, cards, boards — 0131: the join tables, counters, access notices, tags, team_members — 0132: the workspace topic — 0133: comments, chat, events)
-
-`postgres_changes` above is still how every producer binds **today**. In
-parallel, ADR-0030's typed broadcast path exists for the board's own
-entities: `0130_rt_v2_board_triggers.sql` attaches AFTER row triggers on
+ADR-0030's typed broadcast path is the only delivery path: `0130_rt_v2_board_triggers.sql` attaches AFTER row triggers on
 **lists, cards and boards** that `realtime.send` a private broadcast
 envelope on `board:<board_id>:<version>` (the version read from
 `realtime_topic_versions` with 0128's coalesce-1 semantics — a board
@@ -177,7 +137,7 @@ reference is compile-safe against its own rowtype):
   `workspace_invite`; create, revoke, and the accept-elsewhere
   transition — the invitee's email resolves to their profile, the #140
   parity). This is the database-layer replacement of the
-  former `notificationsStream` (removed by #296) and `myMembershipWatch` producers.
+  former `notificationsStream` and `myMembershipWatch` producers (both removed by #296).
 - **A removal cannot revoke the personal topic**: it is keyed by the
   user's own uid, so the same transaction that rotates the
   workspace/board topics (0129) still lands the removal notice.
@@ -186,6 +146,12 @@ reference is compile-safe against its own rowtype):
   transition, and a recipient whose profile is already gone.
 - `workspaces` is NOT on the personal topic — the ADR assigns it to the
   workspace topic only.
+- `0139_rt_v2_profile_theme_notice.sql` (card #296) adds the owner's own
+  `user_profile` notice (entity `user_profile`, id = the profile id,
+  `op: 'update'`) when theme, display_name, avatar_url or username changes
+  — the replacement of the last browser `postgres_changes` binding. The
+  client (`src/lib/rt/user-watch.ts`) answers it with one targeted read of
+  its own profile row; no theme value rides the wire.
 
 Shape rules (pinned by `supabase/tests/38_rt_v2_board_triggers.test.sql`):
 
@@ -233,81 +199,66 @@ emit, cascades skip dead scopes). A new _topic_ shape
 (not `board:<id>:<version>` / `workspace:<id>:<version>`) is an RFC
 trigger (`docs/process/README.md` §6).
 
-## 4. Board stream: add a fold event
+## 4. Board topic: add a fold event
 
-The fold keeps the per-connection snapshot in memory and applies event
-batches without re-querying (`src/lib/board-fold.ts`, Phase 2b).
+The fold keeps the engine's snapshot in memory and applies event batches
+without re-querying (`src/lib/board-fold.ts`); the v2 board source
+(`src/components/board/route/board-rt-v2-source.ts`) decodes envelopes into
+`FoldEvent`s (`src/lib/rt/envelope.ts`).
 
 1. **`FoldEvent`** (`board-fold.ts`): add a variant carrying what the
    fold needs from the payload, e.g.
    `{ kind: 'widget-upsert'; row: WidgetRow }`.
 2. **`FoldPlan` + `planFold`**: collect the variant, deduped by id, last
-   write wins, deletes win over touches. Keep it **pure**. The module
-   header says why: every ordering edge is unit-tested.
+   write wins, deletes win over touches. Keep it **pure**: every ordering
+   edge is unit-tested.
 3. **`applyFold`**: apply the plan to the snapshot draft. Return `true`
    only when a full re-snapshot is the only correct answer. Never mutate
-   a card the stream has already yielded in place — a changed card
-   lands as a NEW object (`{ ...card }`), untouched ones keep their
-   identities: the live wire re-serves the first-walk clone for any
-   identity it has already walked, so an in-place change never repaints
-   on a viewer (#243, L1 rule 6).
-4. **Bind it** in `boardStream`:
-
-   ```ts
-   .on('postgres_changes',
-       { event: '*', schema: 'public', table: 'widgets', filter: `board_id=eq.${id}` },
-       (payload: { eventType: string; new: unknown; old: { id?: string } }) => {
-         if (payload.eventType === 'DELETE') push({ kind: 'widget-delete', id: String(payload.old?.id) });
-         else push({ kind: 'widget-upsert', row: payload.new as WidgetRow });
-       })
-   ```
-
-5. **Tests** in `src/lib/board-fold.test.tsx`: the new event alone,
-   mixed with deletes, and out of order.
+   a card already yielded in place — a changed card lands as a NEW object
+   (`{ ...card }`), untouched ones keep their identities (#243, L1 rule 6).
+4. **Decode it**: add the entity to `RtEntity` (`src/lib/rt/envelope.ts`)
+   and map its envelope to the new event in `envelopeToFoldEvents`.
+5. **Tests**: `src/lib/board-fold.test.tsx` (the event alone, mixed with
+   deletes, out of order) and `src/lib/rt/envelope.test.tsx`.
 
 Prefer, from best to worst:
 
-- **Fold from the payload** (zero queries). Use this when the row is
-  complete (`list-upsert`, `board-row`, `card-counter`).
-- **`card-touch`** (one `CardView` fetch for that card). Use this when
-  the card's joined view changed and the payload doesn't carry it.
-- **`resync`** (a full five-query re-snapshot for **every** viewer). Use
-  this only for visibility-shaping changes (`access`, `board-delete`,
-  `vocabulary`). Every resync emits `sync_resync` telemetry with its
-  trigger, and a spike means the canonical test is failing in
-  production.
+- **Fold from the payload** (zero queries): the row is complete.
+- **`card-touch`** (one `CardView` fetch for that card): the card's joined
+  view changed and the payload doesn't carry it.
+- **`resync`** (a full re-snapshot): only for visibility-shaping changes
+  (`access`, `board-delete`, `vocabulary`). Every resync emits
+  `sync_resync` telemetry with its trigger; a spike means the canonical
+  test is failing in production.
 
-Chat (`board_messages`) and comments (`card_comments`) don't fold. They
-set a dirty flag or collect card ids, and the stream re-reads just that
-page into the `chat` / `commentPages` slices of `BoardTopicSnapshot`.
-Timeline rows arrive as `newEvents` from `events` INSERTs, decoded
-straight from the payload.
+Chat, comments and the timeline ride the board topic's hub
+(`src/lib/rt/board-topic.ts`): their rows land in per-surface pages, not in
+the fold.
 
-## 5. Re-snapshot producers
+## 5. Notices and the personal topic
 
-For `boardsStream` (the dashboard's server-render/fallback producer), add a `.on(...)` with
-`control.onChanged` and extend the loader (`loadWorkspaceDetail`,
-`boardsSnapshot`). Any matching change re-reads the whole snapshot after
-a 120 ms debounce. **Filter the binding.** An unfiltered binding here
-re-snapshots every viewer on every matching change anywhere in the
-project (audit A-32), and `scripts/check-realtime.mjs` (part of
-`pnpm lint`) fails the build on it. There is no allow-list: if the table
-has no column to scope by, add one in a migration first (0095 is the
-pattern).
+An id-only notice (D2) carries `{entity, id, op}` and no value; the
+consumer's own targeted read is the truth. Add the entity to
+`RtNoticeEntity` and `NOTICE_ENTITIES`/`NOTICE_READS`
+(`src/lib/rt/connection.ts`), then handle it in the consumer's
+`onNotices` — see `src/lib/notifications-rt.ts` (inbox) and
+`src/lib/rt/user-watch.ts` (own profile, own membership). Hold the topics
+through the transport's ref-counted `acquire`/`release`; never open a data
+topic channel anywhere else.
 
 ## 6. The client side
 
-- Pages subscribe with `liveQuery(producer, '<name>')` (`@solidjs/router`),
-  wrapped in `cachedStream(key, …)` so the cache refreshes on every yield.
-  The engine (`createEngine` in `src/lib/sync/engine.ts`) merges each durable
-  value. `merge` protects guarded entities, `ingest` feeds the entity
-  store, and `echo` predicates retire pending ops.
+- Engines pull a source wrapped in `cachedStream(key, …)` so the cache
+  refreshes on every yield; the engine (`createEngine` in
+  `src/lib/sync/engine.ts`) merges each durable value. `merge` protects
+  guarded entities, `ingest` feeds the entity store, and `echo` predicates
+  retire pending ops.
 - Engines keep converging when realtime silently dies. A durable poll
   (`POLL_MS = 20_000`) calls `refresh`. The board route's refresh is
   revision-gated: one tiny `getBoardRevision` read, then a full snapshot
   only if the revision moved.
 - If a new snapshot field must survive local ops, extend the engine's
-  `merge` / `clone` (`mergeBoardSnapshot` in `sync.ts`).
+  `merge` / `clone`.
 - If it carries a shared vocabulary, extend `ingestBoardSnapshot` /
   `ingestWorkspaceDetail` (`src/lib/entity-store.ts`).
 
@@ -320,8 +271,8 @@ database echo, add an op kind to `src/lib/board-ops.ts` (relayed on
 [add-a-mutation-or-mcp-op.md](./add-a-mutation-or-mcp-op.md) §8–9.
 Relays are display hints. The channel doesn't authenticate the payload's
 author, receivers apply it as **provisional**, and only the durable echo
-from section 4/5 retires it (15 s TTL otherwise). Never relay without a
-durable binding behind it.
+retires it (15 s TTL otherwise). Never relay without a durable trigger
+behind it.
 
 ## 8. Verify
 
@@ -330,19 +281,18 @@ durable binding behind it.
 - Two browsers, two users. Make the change in one and watch the other
   update without a reload. Make it as an MCP agent too: agent writes
   produce the same echo.
-- Workers / dev logs: `[boardStream …] folded N events — 0 card fetch`
-  is the goal. A new `re-snapshotting` line per change means you
-  reached for `resync`.
+- pgTAP: pin the envelope's exact key set per table × op (suites 38–46 are
+  the templates).
 - `pnpm preflight`, then `pnpm preflight:full` (server tests on the
   local stack).
 
 ## Checklist
 
-- [ ] Event routed to an existing producer (new channel ⇒ RFC)
-- [ ] Table in `supabase_realtime`; filterable scope column (denormalize one if missing); `bump_board_revision` attached
-- [ ] Binding filtered (`board_id=eq.` / `workspace_id=eq.` / `user_id=eq.` / `in.(…)`); if a DELETE must pass the filter and the column is not the PK, `REPLICA IDENTITY FULL`; unfiltered only as the named card-side exception, with an allow-list entry in `scripts/check-realtime.mjs`
-- [ ] Board: `FoldEvent` + `planFold` + `applyFold` (pure) + binding + fold tests; no `resync` unless visibility changes
-- [ ] Re-snapshot producers: loader extended; binding filtered
+- [ ] Event routed to an existing topic (new topic shape ⇒ RFC)
+- [ ] Trigger with an explicit column list (never `to_jsonb(NEW)`), A3 guard, `private=true`; `bump_board_revision` attached for board tables
+- [ ] Payload no wider than the table's SELECT policy (else an id-only notice)
+- [ ] Board: `FoldEvent` + `planFold` + `applyFold` (pure) + envelope decode + fold tests; no `resync` unless visibility changes
+- [ ] Notice: entity added to the transport's notice tables and handled by the consumer
 - [ ] Engine `merge`/`clone`/`ingest` updated if the snapshot shape grew
 - [ ] Optional relay op backed by a durable echo
-- [ ] Two-browser + agent write verified; logs show a fold, not a re-snapshot
+- [ ] Two-browser + agent write verified; pgTAP pins the key set

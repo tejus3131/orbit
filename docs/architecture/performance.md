@@ -4,7 +4,7 @@
 **Status:** Active  
 **Owner:** Tejus Gupta <hello@tejusgupta.dev>  
 **Created:** 2026-11-23  
-**Last verified:** 2026-12-01  
+**Last verified:** 2026-12-07  
 **Describes:** evidence (the diagnosis, dated 2026-11-23) + target (the four layers and the budgets); status lives in `docs/architecture/overview.md`  
 **Review trigger:** a performance phase lands or the budget model changes  
 **Purpose:** Why the app was slow and the architecture that fixes it.
@@ -36,10 +36,10 @@ The **read path** undoes it. Every _opening_ in the app is a cold fetch:
   `live()` producer: auth check → realtime channel subscribe → initial
   snapshot fetch. The subscribe alone costs hundreds of milliseconds before
   the first byte of data.
-- **Board open** — `boardStream` runs `snapshot()`: six parallel Supabase
-  queries (board, lists, cards + tags, activity head, access, stats) and
-  re-runs them **for every connected viewer** on **every** change on the
-  board (coalesced, but still a full re-snapshot, not a delta).
+- **Board open** — `getBoardSnapshot` runs `snapshot()`: six parallel Supabase
+  queries (board, lists, cards + tags, activity head, access, stats) once per
+  open and on a resync; since #296 changes arrive as v2 board-topic envelopes
+  folded in memory, not as re-snapshots.
 - **Notifications warm nothing.** A notification arrives pointing at card
   #45 — clicking it starts every fetch from zero.
 

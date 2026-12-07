@@ -1,6 +1,6 @@
 # Feature: Notifications and push
 
-**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-05 · **Describes:** current · **Cards:** #106, #140, #232
+**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-07 · **Describes:** current · **Cards:** #106, #140, #232
 **Purpose:** The inbox, in-app toasts, and web push: what notifies whom, how loudly, and how it's silenced.
 
 ## What it does (user's words)
@@ -65,7 +65,7 @@ quiet, and each chat can be set to as loud or quiet as I like."
 
 - The bell and inbox (`NotificationBell.tsx`). The 50 most recent rows,
   live through the personal `user:<uid>` topic (`src/lib/notifications-rt.ts`;
-  the v1 `notificationsStream` was removed by #296). Deletes arrive live too — the table runs
+  the v1 producer was removed by #296). Deletes arrive live too — the table runs
   REPLICA IDENTITY FULL (`0091`), so a resolved access request leaves
   every admin's bell in-session, no reload (#232).
 - Invite rows show their durable state (#140): the stream also binds

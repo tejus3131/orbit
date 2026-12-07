@@ -74,21 +74,21 @@ journey board.)
 45 calls across 16 functions. The shape, grouped by role (the artifact
 carries every call):
 
-| Function (grouped)                                                                                        | Calls | total ms | Supabase round trips |
-| --------------------------------------------------------------------------------------------------------- | ----- | -------- | -------------------- |
-| `getWorkspaceSnapshot`                                                                                    | 2     | 22–55    | 12                   |
-| `getMyWorkspaces`                                                                                         | 4     | 9–19     | 3                    |
-| `getCrossBoardCards`                                                                                      | 3     | 12–23    | 1                    |
-| `getMyStatus`                                                                                             | 4     | 10–13    | 2                    |
-| `markBoardNotificationsSeen`                                                                              | 3     | 9        | 2                    |
-| `markCardNotificationsSeen`                                                                               | 1     | 11       | 2                    |
-| `fetchBoardChatSeen`                                                                                      | 3     | 8–18     | 2                    |
-| `getChatPref`                                                                                             | 2     | 8–9      | 2                    |
-| `getCardComments`                                                                                         | 1     | 8        | 2                    |
-| `switchWorkspace`                                                                                         | 1     | 9        | 2                    |
-| `getWorkspaceBoardList`                                                                                   | 3     | 3–6      | 1                    |
-| `myMembershipWatch`                                                                                       | 3     | 0        | 0                    |
-| live streams (`boardsStream`, `boardStream`; `workspaceStream` and `notificationsStream` removed by #296) | 15    | 0–1      | 0                    |
+| Function (grouped)                                                    | Calls | total ms | Supabase round trips |
+| --------------------------------------------------------------------- | ----- | -------- | -------------------- |
+| `getWorkspaceSnapshot`                                                | 2     | 22–55    | 12                   |
+| `getMyWorkspaces`                                                     | 4     | 9–19     | 3                    |
+| `getCrossBoardCards`                                                  | 3     | 12–23    | 1                    |
+| `getMyStatus`                                                         | 4     | 10–13    | 2                    |
+| `markBoardNotificationsSeen`                                          | 3     | 9        | 2                    |
+| `markCardNotificationsSeen`                                           | 1     | 11       | 2                    |
+| `fetchBoardChatSeen`                                                  | 3     | 8–18     | 2                    |
+| `getChatPref`                                                         | 2     | 8–9      | 2                    |
+| `getCardComments`                                                     | 1     | 8        | 2                    |
+| `switchWorkspace`                                                     | 1     | 9        | 2                    |
+| `getWorkspaceBoardList`                                               | 3     | 3–6      | 1                    |
+| `myMembershipWatch` (removed by #296; now `user-watch.ts` on the hub) | 3     | 0        | 0                    |
+| live streams (all five v1 producers removed by #296)                  | 15    | 0–1      | 0                    |
 
 The snapshot-reads carry the db time; the stream subscriptions are
 subscribe-only (0 round trips). The single heaviest call —

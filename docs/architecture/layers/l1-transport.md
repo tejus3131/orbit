@@ -4,7 +4,7 @@
 **Status:** Active  
 **Owner:** Tejus Gupta <hello@tejusgupta.dev>  
 **Created:** 2026-11-26  
-**Last verified:** 2026-12-06  
+**Last verified:** 2026-12-07  
 **Describes:** target (Owns, May not, Rules, worked example) + current (Known violations)  
 **Review trigger:** the L1 boundary or event shape changes  
 **Purpose:** The L1 contract: typed row events between server and store.
@@ -146,7 +146,7 @@ knows nothing about what the entities mean.
    (A1 — `realtime_topic_allows` never admits the grammar).
    `pnpm check:realtime` enforces both halves. (The v1 server producer's
    unversioned public `board:<id>` postgres_changes channel in
-   `src/lib/boards/stream.ts` is not a data topic — the grammar's
+   src/lib/boards/stream.ts (removed by #296) is not a data topic — the grammar's
    version suffix is what the check keys on.)
 
    **Data topics are receive-only** (migration 0128; ADR-0030 D1). The
@@ -192,11 +192,13 @@ knows nothing about what the entities mean.
    never fails the write, A3) and private (the topic is served through
    RLS-authorized subscription only). The **personal topic**
    `user:<uid>` (migration 0134, RT06) carries the id-only notices that
-   replace the former `notificationsStream` (removed by #296) and
-   `myMembershipWatch` server producers: notifications for their recipient, a member's OWN
+   replace the former `notificationsStream` and
+   `myMembershipWatch` server producers (both removed by #296): notifications for their recipient, a member's OWN
    workspace_members changes, and workspace_invites addressed to them
    (create, revoke, and accept-elsewhere — the invitee's email resolves
-   to their profile). The user scope is unversioned and its notices
+   to their profile), and — migration 0139, card #296 — the owner's own
+   `user_profile` notice (theme, name, avatar or username changed on any
+   device; the owner's targeted read of their own row is the truth). The user scope is unversioned and its notices
    carry no `rev` (the targeted RLS-scoped read is the truth), so it is
    keyed by the user's own uid and **a workspace removal cannot revoke
    it**: the same transaction that rotates the workspace and board
@@ -206,15 +208,14 @@ knows nothing about what the entities mean.
 
 ## Known violations
 
-_Describes: current. Verified against the code on 2026-12-03._ The
+_Describes: current. Verified against the code on 2026-12-07._ The
 sections above are the **target** contract. This table lists where today's
 code breaks it, and the board card that fixes each one. A PR must not add
 a row here. A PR that fixes one removes its row.
 
 | Violation | Path | Fixing card |
 | --- | --- | --- |
-| More than one board + one workspace topic per viewer: a board viewer holds the v2 board, workspace and personal topics plus 3 browser channels (presence, workspace relay, theme). The v1 `workspaceStream` and `notificationsStream` producers were removed by #296; `boardStream` / `boardsStream` serve only the server render's first value. | `src/lib/rt/connection.ts`, `src/lib/presence.ts:49`, `src/lib/workspace-relay.ts:30`, `src/components/ThemeSync.tsx:53` | #133 |
-| Delivery on the server render and the dashboard's unreachable-chunk fallback is still `postgres_changes` into per-viewer producers that re-yield whole snapshots (`boardStream`, `boardsStream`, `myMembershipWatch`); the browser's live path is the v2 typed-row topics (#296). | `src/lib/boards/stream.ts`, `src/lib/workspaces/streams.ts` | #133 |
+| More than one board + one workspace topic per viewer: a board viewer holds the v2 board, workspace and personal topics plus two browser channels (presence, workspace relay), and each consumer of the personal topic (inbox, dashboard, theme and membership watch in `user-watch.ts`) builds its own transport instance on `user:<uid>`. Every channel multiplexes on the one `browserClient()` WebSocket, so the viewer holds exactly one socket; folding the channels into one hub is the open part. | `src/lib/rt/connection.ts`, `src/lib/presence.ts`, `src/lib/workspace-relay.ts`, `src/lib/rt/user-watch.ts` | #133 |
 
 ## Worked example — the tag rename (target: after Phase 4)
 

@@ -4,7 +4,7 @@
 **Status:** Active
 **Owner:** Tejus Gupta
 **Created:** 2026-12-01
-**Last verified:** 2026-12-01
+**Last verified:** 2026-12-07
 **Describes:** current
 **Purpose:** The steps for adding a new kind of thing (a table) to Orbit: migration, RLS, revision and events wiring, realtime, the client store, and the cache, as the code does it today.
 
@@ -45,10 +45,10 @@ Rules this codebase follows:
 
 - **Scope columns.** Carry `board_id` (or `card_id`, or `workspace_id`)
   so RLS and realtime filters have something to key on. Card-side tables
-  that only carry `card_id` can't be filtered by board in
-  `postgres_changes`. `boardStream` has to bind them unfiltered
-  (`card_tags`, `card_assignees`, `card_comments`, `card_counters` in
-  `src/lib/boards/stream.ts`), and that costs every viewer.
+  that only carry `card_id` can't be filtered by board natively; since #296 their triggers
+  broadcast on the board topic instead (0131/0133), so the filter problem
+  no longer exists — but the denormalized `board_id` still keeps the payload
+  routable.
 - **Deletion policy.** Decide whether rows can be deleted. Orbit keeps a
   "time capsule": cards and tags can't be deleted except through
   `orbit.purge`-gated paths (`guard_card_delete`, `guard_tag_delete`,
@@ -177,8 +177,8 @@ alter publication supabase_realtime add table public.widgets;
 Then bind it in the server-side `live()` producer that owns the surface.
 See [add-a-realtime-event.md](./add-a-realtime-event.md). A table missing
 from the publication doesn't fail the subscribe: it shows up only as a
-`system` error after the join, which every producer logs
-(`[boardStream] realtime system error`).
+`system` error after the join (a v1 `postgres_changes` lesson; v2 has no
+publication binding to forget — the trigger is the binding).
 
 **Today vs target:** ADR-3 targets typed broadcast events on one board
 topic and one workspace topic. Today every live surface is

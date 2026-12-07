@@ -1,6 +1,6 @@
 # Feature: Lists
 
-**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-05 · **Describes:** current · **Cards:** #268
+**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-07 · **Describes:** current · **Cards:** #268
 **Purpose:** The columns of a board: creating, renaming, describing, ordering, and deleting them.
 
 ## What it does (user's words)
@@ -79,7 +79,7 @@ payloads without re-reading (`list-upsert` / `list-delete` in
 `src/lib/board-fold.ts`). A delete is an UPDATE that hides the row, so
 the lists channel is not shown it — the op's `list.deleted` trail row
 carries the signal and folds as `list-hide`: an already-open board drops
-the list in one frame while its resolved cards stay (`src/lib/boards/stream.ts`).
+the list in one frame while its resolved cards stay (`src/lib/board-fold.ts`).
 
 > **Offline ([ADR-0026](../../decisions/0026-offline-is-read-only.md)):**
 > Lists are readable; creating, renaming and deleting them are

@@ -1,6 +1,6 @@
 # Feature: Workspaces and roles
 
-**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-03 · **Describes:** current · **Cards:** #76, #222, #234, #235
+**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-07 · **Describes:** current · **Cards:** #76, #222, #234, #235
 **Purpose:** The tenancy unit: who belongs, with what role, how people join, and what owners control.
 
 ## What it does (user's words)
@@ -96,7 +96,7 @@ Notifications of kind `invite`, `role_changed`, `team_added`,
 - Signed-out visits to `/w/…` redirect to sign-in and come back
   (`src/server/auth-guard.ts`, #105).
 - Live: the `workspace:<id>` topic folds member, invite, team, and
-  access changes into the roster (`src/lib/workspaces/rt-detail.ts`). `myMembershipWatch` tells every page when
+  access changes into the roster (`src/lib/workspaces/rt-detail.ts`). The personal topic's membership notice (`src/lib/rt/user-watch.ts`) tells every page when
   you're removed or your role changes.
 
 ## MCP surface

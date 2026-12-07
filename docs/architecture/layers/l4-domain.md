@@ -4,7 +4,7 @@
 **Status:** Active  
 **Owner:** Tejus Gupta <hello@tejusgupta.dev>  
 **Created:** 2026-11-26  
-**Last verified:** 2026-12-01  
+**Last verified:** 2026-12-07  
 **Describes:** target (Owns, May not, Rules, worked example) + current (Known violations)  
 **Review trigger:** the server API surface or domain split changes  
 **Purpose:** The L4 contract: thin server functions over L0 domain logic.
@@ -62,8 +62,8 @@ domain functions.
 3. **Producers are scoped and few** (L1's contract): a new `live()`
    producer needs an ADR. The target shape is one board + one workspace
    producer per viewer.
-4. **Session before subscribe** in every producer (the boardStream
-   lesson).
+4. **Session before subscribe** before any realtime join (the lesson
+   of the removed v1 producers; the transport sets the token first).
 5. **Failures never break the write that caused them** (notify's rule) —
    but they log loudly.
 6. **Every read path carries a perf mark** with a budget line

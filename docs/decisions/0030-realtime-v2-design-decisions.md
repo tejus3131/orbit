@@ -1,8 +1,8 @@
 # ADR-0030: Realtime v2 — the accepted design decisions
 
-**Status:** Accepted · **Date:** 2026-12-05 · **RFC:** [2026-12-realtime-transport-v2.md](../rfcs/2026-12-realtime-transport-v2.md) (accepted 2026-12-05, maintainer comment on card #133) · **Implementation:** not started (this card #282; contract card #296)
+**Status:** Accepted · **Date:** 2026-12-05 · **RFC:** [2026-12-realtime-transport-v2.md](../rfcs/2026-12-realtime-transport-v2.md) (accepted 2026-12-05, maintainer comment on card #133) · **Implementation:** implemented — v2 is the only live path (RT01–RT16; contract card #296, 2026-12-07)
 
-**Type:** Decision · **Owner:** Tejus Gupta · **Describes:** target · **Last verified:** 2026-12-05
+**Type:** Decision · **Owner:** Tejus Gupta · **Describes:** current · **Last verified:** 2026-12-07
 
 ## Context
 
@@ -107,13 +107,20 @@ there is no third path.
 
 **Outcome (card #296):** both flags are deleted from the registry (it is
 empty again; a read of a removed key is a type error) and v2 is the only
-browser path at every former seam. The v1 `workspaceStream` and
-`notificationsStream` producers and the `?rt=1` spike (`lib/rt/source.ts`,
-`lib/rt/gate.ts`, `/playground/rt-spike`) are removed. `boardStream`,
-`boardsStream` and `myMembershipWatch` stay for what is not browser-live:
-the server render's first value (the transport is browser-only) and the
-dashboard's unreachable-chunk fallback — so `realtime-scopes.ts`, which
-they use, stays too.
+browser path at every former seam. All five server producers are gone
+(`boardStream`, `boardsStream`, `workspaceStream`, `notificationsStream`,
+`myMembershipWatch`), with the `?rt=1` spike (`lib/rt/source.ts`,
+`lib/rt/gate.ts`, `/playground/rt-spike`), `realtime-scopes.ts` and every
+`postgres_changes` binding. What the server render still needs is one
+value: `src/lib/boards/seed.ts` reads the snapshot once and ends (the
+transport is browser-only); the dashboard's unreachable-chunk fallback
+serves the same seed. `scripts/check-realtime.mjs` forbids `live()`
+producers and `postgres_changes` in `src/`. The two last browser surfaces
+moved onto the hub in `src/lib/rt/user-watch.ts`: the own-profile channel
+(theme, name, avatar) rides one new id-only notice on `user:<uid>`
+(migration 0139, entity `user_profile` — the one design addition of the
+contract card), and the membership watch rides `user:<uid>` plus the
+viewer's workspace topics.
 
 ### Envelope
 
@@ -134,20 +141,21 @@ until that card lands.
 
 ### The payload table
 
-Every table the five live producers bind today, with the producer(s) that
-bind it and the columns the trigger sends. Column lists are taken from the
+Every table the five v1 producers bound (the producers are removed — see
+D8's outcome; the list below is the historical inventory), with the
+columns the trigger sends. Column lists are taken from the
 migrations (cited per table), not from the client's SELECTs. The five
-producers:
+producers (all removed by #296; paths and lines are as of 2026-12-05):
 
-- `boardStream` — `src/lib/boards/stream.ts:202`; bindings at
-  `src/lib/boards/stream.ts:260,279,290,297,307,312,332,359,386,408,421,462,478,497`
-- `boardsStream` (dashboard) — `src/lib/boards/stream.ts:67`; bindings from
-  `dashboardBindings` (`src/lib/realtime-scopes.ts:81-109`: boards, teams,
+- `boardStream` — src/lib/boards/stream.ts:202; bindings at
+  src/lib/boards/stream.ts:260,279,290,297,307,312,332,359,386,408,421,462,478,497
+- `boardsStream` (dashboard) — src/lib/boards/stream.ts:67; bindings from
+  `dashboardBindings` (src/lib/realtime-scopes.ts:81-109: boards, teams,
   board_team_access, board_access, workspace_members, team_members)
-- `workspaceStream` — `src/lib/workspaces/streams.ts:21`; bindings at
-  `src/lib/workspaces/streams.ts:47,57,72,79,94,102,110,120,127`
-- `myMembershipWatch` — `src/lib/workspaces/streams.ts:184`; bindings at
-  `src/lib/workspaces/streams.ts:211,228,245,254`
+- `workspaceStream` — src/lib/workspaces/streams.ts:21; bindings at
+  src/lib/workspaces/streams.ts:47,57,72,79,94,102,110,120,127
+- `myMembershipWatch` — src/lib/workspaces/streams.ts:184; bindings at
+  src/lib/workspaces/streams.ts:211,228,245,254
 - `notificationsStream` — `src/lib/notifications.ts:207`; bindings at
   `src/lib/notifications.ts:234,257`
 
@@ -178,6 +186,7 @@ notices carry no `rev` (the targeted read is the truth).
 | `workspace_members` (`supabase/migrations/0004_workspaces.sql:33`)                                                                                                              | workspace         | `workspace_member`  | full row              | workspace_id, user_id, role, created_at                                                                                                        | Composite PK; `id` is `workspace_id`. Role changes are what `myMembershipWatch` folds today                                                                                                                                 |
 | `workspace_invites` (`supabase/migrations/0004_workspaces.sql:60`)                                                                                                              | workspace         | `workspace_invite`  | **notice**            | —                                                                                                                                              | D2. `email` and `token` are never broadcast                                                                                                                                                                                 |
 | `notifications` (`supabase/migrations/0020_notifications.sql:6`, +subject_id `0021`, +subject_team_id `0024`, +href `0025`, +agent `0049`)                                      | user              | `notification`      | **notice**            | —                                                                                                                                              | D2. `body`/`href`/names come from the targeted inbox read (`src/lib/notifications.ts:98`)                                                                                                                                   |
+| `profiles` (`supabase/migrations/0139_rt_v2_profile_theme_notice.sql`, #296: the own-profile channel's replacement)                                                             | user              | `user_profile`      | **notice**            | —                                                                                                                                              | An id-only notice to the owner when theme, display_name, avatar_url or username changes; the owner's targeted read of their own row is the truth.                                                                           |
 | `profiles` (`supabase/migrations/0001_init.sql:26`, added for member rename)                                                                                                    | workspace         | `profile`           | full row              | id, display_name, avatar_url                                                                                                                   | **Never** `email` (`0001_init.sql:28`), `username`, `theme`, `has_passkey`, `created_at`. Rides the workspace topic only — a board page's author names already come from its targeted reads, so this is no worse than today |
 
 Every column above was read from the cited migration. No token, email or

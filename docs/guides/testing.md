@@ -4,7 +4,7 @@
 **Status:** Active
 **Owner:** Tejus Gupta
 **Created:** 2026-12-02
-**Last verified:** 2026-12-02
+**Last verified:** 2026-12-07
 **Describes:** current
 **Purpose:** Where the pgTAP and Playwright suites live, what the seed gives them, and how to add a test to each.
 
@@ -109,7 +109,7 @@ The journeys, one file each:
 J6 is the canonical test from [`ui-data.md`](../architecture/ui-data.md):
 it asserts **zero** observer refetches, not just the end state. Since
 #243 both journeys pass for real: the rename reaches the board chips
-through `boardStream`'s in-memory fold and every other store reader
+through the v2 board fold's in-memory apply and every other store reader
 through the workspace relay's targeted `tag-changed` op (one entity-store
 write, one frame); the workspace topic folds the tag row into the detail
 fork, so a rename re-runs no workspace read, and the hub's counts query
