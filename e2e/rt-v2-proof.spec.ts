@@ -229,6 +229,7 @@ test('row 7 — socket killed mid-burst: the board converges within 10 s via the
   await page.addInitScript(() => {
     const Native = globalThis.WebSocket;
     const live = new Set<WebSocket>();
+    let blocked = false;
     const t0 = Date.now();
     const ts = () => `+${Date.now() - t0}ms`;
     const log = (msg: string) => console.log(`[rt7] ${ts()} ${msg}`);
@@ -263,11 +264,22 @@ test('row 7 — socket killed mid-burst: the board converges within 10 s via the
         }
         live.clear();
       },
+      // While blocked every construct targets a dead port, so the ladder's
+      // re-opens fail until unblock() — the outage lasts exactly as long as
+      // the test needs it to.
+      block: () => {
+        blocked = true;
+        log('block: reconnects now fail');
+      },
+      unblock: () => {
+        blocked = false;
+        log('unblock: reconnects may succeed');
+      },
     };
     /* eslint-disable-next-line @typescript-eslint/no-explicit-any */
     (globalThis as any).WebSocket = class extends Native {
       constructor(url: string | URL, protocols?: string | string[]) {
-        super(url, protocols);
+        super(blocked ? 'ws://127.0.0.1:1/blocked' : url, protocols);
         log(`constructed url=${String(url)}`);
         this.addEventListener('open', () => log('socket OPEN'));
         this.addEventListener('close', (ev) => {
@@ -276,6 +288,21 @@ test('row 7 — socket killed mid-burst: the board converges within 10 s via the
         });
         this.addEventListener('error', () => log('socket ERROR'));
         this.addEventListener('message', (ev) => {
+          // realtime-js (vsn 2) delivers broadcasts as BINARY frames; a
+          // text-only logger shows a healthy wire as silent (#322). Print
+          // a decoded head so topic + event stay greppable.
+          if (typeof ev.data !== 'string') {
+            void Promise.resolve(
+              ev.data instanceof Blob ? ev.data.arrayBuffer() : (ev.data as ArrayBuffer),
+            ).then((buf) => {
+              const bytes = new Uint8Array(buf);
+              const head = new TextDecoder()
+                .decode(bytes.slice(0, 160))
+                .replace(/[^\x20-\x7e]/g, '.');
+              log(`recv BINARY bytes=${bytes.length} head=${head}`);
+            });
+            return;
+          }
           const s = wire(ev.data);
           if (s) log(`recv ${s}`);
         });
@@ -315,29 +342,39 @@ test('row 7 — socket killed mid-burst: the board converges within 10 s via the
   await expect(observerRow).toBeVisible({ timeout: 10_000 }); // the live wire works
 
   // ── kill the observer's socket MID-BURST ─────────────────────────────
+  type Seam = { kill(): void; block(): void; unblock(): void };
   await page.evaluate(() => {
-    const seam = (globalThis as { __wsTest?: { kill(): void } }).__wsTest;
+    const seam = (globalThis as { __wsTest?: Seam }).__wsTest;
+    seam?.block();
     seam?.kill();
   });
   console.log(`[rt7] test: kill issued at +${Date.now() - t0}ms`);
-  for (let i = 2; i <= 10; i++) await post(`${run} ${i}`);
+  for (let i = 2; i <= 11; i++) await post(`${run} ${i}`); // the burst commits on a DEAD socket
+  await page.evaluate(() => {
+    (globalThis as { __wsTest?: Seam }).__wsTest?.unblock();
+  });
+  console.log(`[rt7] test: burst committed, reconnect unblocked at +${Date.now() - t0}ms`);
 
-  // The reconnect: realtime-js's retry ladder ([1s, 2s, 5s, 10s]) re-opens
-  // the socket ~1s after the close, its channels re-subscribe, and the
-  // transport's one blind rejoin lands on the healthy socket — ONE
-  // channel error total, so nothing is denied (round 7's wire log proved
-  // the transport denies the topic permanently when a blocked outage
-  // spans two channel errors, treating a socket-error fan-out as a
-  // refused join; that is a transport-level defect to fix separately —
-  // row 7 says "socket killed mid-burst", not "network partitioned").
-  // The catch-up fires ONLY on a LIVE event's revision gap past the
-  // cursor (connection.ts onBroadcast; the cursor survives the rejoin —
-  // join() never resets lastRev), so the journey posts probes — every
-  // ~3s, until the catch-up itself answers — each probe a live
-  // post-rejoin event whose rev jump is the gap trigger. Probe bodies
-  // are unique per run (see below) so neither the convergence count nor
-  // a retry is polluted.
-  await post(`${run} 11`); // the burst's last write — healed via the catch-up if missed
+  // The ladder ([1s, 2s, 5s, 10s]) now heals the socket; the channels
+  // re-subscribe and the failed attempts were socket errors, never
+  // refusals (#316), so nothing is denied.
+  //
+  // What fires the catch-up (card #322): ONLY a live event whose rev jumps
+  // past the cursor (connection.ts onBroadcast; the cursor survives the
+  // rejoin). Healing alone is no trigger — a blind refetch per heal would
+  // break the zero-refetch contract — and an outage in which nothing was
+  // committed is correctly no gap. The earlier version of this journey
+  // killed the socket and let the ladder re-open it ~1 s later while the
+  // burst raced that window: on a fast runner the burst committed inside
+  // it (a gap, a catch-up), on a slow one (~0.8 s per post) it committed
+  // after the heal, so every event arrived live and in order and the
+  // probes below, being live events themselves, could never produce a
+  // gap — the poll timed out with "catch-up calls=0" though nothing was
+  // lost. (Run 47614562896's "zero broadcast frames" was a logger blind
+  // spot: realtime-js delivers broadcasts as BINARY frames the text-only
+  // wrapper never printed.) Holding the outage until the burst has
+  // committed makes the gap certain; the probes below are the first live
+  // events past the cursor.
   let probeNo = 0;
   await expect
     .poll(
