@@ -14,7 +14,7 @@ import { flush } from 'solid-js';
 import { render } from '@solidjs/testing-library';
 
 // The shared board channel, hoisted so the mocked boards module can point
-// boardStream at it. Every boardStream(id) call is a new SUBSCRIBER on
+// boardSeed at it. Every boardSeed(id) call is a new SUBSCRIBER on
 // one wire (the board-slices test's shape); push delivers one composite
 // to every live subscriber — the realtime digest's shape.
 const topic = vi.hoisted(() => {
@@ -38,17 +38,10 @@ const topic = vi.hoisted(() => {
 vi.mock('@solidjs/router', () => ({
   useNavigate: () => () => {},
   useSearchParams: () => [{}, vi.fn()],
-  // The drawer subscribes through liveQuery(boardStream, 'board'); the
-  // mock keeps the call shape (accessor + .status) on the mocked source.
-  liveQuery: (source: (id: string) => AsyncIterable<unknown>) => {
-    const access = (id: string) => source(id);
-    access.status = () => 'connected';
-    return access;
-  },
 }));
 
 // The topic arm (card #290; #296 removed its flag) picks the v2 hub in the
-// browser and the liveQuery handle only under the server render. This
+// browser and the boardSeed handle only under the server render. This
 // file pins the slices' re-arm discipline over the shared v1-shaped
 // subscriber wire, so the arm is held on that handle — the slices are
 // topic-agnostic (board-slices.ts), the discipline under test is theirs.
@@ -57,7 +50,10 @@ vi.mock('../../lib/rt/topic-arm', () => ({
 }));
 
 vi.mock('../../lib/boards', () => ({
-  boardStream: vi.fn(() => topic.stream()),
+  boardSeed: Object.assign(
+    vi.fn(() => topic.stream()),
+    { status: () => 'connected' },
+  ),
   getCardComments: vi.fn(async () => []),
   getCardEvents: vi.fn(async () => []),
   getBoardChatPage: vi.fn(async () => []),

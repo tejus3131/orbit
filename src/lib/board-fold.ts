@@ -22,7 +22,7 @@
 // content-equal ref is both correct and the wire's cheapest payload.
 //
 // Convergence (the four safety nets): resync events fold to a full
-// re-snapshot; the stream periodically re-syncs (see boardStream); the
+// re-snapshot; the stream periodically re-syncs (see the rt v2 board source); the
 // client engine's durable poll re-fetches every 20s regardless; and every
 // reconnect starts from a fresh full snapshot.
 import type {
@@ -35,7 +35,7 @@ import type {
 } from './boards';
 
 /** One realtime event, narrowed to what the fold needs. The stream's
- *  channel handlers translate postgres_changes payloads into these. */
+ *  channel handlers translate the v2 envelopes (lib/rt/envelope.ts) into these. */
 export type TagRow = { id: string; name: string; description?: string | null };
 
 export type FoldEvent =

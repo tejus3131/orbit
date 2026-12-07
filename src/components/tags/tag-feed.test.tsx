@@ -1,5 +1,5 @@
 // The feed's live source since #296 is the rt v2 D6 ping alone: the v1
-// postgres_changes channel is gone, so a mount opens no realtime channel
+// row-change channel is gone, so a mount opens no realtime channel
 // and each ping bump re-reads the loaded window (debounced).
 import { describe, expect, it, vi } from 'vitest';
 import { render } from '@solidjs/testing-library';

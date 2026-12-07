@@ -4,7 +4,7 @@
 **Status:** Active
 **Owner:** Tejus Gupta
 **Created:** 2026-12-01
-**Last verified:** 2026-12-01
+**Last verified:** 2026-12-07
 **Describes:** current
 **Purpose:** How to add a page or a side panel today: file routes, data wiring, sign-in handling, the service worker's route lists, crawler rules, and the panel conventions on the board page.
 
@@ -211,7 +211,7 @@ panel should:
 5. Live in `src/components/board/<Panel>.tsx` and read the board engine's
    `view()` and the entity store. Don't start its own producer. Board
    chat and comment pages already ride the board topic (`chat`,
-   `commentPages` in `BoardTopicSnapshot`, `src/lib/boards/stream.ts`).
+   `commentPages` in `BoardTopicSnapshot`, `src/lib/rt/board-topic.ts`).
 6. Sit inside its own `PanelBoundary` (section 2) — a panel that renders
    outside one fails the review checklist.
 

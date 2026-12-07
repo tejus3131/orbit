@@ -168,7 +168,7 @@ export default function TagPage(props: RouteProps<'/w/:workspaceId/tags/:tagId'>
   const offline = useOffline();
   // The event capsule: its filter, pagination, and live-refresh signals.
   // The D6 feed ping drives the debounced window re-read (the feed has
-  // no postgres_changes channel of its own).
+  // no row-change channel of its own).
   const feed = createTagFeed({
     tagId: () => props.params.tagId,
     tag,

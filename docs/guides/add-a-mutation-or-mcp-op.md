@@ -4,7 +4,7 @@
 **Status:** Active
 **Owner:** Tejus Gupta
 **Created:** 2026-12-01
-**Last verified:** 2026-12-01
+**Last verified:** 2026-12-07
 **Describes:** current
 **Purpose:** How a write reaches the database from the web app and from an MCP agent today: the per-op SQL function, its grants, the dispatcher, the tool entry, the permission taxonomy, the web server function, and the op registry and sync engine.
 
@@ -321,9 +321,8 @@ queued while offline is lost on reload. A persistent outbox is card #144.
 
 ### 10. Make sure the echo arrives
 
-The echo only comes if the board stream sees the change. The table must
-be bound in `boardStream` (`src/lib/boards/stream.ts`) and published to
-realtime, and its board revision must bump. See
+The echo only comes if the board topic carries the change. The table must
+have a broadcast trigger (0130–0133), and its board revision must bump. See
 [add-a-realtime-event.md](./add-a-realtime-event.md) and
 [add-an-entity.md](./add-an-entity.md) §3–4. An MCP write produces the
 same echo, so the web shows agent changes live with no extra work.

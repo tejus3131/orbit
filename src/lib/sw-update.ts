@@ -83,6 +83,13 @@ let onceGuard = false;
 
 let wired = false;
 
+/** How often an open tab asks for a newer worker (card #296). A deploy
+ *  that retires server entry points an old bundle still calls (the v1
+ *  live producers) must reach tabs that never navigate: the browser's
+ *  own update check only runs on navigation, so an idle tab would sit on
+ *  the old bundle indefinitely. */
+export const UPDATE_POLL_MS = 15 * 60_000;
+
 let ensured: Promise<ServiceWorkerRegistration | null> | null = null;
 
 /** #254 — register the worker on EVERY app load, signed in or not.
@@ -111,6 +118,21 @@ export function ensureServiceWorker(): Promise<ServiceWorkerRegistration | null>
 export function wireSwUpdates(): void {
   if (isServer || wired || !('serviceWorker' in navigator)) return;
   wired = true;
+
+  // The poll: a periodic and on-focus registration.update(). A newer
+  // worker then installs and waits, and the "Update ready" chip is the
+  // prompt (the apply rules below are unchanged).
+  const checkForUpdate = (): void => {
+    void navigator.serviceWorker.getRegistration().then((registration) => {
+      void registration?.update().catch(() => {
+        // best-effort — the next tick or navigation checks again
+      });
+    });
+  };
+  setInterval(checkForUpdate, UPDATE_POLL_MS);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') checkForUpdate();
+  });
 
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     // The new worker took control. Reload exactly once per VERSION: the

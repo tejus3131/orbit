@@ -46,15 +46,15 @@ counters say so" (lines 24–25). Card #133 asks for this RFC.
 The specific pains, all verified in code on 2026-12-04:
 
 1. **Four connections per board viewer.** A board viewer holds three server
-   producers — `boardStream` (`src/lib/boards/stream.ts`),
-   `workspaceStream` (`src/lib/workspaces/streams.ts:20`),
+   producers — `boardStream` (src/lib/boards/stream.ts),
+   `workspaceStream` (src/lib/workspaces/streams.ts:20),
    `notificationsStream` (`src/lib/notifications.ts:110`) — plus one
    browser socket (`browserClient()` is a single shared client,
    `src/lib/supabase-client.ts`) multiplexing three channels — presence (`src/lib/presence.ts:49`), workspace relay
    (`src/lib/workspace-relay.ts:30`), theme (`src/components/ThemeSync.tsx:53`).
    Each producer builds its own request-scoped Supabase client and channel
-   (`createSupabaseRequestClient()` at `src/lib/boards/stream.ts`,
-   `src/lib/workspaces/streams.ts:22`, `src/lib/notifications.ts:112`), so each holds
+   (`createSupabaseRequestClient()` at src/lib/boards/stream.ts,
+   src/lib/workspaces/streams.ts:22, `src/lib/notifications.ts:112`), so each holds
    its own server-side Realtime socket.
 2. **RLS is re-checked per change per subscriber.** Postgres Changes
    authorizes every event against every subscriber
@@ -63,13 +63,13 @@ The specific pains, all verified in code on 2026-12-04:
    user"), processed on a single thread, and compute add-ons don't help.
 3. **Two of five producers re-fetch on every bound change.**
    `workspaceStream` re-runs `loadWorkspaceDetail` on any of its nine
-   bindings (`src/lib/workspaces/streams.ts:41-125`) — a tag rename included
-   (`src/lib/workspaces/streams.ts:83-86`), violating the canonical test.
+   bindings (src/lib/workspaces/streams.ts:41-125) — a tag rename included
+   (src/lib/workspaces/streams.ts:83-86), violating the canonical test.
    `boardsStream` (dashboard) re-snapshots on any bound change
-   (`src/lib/boards/stream.ts`).
+   (src/lib/boards/stream.ts).
 4. **ADR-3's typed events were never built end-to-end.** `boardStream` does
    fold row events in memory (`src/lib/board-fold.ts:31`,
-   `src/lib/boards/stream.ts`) — but server-side, then re-yields the whole
+   src/lib/boards/stream.ts) — but server-side, then re-yields the whole
    snapshot over the live wire; the browser never sees events.
 
 ## Goals / non-goals
@@ -103,18 +103,18 @@ Describes current. All citations opened 2026-12-04.
 
 - **Server producers** (each a `live()` generator under the viewer's request
   event, each with its own Supabase socket carrying the caller's JWT):
-  - `boardStream` (`src/lib/boards/stream.ts`) — 13 `postgres_changes` bindings
-    scoped to the board or viewer (`src/lib/boards/stream.ts`); folds into an
-    in-memory snapshot with an 80 ms debounce (`src/lib/boards/stream.ts`), a
-    periodic resync every 20 batches (`src/lib/boards/stream.ts`), then re-yields
+  - `boardStream` (src/lib/boards/stream.ts) — 13 `postgres_changes` bindings
+    scoped to the board or viewer (src/lib/boards/stream.ts); folds into an
+    in-memory snapshot with an 80 ms debounce (src/lib/boards/stream.ts), a
+    periodic resync every 20 batches (src/lib/boards/stream.ts), then re-yields
     the whole snapshot.
-  - `boardsStream` (`src/lib/boards/stream.ts`, channel `boards:all` at :196) —
+  - `boardsStream` (src/lib/boards/stream.ts, channel `boards:all` at :196) —
     dashboard; bindings built by `dashboardBindings`
-    (`src/lib/realtime-scopes.ts`); full re-snapshot on any change.
-  - `workspaceStream` (`src/lib/workspaces/streams.ts:20`, channel
+    (src/lib/realtime-scopes.ts); full re-snapshot on any change.
+  - `workspaceStream` (src/lib/workspaces/streams.ts:20, channel
     `ws-delta:<workspaceId>` at :40) — nine workspace-scoped bindings; full
     `loadWorkspaceDetail` re-fetch per change.
-  - `myMembershipWatch` (`src/lib/workspaces/streams.ts:172`, channel at :192) — the
+  - `myMembershipWatch` (src/lib/workspaces/streams.ts:172, channel at :192) — the
     viewer's own membership rows.
   - `notificationsStream` (`src/lib/notifications.ts:110`, channel at :122) —
     the viewer's inbox.
@@ -125,11 +125,11 @@ Describes current. All citations opened 2026-12-04.
   (`src/routes/w/[workspaceId]/tags/[tagId].tsx:253`, the L1 rule-4 violation
   listed in `docs/architecture/layers/l1-transport.md` line 104).
 - **Scoping is enforced**: every binding carries a server-side filter
-  (`src/lib/realtime-scopes.ts:1-11`; `pnpm lint` runs
+  (src/lib/realtime-scopes.ts:1-11; `pnpm lint` runs
   `scripts/check-realtime.mjs`, `package.json:23`), and the join tables got
   trigger-maintained scope columns in `supabase/migrations/0095_realtime_workspace_scope.sql`.
 - **Reconnect contract**: every connection yields the current snapshot first
-  (`src/lib/boards/stream.ts`); the client adds a 20 s revision-gated poll
+  (src/lib/boards/stream.ts); the client adds a 20 s revision-gated poll
   (`POLL_MS`, `src/lib/sync/engine.ts`) and best-effort refreshes
   (`src/lib/sync/engine.ts`).
 - **Revision cursor**: `board_revisions` bumps transactionally on every
@@ -225,8 +225,8 @@ fetched 2026-12-04):
 messages): a `tags` rename ships on `workspace:<id>` only; the board page
 folds it because the board's fold consumes the workspace topic for
 vocabulary rows. Today the same rename wakes both `boardStream`'s and
-`workspaceStream`'s `tags` bindings (`src/lib/boards/stream.ts`,
-`src/lib/workspaces/streams.ts:83-86`).
+`workspaceStream`'s `tags` bindings (src/lib/boards/stream.ts,
+src/lib/workspaces/streams.ts:83-86).
 
 ### Topic versions (revocation)
 
@@ -294,7 +294,7 @@ member receives zero events after the commit, with a client that ignores
 
 | State           | Behaviour (no worse than today)                                                                                                                                                                                                                                        |
 | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Online, fast    | Cache paints immediately; snapshot request fills; events fold O(1). No server debounce on the path (the 80 ms burst debounce at `src/lib/boards/stream.ts` moves client-side, so latency is not added back).                                                           |
+| Online, fast    | Cache paints immediately; snapshot request fills; events fold O(1). No server debounce on the path (the 80 ms burst debounce at src/lib/boards/stream.ts moves client-side, so latency is not added back).                                                             |
 | Online, slow    | Same as today: cache-first, navigations time out to the cached shell.                                                                                                                                                                                                  |
 | Offline         | Cache reads; outbox queues; events stop. No change (`src/lib/sync/engine.ts`).                                                                                                                                                                                         |
 | Reconnecting    | Socket reconnects → channel re-joins (policy re-checked at join) → replay recent messages (Broadcast Replay: `since` + `limit ≤ 25`, 72 h retention; [limits](https://supabase.com/docs/guides/realtime/limits)) → revision check → `changesSinceBoard` fills any gap. |
@@ -303,7 +303,7 @@ member receives zero events after the commit, with a client that ignores
 Failure modes: a swallowed `realtime.send()` error costs one drift beat
 (healed by the rev poll); a rejected join surfaces as the existing denied /
 read-only states (never a silent nothing — the loud-`system`-error lesson,
-`src/lib/boards/stream.ts`, carries into the decode module); a dropped
+src/lib/boards/stream.ts, carries into the decode module); a dropped
 channel falls back to the durable poll (`src/lib/sync/engine.ts`).
 
 ## Alternatives considered
@@ -342,7 +342,7 @@ events out to connected browsers over Cloudflare WebSockets.
 
 This is the status quo after #126/0095: `pnpm check:realtime`
 (`package.json:23`) already enforces scoped bindings
-(`src/lib/realtime-scopes.ts:1-11`). It costs nothing more, but the
+(src/lib/realtime-scopes.ts:1-11). It costs nothing more, but the
 connection count (4/viewer), the per-change-per-subscriber RLS cost, the
 snapshot re-yield shape, and the connection ceiling all stay. It does not
 implement ADR-3 and does not lift the constraint this RFC exists to remove.

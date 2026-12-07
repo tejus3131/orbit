@@ -1,6 +1,6 @@
 # Feature: Boards and access
 
-**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-04 · **Describes:** current · **Cards:** #75→#111, #115, #118, #221, #250
+**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-07 · **Describes:** current · **Cards:** #75→#111, #115, #118, #221, #250
 **Purpose:** Boards, who can see and edit each one, view-only access, and access delegation.
 
 ## What it does (user's words)
@@ -82,7 +82,7 @@ workspace owns (nullable; only the departed-member handover moves it, `0112`).
 
 ## Web surface
 
-- `/`: the dashboard's board list (`boardsStream`).
+- `/`: the dashboard's board list (the workspace topics' board notices, `src/lib/boards/rt-dashboard.ts`).
 - `/b/[boardId]`: the board. **Settings** is a tab of the board's side
   panel (`BoardSettings.tsx`): name, description, delegation, per-person
   and per-team access, resolved cards, and — for the retire right — the
@@ -114,7 +114,7 @@ needs admin (`src/lib/mcp-permissions.ts`).
 Board edits are optimistic (`update-board` op). A denied or missing
 board renders the `denied` state from the snapshot. A retired board's
 read-only flip and its dashboard disappearance arrive through the boards
-realtime UPDATE (`boardStream` re-snapshots; the dashboard's retire relay
+realtime UPDATE (the board topic's notice re-reads it; the dashboard's retire relay
 drops it in one frame, `#268`). Offline: the board paints from the
 IndexedDB cache (`board:<id>`) and is read only.
 
@@ -133,7 +133,7 @@ templates exist yet.
 
 ## Known gaps
 
-- **`boardsStream` re-snapshots on every matching change** (audit A-32's
+- **The dashboard re-snapshots on a matching change** (audit A-32's
   wake cost): any team or member change in the viewer's workspaces
   re-snapshots their dashboard. (#126 scoped the bindings, so a change
   in a workspace the viewer doesn't belong to no longer wakes them at

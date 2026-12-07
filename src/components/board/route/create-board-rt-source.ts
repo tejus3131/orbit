@@ -15,7 +15,7 @@
 // lifetime) are documented there; this file holds only the seam and the
 // dependency contract.
 import type { BoardSnapshot, CardView } from '../../../lib/boards';
-import type { BoardTopicSnapshot } from '../../../lib/boards/stream';
+import type { BoardTopicSnapshot } from '../../../lib/boards/seed';
 import type { RtClientLike, RtRowEvent } from '../../../lib/rt/connection';
 import type { ReplayResult } from './board-rt-v2-source';
 import { cachedStream } from '../../../lib/cache';

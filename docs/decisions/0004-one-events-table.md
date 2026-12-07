@@ -2,7 +2,7 @@
 
 **Status:** Accepted · **Date:** 2026-11-26 · **RFC:** none (pre-RFC process) · **Implementation:** done (verified 2026-12-01)
 
-**Type:** Decision · **Owner:** Tejus Gupta · **Describes:** target (the decision); the Verification section describes current · **Last verified:** 2026-12-01
+**Type:** Decision · **Owner:** Tejus Gupta · **Describes:** target (the decision); the Verification section describes current · **Last verified:** 2026-12-07
 
 ## Context
 
@@ -31,6 +31,6 @@ State on 2026-12-01: **done.** The table and writer cutover are
 `supabase/migrations/0075_events_table.sql` and
 `0076_events_writer_cutover.sql`; the tag capsule reads the log
 (`0077_tag_capsule_from_log.sql`); `card_events` and `activity` are retired
-(`0078_retire_card_events_activity.sql`). The board topic binds `events`
-INSERTs (`src/lib/boards/stream.ts`, the `events` binding in `boardStream`), and
+(`0078_retire_card_events_activity.sql`). The board topic carries `events`
+INSERTs (`supabase/migrations/0133_rt_v2_board_triggers_c.sql`), and
 the card timeline no longer polls (`src/components/board/card-drawer/timeline.ts`).

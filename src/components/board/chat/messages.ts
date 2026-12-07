@@ -4,7 +4,6 @@
 // signal/engine keeps the panel as its owner (a pure move, no
 // behaviour change): state that must survive re-renders (drafts, open
 // editors, armed deletes) cannot live in a render-only child.
-import { liveQuery } from '@solidjs/router';
 import { createEffect, createSignal, onCleanup } from 'solid-js';
 
 import { refusedOffline } from '../../OfflineToast';
@@ -27,7 +26,7 @@ import {
 import { createQueueSurface, CHAT_QUEUE_KIND } from '../../../lib/outbox-authors';
 import type { OutboxRecord } from '../../../lib/outbox-store';
 import {
-  boardStream,
+  boardSeed,
   chatSeq,
   deleteBoardMessage,
   editBoardMessage,
@@ -52,7 +51,7 @@ export function createBoardChatMessages(
   // Phase 4 (ADR-3): the chat panel consumes the board TOPIC's chat slice —
   // liveQuery dedupes by (name + args), so this shares the board engine's
   // one connection instead of opening its own producer and socket.
-  const topicLive = liveQuery(boardStream, 'board');
+  const topicLive = boardSeed;
   const engine = createEngine<ChatSnapshot>({
     // #241 — same lifetime contract as the drawer's engines: the engine
     // cancels on panel close (route leave / panel unmount); the cascade

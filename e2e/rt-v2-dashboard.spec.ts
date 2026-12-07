@@ -25,7 +25,7 @@
 // the run id, so reruns never collide (j6's precedent).
 import { expect, test, type Browser, type Page } from '@playwright/test';
 
-import { gotoHydrated } from './support/board';
+import { gotoHydrated, openWorkspace } from './support/board';
 import { authFile } from './support/seed';
 
 test.use({ storageState: authFile('admin') });
@@ -83,7 +83,7 @@ async function openObserver(page: Page): Promise<() => string[]> {
   const initialRead = page.waitForResponse((res) => BOARDS_READ.test(res.url()), {
     timeout: 30_000,
   });
-  await gotoHydrated(page, '/');
+  await openWorkspace(page, 'Seed Alpha');
   await initialRead;
   await expect
     .poll(() => marker(), {
@@ -108,7 +108,7 @@ test('boards: a create and a rename ride the topic with zero boards reads', asyn
   const reads = await openObserver(page);
 
   const olivia = await pageAs(browser, authFile('owner'));
-  await gotoHydrated(olivia, '/');
+  await openWorkspace(olivia, 'Seed Alpha');
 
   let boardHref: string | null = null;
   await test.step('create a board', async () => {
@@ -150,8 +150,10 @@ test('boards: a create and a rename ride the topic with zero boards reads', asyn
   // confirm path shows).
   await test.step('restore: retire the created board', async () => {
     await gotoHydrated(olivia, boardHref!);
+    await olivia
+      .getByTitle('Board settings — name, description, member access')
+      .click({ timeout: 10_000 });
     const drawer = olivia.getByRole('complementary');
-    await drawer.getByRole('button', { name: '⚙ Settings' }).click({ timeout: 10_000 });
     await drawer.getByRole('button', { name: 'Retire this board…' }).click({ timeout: 10_000 });
     await drawer
       .getByRole('button', { name: 'Retire — nothing is deleted' })
@@ -173,7 +175,7 @@ test('boards: a retire removes the card in-frame with zero boards reads', async 
   const reads = await openObserver(page);
 
   const olivia = await pageAs(browser, authFile('owner'));
-  await gotoHydrated(olivia, '/');
+  await openWorkspace(olivia, 'Seed Alpha');
   await olivia.getByRole('button', { name: '+ New board' }).click({ timeout: 10_000 });
   await olivia.getByPlaceholder('Q4 launch, Bug triage…').fill(boardName, { timeout: 10_000 });
   await olivia.getByRole('button', { name: 'Create board' }).click({ timeout: 10_000 });

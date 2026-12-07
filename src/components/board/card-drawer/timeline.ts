@@ -3,10 +3,9 @@
 // is called once from the drawer so signal/effect/memo ownership stays
 // with the drawer (a pure move, no behaviour change).
 import { createMemo, createSignal } from 'solid-js';
-import { liveQuery } from '@solidjs/router';
 
 import { createEngine } from '../../../lib/sync';
-import { boardStream, getCardEvents, type CardEventRow } from '../../../lib/boards';
+import { boardSeed, getCardEvents, type CardEventRow } from '../../../lib/boards';
 import { timelineSlice as timelineSliceOver } from '../../../lib/board-slices';
 import { cachedStream, cancellable, cancelSignal, type CancelSignal } from '../../../lib/cache';
 import { boardTopicArm } from '../../../lib/rt/topic-arm';
@@ -36,7 +35,7 @@ export function createCardTimeline(
   // The slice (lib/board-slices, test-pinned): the topic by the BOARD
   // id, the page by the CARD id — the wrong key would spin a phantom
   // topic whose digests never arrive, masked only by the 20s poll.
-  const topicLive = liveQuery(boardStream, 'board');
+  const topicLive = boardSeed;
   const timelineSlice = (cardId: string, signal: CancelSignal) =>
     timelineSliceOver({
       boardId: props.boardId,
