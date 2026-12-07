@@ -6,13 +6,13 @@
 // wiring file (L5 rule 6); it is called synchronously from the route's
 // setup, so every signal/effect/memo keeps the owner and creation order
 // it always had.
-import { liveQuery, revalidate, useLocation, useNavigate } from '@solidjs/router';
+import { revalidate, useLocation, useNavigate } from '@solidjs/router';
 import { isServer } from '@solidjs/web';
 import { createEffect, createMemo, createSignal, getOwner, onCleanup, onSettled } from 'solid-js';
 
 import { getMe } from '../../lib/auth';
 import {
-  boardsStream,
+  boardsSeed,
   createBoard,
   deleteBoard,
   getBoardsSnapshot,
@@ -23,6 +23,7 @@ import {
 import { membershipChangedJourney } from '../../lib/workspaces/membership-journey';
 import { createEngine, type OpSpec } from '../../lib/sync';
 import { refreshOnJoin } from '../../lib/join-refresh';
+import { useConnectivity } from '../../lib/use-offline';
 import { warmRecentBoards } from '../../lib/prefetch';
 import { cachedStream, cacheGet, cachePut } from '../../lib/cache';
 import { signInHref } from '../../lib/next-path';
@@ -91,7 +92,13 @@ export function createDashboardSync() {
   });
 
   // One shared channel for the board list, request-scoped under SSR.
-  const boardsLive = liveQuery(boardsStream, 'boards');
+  const boardsLive = boardsSeed;
+  // The seed has no wire of its own (the server render, and the
+  // unreachable-chunk fallback): its word is the device's own verdict, so
+  // an offline fallback keeps the saved list under the Offline chip and a
+  // return to the network re-pulls (engine-stream's reconnect gate).
+  const connectivity = useConnectivity();
+  const seedStatus = (): string => (connectivity() === 'offline' ? 'closed' : boardsLive.status());
 
   // ── the rt v2 dashboard source (card #292, the only browser path since
   // #296) ───────────────────────────────────────────────────────────────
@@ -195,7 +202,7 @@ export function createDashboardSync() {
       }
       draft.access = snapshot.access;
     },
-    status: () => wire()?.status() ?? boardsLive.status(),
+    status: () => wire()?.status() ?? seedStatus(),
     refresh: async () => {
       const snapshot = await getBoardsSnapshot();
       // The durable poll's re-land adopts into the v2 fork too, so a
@@ -211,7 +218,7 @@ export function createDashboardSync() {
   // #251 — the dashboard has the same missed-echo window the board route
   // closes (see join-refresh.ts): one cheap refresh on every (re)join.
   refreshOnJoin(
-    () => boardsLive.status(),
+    () => (wire() && wire()?.status() === null ? seedStatus() : 'connecting'),
     () => 'boards',
     () => engine.refresh(),
   );

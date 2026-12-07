@@ -206,6 +206,9 @@ const NOTICE_READS: Record<RtNoticeEntity, { table: string; columns: string; byB
       // name here, the same way the trigger must.
       columns: 'id, workspace_id, role, status, invited_by, created_at',
     },
+    // 0139's theme notice: the consumer re-reads its own profile (the
+    // theme sync's onNotices path); this entry only satisfies the table.
+    user_profile: { table: 'profiles', columns: 'id, theme' },
     notification: {
       table: 'notifications',
       columns:
@@ -702,6 +705,7 @@ const NOTICE_ENTITIES: ReadonlySet<string> = new Set([
   'board_team_access',
   'workspace_invite',
   'notification',
+  'user_profile',
 ]);
 
 /** Full-row entities with no fold kind: their rows go to the entity

@@ -51,13 +51,19 @@ export type RtEntity =
   | 'workspace_member'
   | 'workspace_invite'
   | 'notification'
+  | 'user_profile'
   | 'profile'
   | 'feed';
 
 /** D2's five tables: the payload is an id-only notice — the transport
  *  performs the ONE targeted RLS-scoped read (coalesced per burst). */
 export type RtNoticeEntity =
-  'board' | 'board_access' | 'board_team_access' | 'workspace_invite' | 'notification';
+  | 'board'
+  | 'board_access'
+  | 'board_team_access'
+  | 'workspace_invite'
+  | 'notification'
+  | 'user_profile';
 
 /** The RFC's envelope, as the client receives it. */
 export type RtEnvelope = {

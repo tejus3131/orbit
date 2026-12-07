@@ -5,7 +5,7 @@
 // component) so the route stays a wiring file (L5 rule 6); it is called
 // synchronously from the route's setup, so every signal/effect/memo
 // keeps the owner and creation order it always had.
-import { liveQuery, useLocation, useNavigate, type RouteProps } from '@solidjs/router';
+import { useLocation, useNavigate, type RouteProps } from '@solidjs/router';
 import { createEffect, createMemo, createSignal, onCleanup, untrack } from 'solid-js';
 import { isServer } from '@solidjs/web';
 
@@ -33,7 +33,7 @@ import { refusedOffline } from '../../OfflineToast';
 import { getMe } from '../../../lib/auth';
 import {
   addComment,
-  boardStream,
+  boardSeed,
   createCard,
   createList,
   deleteList,
@@ -100,7 +100,7 @@ export function createBoardSync(props: RouteProps<'/b/:boardId'>) {
   const location = useLocation();
   // liveQuery: one shared channel per board, request-scoped on the server
   // (SSR renders the first value and closes), reconnecting on the client.
-  const boardLive = liveQuery(boardStream, 'board');
+  const boardLive = boardSeed;
   // The wire status, ARM-AWARE (card #289's follow-up): the Offline chip
   // must read the wire that actually carries the board. In the browser
   // the v2 source drives the board and the v1 producer never opens —

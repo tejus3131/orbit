@@ -9,7 +9,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { BoardSnapshot, CardView } from '../../../lib/boards';
-import type { BoardTopicSnapshot } from '../../../lib/boards/stream';
+import type { BoardTopicSnapshot } from '../../../lib/boards/seed';
 import type { RtClientLike } from '../../../lib/rt/connection';
 import { resetSpikeNumbers } from '../../../lib/rt/metrics';
 import { boardSurfaceSource } from './create-board-rt-source';

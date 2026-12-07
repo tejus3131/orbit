@@ -13,7 +13,7 @@
 // module-name ban would also outlaw (a) type-only imports (oxlint has no
 // import-kind awareness — `import type { CardView } from '~/lib/boards'`
 // matches the same pattern) and (b) the client helpers that share mixed
-// modules with server functions (`applyTheme`, `boardStream`, `chatSeq`,
+// modules with server functions (`applyTheme`, `chatSeq`,
 // `getMe` — client wrappers whose 'use server' cousins live beside them).
 // Both are legal: a type import is erased before any server graph exists,
 // and a client wrapper keeps its server call inside L2/L3 where it
@@ -66,7 +66,6 @@ const ALLOW = {
   'src/components/board/DetailHoverCard.tsx': ['statusOf'],
   'src/components/board/TagInput.tsx': ['findOrCreateTag'],
   'src/components/board/card-drawer/comments.ts': [
-    'boardStream',
     'deleteComment',
     'editComment',
     'getCardComments',
@@ -79,7 +78,7 @@ const ALLOW = {
     'requestMentionAccess',
     'requestTeamMentionAccess',
   ],
-  'src/components/board/card-drawer/timeline.ts': ['boardStream', 'getCardEvents'],
+  'src/components/board/card-drawer/timeline.ts': ['getCardEvents'],
   'src/components/board/chat/mention-access.ts': [
     'checkMentionAccess',
     'checkTeamMentionAccess',
@@ -89,7 +88,6 @@ const ALLOW = {
     'requestTeamMentionAccess',
   ],
   'src/components/board/chat/messages.ts': [
-    'boardStream',
     'deleteBoardMessage',
     'editBoardMessage',
     'getBoardChatPage',
@@ -109,7 +107,6 @@ const ALLOW = {
     'updateList',
   ],
   'src/components/board/route/create-board-sync.ts': [
-    'boardStream',
     'createCard',
     'createList',
     'deleteList',
@@ -135,10 +132,8 @@ const ALLOW = {
     'renameConnection',
     'updateConnectionPermissions',
   ],
-  'src/components/connection/connection-detail.ts': ['myMembershipWatch'],
   'src/components/dashboard/CreateWorkspaceCard.tsx': ['createWorkspace'],
   'src/components/dashboard/dashboard-sync.ts': [
-    'boardsStream',
     'createBoard',
     'getBoardsSnapshot',
     'getWorkspaceSnapshot',
@@ -161,7 +156,6 @@ const ALLOW = {
   'src/components/profile/PictureNameSection.tsx': ['setAvatarUrl', 'updateProfile'],
   'src/components/profile/SecuritySection.tsx': ['signOutAllDevices'],
   'src/components/profile/WorkHoursSection.tsx': ['setWorkHours'],
-  'src/components/MembershipWatch.tsx': ['myMembershipWatch'],
   'src/components/PushSetup.tsx': ['getVapidPublicKey', 'savePushSubscription'],
   'src/components/tags/tag-edit.ts': ['updateTag'],
   'src/components/tags/tag-feed.ts': ['getTagEvents'],

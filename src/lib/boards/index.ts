@@ -23,8 +23,8 @@ export {
   getBoardRevision,
   getWorkspaceBoardList,
 } from './read';
-export type { BoardTopicSnapshot } from './stream';
-export { boardsStream, boardStream, producerControls } from './stream';
+export type { BoardTopicSnapshot } from './seed';
+export { boardsSeed, boardSeed } from './seed';
 export {
   createBoard,
   updateBoard,

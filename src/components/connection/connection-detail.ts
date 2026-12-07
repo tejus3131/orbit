@@ -8,9 +8,10 @@
 // Pure code motion: the effects, the watch subscription and its
 // adopt/cancel contract (#241) are exactly what they were when they
 // lived in the route.
-import { liveQuery, useNavigate } from '@solidjs/router';
+import type { useNavigate } from '@solidjs/router';
 import {
   createEffect,
+  createMemo,
   createSignal,
   onCleanup,
   onSettled,
@@ -18,7 +19,7 @@ import {
   type Setter,
 } from 'solid-js';
 
-import { cancellable, type CancellableStream } from '../../lib/cache';
+import { getMe } from '../../lib/auth';
 import { listMyWorkspaceChoices, type WorkspaceChoice } from '../../lib/mcp-auth';
 import {
   capFromChoice,
@@ -27,7 +28,7 @@ import {
   type PermissionSelection,
 } from '../../lib/mcp-permissions';
 import { getConnection } from '../../lib/tokens';
-import { myMembershipWatch } from '../../lib/workspaces';
+import { startMembershipRt, type MembershipRt } from '../../lib/workspaces/membership-rt';
 
 /** The connection page's own row shape (the query's own type). */
 export type Connection = NonNullable<Awaited<ReturnType<typeof getConnection>>>;
@@ -97,37 +98,32 @@ export function createConnectionDetail(options: {
   // choices re-read and the CURRENT selection is clamped to the new
   // caps, so a demotion takes admin actions out of the picker while the
   // page is open — not on the next reload.
-  const wsWatch = liveQuery(myMembershipWatch, 'my-ws');
-  // #241 — this page owns its watch subscription: leaving the route
-  // cancels it (a raw for-await parks on the quiet channel forever).
-  let owned: CancellableStream<'removed' | 'changed'> | null = null;
-  let disposed = false;
-  onCleanup(() => {
-    disposed = true;
-    owned?.cancel();
-  });
+  // rt v2 (card #296): my membership rows ride the personal topic and the
+  // workspace rows (role-adjacent policy, rename) their workspace topics.
+  const me = createMemo(() => getMe());
+  let rt: MembershipRt | null = null;
+  onCleanup(() => rt?.stop());
+  const reread = async () => {
+    try {
+      const choices = await listMyWorkspaceChoices();
+      setWorkspaces(choices);
+      const caps = Object.fromEntries(choices.map((ws) => [ws.id, capFromChoice(ws)]));
+      options.setSelection((current) => capSelection(current, caps));
+    } catch {
+      // best effort — the next visit re-reads everything
+    }
+  };
   onSettled(() => {
-    void (async () => {
-      try {
-        // The adopt point (#241): the route may leave while the query
-        // resolves — nothing will ever pull that iterable; close it.
-        const stream = cancellable(await wsWatch());
-        if (disposed) {
-          stream.cancel();
-          return;
-        }
-        owned = stream;
-        for await (const _event of stream) {
-          const choices = await listMyWorkspaceChoices();
-          setWorkspaces(choices);
-          const caps = Object.fromEntries(choices.map((ws) => [ws.id, capFromChoice(ws)]));
-          options.setSelection((current) => capSelection(current, caps));
-        }
-      } catch {
-        // best effort — the next visit re-reads everything
-      }
-    })();
+    rt = startMembershipRt({
+      meId: () => me()?.id ?? null,
+      workspaceIds: () => workspaces().map((ws) => ws.id),
+      onChanged: () => void reread(),
+    });
   });
+  createEffect(
+    () => workspaces().map((ws) => ws.id),
+    () => rt?.sync(),
+  );
 
   return { connection, workspaces };
 }

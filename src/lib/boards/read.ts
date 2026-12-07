@@ -302,7 +302,7 @@ export async function fetchCardViews(
   if (cardsRes.error) throw new Error(cardsRes.error.message);
   // Throw-on-error like snapshot(): a transient failure of the assignee
   // query must not fold silently-wrong stats — the throw ends the
-  // generator, live() reconnects, and the reconnect's fresh full
+  // generator, and the reconnect's fresh full
   // snapshot restores truth in ~1s instead of waiting for a resync.
   if (assigneesRes.error) throw new Error(assigneesRes.error.message);
   const assigneeMap = new Map<string, string[]>();

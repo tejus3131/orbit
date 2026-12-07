@@ -6,13 +6,12 @@
 // (drafts, armed deletes, loaded older pages) cannot live in a
 // tab-gated panel, whose disposal would reset it.
 import { createEffect, createSignal, onCleanup } from 'solid-js';
-import { liveQuery } from '@solidjs/router';
 
 import { createEngine, type OpSpec } from '../../../lib/sync';
 import { loadDraft, saveDraft } from '../../../lib/draft-store';
 import {
   addComment,
-  boardStream,
+  boardSeed,
   chatSeq,
   deleteComment,
   editComment,
@@ -94,7 +93,7 @@ export function createCardComments(
   // the card's comments change.
   // The slice (lib/board-slices, test-pinned): topic by the BOARD id,
   // digest pages replaced for this card only.
-  const commentsTopic = liveQuery(boardStream, 'board');
+  const commentsTopic = boardSeed;
   // The card's client_op rides along on the cold fetch: the server
   // resolves a mid-provisional (temp) key to the durable card before
   // binding the query.

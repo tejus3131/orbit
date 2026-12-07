@@ -39,24 +39,22 @@ vi.mock('@solidjs/router', () => ({
   query: (...args: unknown[]) => args[0],
   action: (fn: unknown) => fn,
   revalidate: vi.fn(),
-  liveQuery: (source: (id: string) => AsyncIterable<unknown>) => {
-    const access = (id: string) => source(id);
-    access.status = () => 'connected';
-    return access;
-  },
 }));
 
 // The topic arm (card #290; #296 removed its flag) picks the v2 hub in the
-// browser and the liveQuery handle only under the server render. This
+// browser and the boardSeed handle only under the server render. This
 // test drives the drawer's comment slice from one pushed composite, so
-// the arm is held on the liveQuery handle — the slices are topic-agnostic
+// the arm is held on the boardSeed handle — the slices are topic-agnostic
 // (board-slices.ts); what is under test is the store's one-write repaint.
 vi.mock('../../lib/rt/topic-arm', () => ({
   boardTopicArm: async (id: string, v1: (boardId: string) => AsyncIterable<unknown>) => v1(id),
 }));
 
 vi.mock('../../lib/boards', () => ({
-  boardStream: vi.fn(() => topic.stream()),
+  boardSeed: Object.assign(
+    vi.fn(() => topic.stream()),
+    { status: () => 'connected' },
+  ),
   getCardComments: vi.fn(async () => []),
   getCardEvents: vi.fn(async () => []),
   getBoardChatPage: vi.fn(async () => []),
