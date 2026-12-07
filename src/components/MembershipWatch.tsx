@@ -18,7 +18,9 @@ import { membershipChangedJourney } from '../lib/workspaces/membership-journey';
 export function MembershipWatch() {
   const navigate = useNavigate();
   const me = createMemo(() => getMe());
-  const workspaces = createMemo(() => getMyWorkspaces());
+  // The docs pages mount this for signed-out visitors too: the workspaces
+  // read refuses them, so it only runs once there is a signed-in viewer.
+  const workspaces = createMemo(() => (me()?.id ? getMyWorkspaces() : []));
   let rt: MembershipRt | null = null;
   onCleanup(() => rt?.stop());
   onSettled(() => {
