@@ -150,8 +150,10 @@ test('boards: a create and a rename ride the topic with zero boards reads', asyn
   // confirm path shows).
   await test.step('restore: retire the created board', async () => {
     await gotoHydrated(olivia, boardHref!);
+    await olivia
+      .getByTitle('Board settings — name, description, member access')
+      .click({ timeout: 10_000 });
     const drawer = olivia.getByRole('complementary');
-    await drawer.getByRole('button', { name: '⚙ Settings' }).click({ timeout: 10_000 });
     await drawer.getByRole('button', { name: 'Retire this board…' }).click({ timeout: 10_000 });
     await drawer
       .getByRole('button', { name: 'Retire — nothing is deleted' })
