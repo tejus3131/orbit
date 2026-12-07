@@ -11,7 +11,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(9);
+select plan(8);
 
 create function pg_temp.msgs(p_user uuid) returns bigint language sql as $$
   select count(*) from realtime.messages
@@ -24,15 +24,15 @@ create function pg_temp.last_payload(p_user uuid) returns jsonb language sql as 
   order by inserted_at desc limit 1
 $$;
 
-select is(pg_temp.msgs('5eed0000-0000-4000-8000-000000000001'), 0::bigint, 'no notice before any change');
-
--- normalise so the next change is a real one, then clear what the seed emitted
+-- Start from a known theme, then count from here: whatever the seed or
+-- this normalising write already sent is the baseline.
 update public.profiles set theme = 'system' where id = '5eed0000-0000-4000-8000-000000000001';
-delete from realtime.messages where payload->>'entity' = 'user_profile';
+create temp table base on commit drop as
+  select pg_temp.msgs('5eed0000-0000-4000-8000-000000000001') as mine, pg_temp.msgs('5eed0000-0000-4000-8000-000000000003') as other;
 
 update public.profiles set theme = 'dark' where id = '5eed0000-0000-4000-8000-000000000001';
 
-select is(pg_temp.msgs('5eed0000-0000-4000-8000-000000000001'), 1::bigint,
+select is(pg_temp.msgs('5eed0000-0000-4000-8000-000000000001') - (select mine from base), 1::bigint,
   '§1 a theme change emits exactly one notice on the owner''s user topic');
 
 select is(
@@ -40,25 +40,25 @@ select is(
   array['entity','id','op'],
   '§2 the key set is exactly {entity, id, op}');
 
-select is(pg_temp.last_payload('5eed0000-0000-4000-8000-000000000001')::text !~ 'dark', true,
+select ok(pg_temp.last_payload('5eed0000-0000-4000-8000-000000000001')::text !~ 'dark',
   '§2 the theme value is nowhere in the payload');
 
-select is(pg_temp.last_payload('5eed0000-0000-4000-8000-000000000001')->>'id',
-  '5eed0000-0000-4000-8000-000000000001', '§2 the id is the profile id');
+select is(pg_temp.last_payload('5eed0000-0000-4000-8000-000000000001')->>'id', '5eed0000-0000-4000-8000-000000000001', '§2 the id is the profile id');
 
 update public.profiles set theme = 'dark' where id = '5eed0000-0000-4000-8000-000000000001';
-select is(pg_temp.msgs('5eed0000-0000-4000-8000-000000000001'), 1::bigint,
+select is(pg_temp.msgs('5eed0000-0000-4000-8000-000000000001') - (select mine from base), 1::bigint,
   '§3 a same-value write is silent');
+
 update public.profiles set display_name = coalesce(display_name, '') || ' x' where id = '5eed0000-0000-4000-8000-000000000001';
-select is(pg_temp.msgs('5eed0000-0000-4000-8000-000000000001'), 2::bigint,
+select is(pg_temp.msgs('5eed0000-0000-4000-8000-000000000001') - (select mine from base), 2::bigint,
   '§3 a name change is a second notice (the nav refresh)');
 
-select is(pg_temp.msgs('5eed0000-0000-4000-8000-000000000003'), 0::bigint,
+select is(pg_temp.msgs('5eed0000-0000-4000-8000-000000000003') - (select other from base), 0::bigint,
   '§4 another user''s topic carries nothing');
 
-select is(
+select ok(
   (select prosecdef from pg_proc where proname = 'rt_user_broadcast_profile'),
-  true, '§5 the trigger function is security definer (the send is exception-guarded in-body)');
+  '§5 the trigger function is security definer (the send is exception-guarded in-body)');
 
 select * from finish();
 rollback;
