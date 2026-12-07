@@ -66,6 +66,9 @@ whenever a test is added or the shard count moves.
 - Open the counting window only after the page is quiet: initial reads
   done and one poll tick passed.
 - Count only the observer's own requests, and only the kind you mean.
+- Count requests by when they were **sent**, not when they were
+  answered. A read already on its way when you cut the network (or open
+  the window) still answers afterwards.
 - Know everything your write triggers. One click can fire several
   access changes, and each can rotate a realtime topic and cause one
   legitimate re-read.
