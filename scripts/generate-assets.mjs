@@ -10,6 +10,7 @@
 //   public/icons/maskable-512.png        brand bg, emblem in safe zone
 //   public/icons/apple-touch-icon.png    180, opaque
 //   public/og.png + public/og/<page>.png 1200×630 card per public page
+//   public/og-1280x640.png              2:1 wide card (GitHub social preview)
 //
 // One OG card per page, no theme variants: link-preview crawlers send no
 // cookie and no color-scheme, so a URL can only ever advertise one
@@ -195,27 +196,25 @@ const W = 1200;
 const H = 630;
 const PAD = 72; // outer margin (9 × the 8px grid)
 const EMBLEM = 420;
-const EMBLEM_LEFT = W - PAD - EMBLEM + 24; // visible shape is inset in its box
-const EMBLEM_CX = EMBLEM_LEFT + EMBLEM / 2;
 
 /** The card backdrop: soft diagonal wash + a glow behind the big emblem.
  *  Opaque by construction (a transparent card renders black/white
  *  depending on the platform). */
-function backdrop() {
+function backdrop(w, h, emblemCx, glowR) {
   return Buffer.from(
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}">
       <defs>
         <linearGradient id="wash" x1="0" y1="0" x2="1" y2="1">
           <stop offset="0" stop-color="${CARD.bg}"/>
           <stop offset="1" stop-color="${CARD.tint}"/>
         </linearGradient>
-        <radialGradient id="glow" cx="${EMBLEM_CX}" cy="${H / 2}" r="340" gradientUnits="userSpaceOnUse">
+        <radialGradient id="glow" cx="${emblemCx}" cy="${h / 2}" r="${glowR}" gradientUnits="userSpaceOnUse">
           <stop offset="0" stop-color="${CARD.accent}" stop-opacity="0.32"/>
           <stop offset="1" stop-color="${CARD.accent}" stop-opacity="0"/>
         </radialGradient>
       </defs>
-      <rect width="${W}" height="${H}" fill="url(#wash)"/>
-      <rect width="${W}" height="${H}" fill="url(#glow)"/>
+      <rect width="${w}" height="${h}" fill="url(#wash)"/>
+      <rect width="${w}" height="${h}" fill="url(#glow)"/>
     </svg>`,
   );
 }
@@ -225,31 +224,40 @@ const text = (style, children) => ({
   props: { style: { display: 'flex', ...style }, children },
 });
 
-/** The 1200×630 OG card: backdrop, satori text column, emblems. */
-async function ogCard(page) {
+/** The OG card at any size (default 1200×630): backdrop, satori text
+ *  column, emblems. Vertical dimensions track the height, the text
+ *  column widens with the canvas so the emblem gap stays constant. */
+async function ogCard(page, w = W, h = H) {
+  const sy = h / H;
+  const pad = Math.round(PAD * sy);
+  const emblem = Math.round(EMBLEM * sy);
+  const smallEmblem = Math.round(56 * sy);
+  const emblemLeft = w - pad - emblem + Math.round(24 * (w / W));
+  const emblemCx = emblemLeft + emblem / 2;
+  const wordmark = Math.round(56 * sy);
   const lines = page.lines ?? [page.title];
   const svg = await satori(
     text(
       {
-        width: W,
-        height: H,
+        width: w,
+        height: h,
         boxSizing: 'border-box',
-        padding: PAD,
+        padding: pad,
         flexDirection: 'column',
         justifyContent: 'space-between',
       },
       [
         // Top: wordmark (the small emblem composites into the left 56px).
-        text({ paddingLeft: 56 + 20, height: 56, alignItems: 'center' }, [
-          text({ fontSize: 34, fontWeight: 600, color: CARD.text }, brand.name),
+        text({ paddingLeft: smallEmblem + 20, height: wordmark, alignItems: 'center' }, [
+          text({ fontSize: Math.round(34 * sy), fontWeight: 600, color: CARD.text }, brand.name),
         ]),
         // Middle: title + description, centered in the space between the
         // wordmark and the chips, so the gaps above and below match.
-        text({ flexDirection: 'column', width: 680 }, [
+        text({ flexDirection: 'column', width: 680 + (w - W) }, [
           ...lines.map((line) =>
             text(
               {
-                fontSize: page.size ?? 68,
+                fontSize: Math.round((page.size ?? 68) * sy),
                 fontWeight: 600,
                 lineHeight: 1.08,
                 letterSpacing: '-0.03em',
@@ -261,7 +269,12 @@ async function ogCard(page) {
           ...(page.description
             ? [
                 text(
-                  { marginTop: 24, fontSize: 32, lineHeight: 1.4, color: CARD.text2 },
+                  {
+                    marginTop: Math.round(24 * sy),
+                    fontSize: Math.round(32 * sy),
+                    lineHeight: 1.4,
+                    color: CARD.text2,
+                  },
                   page.description,
                 ),
               ]
@@ -269,12 +282,12 @@ async function ogCard(page) {
         ]),
         // Bottom: chips.
         text(
-          { gap: 12, height: 52 },
+          { gap: 12, height: Math.round(52 * sy) },
           page.chips.map((chip) =>
             text(
               {
                 alignItems: 'center',
-                fontSize: 24,
+                fontSize: Math.round(24 * sy),
                 fontWeight: 600,
                 color: CARD.text2,
                 padding: '0 24px',
@@ -288,15 +301,15 @@ async function ogCard(page) {
         ),
       ],
     ),
-    { width: W, height: H, fonts: FONTS },
+    { width: w, height: h, fonts: FONTS },
   );
-  const textLayer = new Resvg(svg, { fitTo: { mode: 'width', value: W } }).render().asPng();
-  const big = await emblemSquare(EMBLEM);
-  const small = await emblemSquare(56);
-  return sharp(backdrop())
+  const textLayer = new Resvg(svg, { fitTo: { mode: 'width', value: w } }).render().asPng();
+  const big = await emblemSquare(emblem);
+  const small = await emblemSquare(smallEmblem);
+  return sharp(backdrop(w, h, emblemCx, Math.round(340 * sy)))
     .composite([
-      { input: big, top: Math.round((H - EMBLEM) / 2), left: EMBLEM_LEFT },
-      { input: small, top: PAD, left: PAD },
+      { input: big, top: Math.round((h - emblem) / 2), left: emblemLeft },
+      { input: small, top: pad, left: pad },
       { input: textLayer, top: 0, left: 0 },
     ])
     .flatten({ background: CARD.bg })
@@ -336,4 +349,11 @@ for (const page of PAGES) {
   writeFileSync(out, await ogCard(page));
 }
 
-console.log(`generate-assets: favicon.ico + 4 icons + ${PAGES.length} OG cards written`);
+// The 2:1 wide card (1280×640): GitHub's recommended social-preview size,
+// rendered from the home page card. One card — the repo preview is a
+// single surface, unlike the per-page 1200×630 set.
+writeFileSync(path.join(ROOT, 'public', 'og-1280x640.png'), await ogCard(PAGES[0], 1280, 640));
+
+console.log(
+  `generate-assets: favicon.ico + 4 icons + ${PAGES.length} OG cards + og-1280x640.png written`,
+);
