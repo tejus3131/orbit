@@ -36,6 +36,7 @@ import { applyFold, planFold, type FoldEvent } from '../../../lib/board-fold';
 import { cancelSignal, type CancelSignal } from '../../../lib/cache';
 import { browserClient } from '../../../lib/supabase-client';
 import { logDebug } from '../../../lib/logger';
+import { isAuthRequired } from '../../../lib/auth-required';
 import { createRtTransport } from '../../../lib/rt/connection';
 import { recordFold, recordSnapshot } from '../../../lib/rt/metrics';
 import type { RtV2BoardDeps } from './create-board-rt-source';
@@ -181,7 +182,10 @@ async function* v2BoardStream(
     for (;;) {
       try {
         return await fetchSnapshot(boardId);
-      } catch {
+      } catch (error) {
+        // A refused session is no outage: it ends the stream, so the
+        // engine can send the visitor to sign-in (#251).
+        if (isAuthRequired(error)) throw error;
         await new Promise((resolve) => setTimeout(resolve, 2_000));
       }
     }
@@ -195,9 +199,9 @@ async function* v2BoardStream(
     // alive and retries on a slow backoff while the transport's own
     // reconnect logic rides the connectivity flip; the cached seed the
     // wrapper painted holds the view meanwhile, and the catch-up (the
-    // revision cursor) heals the gap on reconnect. A throw here would
-    // kill the stream the v1 path keeps alive (the offline journeys'
-    // contract), so the failure is absorbed, never propagated.
+    // revision cursor) heals the gap on reconnect. A network throw here
+    // would kill the stream (the offline journeys' contract), so it is
+    // absorbed; only a refused session propagates.
     recordSnapshot();
     let first: BoardSnapshot | undefined;
     while (first === undefined) first = await snapSafe();

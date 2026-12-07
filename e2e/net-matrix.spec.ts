@@ -575,13 +575,13 @@ test('session removed: a kept record ACKed by another page shows on the returned
 
     // The original tab returns. Its document load's snapshot is read
     // while the send is still held (the write has not landed); releasing
-    // it a beat after the load's stream responds lands the write
+    // it a beat after the board's own snapshot read responds lands the write
     // mid-connection — after the fixture's slow snapshot read, racing
     // the realtime join. Whichever way that race lands, the contract
     // below must hold without a reload: the returned board converges
     // through the echo or the join refresh, never the 20s poll.
     const seenLive = page.waitForResponse((response) =>
-      response.url().includes('/_server/live/boardStream'),
+      response.url().includes('/_server/data/getBoardSnapshot'),
     );
     const release = seenLive
       .then(() => new Promise<void>((resolve) => setTimeout(resolve, 150)))
