@@ -23,7 +23,7 @@
 // workspace's private board to leak into the fixture).
 // Restoration: the created board is retired in-journey; its name carries
 // the run id, so reruns never collide (j6's precedent).
-import { expect, test, type Browser, type Page } from '@playwright/test';
+import { expect, test, type Browser, type Page } from './support/test';
 
 import { gotoHydrated, openWorkspace } from './support/board';
 import { authFile } from './support/seed';
@@ -183,8 +183,10 @@ test('boards: a retire removes the card in-frame with zero boards reads', async 
   // journey one's verdict; here it is the setup).
   const card = page.locator('a').filter({ has: page.getByText(boardName, { exact: true }) });
   await expect(card.first()).toBeVisible({ timeout: 10_000 });
-  // The window opens after Olivia's own create settles.
-  await olivia.waitForTimeout(2_000);
+  // Her window opens just after one of her own poll ticks, like the
+  // observer's: otherwise the 20 s cadence can fire inside it and count
+  // as a second read.
+  await waitForPollTick(olivia);
   const oliviaReads = boardsReads(olivia);
 
   await test.step('retire the board from the dashboard card', async () => {

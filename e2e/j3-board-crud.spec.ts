@@ -1,7 +1,7 @@
 // J3: the board lifecycle an editor walks every day — create a board,
 // add a list and a card, edit the card, drag it to another list, resolve
 // it. Every name carries a run id so reruns never collide.
-import { expect, test } from '@playwright/test';
+import { expect, test } from './support/test';
 
 import { card, column, gotoHydrated, openWorkspace } from './support/board';
 import { authFile } from './support/seed';

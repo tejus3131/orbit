@@ -63,16 +63,18 @@ const PERF_PROJECTS: Project[] = [
 export default defineConfig({
   testDir: './e2e',
   // Journeys share one seeded database; each one creates or restores
-  // what it mutates, so files may run in parallel but tests within a
-  // file run in order. The one exception is the canonical journeys
+  // what it mutates (support/test.ts enforces it for the seed), and
+  // tests within a file run in order. One exception is the canonical journeys
   // (J6), which measure fetches and need a quiet fabric — see the
   // `chromium-canonical` project.
   fullyParallel: false,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
-  // Two workers: the journeys share one local stack, and its Realtime
-  // delays live propagation under heavier parallel load.
-  workers: 2,
+  // One journey at a time per database (docs/guides/reliable-tests.md): two
+  // journeys running together changed each other's fetch counts and
+  // seeded access, and the red landed on the innocent one. Speed comes
+  // from CI's shards, each on its own stack.
+  workers: 1,
   timeout: 60_000,
   expect: { timeout: 10_000 },
   reporter: process.env.CI ? [['github'], ['html', { open: 'never' }]] : [['list']],

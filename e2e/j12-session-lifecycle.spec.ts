@@ -22,7 +22,7 @@
 // later spec that reads it. A fresh context signs in by the real
 // ceremony and ends only what it created — and the shared-device story
 // gains the sign-in a real shared device starts with.
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './support/test';
 
 import { signInWithMagicLink } from './support/auth';
 import { gotoHydrated, openHome } from './support/board';

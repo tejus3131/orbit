@@ -65,10 +65,10 @@ jobs:
         run: pnpm dev:stack
       # The matrix's own Playwright project (E2E_NETWORK,
       # playwright.config.ts): builds the app, serves it on :3000 and
-      # runs e2e/net-matrix.spec.ts. One retry in CI so a flake shows
-      # as "flaky" instead of red.
+      # runs e2e/net-matrix.spec.ts. One retry in CI, and a journey that
+      # needed it still fails this run (PRs let it pass).
       - name: E2E network matrix (Playwright)
-        run: pnpm test:e2e:network
+        run: pnpm test:e2e:network --fail-on-flaky-tests
       - name: Upload report, traces and videos
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

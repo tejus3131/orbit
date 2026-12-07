@@ -4,7 +4,7 @@
 // sends it again — and the server must answer with the row it already
 // made (the client_op unique indexes, ADR-0025). Proven per create kind:
 // a list, a card comment, a board chat message.
-import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { expect, test, type BrowserContext, type Page } from './support/test';
 
 import { card, column, gotoHydrated, liveBoard, scrollToCard } from './support/board';
 import { BOARDS, authFile } from './support/seed';

@@ -4,7 +4,7 @@
 // mention turned into an access request the admin grants from the bell.
 // Both journeys restore the seed: Otto's membership is removed, Vic's
 // granted board access is set back to None.
-import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { expect, test, type Browser, type BrowserContext, type Page } from './support/test';
 
 import { gotoHydrated, liveBoard } from './support/board';
 import { authFile, BOARDS, ROLES, WORKSPACE_ALPHA } from './support/seed';

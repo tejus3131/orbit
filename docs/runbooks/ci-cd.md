@@ -43,7 +43,7 @@ flowchart LR
 ```
 
 Every PR to preview runs the **FULL sharded e2e suite** as a required
-check (#303, the `e2e-full` gate): four shards on four local stacks
+check (#303, the `e2e-full` gate): six shards on six local stacks
 plus the canonical chain, in parallel. A regression in ANY journey —
 smoke or not — fails the PR before merge; the "pass smoke, redden
 preview after merge" incident class (#339's seed mention tripping j11)
@@ -546,7 +546,7 @@ Local equivalent: `pnpm test:e2e:network` (needs the local stack).
 
 The full Playwright suite, sharded — now the PR-level required e2e
 gate (#303), not just the merge/nightly backstop. Every PR to preview
-runs the whole suite (four shards + the canonical chain, in parallel,
+runs the whole suite (six shards + the canonical chain, in parallel,
 all green required via the `gate` check `e2e-full`): a regression in
 ANY journey fails the PR before merge. The nightly 02:27 UTC run
 re-tests preview's tip. The push-to-preview re-run retired in #324:
@@ -567,9 +567,9 @@ PR gate, and preview's tip nightly); the cost is one uniform rule
 hotfix-only carve-out that the next reader must re-verify. The
 required-check flip: `e2e-full` joins BOTH rulesets' lists.
 
-- **`shard` (matrix 1..4):** Playwright's own `--shard=i/4` split of
+- **`shard` (matrix 1..6):** Playwright's own `--shard=i/6` split of
   the `chromium` project (`pnpm exec playwright test --project=chromium
---shard=i/4` — called directly, because pnpm forwards a literal `--`
+--shard=i/6` — called directly, because pnpm forwards a literal `--`
   to the script and the flag would be read as a file filter). The rt v2
   journeys (board, chat/comments, workspace, dashboard, inbox, proof) run
   in this project like any other since #296 removed the `rt_v2_*` flags
@@ -599,11 +599,23 @@ required-check flip: `e2e-full` joins BOTH rulesets' lists.
   isolation replaces the wait-for-quiet ordering; the three canonical
   files still serialize through their project dependency chain exactly
   as a local `pnpm test:e2e` run orders them.
+- **One journey at a time:** `playwright.config.ts` runs one worker,
+  so journeys never overlap on a stack; speed comes from the shards.
+  Journeys take `test` from `e2e/support/test.ts`, which fails any
+  journey that leaves the shared seed changed
+  ([`guides/reliable-tests.md`](../guides/reliable-tests.md)).
+- **`repeat` (PRs to preview):** spec files the PR adds or changes run
+  three times with no retry, so a racy journey fails its own PR.
+  Import-only edits do not count; canonical, network and perf specs are
+  not in the `chromium` project and are skipped.
+- **Flaky results:** a PR passes when a retry succeeds. The scheduled
+  and dispatched runs (and `network-nightly`) use
+  `--fail-on-flaky-tests`, so a flaky journey turns them red.
 - **`gate` (reports as `e2e-full`):** the required check's stable
   name. Branch protection needs one check name and a matrix job
-  reports as `shard (1)`…`shard (4)` — names that change with the
-  shard count. The gate job needs the shards + canonical and reports
-  their verdict; it adds no runner minutes. The explicit `name:
+  reports as `shard (1)`…`shard (6)` — names that change with the
+  shard count. The gate job needs the shards, canonical and repeat jobs and
+  reports their verdict; it adds no runner minutes. The explicit `name:
 e2e-full` is what makes the check findable in the required-checks
   picker. The gate runs with `if: !cancelled()` and FAILS itself when a
   needed job failed or was cancelled — a needed job's failure skips its

@@ -15,7 +15,7 @@
 // Restoration: the card is resolved (resolved cards stay in the
 // capsule, the seed tolerates them) and the created list is left — the
 // seed's names carry the run id, so reruns never collide.
-import { expect, test, type Browser, type Page } from '@playwright/test';
+import { expect, test, type Browser, type Page } from './support/test';
 
 import { card, column, gotoHydrated, scrollToCard } from './support/board';
 import { authFile, BOARDS } from './support/seed';

@@ -18,7 +18,7 @@
 // through the stack's own SQL (the j5 restore pattern) — a mid-journey
 // failure must never leave the seed revoked, which would refuse every
 // later journey's member join.
-import { expect, test, type Browser, type Page } from '@playwright/test';
+import { expect, test, type Browser, type Page } from './support/test';
 
 import { gotoHydrated, liveBoard } from './support/board';
 import {

@@ -24,7 +24,7 @@
 // journeys — a concurrently running journey's writes legitimately resync
 // open observers, and those fetches would read as propagation refetches
 // that are not (playwright.config.ts).
-import { expect, test, type Browser, type Page } from '@playwright/test';
+import { expect, test, type Browser, type Page } from './support/test';
 
 import { gotoHydrated } from './support/board';
 import { authFile, BOARDS, ROLES, USERS, WORKSPACE_ALPHA } from './support/seed';

@@ -12,7 +12,7 @@
 // broadcast the rows, the hub folds them. Restoration: the assignment
 // is undone; messages/comments are deleted by their author; the seed's
 // names carry the run id, so reruns never collide.
-import { expect, test, type Browser, type Page } from '@playwright/test';
+import { expect, test, type Browser, type Page } from './support/test';
 
 import { card, gotoHydrated, liveBoard, scrollToCard } from './support/board';
 import { authFile, BOARDS } from './support/seed';

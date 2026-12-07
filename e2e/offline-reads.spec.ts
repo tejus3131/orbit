@@ -18,7 +18,7 @@
 //
 // Nothing is written offline (no outbox rows, no seen marks): the walk
 // opens and reads, and leaves the seed as it found it.
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './support/test';
 
 import { card, gotoHydrated, liveBoard } from './support/board';
 import { authFile, BOARDS, WORKSPACE_ALPHA } from './support/seed';

@@ -15,7 +15,7 @@
 // is the surface under test. They also prove the worker installs at
 // all: `/_shell` must answer (src/server/shell.ts) or the precache's
 // addAll fails and the app runs with no service worker.
-import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { expect, test, type Browser, type BrowserContext, type Page } from './support/test';
 
 import { boardListSaved, openHome } from './support/board';
 import { authFile, BOARDS, WORKSPACE_ALPHA } from './support/seed';
