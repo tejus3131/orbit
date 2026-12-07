@@ -6,6 +6,11 @@
 **Review trigger:** a token, the theme engine, the frame, or an interaction rule changes
 **Purpose:** The base every redesigned screen is built on, agreed before any screen is built.
 
+> **On hold behind the journeys (2026-12-08).** The first visual and layout
+> directions were not accepted. [User journeys](../product/journeys/README.md)
+> are agreed first; where this proposal disagrees with them (the frame,
+> notifications, search, feedback), the journeys win and this gets rewritten.
+
 ## Summary
 
 - **Look:** near black and white, with one soft accent colour. Butter yellow `#F4D249` is the default.

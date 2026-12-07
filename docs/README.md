@@ -18,6 +18,7 @@ was last verified against the code. The rules are in
 
 - [Vision](./product/vision.md) — who Orbit is for, the promise, what it isn't
 - [Feature specs](./product/features/) — one living spec per shipped feature
+- [User journeys](./product/journeys/README.md) — every way through Orbit, what each action means and its feedback; proposed (card #165)
 - [Brand guidelines](./product/brand-guidelines.md) — the brand source of truth
 - [Content & discovery guidelines](./product/content-and-discovery-guidelines.md) — the editorial operating guide
 - [Data playbook](./product/data-playbook.md) — how telemetry becomes product decisions
@@ -40,7 +41,7 @@ was last verified against the code. The rules are in
 
 - [Offline model](./rfcs/2026-12-offline-model.md) — the capability matrix, conflict policy, queue semantics, and queued-data security for offline edits (card #143, accepted as ADR-0022)
 - [Realtime transport v2](./rfcs/2026-12-realtime-transport-v2.md) — typed broadcast events on one board topic + one workspace topic per viewer (card #133); direction agreed, spike pending
-- [UI redesign foundations](./rfcs/2026-12-ui-redesign-foundations.md) — theme engine, tokens, three-pane frame, and interaction rules for the redesign (card #165); draft
+- [UI redesign foundations](./rfcs/2026-12-ui-redesign-foundations.md) — theme engine, tokens, three-pane frame, and interaction rules for the redesign (card #165); draft, on hold behind the user journeys
 
 ## `standards/` — rules every change follows
 
