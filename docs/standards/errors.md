@@ -199,18 +199,18 @@ limits surface in toasts today), 503 (no maintenance gate exists).
 
 Three tiers keep one thrown error from taking down a route (card #118):
 
-| Tier     | Component                                                                       | Catches                                                                                | Face                                                                                      |
-| -------- | ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| 1. panel | `PanelBoundary` (`src/components/PanelBoundary.tsx`)                            | anything thrown inside one panel — a read, a `live()` stream the panel pulls, a render | compact inline "Couldn't load X · Retry · Details" with the error ID + code under Details |
-| 2. route | `RouteBoundary` (`src/components/RouteBoundary.tsx`), mounted once in `App.tsx` | route errors no panel caught                                                           | the branded status page with Retry / Go back / Copy error ID; the nav header stays        |
-| 3. app   | the #119 `<Errored>` in `App.tsx`                                               | app chrome (flags, notification feed, banners)                                         | the matching status page with Reload                                                      |
+| Tier     | Component                                                                       | Catches                                                                            | Face                                                                                      |
+| -------- | ------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| 1. panel | `PanelBoundary` (`src/components/PanelBoundary.tsx`)                            | anything thrown inside one panel — a read, a live stream the panel pulls, a render | compact inline "Couldn't load X · Retry · Details" with the error ID + code under Details |
+| 2. route | `RouteBoundary` (`src/components/RouteBoundary.tsx`), mounted once in `App.tsx` | route errors no panel caught                                                       | the branded status page with Retry / Go back / Copy error ID; the nav header stays        |
+| 3. app   | the #119 `<Errored>` in `App.tsx`                                               | app chrome (flags, notification feed, banners)                                     | the matching status page with Reload                                                      |
 
 Rules:
 
 - **Every panel gets a boundary** — the review checklist item. The
   boundary takes a stable `name` (the panel) and `route` (the route), the
   vocabulary the perf marks already use; never a raw path with ids.
-- **Errors from `live()` streams surface in the panel that reads them**,
+- **Errors from live streams surface in the panel that reads them**,
   so a dead channel collapses one panel while the page stays; nothing
   adds a route-level catch around a stream.
 - **The catalogue picks the face.** `NOT_FOUND` hides Retry (retrying a

@@ -12,7 +12,7 @@
 This document has three parts, and they must not be mixed:
 
 1. **Current state.** How the system works today, checked against the code
-   on 2026-12-01. Every claim cites a path. When a PR changes one of these
+   on 2026-12-07. Every claim cites a path. When a PR changes one of these
    flows, it updates this part.
 2. **Target.** The locked architecture: five principles, the layer model,
    the canonical test, the decisions. Structural changes must not
@@ -38,17 +38,17 @@ _Describes: current. Verified against the code on 2026-12-07._
 
 ### Where things live today
 
-| Concern               | Where it is today                                                                                                                                                                                                                                                                                                                              |
-| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Schema, RLS, triggers | `supabase/migrations/` (86 files). Events log: `0075`–`0079`. Counters: `0074`. Revisions: `0032`.                                                                                                                                                                                                                                             |
-| Web reads and writes  | `'use server'` functions in `src/lib/boards/` (split by domain, card #137) and `src/lib/workspaces/` (split by domain, card #137), plus `teams.ts`, `tags.ts`, `notifications.ts`, `profile.ts`. Mutations write tables directly under the caller's JWT.                                                                                       |
-| Realtime              | Five server `live()` producers (below), each with its own Supabase `postgres_changes` channel, plus browser-side channels for presence, relays, theme and the tag feed.                                                                                                                                                                        |
-| Client store          | `src/lib/entity-store.ts` holds **tags and `card_tags` links only**. Everything else reaches views as snapshot slices (`BoardSnapshot`, `WorkspaceDetail`) through the sync engine.                                                                                                                                                            |
-| Write path            | The outbox engine, `src/lib/sync/` (split by domain, card #137), with op registries `src/lib/board-ops.ts` and `src/lib/workspace-ops.ts`. The outbox is in memory only.                                                                                                                                                                       |
-| Cache                 | `src/lib/cache.ts`: IndexedDB, 300 entries, 7-day TTL. View-shaped keys (`board:`, `board-chat:`, `ws-detail:`), except tags (`tag:${id}`).                                                                                                                                                                                                    |
-| MCP                   | `supabase/functions/mcp/index.ts` (Deno edge function; split by area in #137 — HTTP entry `http.ts`, tool registry `tools.ts` + `tools/` slices, OAuth `oauth.ts`, rate limiting `ratelimit.ts`, telemetry `telemetry.ts`, shared helpers `helpers.ts`) → `public.mcp_exec`, last defined in `supabase/migrations/0085_rebrand_orbit.sql:181`. |
-| Views                 | Routes in `src/routes/`, panels in `src/components/board/`. The board route is a 195-line wiring file (card #137: helpers + panels in `src/components/board/route/`); the card drawer is split into `src/components/board/card-drawer/` panels (#137).                                                                                         |
-| Observability         | `src/lib/perf.ts` (marks), `src/lib/telemetry.ts` (PostHog sink), `src/components/PerfPanel.tsx` (`?perf=1`), MCP capture in `supabase/functions/mcp/telemetry.ts`.                                                                                                                                                                            |
+| Concern               | Where it is today                                                                                                                                                                                                                                                                                                                      |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Schema, RLS, triggers | `supabase/migrations/` (138 files). Events log: `0075`–`0079`. Counters: `0074`. Revisions: `0032`. Realtime v2 topics and broadcast triggers: `0128`–`0139`.                                                                                                                                                                          |
+| Web reads and writes  | `'use server'` functions in `src/lib/boards/` and `src/lib/workspaces/` (split by domain, card #137), plus `teams.ts`, `tags.ts`, `notifications.ts`, `profile.ts`. Mutations call the per-op database functions under the caller's JWT; the exceptions are listed in [L4's known violations](./layers/l4-domain.md#known-violations). |
+| Realtime              | Realtime v2 (ADR-0030): database triggers broadcast on private board, workspace and personal topics. The browser also holds a presence channel and a workspace relay. All of them share one WebSocket.                                                                                                                                 |
+| Client store          | `src/lib/entity-store.ts` holds every entity the views resolve by id: tags, cards, lists, boards, comment counters and the workspace roster (members, teams, memberships, board access). The sync engine still merges page-shaped snapshots (`BoardSnapshot`, `WorkspaceDetail`) and feeds the store from them.                        |
+| Write path            | The outbox engine, `src/lib/sync/`, with op registries `src/lib/board-ops.ts` and `src/lib/workspace-ops.ts`. Queued writes persist in IndexedDB (ADR-0023, `src/lib/board-outbox/`).                                                                                                                                                  |
+| Cache                 | `src/lib/cache.ts`: IndexedDB, 1,000 entries, 30-day TTL. Entity rows are keyed `type:id` (`src/lib/entity-cache.ts`, `src/lib/chat-cache.ts`); view-shaped keys (`board:`, `board-chat:`, `ws-detail:` and the list pages) are still written beside them.                                                                             |
+| MCP                   | `supabase/functions/mcp/index.ts` (Deno edge function; HTTP entry `http.ts`, tool registry `tools.ts` + `tools/` slices, OAuth `oauth.ts`, rate limiting `ratelimit.ts`, telemetry `telemetry.ts`) → `public.mcp_exec`, a dispatcher over per-op functions, last defined in `supabase/migrations/0119_retire_boards.sql`.              |
+| Views                 | Routes in `src/routes/`, panels in `src/components/`. Every route is under 300 lines, enforced by `scripts/check-file-sizes.mjs` (card #137).                                                                                                                                                                                          |
+| Observability         | `src/lib/perf.ts` (marks), `src/lib/telemetry.ts` (PostHog sink), `src/components/PerfPanel.tsx` (`?perf=1`), MCP capture in `supabase/functions/mcp/telemetry.ts`.                                                                                                                                                                    |
 
 ### Sequence: a page read (opening a board)
 
@@ -67,10 +67,12 @@ _Describes: current. Verified against the code on 2026-12-07._
    reads the same snapshot once (`boardSeed`, `src/lib/boards/seed.ts`)
    and the stream ends.
 3. The engine merges the snapshot into its view and writes it to the
-   cache. The entity store ingests the snapshot's tags and `card_tags`
-   rows (`entities.ingestBoardSnapshot`).
-4. Components render from the engine's view (snapshot slices) and resolve
-   tag names through entity-store selectors.
+   cache. The entity store ingests its rows
+   (`entities.ingestBoardSnapshot`) and writes each changed row through
+   under its `type:id` key.
+4. Components resolve cards, lists, tags and members by id through
+   entity-store selectors. A cold open may paint cached entity rows before
+   the snapshot lands.
 5. In the background, the route folds the workspace topic through the rt v2
    workspace source (the roster and access for the settings drawer,
    `src/components/board/route/create-workspace-sync.ts`), the
@@ -82,18 +84,18 @@ _Describes: current. Verified against the code on 2026-12-07._
 1. A user action builds an op from the registry (`src/lib/board-ops.ts`)
    and hands it to the engine (`src/lib/sync/engine.ts`).
 2. The engine applies the op to the local view at once and records its
-   guards (the entities it touched). Incoming snapshots don't overwrite
-   guarded entities while the op is in flight.
+   guards, keyed by entity (`card:<id>`, `list:<id>`, `tag:<id>`; the
+   board's own row keeps one sentinel key). Incoming snapshots don't
+   overwrite guarded entities while the op is in flight.
 3. The route relays the op to other viewers over the board presence
-   channel (`presence.broadcastOp`, `src/lib/presence.ts:141`). Peers apply
+   channel (`presence.broadcastOp`, `src/lib/presence.ts`). Peers apply
    it as a _provisional_ op. They never trust it, and it reverts if no echo
    arrives.
 4. The op's `send()` calls a server function, for example `updateCard`
-   (`src/lib/boards/cards.ts`). The server function writes tables directly
-   with several sequential calls: the card row, then delete and re-insert
-   of `card_assignees` and `card_tags`, event logging and notifications.
-   It does **not** call a per-op database function. The call resolving is
-   the ACK.
+   (`src/lib/boards/cards.ts`). It validates the input and calls the per-op
+   database function the MCP tool also calls (`mcp_update_card`), which
+   writes the fields, tags, assignees, events and notification rows in one
+   transaction (ADR-0005). The call resolving is the ACK.
 5. Triggers bump `board_revisions`, write `events` rows and maintain
    `card_counters` in the same transaction.
 6. Every open board source receives the trigger's envelope on the board
@@ -121,7 +123,8 @@ server producer and no `postgres_changes` binding anywhere in `src/`
 | Browser: board presence  | `src/lib/presence.ts`        | Presence + broadcast (drag ghosts, op relay)                                                 | Display hints only                                                      |
 | Browser: workspace relay | `src/lib/workspace-relay.ts` | Broadcast of workspace ops                                                                   | Provisional ops                                                         |
 
-All channels multiplex on the one `browserClient()` WebSocket. The server
+All channels multiplex on the one `browserClient()` WebSocket, so a
+viewer holds exactly one socket (`e2e/rt-v2-one-socket.spec.ts`). The server
 render's first values (`boardSeed`, `boardsSeed` in
 `src/lib/boards/seed.ts`) are one-shot reads of the existing snapshot
 functions; the dashboard's unreachable-chunk fallback serves the same seed.
@@ -142,35 +145,30 @@ functions; the dashboard's unreachable-chunk fallback serves the same seed.
    then calls `service.rpc('mcp_exec', …)` with the token's user id, the
    op, its arguments, and the workspace scope and per-workspace ops
    (line 1328).
-4. `mcp_exec` (`0085_rebrand_orbit.sql:181`) sets `orbit.agent` so
-   inserts are stamped as agent-made, switches the role to
-   `authenticated` with the token user's `sub` (so RLS applies as in the
-   web app), and runs the op. **Today the op bodies are inlined in
-   `mcp_exec` itself** (54 branches): migration 0085 redefined it after
-   0083 had reduced it to a dispatcher, so the `mcp_<op>` functions from
-   0080–0083 are not called.
-5. Triggers write events, revisions and counters. Web viewers see the
-   change through their own producers' `postgres_changes` bindings.
+4. `mcp_exec` (`0119_retire_boards.sql`) sets `orbit.agent` so inserts
+   are stamped as agent-made, switches the role to `authenticated` with
+   the token user's `sub` (so RLS applies as in the web app), and
+   dispatches to the op's own `mcp_<op>` function.
+5. Triggers write events, revisions and counters, and broadcast the change
+   on the realtime topics. Web viewers see it like any other write.
 6. The function returns the JSON-RPC result and fires `captureToolCall`
-   to PostHog without waiting for it (line 1342).
+   (`supabase/functions/mcp/http.ts`) to PostHog without waiting for it.
 
-### The canonical test today: **fails on other one-row changes**
+### The canonical test today: **passes for the covered renames**
 
-Renaming a tag today:
+Three journeys make a one-row change and assert that observers update with
+no refetch:
 
-- **Passes on the board page.** the rt v2 board fold applies the `tags` row in
-  memory (no query, no resync), and chips read the name from the entity
-  store, so every chip on an open board updates in one frame.
-- **Passes on the workspace stream.** Since #243 the rename travels as
-  the workspace relay's targeted `tag-changed` op into the entity store
-  and the ws-detail drafts; the workspace topic's tag row folds into the
-  detail fork, so the rename re-runs no workspace read (J6 —
-  `e2e/j6-tag-rename.spec.ts` — asserts the zero criterion for real).
-- **Other one-row changes are still worse.** Any `team_members` change
-  anywhere triggers a `resync` on every open board
-  (the board fold's visibility rule) and a re-snapshot of the dashboard
-  (`createDashboardRt`). Those wait on the
-  store/consolidation phase (#133/#134).
+- a tag name (`e2e/j6-tag-rename.spec.ts`);
+- a card title (`e2e/canonical-card-rename.spec.ts`);
+- a member's display name (`e2e/canonical-member-rename.spec.ts`).
+
+Tag, card and member rows arrive on the realtime topics and fold into the
+entity store in place. A full board re-snapshot remains for access changes
+(`board_access`, `board_team_access`), a deleted board, a revision gap the
+replay (`changes_since_board`) cannot cover, and a failed card re-read
+inside a fold (`src/components/board/route/board-rt-v2-source.ts`). Other
+one-row changes are not each covered by a journey.
 
 ---
 
@@ -248,7 +246,8 @@ If a one-row change triggers a snapshot, a poll, or a refetch anywhere,
 the layering is broken. This is the acceptance test for the store,
 transport and consolidation phases, and the rule every new feature is
 reviewed against. The tag-rename journeys pass today (`e2e/j6-tag-rename.spec.ts`,
-card #243); Part 1 records which one-row changes still violate it.
+card #243); Part 1 records what is covered and when a re-snapshot still
+happens.
 
 ### The locked decisions
 
@@ -312,20 +311,20 @@ separately: the architecture completion work is under the **P3** epic
 **#124**; the **P4** (#142) and **P6** (#165) epics hold later work. Each
 phase ships fully working; none requires a big-bang migration.
 
-| Phase   | Goal                                                                                               | Status  | Verified on | Cards                                    |
-| ------- | -------------------------------------------------------------------------------------------------- | ------- | ----------- | ---------------------------------------- |
-| Phase 0 | CI, observability and this documentation; baseline numbers                                         | done    | 2026-12-01  | —                                        |
-| Perf 0  | Profiling: perf marks on every slow open path, the `?perf=1` panel, server slow-read logs          | done    | 2026-12-01  | —                                        |
-| Perf 1  | Client cache: IndexedDB + stale-while-revalidate for boards, chats, comments, timelines            | done    | 2026-12-01  | —                                        |
-| Perf 2  | Delta sync: 2a trustworthy revision (`0032`); 2b realtime events fold into the producer's snapshot | done    | 2026-12-01  | —                                        |
-| Perf 3  | Prefetch by journey: notification-, grant- and dashboard-driven cache warming                      | done    | 2026-12-01  | —                                        |
-| Perf 4  | Idle refresh + eviction: LRU/TTL eviction; background refresh; `navigator.storage.persist()`       | partial | 2026-12-01  | —                                        |
-| Phase 1 | Entity store + selectors for every entity; board chips and tag page read through it                | partial | 2026-12-01  | #134 (P3 epic #124)                      |
-| Phase 2 | Row events: scoped `tags`, join-row events, counters table; a rename is one event, no resync       | partial | 2026-12-01  | #126, #133                               |
-| Phase 3 | Events table; live timelines; tag capsule from the log; 10s timeline poll gone                     | done    | 2026-12-01  | —                                        |
-| Phase 4 | Channel consolidation: one board + one workspace topic per viewer (sockets → 2 per viewer)         | partial | 2026-12-01  | #133 (realtime RFC), #126 (P3 epic #124) |
-| Phase 5 | `mcp_exec` decomposition + single write path: web and MCP call the same per-op functions           | partial | 2026-12-01  | #129–#132 (P3 epic #124)                 |
-| Phase 6 | Route decomposition: panels out of routes; no route over ~300 lines; the redesign can start        | partial | 2026-12-01  | #137 (P3 epic #124)                      |
+| Phase   | Goal                                                                                               | Status  | Verified on | Cards                     |
+| ------- | -------------------------------------------------------------------------------------------------- | ------- | ----------- | ------------------------- |
+| Phase 0 | CI, observability and this documentation; baseline numbers                                         | done    | 2026-12-07  | —                         |
+| Perf 0  | Profiling: perf marks on every slow open path, the `?perf=1` panel, server slow-read logs          | done    | 2026-12-07  | —                         |
+| Perf 1  | Client cache: IndexedDB + stale-while-revalidate for boards, chats, comments, timelines            | done    | 2026-12-07  | —                         |
+| Perf 2  | Delta sync: 2a trustworthy revision (`0032`); 2b realtime events fold into the producer's snapshot | done    | 2026-12-07  | —                         |
+| Perf 3  | Prefetch by journey: notification-, grant- and dashboard-driven cache warming                      | done    | 2026-12-07  | —                         |
+| Perf 4  | Idle refresh + eviction: LRU/TTL eviction; background refresh; `navigator.storage.persist()`       | done    | 2026-12-07  | #254, #259                |
+| Phase 1 | Entity store + selectors for every entity; board chips and tag page read through it                | partial | 2026-12-07  | #134, #135 (P3 epic #124) |
+| Phase 2 | Row events: scoped `tags`, join-row events, counters table; a rename is one event, no resync       | done    | 2026-12-07  | #126, #133, #282–#296     |
+| Phase 3 | Events table; live timelines; tag capsule from the log; 10s timeline poll gone                     | done    | 2026-12-07  | —                         |
+| Phase 4 | Channel consolidation: one board + one workspace topic per viewer (sockets → 2 per viewer)         | partial | 2026-12-07  | #133, #297 (P3 epic #124) |
+| Phase 5 | `mcp_exec` decomposition + single write path: web and MCP call the same per-op functions           | partial | 2026-12-07  | #129–#132 (P3 epic #124)  |
+| Phase 6 | Route decomposition: panels out of routes; no route over ~300 lines; the redesign can start        | done    | 2026-12-07  | #137 (P3 epic #124)       |
 
 What each status rests on:
 
@@ -333,9 +332,9 @@ What each status rests on:
   perf marks and PostHog are in place (ADR-0008).
 - **Perf 0.** Marks: `src/lib/perf.ts`. Panel: `src/components/PerfPanel.tsx`.
   Slow-read warnings: `SLOW_READ_MS` in `src/lib/boards/helpers.ts`.
-- **Perf 1.** `src/lib/cache.ts` with `cachedStream`; boards, chats and
-  workspace details are cached. The keys are view-shaped; per-entity keys
-  belong to Phase 1 (ADR-0002).
+- **Perf 1.** `src/lib/cache.ts` with `cachedStream`; boards, chats,
+  comments, timelines and workspace details are cached. Per-entity keys
+  are Phase 1 (ADR-0002).
 - **Perf 2.** `board_revisions` (`0032`); the fold
   (`src/lib/board-fold.ts`) applies v2 envelopes without
   re-querying.
@@ -343,33 +342,32 @@ What each status rests on:
   `src/components/NotificationFeed.tsx` (`warmNotificationTarget`, which
   also covers grant notifications) and `src/routes/index.tsx`
   (`warmRecentBoards`).
-- **Perf 4 — partial.** LRU + TTL eviction exists (`src/lib/cache.ts`).
-  There is no idle background refresh of cached entries, and nothing calls
-  `navigator.storage.persist()`.
-- **Phase 1 — partial.** The store holds only tags and `card_tags`
-  (`src/lib/entity-store.ts:12`). Board chips and the tag pages read tags
-  through it; cards, lists, members and boards do not.
-- **Phase 2 — partial.** Done on the board topic: workspace-scoped `tags`
-  binding, join rows and `card_counters` fold directly
-  (src/lib/boards/stream.ts (removed by #296)). Not done on the workspace stream, which
-  re-fetches on a rename (Part 1). Unfiltered `team_members` still causes
-  `resync` on boards.
-- **Phase 3 — done.** `0075`–`0079`; the board topic binds `events`; the
-  card timeline poll is gone (`src/components/board/card-drawer/timeline.ts`).
+- **Perf 4.** LRU + TTL eviction and `navigator.storage.persist()`
+  (`cachePersist`) live in `src/lib/cache.ts`; the idle predownload
+  (`src/lib/offline-predownload.ts`) refreshes workspaces and recent boards
+  while the app is open.
+- **Phase 1 — partial.** Every entity the views resolve is in the store and
+  cached per entity (`src/lib/entity-store.ts`). Still open: the engine
+  merges page-shaped snapshots, the card drawer's board-wide lookups come
+  from snapshot slices, and view-shaped cache keys remain
+  ([L2](./layers/l2-store.md#known-violations),
+  [L3](./layers/l3-sync.md#known-violations)).
+- **Phase 2.** A one-row change reaches the client as a typed row event or
+  an id-only notice, and `resync` is left for access changes and the drift
+  bound (ADR-0003, ADR-0030; the v1 producers are gone, #296).
+- **Phase 3 — done.** `0075`–`0079`; `events` rows ride the board topic;
+  the card timeline poll is gone (`src/components/board/card-drawer/timeline.ts`).
   The capsule's "< 100ms warm" budget is not measured anywhere.
-- **Phase 4 — partial.** Comments and the board chat now ride the board
-  topic instead of their own producers. A board viewer still holds 3
-  producers + 3 browser channels (Part 1), against a target of 2.
-- **Phase 5 — partial.** Per-op functions exist (`0080`–`0084`), but the
-  live `mcp_exec` inlines them again (`0085_rebrand_orbit.sql:181`), and no
-  web server function calls them.
-- **Phase 6 — partial.** Panels exist as modules (`src/components/board/`,
-  `src/components/members/`), but these routes are over 300 lines:
-  `index.tsx` (738), `profile.tsx` (545), and six more between 300 and 565.
-  Card #137 has turned `b/[boardId].tsx` into a 195-line wiring file (helpers
-  and panels in `src/components/board/route/`). The boards module and the
-  card drawer (#137) are split under L4's module size limit — 1,000
-  lines, CI-enforced (`scripts/check-file-sizes.mjs`) since card #137.
+- **Phase 4 — partial.** One WebSocket per viewer, but more than two
+  topics: a board viewer holds the board, workspace and personal topics
+  plus presence and the relay
+  ([L1](./layers/l1-transport.md#known-violations)).
+- **Phase 5 — partial.** Web and MCP call the same per-op functions and
+  `mcp_exec` only dispatches. `createWorkspace` and `inviteMember` still
+  write tables from TypeScript ([L4](./layers/l4-domain.md#known-violations)).
+- **Phase 6.** No route is over 300 lines and no module over 1,000;
+  `scripts/check-file-sizes.mjs` enforces it with an empty allow-list
+  (card #137).
 
 The flag foundation and the developer-playground access contract were a
 prerequisite for the first redesign surface. Both are done: ADR-0017 and

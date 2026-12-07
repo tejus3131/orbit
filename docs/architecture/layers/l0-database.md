@@ -139,15 +139,14 @@ effective-schema review report for migration PRs is `pnpm db:schema-diff`
 
 ## Known violations
 
-_Describes: current. Verified against the code on 2026-12-01._ The
+_Describes: current. Verified against the code on 2026-12-07._ The
 sections above are the **target** contract. This table lists where today's
 code breaks it, and the board card that fixes each one. A PR must not add
 a row here. A PR that fixes one removes its row.
 
 | Violation | Path | Fixing card |
 | --- | --- | --- |
-| Mutation logic lives in TypeScript, not in per-op functions: web server fns validate and write tables directly ("May not: contain business logic duplicated elsewhere"). | `src/lib/boards/cards.ts` (`updateCard`), `src/lib/workspaces/` | #129–#132 |
-| Web mutations log their events in a separate request (`log_event` RPC after the write), not in the same transaction as the change (rule 4). | `src/lib/boards/cards.ts` (`logCardEvent`, called from `updateCard`) | #129–#132 |
+| Two mutations still live in TypeScript and write tables directly, not through per-op functions ("May not: contain business logic duplicated elsewhere"). | `src/lib/workspaces/settings.ts` (`createWorkspace`), `src/lib/workspaces/invites.ts` (`inviteMember`) | #132 |
 
 ## Schema awaiting a decision
 

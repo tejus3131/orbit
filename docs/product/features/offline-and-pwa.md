@@ -163,19 +163,19 @@ losing what I'm doing."
   durable poll keeps boards converging even if realtime dies silently.
   The board poll is revision-gated: one tiny read, then a full snapshot
   only if the board changed.
-- **Persistent card outbox (#144, ADR-0023):** card ops (create,
-  update, move, resolve) are also written to IndexedDB
-  (`orbit-outbox`, `src/lib/outbox-store.ts`) before dispatch —
-  user-scoped, 7-day expiry, 500-op cap. A transport-level send
-  failure parks the op (still pending, nothing reverted) instead of
-  failing it; one drainer per browser (a Web Lock across tabs)
-  re-sends parked ops in queue order when connectivity returns, and a
-  reloaded board replays its queue after the first snapshot. Server
-  creates are idempotent on `client_op` (a retried create answers with
-  the row it already made — cards, comments, chat messages, lists and
-  boards, ADR-0025), so a lost reply or a 5xx re-sends them without
-  duplicates. Other op kinds queue in memory only — the follow-up cards
-  extend persistence to them.
+- **Persistent outbox (#144, #256, ADR-0023):** queueable writes (card,
+  comment, list and board edits, board chat posts, and board create and
+  delete) are also written to IndexedDB (`orbit-outbox`,
+  `src/lib/outbox-store.ts`) before dispatch — user-scoped, 7-day expiry,
+  500-op cap. A transport-level send failure parks the op (still pending,
+  nothing reverted) instead of failing it; one drainer per browser (a Web
+  Lock across tabs) re-sends parked ops in queue order when connectivity
+  returns, and a reloaded board replays its queue after the first
+  snapshot. Server creates are idempotent on `client_op` (a retried create
+  answers with the row it already made, ADR-0025), so a lost reply or a 5xx
+  re-sends them without duplicates. Access, role, invite, member, team and
+  connection ops are never queued (ADR-0022). The kinds are listed in
+  `src/lib/outbox-authors.ts`.
 - **Connectivity UI:** `ConnectionBanner.tsx` reads the combined
   connectivity signal (`lib/offline-state.ts`, card #147): browser
   events + the realtime socket's state + a `HEAD /api/health` heartbeat
@@ -389,13 +389,11 @@ phone width and in dark mode. Its states are pinned in
 
 ## Known gaps
 
-- **Card ops persist; the rest don't (ADR-0023's slice).** Card ops
-  (create, update, move, resolve) survive reload, tab close and crash
-  (#144, ADR-0023). List, board, comment, chat and workspace ops still
-  queue **in memory only** (audit A-41) — follow-up cards extend the
-  durable queue to them. Background Sync is NOT used for the drain (5
-  Dec decision: offline is read-only) — parked writes re-drain on the
-  page's own wakes (reconnect, focus, visibility, the backoff timer).
+- **Not every write is queued.** Access, role, invite, member, team and
+  connection ops fail offline by policy (ADR-0022). Background Sync is NOT
+  used for the drain (5 Dec decision: offline is read-only) — parked writes
+  re-drain on the page's own wakes (reconnect, focus, visibility, the
+  backoff timer).
   The pending-count half of A-42 shipped with #146
   (the banner and chip); the capability-matrix tooltips (its other
   half) remain open.

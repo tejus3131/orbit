@@ -129,9 +129,7 @@ labelled control in settings for signing out everywhere."
     holds its access token in callback mode (supabase-js wires its
     `accessToken` into realtime); the 25 s heartbeat re-pulls it,
     refreshing near expiry and pushing the new token onto the open
-    channel in place — no resubscribe, no re-snapshot storm. The
-    server-side `live()` generators keep the same property through the
-    same callback wiring, so a stream outlives an access token's hour.
+    channel in place — no resubscribe, no re-snapshot storm.
 - **Signup** creates a profile and no workspace (`handle_new_user`,
   `0023`). Preview is invite-only (ci-cd.md → Preview access setup).
 - **Account deletion** (`deleteAccount`): refused while you're an owner

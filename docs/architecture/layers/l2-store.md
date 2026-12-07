@@ -4,7 +4,7 @@
 **Status:** Active  
 **Owner:** Tejus Gupta <hello@tejusgupta.dev>  
 **Created:** 2026-11-26  
-**Last verified:** 2026-12-05  
+**Last verified:** 2026-12-07  
 **Describes:** target (Owns, May not, Rules, worked example) + current (Known violations)  
 **Review trigger:** the L2 boundary or entity-store contract changes  
 **Purpose:** The L2 contract: the client's entity store and derivations.
@@ -64,14 +64,15 @@ The client's database: one reference per entity, views derived from it.
 
 ## Known violations
 
-_Describes: current. Verified against the code on 2026-12-05._ The
+_Describes: current. Verified against the code on 2026-12-07._ The
 sections above are the **target** contract. This table lists where today's
 code breaks it, and the board card that fixes each one. A PR must not add
 a row here. A PR that fixes one removes its row.
 
 | Violation | Path | Fixing card |
 | --- | --- | --- |
-| View-shaped cache keys remain ("May not: hold view-shaped blobs"; rule 5): `board:`, `board-chat:` and `ws-detail:`. Every entity row now caches per entity (ADR-2, card #135): `tag:`, `card:`, `list:`, `member:`, `team:` plus the join sets and workspace id indexes the cold paint derives from (`src/lib/entity-cache.ts`). The counters deliberately do not cache — derived, every-comment-fresh state the first snapshot refills for free (the rationale lives on the store's `counters` field). | `src/components/board/route/create-board-sync.ts`, `src/components/board/route/create-board-ui.ts`, `src/routes/index.tsx:132` | #134 |
+| View-shaped cache keys remain ("May not: hold view-shaped blobs"; rule 5): `board:`, `board-chat:`, `ws-detail:` and the list pages (`boards`, `inbox`, `card-comments:`, `card-timeline:`). Entity rows also cache per entity (ADR-2, #135, `src/lib/entity-cache.ts`; chat and comment rows in `src/lib/chat-cache.ts`). Counters deliberately do not cache (see the store's `counters` field). | `src/components/board/route/create-board-sync.ts`, `src/components/board/chat/messages.ts`, `src/components/dashboard/dashboard-sync.ts`, `src/lib/workspaces/rt-detail.ts` | #134 |
+| Some lookups still read snapshot slices instead of selectors: the card drawer's board-wide reads (the `#` autocomplete, card numbers and cross-board references in markdown). | `src/components/board/CardDrawer.tsx` | #134 |
 
 ## Worked example — the tag rename (target: after Phase 1)
 
