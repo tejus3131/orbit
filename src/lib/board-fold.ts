@@ -22,13 +22,20 @@
 // content-equal ref is both correct and the wire's cheapest payload.
 //
 // Convergence (the four safety nets): resync events fold to a full
-// re-snapshot; the stream periodically re-syncs (see boardStream); the
+// re-snapshot; the stream periodically re-syncs (see the rt v2 board source); the
 // client engine's durable poll re-fetches every 20s regardless; and every
 // reconnect starts from a fresh full snapshot.
-import type { BoardSummary, BoardSnapshot, CardEventRow, CardView, ListRow } from './boards';
+import type {
+  BoardSummary,
+  BoardSnapshot,
+  CardEventRow,
+  CardRow,
+  CardView,
+  ListRow,
+} from './boards';
 
 /** One realtime event, narrowed to what the fold needs. The stream's
- *  channel handlers translate postgres_changes payloads into these. */
+ *  channel handlers translate the v2 envelopes (lib/rt/envelope.ts) into these. */
 export type TagRow = { id: string; name: string; description?: string | null };
 
 export type FoldEvent =
@@ -36,11 +43,26 @@ export type FoldEvent =
   | { kind: 'board-row'; row: BoardSummary }
   /** lists INSERT/UPDATE — flat rows are complete, apply directly. */
   | { kind: 'list-upsert'; row: ListRow }
-  /** lists DELETE — by old id. */
+  /** lists DELETE — by old id. The row is gone and the cards went with
+   *  it (the cascade): the fold drops both. */
   | { kind: 'list-delete'; id: string }
+  /** A list DELETED while its row stays (card #268): the column leaves
+   *  the board but its resolved cards remain — they are openable from
+   *  wherever resolved cards are shown. The realtime UPDATE itself is
+   *  RLS-invisible (the new row no longer passes the lists SELECT
+   *  policy), so the signal rides the 'list.deleted' events row the op
+   *  logs — and the stream's lists handler defensively maps a deleted
+   *  row to this same kind. */
+  | { kind: 'list-hide'; id: string }
   /** cards INSERT/UPDATE, or a card-side row change (tags, assignees,
    *  comment stats): the card needs a fresh CardView fetch. */
   | { kind: 'card-touch'; id: string }
+  /** cards INSERT/UPDATE with the FULL new row in the payload (the rt v2
+   *  spike's typed envelope, card #133 — `{entity:'card', row}`): the
+   *  base row applies directly, no fetch. Join columns the row payload
+   *  doesn't carry (tags, assignees, comment stats) are preserved from
+   *  the view's current entry — their own events fold them. */
+  | { kind: 'card-row'; row: CardRow }
   /** cards DELETE — by old id. */
   | { kind: 'card-delete'; id: string }
   /** tags INSERT/UPDATE (workspace-scoped; tags are never deleted — the
@@ -79,8 +101,13 @@ export type FoldPlan = {
   boardRow: BoardSummary | null;
   listUpserts: ListRow[];
   listDeletes: Set<string>;
+  /** Deleted-but-kept lists (#268): hidden from the board, cards stay. */
+  listHides: Set<string>;
   /** Cards needing a fresh CardView (fetch, then fold). */
   cardTouches: Set<string>;
+  /** Cards whose full row shipped in the payload (the rt v2 envelope) —
+   *  applied directly, joins preserved, no fetch. */
+  cardRows: Map<string, CardRow>;
   cardDeletes: Set<string>;
   /** The vocabulary rows the burst carried, id → last event wins. */
   tagUpserts: Map<string, TagRow>;
@@ -106,7 +133,9 @@ export function planFold(events: FoldEvent[]): FoldPlan {
     boardRow: null,
     listUpserts: [],
     listDeletes: new Set(),
+    listHides: new Set(),
     cardTouches: new Set(),
+    cardRows: new Map(),
     cardDeletes: new Set(),
     tagUpserts: new Map(),
     cardTagOps: new Map(),
@@ -126,8 +155,14 @@ export function planFold(events: FoldEvent[]): FoldPlan {
       case 'list-delete':
         plan.listDeletes.add(event.id);
         break;
+      case 'list-hide':
+        plan.listHides.add(event.id);
+        break;
       case 'card-touch':
         plan.cardTouches.add(event.id);
+        break;
+      case 'card-row':
+        plan.cardRows.set(event.row.id, event.row);
         break;
       case 'card-delete':
         plan.cardDeletes.add(event.id);
@@ -169,8 +204,11 @@ export function planFold(events: FoldEvent[]): FoldPlan {
     }
   }
   // A card deleted in the same burst as its change: the delete wins —
-  // nothing is fetched or kept for it.
-  for (const id of plan.cardDeletes) plan.cardTouches.delete(id);
+  // nothing is fetched, folded or kept for it.
+  for (const id of plan.cardDeletes) {
+    plan.cardTouches.delete(id);
+    plan.cardRows.delete(id);
+  }
   return plan;
 }
 
@@ -207,18 +245,54 @@ export function applyFold(draft: BoardSnapshot, plan: FoldPlan, views: CardView[
     }
   }
 
-  if (plan.listDeletes.size > 0 || plan.listUpserts.length > 0) {
+  if (plan.listDeletes.size > 0 || plan.listHides.size > 0 || plan.listUpserts.length > 0) {
     const byId = new Map(
-      draft.lists.filter((list) => !plan.listDeletes.has(list.id)).map((list) => [list.id, list]),
+      draft.lists
+        .filter((list) => !plan.listDeletes.has(list.id) && !plan.listHides.has(list.id))
+        .map((list) => [list.id, list]),
     );
+    // Upserts first, hides after: a list created and deleted inside one
+    // burst ends hidden, not resurrected by its own upsert.
     for (const row of plan.listUpserts) byId.set(row.id, row);
+    for (const id of plan.listHides) byId.delete(id);
     draft.lists = [...byId.values()].sort((a, b) => a.position - b.position);
   }
 
   // A deleted list takes its cards with it (the cascade's card-delete
   // events may or may not ride the same burst — either way they're gone).
+  // A HIDDEN list (#268) is the opposite: its resolved cards stay — they
+  // were the reason the delete was allowed at all.
   if (plan.listDeletes.size > 0) {
     draft.cards = draft.cards.filter((card) => !plan.listDeletes.has(card.list_id));
+  }
+
+  // Full rows from the payload (the rt v2 envelope): applied BEFORE the
+  // join rows below, so a card created in this burst exists by the time
+  // its attach/assignee/counter events fold onto it. Join columns the
+  // row payload doesn't carry keep the view's current values (a NEW card
+  // starts with empty joins — its join rows are their own events, in
+  // this or a later burst). New identity per the #243 wire contract: the
+  // row lands as a fresh object, unchanged cards keep theirs.
+  if (plan.cardRows.size > 0) {
+    const byId = new Map(draft.cards.map((card) => [card.id, card]));
+    const folded = new Map<string, CardView>();
+    for (const rawRow of plan.cardRows.values()) {
+      // A payload key explicitly set to undefined (never real JSON, but a
+      // defensive decode boundary) must not clobber the preserved join.
+      const row = Object.fromEntries(
+        Object.entries(rawRow).filter(([, value]) => value !== undefined),
+      ) as CardRow;
+      const existing = byId.get(row.id);
+      folded.set(
+        row.id,
+        existing
+          ? { ...existing, ...row }
+          : { ...row, tags: [], assignees: [], comment_count: 0, last_comment_at: null },
+      );
+    }
+    draft.cards = draft.cards
+      .map((card) => folded.get(card.id) ?? card)
+      .concat([...folded.values()].filter((card) => !byId.has(card.id)));
   }
 
   // Join rows fold in O(1) per op, no fetch (ADR-3). Applied BEFORE the
@@ -316,6 +390,7 @@ export function applyFold(draft: BoardSnapshot, plan: FoldPlan, views: CardView[
     plan.listDeletes.size > 0 ||
     plan.listUpserts.length > 0 ||
     plan.cardDeletes.size > 0 ||
+    plan.cardRows.size > 0 ||
     views.length > 0
   ) {
     sortCards(draft);

@@ -10,6 +10,7 @@ import {
   cacheClear,
   cacheGet,
   cachePut,
+  cachePurge,
   cacheSetUser,
   cachedStream,
   cancelSignal,
@@ -71,6 +72,62 @@ describe('client cache', () => {
     await settle();
     expect(await cacheGet('a')).toBeNull();
     expect(await cacheGet('b')).toBeNull();
+  });
+
+  // ── #114: the sign-out purge's race brake ────────────────────────────
+  // The offline predownload and a live stream's last value have writes
+  // stepping around a sign-out's purge; nothing of the ended session
+  // may re-land on the disk the purge just cleaned.
+
+  it('the purge drops landed and stepping writes alike (#114)', async () => {
+    cacheSetUser('u1');
+    cachePut('landed', 1);
+    await settle();
+    expect(await cacheGet('landed')).toBe(1); // it was there
+    cachePurge(); // the sign-out purge
+    cachePut('stepping', 2); // a background writer's next step
+    cacheSetUser('u2'); // the session read flips: a new scope
+    await settle();
+    cacheSetUser('u1');
+    expect(await cacheGet('landed')).toBeNull(); // removed by the purge
+    expect(await cacheGet('stepping')).toBeNull(); // never re-landed
+    cacheSetUser('');
+  });
+
+  it('a write in flight across the purge is dropped (#114)', async () => {
+    cacheSetUser('u1');
+    cachePut('k', 'stale'); // in flight — the async store write hasn't run
+    cachePurge(); // the sign-out purge lands mid-flight
+    cacheSetUser('u2'); // the session read flips: a new scope
+    await settle();
+    cacheSetUser('u1');
+    expect(await cacheGet('k')).toBeNull(); // never landed
+    cacheSetUser('');
+  });
+
+  it('writes stay latched from a purge until the next scope (#114)', async () => {
+    cacheSetUser('u1');
+    cachePut('a', 1);
+    await settle();
+    cachePurge(); // the background writers keep stepping…
+    cachePut('b', 2); // …but their writes must not land
+    await settle();
+    expect(await cacheGet('b')).toBeNull();
+    cacheSetUser('u1'); // a scope re-opens writes (a sign-in does)
+    cachePut('c', 3);
+    await settle();
+    expect(await cacheGet('c')).toBe(3);
+    cacheSetUser('');
+  });
+
+  it('a write whose user changed mid-flight is dropped (#114)', async () => {
+    cacheSetUser('u1');
+    cachePut('k', 'old scope'); // captured u1…
+    cacheSetUser('u2'); // …but the session flipped before it landed
+    await settle();
+    cacheSetUser('u1');
+    expect(await cacheGet('k')).toBeNull();
+    cacheSetUser('');
   });
 
   it('cachedStream: cold open yields live values and warms the cache', async () => {

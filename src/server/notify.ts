@@ -13,6 +13,7 @@ import 'server-only';
 
 import { createSupabaseRequestClient } from './supabase';
 import { pushToUsers, type PushPayload } from './push';
+import { logError } from '../lib/logger';
 
 /** Mention targets an op could not notify (they cannot see the board) —
  *  the shared {message, delivered, withheld} shape both write paths
@@ -304,7 +305,7 @@ export async function pushNotifications(rows: NewNotification[]): Promise<void> 
         }),
     );
   } catch (error) {
-    console.error('pushNotifications failed:', error);
+    logError('pushNotifications', 'push_failed', error);
   }
 }
 

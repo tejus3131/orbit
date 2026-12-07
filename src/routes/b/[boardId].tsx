@@ -6,7 +6,7 @@
 // face, the hover card and the failure toasts).
 import { Title } from '@solidjs/meta';
 import type { RouteProps } from '@solidjs/router';
-import { Show, createEffect, createSignal } from 'solid-js';
+import { Show, createEffect, createSignal, onSettled } from 'solid-js';
 
 import { requestSelfBoardAccess } from '../../lib/access';
 import { brand } from '../../lib/brand';
@@ -14,13 +14,16 @@ import { cacheGet } from '../../lib/cache';
 import type { BoardSnapshot } from '../../lib/boards';
 import { useOffline } from '../../lib/use-offline';
 import { showOfflineToast } from '../../components/OfflineToast';
-import { DetailHoverCard } from '../../components/board/DetailHoverCard';
-import { FailureToasts } from '../../components/board/FailureToasts';
+import {
+  DetailHoverCard,
+  FailureToasts,
+  prefetchBoardPanels,
+  SidePanel,
+} from '../../components/board/route/lazy-panels';
 import { StatusPage } from '../../components/StatusPage';
 import { BoardColumns } from '../../components/board/route/BoardColumns';
 import { BoardHeader } from '../../components/board/route/BoardHeader';
 import { CardDrawerLayer } from '../../components/board/route/CardDrawerLayer';
-import { SidePanel } from '../../components/board/route/SidePanel';
 import { createBoardActions } from '../../components/board/route/create-board-actions';
 import { createBoardOps } from '../../components/board/route/create-board-ops';
 import { createBoardSync } from '../../components/board/route/create-board-sync';
@@ -87,7 +90,7 @@ function BoardPage(props: RouteProps<'/b/:boardId'> & { onSeeded: () => void }) 
   // them — every signal/effect/memo keeps its owner and creation order.
   const sync = createBoardSync(props);
   const ws = createWorkspaceSync(props, sync);
-  const ui = createBoardUi(props, sync);
+  const ui = createBoardUi(props, sync, ws);
   const ops = createBoardOps(props, sync);
   const actions = createBoardActions(props, sync, ws);
 
@@ -103,6 +106,12 @@ function BoardPage(props: RouteProps<'/b/:boardId'> & { onSeeded: () => void }) 
     },
   );
 
+  // The panels' code warms on idle (card #138): the drawer, chat and
+  // settings are lazy chunks — the board's first paint never waits on
+  // them, and by the time a panel opens its chunk is local (perf rule
+  // 12; idle-time, so it never competes with user-triggered fetches).
+  onSettled(() => prefetchBoardPanels());
+
   return (
     <>
       <Title>
@@ -115,9 +124,13 @@ function BoardPage(props: RouteProps<'/b/:boardId'> & { onSeeded: () => void }) 
           is gone, the caller is outside its workspace or the request
           was recorded, so the button's "sent" state is all it can ever
           say. The page still updates on its own once an admin grants
-          access (the snapshot flips denied). */}
+          access (the snapshot flips denied). #123: the face also holds
+          while an in-frame revocation verdict is optimistic — the
+          open board SHOWS the 403 state on revoke instead of navigating
+          away, and a wrong verdict (or a re-grant) returns the board
+          live through the same channels. */}
       <Show
-        when={!sync.view().denied}
+        when={!sync.view().denied && !actions.accessLost()}
         fallback={
           <StatusPage
             variant="403"
@@ -234,7 +247,7 @@ function BoardPage(props: RouteProps<'/b/:boardId'> & { onSeeded: () => void }) 
         chatAnchor={ui.chatAnchor}
         canEdit={ops.canEdit}
         isWsAdmin={actions.isWsAdmin}
-        canDeleteBoard={actions.canDeleteBoard}
+        canRetireBoard={actions.canRetireBoard}
         myWsRole={actions.myWsRole}
         myTeamAdmin={actions.myTeamAdminOnBoard}
         relayMentionGrant={actions.relayMentionGrant}
@@ -252,15 +265,22 @@ function BoardPage(props: RouteProps<'/b/:boardId'> & { onSeeded: () => void }) 
         effectiveAccess={actions.effectiveAccess}
         isGrantable={actions.isGrantable}
         changeAccess={actions.changeAccess}
-        removeBoard={actions.removeBoard}
+        retireBoard={actions.retireBoard}
         toggleResolve={ops.toggleResolve}
       />
 
-      <FailureToasts
-        failures={sync.engine.failed()}
-        onRetry={sync.engine.retry}
-        onDismiss={sync.engine.dismiss}
-      />
+      {/* The failure toasts ride a lazy chunk (route-chunk budget) and
+          mount only when a failed op exists — a failure-path surface,
+          never the first paint; the idle prefetch has the chunk local
+          long before any op can fail. */}
+      <Show when={sync.engine.failed().length > 0}>
+        <FailureToasts
+          failures={sync.engine.failed()}
+          kept={true}
+          onRetry={sync.engine.retry}
+          onDismiss={sync.engine.dismiss}
+        />
+      </Show>
     </>
   );
 }

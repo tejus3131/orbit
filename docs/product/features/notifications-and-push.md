@@ -1,6 +1,6 @@
 # Feature: Notifications and push
 
-**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-02 · **Describes:** current · **Cards:** #106, #232
+**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-07 · **Describes:** current · **Cards:** #106, #140, #232
 **Purpose:** The inbox, in-app toasts, and web push: what notifies whom, how loudly, and how it's silenced.
 
 ## What it does (user's words)
@@ -64,14 +64,22 @@ quiet, and each chat can be set to as loud or quiet as I like."
 ## Web surface
 
 - The bell and inbox (`NotificationBell.tsx`). The 50 most recent rows,
-  live through `notificationsStream` (`src/lib/notifications.ts`,
-  filtered by `user_id`). Deletes arrive live too — the table runs
+  live through the personal `user:<uid>` topic (`src/lib/notifications-rt.ts`;
+  the v1 producer was removed by #296). Deletes arrive live too — the table runs
   REPLICA IDENTITY FULL (`0091`), so a resolved access request leaves
   every admin's bell in-session, no reload (#232).
+- Invite rows show their durable state (#140): the stream also binds
+  `workspace_invites` (filtered by the invitee's email) and resolves
+  each invite row's live status from it, so an accept away from this
+  device — the email's accept link, another tab — flips an open panel
+  to "Accepted ✓" without a refresh. Declines stay local (Deny only
+  declines the notification).
 - Toasts with a WebAudio chime (`NotificationFeed.tsx`), mounted
   app-wide when signed in.
-- The push permission chip, offered once (`PushSetup.tsx`). Push clicks
-  focus or open the app at the row's link (`notificationclick` →
+- The push permission chip, offered once (`PushSetup.tsx`). A renewal
+  failure — key-rotation re-subscribe or the server save — shows a
+  notice in the chip's spot until a later sync succeeds (#225). Push
+  clicks focus or open the app at the row's link (`notificationclick` →
   `orbit-navigate`, `src/sw.ts`).
 - Opening a board or card marks its notifications seen
   (`markBoardNotificationsSeen` / `markCardNotificationsSeen`).
@@ -102,7 +110,10 @@ the cached inbox, and new rows arrive on reconnect.
 
 ## Telemetry
 
-`notification_clicked` is in the playbook taxonomy but not in code.
+`notification_clicked` fires on a toast click and a bell row click
+(`kind` is the row's kind, `ms_since_created` the wait since it was
+minted). An OS-level push click isn't counted: the service worker
+hands the page a URL only.
 
 ## Known gaps
 

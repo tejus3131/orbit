@@ -7,7 +7,7 @@
 // says it needs a connection — never "you don't share a workspace",
 // which is only ever the server's answer. Everything refreshes by
 // itself when the connection returns.
-import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { expect, test, type Browser, type BrowserContext, type Page } from './support/test';
 
 import { gotoHydrated, openHome } from './support/board';
 import { authFile, ROLES, USERS } from './support/seed';

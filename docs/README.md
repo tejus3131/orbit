@@ -45,6 +45,7 @@ was last verified against the code. The rules are in
 
 - [Documentation](./standards/documentation.md) — the doc tree, metadata header, and doc rules
 - [Accessibility](./standards/accessibility.md) — landmarks (one `<main>` per page), the a11y rules every route follows, and the automated axe gate
+- [Agent security](./standards/agent-security.md) — the MCP threat model: assets, trust boundaries, STRIDE per surface, and the untrusted-content marking (ADR-29)
 - [Design system](./standards/design-system.md) — the frozen token layer (ADR-16)
 - [Design playground](./standards/design-playground.md) — how the open design axes resolve
 - [Error catalogue](./standards/errors.md) — the typed failure codes every domain raise carries (DB → UI → MCP)
@@ -59,15 +60,17 @@ was last verified against the code. The rules are in
 - [Add a realtime event](./guides/add-a-realtime-event.md) — from a database change to every open screen
 - [Add a route or a panel](./guides/add-a-route-or-panel.md) — file routes, data wiring, sign-in, service worker lists
 - [Add a feature flag](./guides/add-a-feature-flag.md) — register, read, test, retire
+- [Write a reliable test](./guides/reliable-tests.md) — keep a red CI run meaning the code is wrong
 - [Solid 2.0 primer](./guides/solid-2.md) — the rules that differ from React and Solid 1.x
 
 ## `runbooks/` — operating Orbit
 
+- [Capacity ceilings](./runbooks/capacity.md) — every free-tier ceiling, what breaks when it is hit, and the escape hatch
 - [CI/CD](./runbooks/ci-cd.md) — branch model, environments, workflows, deploy matrix
 - [Development setup](./runbooks/dev-setup.md) — local stack, commands, MCP connections
 - [Observability](./runbooks/observability.md) — event taxonomy and the free-tier budget
 - [PostHog](./runbooks/posthog.md) — settings, environments, flag governance
-- [Rollback](./runbooks/rollback.md) · [Backup & restore](./runbooks/backup-restore.md) · [Rotate secrets](./runbooks/rotate-secrets.md) · [Incident response](./runbooks/incident.md)
+- [Hotfix](./runbooks/hotfix.md) · [Rollback](./runbooks/rollback.md) · [Backup & restore](./runbooks/backup-restore.md) · [Rotate secrets](./runbooks/rotate-secrets.md) · [Incident response](./runbooks/incident.md)
 
 ## `research/` — dated, frozen evidence
 

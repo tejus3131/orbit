@@ -2,13 +2,13 @@
 // change to this card. The engine rides only the settings tab; the hook
 // is called once from the drawer so signal/effect/memo ownership stays
 // with the drawer (a pure move, no behaviour change).
-import { createMemo } from 'solid-js';
-import { liveQuery } from '@solidjs/router';
+import { createMemo, createSignal } from 'solid-js';
 
 import { createEngine } from '../../../lib/sync';
-import { boardStream, getCardEvents, type CardEventRow } from '../../../lib/boards';
+import { boardSeed, getCardEvents, type CardEventRow } from '../../../lib/boards';
 import { timelineSlice as timelineSliceOver } from '../../../lib/board-slices';
 import { cachedStream, cancellable, cancelSignal, type CancelSignal } from '../../../lib/cache';
+import { boardTopicArm } from '../../../lib/rt/topic-arm';
 import type { CardDrawerProps } from './types';
 
 // LIVE (phase 3, ADR-4): the events log streams its own rows and the
@@ -35,12 +35,14 @@ export function createCardTimeline(
   // The slice (lib/board-slices, test-pinned): the topic by the BOARD
   // id, the page by the CARD id — the wrong key would spin a phantom
   // topic whose digests never arrive, masked only by the 20s poll.
-  const topicLive = liveQuery(boardStream, 'board');
+  const topicLive = boardSeed;
   const timelineSlice = (cardId: string, signal: CancelSignal) =>
     timelineSliceOver({
       boardId: props.boardId,
       cardId,
-      topic: (boardId) => topicLive(boardId),
+      // Card #290 — the topic arm (see messages.ts): the v2 hub in the
+      // browser, this file's v1 liveQuery handle for the server render.
+      topic: (boardId) => boardTopicArm(boardId, (b) => topicLive(b), signal),
       fetchPage: (id) => getCardEvents(id),
       signal,
     });
@@ -91,15 +93,46 @@ export function createCardTimeline(
     status: () => topicLive.status(props.boardId),
     refresh: async () => ({ list: await getCardEvents(cardIdNow()) }),
   });
-  const events = () => timelineEngine.view().list;
-  // The timeline's rows re-slice when the workspace's tag vocabulary
-  // changes: <For>'s callback is an untracked scope, so the chips' name
-  // lookups inside eventLine never re-run on a rename by themselves. A
-  // fresh array makes For rebuild the rows, and the rebuild resolves
-  // the CURRENT names (renamed tags update the trail live).
-  const timelineRows = createMemo(() => {
-    void props.workspaceTags.length;
-    return events().slice();
-  });
-  return { events, timelineRows, timelineEngine };
+  // #225 — the drawer page is the newest 100 trail rows; older pages
+  // load on demand and live OUTSIDE the engine (the comments pattern):
+  // the live slice keeps owning the newest window, the merged accessor
+  // appends. The trail is id-ascending, so each older page prepends.
+  const OLDER_PAGE = 100;
+  const [older, setOlder] = createSignal<CardEventRow[]>([]);
+  const [loadingEarlier, setLoadingEarlier] = createSignal(false);
+  const [noMoreEarlier, setNoMoreEarlier] = createSignal(false);
+  const loadEarlier = async () => {
+    if (loadingEarlier() || noMoreEarlier()) return;
+    // The oldest row already loaded — an older page sits below it.
+    const loaded = [...older(), ...timelineEngine.view().list];
+    const oldest = loaded[0]?.id;
+    if (oldest === undefined) {
+      setNoMoreEarlier(true);
+      return;
+    }
+    setLoadingEarlier(true);
+    try {
+      const page = await getCardEvents(cardIdNow(), oldest, OLDER_PAGE);
+      const seen = new Set(loaded.map((row) => row.id));
+      setOlder((rows) => [...page.filter((row) => !seen.has(row.id)), ...rows]);
+      if (page.length < OLDER_PAGE) setNoMoreEarlier(true);
+    } catch {
+      // best effort — the button stays for another try
+    } finally {
+      setLoadingEarlier(false);
+    }
+  };
+  const events = () => {
+    const seen = new Set<number>();
+    return [...older(), ...timelineEngine.view().list].filter((row) =>
+      seen.has(row.id) ? false : (seen.add(row.id), true),
+    );
+  };
+  // The rows pass through as-is: the name lookups live in TimelineRow's
+  // internal memos (#136, ui-data rule 3 option 1), which track the
+  // store reads per row — a rename repaints the trail without the
+  // re-slice dance the old length-keyed memo attempted (a length never
+  // changes on a rename, so it never fired for the case it existed for).
+  const timelineRows = createMemo(() => events().slice());
+  return { events, timelineRows, timelineEngine, loadingEarlier, noMoreEarlier, loadEarlier };
 }

@@ -1,18 +1,23 @@
 // Extracted from CardDrawer (card #137): the trail's text — one event
 // row to its phrase, with person/tag chips resolving CURRENT names
-// (L5 rule 2). Pure functions: the members/tag vocabulary ride in as
-// arguments so the reads happen at the same call sites as before.
-import { For } from 'solid-js';
+// (L5 rule 2). #136: the names resolve from the entity store by id at
+// render time (ui-data rule 4: store first, the serialized snapshot
+// name as fallback — never the reverse). The rows render through
+// TimelineRow; the name reads live inside tracked JSX scopes (the
+// chips are components — <For>'s callback scope is untracked), so a
+// rename repaints the trail in one frame, zero refetches (ui-data
+// rule 3).
+import { For, Show, createMemo } from 'solid-js';
 
 import { DescriptionDiffEvent } from '../DescriptionDiffEvent';
+import { useEntities, type EntityStore } from '../../../lib/entity-store';
 import type { CardEventRow } from '../../../lib/boards';
-import type { Member } from '../../../lib/workspaces';
 
 /** The actor's display name — the workspace roster first (members can
  *  vanish; the trail must keep naming them), falling back gracefully. */
-export const actorName = (members: Member[], actorId: string | null) => {
+export const actorName = (entities: EntityStore, actorId: string | null) => {
   if (!actorId) return 'Someone';
-  const member = members.find((entry) => entry.user_id === actorId);
+  const member = entities.memberById(actorId);
   return member?.display_name ?? member?.email?.split('@')[0] ?? 'Someone';
 };
 
@@ -20,41 +25,49 @@ export const actorName = (members: Member[], actorId: string | null) => {
  *  {id, name}; OLD rows carry bare name strings, normalized here to
  *  {name} so they keep rendering with their real names, as plain text. */
 type EventRef = { id?: string; name?: string | null };
-const refItems = (value: unknown): EventRef[] =>
+export const refItems = (value: unknown): EventRef[] =>
   (Array.isArray(value) ? value : [])
     .filter((item) => item != null)
     .map((item) => (typeof item === 'string' ? { name: item } : (item as EventRef)));
 
 /** A person chip: the CURRENT display name (renames can't stale it),
- *  hover raises the profile card, click opens the profile. */
-const personChip = (members: Member[], item: EventRef) => {
-  const member = item.id ? members.find((m) => m.user_id === item.id) : undefined;
-  const label = member?.display_name ?? member?.email?.split('@')[0] ?? item.name ?? 'someone';
-  if (!item.id) return <span class="font-medium">{label}</span>;
+ *  hover raises the profile card, click opens the profile. A component,
+ *  not a helper: its label is read inside its own JSX insert effect
+ *  (tracked), which is what makes a store rename repaint the chip —
+ *  <For>'s callback scope is untracked, so a plain function call here
+ *  would render once and never again (ui-data rule 3). */
+const PersonRefChip = (props: { item: EventRef }) => {
+  const entities = useEntities();
+  const label = () => {
+    const member = props.item.id ? entities.memberById(props.item.id) : undefined;
+    return member?.display_name ?? member?.email?.split('@')[0] ?? props.item.name ?? 'someone';
+  };
   return (
-    <span class="orb-mention" data-user-id={item.id}>
-      {label}
-    </span>
+    <Show when={props.item.id} fallback={<span class="font-medium">{label()}</span>}>
+      <span class="orb-mention" data-user-id={props.item.id}>
+        {label()}
+      </span>
+    </Show>
   );
 };
 
 /** A tag chip: current name + hover info, click → the tag's search. */
-const tagChip = (tags: { id: string; name: string }[], item: EventRef) => {
-  const tag = item.id ? tags.find((t) => t.id === item.id) : undefined;
-  const label = tag?.name ?? item.name ?? 'tag';
-  if (!item.id) return <span class="font-medium">#{label}</span>;
+const TagRefChip = (props: { item: EventRef }) => {
+  const entities = useEntities();
+  const label = () => {
+    const tag = props.item.id ? entities.tagById(props.item.id) : undefined;
+    return tag?.name ?? props.item.name ?? 'tag';
+  };
   return (
-    <span class="orb-tag-ref" data-tag-id={item.id}>
-      #{label}
-    </span>
+    <Show when={props.item.id} fallback={<span class="font-medium">#{label()}</span>}>
+      <span class="orb-tag-ref" data-tag-id={props.item.id}>
+        #{label()}
+      </span>
+    </Show>
   );
 };
 
-export const eventLine = (
-  row: CardEventRow,
-  members: Member[],
-  tags: { id: string; name: string }[],
-) => {
+export const eventLine = (row: CardEventRow) => {
   const detail = row.detail ?? {};
   const added = refItems(detail.added);
   const removed = refItems(detail.removed);
@@ -89,13 +102,13 @@ export const eventLine = (
       const addedPart =
         added.length > 0 ? (
           <>
-            added <For each={added}>{(item) => tagChip(tags, item)}</For>
+            added <For each={added}>{(item) => <TagRefChip item={item} />}</For>
           </>
         ) : null;
       const removedPart =
         removed.length > 0 ? (
           <>
-            removed <For each={removed}>{(item) => tagChip(tags, item)}</For>
+            removed <For each={removed}>{(item) => <TagRefChip item={item} />}</For>
           </>
         ) : null;
       return addedPart || removedPart ? (
@@ -112,13 +125,13 @@ export const eventLine = (
       const addedPart =
         added.length > 0 ? (
           <>
-            assigned <For each={added}>{(item) => personChip(members, item)}</For>
+            assigned <For each={added}>{(item) => <PersonRefChip item={item} />}</For>
           </>
         ) : null;
       const removedPart =
         removed.length > 0 ? (
           <>
-            unassigned <For each={removed}>{(item) => personChip(members, item)}</For>
+            unassigned <For each={removed}>{(item) => <PersonRefChip item={item} />}</For>
           </>
         ) : null;
       return addedPart || removedPart ? (
@@ -195,3 +208,37 @@ export const timeAgo = (iso: string) => {
   if (seconds < 86400 * 7) return `${Math.floor(seconds / 86400)}d ago`;
   return new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 };
+
+/** One trail row: the name reads (actor via actorName, refs via the
+ *  chip components) happen inside tracked JSX scopes, so a store
+ *  rename repaints the row in one frame, zero refetches (ui-data
+ *  rule 3). The row prop is the presentational fallback (rule 4), the
+ *  same shape CardFace's slice rides in on. */
+export function TimelineRow(props: { row: CardEventRow }) {
+  const entities = useEntities();
+  const actor = createMemo(() => actorName(entities, props.row.actor_id));
+  return (
+    <li
+      data-event-kind={props.row.kind}
+      data-timeline-row
+      class="relative text-xs leading-relaxed text-neutral-500 dark:text-neutral-400"
+    >
+      <span class="absolute -left-[17px] top-1.5 h-1.5 w-1.5 rounded-full bg-neutral-300 dark:bg-neutral-600" />
+      <Show
+        when={props.row.actor_id}
+        fallback={<span class="font-medium text-neutral-700 dark:text-neutral-200">{actor()}</span>}
+      >
+        <span class="orb-mention" data-user-id={props.row.actor_id}>
+          {actor()}
+        </span>
+      </Show>{' '}
+      {eventLine(props.row)}
+      <Show when={props.row.agent}>
+        <span class="ml-0.5 rounded bg-indigo-100 px-1 text-[9px] font-semibold uppercase tracking-wide text-indigo-600 dark:bg-indigo-500/20 dark:text-indigo-300">
+          via agent
+        </span>
+      </Show>
+      <span class="ml-1 text-[10px] text-neutral-400">{timeAgo(props.row.created_at)}</span>
+    </li>
+  );
+}

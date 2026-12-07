@@ -4,12 +4,11 @@
 // mention turned into an access request the admin grants from the bell.
 // Both journeys restore the seed: Otto's membership is removed, Vic's
 // granted board access is set back to None.
-import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
-import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { expect, test, type Browser, type BrowserContext, type Page } from './support/test';
 
 import { gotoHydrated, liveBoard } from './support/board';
 import { authFile, BOARDS, ROLES, WORKSPACE_ALPHA } from './support/seed';
+import { stackSql } from './support/stack';
 
 async function pageAs(browser: Browser, role: keyof typeof ROLES): Promise<Page> {
   const context = await browser.newContext({
@@ -239,30 +238,6 @@ test('a blocked mention becomes an access request the admin grants from the bell
     }
   }
 });
-
-/** Run SQL inside the stack's own Postgres container (the j0 restore
- *  pattern: Docker is a prerequisite wherever the stack runs, a local
- *  psql is not). */
-function stackSql(...statements: string[]): void {
-  const projectId =
-    readFileSync('supabase/config.toml', 'utf8').match(/^project_id = "(.+)"$/m)?.[1] ?? '';
-  if (!projectId) throw new Error('e2e: no project_id in supabase/config.toml');
-  execFileSync(
-    'docker',
-    [
-      'exec',
-      `supabase_db_${projectId}`,
-      'psql',
-      '-U',
-      'postgres',
-      '-d',
-      'postgres',
-      '-q',
-      ...statements.flatMap((sql) => ['-c', sql]),
-    ],
-    { stdio: ['ignore', 'ignore', 'ignore'] },
-  );
-}
 
 // #222: an invite is bound to the address it was sent to and expires.
 // The journey invites Otto, ages the invite past its seven-day window

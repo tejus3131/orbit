@@ -19,8 +19,9 @@
  *     first) — same payloads, same `orbit-navigate` / `orbit-resubscribe`
  *     postMessage protocol.
  *  5. `message`: the page-driven update protocol — SKIP_WAITING on the
- *     page's explicit request, and an outbox-drained notice so a waiting
- *     update applies as soon as edits are safe.
+ *     page's explicit request (the page owns the outbox-empty decision:
+ *     lib/sw-update.ts's swOutboxChanged applies the waiting update
+ *     itself when the last pending edit acks).
  *
  * The update contract lives in src/lib/sw-update.ts (the page half); the
  * cache-name version and the asset manifest are stamped at build time by
@@ -112,11 +113,13 @@ self.addEventListener('message', (event) => {
     // "Update now"). The reload itself happens on the page's
     // controllerchange handler — once, guarded there.
     self.skipWaiting();
-  } else if (data?.type === 'orbit-outbox-drained') {
-    // The outbox just emptied while an update was waiting: the page
-    // applies on its next navigation (it owns that decision); nothing
-    // to do here beyond acknowledging — kept as a protocol hook so the
-    // worker can later prefetch the new build's assets while waiting.
+  } else if (data?.type === 'orbit-purge-images') {
+    // #114 — a session just ended in a tab. The image cache holds user
+    // content (avatars, board card #51); on a shared device none of it
+    // may outlive the session — the same rule the page's data cache
+    // follows on sign-out (UserMenu, lib/offline-identity.ts). The
+    // whole named cache goes; the next image fetch reopens it empty.
+    event.waitUntil(caches.delete(IMAGE_CACHE));
   }
 });
 

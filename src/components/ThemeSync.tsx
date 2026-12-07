@@ -3,12 +3,11 @@
 // while the choice is "system", and subscribes to our own profile row so a
 // theme (or name/avatar) change on another device applies here instantly.
 import { revalidate } from '@solidjs/router';
-import type { RealtimeChannel } from '@supabase/supabase-js';
 import { onSettled } from 'solid-js';
 import { isServer } from '@solidjs/web';
 
 import type { MeProfile } from '../lib/auth';
-import { browserClient, realtimeAuthToken } from '../lib/supabase-client';
+import { browserClient } from '../lib/supabase-client';
 import {
   applyTheme,
   parseTheme,
@@ -38,49 +37,45 @@ export function ThemeSync(props: { me: () => MeProfile | null }) {
     // OS preference flips only matter while the choice is "system".
     const stopSystemWatcher = watchSystemTheme(() => applyTheme(choice()));
 
-    // Realtime: our own profile row. Theme changes from other devices apply
+    // Realtime: our own profile (rt v2, card #296). The personal topic's
+    // id-only notice (0139) says "your profile changed" on any device; the
+    // targeted read of our own row is the truth. A theme change applies
     // instantly; any profile change refreshes `me` (name/avatar in the nav).
-    let channel: RealtimeChannel | null = null;
+    let stopWatch: (() => void) | null = null;
     let disposed = false;
     const client = browserClient();
     if (client && profile) {
       void (async () => {
-        // Load the session before subscribing — otherwise the socket joins
-        // anonymously and RLS filters the stream (the boardStream lesson).
-        // The token must be on the socket before a private join: membership
-        // is authorized against realtime.messages RLS (migration 0102), and
-        // a join without it is refused (the channel is our own topic —
-        // theme-<user> — authorized for this user only).
-        const token = await realtimeAuthToken(client);
-        if (!token || disposed) return;
-        channel = client.channel(`theme-${profile.id}`, { config: { private: true } });
-        channel
-          .on(
-            'postgres_changes',
-            {
-              event: 'UPDATE',
-              schema: 'public',
-              table: 'profiles',
-              filter: `id=eq.${profile.id}`,
-            },
-            (payload) => {
-              const row = payload.new as { theme?: string };
-              const theme = parseTheme(row.theme);
+        // The lazy chunk keeps the transport out of the shell's bundle.
+        const { createUserWatch } = await import('../lib/rt/user-watch');
+        if (disposed) return;
+        const watch = createUserWatch({
+          meId: () => profile.id,
+          onProfile: () => {
+            void (async () => {
+              const { data } = await client
+                .from('profiles')
+                .select('theme')
+                .eq('id', profile.id)
+                .maybeSingle();
+              const theme = parseTheme((data as { theme?: string } | null)?.theme);
               if (theme && theme !== readThemeCookieClient()) {
                 applyTheme(theme);
                 writeThemeCookie(theme);
               }
               revalidate('me');
-            },
-          )
-          .subscribe();
+            })();
+          },
+        });
+        stopWatch = () => watch.dispose();
+        watch.sync();
       })();
     }
 
     return () => {
       disposed = true;
       stopSystemWatcher();
-      if (channel && client) void client.removeChannel(channel);
+      stopWatch?.();
     };
   });
 

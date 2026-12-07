@@ -4,7 +4,7 @@
 **Status:** Active  
 **Owner:** Tejus Gupta <hello@tejusgupta.dev>  
 **Created:** 2026-11-26  
-**Last verified:** 2026-12-04  
+**Last verified:** 2026-12-05  
 **Describes:** target (Owns, May not, Rules, worked example) + current (Known violations)  
 **Review trigger:** the L0 boundary or schema contract changes  
 **Purpose:** The L0 contract: Postgres as truth and security layer.
@@ -104,17 +104,49 @@ projection of it.
     index, view or constraint is not destructive here: those are
     re-creatable and carry no data.
 
+## Declarative function changes (card #158)
+
+A per-op function's SQL lives in `supabase/schemas/functions/` — the
+source of truth for that function (body, SECURITY DEFINER contract
+comments, grants). The migration that ships is GENERATED from the file,
+not hand-copied, so a function change is written and reviewed as the
+small declarative diff it is:
+
+1. Edit `supabase/schemas/functions/<name>.sql` (`create or replace
+   function`, the contract comments, the grants).
+2. Generate the migration — it takes the next free number, header plus
+   the file verbatim, and refuses to overwrite:
+   `node scripts/gen-migration.mjs supabase/schemas/functions/<name>.sql <slug>`
+   (`scripts/gen-migration.mjs`). A later change to the same function is
+   a NEW migration — merged history is never edited (rule 1).
+3. Round-trip proof (the local stack): apply the migrations, re-apply
+   the declarative file, and the differ must find nothing to do:
+   ```sh
+   supabase db reset
+   psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" \
+     -v ON_ERROR_STOP=1 -f supabase/schemas/functions/<name>.sql
+   supabase db diff -f roundtrip_check   # "No changes found" — or the
+                                         # migration drifted from the file
+   ```
+   A non-empty diff means the migration and the source of truth
+   disagree — delete the emitted `roundtrip_check` migration and fix
+   the drift before pushing.
+
+The migration stays the only deploy path (rule 1); the declarative file
+is where the NEXT change is written, not a parallel truth. The
+effective-schema review report for migration PRs is `pnpm db:schema-diff`
+(`scripts/schema-diff.mjs`).
+
 ## Known violations
 
-_Describes: current. Verified against the code on 2026-12-01._ The
+_Describes: current. Verified against the code on 2026-12-07._ The
 sections above are the **target** contract. This table lists where today's
 code breaks it, and the board card that fixes each one. A PR must not add
 a row here. A PR that fixes one removes its row.
 
 | Violation | Path | Fixing card |
 | --- | --- | --- |
-| Mutation logic lives in TypeScript, not in per-op functions: web server fns validate and write tables directly ("May not: contain business logic duplicated elsewhere"). | `src/lib/boards/cards.ts` (`updateCard`), `src/lib/workspaces/` | #129–#132 |
-| Web mutations log their events in a separate request (`log_event` RPC after the write), not in the same transaction as the change (rule 4). | `src/lib/boards/cards.ts` (`logCardEvent`, called from `updateCard`) | #129–#132 |
+| Two mutations still live in TypeScript and write tables directly, not through per-op functions ("May not: contain business logic duplicated elsewhere"). | `src/lib/workspaces/settings.ts` (`createWorkspace`), `src/lib/workspaces/invites.ts` (`inviteMember`) | #132 |
 
 ## Schema awaiting a decision
 

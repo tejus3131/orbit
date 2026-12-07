@@ -4,7 +4,7 @@
 **Status:** Active
 **Owner:** Tejus Gupta
 **Created:** 2026-12-02
-**Last verified:** 2026-12-02
+**Last verified:** 2026-12-07
 **Describes:** current
 **Purpose:** Where the pgTAP and Playwright suites live, what the seed gives them, and how to add a test to each.
 
@@ -18,9 +18,13 @@ are covered by the commands table in
 pnpm dev:stack && pnpm dev:reset   # stack up, migrations + seed
 pnpm test:db                       # pgTAP
 pnpm test:e2e:browsers             # once per Playwright version
-pnpm test:e2e                      # Playwright (pnpm test:e2e:smoke: J1 + J3 + J7)
+pnpm test:e2e                      # Playwright (the full suite; CI runs it sharded in e2e-full, #277)
+pnpm test:e2e:smoke               # the @smoke tier — fast LOCAL subset (J0/J1/J3/J7); PRs run the full suite as e2e-full (#303)
 pnpm test:e2e:network              # the network-condition matrix (#151)
 ```
+
+**Before adding or changing a test, read
+[`reliable-tests.md`](./reliable-tests.md).**
 
 ## The seed is the contract
 
@@ -97,6 +101,7 @@ The journeys, one file each:
 | `j4-chat-comments.spec.ts`        | J4 — chat mention, comment citation, edit, two-step delete                                                                                                          |
 | `j5-invite-access.spec.ts`        | J5 — invite accept joins live; blocked mention → access grant                                                                                                       |
 | `j6-tag-rename.spec.ts`           | J6 — one tag rename must reach the board chips and the tags hub with **zero** refetches; both journeys are known expected failures today                            |
+| `canonical-card-rename.spec.ts`   | the card-level canonical (#134): one card title rename reaches the board face, the open drawer and a board-chat citation chip with **zero** observer network calls  |
 | `j7-first-workspace.spec.ts`      | J7 — the first-run create: a brand-new user lands on the empty dashboard (#235); a failure keeps the form usable; no double submit                                  |
 | `j8-landmarks.spec.ts`            | J8 — one `<main>` on a full load of every route (#229); the board fits the viewport at 1440x900 and 390x844, on a full load and a client navigation (#236)          |
 | `j9-live-socket-lifetime.spec.ts` | J9 — only the current route's live requests stay open across dashboard and board navigation (#241)                                                                  |
@@ -105,21 +110,15 @@ The journeys, one file each:
 | `net-matrix.spec.ts`              | the network-condition matrix (#151): offline, slow 3G, flaky hops, reconnect and expired sessions over the core journeys — its own project, `pnpm test:e2e:network` |
 
 J6 is the canonical test from [`ui-data.md`](../architecture/ui-data.md):
-it asserts **zero** observer refetches, not just the end state — and per
-[overview.md](../architecture/overview.md) → "The canonical test today:
-fails", **both** journeys are **known expected failures** (`test.fail`)
-with the same root cause: `workspaceStream` re-runs its full read on a
-tags change, a re-fetch per viewer for a one-row change. On the board
-journey the chips themselves move through `boardStream`'s in-memory
-fold — the observer's browser fetches exactly nothing, and the journey
-asserts that zero — but the board route also opens `workspaceStream`
-(for the settings drawer), and its re-fetch happens server-side inside
-the already-open stream, invisible to request capture; the journey
-counts the pushed values instead, and today one arrives. The hub
-journey sees the same push plus the counts liveQuery re-firing
-(`getTagCardCounts`). Both stay red-as-expected until the
-store/consolidation phase removes the workspace refetch; the day one
-passes, its `test.fail` line goes.
+it asserts **zero** observer refetches, not just the end state. Since
+#243 both journeys pass for real: the rename reaches the board chips
+through the v2 board fold's in-memory apply and every other store reader
+through the workspace relay's targeted `tag-changed` op (one entity-store
+write, one frame); the workspace topic folds the tag row into the detail
+fork, so a rename re-runs no workspace read, and the hub's counts query
+keys on the tag id set, so it does not re-fire either. The journeys'
+assertions are the standing guard: any regression back to a re-read or a
+re-fired query turns them red again.
 
 Both J6 journeys measure fetches, so they run in their own Playwright
 project (`chromium-canonical`) strictly after every other journey has
@@ -127,7 +126,41 @@ finished writing ([`playwright.config.ts`](../../playwright.config.ts)):
 a concurrently running journey's writes legitimately resync open
 observers — any `team_members` write anywhere resyncs every open
 board, and J4 writes chat on the very board J6 observes — and those
-fetches would read as propagation refetches that are not.
+fetches would read as propagation refetches that are not. The two
+canonical files measure each other as noise too (r126's noise journey
+writes `team_members` and board rows in J6's workspace, waking its
+observers; J6's rename wakes r126's board topic through the board
+stream's `tags` binding), so r126 runs in its own project
+(`chromium-canonical-bindings`) strictly after J6 — the two files may
+never overlap on the shared stack.
+
+The card-level canonical (`canonical-card-rename.spec.ts`, #134) joins
+the same chain: it renames a card on the very board J6 observes (the
+rename wakes J6's board topic through the fold), so it runs in its own
+project (`chromium-canonical-cards`) strictly after r126 — the canonical
+files serialize, never overlap. Unlike J6's two journeys, its observer
+asserts a fully quiet wire: the rename's POST happens on a separate
+actor context, so a single observer fetch of ANY kind is a propagation
+read. (Its unit counterpart,
+`src/components/members/member-rename-canonical.test.tsx`, covers the
+member display-name rename at the store's `writeMembers` path.)
+
+The member-level canonical (`canonical-member-rename.spec.ts`, #134's
+checklist "rename a member name: same") drives the one UI path that
+renames a member — the owner's own /profile form — and holds the two
+surfaces naming that member open on observing pages: the members-page
+roster row and a rendered @mention chip in board chat (both resolve the
+name from the entity store). It runs in its own project
+(`chromium-canonical-members`) strictly after the card journey — the
+four canonical files serialize, never overlap. Its zero-network
+criterion is currently RED by design: a display-name rename has no
+realtime propagation path to another viewer's page at all —
+the workspace topic folds no display-name patch for it, the workspace relay has
+no member-rename op, and the only path that eventually lands the new
+name is the engines' 20-second durable-poll refetch (a full snapshot
+re-read). The journey stands as the criterion's guard; the propagation
+work (a relayed rename op or a profiles binding, the tag-rename
+treatment) is what turns it green.
 
 J10 measures timings, so it gets the same treatment in reverse: it runs
 in its own project (`chromium-perf`, with its `perf-setup` sign-in) that
@@ -146,13 +179,13 @@ conditions. Each journey drives the browser's own seams — never an
 application seam — so the app meets the condition exactly as a real
 network presents it:
 
-| Condition       | How it is made                                                                                                                    | The journey asserts                                                                                                                                                       |
-| --------------- | --------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| offline         | `context.setOffline(true)` — the browser's own offline verdict (no probe needed)                                                  | edits park optimistically with their `Syncing` badges, the banner and board chip say `Offline · N pending`, nothing fails                                                 |
-| reconnect       | `setOffline(false)` — the connectivity flip kicks the drain                                                                       | the parked queue drains, badges clear, the chip stamps `Synced`, writes are durable in a fresh context, chat lands live                                                   |
-| slow 3G         | CDP `Network.emulateNetworkConditions` (DevTools' preset: 400 ms RTT, 400 kbps each way)                                          | dashboard → board navigation completes, create/rename/move all land; nothing is lost or silently failed on the slow hop                                                   |
-| flaky           | `flakyWrites` route injection: the journey's own writes get a connection reset, then a 503, then pass                             | an idempotent `create-card` auto-retries and lands **exactly once** (client_op dedup); a non-idempotent `create-list` fails into the failures tray and **Retry** lands it |
-| session expired | `expireSession`/`expiredStorageState` — the session cookies rewritten to an access token past its `exp` with a dead refresh token | a board deep link bounces to sign-in and the magic link returns to the board; a write on a page whose session died fails honestly (badge + tray), never silently          |
+| Condition       | How it is made                                                                                                                    | The journey asserts                                                                                                                                                                                                                                                                                                                        |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| offline         | `context.setOffline(true)` — the browser's own offline verdict (no probe needed)                                                  | edits park optimistically with their `Syncing` badges, the banner and board chip say `Offline · N pending`, nothing fails                                                                                                                                                                                                                  |
+| reconnect       | `setOffline(false)` — the connectivity flip kicks the drain                                                                       | the parked queue drains, badges clear, the chip stamps `Synced`, writes are durable in a fresh context, chat lands live                                                                                                                                                                                                                    |
+| slow 3G         | CDP `Network.emulateNetworkConditions` (DevTools' preset: 400 ms RTT, 400 kbps each way)                                          | dashboard → board navigation completes (by document load — Playwright's tile-click machinery stalls under this throttle while the app itself keeps working), create/rename/move all land; nothing is lost or silently failed on the slow hop; the whole journey fits its wall-clock budget (#159: 120 s against a ~25 s local measurement) |
+| flaky           | `flakyWrites` route injection: the journey's own writes get a connection reset, then a 503, then pass                             | an idempotent `create-card` auto-retries and lands **exactly once** (client_op dedup); a non-idempotent `create-list` fails into the failures tray and **Retry** lands it                                                                                                                                                                  |
+| session expired | `expireSession`/`expiredStorageState` — the session cookies rewritten to an access token past its `exp` with a dead refresh token | a board deep link bounces to sign-in and the magic link returns to the board; a write on a page whose session died fails honestly (badge + tray), never silently                                                                                                                                                                           |
 
 Two rules keep the matrix trustworthy: every wait is an assertion on
 an app signal (a badge clearing, the tray opening — never a sleep),
@@ -176,6 +209,7 @@ saved state:
 
 ```ts
 import { authFile } from './support/seed';
+import { expect, test } from './support/test';
 test.use({ storageState: authFile('member') });
 ```
 
@@ -204,11 +238,19 @@ For two people at once, open one context per role with
   server-function response.
 - Prove durability where it matters by reading from a fresh context
   (no device cache, no optimistic state).
-- Tag the journeys that must stay fast and always-on with
-  `{ tag: '@smoke' }`.
+- Tag the journeys that must stay fast for LOCAL iteration with
+  `{ tag: '@smoke' }` (`pnpm test:e2e:smoke`) — in CI every journey
+  runs on every PR: the full suite gates PRs as the `e2e-full`
+  check (#303), so the tag no longer selects a smaller PR tier
+  (#277's two-tier split closed the gap that let non-smoke
+  regressions reach preview red).
 - A known product bug gets a `test.fail()` repro naming it: the suite
   stays green, and the repro turns red the day the bug is fixed so the
   workaround can be deleted.
+
+Journeys import `test` and `expect` from `./support/test`, run one at a
+time, and fail if they leave the shared seed changed
+([`reliable-tests.md`](./reliable-tests.md)).
 
 On failure, `test-results/` holds the trace, video and screenshot
 (`pnpm exec playwright show-trace <trace.zip>`); CI uploads the same as

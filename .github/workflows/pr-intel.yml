@@ -1,8 +1,8 @@
 # PR intelligence — deterministic, reviewable automation for every PR:
 #
 #   1. classify: label the PR by what it touches (client / server / mcp /
-#      migration / docs / infra / sync-engine / cache), from path filters
-#      plus content probes (outbox, cache, fold).
+#      migration / docs / infra / sync-engine / cache / e2e), from path
+#      filters plus content probes (outbox, cache, fold).
 #   2. migration guard: fail the PR if an EXISTING migration file is
 #      modified or deleted (L0 rule 1: migrations are append-only; a
 #      merged migration is history, editing it desyncs every database
@@ -10,10 +10,20 @@
 #      destructive-change lint (L0 rule 12): dropping or renaming a
 #      table or column, changing a column's type, or truncating needs
 #      an expand-contract marker comment in the file
-#      (scripts/check-migrations.mjs owns the list).
+#      (scripts/check-migrations.mjs owns the list) — and the ordering
+#      check (#271): an added migration must number strictly above the
+#      base tip's highest (scripts/check-migration-order.mjs), or the
+#      next db reset applies it out of order.
 #   3. mcp tool report: when supabase/functions/mcp changes, diff the
 #      TOOLS array against the base and post ONE comment (updated in
 #      place on later pushes) listing added/removed/changed tools.
+#   4. schema diff report: when supabase/migrations changes, apply the
+#      PR's migrations and the base's to the runner's LOCAL stack
+#      (ADR-15: zero provider credentials), dump both schema states and
+#      post ONE comment with the unified diff — tables, columns,
+#      policies, grants, triggers, function signatures/bodies
+#      (scripts/schema-diff.mjs, card #158). A review aid, never a
+#      required check.
 #
 # Everything here is read-only analysis; it never blocks on style, only
 # on the migration guard (a correctness rule).
@@ -22,7 +32,18 @@ name: pr-intel
 on:
   pull_request:
     branches: [main, preview]
-    types: [opened, synchronize, reopened, ready_for_review]
+    # `edited` is REQUIRED by the hotfix-gate (#304): a PR retitled or
+    # re-targeted after a green run must re-run the gates. It re-runs
+    # the other jobs too — cheap, and a retitle with no diff is
+    # exactly the state change the gate must see again.
+    types: [opened, synchronize, reopened, ready_for_review, edited]
+  # The merge queue (#302): migration-guard is a REQUIRED check, so it
+  # must report on a queued candidate's merge_group ref too — the
+  # candidate can contain a migration ordering issue that only exists
+  # against preview's moved tip. The PR-writing jobs below stay
+  # pull_request-only: a queue ref has no PR to label or comment on.
+  merge_group:
+    branches: [preview]
 
 permissions:
   # Least-privilege default: both jobs start read-only; the one job
@@ -32,15 +53,25 @@ permissions:
   contents: read
 
 concurrency:
-  group: pr-intel-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+  # pull_request events key on the PR; a merge_group keys on the queue
+  # ref — one run per queued candidate, no cancellation (the queue
+  # serializes batches itself).
+  group: pr-intel-${{ github.event_name == 'merge_group' && github.event.merge_group.head_ref || github.event.pull_request.number }}
+  cancel-in-progress: ${{ github.event_name != 'merge_group' }}
 
 jobs:
   # The guard runs for EVERY PR including forks — it needs no write
   # access, and an edited migration from a fork must fail just the same.
+  # It also runs on merge_group refs (the queue candidate, #302): the
+  # guard's checks against the CANDIDATE ref catch a migration that only
+  # collides once earlier merges land. The diff base resolves from
+  # whichever event fired — a PR's base.sha, or the queue candidate's
+  # base (preview's tip at enqueue time).
   migration-guard:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    env:
+      GUARD_BASE: ${{ github.event_name == 'merge_group' && github.event.merge_group.base_sha || github.event.pull_request.base.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -59,7 +90,7 @@ jobs:
           # (mapfile's status is mapfile's own), so a failed diff would
           # read as an empty list = "clean". Only a successful diff can
           # read as clean.
-          base="$(git merge-base "${{ github.event.pull_request.base.sha }}" HEAD)"
+          base="$(git merge-base "$GUARD_BASE" HEAD)"
           if [ -z "$base" ] || ! git cat-file -e "$base" 2>/dev/null; then
             echo "::error::merge-base did not resolve to a usable commit — refusing to run the guard blind"
             exit 1
@@ -93,6 +124,13 @@ jobs:
           # checked: the merged history above is never re-linted.
           if [ "${#added[@]}" -gt 0 ]; then
             node scripts/check-migrations.mjs "${added[@]}"
+            # Third half (#271): an ADDED migration must number strictly
+            # above the BASE TIP's highest (base.sha, not the merge base:
+            # a migration merged into preview while this PR was open must
+            # collide too). A rebase that renumbers a migration under
+            # preview's would otherwise merge clean and apply out of
+            # order on the next db reset. The script fails closed.
+            node scripts/check-migration-order.mjs --base "$GUARD_BASE" "${added[@]}"
           fi
           echo "migration guard: clean"
 
@@ -101,7 +139,12 @@ jobs:
   # through no fault of the PR. Same-repo PRs only.
   classify:
     needs: migration-guard
-    if: github.event.pull_request.head.repo.full_name == github.repository
+    # pull_request-only by INTENT (a queue ref has no PR to label or
+    # comment on) — the event_name test says so, and the same-repo
+    # guard below keeps fork protection (#302 review finding).
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 5
     # The only job that writes to the PR. A job-level block REPLACES the
@@ -141,9 +184,22 @@ jobs:
             if (has(/^src\/(components|routes|app\.css|logo)/) || has(/^public\//)) labels.push('client');
             if (paths.every(p => p.startsWith('docs/') || p.endsWith('.md'))) labels.push('docs');
             if (has(/^\.github\//) || has(/^(env\.ts|vite\.config|wrangler|oxlint|tsconfig|package|pnpm-lock)/)) labels.push('infra');
+            // The Playwright suite itself (the classify `e2e` filter's
+            // suite-owned paths; app paths keep their client/server
+            // labels). Without this, every test-only PR fell through to
+            // misc (#341, #318, #298, #166, #157).
+            if (has(/^e2e\//) || has(/^playwright\.config\.ts$/)) labels.push('e2e');
             // Content probes: the load-bearing modules.
             const patch = files.map(f => f.patch || '').join('\n');
-            if (has(/^src\/lib\/sync\.ts$/) || (has(/^src\/lib\//) && /outbox|guards|echo|provisional/.test(patch))) labels.push('sync-engine');
+            // sync-engine mirrors quality.yml's `sync` filter (#300):
+            // the engine + outbox, the offline verdict, the retry
+            // policy, the service worker and the surfaces that render
+            // their state — a sw-only PR (#194, #105) is a sync PR.
+            if (has(/^src\/lib\/(sync|board-outbox)\//) ||
+                has(/^src\/lib\/(sync-chip|board-ops|outbox-store|offline-state|retry-policy|op-failures|cache|sw-update|unload-guard)\.[tj]sx?$/) ||
+                has(/^src\/sw\.ts$/) || has(/^scripts\/emit-sw\.mjs$/) ||
+                has(/^src\/components\/(SyncStatusChip|ConnectionBanner|OpFailuresTray|PendingBadge|SwUpdateChip)\.tsx$/) ||
+                (has(/^src\/lib\//) && /outbox|guards|echo|provisional/.test(patch))) labels.push('sync-engine');
             if (has(/^src\/lib\/(cache|prefetch|perf)\.ts$/)) labels.push('cache');
             if (has(/^src\/lib\/board-fold\.ts$/)) labels.push('fold');
             if (labels.length === 0) labels.push('misc');
@@ -153,7 +209,7 @@ jobs:
             // absence from `next`. (No separate removeLabel pass: they
             // are already gone after the replace, and removeLabel on a
             // detached label 404s.)
-            const BOT_LABELS = ['migration', 'mcp', 'server', 'client', 'docs', 'infra', 'sync-engine', 'cache', 'fold', 'misc'];
+            const BOT_LABELS = ['migration', 'mcp', 'server', 'client', 'docs', 'infra', 'sync-engine', 'cache', 'fold', 'e2e', 'misc'];
             const current = (await github.rest.issues.get({ owner, repo, issue_number: pr.number }))
               .data.labels.map(l => l.name);
             const human = current.filter(l => !BOT_LABELS.includes(l));
@@ -173,25 +229,60 @@ jobs:
             const { execSync } = require('node:child_process');
             const base = '${{ github.event.pull_request.base.sha }}';
             // Tool names only: `name: 'tool_name',` on its own line at
-            // tool-def indentation (4 spaces). SERVER_INFO's inline
-            // `name: 'Orbit'` doesn't match the line shape.
-            const extract = (rev) => execSync(
-              `git show ${rev}:supabase/functions/mcp/index.ts`,
-              { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 },
-            ).match(/^ {4}name:\s*'([a-z_]+)',\s*$/gm)?.map(m => m.match(/'([^']+)'/)[1]) ?? [];
-            let baseTools = [], headTools = [];
-            try { baseTools = extract(base); } catch { /* new file or base lacks it */ }
-            try { headTools = extract('HEAD'); } catch { /* deleted? report that */ }
+            // tool-def indentation (4 spaces) — SERVER_INFO's inline
+            // `name: 'Orbit'` doesn't match the line shape. Since the
+            // #137 split the registry across the tools/ domain slices,
+            // the names live in every module under the function
+            // directory — scan each .ts file the revision carries
+            // there (pre-split revisions hold them all in index.ts,
+            // so the same regex works before and after the split).
+            const extract = (rev) => {
+              const tsFiles = execSync(
+                `git ls-tree -r --name-only ${rev} -- supabase/functions/mcp/`,
+                { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 },
+              ).split('\n').filter(p => p.endsWith('.ts'));
+              const names = [];
+              for (const p of tsFiles) {
+                const src = execSync(
+                  `git show ${rev}:${p}`,
+                  { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 },
+                );
+                names.push(...(src.match(/^ {4}name:\s*'([a-z_]+)',\s*$/gm)?.map(m => m.match(/'([^']+)'/)[1]) ?? []));
+              }
+              // The tree's .ts count, not the diff's: the drift warning
+              // must fire whenever the head TREE has tool files but no
+              // extractable names — even if this PR touched only
+              // non-.ts files there (#279 review).
+              return { names, tsFileCount: tsFiles.length };
+            };
+            let baseTools = [], headTools = [], headTsFiles = 0;
+            try { baseTools = extract(base).names; } catch { /* new file or base lacks it */ }
+            try {
+              const head = extract('HEAD');
+              headTools = head.names;
+              headTsFiles = head.tsFileCount;
+            } catch { /* deleted? report that */ }
+            // Fail loud, never silent (#279): the extractor is
+            // indentation-coupled. If the head revision has .ts files
+            // under the MCP function but yields zero tool names, the
+            // regex has drifted (formatting, refactor) and a bare
+            // "no additions/removals" would read as false-clean on the
+            // highest-stakes surface. A warning line — the report stays
+            // a review aid, never a blocking check.
+            const extractWarning = headTsFiles > 0 && headTools.length === 0
+              ? ['', '> ⚠️ **Extractor warning:** the head revision has ' + headTsFiles + ' .ts file(s) under `supabase/functions/mcp/` but the tool-name extract found none. The extraction regex may have drifted (formatting or refactor) — review the tool diff manually.']
+              : [];
             const added = headTools.filter(t => !baseTools.includes(t));
             const removed = baseTools.filter(t => !headTools.includes(t));
             const changed = files
-              .filter(f => f.filename === 'supabase/functions/mcp/index.ts')
+              .filter(f => f.filename.startsWith('supabase/functions/mcp/'))
               .map(f => (f.patch || '').split('\n').filter(l => /^[+-]/.test(l) && !/^[+-]{3}/.test(l)).length)
               .reduce((a, b) => a + b, 0);
             const lines = ['## MCP tool changes', ''];
             if (added.length) lines.push(`**Added tools (${added.length}):** ${added.map(t => '`' + t + '`').join(', ')}`);
             if (removed.length) lines.push(`**Removed tools (${removed.length}):** ${removed.map(t => '`' + t + '`').join(', ')}`);
             if (!added.length && !removed.length) lines.push(`No tool additions/removals — ~${changed} changed lines in the MCP function (behavior/schema changes only; review the diff).`);
+            lines.push(...extractWarning);
             lines.push('', `<sub>pr-intel: deterministic report — updates on every push.</sub>`);
             const body = lines.join('\n');
             // Upsert: find THIS BOT's previous report and edit it, so the
@@ -208,3 +299,163 @@ jobs:
             } else {
               await github.rest.issues.createComment({ owner, repo, issue_number: pr.number, body });
             }
+
+  # Effective schema diff for migration PRs (card #158): the PR's
+  # migrations AND the base's are applied to the runner's LOCAL stack
+  # (ADR-15: zero provider credentials — the same throwaway stack the
+  # quality server/functions jobs build), both states are dumped
+  # (public, storage, realtime: tables, columns, policies, grants,
+  # triggers, function signatures/bodies) and the unified diff is
+  # posted as ONE comment, upserted per push. A review aid, NOT a
+  # check: it must never join the required checks — a Docker hiccup
+  # cannot block a merge. Same-repo PRs only (forks cannot receive the
+  # comment); non-drafts only (the stack is the expensive part, and
+  # ready_for_review fires this job the moment a draft graduates).
+  schema-diff:
+    needs: migration-guard
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.draft != true
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    # A job-level block REPLACES the whole default, so the reads are
+    # listed too: contents for the checkout + the git-based base
+    # resolution; pull-requests + issues to upsert the report comment
+    # (the comment API refuses without issues, same as classify).
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # the base's migrations are extracted from history
+
+      # Cheap gate before any Docker: added migrations only (the guard
+      # above has already failed modified/deleted ones), so a PR that
+      # touches no migration pays seconds, not a stack.
+      - name: Migrations added?
+        id: migrations
+        run: |
+          # pull_request-only job: the PR's base.sha, explicitly.
+          base="$(git merge-base "${{ github.event.pull_request.base.sha }}" HEAD)"
+          if git diff --name-only --diff-filter=A "$base" HEAD -- supabase/migrations/ | grep -q .; then
+            echo "added=true" >> "$GITHUB_OUTPUT"
+            echo "migrations added — building the schema diff"
+          else
+            echo "added=false" >> "$GITHUB_OUTPUT"
+            echo "no added migrations — nothing to diff"
+          fi
+
+      # Same pinned CLI as every stack job (docs/runbooks/ci-cd.md:
+      # a floating CLI means floating container digests).
+      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
+        if: steps.migrations.outputs.added == 'true'
+        with:
+          version: 3.4.0
+      # The next two steps run the exact commands behind the pass-through
+      # package scripts `pnpm dev:stack` and `pnpm db:schema-diff` (no
+      # flags, so no drift is possible) — this job needs neither pnpm
+      # nor node_modules: pr-intel runs on the runner's stock node, like
+      # the migration guard does.
+      # Same reservation as the other stack jobs (#303): keep the
+      # runner's ephemeral range off the stack's 54321-54324.
+      - name: Reserve the stack's ports (shrink the ephemeral range)
+        if: steps.migrations.outputs.added == 'true'
+        run: sudo sysctl -w net.ipv4.ip_local_port_range="32768 54320"
+      - name: Start local Supabase stack
+        if: steps.migrations.outputs.added == 'true'
+        run: supabase start
+      - name: Effective schema diff (base vs head, local stack)
+        if: steps.migrations.outputs.added == 'true'
+        run: node scripts/schema-diff.mjs --base "${{ github.event.pull_request.base.sha }}" --out "$SCHEMA_DIFF"
+        env:
+          SCHEMA_DIFF: ${{ runner.temp }}/schema-diff.md
+
+      - name: Post schema diff comment (one, updated per push)
+        if: steps.migrations.outputs.added == 'true'
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          SCHEMA_DIFF: ${{ runner.temp }}/schema-diff.md
+        with:
+          script: |
+            const fs = require('node:fs');
+            const { owner, repo } = context.repo;
+            const pr = context.issue;
+            const body = fs.readFileSync(process.env.SCHEMA_DIFF, 'utf8');
+            // Upsert, and only ever edit THIS BOT's comment (an author
+            // could write the marker by hand): exactly one schema diff
+            // report tracks the latest push. The marker is distinct
+            // from the MCP tool report's, so the two never collide.
+            const marker = '<sub>pr-intel: schema diff';
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              owner, repo, issue_number: pr.number, per_page: 100,
+            });
+            const prior = comments.find(c => c.user?.type === 'Bot' && c.body.includes(marker));
+            if (prior) {
+              await github.rest.issues.updateComment({ owner, repo, comment_id: prior.id, body });
+            } else {
+              await github.rest.issues.createComment({ owner, repo, issue_number: pr.number, body });
+            }
+
+  # The hotfix gate (#304): GitHub settings cannot express "only a
+  # codeowner may merge to main" on a personal repo (self-approval is
+  # blocked, merge queues are org-only), so the codeowner-only rule is
+  # enforced here. It runs on PRs to main ONLY (pull_request events;
+  # the base-ref guard below) — preview PRs are the normal pipeline.
+  #
+  # Fail-closed with three labeled surfaces (VIOLATION / INCONCLUSIVE /
+  # the annotation text) so an incident-time failure is legible in ten
+  # seconds — docs/runbooks/hotfix.md lists exactly when bypassing is
+  # expected. The check logic lives in scripts/check-hotfix-gate.mjs
+  # (unit tested); this job supplies the git context: CODEOWNERS at the
+  # MERGE BASE (never the head — a PR that rewrites CODEOWNERS must not
+  # authorize itself), the changed-file list, and the commit list.
+  hotfix-gate:
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.base.ref == 'main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # Read-only for every PR including forks — the gate needs nothing
+    # but the changed files, the commits, and /users lookups, and a
+    # fork must be gated exactly like a same-repo PR. Login resolution
+    # uses this run token (1,000/hr) NOT anonymous REST (60/hr shared
+    # per-IP pool on hosted runners — anonymous lookups spuriously
+    # hard-fail the gate).
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # the merge-base needs history
+
+      - name: Extract CODEOWNERS at the merge base (never the head)
+        run: |
+          git fetch origin main
+          base="$(git merge-base origin/main HEAD)"
+          if [ -z "$base" ] || ! git cat-file -e "$base" 2>/dev/null; then
+            echo "::error title=hotfix-gate VIOLATION::merge-base did not resolve against origin/main — refusing to run the gate blind"
+            exit 1
+          fi
+          if ! git show "$base:.github/CODEOWNERS" > "$RUNNER_TEMP/codeowners.base" 2>/dev/null; then
+            echo "::error title=hotfix-gate VIOLATION::no .github/CODEOWNERS at the merge base — an authorization source that does not exist fails closed. Add it in a separate PR."
+            exit 1
+          fi
+          echo "hotfix-gate: CODEOWNERS from $base (merge base)"
+
+      - name: Run the hotfix gate
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GH_REPOSITORY: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          PR_BASE_REF: ${{ github.event.pull_request.base.ref }}
+          PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          CODEOWNERS_FILE: ${{ runner.temp }}/codeowners.base
+        run: node scripts/check-hotfix-gate.mjs

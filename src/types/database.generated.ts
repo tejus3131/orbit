@@ -227,19 +227,25 @@ isOneToOne: false
                   ]
                 },"boards": {
                   Row: {
-                    "access_delegation": boolean,"client_op": string | null,"created_at": string,"description": string,"id": string,"name": string,"owner_id": string | null,"updated_at": string,"workspace_id": string | null
+                    "access_delegation": boolean,"client_op": string | null,"created_at": string,"description": string,"id": string,"name": string,"owner_id": string | null,"retired_at": string | null,"retired_by": string | null,"updated_at": string,"workspace_id": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "access_delegation"?: boolean,"client_op"?: string | null,"created_at"?: string,"description"?: string,"id"?: string,"name": string,"owner_id"?: string | null,"updated_at"?: string,"workspace_id"?: string | null
+                    "access_delegation"?: boolean,"client_op"?: string | null,"created_at"?: string,"description"?: string,"id"?: string,"name": string,"owner_id"?: string | null,"retired_at"?: string | null,"retired_by"?: string | null,"updated_at"?: string,"workspace_id"?: string | null
                   }
                   Update: {
-                    "access_delegation"?: boolean,"client_op"?: string | null,"created_at"?: string,"description"?: string,"id"?: string,"name"?: string,"owner_id"?: string | null,"updated_at"?: string,"workspace_id"?: string | null
+                    "access_delegation"?: boolean,"client_op"?: string | null,"created_at"?: string,"description"?: string,"id"?: string,"name"?: string,"owner_id"?: string | null,"retired_at"?: string | null,"retired_by"?: string | null,"updated_at"?: string,"workspace_id"?: string | null
                   }
                   Relationships: [
                     {
       foreignKeyName: "boards_owner_id_fkey"
       columns: ["owner_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "boards_retired_by_fkey"
+      columns: ["retired_by"]
 isOneToOne: false
       referencedRelation: "profiles"
       referencedColumns: ["id"]
@@ -481,14 +487,14 @@ isOneToOne: false
                   ]
                 },"events": {
                   Row: {
-                    "actor_id": string | null,"agent": boolean,"board_id": string,"card_id": string | null,"created_at": string,"detail": NonNullable<Json>,"entity_id": string,"entity_type": string,"id": number,"kind": string,"tag_ids": (string)[],"workspace_id": string | null
+                    "actor_id": string | null,"agent": boolean,"board_id": string,"card_id": string | null,"created_at": string,"detail": NonNullable<Json>,"entity_id": string,"entity_type": string,"id": number,"kind": string,"rev": number | null,"tag_ids": (string)[],"workspace_id": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "actor_id"?: string | null,"agent"?: boolean,"board_id": string,"card_id"?: string | null,"created_at"?: string,"detail"?: NonNullable<Json>,"entity_id": string,"entity_type": string,"id"?: never,"kind": string,"tag_ids"?: (string)[],"workspace_id"?: string | null
+                    "actor_id"?: string | null,"agent"?: boolean,"board_id": string,"card_id"?: string | null,"created_at"?: string,"detail"?: NonNullable<Json>,"entity_id": string,"entity_type": string,"id"?: never,"kind": string,"rev"?: number | null,"tag_ids"?: (string)[],"workspace_id"?: string | null
                   }
                   Update: {
-                    "actor_id"?: string | null,"agent"?: boolean,"board_id"?: string,"card_id"?: string | null,"created_at"?: string,"detail"?: NonNullable<Json>,"entity_id"?: string,"entity_type"?: string,"id"?: never,"kind"?: string,"tag_ids"?: (string)[],"workspace_id"?: string | null
+                    "actor_id"?: string | null,"agent"?: boolean,"board_id"?: string,"card_id"?: string | null,"created_at"?: string,"detail"?: NonNullable<Json>,"entity_id"?: string,"entity_type"?: string,"id"?: never,"kind"?: string,"rev"?: number | null,"tag_ids"?: (string)[],"workspace_id"?: string | null
                   }
                   Relationships: [
                     {
@@ -539,14 +545,14 @@ isOneToOne: true
                   ]
                 },"lists": {
                   Row: {
-                    "board_id": string,"client_op": string | null,"created_at": string,"description": string,"id": string,"name": string,"position": number
+                    "board_id": string,"client_op": string | null,"created_at": string,"deleted_at": string | null,"deleted_by": string | null,"description": string,"id": string,"name": string,"position": number
                   }
                   ComputedFields: never
                   Insert: {
-                    "board_id": string,"client_op"?: string | null,"created_at"?: string,"description"?: string,"id"?: string,"name": string,"position"?: number
+                    "board_id": string,"client_op"?: string | null,"created_at"?: string,"deleted_at"?: string | null,"deleted_by"?: string | null,"description"?: string,"id"?: string,"name": string,"position"?: number
                   }
                   Update: {
-                    "board_id"?: string,"client_op"?: string | null,"created_at"?: string,"description"?: string,"id"?: string,"name"?: string,"position"?: number
+                    "board_id"?: string,"client_op"?: string | null,"created_at"?: string,"deleted_at"?: string | null,"deleted_by"?: string | null,"description"?: string,"id"?: string,"name"?: string,"position"?: number
                   }
                   Relationships: [
                     {
@@ -554,6 +560,12 @@ isOneToOne: true
       columns: ["board_id"]
 isOneToOne: false
       referencedRelation: "boards"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "lists_deleted_by_fkey"
+      columns: ["deleted_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
       referencedColumns: ["id"]
     }
                   ]
@@ -660,6 +672,62 @@ isOneToOne: false
       referencedRelation: "profiles"
       referencedColumns: ["id"]
     }
+                  ]
+                },"rate_limit_counters": {
+                  Row: {
+                    "hits": number,"limit_name": string,"subject_id": string,"window_kind": string,"window_start": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "hits"?: number,"limit_name": string,"subject_id": string,"window_kind": string,"window_start": string
+                  }
+                  Update: {
+                    "hits"?: number,"limit_name"?: string,"subject_id"?: string,"window_kind"?: string,"window_start"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"rate_limit_keyed_counters": {
+                  Row: {
+                    "hits": number,"limit_name": string,"subject_key": string,"window_kind": string,"window_start": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "hits"?: number,"limit_name": string,"subject_key": string,"window_kind": string,"window_start": string
+                  }
+                  Update: {
+                    "hits"?: number,"limit_name"?: string,"subject_key"?: string,"window_kind"?: string,"window_start"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"rate_limits": {
+                  Row: {
+                    "entity": string,"limit_name": string,"max_count": number,"subject_kind": string,"window_kind": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "entity": string,"limit_name": string,"max_count": number,"subject_kind": string,"window_kind": string
+                  }
+                  Update: {
+                    "entity"?: string,"limit_name"?: string,"max_count"?: number,"subject_kind"?: string,"window_kind"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"realtime_topic_versions": {
+                  Row: {
+                    "scope": string,"scope_id": string,"version": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "scope": string,"scope_id": string,"version"?: number
+                  }
+                  Update: {
+                    "scope"?: string,"scope_id"?: string,"version"?: number
+                  }
+                  Relationships: [
+                    
                   ]
                 },"tags": {
                   Row: {
@@ -819,6 +887,26 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"workspace_revisions": {
+                  Row: {
+                    "revision": number,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "revision"?: number,"workspace_id": string
+                  }
+                  Update: {
+                    "revision"?: number,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "workspace_revisions_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: true
+      referencedRelation: "workspaces"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"workspaces": {
                   Row: {
                     "board_creation": string,"created_at": string,"id": string,"invite_domains": (string)[],"name": string,"owner_id": string,"slug": string
@@ -842,7 +930,27 @@ isOneToOne: false
                 }
           }
           Views: {
-            [_ in never]: never
+            "rt_board_change_log": {
+                  Row: {
+                    "board_id": string,"change_id": number,"created_at": string,"entity": string,"id": string,"kind": string,"op": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                           "board_id"?: string | null,"change_id"?: number | null,"created_at"?: string | null,"entity"?: string | null,"id"?: string | null,"kind"?: string | null,"op"?: never
+                         }
+                        Update: {
+                           "board_id"?: string | null,"change_id"?: number | null,"created_at"?: string | null,"entity"?: string | null,"id"?: string | null,"kind"?: string | null,"op"?: never
+                         }
+                        Relationships: [
+                    {
+      foreignKeyName: "events_board_id_fkey"
+      columns: ["board_id"]
+isOneToOne: false
+      referencedRelation: "boards"
+      referencedColumns: ["id"]
+    }
+                  ]
+                }
           }
           Functions: {
             "accept_workspace_invite":
@@ -851,6 +959,24 @@ isOneToOne: false
 "access_request_pending":
 { Args: { "p_board_id": string,"p_team_id": string,"p_user_id": string }; Returns: boolean
                            },
+"account_export_lists":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "board_id": string,
+"client_op": string | null,
+"created_at": string,
+"deleted_at": string | null,
+"deleted_by": string | null,
+"description": string,
+"id": string,
+"name": string,
+"position": number
+            }[]
+                          SetofOptions: {
+        from: "*"
+        to: "lists"
+        isOneToOne: false
+        isSetofReturn: true
+      } },
 "allocate_card_position":
 { Args: { "p_list_id": string }; Returns: number
                            },
@@ -863,8 +989,8 @@ isOneToOne: false
 "auth_avatar_url":
 { Args: { "meta": Json }; Returns: string
                            },
-"auth_check_email":
-{ Args: { "p_email": string }; Returns: Json
+"changes_since_board":
+{ Args: { "p_board_id": string,"p_limit"?: number,"p_since_rev": number }; Returns: Json
                            },
 "chat_audience_level":
 { Args: { "p_board_id": string,"p_card_id": string,"p_user_id": string }; Returns: string
@@ -878,6 +1004,9 @@ isOneToOne: false
 "get_chat_seen":
 { Args: { "p_scope_id": string,"p_scope_type": string }; Returns: string
                            },
+"list_id_by_client_op":
+{ Args: { "p_board_id": string,"p_client_op": string }; Returns: string
+                           },
 "log_board_mentions":
 { Args: { "p_board_id": string,"p_body": string,"p_card_id"?: string,"p_source_id"?: string,"p_where": string }; Returns: number
                            },
@@ -889,6 +1018,9 @@ isOneToOne: false
                            },
 "mark_chat_seen":
 { Args: { "p_scope_id": string,"p_scope_type": string,"p_seen_at"?: string }; Returns: string
+                           },
+"mark_list_deleted":
+{ Args: { "p_list_id": string }; Returns: boolean
                            },
 "mcp_add_comment":
 { Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
@@ -1073,6 +1205,12 @@ isOneToOne: false
 "mcp_resolve_card":
 { Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
                            },
+"mcp_retarget_tag_references":
+{ Args: { "p_source_tag_id": string,"p_target_tag_id": string,"p_workspace_id": string }; Returns: Json
+                           },
+"mcp_revive_board":
+{ Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
+                           },
 "mcp_revoke_invite":
 { Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
                            },
@@ -1171,17 +1309,32 @@ isOneToOne: false
 "purge_workspace_boards":
 { Args: { "p_workspace_id": string }; Returns: Json
                            },
+"rate_limit_take":
+{ Args: { "p_limit": string,"p_subject": string }; Returns: undefined
+                           },
+"rate_limit_take_keyed":
+{ Args: { "p_key": string,"p_limit": string }; Returns: number
+                           },
 "realtime_topic_allows":
+{ Args: { "p_topic": string }; Returns: boolean
+                           },
+"realtime_topic_version_allows":
 { Args: { "p_topic": string }; Returns: boolean
                            },
 "resolve_card":
 { Args: { "p_card_id": string }; Returns: Json
+                           },
+"rt_bump_topic_version":
+{ Args: { "p_scope": string,"p_scope_id": string }; Returns: undefined
                            },
 "save_push_subscription":
 { Args: { "p_auth": string,"p_endpoint": string,"p_p256dh": string }; Returns: undefined
                            },
 "self_request_board_access":
 { Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
+                           },
+"set_board_retired":
+{ Args: { "p_board_id": string,"p_retired": boolean }; Returns: boolean
                            },
 "show_limit":
 { Args: Record<PropertyKey, never>; Returns: number

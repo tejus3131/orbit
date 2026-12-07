@@ -18,6 +18,19 @@ import { foldTimelineBurst } from './board-fold';
 import type { BoardMessageRow, BoardTopicSnapshot, CardEventRow, CommentRow } from './boards';
 
 /**
+ * The part of the board composite the slices read. The v1 producer (the
+ * boardStream liveQuery) yields the full snapshot; the rt v2 hub
+ * (lib/rt/board-topic.ts, card #290) yields exactly this — the slices
+ * are topic-agnostic, so both arms feed them unchanged.
+ */
+export type TopicComposite = Pick<BoardTopicSnapshot, 'chat' | 'commentPages' | 'newEvents'>;
+
+/** The topic accessor's contract: sync (the v1 liveQuery handle) or
+ *  promised (the v2 arm imports its hub before yielding). */
+type TopicHandle = AsyncIterable<TopicComposite> | Promise<AsyncIterable<TopicComposite>>;
+type TopicAccessor = (boardId: string) => TopicHandle;
+
+/**
  * The timeline slice: the cold page from one fetch, then the topic's new
  * event rows for THIS card append through foldTimelineBurst (monotonic —
  * out-of-order arrivals skip; the engine's durable poll converges them,
@@ -27,7 +40,7 @@ export function timelineSlice(input: {
   boardId: string;
   cardId: string;
   /** The topic accessor — called with the BOARD id. */
-  topic: (boardId: string) => AsyncIterable<BoardTopicSnapshot>;
+  topic: TopicAccessor;
   fetchPage: (cardId: string) => Promise<CardEventRow[]>;
   /** Fired by the owning stream's cancel (#241) — see the header. */
   signal: CancelSignal;
@@ -72,7 +85,7 @@ export function commentsSlice(input: {
   boardId: string;
   cardId: string;
   /** The topic accessor — called with the BOARD id. */
-  topic: (boardId: string) => AsyncIterable<BoardTopicSnapshot>;
+  topic: TopicAccessor;
   fetchPage: (cardId: string) => Promise<CommentRow[]>;
   /** Fired by the owning stream's cancel (#241) — see the header. */
   signal: CancelSignal;
@@ -113,7 +126,7 @@ export function commentsSlice(input: {
 export function chatSlice(input: {
   boardId: string;
   /** The topic accessor — called with the BOARD id. */
-  topic: (boardId: string) => AsyncIterable<BoardTopicSnapshot>;
+  topic: TopicAccessor;
   /** Fired by the owning stream's cancel (#241) — see the header. */
   signal: CancelSignal;
 }): AsyncGenerator<BoardMessageRow[]> {

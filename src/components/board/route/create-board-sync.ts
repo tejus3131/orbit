@@ -5,16 +5,27 @@
 // component) so the route stays a wiring file (L5 rule 6); it is called
 // synchronously from the route's setup, so every signal/effect/memo
 // keeps the owner and creation order it always had.
-import { liveQuery, useLocation, useNavigate, type RouteProps } from '@solidjs/router';
-import { createEffect, createMemo } from 'solid-js';
+import { useLocation, useNavigate, type RouteProps } from '@solidjs/router';
+import { createEffect, createMemo, createSignal, onCleanup, untrack } from 'solid-js';
+import { isServer } from '@solidjs/web';
+
+import { boardSurfaceSource } from './create-board-rt-source';
 
 import { noteEngagementEdit } from '../../InstallCard';
 import { useEntities } from '../../../lib/entity-store';
+import {
+  retireRtV2BoardTopics,
+  rtV2RowDispatch,
+  rtV2GapArm,
+  setRtV2AuthorFaceResolver,
+} from '../../../lib/rt/topic-arm';
 import { perfTrack } from '../../../lib/perf';
-import { cachedStream, cacheGet, cachePut } from '../../../lib/cache';
+import { cacheGet, cachePut } from '../../../lib/cache';
 import { signInHref } from '../../../lib/next-path';
+import { homeLandingPending } from '../../../lib/session-events';
 import { trackRecentBoard, warmBoardActive } from '../../../lib/prefetch';
-import { markBoardSynced } from '../../../lib/offline-state';
+import { markBoardSynced } from '../../../lib/board-watermarks';
+import { catchUpOnWake } from '../../../lib/reconnect-catchup';
 import { createBoardPresence } from '../../../lib/presence';
 import { createBoardOutbox } from '../../../lib/board-outbox';
 import { useOpFailures } from '../../../lib/op-failures';
@@ -22,7 +33,7 @@ import { refusedOffline } from '../../OfflineToast';
 import { getMe } from '../../../lib/auth';
 import {
   addComment,
-  boardStream,
+  boardSeed,
   createCard,
   createList,
   deleteList,
@@ -45,6 +56,8 @@ import {
   type BoardOpPayload,
 } from '../../../lib/board-ops';
 import { createBoardEngine } from '../../../lib/sync';
+import { useConnectivity } from '../../../lib/use-offline';
+import { refreshOnJoin } from '../../../lib/join-refresh';
 
 const EMPTY: BoardSnapshot = {
   board: {
@@ -57,6 +70,8 @@ const EMPTY: BoardSnapshot = {
     client_op: null,
     description: '',
     access_delegation: false,
+    retired_at: null,
+    retired_by: null,
   },
   lists: [],
   cards: [],
@@ -85,7 +100,38 @@ export function createBoardSync(props: RouteProps<'/b/:boardId'>) {
   const location = useLocation();
   // liveQuery: one shared channel per board, request-scoped on the server
   // (SSR renders the first value and closes), reconnecting on the client.
-  const boardLive = liveQuery(boardStream, 'board');
+  const boardLive = boardSeed;
+  // The wire status, ARM-AWARE (card #289's follow-up): the Offline chip
+  // must read the wire that actually carries the board. In the browser
+  // the v2 source drives the board and the v1 producer never opens —
+  // reading boardLive.status there pinned the chip on a dead wire
+  // (Offline forever, even while data refreshed through the topic). So
+  // the source factory records which arm it chose (the server render
+  // keeps the v1 producer's SSR face), and the v2 arm reports the
+  // transport's connection words (the same vocabulary the v1 status
+  // speaks — engine-stream maps them onto the chip either way).
+  const [v2DrivesBoard, setV2DrivesBoard] = createSignal(false);
+  // Starts 'connecting' — engine-stream maps the unknown word onto its
+  // connecting state until the transport's first SUBSCRIBED lands.
+  const [v2Wire, setV2Wire] = createSignal<'connected' | 'reconnecting' | 'closed' | 'connecting'>(
+    'connecting',
+  );
+  // The device's own offline verdict outranks the wire word: a board
+  // opened from cache while offline never connects a socket, so the v2
+  // wire would sit on 'connecting' and the chip would never say Offline
+  // (the v1 stream's status closed on its own failed fetch). The
+  // workspace engines read the same verdict for the same reason.
+  // Reactive on purpose: the verdict is read inside the engine's status
+  // computation, and while it says offline the wire signal is never
+  // read — a plain read would leave the chip with no dependency to
+  // re-run on when the network returns.
+  const connectivity = useConnectivity();
+  const boardWireStatus = (): string =>
+    v2DrivesBoard()
+      ? connectivity() === 'offline'
+        ? 'closed'
+        : v2Wire()
+      : boardLive.status(props.params.boardId);
   // The L2 entity store (phase 1): both engines normalize their durable
   // snapshots into it — every chip on this page resolves tag names from
   // it, so a rename re-renders them all in the frame it lands (the
@@ -93,16 +139,77 @@ export function createBoardSync(props: RouteProps<'/b/:boardId'>) {
   // reference it, and while those only fire on async durable emissions
   // today, the reference must not depend on that.
   const entities = useEntities();
+  // Cold paint (ADR-2, #135): fill the store from the per-entity cache
+  // while the snapshot is in flight — fire-and-forget (never blocks the
+  // open), fill-only (a row the store holds is never regressed), and the
+  // snapshot's own merge replaces the cached rows in the pass it owns.
+  // Param-keyed: navigating to another board reuses this component.
+  createEffect(
+    () => props.params.boardId,
+    (boardId) => {
+      void entities.hydrateBoardFromCache(boardId);
+      // The v2 hub's cached pages are per-board (card #290): a param
+      // change retires every OTHER board's pages — the route component
+      // is reused, the previous board's chat/comments/events must not
+      // leak into the next board's first paint.
+      retireRtV2BoardTopics(boardId);
+    },
+  );
+  // The v2 hub's author faces resolve from the roster FIRST (one fold,
+  // one store — A5): the workspace sync keeps memberById current, and
+  // the hub's targeted profiles read answers only what the roster
+  // misses (one RLS-scoped read per unknown author, ADR-0030).
+  setRtV2AuthorFaceResolver((userId) => {
+    const member = entities.memberById(userId);
+    return member
+      ? { display_name: member.display_name, avatar_url: member.avatar_url }
+      : undefined;
+  });
+  onCleanup(() => retireRtV2BoardTopics());
+  // The rt v2 seam (card #289, the only browser path since #296 removed
+  // the rt_v2_board flag): in the browser the engine consumes the v2
+  // transport source through the SAME cachedStream wrapper — the initial
+  // snapshot still rides getBoardSnapshot, the board topic takes over
+  // after, and the cache writes / warm paint / board-open mark are
+  // unchanged. The server document render keeps the v1 producer's SSR
+  // face (the transport is browser-only). The boardStream producer
+  // itself keeps serving the drawer's composite slices on the server
+  // render only.
   const engine = createBoardEngine(
     // Perf mark: board open → first snapshot (docs/architecture/performance.md budget).
     // The cached stream owns the mark: the cached seed paints instantly on
     // a warm open (stamped warm), the first live value ends a cold one;
     // every live yield refreshes the cache.
-    (boardId) =>
-      cachedStream(`board:${boardId}`, () => boardLive(boardId), 'board-revalidate', 'board-open'),
+    async (boardId) => {
+      const v2 = !isServer;
+      // The arm decision is the chip's source decision: record it so the
+      // wireStatus accessor below reads the right wire (see the signals
+      // above).
+      setV2DrivesBoard(v2);
+      return boardSurfaceSource(
+        boardId,
+        (id) => boardLive(id),
+        { v2 },
+        // The v2 source's snapshot fetch is injected here rather than
+        // imported there: the L5 import gate (#136) — this controller
+        // file is on the ratchet's allow-list, the source module is not.
+        {
+          fetchSnapshot: getBoardSnapshot,
+          // The transport's connection words feed the chip when the v2
+          // arm drives the board (the signals above).
+          ...(v2 ? { onWireStatus: setV2Wire } : {}),
+          // The composite half's wiring (card #290): the transport's
+          // board_message / card_comment / event rows and the revision
+          // gaps land in the board topic's hub — lazily imported (the
+          // arm module keeps the hub out of the route chunk; see its header).
+          onRows: rtV2RowDispatch(boardId),
+          onGap: rtV2GapArm(boardId),
+        },
+      );
+    },
     () => props.params.boardId,
     EMPTY,
-    () => boardLive.status(props.params.boardId),
+    () => boardWireStatus(),
     // The durable poll refresh gets its own mark: realtime outages show
     // up here, not in board-open. It also keeps the cache warm when
     // realtime is dead.
@@ -132,17 +239,62 @@ export function createBoardSync(props: RouteProps<'/b/:boardId'>) {
     // Phase 1 (ADR-1): every durable board snapshot lands its tag
     // rows and card_tags join rows in the entity store — the chips
     // below resolve names from it, not from their embedded copies.
-    (snap) => entities.ingestBoardSnapshot(snap),
+    // Phase 2 (#134): cards and lists normalize in the same pass, and
+    // the engine's guard set rides along — a guarded row keeps the
+    // value the op already wrote (#243).
+    (snap, keep) => entities.ingestBoardSnapshot(snap, keep),
   );
   const view = engine.view;
   const me = createMemo(() => getMe());
+  // #251 — close the missed-echo window on every (re)join: a write that
+  // landed between this connection's snapshot read and its realtime
+  // handshake (the kept record ACK'd by another page during the sign-in
+  // ceremony, or racing the return load) is invisible to the connection
+  // forever — pre-fix the board waits for the 20s poll, and a replayed
+  // op whose record was consumed elsewhere strands its sync chip (the
+  // sweep only watches dispatched ops). One grace-delayed refresh per
+  // join: revision-gated when nothing changed, and its fold retires an
+  // op whose echo was lost in the same pass.
+  refreshOnJoin(
+    () => boardWireStatus(),
+    () => props.params.boardId,
+    () => engine.refresh(),
+  );
+  // #150 — the reconnect catch-up: the drainer's wakes (the connectivity
+  // flip, the visibility flip) ask the O(1) revision question FIRST, so a
+  // tab that slept through writes lands its catch-up in one cursor query
+  // (fresh) or one snapshot fetch (stale) — before the 20s drift poll's
+  // window elapses. The poll stays as the backstop; join-refresh keeps
+  // its grace. Scoped to THIS board: the ask and the fetch never name
+  // another board (the #126 zero-snapshot guarantee, pinned in
+  // reconnect-catchup.test.tsx).
+  catchUpOnWake({
+    key: () => props.params.boardId,
+    revision: () => view().revision,
+    serverRevision: (id) => getBoardRevision(id),
+    refresh: () => engine.refresh(),
+  });
   const navigate = useNavigate();
-  // #251 — an expired session ends the board's live source: go to sign-in
-  // with this board as the return path. Queued card edits stay stored.
+  // #251 — a session the server refused (the live source ended on it)
+  // leaves for sign-in with this board as the return path; the persisted
+  // queue keeps any refused writes and the drain re-sends them once the
+  // ceremony returns. A DOCUMENT load, not a client navigation: the
+  // refused session leaves the router's query cache still answering
+  // getMe with the signed-in user, and a client navigation to /sign-in
+  // would bounce straight back here off its signed-in check — board and
+  // sign-in would ping-pong while the cache is stale.
   createEffect(
     () => engine.sessionExpired(),
     (expired) => {
-      if (expired) navigate(signInHref(location.pathname + location.search));
+      if (!expired) return;
+      // #114 — an explicit session end heard from a sibling lands this
+      // tab on the signed-out home (App's flip effect carries it
+      // there); the sign-in bounce with a return path is for the
+      // quieter ends — expiry, a revoke noticed on a read — where
+      // coming back to THIS board is the point.
+      window.location.assign(
+        homeLandingPending() ? '/' : signInHref(location.pathname + location.search),
+      );
     },
   );
   // The persisted outbox (#144, #256): every queueable board op —
@@ -193,12 +345,19 @@ export function createBoardSync(props: RouteProps<'/b/:boardId'>) {
     // A true write failure drops the prediction on peers (a transport
     // park keeps it — the edit is still queued, #144).
     failRelay: (opId) => presence.broadcastOpFail(opId),
+    // #134 — the store decodes every card op the same instant the view
+    // applies it: the face resolves by id, so the optimistic value must
+    // live in the store too, and a guarded snapshot cannot revert it.
+    onOpApply: (payload, now) => entities.writeBoardOp(payload, now),
   });
   // The failures tray (#121): this page's unresolved failed writes stay
   // listed app-wide until retried or dismissed. Tracking dies with the
   // route (unresolved entries go stale — the change was reverted).
   const failures = useOpFailures();
-  failures.track(engine, 'this board');
+  // #251 — every op this engine authors rides the persisted outbox
+  // (ADR-0022's queueable set), so a session refusal truthfully
+  // promises the re-send after sign-in.
+  failures.track(engine, 'this board', { kept: true });
 
   // The per-board last-synced watermark (offline UX): every durable
   // snapshot the engine merges stamps the board's freshness. Reads the
@@ -294,6 +453,11 @@ export function createBoardSync(props: RouteProps<'/b/:boardId'>) {
       if ('payload' in op && op.payload && typeof op.payload === 'object') {
         const payload = op.payload as BoardOpPayload;
         if (typeof payload.kind === 'string' && OPS_KNOWN.has(payload.kind)) {
+          // #134 — a relayed op's decode lands in the store first (the
+          // same order the workspace relay writes tag rows): the face
+          // resolving by id repaints in this frame, with the view's
+          // prediction as the provisional half until the echo.
+          entities.writeBoardOp(payload, new Date().toISOString());
           engine.applyRemote(
             {
               kind: payload.kind,

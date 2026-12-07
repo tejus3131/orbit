@@ -19,6 +19,8 @@ const list = (id: string, position: number): ListRow => ({
   created_at: '',
   client_op: null,
   description: '',
+  deleted_at: null,
+  deleted_by: null,
 });
 
 const card = (id: string, listId: string, position: number, title = id): CardView => ({
@@ -53,6 +55,8 @@ const snapshot = (lists: ListRow[], cards: CardView[]): BoardSnapshot => ({
     updated_at: '',
     client_op: null,
     access_delegation: false,
+    retired_at: null,
+    retired_by: null,
   },
   lists,
   cards,
@@ -72,6 +76,7 @@ describe('planFold', () => {
       { kind: 'board-row', row: {} as never },
       { kind: 'list-upsert', row: list('l9', 9) },
       { kind: 'list-delete', id: 'l1' },
+      { kind: 'list-hide', id: 'l8' },
       { kind: 'card-touch', id: 'c1' },
       { kind: 'card-delete', id: 'c2' },
       { kind: 'tag-upsert', row: { id: 't1', name: 'urgent' } },
@@ -81,6 +86,7 @@ describe('planFold', () => {
     expect(plan.boardRow).toEqual({} as never);
     expect(plan.listUpserts.map((row) => row.id)).toEqual(['l9']);
     expect(plan.listDeletes).toEqual(new Set(['l1']));
+    expect(plan.listHides).toEqual(new Set(['l8']));
     expect(plan.cardTouches).toEqual(new Set(['c1']));
     expect(plan.cardDeletes).toEqual(new Set(['c2']));
     expect(plan.tagUpserts.get('t1')).toEqual({ id: 't1', name: 'urgent' });
@@ -187,6 +193,37 @@ describe('applyFold', () => {
     fold(draft, [{ kind: 'list-delete', id: 'l1' }]);
     expect(draft.lists.map((row) => row.id)).toEqual(['l2']);
     expect(draft.cards.map((row) => row.id)).toEqual(['c2']);
+  });
+
+  it('a hidden list (#268) leaves the board but KEEPS its cards', () => {
+    const draft = snapshot(
+      [list('l1', 1), list('l2', 2)],
+      [card('c1', 'l1', 1), card('c2', 'l2', 1)],
+    );
+    fold(draft, [{ kind: 'list-hide', id: 'l1' }]);
+    expect(draft.lists.map((row) => row.id)).toEqual(['l2']);
+    // The deleted list's resolved cards stay findable — they were the
+    // reason the delete was allowed.
+    expect(draft.cards.map((row) => row.id)).toEqual(['c1', 'c2']);
+  });
+
+  it('a list created and deleted in one burst ends hidden, not resurrected', () => {
+    const draft = snapshot([list('l1', 1)], []);
+    fold(draft, [
+      { kind: 'list-upsert', row: list('l2', 2) },
+      { kind: 'list-hide', id: 'l2' },
+    ]);
+    expect(draft.lists.map((row) => row.id)).toEqual(['l1']);
+  });
+
+  it('a hidden list is not resurrected by a stale upsert in the same burst', () => {
+    const draft = snapshot([list('l1', 1), list('l2', 2)], [card('c1', 'l2', 1)]);
+    fold(draft, [
+      { kind: 'list-hide', id: 'l2' },
+      { kind: 'list-upsert', row: { ...list('l2', 2), name: 'stale' } },
+    ]);
+    expect(draft.lists.map((row) => row.id)).toEqual(['l1']);
+    expect(draft.cards.map((row) => row.id)).toEqual(['c1']);
   });
 
   it('upserts card views (replacing by id, inserting new) into list order', () => {

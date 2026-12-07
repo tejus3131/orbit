@@ -14,7 +14,7 @@
 // a full offline load is served by the SW's session-neutral shell —
 // the surface under test (see offline.spec.ts for why the config
 // blocks workers globally).
-import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { expect, test, type Browser, type BrowserContext, type Page } from './support/test';
 
 import { signInWithMagicLink } from './support/auth';
 import { boardListSaved, card, column, gotoHydrated, openHome } from './support/board';

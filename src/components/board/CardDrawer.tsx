@@ -9,6 +9,7 @@ import { Show, createEffect, createMemo, createSignal, onCleanup, onSettled } fr
 import { ChatPrefMenu } from './ChatPrefMenu';
 import { markSeen } from '../../lib/seen';
 import { openCardScope } from '../../lib/open-scopes';
+import { useEntities } from '../../lib/entity-store';
 import { useOffline } from '../../lib/use-offline';
 import { OfflineNote } from '../OfflineNote';
 import { refusedOffline } from '../OfflineToast';
@@ -25,11 +26,39 @@ export function CardDrawer(props: CardDrawerProps) {
   // Swap-safe resolution: a card clicked mid-provisional carries a temp id;
   // the durable echo swaps it (same client_op, new id). Resolve by id first,
   // then by client_op — every server call and stream key uses the result.
-  const card = createMemo(
-    () =>
+  //
+  // Store first (#134 phase 2, the CardFace pattern, ui-data rule 1): the
+  // durable row is the ONE reference — a title, description, resolve or
+  // count change repaints the drawer in the frame the op (this device's
+  // or a peer's relay) writes it, with zero refetches. The threaded slice
+  // answers only for the two moments the store cannot have the row: a
+  // cold paint before any snapshot carrying the card merged, and a
+  // provisional (temp-id) row the echo has not ingested yet — the swap
+  // case keeps answering from the slice until its durable row's snapshot
+  // lands and a reopen resolves by id. Store first, snapshot fallback —
+  // never the reverse. The chips derive from the links (L2 rule 4) when
+  // the store row exists; a slice row still carries its embedded copies.
+  const entities = useEntities();
+  const card = createMemo(() => {
+    const durable = entities.cardById(props.cardId);
+    if (durable) {
+      // The comment stats come from the counter row (#134 closeout) —
+      // the card row carries no copy (one reference, L2 rule 1); the
+      // drawer's downstream readers (the seen stamp, the comment
+      // guard's countBefore) re-join them here.
+      const counter = entities.counterByCard(durable.id);
+      return {
+        ...durable,
+        tags: entities.tagsOfCard(durable.id),
+        comment_count: counter?.comment_count ?? 0,
+        last_comment_at: counter?.last_comment_at ?? null,
+      };
+    }
+    return (
       props.cards.find((c) => c.id === props.cardId) ??
-      (props.clientOp ? props.cards.find((c) => c.client_op === props.clientOp) : undefined),
-  );
+      (props.clientOp ? props.cards.find((c) => c.client_op === props.clientOp) : undefined)
+    );
+  });
   // The RESOLVED id, as a memo (#244): the card object's identity churns
   // on every cards-store write (the fold lands fresh identities for the
   // same row), but the drawer's re-arm points — the two slices' engine
@@ -40,9 +69,16 @@ export function CardDrawer(props: CardDrawerProps) {
   const cardIdNow = createMemo(() => card()?.id ?? props.cardId);
 
   /** What counts as REAL in this card's markdown: board members (mentions)
-   *  and the card numbers that exist (#citations). */
+   *  and the card numbers that exist (#citations).
+   *  The name-bearing vocabularies — members, teams, tags — resolve from
+   *  the entity store by id at render time (#136, ui-data rules 1–2):
+   *  reading the name inside the context is what tracks the store write,
+   *  so a rename re-renders every rendered body with zero refetches. The
+   *  id lists (cards, crossCards) still ride the props — they are board
+   *  slices, not name copies. (One `entities` binding serves the whole
+   *  component — the drawer's card read above shares it.) */
   const markdownContext = () => ({
-    members: props.members,
+    members: entities.membersOfWorkspace(props.workspaceId),
     // Boards the viewer can reach — board chips resolve current names and
     // render locked for the rest (same privacy the card gate has).
     boards: props.workspaceBoards ?? [],
@@ -73,9 +109,9 @@ export function CardDrawer(props: CardDrawerProps) {
       props.crossCards.map((c) => [c.id, { title: c.title, board: c.board_name }]),
     ),
     // Team chips resolve to the team's current name.
-    teams: props.teams,
+    teams: entities.teamsOfWorkspace(props.workspaceId),
     // Tag chips too — renames update every rendered body live.
-    tags: props.workspaceTags,
+    tags: entities.tagsOfWorkspace(props.workspaceId),
   });
 
   // Escape closes (the same affordance the settings drawer has).
@@ -148,7 +184,8 @@ export function CardDrawer(props: CardDrawerProps) {
   };
 
   // ── the activity timeline: every change to this card ────────────────
-  const { events, timelineRows, timelineEngine } = createCardTimeline(props, { cardIdNow, tab });
+  const { events, timelineRows, timelineEngine, loadingEarlier, noMoreEarlier, loadEarlier } =
+    createCardTimeline(props, { cardIdNow, tab });
   // #260 — offline, an empty timeline is only "everything lands here"
   // when this card's page was ever delivered (live or saved); otherwise
   // the placeholder says the honest thing (needs a connection).
@@ -263,7 +300,7 @@ export function CardDrawer(props: CardDrawerProps) {
       // on the board.
       const anchor = boardChip.getAttribute('data-message-id');
       navigate(
-        `/b/${boardChip.getAttribute('data-board-id') ?? ''}${anchor ? `chat=${anchor}` : ''}`,
+        `/b/${boardChip.getAttribute('data-board-id') ?? ''}${anchor ? `?chat=${anchor}` : ''}`,
       );
       return;
     }
@@ -444,6 +481,9 @@ export function CardDrawer(props: CardDrawerProps) {
             onUpdate={props.onUpdate}
             events={events()}
             timelineRows={timelineRows()}
+            loadingEarlier={loadingEarlier()}
+            noMoreEarlier={noMoreEarlier()}
+            loadEarlier={loadEarlier}
             activityNeedsConnection={activityNeedsConnection()}
             markdownContext={markdownContext}
             onBodyClick={onBodyClick}
@@ -463,6 +503,7 @@ export function CardDrawer(props: CardDrawerProps) {
             workspaceBoards={props.workspaceBoards}
             boardName={props.boardName}
             workspaceTags={props.workspaceTags}
+            workspaceId={props.workspaceId}
             myId={props.myId}
             comments={chat.comments()}
             loadingEarlier={chat.loadingEarlier()}

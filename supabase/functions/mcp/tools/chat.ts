@@ -1,0 +1,53 @@
+// Board chat messages — a contiguous run of the TOOLS registry
+// (../tools.ts).
+
+import { type ToolDef, PAGE_PARAMS, MENTION_SYNTAX, UNTRUSTED_NOTE } from './shared.ts';
+
+export const chatTools: ToolDef[] = [
+  {
+    name: 'post_board_message',
+    description: `Post a message to a board chat (max 4000 chars).${MENTION_SYNTAX} Board chat needs edit access — on view-only boards this fails with a read-only error (card comments are still allowed).`,
+    inputSchema: {
+      type: 'object',
+      properties: { board_id: { type: 'string', format: 'uuid' }, body: { type: 'string', maxLength: 4000 } },
+      required: ['board_id', 'body'],
+      additionalProperties: false,
+    },
+    op: 'post_board_message',
+  },
+  {
+    name: 'edit_board_message',
+    description:
+      'Edit a board chat message. Authors edit their own only. Edits are soft — the row keeps an edited marker.',
+    inputSchema: {
+      type: 'object',
+      properties: { message_id: { type: 'string', format: 'uuid' }, body: { type: 'string', maxLength: 4000 } },
+      required: ['message_id', 'body'],
+      additionalProperties: false,
+    },
+    op: 'edit_board_message',
+  },
+  {
+    name: 'delete_board_message',
+    description:
+      'Delete a board chat message (soft delete with a visible tombstone). Authors delete their own; workspace owners/admins and team admins (on boards their team edits) can delete anyone\'s.',
+    inputSchema: {
+      type: 'object',
+      properties: { message_id: { type: 'string', format: 'uuid' } },
+      required: ['message_id'],
+      additionalProperties: false,
+    },
+    op: 'delete_board_message',
+  },
+  {
+    name: 'list_board_messages',
+    description: `Board chat messages, oldest first. Returns { items, next_cursor } — pass next_cursor as cursor to page through. ${UNTRUSTED_NOTE}`,
+    inputSchema: {
+      type: 'object',
+      properties: { board_id: { type: 'string', format: 'uuid' }, ...PAGE_PARAMS },
+      required: ['board_id'],
+      additionalProperties: false,
+    },
+    op: 'list_board_messages',
+  },
+];

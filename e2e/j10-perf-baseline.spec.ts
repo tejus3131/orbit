@@ -21,7 +21,8 @@
 // journey pins its warm/cold pair as well.
 import { writeFileSync } from 'node:fs';
 
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './support/test';
+import { holdFor } from './support/quiet';
 
 import { gotoHydrated, liveBoard } from './support/board';
 import { passCloudflareAccess } from './support/perf-auth';
@@ -38,11 +39,15 @@ const BUDGETS = {
   cold_open_ms: 1500,
   echo_ms: 500,
   revalidate_ms: 300,
+  notif_card_open_ms: 200,
 } as const;
 
 // The journey writes no data, so the signed-in account has to bring it.
 const NEEDS_DATA =
   'the perf account needs a workspace with a board that has at least one card (docs/runbooks/ci-cd.md)';
+
+const NEEDS_NOTIF =
+  'the perf account needs one notification mentioning it on a card of the card-bearing board — re-seed per docs/runbooks/ci-cd.md';
 
 type JourneyMark = { label: string; duration: number; warm?: boolean };
 type ServerTimingEntry = {
@@ -92,6 +97,25 @@ function collectServerTiming(page: Page, into: ServerTimingEntry[]): void {
   });
 }
 
+/** The worker's Smart Placement verdict (ADR-0027): `cf-placement: remote-*`
+ *  = routed by placement (running near Supabase), `local-*` = ran near the
+ *  request. First worker-served response that carries it wins — it is a
+ *  property of the worker, not the request. Null when no response carried
+ *  it (static assets only, or the header absent). Carried in the artifact's
+ *  meta so every nightly answers "is placement active?" — the per-trip
+ *  ~300 ms the revalidate budget busts on (#314) is exactly what placement
+ *  exists to collapse, and the nightly's runner is the only multi-location
+ *  traffic preview ever gets. */
+function collectPlacement(page: Page): () => string | null {
+  let placement: string | null = null;
+  page.on('response', (res) => {
+    if (placement !== null) return;
+    const header = res.headers()['cf-placement'];
+    if (header !== undefined) placement = header;
+  });
+  return () => placement;
+}
+
 /** The journey's read of the app's own marks (recent = in record order). */
 async function readMarks(page: Page): Promise<JourneyMark[]> {
   return page.evaluate(
@@ -110,6 +134,7 @@ test('perf journey: dashboard → board → card → chat → back', async ({ pa
   await passCloudflareAccess(page.context(), appOrigin);
   const serverTiming: ServerTimingEntry[] = [];
   collectServerTiming(page, serverTiming);
+  const placementOf = collectPlacement(page);
   // Credential hygiene: the service-token headers belong to the app's
   // origin only (perf-auth.ts). This audit fails the run if a request to
   // any other origin (Supabase, third parties) ever carries them.
@@ -141,6 +166,101 @@ test('perf journey: dashboard → board → card → chat → back', async ({ pa
       page.evaluate(() => typeof (window as { __orbPerf?: unknown }).__orbPerf === 'function'),
     )
     .toBe(true);
+
+  // #259's predownload (idle after ANY signed-in load) saves the boards
+  // list — and the 20 recently-updated boards — into the cache before
+  // step 1 can open the dashboard, so a fresh context no longer means
+  // an empty one. Clear the cache — through a second connection
+  // (deleteDatabase would block behind the app's open one): the cold
+  // assertions below measure a genuinely cold open, the measurement's
+  // premise restored (stronger, not weaker — the predownload is
+  // one-shot per page load, so nothing re-fills after the clear).
+  //
+  // The wait before the clear is the predownload's OWN completion
+  // signal, not a sleep: a fresh context has no throttle marker
+  // (offline-predownload.ts MARKER_KEY), so the run ALWAYS executes
+  // here — ~25 sequential fetches against preview that the old fixed
+  // wait raced (a board:<id> save landing after the clear re-warmed
+  // the measured open — the cold assertion's second fake-warm source,
+  // #309's card). runPredownload's markRan writes only at the END of a
+  // completed run, so a readable marker means every write has landed.
+  // The cache is USER-SCOPED (cache.ts scoped(): `<uid>:<key>`), so the
+  // marker is matched by its `:predownload:last-run` suffix — the same
+  // shape the sibling offline specs use (offline-predownload.spec.ts).
+  // No fallback clear: a run the gate stopped cannot fire on CI (online,
+  // visible headless tab), so an unreadable marker after the bound
+  // means the run is merely SLOW — and clearing mid-run re-warms the
+  // measured open, the exact fake this waits out. That is a nightly
+  // anomaly worth a red run: fail naming it, never measure through it.
+  // Errors degrade to "proceed" (a missing/mis-shaped DB has no
+  // predownload mid-write to race), matching the db-open fallback.
+  const markerReadable = () =>
+    page.evaluate(async () => {
+      try {
+        // Version 1 and the 'entries' store mirror cache.ts's DB_NAME/
+        // VERSION/STORE — bump cache.ts's VERSION and this probe (and
+        // the clear below) degrade or no-op confusingly, so tie them.
+        const db = await new Promise<IDBDatabase | null>((resolve) => {
+          const request = indexedDB.open('orbit-cache', 1);
+          request.onupgradeneeded = () => {
+            for (const name of Array.from(request.result.objectStoreNames)) {
+              request.result.deleteObjectStore(name);
+            }
+            request.result.createObjectStore('entries');
+          };
+          request.onsuccess = () => resolve(request.result);
+          request.onerror = () => resolve(null);
+        });
+        if (!db) return true;
+        const read = <T>(work: (store: IDBObjectStore) => IDBRequest): Promise<T | null> =>
+          new Promise((resolve) => {
+            const tx = db.transaction('entries', 'readonly');
+            const request = work(tx.objectStore('entries'));
+            tx.oncomplete = () => resolve((request.result as T) ?? null);
+            tx.onerror = tx.onabort = () => resolve(null);
+          });
+        const keys = await read<IDBValidKey[]>((store) => store.getAllKeys());
+        const match = keys?.find((k) => String(k).endsWith(':predownload:last-run'));
+        if (!match) {
+          db.close();
+          return false;
+        }
+        const entry = await read<{ value?: { at: number } }>((store) => store.get(match));
+        db.close();
+        return entry?.value?.at !== undefined;
+      } catch {
+        return true; // no readable cache — nothing raced the clear
+      }
+    });
+  let readable = await markerReadable();
+  for (let waited = 0; !readable && waited < 30_000; waited += 1_000) {
+    await holdFor(page, 1_000);
+    readable = await markerReadable();
+  }
+  if (!readable) {
+    throw new Error(
+      'perf journey: the predownload never completed — no :predownload:last-run ' +
+        'marker after 30s. Clearing mid-run would re-warm the measured open, so ' +
+        'this run fails instead of measuring a fake cold open (#309).',
+    );
+  }
+  await page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((resolve) => {
+      const request = indexedDB.open('orbit-cache', 1);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => resolve(null as unknown as IDBDatabase);
+    });
+    if (!db) return;
+    for (const store of Array.from(db.objectStoreNames)) {
+      await new Promise((resolve) => {
+        const tx = db.transaction(store, 'readwrite');
+        tx.objectStore(store).clear();
+        tx.oncomplete = resolve;
+        tx.onerror = tx.onabort = resolve;
+      });
+    }
+    db.close();
+  });
 
   // 1. Dashboard — enter home via the header logo (the #154 full-load
   //    hydration workaround, support/board.ts openHome), then open the
@@ -179,13 +299,25 @@ test('perf journey: dashboard → board → card → chat → back', async ({ pa
   //    so the chosen board's first open is still a genuinely COLD one
   //    (the probe boards' board-open marks stay in the buffer too —
   //    honest data, the artifact carries them).
+  //
+  //    The pointer never touches a tile (#139's tile-hover prefetch):
+  //    BoardCard warms the board snapshot onMouseEnter (PR #309), and
+  //    Playwright's .click() hovers first — a warm cache entry here
+  //    would fake the measured open. The probe clicks are synthetic
+  //    (dispatchEvent): the router intercepts the bubbled anchor click
+  //    exactly as it does a real one, but the pointer never moves. The
+  //    pointer also parks off the grid before the first probe — step 1
+  //    left it over the workspace picker's Open button, and Chromium
+  //    re-evaluates hover after layout changes, so the resting cursor
+  //    could land on a tile of the freshly rendered grid.
   let boardUrl = '';
   await timed('board-cold', async () => {
+    await page.mouse.move(0, 0);
     const links = page.locator('a[href^="/b/"]');
     const total = await links.count();
     if (total === 0) throw new Error(`perf journey: no boards — ${NEEDS_DATA}`);
     for (let i = 0; i < total; i++) {
-      await links.nth(i).click();
+      await links.nth(i).dispatchEvent('click');
       try {
         await expect(page.locator('article[data-card]').first()).toBeVisible({
           timeout: 5_000,
@@ -271,6 +403,92 @@ test('perf journey: dashboard → board → card → chat → back', async ({ pa
   expect(warmBoard!.warm).toBe(true);
   expect(coldBoard!.warm).toBe(false); // the pair, captured across the reload
 
+  // 7. Notification → card open (card #139): the budgeted composed
+  //    journey, click → card drawer open. The perf account's seeded
+  //    mention (supabase/seed.sql locally; on preview the account needs
+  //    one notification naming a card on the card-bearing board) sits
+  //    in the bell — read or unread, "Show read" lists it, and past
+  //    #225's first page the "Load older notifications" affordance
+  //    reaches it (the live inbox is the newest 50 rows; a nightly
+  //    account's inbox grows, the seed is old). The click arms
+  //    notif-card-open (NotificationFeed / NotificationBell); the
+  //    board route opening THAT card's drawer settles it. Warmth: the
+  //    arrival's prefetch (warmNotificationTarget → warm-if-missing,
+  //    lib/prefetch.ts) is what should make a first-contact open land
+  //    under the 200 ms bound; after this journey's earlier steps the
+  //    board cache is warm anyway, so the bound judged here is the
+  //    composed journey itself.
+  await timed('notification-card', async () => {
+    await page.getByRole('button', { name: /^Notifications/ }).click();
+    // The row's accessible name is its human line (notification-text),
+    // not the row's body — "Mia Member mentioned you on #1 · Seed card
+    // 1 · Roadmap".
+    const row = page.getByRole('button', { name: /mentioned you/ }).first();
+    if (!(await row.isVisible())) {
+      await page.getByRole('button', { name: 'Show read' }).click();
+    }
+    // Narrow the pool first: the bell renders only the first 40 pool
+    // rows (shown()'s slice), so an inbox with 40+ non-chat rows newer
+    // than the seed hides it even with every page loaded — the search
+    // box filters the whole loaded pool BEFORE the slice, and 'mention'
+    // matches the row's kind (NotificationRow.kind) whatever the target.
+    const search = page.getByPlaceholder('Search notifications…');
+    if (await search.isVisible()) await search.fill('mention');
+    // Older pages (#225): the bell's live pool carries the newest 50;
+    // walk the affordance (bounded — five pages) before declaring the
+    // seed missing. Each click appends one 50-row page to the pool; the
+    // button is a Loading… span while a page is in flight, so the wait
+    // between walks is "the row shows or the button is back" — a slow
+    // page is never under-counted (the walk would otherwise break early
+    // and report a missing seed that was still arriving).
+    const loadOlder = page.getByRole('button', { name: /Load older notifications/ });
+    let walked = 0;
+    for (let older = 0; older < 5 && !(await row.isVisible()); older += 1) {
+      if (!(await loadOlder.isVisible())) {
+        // No affordance: either the pool ran out (it hides then) or a
+        // page is mid-load — wait out the load, then re-check once.
+        await holdFor(page, 1_000);
+        if (!(await loadOlder.isVisible())) break;
+      }
+      walked += 1;
+      await loadOlder.click();
+      for (
+        let waited = 0;
+        waited < 10_000 && !(await row.isVisible()) && !(await loadOlder.isVisible());
+        waited += 250
+      ) {
+        await holdFor(page, 250);
+      }
+    }
+    // Fail fast WITH the bell's state in the message: the next red run
+    // must say whether the seed is missing or merely paged out — the
+    // playwright-report can never be uploaded (it would carry the
+    // Access session cookie; the artifact contract stays JSON-only).
+    // Row text is truncated per line: the log is public.
+    if (!(await row.isVisible())) {
+      const seen = await page
+        // The toggle's active label is 'Unread only' — 'Show read' is
+        // the inactive one (NotificationBell's setShowRead button), so
+        // both spellings must match or the flag prints backwards.
+        .getByRole('button', { name: /^(Show read|Unread only)$/ })
+        .isVisible()
+        .catch(() => false);
+      const bellRows = await page
+        .locator('aside button')
+        .allTextContents()
+        .catch(() => []);
+      throw new Error(
+        `perf journey: no mention notification after Show read(${seen}), ` +
+          `search('mention') and ${walked} older-page walk(s) — bell rows: ` +
+          `${JSON.stringify(bellRows.slice(0, 12).map((t) => t.slice(0, 80)))}` +
+          ` — ${NEEDS_NOTIF}`,
+      );
+    }
+    await row.click();
+    await expect(page.getByRole('complementary')).toBeVisible();
+  });
+  await expect.poll(async () => (await lastMark(page, 'notif-card-open')) !== undefined).toBe(true);
+
   // The Server-Timing contract held on every server-function call the
   // journey made: each carries our header, and it parses. (A zero is a
   // legal value — durations round to 0.1 ms and a trivial call can land
@@ -291,6 +509,7 @@ test('perf journey: dashboard → board → card → chat → back', async ({ pa
       base: new URL(page.url()).origin,
       at: new Date().toISOString(),
       ua: page.context().browser()?.browserType().name() ?? 'chromium',
+      placement: placementOf(),
     },
     budgets: BUDGETS,
     steps,
@@ -305,6 +524,7 @@ test('perf journey: dashboard → board → card → chat → back', async ({ pa
   console.log('\nperf journey (ms):');
   console.log('  steps:', JSON.stringify(steps));
   console.log('  marks:', marksLine(artifact.marks));
+  console.log('  placement:', artifact.meta.placement ?? '(no cf-placement header)');
   console.log(
     '  server:',
     artifact.server_timing

@@ -41,6 +41,9 @@ interface Backend {
   put(key: string, entry: Entry): Promise<void>;
   delete(key: string): Promise<void>;
   all(): Promise<{ key: string; at: number }[]>;
+  /** Every entry whose key starts with `prefix` — the per-entity
+   *  hydration read (ADR-2: all of a type's `type:id` rows in one walk). */
+  readPrefix(prefix: string): Promise<{ key: string; at: number; value: unknown }[]>;
   clear(): Promise<void>;
 }
 
@@ -60,6 +63,11 @@ function memoryBackend(): Backend {
     },
     async all() {
       return [...map].map(([key, entry]) => ({ key, at: entry.at }));
+    },
+    async readPrefix(prefix) {
+      return [...map]
+        .filter(([key]) => key.startsWith(prefix))
+        .map(([key, entry]) => ({ key, at: entry.at, value: entry.value }));
     },
     async clear() {
       map.clear();
@@ -148,6 +156,30 @@ function idbBackend(): Promise<Backend> {
           tx.onabort = tx.onerror = () => resolve(rows);
         });
       },
+      readPrefix(prefix) {
+        // One cursor walk for the whole prefix — hydration reads a type's
+        // rows in a single transaction, not N+ gets.
+        return new Promise((resolve) => {
+          const rows: { key: string; at: number; value: unknown }[] = [];
+          const tx = db.transaction(STORE, 'readonly');
+          const request = tx.objectStore(STORE).openCursor();
+          request.onsuccess = () => {
+            const cursor = request.result;
+            if (cursor) {
+              const key = String(cursor.key);
+              if (key.startsWith(prefix))
+                rows.push({
+                  key,
+                  at: (cursor.value as Entry).at,
+                  value: (cursor.value as Entry).value,
+                });
+              cursor.continue();
+            }
+          };
+          tx.oncomplete = () => resolve(rows);
+          tx.onabort = tx.onerror = () => resolve(rows);
+        });
+      },
       clear() {
         return withStore<void>(
           'readwrite',
@@ -178,6 +210,19 @@ function backend(): Promise<Backend> {
  *  cannot leak the previous user's content into a warm seed). */
 let userId = '';
 
+/** #114 — the clear/purge race brakes, two halves:
+ *  `generation` retires writes whose flight spans any clear (a
+ *  background writer — the offline predownload, a live stream's last
+ *  value — that started before the clear must not land after it), and
+ *  `purged` latches writes OFF from a PURGE (the sign-out path) until
+ *  the next scope arrives: those same background writers keep stepping
+ *  in the moments between the purge and the session read's flip, and
+ *  without the latch their next step re-lands the ended session's data
+ *  on the disk the purge just cleaned. `cacheSetUser` re-opens writes;
+ *  a captured-scope check retires anything that outlives its own user. */
+let generation = 0;
+let purged = false;
+
 /** Settles once the boot-time user scope is known. */
 let scopeKnown: Promise<unknown> = Promise.resolve();
 
@@ -188,9 +233,11 @@ export function cacheHoldForScope(until: Promise<unknown>): void {
   scopeKnown = until;
 }
 
-/** Scope the store to a user (App watches the session and calls this). */
+/** Scope the store to a user (App watches the session and calls this).
+ *  A new scope re-opens writes — see `purged` (#114). */
 export function cacheSetUser(id: string): void {
   userId = id;
+  purged = false;
 }
 
 function scoped(key: string): string {
@@ -223,13 +270,20 @@ export async function cacheGet<T>(key: string): Promise<T | null> {
   return entry.value as T;
 }
 
-/** Fire-and-forget write: never blocks, never throws. Every Nth write a
- *  sweep retires entries past the TTL and trims the store back to
+/** Fire-and-forget write: never blocks, never throws. A write whose
+ *  flight spans a clear is dropped, and from a purge (the sign-out
+ *  path, #114) writes stay off until the next scope arrives — the
+ *  session that produced them has ended. Every Nth write a sweep
+ *  retires entries past the TTL and trims the store back to
  *  MAX_ENTRIES (LRU by last write). */
 export function cachePut(key: string, value: unknown): void {
   void (async () => {
+    if (purged) return;
     await scopeKnown;
+    const at = generation;
+    const scope = userId;
     const store = await backend();
+    if (purged || at !== generation || scope !== userId) return;
     await store.put(scoped(key), { at: Date.now(), value });
     writes++;
     if (writes % SWEEP_EVERY === 0) {
@@ -251,9 +305,61 @@ export function cachePut(key: string, value: unknown): void {
   })();
 }
 
-/** Drop everything — the sign-out path: no cached data outlives the
- *  session on a shared device. */
+/** Drop one entry (the per-entity cache's invalidation: a durable
+ *  merge — removeMember, removeTeam — deletes what it supersedes, so a
+ *  later cold paint cannot resurrect the removed row). Fire-and-forget,
+ *  never throws; a delete whose flight spans a clear or a scope change
+ *  is dropped, same brake as cachePut — it must never delete a key a
+ *  NEWER write has just landed. */
+export function cacheDelete(key: string): void {
+  void (async () => {
+    if (purged) return; // the purge owns the disk; nothing left to delete
+    await scopeKnown;
+    const at = generation;
+    const scope = userId;
+    const store = await backend();
+    if (purged || at !== generation || scope !== userId) return;
+    await store.delete(scoped(key));
+  })();
+}
+
+/** Read every entry under a key prefix (the per-entity hydration read:
+ *  all of a type's `type:id` rows in one walk). Entries past the TTL
+ *  read as misses and are deleted, exactly like cacheGet. No per-key
+ *  telemetry — the bulk read is one hydration, not N cache accesses. */
+export async function cacheGetAll<T>(prefix: string): Promise<T[]> {
+  await scopeKnown;
+  const store = await backend();
+  const rows = await store.readPrefix(scoped(prefix));
+  const now = Date.now();
+  const out: T[] = [];
+  for (const row of rows) {
+    if (now - row.at > TTL_MS) {
+      void store.delete(row.key);
+      continue;
+    }
+    out.push(row.value as T);
+  }
+  return out;
+}
+
+/** Drop everything (the test harness's reset). Nothing in flight
+ *  across the clear lands after it — but new writes do (a plain clear
+ *  is not a session end; the sign-out path uses cachePurge). */
 export function cacheClear(): void {
+  generation++;
+  void (async () => {
+    const store = await backend();
+    await store.clear();
+  })();
+}
+
+/** The sign-out purge: drop everything AND hold writes off until the
+ *  next scope arrives (#114) — nothing of the ended session may
+ *  re-land on the disk this just cleaned, on a shared device. */
+export function cachePurge(): void {
+  generation++;
+  purged = true;
   void (async () => {
     const store = await backend();
     await store.clear();

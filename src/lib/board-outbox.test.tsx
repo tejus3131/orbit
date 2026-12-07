@@ -23,6 +23,8 @@ const lists = (): ListRow[] => [
     created_at: '',
     client_op: null,
     description: '',
+    deleted_at: null,
+    deleted_by: null,
   },
   {
     id: 'l2',
@@ -32,6 +34,8 @@ const lists = (): ListRow[] => [
     created_at: '',
     client_op: null,
     description: '',
+    deleted_at: null,
+    deleted_by: null,
   },
 ];
 
@@ -73,6 +77,8 @@ const snapshot = (cards: CardView[]): BoardSnapshot => ({
     client_op: null,
     description: '',
     access_delegation: false,
+    retired_at: null,
+    retired_by: null,
   },
   lists: lists(),
   cards,
@@ -92,6 +98,8 @@ const EMPTY: BoardSnapshot = {
     client_op: null,
     description: '',
     access_delegation: false,
+    retired_at: null,
+    retired_by: null,
   },
   lists: [],
   cards: [],
@@ -397,6 +405,34 @@ describe('the persisted outbox (#144)', () => {
     }
   });
 
+  it('the wire shape of a session refusal keeps the record too (#251)', async () => {
+    // Over the RPC the error arrives reconstructed as a plain object —
+    // the NAME does not survive the round-trip; the safe-marked MESSAGE
+    // is the documented signal (auth-required.ts). The refusal must
+    // still read as "the session, not the change": the record waits for
+    // sign-in instead of surfacing as a failed change.
+    const wire = { message: 'Sign in first', status: 500 };
+    const h = makeHarness({
+      initial: snapshot([card('c1', 'l1', 1)]),
+      sends: { updateCard: () => Promise.reject(wire) },
+    });
+    try {
+      await settle();
+      const spec = h.outbox.spec(
+        { kind: 'update-card', cardId: 'c1', title: 'Renamed while away' },
+        () => h.sends.updateCard('c1', { title: 'Renamed while away' }, null),
+        'op-wire',
+      );
+      h.engine.mutate(spec, 'op-wire');
+      await settle();
+      const kept = await listRecords();
+      expect(kept.map((r) => r.id)).toEqual(['op-wire']);
+      expect(kept[0]?.state).toBeUndefined();
+    } finally {
+      h.dispose();
+    }
+  });
+
   it('a second offline change to the same card never drops the first', async () => {
     let online = false;
     const offline = async () => {
@@ -421,7 +457,7 @@ describe('the persisted outbox (#144)', () => {
       await run('op-priority', { kind: 'update-card', cardId: 'c1', priority: 'high' });
       // A teammate's relayed change to the same card drops none of them.
       h.engine.applyRemote(
-        { kind: 'update-card', guards: ['c1'], apply: () => {}, echo: () => false },
+        { kind: 'update-card', guards: ['card:c1'], apply: () => {}, echo: () => false },
         'op-peer',
       );
       await settle();
@@ -446,11 +482,14 @@ describe('the persisted outbox (#144)', () => {
   });
 
   it('a newer change to the same field replaces the queued one', async () => {
+    let online = false;
+    const patches: Record<string, unknown>[] = [];
     const h = makeHarness({
       initial: snapshot([card('c1', 'l1', 1)]),
       sends: {
-        updateCard: async () => {
-          throw new TypeError('Failed to fetch');
+        updateCard: async (_id, patch) => {
+          if (!online) throw new TypeError('Failed to fetch');
+          patches.push(patch as Record<string, unknown>);
         },
       },
     });
@@ -469,6 +508,72 @@ describe('the persisted outbox (#144)', () => {
         await settle();
       }
       expect((await listRecords()).map((r) => r.id)).toEqual(['op-b']);
+      // #145 — the drain re-sends only the newest intent: the dropped
+      // rename's captured value ('First') never leaves the queue, so
+      // the field's latest queued edit is what the server takes.
+      online = true;
+      h.outbox.kick();
+      await settle();
+      await settle();
+      expect(await listRecords()).toEqual([]);
+      expect(patches).toEqual([{ title: 'Second' }]);
+    } finally {
+      h.dispose();
+    }
+  });
+
+  it('a re-send after a second field edit carries the first field’s own latest value (#145)', async () => {
+    // The narrowed #145 case: a rename parked awaiting retry while a
+    // second field of the SAME card enqueues. The rename's re-send must
+    // carry its own captured title — the field's latest queued value —
+    // and the description edit must ride its own op, in queue order.
+    let online = false;
+    const patches: Record<string, unknown>[] = [];
+    const h = makeHarness({
+      initial: snapshot([card('c1', 'l1', 1)]),
+      sends: {
+        updateCard: async (_id, patch) => {
+          if (!online) throw new TypeError('Failed to fetch');
+          patches.push(patch as Record<string, unknown>);
+        },
+      },
+    });
+    try {
+      await settle();
+      const run = (
+        opId: string,
+        payload: Parameters<typeof h.outbox.spec>[0],
+        expected: unknown,
+      ) => {
+        const spec = h.outbox.spec(
+          payload,
+          () => h.sends.updateCard('c1', {}, null),
+          opId,
+          expected,
+        );
+        h.engine.mutate(spec, opId);
+      };
+      run('op-title', { kind: 'update-card', cardId: 'c1', title: 'Renamed' }, { title: 'c1' });
+      await settle(); // the rename parks (offline)
+      run(
+        'op-desc',
+        { kind: 'update-card', cardId: 'c1', description: 'Detail' },
+        { description: '' },
+      );
+      await settle(); // the description parks behind it
+      // Field-scoped supersede: the second field edit never drops the
+      // queued rename — both records wait.
+      expect((await listRecords()).map((r) => r.id)).toEqual(['op-title', 'op-desc']);
+      online = true;
+      h.outbox.kick();
+      await settle();
+      await settle();
+      expect(await listRecords()).toEqual([]);
+      // The re-sends go from the records (fromRecord → sendFor): the
+      // rename carries 'Renamed' and nothing of the description, the
+      // description carries 'Detail' and nothing of the rename — per
+      // ADR-0022, last-writer-wins BY FIELD.
+      expect(patches).toEqual([{ title: 'Renamed' }, { description: 'Detail' }]);
     } finally {
       h.dispose();
     }
@@ -657,35 +762,135 @@ describe('the persisted outbox (#144)', () => {
     }
   });
 
-  it('a server rejection is surfaced, not retried: the op fails and the record waits for the user', async () => {
+  it('an online refusal is the toast’s alone: the op fails, nothing enters the queue (#267 rule 1)', async () => {
+    const refusal = () => {
+      // The wire shape of a server-function refusal: the handle rides in
+      // name, the plain sentence in message (#251's sanitization).
+      throw Object.assign(
+        new Error('this list still has open cards — move or resolve them first'),
+        { name: 'ORB_PRECONDITION' },
+      );
+    };
     const h = makeHarness({
-      initial: snapshot([]),
+      initial: snapshot([card('c1', 'l1', 1)]),
+      sends: { updateCard: async () => refusal() },
+    });
+    try {
+      await settle();
+      const spec = h.outbox.spec(
+        { kind: 'update-card', cardId: 'c1', title: 'Nope' },
+        () => h.sends.updateCard('c1', { title: 'Nope' }, null),
+        'op-r',
+      );
+      h.engine.mutate(spec, 'op-r');
+      await settle();
+      // ONE surface — the engine's: the op failed (the toast shows the
+      // reason and offers its retry) and the screen reverted.
+      expect(h.engine.failed()).toHaveLength(1);
+      expect(h.engine.failed()[0]?.code).toBe('PRECONDITION');
+      expect(h.engine.view().cards.find((c) => c.id === 'c1')?.title).toBe('c1');
+      // …and NOTHING entered the queue: no red chip, no panel entry.
+      expect(await listRecords()).toEqual([]);
+      // ADR-0022: a rejection is not retried by the queue — a pass
+      // never re-sends it.
+      h.outbox.kick();
+      await settle();
+      expect(h.sends.counts.updateCard).toBe(1);
+      // The user dismisses the toast: nothing is left to clean up.
+      h.engine.dismiss('op-r');
+      await settle();
+      expect(await listRecords()).toHaveLength(0);
+    } finally {
+      h.dispose();
+    }
+  });
+
+  // #267 rule 1 — EVERY non-retryable server refusal of an online
+  // action follows the same rule, whatever the server's reason: one
+  // toast on the author's screen, no queue entry. A test per kind.
+  for (const [code, reason] of [
+    ['NOT_FOUND', 'card not found or no access'],
+    ['FORBIDDEN', 'you can no longer edit this board'],
+    ['OUT_OF_SCOPE', 'that card is outside this board'],
+    ['READ_ONLY', 'the board is read-only'],
+    ['CONFLICT', 'someone else changed this card'],
+    ['VALIDATION', 'the title is too long'],
+    ['PRECONDITION', 'this list still has open cards — move or resolve them first'],
+  ] as const) {
+    it(`an online ${code} refusal never enters the queue (#267 rule 1)`, async () => {
+      const h = makeHarness({
+        initial: snapshot([card('c1', 'l1', 1)]),
+        sends: {
+          updateCard: async () => {
+            throw Object.assign(new Error(reason), { name: `ORB_${code}` });
+          },
+        },
+      });
+      try {
+        await settle();
+        const spec = h.outbox.spec(
+          { kind: 'update-card', cardId: 'c1', title: 'Nope' },
+          () => h.sends.updateCard('c1', { title: 'Nope' }, null),
+          `op-${code}`,
+        );
+        h.engine.mutate(spec, `op-${code}`);
+        await settle();
+        expect(h.engine.failed()).toHaveLength(1); // the toast, with its code
+        expect(h.engine.failed()[0]?.code).toBe(code);
+        expect(h.engine.failed()[0]?.error).toBe(reason);
+        expect(await listRecords()).toEqual([]); // no queue entry
+      } finally {
+        h.dispose();
+      }
+    });
+  }
+
+  it('a queued change refused later is the queue panel’s alone: no toast, the record keeps the reason (#267 rule 3)', async () => {
+    let online = false;
+    const h = makeHarness({
+      initial: snapshot([card('c1', 'l1', 1)]),
       sends: {
         updateCard: async () => {
-          throw new Error('ORB_NOT_FOUND: card not found or no access');
+          if (!online) throw new TypeError('Failed to fetch');
+          throw Object.assign(
+            new Error('this list still has open cards — move or resolve them first'),
+            { name: 'ORB_PRECONDITION' },
+          );
         },
       },
     });
     try {
       await settle();
       const spec = h.outbox.spec(
-        { kind: 'update-card', cardId: 'gone', title: 'Nope' },
-        () => h.sends.updateCard('gone', { title: 'Nope' }, null),
-        'op-r',
+        { kind: 'update-card', cardId: 'c1', title: 'Queued edit' },
+        () => h.sends.updateCard('c1', { title: 'Queued edit' }, null),
+        'op-q',
       );
-      h.engine.mutate(spec, 'op-r');
+      h.engine.mutate(spec, 'op-q');
       await settle();
-      expect(h.engine.failed()).toHaveLength(1); // actionable, surfaced
-      // ADR-0022: a rejection is not retried by the queue — the record
-      // stays for the failures tray's retry/dismiss to resolve.
+      // Rule 2 — waiting to send: the queue chip alone, no toast, and
+      // the edit is still applied (pending).
+      expect(h.engine.failed()).toHaveLength(0);
+      expect((await listRecords()).map((r) => r.id)).toEqual(['op-q']);
+      expect(h.engine.view().cards.find((c) => c.id === 'c1')?.title).toBe('Queued edit');
+
+      // Back online: the drain re-sends the queued change, the server
+      // refuses it.
+      online = true;
       h.outbox.kick();
       await settle();
-      expect(h.sends.counts.updateCard).toBe(1);
-      expect((await listRecords()).map((r) => r.id)).toEqual(['op-r']);
-      // The user dismisses: the record goes with the op.
-      h.engine.dismiss('op-r');
       await settle();
-      expect(await listRecords()).toHaveLength(0);
+      // Rule 3 — the queue panel owns it alone: the record carries the
+      // plain reason…
+      const [record] = await listRecords();
+      expect(record?.state).toBe('failed');
+      expect(record?.reason).toBe('this list still has open cards — move or resolve them first');
+      // …the op retired QUIETLY — the revert ran, but no toast and no
+      // tray line (the author may not be watching)…
+      expect(h.engine.failed()).toHaveLength(0);
+      expect(h.engine.ops().some((op) => op.id === 'op-q')).toBe(false);
+      // …and the durable state is back on screen.
+      expect(h.engine.view().cards.find((c) => c.id === 'c1')?.title).toBe('c1');
     } finally {
       h.dispose();
     }

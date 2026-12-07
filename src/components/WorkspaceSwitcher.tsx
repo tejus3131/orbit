@@ -8,13 +8,31 @@ import {
   enterWorkspaceOrdered,
   getMyWorkspaces,
   switchWorkspaceOrdered,
+  type MyWorkspace,
 } from '../lib/workspaces';
+import type { MeProfile } from '../lib/auth';
 import { errorMessage } from '../lib/error-message';
 import { useOffline } from '../lib/use-offline';
 import { OfflineNote } from './OfflineNote';
 
-export function WorkspaceSwitcher() {
-  const workspaces = createMemo(() => getMyWorkspaces());
+export function WorkspaceSwitcher(props: { me: () => MeProfile | null }) {
+  // #251 — the same gate as the flag sync: an anonymous visitor (no
+  // cookie at all, getMe null) never reads the workspaces query, so
+  // its refusal never enters a public page's serialized payload
+  // (an SSR-time read would error the query and the browser logs the
+  // hydrated rejection on every public load). The empty switcher is
+  // the honest anonymous face — the [] the read used to answer for
+  // the signed-out caller. A client that believes it is signed in
+  // (a session that died mid-use) still reads: the query hands back a
+  // promise that later rejects — a sync try/catch around the call
+  // could never see it — and the rejection surfaces through the
+  // async-aware Errored boundary in App, which renders the same
+  // quiet empty face while the dashboard's own read carries the user
+  // to sign-in.
+  const workspaces = createMemo<MyWorkspace[]>(() => {
+    if (!props.me()) return [];
+    return getMyWorkspaces();
+  });
   const [open, setOpen] = createSignal(false);
   const [busy, setBusy] = createSignal<string | null>(null);
   const [switchError, setSwitchError] = createSignal<string | null>(null);

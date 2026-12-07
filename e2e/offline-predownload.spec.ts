@@ -9,7 +9,7 @@
 // user-scoped cache, so the journey wipes that marker before its one
 // load that must run it — otherwise an earlier interrupted run would
 // leave the throttle engaged over a half-empty cache.
-import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { expect, test, type Browser, type BrowserContext, type Page } from './support/test';
 
 import { column, gotoHydrated, openHome } from './support/board';
 import { authFile, BOARDS, ROLES, WORKSPACE_ALPHA } from './support/seed';

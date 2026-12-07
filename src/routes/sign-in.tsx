@@ -1,33 +1,34 @@
-import { useNavigate, useSearchParams } from '@solidjs/router';
+import { useNavigate, useSearchParams, useSubmissions } from '@solidjs/router';
 import { revalidate } from '@solidjs/router';
 import { For, Show, createEffect, createMemo, createSignal, onSettled } from 'solid-js';
 
-import { checkEmail, getMe, signIn, signInWithProvider } from '../lib/auth';
+import { getMe, signIn, signInWithProvider } from '../lib/auth';
 import { brand } from '../lib/brand';
 import { safeNext } from '../lib/next-path';
 import { SeoHead } from '../lib/seo';
+import { createPasskeyAutofillGate } from '../lib/passkey-autofill';
 import { passkeysSupported, signInWithPasskey } from '../lib/passkey';
 import { browserClient } from '../lib/supabase-client';
 
 /**
- * The sign-in flow:
- *   - Passkey is the DEFAULT for returning users: the email field opts into
- *     WebAuthn Conditional UI (the browser offers saved passkeys as
- *     autofill), and the passkey button works with no email at all — the
- *     ceremony is discoverable, so the browser only offers passkeys
- *     enrolled for THIS site and the account resolves from the credential.
- *   - New emails get a magic link (one-time; the account is created on
- *     first sign-in and the app immediately prompts to add a passkey).
- *   - "Email me a link" is always available as the fallback.
- *   - Google / GitHub continue through Supabase OAuth and land back on
- *     /auth/confirm, the same session-establishing hop the magic link uses.
+ * The sign-in screen: every visitor is offered the same two doors (#223).
+ *   - "Email me a sign-in link" submits the form. The account is created
+ *     on first sign-in, and the app then prompts to add a passkey.
+ *   - "Sign in with a passkey" runs the DISCOVERABLE ceremony: the
+ *     browser offers only passkeys enrolled for THIS site and the
+ *     account resolves from the credential — no email is involved.
+ * Both paths run the same way for every address; nothing about the
+ * typed email changes what the screen offers, says, or how long it
+ * takes. Google / GitHub continue through Supabase OAuth and land on
+ * /auth/confirm, the same session-establishing hop the email link uses.
  *
- * The form carries the magic-link server action (that's the no-JS path —
- * and the router's own delegation runs our fetch when JavaScript is on).
- * "Continue" is a plain button that branches on checkEmail instead of
- * submitting, and a capture-phase submit listener reroutes Enter-key
- * submits through the same branch before the router's bubble-phase form
- * delegation can submit blindly.
+ * The form carries the magic-link server action — that is the no-JS
+ * path, and with JavaScript the router runs the same request itself.
+ * While it is in flight the router marks the form `aria-busy` (its own
+ * indicator, set synchronously) and the form dims and stops taking
+ * clicks; a success redirects to ?sent=1, which swaps the form for the
+ * "check your inbox" panel. A refused request is recorded as a
+ * submission for the action and surfaces in the error area below.
  */
 
 const PROVIDERS = [
@@ -38,7 +39,11 @@ const PROVIDERS = [
 export default function SignIn() {
   const [search] = useSearchParams<{ sent?: string; error?: string; next?: string }>();
   const navigate = useNavigate();
-  const [busy, setBusy] = createSignal<false | 'check' | 'passkey' | 'link' | 'oauth'>(false);
+  // Busy tracks only the passkey ceremony — the link request's in-flight
+  // state is the router's own `aria-busy` on the form (a signal written
+  // while the router runs an action settles with it, so it could never
+  // paint in flight).
+  const [busy, setBusy] = createSignal<false | 'passkey'>(false);
   const [notice, setNotice] = createSignal<string | null>(null);
   const [cancelled, setCancelled] = createSignal(false);
 
@@ -59,19 +64,20 @@ export default function SignIn() {
     },
   );
 
-  let form: HTMLFormElement | undefined;
-
-  // Set right before our own requestSubmit so the capture-phase handler
-  // lets that one pass through to the router's action delegation.
-  let wantMagicPost = false;
-
-  const sendMagicLink = () => {
-    setBusy('link');
-    wantMagicPost = true;
-    form?.requestSubmit();
-  };
+  // The link form's own submissions. The router records a REFUSED request
+  // here when it settles; a success never lands — the action's redirect
+  // swaps the form for the inbox panel — so the latest submission, when
+  // there is one, is always a refusal to show.
+  const linkSubmissions = useSubmissions(signIn);
+  const linkError = createMemo(() => {
+    const last = linkSubmissions[linkSubmissions.length - 1];
+    const error = last?.error;
+    if (!error) return null;
+    return error instanceof Error ? error.message : String(error);
+  });
 
   const usePasskey = async () => {
+    autofill.stop();
     setCancelled(false);
     setNotice(null);
     if (!passkeysSupported() || !browserClient()) {
@@ -99,41 +105,27 @@ export default function SignIn() {
     navigate(nextPath());
   };
 
-  const continueFlow = async () => {
-    const email = String(new FormData(form!).get('email') ?? '').trim();
-    if (!email) return;
-    setBusy('check');
-    setNotice(null);
-    try {
-      const status = await checkEmail(email);
-      if (status.exists && status.hasPasskey) {
-        // Returning user: the passkey ceremony is the default.
-        await usePasskey();
-      } else {
-        // New user (or no passkey yet): magic link.
-        sendMagicLink();
-      }
-    } catch (error) {
-      setBusy(false);
-      setNotice(error instanceof Error ? error.message : 'Something went wrong');
-    }
-  };
+  // Passkey autofill (#110): the gate owns the conditional request —
+  // start once the screen is up, abort on any explicit take-over, and
+  // only act on a resolution the person actually caused. The rules and
+  // their reasons live with the gate (src/lib/passkey-autofill.ts).
+  const autofill = createPasskeyAutofillGate({
+    onSignedIn: () => {
+      // Same landing as the button: refresh the cached signed-out
+      // queries before navigating, or the dashboard needs a reload.
+      revalidate('me');
+      revalidate('workspaces');
+      navigate(nextPath());
+    },
+    onFailed: (message) => setNotice(message),
+  });
 
   onSettled(() => {
-    if (!form) return;
-    // Capture phase: runs before the router's document-level (bubble)
-    // form-action delegation, so Enter never posts the action blindly.
-    const onNativeSubmit = (event: SubmitEvent) => {
-      if (wantMagicPost) {
-        wantMagicPost = false; // our own requestSubmit → let it submit
-        return;
-      }
-      event.preventDefault();
-      event.stopPropagation();
-      void continueFlow();
-    };
-    form.addEventListener('submit', onNativeSubmit, { capture: true });
-    return () => form?.removeEventListener('submit', onNativeSubmit, { capture: true });
+    // Only while the sign-in form is live: not on the "check your
+    // inbox" panel, not for a visitor who is already signed in.
+    if (search.sent || me()?.id) return;
+    void autofill.start();
+    return autofill.stop;
   });
 
   return (
@@ -159,67 +151,65 @@ export default function SignIn() {
           }
         >
           <p class="mt-1 text-sm text-neutral-500 dark:text-neutral-400">
-            Passwordless: passkeys by default, a one-time email link for new accounts.
+            Passwordless: a one-time email link, or a passkey your device remembers.
           </p>
 
-          <form ref={form} action={signIn} method="post" class="mt-6 flex flex-col gap-3">
+          <form
+            action={signIn}
+            method="post"
+            class="group mt-6 flex flex-col gap-3 aria-busy:opacity-70"
+            onSubmit={() => autofill.stop()}
+          >
             <label class="text-sm font-medium" for="email">
               Email
             </label>
             <input
-              // WebAuthn Conditional UI: the browser offers saved passkeys
-              // as autofill on this field.
+              // The `webauthn` hint token is what lets the browser attach
+              // passkeys to this field's autofill (card #110): the
+              // conditional request below runs while the person types,
+              // and browsers without Conditional UI offer nothing here —
+              // the passkey door stays the button below for them.
               autocomplete="username webauthn"
               id="email"
               name="email"
               type="email"
               required
               placeholder="you@example.com"
+              onFocus={autofill.markFieldEngaged}
+              onInput={autofill.markFieldEngaged}
             />
-            <Show when={search.error || notice()}>
+            <Show when={search.error || notice() || linkError()}>
               <p
                 class="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600 dark:bg-red-950 dark:text-red-400"
                 role="alert"
               >
-                {search.error || notice()}
+                {search.error || notice() || linkError()}
               </p>
             </Show>
             <Show when={cancelled()}>
-              <p class="text-xs text-neutral-400">
-                Cancelled — nothing was signed in. Try again, or use your email below.
+              <p class="text-xs text-neutral-500 dark:text-neutral-400">
+                Cancelled — nothing was signed in. Try again, or use the email link.
               </p>
             </Show>
             <Show when={nextPath() !== '/'}>
               <input type="hidden" name="next" value={nextPath()} />
             </Show>
+            {/* The form's own submit is the whole email-link flow — the
+                same request with or without JavaScript. While it is in
+                flight the router's `aria-busy` dims the form and this
+                stops further clicks. */}
             <button
-              type="button"
+              type="submit"
               disabled={busy() !== false}
-              class="mt-1 rounded-lg bg-indigo-600 px-3 py-2 text-sm font-semibold text-white hover:bg-indigo-500 disabled:opacity-60"
-              onClick={() => void continueFlow()}
+              class="mt-1 rounded-lg bg-indigo-600 px-3 py-2 text-sm font-semibold text-white hover:bg-indigo-500 disabled:opacity-60 group-aria-busy:pointer-events-none"
             >
-              {busy() === 'check'
-                ? 'Checking…'
-                : busy() === 'passkey'
-                  ? 'Waiting for your passkey…'
-                  : busy() === 'link'
-                    ? 'Sending your link…'
-                    : 'Continue'}
+              Email me a sign-in link
             </button>
-            {/* No JavaScript: the plain form post is the whole flow. */}
-            <noscript>
-              <button
-                type="submit"
-                class="mt-1 rounded-lg bg-indigo-600 px-3 py-2 text-sm font-semibold text-white"
-              >
-                Continue (email me a sign-in link)
-              </button>
-            </noscript>
           </form>
 
           <div class="mt-4 flex items-center gap-3">
             <span class="h-px flex-1 bg-neutral-200 dark:bg-neutral-800" />
-            <span class="text-xs text-neutral-400">or</span>
+            <span class="text-xs text-neutral-500 dark:text-neutral-400">or</span>
             <span class="h-px flex-1 bg-neutral-200 dark:bg-neutral-800" />
           </div>
 
@@ -229,24 +219,17 @@ export default function SignIn() {
             class="mt-4 w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm font-semibold hover:bg-neutral-50 disabled:opacity-60 dark:border-neutral-700 dark:hover:bg-neutral-800"
             onClick={() => void usePasskey()}
           >
-            🔑 Sign in with a passkey
-          </button>
-          <button
-            type="button"
-            disabled={busy() !== false}
-            class="mt-2 w-full rounded-lg px-3 py-2 text-xs font-medium text-neutral-500 hover:text-neutral-700 disabled:opacity-60 dark:hover:text-neutral-300"
-            onClick={() => {
-              const email = String(new FormData(form!).get('email') ?? '').trim();
-              if (email) sendMagicLink();
-              else setNotice('Enter your email first.');
-            }}
-          >
-            Email me a one-time link instead
+            {busy() === 'passkey' ? 'Waiting for your passkey…' : '🔑 Sign in with a passkey'}
           </button>
 
           <For each={[...PROVIDERS]}>
             {(provider) => (
-              <form action={signInWithProvider} method="post" class="mt-2">
+              <form
+                action={signInWithProvider}
+                method="post"
+                class="mt-2"
+                onSubmit={() => autofill.stop()}
+              >
                 <input type="hidden" name="provider" value={provider.id} />
                 <Show when={nextPath() !== '/'}>
                   <input type="hidden" name="next" value={nextPath()} />
@@ -263,7 +246,7 @@ export default function SignIn() {
           </For>
         </Show>
       </div>
-      <p class="mt-4 text-center text-xs text-neutral-400">
+      <p class="mt-4 text-center text-xs text-neutral-500 dark:text-neutral-400">
         Sessions persist — you won't need a new link every visit. By continuing you accept the{' '}
         <a href="/legal/terms" class="underline hover:text-neutral-600 dark:hover:text-neutral-300">
           Terms

@@ -1,33 +1,15 @@
-// The members/settings page (card #137): a wiring route (L5 rule 6) — the
-// engine, relay and op plumbing live here; panels render from components/members/.
+// The members/settings page (card #137): a wiring route (L5 rule 6) —
+// the engine, relay and op plumbing live in components/members/route/
+// (the store mirror included, #134 slice 3); panels render from
+// components/members/. This file composes them; it owns nothing but the
+// wiring (and the page shell: title, the loading face and the notices).
 import { Title } from '@solidjs/meta';
-import { liveQuery, revalidate, useNavigate, type RouteProps } from '@solidjs/router';
-import { Show, createMemo, createSignal } from 'solid-js';
+import type { RouteProps } from '@solidjs/router';
+import { Show, createSignal } from 'solid-js';
 
-import { getMe } from '../../../lib/auth';
-import { createEngine } from '../../../lib/sync';
-import { createWorkspaceRelay } from '../../../lib/workspace-relay';
-import {
-  applyDetailOp,
-  describeWorkspaceOp,
-  echoDetailOp,
-  guardsForDetailOp,
-  mergeWorkspaceDetail,
-  tempIdsForDetailOp,
-  wsDescribeContext,
-  WS_OPS_KNOWN,
-  type WorkspaceOpPayload,
-} from '../../../lib/workspace-ops';
-import {
-  getWorkspaceSnapshot,
-  workspaceStream,
-  type InviteRole,
-  type WorkspaceDetail,
-} from '../../../lib/workspaces';
-import { useOpFailures } from '../../../lib/op-failures';
-import { cachedStream, cachePut } from '../../../lib/cache';
 import { brand } from '../../../lib/brand';
 import { PanelBoundary } from '../../../components/PanelBoundary';
+import { createMembersSync } from '../../../components/members/route/create-members-sync';
 import { MembersHeader } from '../../../components/members/MembersHeader';
 import { MembersNotices } from '../../../components/members/MembersNotices';
 import { InviteSection } from '../../../components/members/InviteSection';
@@ -35,218 +17,53 @@ import { MembersList } from '../../../components/members/MembersList';
 import { TeamsSection } from '../../../components/members/TeamsSection';
 import { InviteAllowlist } from '../../../components/members/InviteAllowlist';
 import { BoardCreationPolicy } from '../../../components/members/BoardCreationPolicy';
+import { RetiredBoards } from '../../../components/members/RetiredBoards';
 import { DangerZone } from '../../../components/members/DangerZone';
 
-const EMPTY_DETAIL: WorkspaceDetail = {
-  workspace: { id: '', name: '', invite_domains: [], board_creation: 'team_admins' },
-  myRole: null,
-  members: [],
-  invites: [],
-  boards: [],
-  access: {},
-  tags: [],
-  teams: [],
-  deactivatedTeams: [],
-  teamAccess: {},
-};
-
 export default function MembersPage(props: RouteProps<'/w/:workspaceId/members'>) {
-  const navigate = useNavigate();
-  const me = createMemo(() => getMe());
-
-  // One shared live channel: durable snapshots via the SSE producer, provisional ops via the relay.
-  const workspaceLive = liveQuery(workspaceStream, 'workspace');
-  const engine = createEngine<WorkspaceDetail>({
-    // Stale-while-revalidate like the board page's roster engine — same cache
-    // key (ws-detail:<id>): a board visit warms this page and vice versa.
-    streamSource: (key) =>
-      cachedStream(
-        `ws-detail:${key}`,
-        () => workspaceLive(key),
-        'ws-detail-revalidate',
-        'ws-detail-open',
-      ),
-    key: () => props.params.workspaceId,
-    empty: EMPTY_DETAIL,
-    clone: (snapshot) => ({
-      workspace: { ...snapshot.workspace },
-      myRole: snapshot.myRole,
-      members: snapshot.members.slice(),
-      invites: snapshot.invites.slice(),
-      boards: snapshot.boards.slice(),
-      access: { ...snapshot.access },
-      tags: snapshot.tags.slice(),
-      teams: snapshot.teams.map((team) => ({ ...team, members: team.members.slice() })),
-      deactivatedTeams: snapshot.deactivatedTeams.slice(),
-      teamAccess: Object.fromEntries(
-        Object.entries(snapshot.teamAccess).map(([key, value]) => [key, value.slice()]),
-      ),
-    }),
-    merge: mergeWorkspaceDetail,
-    status: () => workspaceLive.status(props.params.workspaceId),
-    // The durable poll keeps the roster cache warm. EMPTY — no access or a
-    // failed read — never writes: a wrong empty seed is a flash of missing members.
-    refresh: async () => {
-      const snapshot = await getWorkspaceSnapshot(props.params.workspaceId);
-      if (snapshot) cachePut(`ws-detail:${props.params.workspaceId}`, snapshot);
-      return snapshot ?? EMPTY_DETAIL;
-    },
-  });
-  const detail = createMemo(() => (engine.view().workspace.id ? engine.view() : null));
-  // The failures tray (#121): op failures stay listed app-wide until dismissed.
-  useOpFailures().track(engine, 'the members page');
-
-  const isAdmin = () => detail()?.myRole === 'owner' || detail()?.myRole === 'admin';
-  const isOwner = () => detail()?.myRole === 'owner';
-  const isWsAdmin = () => isAdmin() || isOwner();
-
-  // ── the relay: author out, provisional in ────────────────────────────
-  const relay = createWorkspaceRelay(
-    () => props.params.workspaceId,
-    () => me(),
-    (op) => {
-      if ('payload' in op && op.payload && typeof op.payload === 'object') {
-        const payload = op.payload as WorkspaceOpPayload;
-        if (!WS_OPS_KNOWN.has(payload.kind)) return;
-        engine.applyRemote(
-          {
-            kind: payload.kind,
-            guards: guardsForDetailOp(payload, me()?.id ?? null),
-            tempIds: tempIdsForDetailOp(payload),
-            apply: (draft) =>
-              applyDetailOp(draft, payload, me()?.id ?? null, new Date().toISOString()),
-            echo: (durable) => echoDetailOp(durable, payload, me()?.id ?? null),
-          },
-          op.opId,
-        );
-        // If *I* was removed, the page stops being mine — go home.
-        if (payload.kind === 'member-removed' && payload.userId === me()?.id) {
-          navigate('/');
-        }
-      } else if ('opId' in op) {
-        engine.failRemote(op.opId);
-      }
-    },
-  );
-
-  /** Author path: outbox op + relay to the other viewers. The describe closure
-   *  (#121) runs at enqueue, while the view still names the member. */
-  const runOp = (payload: WorkspaceOpPayload, send: () => Promise<unknown>) => {
-    const opId = crypto.randomUUID();
-    engine.mutate({
-      kind: payload.kind,
-      guards: guardsForDetailOp(payload, me()?.id ?? null),
-      tempIds: tempIdsForDetailOp(payload),
-      describe: () => describeWorkspaceOp(payload, wsDescribeContext(engine.view())),
-      apply: (draft) => applyDetailOp(draft, payload, me()?.id ?? null, new Date().toISOString()),
-      send: () =>
-        send().catch((error) => {
-          relay.broadcastOpFail(opId);
-          throw error;
-        }),
-      echo: (durable) => echoDetailOp(durable, payload, me()?.id ?? null),
-    });
-    relay.broadcastOp({ opId, payload });
-  };
+  const sync = createMembersSync(props);
 
   const [error, setError] = createSignal<string | null>(null);
   const [notice, setNotice] = createSignal<string | null>(null);
-
-  /** Apply + relay a team op (the author's broadcast doesn't loop back — the echo retires it). */
-  const relayTeamOp = (payload: WorkspaceOpPayload) => {
-    const opId = crypto.randomUUID();
-    engine.applyRemote(
-      {
-        kind: payload.kind,
-        guards: guardsForDetailOp(payload, me()?.id ?? null),
-        tempIds: [],
-        apply: (draft) => applyDetailOp(draft, payload, me()?.id ?? null, new Date().toISOString()),
-        echo: (durable) => echoDetailOp(durable, payload, me()?.id ?? null),
-      },
-      opId,
-    );
-    relay.broadcastOp({ opId, payload });
-  };
-
-  /** Apply + relay a fresh (server-minted) invite: this device paints the
-   *  full row; the relayed op carries identity and window only. */
-  const relayInvite = (
-    result: { id: string; token: string; createdAt: string; expiresAt: string },
-    email: string,
-    role: InviteRole,
-  ) => {
-    const opId = crypto.randomUUID();
-    const payload: WorkspaceOpPayload = {
-      kind: 'invite-created',
-      id: result.id,
-      role,
-      createdAt: result.createdAt,
-      expiresAt: result.expiresAt,
-    };
-    engine.applyRemote(
-      {
-        kind: payload.kind,
-        guards: guardsForDetailOp(payload, me()?.id ?? null),
-        tempIds: tempIdsForDetailOp(payload),
-        apply: (draft) => {
-          if (draft.invites.some((i) => i.id === result.id)) return;
-          draft.invites = [
-            ...draft.invites,
-            {
-              id: result.id,
-              email,
-              role,
-              token: result.token,
-              created_at: result.createdAt,
-              expires_at: result.expiresAt,
-            },
-          ];
-        },
-        echo: (durable) => echoDetailOp(durable, payload, me()?.id ?? null),
-      },
-      opId,
-    );
-    relay.broadcastOp({ opId, payload });
-  };
 
   return (
     <main class="mx-auto max-w-3xl px-4 py-10">
       <Title>Members - {brand.name}</Title>
       {/* The page's one panel boundary (card #118): a roster failure stays on the page. */}
       <PanelBoundary name="members" route="members">
-        <Show when={detail()} fallback={<p class="mt-8 text-sm text-neutral-400">Loading…</p>}>
+        <Show when={sync.detail()} fallback={<p class="mt-8 text-sm text-neutral-400">Loading…</p>}>
           {(data) => (
             <>
               <MembersHeader
                 workspaceId={props.params.workspaceId}
                 workspace={data().workspace}
                 myRole={data().myRole}
-                meId={me()?.id ?? null}
+                meId={sync.me()?.id ?? null}
                 onError={setError}
                 onNotice={setNotice}
-                onRunOp={runOp}
+                onRunOp={sync.runOp}
               />
 
               <MembersNotices error={error} notice={notice} />
 
               <InviteSection
                 workspaceId={props.params.workspaceId}
-                isAdmin={isAdmin}
+                isAdmin={sync.isAdmin}
                 invites={data().invites}
                 onError={setError}
                 onNotice={setNotice}
-                onRunOp={runOp}
-                onRelayInvite={relayInvite}
+                onRunOp={sync.runOp}
+                onRelayInvite={sync.relayInvite}
               />
 
               <MembersList
                 workspaceId={props.params.workspaceId}
                 members={data().members}
-                meId={me()?.id ?? null}
-                isAdmin={isAdmin}
-                isOwner={isOwner}
+                meId={sync.me()?.id ?? null}
+                isAdmin={sync.isAdmin}
+                isOwner={sync.isOwner}
                 onError={setError}
-                onRunOp={runOp}
+                onRunOp={sync.runOp}
               />
 
               <TeamsSection
@@ -254,12 +71,12 @@ export default function MembersPage(props: RouteProps<'/w/:workspaceId/members'>
                 teams={data().teams}
                 deactivatedTeams={data().deactivatedTeams}
                 members={data().members}
-                meId={me()?.id ?? null}
-                isWsAdmin={isWsAdmin}
+                meId={sync.me()?.id ?? null}
+                isWsAdmin={sync.isWsAdmin}
                 myRole={data().myRole}
                 onError={setError}
                 onNotice={setNotice}
-                onRelayTeamOp={relayTeamOp}
+                onRelayTeamOp={sync.relayTeamOp}
               />
 
               <InviteAllowlist
@@ -268,7 +85,7 @@ export default function MembersPage(props: RouteProps<'/w/:workspaceId/members'>
                 myRole={data().myRole}
                 onError={setError}
                 onNotice={setNotice}
-                onRelayTeamOp={relayTeamOp}
+                onRelayTeamOp={sync.relayTeamOp}
               />
 
               <BoardCreationPolicy
@@ -277,19 +94,20 @@ export default function MembersPage(props: RouteProps<'/w/:workspaceId/members'>
                 myRole={data().myRole}
                 onError={setError}
                 onNotice={setNotice}
-                onRelayTeamOp={relayTeamOp}
+                onRelayTeamOp={sync.relayTeamOp}
+              />
+
+              <RetiredBoards
+                boards={data().retiredBoards}
+                admin={sync.isAdmin()}
+                onRelay={sync.relayTeamOp}
               />
 
               <DangerZone
                 workspaceId={props.params.workspaceId}
                 workspaceName={data().workspace.name}
-                boardCount={data().boards.length}
                 myRole={data().myRole}
                 onError={setError}
-                onBoardsPurged={async () => {
-                  await engine.refresh();
-                  revalidate('boards');
-                }}
               />
             </>
           )}

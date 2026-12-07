@@ -5,6 +5,8 @@
 import { query } from '@solidjs/router';
 
 import { createSupabaseRequestClient } from '../../server/supabase';
+import { requireUser } from '../require-user';
+import { AuthRequiredError } from '../auth-required';
 import { assertId, currentWorkspaceId, warnSlow } from './helpers';
 import type { BoardSnapshot, BoardSummary, CardRow, CardView, ListRow } from './types';
 
@@ -18,8 +20,11 @@ export const getBoards = query(async (): Promise<BoardSummary[]> => {
   const queryBuilder = supabase
     .from('boards')
     .select(
-      'id, name, description, owner_id, workspace_id, created_at, updated_at, client_op, access_delegation',
-    );
+      'id, name, description, owner_id, workspace_id, created_at, updated_at, client_op, access_delegation, retired_at, retired_by',
+    )
+    // Retired boards leave the dashboard (#268): they stay readable (a
+    // link or mention still opens them) but never headline the lists.
+    .is('retired_at', null);
   const { data, error } = workspaceId
     ? await queryBuilder.eq('workspace_id', workspaceId).order('updated_at', { ascending: false })
     : await queryBuilder.order('updated_at', { ascending: false });
@@ -48,6 +53,13 @@ export const EMPTY_BOARDS: BoardsSnapshot = { boards: [], access: {} };
 export async function getBoardsSnapshot(): Promise<BoardsSnapshot> {
   'use server';
   const supabase = createSupabaseRequestClient();
+  // #251 — a gone session is a POSITIVE refusal, not an empty list:
+  // RLS answers [] for the anonymous caller, and the dashboard's
+  // refresh poll would merge that into a fake "no boards" view. The
+  // poll's re-read is best-effort (its catch keeps the last good
+  // list); a live source dies on this the same way it dies on the
+  // board route, which is what ends the signed-in lie.
+  if (!(await requireUser(supabase))) throw new AuthRequiredError();
   return boardsSnapshot(supabase);
 }
 
@@ -64,6 +76,10 @@ export async function getWorkspaceBoardList(
     .from('boards')
     .select('id, name')
     .eq('workspace_id', assertId(workspaceId, 'workspace id'))
+    // Retired boards leave the picker (#268): the # menu offers only
+    // live boards for new backlinks. Existing links still open them —
+    // navigation goes by id, never through this list.
+    .is('retired_at', null)
     .order('name');
   if (error) throw new Error(error.message);
   return (data ?? []).map((row) => ({ id: row.id, name: row.name }));
@@ -73,6 +89,14 @@ export async function getWorkspaceBoardList(
 export async function getBoardSnapshot(boardId: string): Promise<BoardSnapshot> {
   'use server';
   const supabase = createSupabaseRequestClient();
+  // #251 — a gone session is a POSITIVE refusal, not "no access": RLS
+  // hides the board from the anonymous caller, so without this the
+  // cookieless re-read (the sync engine's refresh poll after a refused
+  // write, a warm re-open) rendered the fake "You don't have access to
+  // this board" over a session that simply died. requireUser returns
+  // null only when the refusal is positive — transient failures throw,
+  // and the caller retries as before (the poll re-read is best-effort).
+  if (!(await requireUser(supabase))) throw new AuthRequiredError();
   return snapshot(supabase, assertId(boardId, 'board id'));
 }
 
@@ -98,21 +122,31 @@ export async function getBoardRevision(boardId: string): Promise<number | null> 
 export async function boardsSnapshot(
   supabase: ReturnType<typeof createSupabaseRequestClient>,
 ): Promise<BoardsSnapshot> {
-  const { data, error } = await supabase
-    .from('boards')
-    .select(
-      'id, name, description, owner_id, workspace_id, created_at, updated_at, client_op, access_delegation',
-    )
-    .order('updated_at', { ascending: false });
+  // One wave, not two: none of these reads depends on another — the access
+  // rows are filtered to the fetched boards client-side below. On a distant
+  // preview stack every Supabase round trip costs ~300 ms (#314), so the
+  // old boards-then-access serialization paid a whole extra trip of wire.
+  const [{ data, error }, [accessRows, teamAccessRows, teamRows]] = await Promise.all([
+    supabase
+      .from('boards')
+      .select(
+        'id, name, description, owner_id, workspace_id, created_at, updated_at, client_op, access_delegation, retired_at, retired_by',
+      )
+      // The dashboard's live unit excludes retired boards (#268): the fold
+      // re-snapshots on every boards change, so a retire (an UPDATE) drops
+      // the row here in one wake — no dedicated event kind needed.
+      .is('retired_at', null)
+      .order('updated_at', { ascending: false }),
+    Promise.all([
+      supabase.from('board_access').select('board_id, user_id, access'),
+      supabase.from('board_team_access').select('board_id, team_id, access'),
+      supabase.from('teams').select('id, name'),
+    ]),
+  ]);
   if (error) throw new Error(error.message);
   // Who's on each board (what RLS shows this viewer — admins see all
   // overrides, editors see their own; team grants show for team members
   // and board editors).
-  const [accessRows, teamAccessRows, teamRows] = await Promise.all([
-    supabase.from('board_access').select('board_id, user_id, access'),
-    supabase.from('board_team_access').select('board_id, team_id, access'),
-    supabase.from('teams').select('id, name'),
-  ]);
   const teamNames = new Map((teamRows.data ?? []).map((row) => [row.id as string, row.name]));
   const access: Record<string, BoardAccessInfo> = {};
   for (const row of (accessRows.data ?? []) as {
@@ -145,6 +179,12 @@ export async function snapshot(
   boardId: string,
 ): Promise<BoardSnapshot> {
   const startedAt = Date.now();
+  // One wave: the assignees ride the cards query as a join embed — the
+  // cards read is already board-scoped and RLS-scoped, and PostgREST
+  // applies the caller's RLS to the embedded card_assignees rows the same
+  // way it did the old separate `.in('card_id', …)` leg. On a distant
+  // preview stack every round trip costs ~300 ms (#314): the old
+  // cards-then-assignees chain paid that twice per snapshot.
   const [boards, lists, cards, revisionRow, access] = await Promise.all([
     supabase.from('boards').select('*').eq('id', boardId).maybeSingle(),
     supabase
@@ -154,10 +194,13 @@ export async function snapshot(
       .order('position', { ascending: true }),
     // Comment stats ride the counters join (ADR-7, migration 0074) — the
     // old board_card_comment_stats aggregate leg is gone: five queries,
-    // not six, and the stats are transactional rows now.
+    // not six, and the stats are transactional rows now. Assignees ride
+    // the same embed family (#314): one query, not the old six.
     supabase
       .from('cards')
-      .select('*, card_tags(tag_id, tags(id, name)), card_counters(comment_count, last_comment_at)')
+      .select(
+        '*, card_tags(tag_id, tags(id, name)), card_counters(comment_count, last_comment_at), card_assignees(user_id)',
+      )
       .eq('board_id', boardId)
       .order('position', { ascending: true }),
     // The trustworthy per-board cursor (migration 0032): bumped by a
@@ -169,16 +212,6 @@ export async function snapshot(
     supabase.rpc('user_board_access', { p_board_id: boardId }),
   ]);
   const revision = revisionRow.data?.revision ?? 0;
-  // Assignees live in a join table — fetched per board card (RLS-scoped).
-  const assignees = await supabase
-    .from('card_assignees')
-    .select('card_id, user_id')
-    .in(
-      'card_id',
-      (cards.data ?? []).map((card) => card.id).length > 0
-        ? (cards.data ?? []).map((card) => card.id)
-        : ['00000000-0000-0000-0000-000000000000'],
-    );
   // RLS hides the row from access-less callers: that's "no access", not an
   // error — the stream keeps running so a later grant flips the page live.
   // A transient query ERROR (timeout, socket hiccup) is the opposite: data
@@ -197,10 +230,14 @@ export async function snapshot(
     };
   }
   const assigneeMap = new Map<string, string[]>();
-  for (const row of (assignees.data ?? []) as { card_id: string; user_id: string }[]) {
-    const list = assigneeMap.get(row.card_id) ?? [];
-    list.push(row.user_id);
-    assigneeMap.set(row.card_id, list);
+  for (const card of (cards.data ?? []) as unknown as {
+    id: string;
+    card_assignees?: { user_id: string }[] | null;
+  }[]) {
+    assigneeMap.set(
+      card.id,
+      (card.card_assignees ?? []).map((link) => link.user_id),
+    );
   }
   const value: BoardSnapshot = {
     board: boards.data,
@@ -212,6 +249,7 @@ export async function snapshot(
           | { comment_count: number; last_comment_at: string | null }
           | { comment_count: number; last_comment_at: string | null }[]
           | null;
+        card_assignees?: { user_id: string }[] | null;
       })[]
     ).map((card) => {
       // The one-to-one counters join: an object when the row exists,
@@ -220,7 +258,7 @@ export async function snapshot(
       const counter = Array.isArray(card.card_counters)
         ? card.card_counters[0]
         : card.card_counters;
-      const { card_tags: _links, card_counters: _counter, ...row } = card;
+      const { card_tags: _links, card_counters: _counter, card_assignees: _a, ...row } = card;
       return {
         ...row,
         comment_count: Number(counter?.comment_count ?? 0),
@@ -264,7 +302,7 @@ export async function fetchCardViews(
   if (cardsRes.error) throw new Error(cardsRes.error.message);
   // Throw-on-error like snapshot(): a transient failure of the assignee
   // query must not fold silently-wrong stats — the throw ends the
-  // generator, live() reconnects, and the reconnect's fresh full
+  // generator, and the reconnect's fresh full
   // snapshot restores truth in ~1s instead of waiting for a resync.
   if (assigneesRes.error) throw new Error(assigneesRes.error.message);
   const assigneeMap = new Map<string, string[]>();
@@ -307,4 +345,6 @@ const EMPTY_BOARD: BoardSummary = {
   updated_at: '',
   client_op: null,
   description: '',
+  retired_at: null,
+  retired_by: null,
 };

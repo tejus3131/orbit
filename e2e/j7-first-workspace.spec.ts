@@ -8,7 +8,7 @@
 //     matched, and the reason this journey exists)
 //   * a FAILED create says why, keeps what was typed, and works again
 //   * the submit shows its pending state and cannot be double-submitted
-import { expect, test, type Page, type Route } from '@playwright/test';
+import { expect, test, type Page, type Route } from './support/test';
 
 import { signInWithMagicLink } from './support/auth';
 

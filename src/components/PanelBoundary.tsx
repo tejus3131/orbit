@@ -8,7 +8,7 @@
 // Details. Retry re-mounts the panel's subtree — memos re-run and
 // settled fetches fire again — and the boundary also heals on its own
 // when the failed read lands later (<Errored> semantics). One
-// `ui_error` telemetry event per caught error, with the SAME error ID
+// sanitized `$exception` event per caught error, with the SAME error ID
 // the Details row shows.
 //
 // Fault seam: `?fault=<panel>` (with `name` matching the param) makes the
@@ -38,6 +38,21 @@ const LABELS: Record<string, string> = {
   search: 'search results',
   profile: 'your profile',
   notifications: 'notifications',
+  team: 'this team',
+  decommissioned: 'the decommissioned notice',
+  'board-access': 'board access',
+  'tag-description': 'the tag description',
+  'tag-feed': 'the event feed',
+  'tag-create': 'the tag creator',
+  'tag-list': 'the tag list',
+  'save-status': 'the save status',
+  revoke: 'the revoke section',
+  'mcp-setup': 'the client setup guide',
+  'mcp-tools': 'the tool reference',
+  'mcp-error-codes': 'the error codes',
+  'sign-in-gate': 'the sign-in prompt',
+  consent: 'the consent panel',
+  actions: 'the allow/deny actions',
 };
 
 export type PanelBoundaryProps = ParentProps & {

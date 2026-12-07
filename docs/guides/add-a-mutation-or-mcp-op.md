@@ -4,7 +4,7 @@
 **Status:** Active
 **Owner:** Tejus Gupta
 **Created:** 2026-12-01
-**Last verified:** 2026-12-01
+**Last verified:** 2026-12-07
 **Describes:** current
 **Purpose:** How a write reaches the database from the web app and from an MCP agent today: the per-op SQL function, its grants, the dispatcher, the tool entry, the permission taxonomy, the web server function, and the op registry and sync engine.
 
@@ -12,36 +12,17 @@ A mutation in Orbit has **two entry paths** that end in the same tables:
 
 ```
 web:  view → runOp (op registry) → sync engine outbox → server fn ('use server')
-          → Supabase (caller's JWT, RLS) → realtime → live() producer → echo retires op
+          → mcp_<op>() (caller's JWT, RLS) → tables → realtime topic → echo retires op
 mcp:  agent → edge function (supabase/functions/mcp/index.ts) → mcp_exec (service role)
-          → becomes the PAT user (RLS) → op body → same tables → same realtime → web echoes
+          → becomes the PAT user (RLS) → mcp_<op>() → same tables → same realtime → web echoes
 ```
 
-**Today vs target (ADR-5):** the target is a single write path, where
-the web server fn and `mcp_exec` both call one `mcp_<op>()` function per
-op. Today:
-
-- **The web never calls `mcp_<op>()`.** There are zero `.rpc('mcp_…')`
-  calls in `src/`. Web server fns write tables directly
-  (`src/lib/boards/`, `src/lib/workspaces/`). This is audit A-34.
-- **`mcp_exec` doesn't call them either since 0085.**
-  `0083_mcp_read_ops_thin_dispatcher.sql` made `mcp_exec` a thin
-  dispatcher (one `return public.mcp_<op>(…)` line per op).
-  `0085_rebrand_orbit.sql` then redefined `mcp_exec` with the older
-  **inline** body: every op branch inline, no dispatch lines. Postgres
-  keeps the last definition, so the live MCP path runs the inline
-  branches. The `mcp_<op>()` functions from 0080–0083 still exist and
-  still carry the grants from 0084, but nothing calls them.
-- The per-op functions also still set the pre-rebrand GUCs
-  (`flowdeck.agent`, `flowdeck.purge`, in 0080–0082). Since 0085, the
-  triggers and guards read `orbit.agent` / `orbit.purge`. Restoring the
-  dispatcher without fixing those would break agent provenance and the
-  purge paths (`mcp_merge_tags` and `mcp_delete_board_message` set `flowdeck.purge`).
-
-So the first MCP op added after this guide should ship **after** a
-migration that restores the thin dispatcher and re-creates the per-op
-functions with `orbit.*` GUCs (card needed). The steps below assume
-that's been done. Where it hasn't, step 3 says what to do instead.
+**One write path (ADR-5):** the web server fn and `mcp_exec` call the same
+`mcp_<op>()` function, and `mcp_exec` is a thin dispatcher (latest
+definition: `0119_retire_boards.sql`). The exceptions still written from
+TypeScript are listed in
+[L4's known violations](../architecture/layers/l4-domain.md#known-violations);
+`scripts/check-write-path.mjs` fails a new direct write.
 
 ---
 
@@ -146,21 +127,17 @@ it **trusts** `p_user_id`.
 
 ### 3. The dispatch line in `mcp_exec`
 
-**With the thin dispatcher restored:** add one line to `mcp_exec`, in the
-same migration, by `create or replace` of the **latest** `mcp_exec` body.
-Copy it from the newest migration that defines it
-(`grep -l "function public.mcp_exec" supabase/migrations/*.sql | tail -1`),
-never from memory. That's how 0085 regressed.
+Add one line to `mcp_exec`, in the same migration, by `create or replace`
+of the **latest** `mcp_exec` body. Copy it from the newest migration that
+defines it
+(`grep -il "function public.mcp_exec" supabase/migrations/*.sql | tail -1`),
+never from memory: `0085_rebrand_orbit.sql` once restored an older inline
+body that way.
 
 ```sql
     when 'archive_widget' then
       return public.mcp_archive_widget(p_user_id, p_arg, v_scope, p_ws_ops);
 ```
-
-**Today (0085 inline body):** there are no dispatch lines to copy.
-Adding an op means re-creating the whole inline `mcp_exec` from
-`0085_rebrand_orbit.sql` with your dispatch line added. Do the
-restoration migration first instead (see the top of this guide).
 
 `mcp_exec` sets `orbit.agent = 'true'`, impersonates the user
 (`role = authenticated`, `request.jwt.claims.sub = p_user_id`), and
@@ -170,7 +147,10 @@ computes `v_scope`. Your op inherits all of that.
 
 ### 4. The tool entry
 
-Add a `ToolDef` to `TOOLS` in `supabase/functions/mcp/index.ts`:
+Add a `ToolDef` to the fitting domain module in
+`supabase/functions/mcp/tools/` (each is a contiguous run of the registry;
+`supabase/functions/mcp/tools.ts` assembles `TOOLS` from them in
+tools/list order):
 
 ```ts
 {
@@ -188,7 +168,13 @@ Add a `ToolDef` to `TOOLS` in `supabase/functions/mcp/index.ts`:
 
 - The description is the one context every agent is guaranteed to see.
   State the view-access behaviour and any refusal, and use
-  `MENTION_SYNTAX` if the op takes rich text.
+  `MENTION_SYNTAX` if the op takes rich text. If the op **returns
+  user-authored text**, the marking is automatic (the result choke
+  point, [ADR-29](../decisions/0029-untrusted-content-marking.md)) —
+  but a user-text field under a name not yet in the registries in
+  `supabase/functions/mcp/untrusted.ts` must be added there in the same
+  PR, plus a case in the contract suite's untrusted-content group
+  (`supabase/tests/mcp_contract/mod.ts`). When unsure, mark.
 - `tools/list` only delivers tools the token may run (`opAllowed`), and
   `tools/call` re-checks before calling `mcp_exec`.
 - An op with **no** TOOLS entry can't be reached by agents. Today
@@ -228,8 +214,8 @@ Add the op to an entity/action in `src/lib/mcp-permissions.ts`:
 
 ### 7. The server function
 
-Today the web writes tables directly in a server fn. Follow the shape of
-`moveCard` in `src/lib/boards/cards.ts`:
+The server fn validates the input and calls the per-op function under the
+user's JWT. Follow the shape of `moveCard` in `src/lib/boards/cards.ts`:
 
 ```ts
 export async function archiveWidget(widgetId: string): Promise<void> {
@@ -237,32 +223,26 @@ export async function archiveWidget(widgetId: string): Promise<void> {
   const supabase = createSupabaseRequestClient(); // caller's JWT, RLS applies
   const id = assertId(widgetId, 'widget id');
   const user = await requireUser(supabase); // throws AuthRequiredError (src/lib/auth-required.ts)
-  const { error } = await supabase
-    .from('widgets')
-    .update({ archived_at: new Date().toISOString() })
-    .eq('id', id);
-  if (error) throw new Error(error.message);
-  // timeline: supabase.rpc('log_event', …) as logCardEvent does
+  const { error } = await supabase.rpc('mcp_archive_widget', {
+    p_user_id: user.id,
+    p_arg: { widget_id: id },
+  });
+  if (error) throw orbitFromPostgrest(error) ?? new Error('Could not archive that widget');
 }
 ```
 
-- Use `friendlyError('…')` (`src/server/friendly.ts`) for any message a
-  user is meant to read. Production sanitises every other server-fn error
-  to "Internal Server Error" (only errors marked with `markSafeError`
-  pass), so a plain `new Error(error.message)` shows users the generic
-  text, and only shows the raw message in dev. For an RPC whose function
-  raises catalogue codes (0097, docs/standards/errors.md), rethrow
-  through `orbitFromPostgrest(error) ?? new Error('…')` instead: the
-  catalogue failure carries its own safe human text, and anything else
-  stays generic. Never pass a raw `.message` through `friendlyError`
-  (`scripts/check-errors.mjs` blocks it).
-- **Target (ADR-5):** call the per-op function instead, under the user's
-  JWT: `supabase.rpc('mcp_archive_widget', { p_user_id: user.id, p_arg: { widget_id: id } })`.
-  Leave `p_scope` / `p_ws_ops` at their defaults (unrestricted). The
-  grant from step 2 is what makes this legal. No web code does this yet.
-  The first fn that does must regenerate the types the RPC name comes
-  from: `src/types/database.generated.ts` is generated (`pnpm db:types`,
-  card #155 — never hand-edit it; CI fails the PR on drift).
+- Leave `p_scope` / `p_ws_ops` at their defaults (unrestricted). The grant
+  from step 2 is what makes the call legal, and the function logs its own
+  timeline event.
+- `src/types/database.generated.ts` is generated (`pnpm db:types`, card
+  #155): regenerate it for the new RPC name and never hand-edit it; CI
+  fails the PR on drift.
+- Production sanitises every server-fn error to "Internal Server Error"
+  except those marked safe. `orbitFromPostgrest` carries the catalogue
+  code's own safe text (0097, docs/standards/errors.md); use
+  `friendlyError('…')` (`src/server/friendly.ts`) for other messages a user
+  should read, and never pass a raw `.message` through it
+  (`scripts/check-errors.mjs` blocks that).
 
 ### 8. The op registry
 
@@ -275,8 +255,9 @@ board list) go in `src/lib/workspace-ops.ts`. For a board op:
    `BoardOpPayload` union.
 2. Add the kind to `OPS_KNOWN`. Receivers ignore unknown kinds, which
    is how older and newer clients stay compatible.
-3. `guardsFor`: the entity ids the op protects (`card:` ids today are
-   bare ids; `BOARD_ENTITY` for the board row).
+3. `guardsFor`: the entity keys the op protects (`cardGuard(id)`,
+   `listGuard(id)`, `BOARD_ENTITY` for the board row; creates guard their
+   temp id).
 4. `tempIdsFor`: ids created locally that the echo replaces (creates use
    `tempId` plus a `clientOp` stamp persisted on the row, so
    `echoBoardOp` can match exactly).
@@ -285,7 +266,7 @@ board list) go in `src/lib/workspace-ops.ts`. For a board op:
 6. `echoBoardOp`: true when the durable snapshot contains the effect.
    This is the **only** retirement. A predicate that can never become
    true leaves the op "Syncing" until the 10 s ACK timeout and the
-   15 s remote TTL (`src/lib/sync.ts`).
+   15 s remote TTL (`src/lib/sync/engine.ts`).
 7. **Kept ops stay kept** (L3 rule 5). Never delete a kind, because
    in-flight relays from old clients still use it (`DeleteCardOp` is
    kept on purpose).
@@ -305,30 +286,34 @@ From the route, call `runOp(payload, () => serverFn(...), telemetry?)`
 The optional `telemetry` closure fires once, when the echo retires the
 **author's** op (`OpSpec.telemetry`).
 
-**Offline today:** the outbox is in memory only (audit A-41). An op
-queued while offline is lost on reload. A persistent outbox is card #144.
+**Offline:** the app is read only with no connection (ADR-0026). A write
+already on its way when the connection drops is kept in a durable queue
+(`src/lib/outbox-store.ts`) if its kind is listed in
+`src/lib/outbox-authors.ts`. Decide whether the new kind belongs there;
+access, role, invite, member, team and connection ops are left out by
+policy (ADR-0022).
 
 ### 10. Make sure the echo arrives
 
-The echo only comes if the board stream sees the change. The table must
-be bound in `boardStream` (`src/lib/boards/stream.ts`) and published to
-realtime, and its board revision must bump. See
+The echo only comes if the board topic carries the change. The table must
+have a broadcast trigger (0130–0133), and its board revision must bump. See
 [add-a-realtime-event.md](./add-a-realtime-event.md) and
 [add-an-entity.md](./add-an-entity.md) §3–4. An MCP write produces the
 same echo, so the web shows agent changes live with no extra work.
 
 ## Checklist
 
-- [ ] Thin dispatcher restored in a prior migration (until then, see step 3)
 - [ ] `mcp_<op>()`: caller → existence → scope/op → write → `log_event` → `{ok, data}`
 - [ ] No fail-open empty-scope shortcut; no unqualified `DELETE`
 - [ ] `revoke … from public, anon` + `grant … to authenticated, service_role` in the same migration
 - [ ] Dispatch line added to the **latest** `mcp_exec` body
 - [ ] `TOOLS` entry (`name`, description with view-access behaviour, strict `inputSchema`, `op`)
+- [ ] New user-text result fields added to `supabase/functions/mcp/untrusted.ts` (+ contract case)
 - [ ] Op added to an action in `src/lib/mcp-permissions.ts` (+ test)
 - [ ] `src/routes/docs/mcp.tsx` tool table updated; skill updated if behaviour changed
-- [ ] Web server fn (`'use server'`, request client, `assertId`, `requireUser`, `friendlyError`)
+- [ ] Web server fn (`'use server'`, request client, `assertId`, `requireUser`, `rpc('mcp_<op>')`, `orbitFromPostgrest`)
+- [ ] Offline queue decision made for the new kind
 - [ ] Op kind in `board-ops.ts` / `workspace-ops.ts`: type, `OPS_KNOWN`, guards, temp ids, apply, echo
 - [ ] Called through `runOp` / `engine.mutate`, never inline
-- [ ] Echo path verified: table published, bound in the producer, revision bumps
+- [ ] Echo path verified: broadcast trigger on the topic, envelope decoded, revision bumps
 - [ ] `pnpm preflight` green (and `pnpm preflight:full` with a local stack for server/MCP changes)

@@ -1,7 +1,7 @@
 // RouteBoundary (card #118, tier 2): the branded page a route error
 // renders — Retry / Go back / Copy error ID, with the catalogue variant
 // preserved for NOT_FOUND and the AuthRequired redirect handled. The
-// error ID shown matches the ui_error event, as on the panel boundary.
+// error ID shown matches the boundary's $exception event, as on the panel boundary.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, waitFor } from '@solidjs/testing-library';
 import type { JSX } from '@solidjs/web';
@@ -80,8 +80,8 @@ describe('RouteBoundary', () => {
     await waitFor(() => expect(getByRole('button', { name: 'Copied ✓' })).toBeInTheDocument());
     expect(navigator.clipboard.writeText).toHaveBeenCalledWith(id);
     // …matches the telemetry event.
-    await waitFor(() => expect(captured.filter((c) => c.event === 'ui_error')).toHaveLength(1));
-    const [event] = captured.filter((c) => c.event === 'ui_error');
+    await waitFor(() => expect(captured.filter((c) => c.event === '$exception')).toHaveLength(1));
+    const [event] = captured.filter((c) => c.event === '$exception');
     expect(event.properties).toMatchObject({ panel: 'route', code: 'UNKNOWN', error_id: id });
     // The raw message never reaches the page.
     expect(queryByText(/route exploded/)).toBeNull();
@@ -104,7 +104,7 @@ describe('RouteBoundary', () => {
       expect(getByRole('heading', { name: /Page not found/ })).toBeInTheDocument(),
     );
     await waitFor(() => {
-      const [event] = captured.filter((c) => c.event === 'ui_error');
+      const [event] = captured.filter((c) => c.event === '$exception');
       expect(event?.properties).toMatchObject({ panel: 'route', code: 'NOT_FOUND' });
     });
   });
@@ -126,7 +126,7 @@ describe('RouteBoundary', () => {
       expect(getByRole('heading', { name: /Sign in to continue/ })).toBeInTheDocument(),
     );
     await waitFor(() => {
-      const [event] = captured.filter((c) => c.event === 'ui_error');
+      const [event] = captured.filter((c) => c.event === '$exception');
       expect(event?.properties).toMatchObject({ panel: 'route', code: 'AUTH_REQUIRED' });
     });
   });

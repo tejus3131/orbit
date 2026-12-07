@@ -107,3 +107,99 @@ describe('forwardMcp response headers', () => {
     expect(res.headers.get('content-encoding')).toBe('zstd');
   });
 });
+
+// ── the forwarded client-address pair (card #116, 0120) ────────────────────
+// The edge function's per-caller limits key on the address this proxy
+// forwards: the platform-set client address plus an HMAC under the
+// project's secret key. The pair must be derived (never passed through
+// from the client) and verifiable by the edge with the same secret.
+const SECRET_KEY = 'sb_secret_test_key_0123456789abcdef';
+
+async function hmacHex(value: string): Promise<string> {
+  const key = await crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(SECRET_KEY),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign'],
+  );
+  const mac = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(value));
+  return [...new Uint8Array(mac)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+describe('forwardMcp client-address pair', () => {
+  beforeEach(() => {
+    process.env.SUPABASE_SECRET_KEY = SECRET_KEY;
+  });
+
+  it('forwards the platform-set address with a MAC the edge can verify', async () => {
+    let seen: Request | undefined;
+    vi.stubGlobal(
+      'fetch',
+      async (request: Request) => ((seen = request), new Response('{}', { status: 200 })),
+    );
+
+    const event = createRequestEvent(
+      new Request('https://orbit.test/api/mcp/token', {
+        method: 'POST',
+        headers: { 'cf-connecting-ip': '203.0.113.7' },
+        body: 'grant_type=authorization_code',
+      }),
+    ) as unknown as APIEvent;
+
+    await forwardMcp(event, '/token');
+
+    expect(seen?.headers.get('x-orbit-client-ip')).toBe('203.0.113.7');
+    expect(seen?.headers.get('x-orbit-client-ip-mac')).toBe(await hmacHex('203.0.113.7'));
+  });
+
+  it('replaces whatever the client sent in those headers', async () => {
+    let seen: Request | undefined;
+    vi.stubGlobal(
+      'fetch',
+      async (request: Request) => ((seen = request), new Response('{}', { status: 200 })),
+    );
+
+    // A client sending its own pair must not reach the edge: the proxy
+    // overwrites it with the platform-derived pair.
+    const event = createRequestEvent(
+      new Request('https://orbit.test/api/mcp/register', {
+        method: 'POST',
+        headers: {
+          'cf-connecting-ip': '203.0.113.7',
+          'x-orbit-client-ip': '198.51.100.9',
+          'x-orbit-client-ip-mac': 'not-a-mac',
+        },
+        body: '{}',
+      }),
+    ) as unknown as APIEvent;
+
+    await forwardMcp(event, '/register');
+
+    expect(seen?.headers.get('x-orbit-client-ip')).toBe('203.0.113.7');
+    expect(seen?.headers.get('x-orbit-client-ip-mac')).toBe(await hmacHex('203.0.113.7'));
+  });
+
+  it('sends no pair when the platform set no address', async () => {
+    let seen: Request | undefined;
+    vi.stubGlobal(
+      'fetch',
+      async (request: Request) => ((seen = request), new Response('{}', { status: 200 })),
+    );
+
+    // Local development: no platform header, and even a client-sent
+    // pair is dropped — the edge then keys on its own address hop.
+    const event = createRequestEvent(
+      new Request('https://orbit.test/api/mcp', {
+        method: 'POST',
+        headers: { 'x-orbit-client-ip': '198.51.100.9', 'x-orbit-client-ip-mac': 'not-a-mac' },
+        body: '{}',
+      }),
+    ) as unknown as APIEvent;
+
+    await forwardMcp(event, '');
+
+    expect(seen?.headers.has('x-orbit-client-ip')).toBe(false);
+    expect(seen?.headers.has('x-orbit-client-ip-mac')).toBe(false);
+  });
+});

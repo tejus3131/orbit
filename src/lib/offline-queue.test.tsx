@@ -28,6 +28,13 @@ import {
   type QueuedAction,
 } from './offline-queue';
 import {
+  QueuedTransportError,
+  claimAuthor,
+  hasLiveAuthor,
+  isSending,
+  trackAuthorSend,
+} from './outbox-authors';
+import {
   __setOutboxBackend,
   outboxEnqueue,
   outboxListAll,
@@ -275,5 +282,123 @@ describe('the public offline queue API (#256)', () => {
       seen.every((action) => action.state === 'waiting'),
     );
     expect(queue.map((action) => action.id)).toEqual(['r-plain', 'r-force']);
+  });
+});
+
+// ── the author-send wrapper's refusal verdicts (#251 vs #256) ──────────────
+// Every queue-backed surface (the dashboard's board create/delete, the
+// chat panels, the drawer comments) wraps its dispatch in
+// trackAuthorSend: these pin which refusals mark the record failed and
+// which keep it waiting for the sign-in round trip.
+describe('trackAuthorSend (#251)', () => {
+  beforeEach(() => {
+    __setOutboxBackend(memoryBackend());
+  });
+
+  it('a session refusal keeps the record waiting — never marked failed', async () => {
+    await seed({ id: 'tas-auth', kind: 'board-created' });
+    // The wire shape of a refused session over a server function: only
+    // the error's properties survive the round-trip (#251).
+    const refusal = {
+      name: 'AuthRequiredError',
+      code: 'AUTH_REQUIRED',
+      message: 'Sign in first',
+      status: 401,
+    };
+    claimAuthor('tas-auth');
+    const send = trackAuthorSend({
+      userId: () => 'u1',
+      opId: 'tas-auth',
+      send: () => Promise.reject(refusal),
+    });
+    await expect(send()).rejects.toMatchObject({ message: 'Sign in first' });
+    // The record stays WAITING: no refusal state, no reason — the
+    // sign-in round trip re-sends it, exactly as the board outbox and
+    // the app drainer already keep theirs. The claim releases like any
+    // refusal's: a drain may re-adopt the record.
+    const [record] = await outboxListAll('u1');
+    expect(record?.state).toBeUndefined();
+    expect(record?.reason).toBeUndefined();
+    expect(hasLiveAuthor('tas-auth')).toBe(false);
+  });
+
+  it('a fresh action’s refusal is the screen’s alone — the record never enters the queue (#267 rule 1)', async () => {
+    await seed({ id: 'tas-refuse', kind: 'board-created' });
+    const send = trackAuthorSend({
+      userId: () => 'u1',
+      opId: 'tas-refuse',
+      send: () => Promise.reject(new Error('The workspace is full')),
+    });
+    await expect(send()).rejects.toThrow('The workspace is full');
+    // One place per failure: the surface's own failure line owns it —
+    // the durable queue never hears about the change.
+    expect(await outboxListAll('u1')).toHaveLength(0);
+    expect(hasLiveAuthor('tas-refuse')).toBe(false);
+  });
+
+  it('a queued change’s later refusal is the queue panel’s alone — the record keeps the plain reason (#267 rule 3)', async () => {
+    await seed({ id: 'tas-requeue', kind: 'board-created' });
+    const send = trackAuthorSend({
+      userId: () => 'u1',
+      opId: 'tas-requeue',
+      send: () => Promise.reject(new Error('The workspace is full')),
+      // The change already waited in the queue (a park, or a replay).
+      requeued: () => true,
+    });
+    await expect(send()).rejects.toThrow('The workspace is full');
+    const [record] = await outboxListAll('u1');
+    expect(record?.state).toBe('failed');
+    expect(record?.reason).toBe('The workspace is full');
+  });
+
+  // #270 — the mid-send drop flake, deterministic: the queue snapshot
+  // derives 'sending' live from the in-flight set, but only store
+  // changes poke its refresh. A send that parks (the fetch aborts,
+  // e2e/support/network.ts's dropMidSend) makes NO store change for the
+  // unmarked kinds — so the snapshot froze at 'sending' and the queue
+  // panel's Cancel (hidden while 'sending') never reappeared.
+  it('a mid-send drop parks the row back to waiting — the panel’s Cancel reappears (#270)', async () => {
+    await seed({
+      id: 'ms-card',
+      kind: 'create-card',
+      payload: { kind: 'create-card', tempId: 't-ms' },
+    });
+    // The enqueue poke's refresh has run: the row reads waiting.
+    await freshQueue('ms-card');
+    claimAuthor('ms-card');
+    let rejectSend: ((error: unknown) => void) | undefined;
+    const send = trackAuthorSend({
+      userId: () => 'u1',
+      opId: 'ms-card',
+      // The dispatch holds on the wire until the drop.
+      send: () => new Promise((_, reject) => (rejectSend = reject)),
+    });
+    const inFlight = send();
+    // A store change while the dispatch is on the wire: the refresh it
+    // pokes must see the row sending — the state the snapshot then
+    // holds when the drop lands.
+    await seed({ id: 'ms-other', kind: 'move-card' });
+    const sending = await freshQueue(
+      'ms-card',
+      (queue) => queue.find((action) => action.id === 'ms-card')?.state === 'sending',
+    ).catch((error) => {
+      throw new Error(`the on-wire refresh never saw 'sending': ${String(error.message)}`);
+    });
+    expect(sending.find((action) => action.id === 'ms-card')?.state).toBe('sending');
+    // The connection drops mid-send: the fetch rejects with the abort
+    // shape ("Failed to fetch" — the tracker's verdict may lag the
+    // failure, so the shape alone must classify it) and the outbox
+    // parks the record.
+    rejectSend?.(new TypeError('Failed to fetch'));
+    await expect(inFlight).rejects.toBeInstanceOf(QueuedTransportError);
+    // The in-flight entry is gone…
+    expect(isSending('ms-card')).toBe(false);
+    // …and the row must come back as waiting — Cancel visible again.
+    // On the bug the snapshot froze at 'sending' forever.
+    const queue = await freshQueue(
+      'ms-card',
+      (seen) => seen.find((action) => action.id === 'ms-card')?.state === 'waiting',
+    );
+    expect(queue.find((action) => action.id === 'ms-card')?.state).toBe('waiting');
   });
 });

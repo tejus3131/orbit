@@ -5,8 +5,8 @@
 // accessors, and the callbacks still run the route's state.
 import { Show } from 'solid-js';
 
-import { CardDrawer } from '../CardDrawer';
 import { PanelBoundary } from '../../PanelBoundary';
+import { CardDrawer } from './lazy-panels';
 import type { BoardActions } from './create-board-actions';
 import type { BoardOps } from './create-board-ops';
 import type { BoardSync } from './create-board-sync';

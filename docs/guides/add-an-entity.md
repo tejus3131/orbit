@@ -4,7 +4,7 @@
 **Status:** Active
 **Owner:** Tejus Gupta
 **Created:** 2026-12-01
-**Last verified:** 2026-12-01
+**Last verified:** 2026-12-07
 **Describes:** current
 **Purpose:** The steps for adding a new kind of thing (a table) to Orbit: migration, RLS, revision and events wiring, realtime, the client store, and the cache, as the code does it today.
 
@@ -45,16 +45,22 @@ Rules this codebase follows:
 
 - **Scope columns.** Carry `board_id` (or `card_id`, or `workspace_id`)
   so RLS and realtime filters have something to key on. Card-side tables
-  that only carry `card_id` can't be filtered by board in
-  `postgres_changes`. `boardStream` has to bind them unfiltered
-  (`card_tags`, `card_assignees`, `card_comments`, `card_counters` in
-  `src/lib/boards/stream.ts`), and that costs every viewer.
+  that only carry `card_id` can't be filtered by board natively; since #296 their triggers
+  broadcast on the board topic instead (0131/0133), so the filter problem
+  no longer exists — but the denormalized `board_id` still keeps the payload
+  routable.
 - **Deletion policy.** Decide whether rows can be deleted. Orbit keeps a
-  "time capsule": cards, tags, and lists that still hold cards can't be
-  deleted except through `orbit.purge`-gated paths (`guard_card_delete`,
-  `guard_tag_delete`, `guard_list_delete`, latest definitions in
-  `0085_rebrand_orbit.sql`). If history will reference the entity by id,
-  copy that pattern.
+  "time capsule": cards and tags can't be deleted except through
+  `orbit.purge`-gated paths (`guard_card_delete`, `guard_tag_delete`,
+  latest definitions in `0085_rebrand_orbit.sql`). Lists are the one
+  soft-delete (`0115`, card #268): a list with no open cards is marked
+  (`deleted_at`/`deleted_by`) and hidden by the SELECT policy — its
+  resolved cards keep the row, so `cards.list_id`'s cascade never fires —
+  and the hard row-delete refuses while an open card remains, stepping
+  aside once every card is resolved (`guard_list_delete`, latest
+  definition `0126_list_delete_guard_open_cards.sql`; `orbit.purge`
+  stands it down). If
+  history will reference the entity by id, copy one of those patterns.
 - **Expand only.** The table, and any columns you add to existing tables,
   must be additive so a code revert stays safe. See
   `docs/runbooks/rollback.md` §4 on PR #114 (open on `preview`).
@@ -162,22 +168,11 @@ set the GUC.
 
 ## 4. Realtime
 
-Add the table to the publication if any live surface must react to it:
-
-```sql
-alter publication supabase_realtime add table public.widgets;
-```
-
-Then bind it in the server-side `live()` producer that owns the surface.
-See [add-a-realtime-event.md](./add-a-realtime-event.md). A table missing
-from the publication doesn't fail the subscribe: it shows up only as a
-`system` error after the join, which every producer logs
-(`[boardStream] realtime system error`).
-
-**Today vs target:** ADR-3 targets typed broadcast events on one board
-topic and one workspace topic. Today every live surface is
-`postgres_changes` bound in a server `live()` generator, which re-reads or
-folds (audit A-36).
+If a live surface must react to the table, give it a database trigger that
+broadcasts on the board, workspace or personal topic (ADR-0030), and decode
+the envelope on the client. There is no publication binding and no server
+`live()` producer. Follow
+[add-a-realtime-event.md](./add-a-realtime-event.md).
 
 ## 5. Types
 
@@ -203,19 +198,18 @@ snapshot the board stream yields:
   `card_tags` and `card_counters`)
 - the fold (`src/lib/board-fold.ts`), if row events for it should apply
   in memory instead of forcing a card re-fetch or a re-snapshot
-- `mergeBoardSnapshot` / `clone` in `src/lib/sync.ts` if it's a new
+- `mergeBoardSnapshot` / `clone` in `src/lib/sync/board.ts` if it's a new
   top-level array
 
 ## 7. The client store
 
 **Today vs target:** the L2 entity store (`src/lib/entity-store.ts`)
-holds **only tags and `card_tags` join rows** (its header: "Scope of
-Phase 1"). Every other entity still lives inside the view-shaped
-snapshots the engines hold (`BoardSnapshot`, `WorkspaceDetail`). The
-target is one store for every entity (L2 → Owns).
+holds every entity the views resolve by id: tags, cards, lists, boards,
+comment counters and the workspace roster. The engines still merge
+page-shaped snapshots (`BoardSnapshot`, `WorkspaceDetail`) and feed the
+store from them (L2 and L3, Known violations).
 
-If your entity is a shared vocabulary whose name shows on many surfaces
-(the canonical test), put it in the store the way tags are:
+A new entity goes in the store the way tags did:
 
 1. **State entry** keyed by id in `State`, plus any scope index (like
    `workspaceTagIds`). Store ids in the index, not row copies.
@@ -224,7 +218,7 @@ If your entity is a shared vocabulary whose name shows on many surfaces
    on every poll.
 3. **Ingest sites**: extend `ingestBoardSnapshot` and/or
    `ingestWorkspaceDetail`. Engines call these from their `ingest`
-   option on every durable emission (`createEngine` in `src/lib/sync.ts`,
+   option on every durable emission (`createEngine` in `src/lib/sync/engine.ts`,
    and the `ingest` closures in `src/components/board/route/create-board-sync.ts`
    and `create-workspace-sync.ts`). Nothing
    else writes the store (L2 rule 2).
@@ -234,19 +228,15 @@ If your entity is a shared vocabulary whose name shows on many surfaces
 6. Views read through `useEntities()`, never a props-threaded slice
    (ui-data.md rule 1).
 
-Otherwise, extend the snapshot type and read it from the engine's
-`view()`. That's the honest current pattern for card-shaped data, and
-it's what L2 is meant to retire.
-
 ## 8. Cache key
 
-The IndexedDB cache is `src/lib/cache.ts` (300 entries, 7-day TTL, LRU,
+The IndexedDB cache is `src/lib/cache.ts` (1,000 entries, 30-day TTL, LRU,
 user-scoped through `cacheSetUser`).
 
-**Today vs target:** keys are **view-shaped**: `board:${id}`,
-`ws-detail:${id}`, and more (audit A-38). Only tags are per-entity
-(`tag:${id}`, written by `writeTags`). The target is `type:id` for every
-entity (L2 rule 5).
+**Today vs target:** entity rows are cached per entity (`type:id`, the
+keys in `src/lib/entity-cache.ts`), and view-shaped keys (`board:${id}`,
+`ws-detail:${id}`, and more) are still written beside them. The target is
+`type:id` only (L2 rule 5).
 
 - If the entity rides an existing snapshot, it's cached with that
   snapshot. Nothing to add, but check the snapshot stays bounded
@@ -274,7 +264,7 @@ should touch it, continue with
 - [ ] `bump_board_revision` trigger attached (board-scoped), with a `when` arm for card-side tables
 - [ ] Mutations log through `log_event` with `{id, name}` snapshots in `detail`
 - [ ] `agent` column + `orbit_mark_agent_origin` trigger if agents can create it
-- [ ] Added to `supabase_realtime` and bound in the owning `live()` producer
+- [ ] Broadcast trigger on the owning topic, and the envelope decoded (if a live surface reacts)
 - [ ] `src/types/database.generated.ts` regenerated (`pnpm db:types`); `pnpm typecheck` clean
 - [ ] Snapshot / fold / merge updated, or entity-store entry + ingest + selectors + `clear()`
 - [ ] Cache: rides a snapshot key, or `type:id` write-through; `VERSION` bumped if a shape broke

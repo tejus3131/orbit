@@ -4,7 +4,7 @@
 **Status:** Active  
 **Owner:** Tejus Gupta <hello@tejusgupta.dev>  
 **Created:** 2026-11-23  
-**Last verified:** 2026-12-01  
+**Last verified:** 2026-12-07  
 **Describes:** evidence (the diagnosis, dated 2026-11-23) + target (the four layers and the budgets); status lives in `docs/architecture/overview.md`  
 **Review trigger:** a performance phase lands or the budget model changes  
 **Purpose:** Why the app was slow and the architecture that fixes it.
@@ -20,7 +20,7 @@ optimised."**
 ## The diagnosis (as of 2026-11-23)
 
 Orbit already has the hard half of a fast architecture. The **write path**
-(`src/lib/sync.ts`) is the same outbox design Linear uses: a user action
+(`src/lib/sync/engine.ts`) is the same outbox design Linear uses: a user action
 applies to the local view instantly, the server call's resolution is the ACK,
 live-stream echoes retire the op, failures surface with the exact error. No
 spinner on any mutation, edits feel instant, other viewers see provisional
@@ -36,10 +36,10 @@ The **read path** undoes it. Every _opening_ in the app is a cold fetch:
   `live()` producer: auth check → realtime channel subscribe → initial
   snapshot fetch. The subscribe alone costs hundreds of milliseconds before
   the first byte of data.
-- **Board open** — `boardStream` runs `snapshot()`: six parallel Supabase
-  queries (board, lists, cards + tags, activity head, access, stats) and
-  re-runs them **for every connected viewer** on **every** change on the
-  board (coalesced, but still a full re-snapshot, not a delta).
+- **Board open** — `getBoardSnapshot` runs `snapshot()`: six parallel Supabase
+  queries (board, lists, cards + tags, activity head, access, stats) once per
+  open and on a resync; since #296 changes arrive as v2 board-topic envelopes
+  folded in memory, not as re-snapshots.
 - **Notifications warm nothing.** A notification arrives pointing at card
   #45 — clicking it starts every fetch from zero.
 
@@ -104,8 +104,10 @@ SolidStart to their client model. Extend, don't replace.
 3. **Prefetch by journey.** Warm the cache where the user is _about_ to go:
    a notification arrives → its card, board and chats stream into the cache
    on `requestIdleCallback`; a board-grant arrives → the board snapshot
-   loads in the background; the dashboard → the most recently used boards.
-   Prefetch is always idle-time, always cancellable, never blocking.
+   loads in the background; the dashboard → the most recently used boards;
+   the pointer (#139) → a hovered board tile warms its snapshot, a hovered
+   card warms the two streams its drawer opens. Prefetch is always
+   idle-time, always cancellable, never blocking.
 4. **Bounded stores.** The cache is not "cache everything forever." It keeps
    what's open, what notifications point at, and the most recently used
    boards; everything else ages out (LRU + per-entity TTL). Heavy streams
@@ -132,14 +134,115 @@ Perf rows. This doc keeps the diagnosis, the rationale and the budgets.
 
 "Fast" needs numbers, and the perf marks (Perf 0) measure them. Targets:
 
-| Path                                              | Budget       |
-| ------------------------------------------------- | ------------ |
-| Warm open of any cached view (paint from cache)   | ≤ 100 ms     |
-| Warm open to interactive (composer usable)        | ≤ 200 ms     |
-| Cold open of a panel (first visit, cache empty)   | ≤ 1.5 s p95  |
-| Local mutation → visible to another viewer (echo) | ≤ 500 ms p95 |
-| Delta apply (revalidate) on an open view          | ≤ 300 ms p95 |
+| Path                                              | Budget                                                                                |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| Warm open of any cached view (paint from cache)   | ≤ 100 ms                                                                              |
+| Warm open to interactive (composer usable)        | ≤ 200 ms                                                                              |
+| Cold open of a panel (first visit, cache empty)   | ≤ 1.5 s p95                                                                           |
+| Notification click → card open (prefetched, #139) | ≤ 200 ms                                                                              |
+| Local mutation → visible to another viewer (echo) | ≤ 500 ms p95                                                                          |
+| Delta apply (revalidate) on an open view          | ≤ 300 ms p95 (≥ 7 nights; per-night breaches are reported, [#314](#perf-marks-in-ci)) |
+
+The long-column criterion (card #139 — "a column with 1,000 cards scrolls
+at 60 fps on mid Android") is measured, CPU-throttled, by
+[`scripts/trace-column.mjs`](../../scripts/trace-column.mjs); its
+committed summary lives at
+[`perf-traces/column-trace-1000.emulated.json`](./perf-traces/column-trace-1000.emulated.json)
+— explicitly EMULATION (4× CDP throttle on desktop Chromium); the real
+mid-range Android trace is the maintainer's.
 
 Cold opens are bounded by physics (browser → Worker → Supabase and back);
 the budget above is honest about that. Everything the user does a second
 time must be instant — that is the rule, and the cache is how we keep it.
+
+### Perf marks in CI
+
+The budgets above are enforced, not aspirational. The marks only exist
+in a browser, so the gate rides the perf journey's nightly artifact
+(W6 in [`runbooks/ci-cd.md`](../runbooks/ci-cd.md)): after J10 runs,
+`pnpm check:perf`
+([`scripts/check-perf-budgets.mjs`](../../scripts/check-perf-budgets.mjs), #159)
+judges each open label's p95 (warm and cold separately) and each
+revalidate label's p95 against these rows — warm open ≤ 100 ms,
+cold open ≤ 1.5 s, revalidate ≤ 300 ms — and fails the nightly run on a
+regression. The journey itself asserts instrumentation only (a
+wall-clock bound there would flake); the budget step is the tripwire.
+Ceilings only ever shrink, like the JS table below.
+
+**Wire-bound marks are reported, not failed (#314).** The cold-open and
+revalidate ceilings were calibrated where the worker↔Supabase wire is
+~0 ms and labels carry many samples; the nightly has neither. It
+records n = 1–2 samples per label on a wire the environment swings
+2–5× between runs (preview dispatches of 2026-12-05, same code minutes
+apart: every server function uniformly ~2× slower, runner colo PDX →
+IAD, warm opens unchanged at 2–12 ms; `cf-placement: local-*` every
+night — Supabase fronts `*.supabase.co` with its own edge, so Smart
+Placement's analysis sees fast fetches and keeps the worker
+request-local, voiding ADR-0027's premise for these fetches). A code
+regression inflates specific paths; the environment inflates everything
+at once — a per-night absolute ceiling cannot tell the two apart at
+n = 1, and this doc already assigns the absolute verdict for preview to
+the p95 over ≥ 7 nights (the maintainer-filled column of
+[`target.md`](./target.md)). So `check:perf` splits the classes:
+
+- **Enforced — a breach fails the run:** warm opens (the cache
+  contract) and the notification journey (prefetched). Their marks are
+  wire-free, stable at 2–17 ms across every run; a breach is the app's,
+  always.
+- **Reported — a breach prints a `::warning::` annotation and a `warn`
+  row, and the run stays green:** cold opens and revalidates. Their
+  absolute numbers accumulate into the ≥ 7-night p95 column, where the
+  documented verdict happens; a sustained regression is the same
+  warning every night, impossible to miss in the table.
+
+The report also prints the night's wire allowance —
+`1.25 × the MEDIAN cold open` — as context beside each revalidate row
+(`base 300 + wire`): what the same night's query path demonstrably
+delivered, so a reported breach can be read against the wire it rode.
+The median anchors it, not the max: one spiked sample (run 6's
+dashboard-open 2159 ms) must not inflate the allowance the way the
+max-anchored first cut let it (2699 ms).
+
+First load also carries a lab gate: `pnpm check:lighthouse`
+([`scripts/check-lighthouse.mjs`](../../scripts/check-lighthouse.mjs), #159)
+runs in the quality `client` job on every UI PR — the built Worker
+served by `wrangler dev --local` with placeholder vars (the public pages
+make no Supabase call), lighthouse driving the pinned Playwright
+Chromium across `/`, `/sign-in`, `/contact`, `/docs/mcp` and
+`/legal/privacy`. Ceilings (LCP ≤ 2.4 s, CLS ≤ 0.05, TBT ≤ 200 ms — TBT
+is INP's lab proxy) were set from the first measured run (#159: LCP
+912–920 ms, CLS 0.000, TBT ≤ 8 ms) and sit at the Core Web Vitals
+"good" boundaries with runner headroom, not at the baseline. The same
+check also judges the four Lighthouse CATEGORY scores (performance,
+accessibility, best-practices, SEO) — each must score ≥ 0.9, the
+"good" band's floor (#159's second pass: the measured pages score
+0.96–1.00). Lab numbers are orientation, not truth — the field-side
+signal is the app's own marks above and the telemetry sink.
+
+### First-load JS (per route, gzip)
+
+First load is the one thing the cache can't help (perf rule 9), so each
+measured route carries a ceiling, enforced by `pnpm check:bundle`
+([`scripts/check-bundle.mjs`](../../scripts/check-bundle.mjs), quality
+`client` job): the entry chunk's static import closure plus the route
+chunk's — dynamic imports and the chunks they pull are deliberately NOT
+initial JS. Ceilings only ever shrink; landing a split means landing the
+smaller number in the same PR. #138 set the first ceilings (from the
+322/386/318/316 KiB baseline: posthog-js moved to an idle dynamic import,
+the card drawer / chat / settings panels became lazy chunks, and
+marked + DOMPurify now ride the first markdown render):
+
+| Route                         | Ceiling (gzip KiB) |
+| ----------------------------- | ------------------ |
+| `/`                           | 210                |
+| `/b/:boardId`                 | 224                |
+| `/w/:workspaceId/tags/:tagId` | 205                |
+| `/docs/mcp`                   | 204                |
+
+`/b/:boardId` has been raised twice since #138 set it: → 222 (#134
+slice 3 — the L2 store now normalizes the workspace roster the board
+route's own sync ingests) and → 224 (#135 — the entity cache's
+hydration join plus the drawer/dashboard store reads landed together
+at 222.0, exactly on the line; both are load-bearing first-paint
+reads). The reasoned history lives in `scripts/check-bundle.mjs`,
+where the number lives.

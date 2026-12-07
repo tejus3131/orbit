@@ -156,7 +156,7 @@ Rules:
 - Changing an RPC signature means adding a new function (or overload) and
   retiring the old one in a later contract release. The MCP edge function
   calls `mcp_exec(p_user_id, p_op, p_arg, p_workspace_ids, p_ws_ops)` by
-  name (`supabase/functions/mcp/index.ts`). If you change that signature,
+  name (`supabase/functions/mcp/http.ts`). If you change that signature,
   an older function deploy breaks.
 - RLS policy changes are schema changes. Tightening a policy is the
   contract step for whatever relied on it.
@@ -198,8 +198,10 @@ Supabase credentials, and agents don't hold those.
    `api_tokens`).
 
 5. **Database:** if a migration is the cause, write the forward fix
-   (section 3) and ship it as a hotfix PR to `main`. If data was
-   destroyed, go to [backup-restore.md](./backup-restore.md).
+   (section 3) and ship it as a hotfix PR to `main` — the whole path
+   (who may ship it, its gates, the bypass escape hatch, the automatic
+   backport) is [hotfix.md](./hotfix.md). If data was destroyed, go to
+   [backup-restore.md](./backup-restore.md).
 6. **Make the revert durable.** A dashboard rollback isn't recorded in
    git. The next deploy that touches the Worker paths will re-ship
    whatever is on `main`. Land the revert PR (section 2) straight away.

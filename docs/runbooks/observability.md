@@ -5,7 +5,7 @@
 **Owner:** Tejus Gupta <hello@tejusgupta.dev>  
 **Created:** 2026-11-26  
 **Last reviewed:** 2026-12-04  
-**Last verified:** unverified  
+**Last verified:** 2026-12-07  
 **Describes:** current  
 **Review trigger:** event taxonomy or free-tier budget changes  
 **Purpose:** What we measure, where it goes, and the free-tier budget.
@@ -24,18 +24,30 @@ quarterly decision cadence. Read both before adding any event.
 
 ## The stack
 
-| Tool                         | What it gives us                                                                                      | Free tier                                                                                                        | Cost control                                                                                                                                      |
-| ---------------------------- | ----------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| PostHog Cloud                | product analytics, feature flags, experiments, session replay, exceptions                             | Free monthly allowances; feature flags include 1M requests. Group Analytics is paid and excluded by the $0 rule. | Stay within free limits; lean taxonomy, sampled replays                                                                                           |
-| Workers Logs                 | server-side logs: `[perf]` slow reads, `[boardStream]` fold/resync lines, channel errors              | 3-day retention                                                                                                  | the escape hatch is Axiom Personal (500GB/mo) if retention ever matters                                                                           |
-| `perf.ts` marks              | client-side p50/p95 per open path (the `?perf=1` panel)                                               | free (ours)                                                                                                      | a batched sink → PostHog counters, not one event per mark                                                                                         |
-| `Server-Timing`              | per server function: auth/db/total ms + the Supabase round-trip count (`src/server/server-timing.ts`) | free (a response header — devtools and the perf journey read it; nothing is sent per request)                    | timings + a count only, by URL-prefix classification — no SQL, ids or paths                                                                       |
-| `serverLog` + `X-Request-Id` | server 5xx lines: level, request id, route pattern, error code (`src/server/logger.ts`, card #122)    | Workers Logs free tier (3-day retention)                                                                         | structured JSON, the error ID echoed on the response — the raw error message never reaches the line (card text can ride in it); frame-only stacks |
+| Tool                         | What it gives us                                                                                                                                            | Free tier                                                                                                                | Cost control                                                                                                                                                                                                 |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| PostHog Cloud                | product analytics, feature flags, experiments, session replay, exceptions                                                                                   | Free monthly allowances; feature flags include 1M requests. Group Analytics is paid and excluded by the $0 rule.         | Stay within free limits; lean taxonomy, sampled replays                                                                                                                                                      |
+| Workers Logs                 | server-side log lines from the leveled logger (`src/lib/logger.ts`, card #140): `[perf]` slow reads, push and event-log failures — all JSON, all warn/error | 0.5 GB/day ingestion, 7-day retention (the 2026-12-01 observability pricing; verified in [`capacity.md`](./capacity.md)) | the escape hatch is Axiom Personal (500GB/mo) if retention ever matters; the per-snapshot fold/resync traces are debug — dev/test only, compiled out of production, so a chatty path never spends the budget |
+| `perf.ts` marks              | client-side p50/p95 per open path (the `?perf=1` panel)                                                                                                     | free (ours)                                                                                                              | a batched sink → PostHog counters, not one event per mark                                                                                                                                                    |
+| `Server-Timing`              | per server function: auth/db/total ms + the Supabase round-trip count (`src/server/server-timing.ts`)                                                       | free (a response header — devtools and the perf journey read it; nothing is sent per request)                            | timings + a count only, by URL-prefix classification — no SQL, ids or paths                                                                                                                                  |
+| `serverLog` + `X-Request-Id` | server 5xx lines: level, request id, route pattern, error code (`src/server/logger.ts`, card #122)                                                          | Workers Logs free tier (0.5 GB/day ingestion, 7-day retention)                                                           | structured JSON, the error ID echoed on the response — the raw error message never reaches the line (card text can ride in it); frame-only stacks                                                            |
+| `mcpLog` + `X-Request-Id`    | the MCP edge function's 5xx lines: level, request id, tool name, catalogue code (`supabase/functions/mcp/logger.ts`, card #122)                             | Supabase edge-function logs (platform-included)                                                                          | structured JSON, the request id echoed on the response — the ORB_ handle only, never the DB error's DETAIL text (it carries user content) or any tool arg                                                    |
 
 Local dev sends nothing (`import.meta.env.DEV` guard on the sink); the
 PostHog key is `VITE_`-prefixed — public by design. The project's
 configuration record — free-tier allowances, the one-project/one-property
 environment split, and flag governance — is [`posthog.md`](./posthog.md).
+
+The vendor-side numbers in this doc (PostHog's free-tier allowances,
+Workers Logs' retention, Axiom's Personal-tier allowance) are recorded
+from the providers' plans and project settings, not from this repo: the
+2026-12-05 verification pass checked every claim against the code,
+workflows, and scripts, and could not re-check vendor limits or live
+project settings — treat those as last-verified where their canonical
+doc says so ([`posthog.md`](./posthog.md), verified live 2026-12-03).
+The vendor limit pages themselves were re-verified 2026-12-05 in
+[`capacity.md`](./capacity.md) (card #141), which is now the canonical
+record for every free-tier ceiling, including Workers Logs'.
 
 ## The event taxonomy
 
@@ -44,30 +56,39 @@ event below answers a question we have already needed to answer by reading
 code. Names are `snake_case`, no PII — user/workspace identities are the
 existing UUIDs, never emails or display names.
 
-| Event                      | Properties                                                                                                                                                                                           | Answers                                                                                                                                                                                                                                                           |
-| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `page_open`                | `route`, `authed`, `warm`, `p50_ms`, `p95_ms`, `count` — one event per (open-mark label, minute bucket, warm/cold side)                                                                              | is the redesign faster; where do users go                                                                                                                                                                                                                         |
-| `panel_open`               | `panel`, `authed`, `warm`, `p50_ms`, `p95_ms`, `count` — same bucketing and split                                                                                                                    | the budgets table's reality check, warm vs cold — a cold p95 inside the ≤1.5s budget with a warm p95 outside the ≤100ms one means the cache, not the fetch, is the problem                                                                                        |
-| `mutation_echo`            | `op_kind`, `ms`, `ok`, `remote` (author's own op vs a received provisional)                                                                                                                          | is the outbox meeting its budgets — the author's echo retirement, and (with `remote: true`) the receiver's provisional→echo, which is the ≤500ms cross-viewer budget in [`performance.md`](../architecture/performance.md)                                        |
-| `op_failed`                | `op_kind`, `error_code` (catalogue code or null) — never the summary or the message: both carry user text                                                                                            | which write kinds actually fail, and with which catalogue codes — the retry/tray UX's reality check (#121)                                                                                                                                                        |
-| `sync_resync`              | `trigger` (`access` \| `board-delete` \| `vocabulary` \| `periodic`), `ms`                                                                                                                           | resyncs should be rare — a spike means a one-row change is falling off the fold (the canonical test, caught in prod)                                                                                                                                              |
-| `sync_ingest_malformed`    | `shape` (`null` \| `no_board` \| `no_cards`)                                                                                                                                                         | the #231 lesson: a snapshot shape the server never sends once threw inside the engine's merge effect and halted the page silently — the boundary now skips and reports it, so even one event is a wire or hydration bug to fix                                    |
-| `ui_error`                 | `panel`, `route`, `code`, `name`, `error_id`, `release`, `stack` (frame lines only, or null) — one per error a boundary catches (cards #118/#122), deduped per (panel, route, name, code) within 5 s | which surfaces actually fail in the wild — the `error_id` is the handle the user can report (it matches the ID the boundary shows), and `code` is the catalogue handle; the message, titles and emails never travel (`src/lib/errors/report.ts` is the sanitiser) |
-| `client_error`             | `source` (`window` \| `rejection`), `route`, `code`, `name`, `error_id`, `release`, `stack` — the errors NO boundary caught (card #122), same dedupe + per-load cap                                  | the unhandled half of client failures: a crash the boundaries never saw, with the same no-content allowlist — the SDK's `$exception` autocapture is OFF because it sends the raw exception message                                                                |
-| `dashboard_empty_shown`    | —                                                                                                                                                                                                    | the dashboard's "no boards in this workspace" painted — the create-first-board activation moment; the render gate (held by J0's journeys) keeps "still loading" from ever reading as "no boards"                                                                  |
-| `cache_hit` / `cache_miss` | `entity_type`, `count` — **aggregated**: one counter per (type, hit/miss, minute), never per read                                                                                                    | did the cache layer earn its complexity                                                                                                                                                                                                                           |
-| `mcp_tool_call`            | `tool`, `op`, `workspace_id`, `ms`, `ok`, `rows` — captured in the MCP edge function                                                                                                                 | what agents actually do; which ops earn their surface                                                                                                                                                                                                             |
-| `fold_applied`             | batch size, card fetches, duration — _not yet instrumented; lands with the sync-health dashboard work_                                                                                               | the fold's health as it grows event kinds                                                                                                                                                                                                                         |
+| Event                      | Properties                                                                                                                                                                                                                                                                                                                                                                        | Answers                                                                                                                                                                                                                                                                                                                                                  |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `page_open`                | `route`, `authed`, `warm`, `p50_ms`, `p95_ms`, `count` — one event per (open-mark label, minute bucket, warm/cold side)                                                                                                                                                                                                                                                           | is the redesign faster; where do users go                                                                                                                                                                                                                                                                                                                |
+| `panel_open`               | `panel`, `authed`, `warm`, `p50_ms`, `p95_ms`, `count` — same bucketing and split                                                                                                                                                                                                                                                                                                 | the budgets table's reality check, warm vs cold — a cold p95 inside the ≤1.5s budget with a warm p95 outside the ≤100ms one means the cache, not the fetch, is the problem                                                                                                                                                                               |
+| `mutation_echo`            | `op_kind`, `ms`, `ok`, `remote` (author's own op vs a received provisional)                                                                                                                                                                                                                                                                                                       | is the outbox meeting its budgets — the author's echo retirement, and (with `remote: true`) the receiver's provisional→echo, which is the ≤500ms cross-viewer budget in [`performance.md`](../architecture/performance.md)                                                                                                                               |
+| `op_failed`                | `op_kind`, `error_code` (catalogue code or null) — never the summary or the message: both carry user text                                                                                                                                                                                                                                                                         | which write kinds actually fail, and with which catalogue codes — the retry/tray UX's reality check (#121)                                                                                                                                                                                                                                               |
+| `sync_resync`              | `trigger` (`access` \| `board-delete` \| `vocabulary` \| `periodic`), `ms`                                                                                                                                                                                                                                                                                                        | resyncs should be rare — a spike means a one-row change is falling off the fold (the canonical test, caught in prod)                                                                                                                                                                                                                                     |
+| `sync_ingest_malformed`    | `shape` (`null` \| `no_board` \| `no_cards`)                                                                                                                                                                                                                                                                                                                                      | the #231 lesson: a snapshot shape the server never sends once threw inside the engine's merge effect and halted the page silently — the boundary now skips and reports it, so even one event is a wire or hydration bug to fix                                                                                                                           |
+| `$exception` (boundaries)  | PostHog's exception shape, message-free: `$exception_list` (one entry — `type` = sanitized name, `mechanism` {handled: true, 'generic'}, `stacktrace.frames` from the sanitized stack), `$exception_level: 'error'`, plus `panel`, `route`, `code`, `error_id`, `release` — one per error a boundary catches (cards #118/#122), deduped per (panel, route, name, code) within 5 s | which surfaces actually fail in the wild, in Error Tracking's native format — the `error_id` is the handle the user can report (it matches the ID the boundary shows), and `code` is the catalogue handle; the message, titles and emails never travel (`src/lib/errors/report.ts` is the reporting path; `src/lib/errors/sanitize.ts` is the sanitiser) |
+| `$exception` (unhandled)   | Same shape with `mechanism` {handled: false, 'onerror' \| 'onunhandledrejection'} and `source` (`window` \| `rejection`) instead of `panel`, plus `route`, `code`, `error_id`, `release` — the errors NO boundary caught (card #122), same dedupe + per-load cap                                                                                                                  | the unhandled half of client failures: a crash the boundaries never saw, with the same no-content allowlist — the SDK's `$exception` autocapture stays OFF because it sends the raw exception message; these events are hand-built in the SDK's ErrorTracking shape minus the message                                                                    |
+| `dashboard_empty_shown`    | —                                                                                                                                                                                                                                                                                                                                                                                 | the dashboard's "no boards in this workspace" painted — the create-first-board activation moment; the render gate (held by J0's journeys) keeps "still loading" from ever reading as "no boards"                                                                                                                                                         |
+| `cache_hit` / `cache_miss` | `entity_type`, `count` — **aggregated**: one counter per (type, hit/miss, minute), never per read                                                                                                                                                                                                                                                                                 | did the cache layer earn its complexity                                                                                                                                                                                                                                                                                                                  |
+| `mcp_tool_call`            | `tool`, `op`, `workspace_id`, `ms`, `ok`, `rows` — captured in the MCP edge function                                                                                                                                                                                                                                                                                              | what agents actually do; which ops earn their surface                                                                                                                                                                                                                                                                                                    |
+| `fold_applied`             | batch size, card fetches, duration — _not yet instrumented; lands with the sync-health dashboard work_                                                                                                                                                                                                                                                                            | the fold's health as it grows event kinds                                                                                                                                                                                                                                                                                                                |
 
-Every event also carries the `app_environment` and `release` super
-properties (`preview` \| `production` — the one-project split,
-[`posthog.md`](./posthog.md); `preview-rN` \| `release-rN` — the deploy's
+Every client-sink event also carries the `app_environment` and
+`release` super properties (`preview` \| `production` — the
+one-project split, [`posthog.md`](./posthog.md); `preview-rN` \|
+`release-rN` — the deploy's
 tag, baked in at build time so a p95 shift can be attributed to a deploy;
 null on local dev, which sends nothing) and the SDK's automatic
-properties (`$current_url`, `$device_id`, …). The behavior layer's stable
+properties (`$current_url`, `$device_id`, …). The one server-captured
+event is the exception by construction: `mcp_tool_call` is POSTed to
+the capture API by the edge function
+(`supabase/functions/mcp/index.ts`), so it carries `app_environment`
+from `APP_ENV` and its own properties but no `release` and no SDK
+automatic properties. The behavior layer's stable
 core (`card_created`, `card_completed`, `chat_message_sent`,
-`teammate_invited`) landed with the sink; the rest of its taxonomy
-follows the redesigned surfaces, one PR behind them.
+`teammate_invited`) landed with the sink; the #225 drift close added
+`board_created`, `card_moved`, `tag_applied`, `notification_clicked`
+and `invite_accepted`; the rest of its taxonomy
+([data-playbook.md](../product/data-playbook.md)'s table) follows the
+redesigned surfaces, one PR behind them.
 
 The sink is `src/lib/telemetry.ts`: local dev sends nothing
 (`import.meta.env.DEV`), high-frequency paths (marks, cache reads)
@@ -84,17 +105,29 @@ need the label even off the tagged builds), and a `stack` reduced to
 frame lines with no query strings and no email-shaped text. The raw
 message never travels on any leg: it is the one field that freely
 carries card titles and emails. The SDK's `$exception` autocapture is
-therefore OFF (its events would carry the raw message); `ui_error`
-(boundaries) and `client_error` (unhandled window errors/rejections,
-installed by `startUnhandledErrorReporting`) are the only client error
-events. Volume is bounded twice: repeats of the same
-(source, panel, route, name, code) inside 5 s dedupe to one event (a
-render loop cannot burn the allowance), and a per-load cap of 20 drops
-everything after it. On the server, 5xx paths log one structured JSON
-line (`serverLog` in `src/server/logger.ts`: level, request id, route
-pattern, error code, sanitized name/stack) and the request id rides
-the response as `X-Request-Id` — the error ID a user report and the
-Workers Logs line share.
+therefore OFF (its events would carry the raw message); the client
+error events are `$exception` events built by hand in the SDK's
+ErrorTracking shape MINUS the message — boundary catches with `panel`
+and the handled mechanism, unhandled window errors/rejections with
+`source` and the onerror/onunhandledrejection mechanism — so Error
+Tracking, its alerts and the replay trigger read the standard stream
+without reading user content. Volume is bounded twice: repeats of the
+same (source, panel, route, name, code) inside 5 s dedupe to one event
+(a render loop cannot burn the allowance), and a per-load cap of 20
+drops everything after it. On the server, 5xx paths log one structured
+JSON line (`serverLog` in `src/server/logger.ts`: level, request id,
+route pattern, error code, sanitized name/stack) and the request id
+rides the response as `X-Request-Id` — the error ID a user report and
+the Workers Logs line share. That same error line is mirrored to
+PostHog as a sanitized `$exception` event (`src/server/exceptions.ts`)
+whose `error_id`/`request_id` IS that request id — one handle finds
+the log line and the event. The MCP edge function has the same mirror
+(`mcpLog` in `supabase/functions/mcp/logger.ts`): every unhandled
+throw and every `mcp_exec` failure logs one JSON line — level, request
+id, tool name, catalogue code — and the id rides the response as
+`X-Request-Id`, so an agent operator's report finds the exact line. A
+clean `ok: false` from a tool is a normal domain outcome, counted by
+the `mcp_tool_call` event, not a failure log.
 
 Per-phase additions land with the phase (the same PR that adds the path
 adds its event — the observability mirror of performance-rules 12).
@@ -124,7 +157,11 @@ adds its event — the observability mirror of performance-rules 12).
 ## Dashboards
 
 Built in the PostHog project with the sink's events (tiles populate as
-data flows; preview vs prod reads the `app_environment` filter):
+data flows; preview vs prod reads the `app_environment` filter). The
+tile definitions below are the spec this verification pass checked for
+self-consistency with the taxonomy — whether each tile exists as
+described in the live project is dashboard state, not repo state, and
+is not verified here:
 
 1. **Pre-redesign baseline** — `page_open`/`panel_open` p50/p95 by route
    and panel vs. the budgets table in [`performance.md`](../architecture/performance.md):
@@ -168,9 +205,11 @@ data flows; preview vs prod reads the `app_environment` filter):
 3. **Adoption**: the North Star inputs — `card_created`,
    `card_completed`, `chat_message_sent`, `teammate_invited`, plus
    `mcp_tool_call` by tool (what to build next).
-4. **Errors**: `ui_error` + `client_error` trend by route and code, with
-   the exception-adjacent replays (masked) as the "why" layer — the SDK
-   `$exception` stream is off (raw messages are user content).
+4. **Errors**: the `$exception` stream trend by route and code
+   (breakdown: `panel`/`source`, then `code`), with the
+   exception-adjacent replays (masked) as the "why" layer — the events
+   are sanitized (no message), so the standard Error Tracking stream is
+   safe to read.
 5. **Cost**: flag-evaluation requests against the 1M allowance
    (PostHog's flag usage view), events/mo against the cap, replays
    against 5K.
@@ -178,6 +217,43 @@ data flows; preview vs prod reads the `app_environment` filter):
 The weekly decision ritual reads one dashboard (the adoption one) plus
 sync health — the cadence and the questions each tile answers are in
 [`data-playbook.md`](../product/data-playbook.md).
+
+## Alerts
+
+Two alert definitions, both configured **in the PostHog project**
+(maintainer-delegated to the agent, 5 Dec — insight-based alerts with
+email subscriptions) — the repo
+owns the taxonomy and the thresholds below, not the live alert config:
+
+1. **Client error volume** — Trends, event `$exception`,
+   breakdown `name` + `code` (the two surfaces separate on `panel` vs
+   `source`). **Threshold: ≥ 10 events of the same
+   (name, code) in 24 hours.** Absolute counts, not rates: the dedupe
+   (5 s per (source, panel, route, name, code)) and the 20-per-load cap
+   already bound the stream, so at solo scale every event past the
+   threshold is a real occurrence — a rate would just re-divide by a
+   traffic number that is effectively constant. PostHog insight alert;
+   the dashboard-tile spec is the Errors dashboard above.
+2. **Op failure rate per op kind** — Trends with a formula,
+   `op_failed / (mutation_echo + op_failed)` per `op_kind`. **Threshold:
+   ≥ 25% of an op kind's echoes failing in 24 hours, or ≥ 10
+   `op_failed` events for one (op_kind, error_code) in 24 hours** —
+   whichever fires first; the second catches a specific catalogue code
+   breaking one write kind before its share gets large. PostHog insight
+   alert (SQL insight if the formula needs the per-code split).
+
+Alert delivery (email, and any future webhook) and the live thresholds
+are maintained in PostHog's project settings; this section is the spec
+they are configured against. The edge function's `mcpLog` lines have no
+alert — Supabase's free tier has none to configure, and `mcp_tool_call`'s
+`ok` property in the Errors dashboard covers tool-failure visibility.
+
+**Error-event budget**: errors need no sampling at current volume. The
+dedupe + per-load caps bound the client stream (worst case ≈ tens of
+events/day at solo scale, against the 1M/mo allowance — see rule 1),
+and the server logs one JSON line per 5xx, not per request. If error
+volume ever approaches the allowance, the dial is a per-(name, code)
+cap like the sink's `MARK_SAMPLE_RATE`, not a blanket sample.
 
 ## The nightly perf journey (#125)
 
@@ -208,6 +284,32 @@ user being online:
   split correct, Server-Timing present on every server-function call) —
   never a wall-clock bound; noise must not gate a deploy.
 
+## The rt v2 proof journeys and the load script (#294)
+
+The realtime v2 RFC's § Performance budget rows are checked two ways
+(the RFC: rows 5 and 7 are proven by automated tests, the load-shaped
+rows by a maintainer-run script):
+
+- **The proof journeys** (`e2e/rt-v2-proof.spec.ts`, the `chromium` project, `pnpm test:e2e` / CI's e2e-full):
+  row 5 — a settings-panel revocation delivers 0 events to the removed
+  member's raw channel (a client that ignores rotate by construction)
+  and the remaining member receives again ≤ 5 s; row 7 — a socket
+  killed mid-burst converges ≤ 10 s through the `changes_since_board`
+  catch-up; and the view-only member's forged envelope send is refused
+  at the wire (the `@smoke` journey). Each prints its measured numbers
+  into the run log prefixed `[rt-v2-proof]`.
+- **The load script** (`scripts/rt-load.mjs`, `pnpm load:rt`) is the
+  maintainer's driver for rows 1–4 and 6 against a deployed target —
+  never CI, never a PR run (ADR-15). It opens N viewers (default 25) on
+  one board's private topic, drives 2 changes/s plus a 10-change burst,
+  and prints a JSON verdict (join p50/p95, event latency, rate,
+  write-ms) labelled local or deployed by the target. Nothing secret is
+  read from the repo (A10): the seat arrives as `RT_LOAD_TOKEN` (an
+  access token copied from a signed-in browser) or `RT_LOAD_STORAGE`
+  (a Playwright storageState), and the publishable key is read from the
+  target's own HTML. Usage:
+  `RT_LOAD_URL=<origin> RT_LOAD_BOARD=<board uuid> RT_LOAD_TOKEN=<token> pnpm load:rt`.
+
 ## Rules
 
 1. **The 1M budget is a design constraint.** No high-frequency events: no
@@ -221,9 +323,11 @@ user being online:
    scale (~10 users, ~1 active hour/day) that is ~7K events/day ≈ 216K/mo
    against the 1M allowance, plus the behavior layer's per-action events.
 2. **Replays are 10% sampled** (project config: 10% baseline, 100% on
-   signup/onboarding/invite URLs, 100% of error sessions — since #122
-   the trigger event is `client_error`/`ui_error`, because the SDK's
-   `$exception` autocapture is off).
+   signup/onboarding/invite URLs, 100% of error sessions — live PostHog
+   settings, not verifiable from the repo; since #122 the trigger event
+   is the standard `$exception` stream — the sanitized reporter emits
+   that event name without the message (`src/lib/telemetry.ts`) — so
+   the project's exception-sessions trigger group reads it natively).
    Replay captures the DOM — board names, chat bodies, card text are
    content, not telemetry, and content appears on too many surfaces to
    sweep per-component. The sink's config is therefore stricter than a
@@ -237,6 +341,15 @@ user being online:
    line in this table.
 4. **Instrument in the same PR** as the feature (the phase walkthrough
    step 7). An unmeasured path is a bug the next phase can't see.
-5. **Workers logs are the server mirror**: `[perf]` slow-read warnings and
-   stream/fold lines already exist — keep them (L4 rule 6) and read them
-   weekly; they are the first place a `sync_resync` spike gets explained.
+5. **Workers logs are the server mirror**: the logger's warn/error
+   lines (`[perf]` slow reads, push failures) always emit — read them weekly (L4 rule 6); they are the
+   first place a `sync_resync` spike gets explained. Realtime has no
+   server producer since #296 (the v1 `live()` streams and their
+   channel/system-error and fold/resync log lines are gone): the browser
+   transport's own counters (`src/lib/rt/metrics.ts`) and the
+   `sync_resync` event are the realtime signals. Remaining debug traces
+   (card #140) are emitted in dev and test, compiled out of production by
+   the `import.meta.env.DEV` gate — in production the `sync_resync` event
+   is the spike signal, not the console. `console.*` itself is lint-banned outside the two loggers
+   (`src/lib/logger.ts`, `src/server/logger.ts`; oxlint `no-console`
+   is an error with no other exemption).

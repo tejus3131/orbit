@@ -161,13 +161,17 @@ more than a tidy name.
 **Provisional until the surfaces exist.** Affordance-dependent events
 (`composer_abandoned`, `undo_used`, `pref_changed`) are confirmed,
 renamed, or dropped when the redesign fixes what those affordances
-actually are. Live today (the foundation sink — the same four
-[`observability.md`](../runbooks/observability.md) lists as landed):
-`card_created`, `card_completed`, `chat_message_sent`,
-`teammate_invited`. Nothing else in the table is captured yet —
-`board_created`, `card_moved`, `invite_accepted`, `tag_applied`,
-`notification_clicked`, and the rest follow the redesigned surfaces, one
-PR behind them.
+actually are. Live today: the foundation sink (`card_created`,
+`card_completed`, `chat_message_sent`, `teammate_invited`) plus the
+five the #225 drift close added — `board_created` (the dashboard
+create), `card_moved` (the drag's own move op, never a drop's heals),
+`tag_applied` (`kind: card` — the drawer's tag input),
+`notification_clicked` (toast and bell; an OS-level push click carries
+a URL only and doesn't count) and `invite_accepted` (`channel` is null
+— the send channel is the inviter's fact; `days_since_invite` from the
+invite row). The rest of the table (`user_signed_up`,
+`comment_created`, `filter_used`, `search_used`, …) follows the
+redesigned surfaces, one PR behind them.
 
 ## What we deliberately do not track
 

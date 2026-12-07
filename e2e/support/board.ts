@@ -19,6 +19,32 @@ export function card(scope: Page | Locator, title: string): Locator {
   return scope.getByText(title, { exact: true }).locator('xpath=ancestor::article[@data-card][1]');
 }
 
+/** Long columns render a window around the scroll position (#139, above
+ *  the 40-card threshold the seeded Roadmap board crosses): a card that
+ *  sits below the fold is NOT in the DOM. Journeys that assert on a card
+ *  right after a fresh load must scroll its column to it first — this
+ *  walks the window down the column until the card renders. Polling,
+ *  not a fixed sleep: the window follows the scroll one frame later. */
+export async function scrollToCard(scope: Page, title: string): Promise<void> {
+  const target = card(scope, title);
+  if (await target.isVisible().catch(() => false)) return;
+  await scope.evaluate(async () => {
+    const containers = document.querySelectorAll<HTMLElement>('[data-cards-scroll]');
+    for (const el of containers) await (el.scrollTop = el.scrollHeight);
+    await new Promise((r) => requestAnimationFrame(() => r(null)));
+    // The window recomputed over the scrolled range; a final settle lets
+    // the rendered slice paint before the caller asserts.
+  });
+  for (let i = 0; i < 20 && !(await target.isVisible().catch(() => false)); i++) {
+    await scope.evaluate(async () => {
+      const containers = document.querySelectorAll<HTMLElement>('[data-cards-scroll]');
+      for (const el of containers) await (el.scrollTop = el.scrollHeight);
+      await new Promise((r) => requestAnimationFrame(() => r(null)));
+    });
+  }
+  await target.scrollIntoViewIfNeeded().catch(() => {});
+}
+
 /** The live board main. Historically (#154) a full load mounted a
  *  second, dead <main> beside the live one; the hydration fix (#234's
  *  family — j0 asserts one <main>) removed it. Kept as the scoping
@@ -86,4 +112,16 @@ export async function boardListSaved(page: Page): Promise<void> {
       ),
     )
     .toBe(true);
+}
+
+/** Wait until the board's side panels are downloaded. The board fetches
+ *  them in idle time, a moment after it renders: a journey with no service
+ *  worker that goes offline sooner cannot open them. */
+export async function boardPanelsLoaded(page: Page): Promise<void> {
+  await page.waitForFunction(() => {
+    const loaded = performance.getEntriesByType('resource').map((entry) => entry.name);
+    return ['CardDrawer', 'BoardChat', 'BoardSettings', 'SidePanel'].every((panel) =>
+      loaded.some((url) => url.includes(panel)),
+    );
+  });
 }

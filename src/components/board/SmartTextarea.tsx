@@ -2,6 +2,7 @@
 // so the route stays a wiring file (L5 rule 6).
 import { For, Show, createEffect, createSignal, onSettled } from 'solid-js';
 
+import { useEntities } from '../../lib/entity-store';
 import { type CardView, type CrossCard } from '../../lib/boards';
 
 import { type Member, type TeamView } from '../../lib/workspaces';
@@ -33,8 +34,13 @@ export function SmartTextarea(props: {
   /** Teams appear in the @ menu too (mentioning one notifies every member). */
   teams: TeamView[];
   cards: CardView[];
-  /** The workspace's tag vocabulary (# in the box offers these too). */
-  workspaceTags: { id: string; name: string }[];
+  /** The workspace's tag vocabulary (# in the box offers these too).
+   *  With `workspaceId` the menu resolves the CURRENT vocabulary from
+   *  the entity store (#136) — a rename on any surface re-sorts the
+   *  suggestions in one frame; the prop slice is the fallback for the
+   *  instant before the workspace snapshot lands (ui-data rule 4). */
+  workspaceTags?: { id: string; name: string }[];
+  workspaceId?: string;
   /** Every card the viewer can see across boards (# offers cross-board refs). */
   crossCards: CrossCard[];
   /** The workspace's boards — the # menu offers cross-board citations
@@ -60,6 +66,13 @@ export function SmartTextarea(props: {
   let root: HTMLDivElement | undefined;
   /** Escape latches the menu shut for this trigger until it's re-typed. */
   let dismissedStart = -1;
+  // The # menu's tag vocabulary reads the store (ui-data rule 1): the
+  // selector re-sorts on a rename, so the menu offers the CURRENT name
+  // without a refetch or a detail re-snapshot (#136). A component
+  // without a workspace keeps the prop slice (rule 4's fallback).
+  const entities = useEntities();
+  const workspaceTags = () =>
+    props.workspaceId ? entities.tagsOfWorkspace(props.workspaceId) : (props.workspaceTags ?? []);
 
   // ── serialization: chips + text → markdown ─────────────────────────
   const serialize = (): string => {
@@ -128,11 +141,11 @@ export function SmartTextarea(props: {
       chip.className =
         kind === 'user' || kind === 'team' || kind === 'all'
           ? kind === 'all'
-            ? 'orb-chip ?chip-all'
-            : 'orb-chip ?chip-user'
+            ? 'orb-chip orb-chip-all'
+            : 'orb-chip orb-chip-user'
           : kind === 'tag'
-            ? 'orb-chip ?chip-tag'
-            : 'orb-chip ?chip-card';
+            ? 'orb-chip orb-chip-tag'
+            : 'orb-chip orb-chip-card';
       if (kind === 'user' || kind === 'team' || kind === 'all')
         chip.setAttribute('data-mention', `${kind}:${id}`);
       else if (kind === 'tag') chip.setAttribute('data-tag', id);
@@ -202,7 +215,7 @@ export function SmartTextarea(props: {
             label,
             hint: member.email ?? undefined,
             chip: makeChip(
-              'orb-chip ?chip-user',
+              'orb-chip orb-chip-user',
               ['data-mention', `user:${member.user_id}`],
               null,
               `@${label}`,
@@ -219,7 +232,7 @@ export function SmartTextarea(props: {
                 label: 'All',
                 hint: `notifies everyone with access (${props.members.length})`,
                 chip: makeChip(
-                  'orb-chip ?chip-all',
+                  'orb-chip orb-chip-all',
                   ['data-mention', 'all:everyone'],
                   null,
                   '@All',
@@ -237,7 +250,7 @@ export function SmartTextarea(props: {
             label: `${label} · team`,
             hint: `notifies ${team.members.length} member${team.members.length === 1 ? '' : 's'}`,
             chip: makeChip(
-              'orb-chip ?chip-user',
+              'orb-chip orb-chip-user',
               ['data-mention', `team:${team.id}`],
               null,
               `@${label}`,
@@ -260,20 +273,20 @@ export function SmartTextarea(props: {
         // The chip reads like the rendered citation ("Board › Card") —
         // not a bare #N that transforms on send.
         chip: makeChip(
-          'orb-chip ?chip-card',
+          'orb-chip orb-chip-card',
           null,
           String(card.number),
           card.title ? `${props.boardName ?? 'Board'} › ${card.title}` : `#${card.number}`,
         ),
       }));
-    const tags = props.workspaceTags
+    const tags = workspaceTags()
       .filter((tag) => !q || tag.name.includes(q))
       .slice(0, 3)
       .map((tag) => ({
         key: `t:${tag.id}`,
         label: `#${tag.name}`,
         hint: 'tag — links to search',
-        chip: makeChip('orb-chip ?chip-tag', ['data-tag', tag.id], null, `#${tag.name}`),
+        chip: makeChip('orb-chip orb-chip-tag', ['data-tag', tag.id], null, `#${tag.name}`),
       }));
     // The board itself — a board-only reference: the chip names the
     // board, the click routes to it. Offered when the query matches its
@@ -288,7 +301,7 @@ export function SmartTextarea(props: {
               label: `${props.board.name} · board`,
               hint: 'reference this board',
               chip: makeChip(
-                'orb-chip ?chip-card',
+                'orb-chip orb-chip-card',
                 ['data-board', props.board.id],
                 null,
                 props.board.name,
@@ -311,7 +324,7 @@ export function SmartTextarea(props: {
         label: `${card.board_name} #${card.number}`,
         hint: card.title,
         chip: makeChip(
-          'orb-chip ?chip-card',
+          'orb-chip orb-chip-card',
           ['data-cross', card.id],
           null,
           card.title ? `${card.board_name} › ${card.title}` : `${card.board_name} #${card.number}`,
@@ -328,7 +341,12 @@ export function SmartTextarea(props: {
         key: `bb:${boardItem.id}`,
         label: `${boardItem.name} · board`,
         hint: 'cite this board',
-        chip: makeChip('orb-chip ?chip-card', ['data-board', boardItem.id], null, boardItem.name),
+        chip: makeChip(
+          'orb-chip orb-chip-card',
+          ['data-board', boardItem.id],
+          null,
+          boardItem.name,
+        ),
       }));
     return [...current, ...tags, ...board, ...cross, ...otherBoards];
   };

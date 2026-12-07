@@ -6,10 +6,13 @@ import { Show, createSignal, onSettled, For } from 'solid-js';
 import { Avatar } from './Avatar';
 import type { MeProfile } from '../lib/auth';
 import { endServerSession, signOut } from '../lib/auth';
-import { cacheClear } from '../lib/cache';
+import { cachePurge } from '../lib/cache';
 import { outboxDepth, outboxPurgeUser } from '../lib/outbox-store';
 import { connectivity } from '../lib/offline-state';
 import { signOutLocally } from '../lib/offline-identity';
+import { currentPushEndpoint, releaseLocalPushSubscription } from '../lib/push-release';
+import { removePushSubscription } from '../lib/push';
+import { armSignOut } from '../lib/session-events';
 import { addPasskey } from '../lib/passkey';
 import { applyTheme, parseTheme, saveTheme, writeThemeCookie, type Theme } from '../lib/theme';
 import {
@@ -37,6 +40,10 @@ const QUICK_THEMES: { value: Theme; icon: string; label: string }[] = [
 export function UserMenu(props: { profile: () => MeProfile }) {
   const [open, setOpen] = createSignal(false);
   const [passkeyBusy, setPasskeyBusy] = createSignal(false);
+  // #273 — the browser's push endpoint, captured when the menu opens so
+  // the sign-out form can carry it to the server action. Empty when push
+  // isn't set up (the removal then no-ops).
+  const [pushEndpoint, setPushEndpoint] = createSignal('');
   let root: HTMLDivElement | undefined;
 
   // ── status editing (the little Slack-style picker) ───────────────────
@@ -137,6 +144,11 @@ export function UserMenu(props: { profile: () => MeProfile }) {
     ) {
       return;
     }
+    // #273 — the server row goes now, while the session can still name
+    // it. Truly offline the call dies silently (the row then lingers
+    // until the push service reports the endpoint dead); the browser's
+    // own unsubscribe happens in signOutLocally. Never blocks.
+    void removePushSubscription(pushEndpoint()).catch(() => {});
     await signOutLocally(props.profile().id, 'local', endServerSession);
     setOpen(false);
     // Mirrors the online sign-out's redirect: home, now signed-out (the
@@ -155,7 +167,13 @@ export function UserMenu(props: { profile: () => MeProfile }) {
         aria-expanded={open() ? 'true' : 'false'}
         title={props.profile().display_name ?? props.profile().email}
         class="rounded-full transition hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500"
-        onClick={() => setOpen(!open())}
+        onClick={() => {
+          const next = !open();
+          setOpen(next);
+          // #273 — name the subscription while the menu opens: by the
+          // time the user reaches Sign out, the form field carries it.
+          if (next) void currentPushEndpoint().then(setPushEndpoint);
+        }}
       >
         <Avatar
           src={props.profile().avatar_url}
@@ -415,11 +433,20 @@ export function UserMenu(props: { profile: () => MeProfile }) {
               // Cached data must not outlive the session on a shared
               // device — clear it as the sign-out posts. The queued edits
               // go too (ADR-0022: purged on explicit sign-out, kept on a
-              // mere session expiry).
-              cacheClear();
+              // mere session expiry). #114: arm the sign-out's broadcast
+              // now — it fires when the session read confirms the end,
+              // so sibling tabs purge and flip at once without racing
+              // the still-live cookies.
+              cachePurge();
               outboxPurgeUser(props.profile().id);
+              armSignOut(props.profile().id);
+              // #273 — the browser stops holding the subscription as the
+              // POST goes; the server row goes inside the action itself,
+              // ordered before the session ends. Best-effort both ways.
+              void releaseLocalPushSubscription();
             }}
           >
+            <input type="hidden" name="push_endpoint" value={pushEndpoint()} />
             <button
               type="submit"
               role="menuitem"

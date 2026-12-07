@@ -8,16 +8,18 @@
 #   format+knip — always (the local hooks' backstop: a --no-verify commit
 #     still cannot merge — CI gates, hooks are a courtesy)
 #   audit — always (production-dependency vulnerability gate, #164)
-#   build+client tests — UI PRs (src/, public/)
+#   build+client tests — UI PRs (src/, public/, the Worker's config)
 #   docker+server tests — server PRs (supabase/, src/server/, src/lib/)
 #     + the DB-types drift gate (#155): db:types regenerates
 #     src/types/database.generated.ts from this branch's migrations and
 #     the job fails on any diff, so the committed types cannot drift.
 #   deno typecheck + MCP contract tests — edge-function PRs (supabase/functions/)
 #   docs checks — Markdown changes, or any deleted/renamed file
-#   docker+Playwright journeys — UI, server or DB PRs (the e2e job)
-#     + the network-condition matrix (its own project, sync/SW/cache
-#     paths only — the e2e job's gated step, card #151)
+#   docker+network-condition matrix — sync-path PRs only (the
+#     network-matrix job, #151/#303): the throttled/fault-injected
+#     journeys stay path-gated because they quadruple runtime
+#   the FULL sharded e2e suite gates every PR as e2e-full (the
+#     e2e-full workflow, #303) — not a job in this workflow
 # A docs-only PR runs lint+typecheck only (~15s).
 #
 # Every job runs a package.json script, never an inline command, so CI
@@ -33,31 +35,48 @@ on:
     # — without this type the full checks never run for drafted PRs and
     # branch protection shows pending checks forever.
     types: [opened, synchronize, reopened, ready_for_review]
+  # merge_group (#302) is INERT groundwork: the merge queue is
+  # unavailable for personal-account repos, so no candidate ref is ever
+  # built — this trigger costs nothing while dormant and starts working
+  # the day the repo moves to an org with the queue enabled. If it ever
+  # fires, classify reports all-true there (no PR to diff — the
+  # candidate is the PR plus everything merged since approval) and
+  # every gate runs; on PR events the verdict passes the filter's
+  # real outputs through unchanged.
+  merge_group:
+    branches: [preview]
 
 permissions:
   contents: read
   pull-requests: read # paths-filter lists changed files via the API
 
 concurrency:
-  group: quality-${{ github.event.pull_request.head.ref }}
-  cancel-in-progress: true
+  # pull_request events key on the branch (cancel stale pushes); a
+  # merge_group keys on the queue ref — one run per candidate, and the
+  # queue itself serializes batches, so no cancel-in-progress there.
+  group: quality-${{ github.event_name == 'merge_group' && github.event.merge_group.head_ref || github.event.pull_request.head.ref }}
+  cancel-in-progress: ${{ github.event_name != 'merge_group' }}
 
 jobs:
   classify:
     runs-on: ubuntu-latest
     timeout-minutes: 3
     outputs:
-      ui: ${{ steps.filter.outputs.ui }}
-      server: ${{ steps.filter.outputs.server }}
-      functions: ${{ steps.filter.outputs.functions }}
-      docs: ${{ steps.filter.outputs.docs }}
-      e2e: ${{ steps.filter.outputs.e2e }}
-      sync: ${{ steps.filter.outputs.sync }}
+      ui: ${{ steps.verdict.outputs.ui }}
+      server: ${{ steps.verdict.outputs.server }}
+      functions: ${{ steps.verdict.outputs.functions }}
+      docs: ${{ steps.verdict.outputs.docs }}
+      sync: ${{ steps.verdict.outputs.sync }}
     steps:
       # No checkout: paths-filter lists changed files via the API on
       # pull_request events — the clone would be wasted on every PR.
+      # On a merge_group ref there is no PR to diff (the candidate is
+      # the PR + preview's tip combined), so every gate runs: a queued
+      # merge is the last chance to catch a regression before it lands
+      # on the shared branch.
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         id: filter
+        if: github.event_name != 'merge_group'
         with:
           filters: |
             ui:
@@ -68,6 +87,23 @@ jobs:
               # client job builds.
               - 'env.ts'
               - 'vite.config.ts'
+              # The Worker's config and the boot check's own script gate
+              # the client job too: the boot check (#253) runs whatever
+              # the build emits, and wrangler.jsonc is what it emits from.
+              - 'wrangler.jsonc'
+              - 'scripts/boot-worker.mjs'
+              # The client job's own gate scripts: a change to a gate must
+              # re-run the job that gate lives in (#159 — the lighthouse
+              # gate shipped green on a PR that never ran it).
+              # check:bundle and check:lighthouse run here (below);
+              # check-lighthouse.test.mjs runs in test:unit (the client
+              # vitest project includes scripts/*.test.mjs). NOTE:
+              # scripts/check-perf-budgets.mjs is deliberately absent —
+              # it gates perf-nightly (a scheduled run, no paths-filter),
+              # not this job.
+              - 'scripts/check-bundle.mjs'
+              - 'scripts/check-lighthouse.mjs'
+              - 'scripts/check-lighthouse.test.mjs'
               - 'package.json'
               - 'pnpm-lock.yaml'
             server:
@@ -103,30 +139,16 @@ jobs:
               - 'scripts/check-docs.mjs'
               - 'package.json'
               - deleted|renamed: '**'
-            # Playwright journeys: anything the browser, the server or
-            # the seeded database can change, plus the suite itself.
-            e2e:
-              - 'src/**'
-              - 'public/**'
-              - 'supabase/migrations/**'
-              - 'supabase/config.toml'
-              - 'supabase/seed.sql'
-              - 'e2e/**'
-              - 'playwright.config.ts'
-              - 'env.ts'
-              - 'vite.config.ts'
-              - 'package.json'
-              - 'pnpm-lock.yaml'
             # The network-condition matrix (#151) runs as its own project
-            # (`pnpm test:e2e:network`, the e2e job's gated step): the
+            # (`pnpm test:e2e:network`, the network-matrix job's run): the
             # sync engine + outbox, the offline/connectivity verdict,
             # the retry policy, the service worker, the client cache and
             # the surfaces that render their state are what it watches.
             # The matrix's own files, so a change to it re-runs it.
             sync:
-              - 'src/lib/sync.ts'
+              - 'src/lib/sync/**'
               - 'src/lib/sync-chip.ts'
-              - 'src/lib/board-outbox.ts'
+              - 'src/lib/board-outbox/**'
               - 'src/lib/board-ops.ts'
               - 'src/lib/outbox-store.ts'
               - 'src/lib/offline-state.ts'
@@ -144,6 +166,22 @@ jobs:
               - 'src/components/SwUpdateChip.tsx'
               - 'e2e/net-matrix.spec.ts'
               - 'e2e/support/network.ts'
+      # The merge queue's classify verdict (#302): no PR to diff on a
+      # merge_group ref, so every output is true — the queued candidate
+      # runs the full gate. The step must run on BOTH events: a skipped
+      # step reports empty outputs, and empty is not 'true' — gating the
+      # verdict on merge_group only would silently skip every path-gated
+      # job on PR events (the PR's own run caught that). So: pass the
+      # filter's outputs through verbatim on pull_request, force 'true'
+      # on merge_group (the filter step is skipped there and its outputs
+      # are empty).
+      - id: verdict
+        run: |
+          echo "ui=${{ github.event_name == 'merge_group' && 'true' || steps.filter.outputs.ui }}" >> "$GITHUB_OUTPUT"
+          echo "server=${{ github.event_name == 'merge_group' && 'true' || steps.filter.outputs.server }}" >> "$GITHUB_OUTPUT"
+          echo "functions=${{ github.event_name == 'merge_group' && 'true' || steps.filter.outputs.functions }}" >> "$GITHUB_OUTPUT"
+          echo "docs=${{ github.event_name == 'merge_group' && 'true' || steps.filter.outputs.docs }}" >> "$GITHUB_OUTPUT"
+          echo "sync=${{ github.event_name == 'merge_group' && 'true' || steps.filter.outputs.sync }}" >> "$GITHUB_OUTPUT"
 
   lint:
     runs-on: ubuntu-latest
@@ -217,9 +255,11 @@ jobs:
 
   client:
     needs: classify
-    if: needs.classify.outputs.ui == 'true' && github.event.pull_request.draft != true
+    if: needs.classify.outputs.ui == 'true' && (github.event_name == 'merge_group' || github.event.pull_request.draft != true)
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # Lighthouse (#159) rides after the boot check: five page audits on
+    # the built Worker add a few minutes to build + tests.
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -232,19 +272,52 @@ jobs:
       - run: pnpm install --frozen-lockfile
       # Build with repo-level public vars — a PR run has no environment
       # context; the preview project's public values give the gate a
-      # representative build. The artifact is discarded; prod builds
-      # happen in deploy-prod with the production environment's values.
+      # representative build. The artifact feeds the boot check below,
+      # then is discarded; prod builds happen in deploy-prod with the
+      # production environment's values.
       - name: Build
         run: pnpm build
         env:
           VITE_SUPABASE_URL: ${{ vars.PREVIEW_SUPABASE_URL }}
           VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.PREVIEW_SUPABASE_PUBLISHABLE_KEY }}
+      # Bundle budgets (#138): the build above IS the measurement — no
+      # extra tooling, the per-route initial-JS ceilings in
+      # scripts/check-bundle.mjs are checked against this artifact.
+      # No secrets: reads dist/client only.
+      - name: Bundle budgets
+        run: pnpm check:bundle
+      # Boot check (#253): CI built the Worker but nothing ran it — e2e
+      # serves the build with Node — so a Worker-only boot break (a
+      # top-level `new URL(…, import.meta.url)` once stopped every
+      # workerd isolate at startup) shipped with every check green. This
+      # starts the built artifact under `wrangler dev --local` with
+      # placeholder --var values (no secrets, no real Supabase URL —
+      # ADR-15: the Worker's own config vars are overridden, never read),
+      # probes /_shell, /sign-in and an unknown path, and fails the job
+      # on a startup error or any unexpected status.
+      - name: Boot check (built Worker)
+        run: pnpm check:worker-boot
+      # Lighthouse budgets (#159): the built Worker the boot check just
+      # served IS the measurement — the same placeholder-var
+      # `wrangler dev --local` boots it again and lighthouse (devDep,
+      # lockfile-pinned) drives the pinned Playwright Chromium against
+      # the public pages, judging LCP/CLS/TBT (INP's lab proxy) against
+      # scripts/check-lighthouse.mjs's ceilings. No secrets: the public
+      # pages make no Supabase call (ADR-15).
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+      - name: Install Chromium (full build, for lighthouse)
+        run: pnpm test:browsers:lighthouse
+      - name: Lighthouse budgets (public pages)
+        run: pnpm check:lighthouse
       - name: Client tests (jsdom)
         run: pnpm test:unit
 
   server:
     needs: classify
-    if: needs.classify.outputs.server == 'true' && github.event.pull_request.draft != true
+    if: needs.classify.outputs.server == 'true' && (github.event_name == 'merge_group' || github.event.pull_request.draft != true)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -268,8 +341,18 @@ jobs:
         uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
         with:
           version: 3.4.0
-      - name: Start stack + run migrations + seed
-        run: pnpm dev:stack && pnpm dev:reset
+      # Keep the runner's ephemeral range (32768-60999) off the
+      # stack's 54321-54324 (same as e2e-full's jobs, #303): the
+      # default range includes them, and a kernel-chosen outbound
+      # port can collide with Docker's bind.
+      - name: Reserve the stack's ports (shrink the ephemeral range)
+        run: sudo sysctl -w net.ipv4.ip_local_port_range="32768 54320"
+      - name: Start stack (fresh init migrates + seeds)
+        # A fresh runner's `supabase start` initializes the volume,
+        # applies every migration and seeds seed.sql; the `db reset` CI
+        # used to run here redid all of it from scratch (#307) — reset
+        # is for a persistent local stack, not an ephemeral one.
+        run: pnpm dev:stack
       # DB-types drift gate (#155): regenerate from THIS branch's
       # migrations (the stack just reset), then fail on any diff — a
       # changed schema without a regenerated types file stops the PR
@@ -295,12 +378,14 @@ jobs:
   # input, and tools/list snapshots per permission set. Nothing else in
   # the test projects touches edge functions, so this job also keeps the
   # deno type-check (`check:functions`): without it, a syntax/type break
-  # in mcp/index.ts sails through quality green and the deploy workflow
+  # in the mcp function's modules (split by area, #137 — entry
+  # supabase/functions/mcp/index.ts) sails through quality green and the
+  # deploy workflow
   # pushes a broken function to prod. Review coverage comes from
   # pr-intel's tool report.
   functions:
     needs: classify
-    if: needs.classify.outputs.functions == 'true' && github.event.pull_request.draft != true
+    if: needs.classify.outputs.functions == 'true' && (github.event_name == 'merge_group' || github.event.pull_request.draft != true)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -328,8 +413,15 @@ jobs:
         uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
         with:
           version: 3.4.0
-      - name: Start stack + run migrations + seed
-        run: pnpm --config.verify-deps-before-run=false dev:stack && pnpm --config.verify-deps-before-run=false dev:reset
+      # Same reservation as the other stack jobs (#303).
+      - name: Reserve the stack's ports (shrink the ephemeral range)
+        run: sudo sysctl -w net.ipv4.ip_local_port_range="32768 54320"
+      - name: Start stack (fresh init migrates + seeds)
+        # A fresh runner's `supabase start` initializes the volume,
+        # applies every migration and seeds seed.sql; the `db reset` CI
+        # used to run here redid all of it from scratch (#307) — reset
+        # is for a persistent local stack, not an ephemeral one.
+        run: pnpm --config.verify-deps-before-run=false dev:stack
       # Serves the MCP function, runs the Deno contract suite, stops the
       # server it started (scripts/run-mcp-contract.mjs).
       - name: MCP contract tests (Deno, served function)
@@ -355,16 +447,28 @@ jobs:
       - name: Docs checks
         run: pnpm --config.verify-deps-before-run=false docs:check
 
-  # Playwright journeys (e2e/) against a production build served by Node,
-  # on the same local Supabase stack the server job uses — magic links
-  # are read from the stack's Mailpit, so no provider credential exists
-  # anywhere in this job (ADR-15). Not a required check yet: it gates
-  # nothing until it has a track record (docs/runbooks/ci-cd.md).
-  e2e:
+  # Playwright SMOKE journeys (the @smoke tier, #277) against a production
+  # build served by Node, on the same local Supabase stack the server job
+  # uses — magic links are read from the stack's Mailpit, so no provider
+  # credential exists anywhere in this job (ADR-15). RETIRED as a
+  # required gate (#303): the FULL sharded suite now runs at PR level
+  # (e2e-full.yml, the `e2e-full` check) — a smoke tier at PR level was
+  # the gap that let non-smoke regressions (j11's a11y sweep, #339's
+  # seed mention) reach preview red. This job keeps ONLY the network
+  # matrix leg — the throttled/fault-injected journeys stay path-gated
+  # here (classify `sync`) because they quadruple the suite's runtime
+  # and only matter on sync-path PRs. @smoke tags stay for fast LOCAL
+  # runs (pnpm test:e2e:smoke). The ruleset flip: remove `e2e`, add
+  # `e2e-full` (docs/runbooks/ci-cd.md).
+  network-matrix:
     needs: classify
-    if: needs.classify.outputs.e2e == 'true' && github.event.pull_request.draft != true
+    # The e2e path filter stays: the network matrix must not grow
+    # every PR's runtime. A non-sync PR reports a skipped check named
+    # `network-matrix` — required-check lists don't name it (the full
+    # suite under `e2e-full` carries the browser gate).
+    if: needs.classify.outputs.sync == 'true' && (github.event_name == 'merge_group' || github.event.pull_request.draft != true)
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -388,20 +492,25 @@ jobs:
         uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
         with:
           version: 3.4.0
-      - name: Start stack + run migrations + seed
-        run: pnpm dev:stack && pnpm dev:reset
+      # Keep the runner's ephemeral range (32768-60999) off the
+      # stack's 54321-54324 (same as e2e-full's jobs, #303): the
+      # default range includes them, and a kernel-chosen outbound
+      # port can collide with Docker's bind.
+      - name: Reserve the stack's ports (shrink the ephemeral range)
+        run: sudo sysctl -w net.ipv4.ip_local_port_range="32768 54320"
+      - name: Start stack (fresh init migrates + seeds)
+        # A fresh runner's `supabase start` initializes the volume,
+        # applies every migration and seeds seed.sql; the `db reset` CI
+        # used to run here redid all of it from scratch (#307) — reset
+        # is for a persistent local stack, not an ephemeral one.
+        run: pnpm dev:stack
       # Builds the app and serves it on :3000 (playwright.config.ts
-      # webServer), then runs every journey; CI retries a failure once so
-      # a flake shows as "flaky" instead of red.
-      - name: E2E journeys (Playwright)
-        run: pnpm test:e2e
-      # The network-condition matrix (#151): its own Playwright project,
-      # run only when the PR touches the paths it watches (the classify
-      # `sync` output) — the throttled and fault-injected journeys must
-      # not grow every PR's e2e job. The failure artifact step below
-      # covers this run too: same job, same playwright-report upload.
+      # webServer), then runs the network-condition matrix (#151) — its
+      # own Playwright project of throttled/fault-injected journeys.
+      # The smoke journeys no longer run here (#303): the FULL suite
+      # gates every PR as `e2e-full` (e2e-full.yml), so a smoke leg in
+      # this job would duplicate a subset of it on the same stack.
       - name: E2E network matrix (sync/SW/cache paths)
-        if: needs.classify.outputs.sync == 'true'
         run: pnpm test:e2e:network
       - name: Upload report, traces and videos
         if: failure()

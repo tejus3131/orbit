@@ -12,8 +12,8 @@
 // gaps are reported to the maintainer, not fixed here). Each note also
 // says what SHOULD happen.
 //
-// ALL_TOOLS mirrors supabase/functions/mcp/index.ts's TOOLS registry
-// (name === op for every entry). The coverage check at the bottom of
+// ALL_TOOLS mirrors the TOOLS registry (supabase/functions/mcp/tools.ts,
+// assembled from the tools/ domain slices; name === op for every entry). The coverage check at the bottom of
 // mod.ts fails if a registry tool has no cases, and snapshots.ts fails
 // if the delivered tools/list surface changes without a matching edit
 // here — that is the review gate for permission-set changes.
@@ -27,6 +27,7 @@ export const ALL_TOOLS: string[] = [
   'create_board',
   'rename_board',
   'delete_board',
+  'revive_board',
   'update_board',
   'create_list',
   'rename_list',
@@ -215,7 +216,18 @@ export const CASES: Record<string, ToolCases> = {
     happy: {
       args: () => ({ board_id: world.boardDel }),
       check: (d) => {
-        assert(d.deleted === true && d.board_id === world.boardDel, 'delete payload mismatch');
+        // #268 — the op retires: nothing is removed, the note says so.
+        assert(d.retired === true && d.board_id === world.boardDel, 'retire payload mismatch');
+      },
+    },
+    invalid: { args: () => ({ board_id: missingId() }), code: 'NOT_FOUND' },
+    scope: { args: () => ({ board_id: world.board2 }), token: 'readOnly', code: 'OUT_OF_SCOPE' },
+  },
+  revive_board: {
+    happy: {
+      args: () => ({ board_id: world.boardRev }),
+      check: (d) => {
+        assert(d.revived === true && d.board_id === world.boardRev, 'revive payload mismatch');
       },
     },
     invalid: { args: () => ({ board_id: missingId() }), code: 'NOT_FOUND' },

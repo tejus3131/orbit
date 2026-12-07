@@ -3,7 +3,8 @@
 // address within a second (max_frequency), so every sign-in running
 // concurrently in the chromium project uses its own address: Bea and
 // Adam here, whom the setup project never signs in.
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './support/test';
+import { holdFor } from './support/quiet';
 
 import { signInWithMagicLink } from './support/auth';
 import { gotoHydrated } from './support/board';
@@ -73,7 +74,7 @@ test('sign out ends only this device; all devices ends every one — MCP connect
   let signedInAt = 0;
   const signInDevice = async (page: Page) => {
     const waitMs = 1100 - (Date.now() - signedInAt);
-    if (waitMs > 0) await page.waitForTimeout(waitMs);
+    if (waitMs > 0) await holdFor(page, waitMs);
     await signInWithMagicLink(page, email);
     signedInAt = Date.now();
   };

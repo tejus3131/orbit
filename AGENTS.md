@@ -127,6 +127,9 @@ is its operating manual.
 6. [`docs/runbooks/ci-cd.md`](docs/runbooks/ci-cd.md): branch model, environments, deploys.
 7. [`docs/standards/performance-rules.md`](docs/standards/performance-rules.md): the 13 rules.
 
+Before adding or changing a test, read
+[`docs/guides/reliable-tests.md`](docs/guides/reliable-tests.md).
+
 Then, by task: the how-to [`docs/guides/`](docs/guides/) (add an entity,
 op, realtime event, route, flag), [`docs/runbooks/`](docs/runbooks/) for
 operations, and [`docs/product/`](docs/product/) for what a feature should

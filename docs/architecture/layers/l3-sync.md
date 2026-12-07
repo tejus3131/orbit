@@ -4,7 +4,7 @@
 **Status:** Active  
 **Owner:** Tejus Gupta <hello@tejusgupta.dev>  
 **Created:** 2026-11-26  
-**Last verified:** 2026-12-04  
+**Last verified:** 2026-12-07  
 **Describes:** target (Owns, May not, Rules, worked example) + current (Known violations)  
 **Review trigger:** the write path or outbox semantics change  
 **Purpose:** The L3 contract: the outbox engine, the fold, and the durable source's lifetime.
@@ -42,7 +42,7 @@ ADR-6; only payload shapes move to entity keys (ADR-1).
   (user, board) across tabs that re-dispatches held ops in enqueue
   order. The engine contributes the mechanism (`parkOnTransport` on
   the spec, `replay` under a stored id, `resume`); the controller
-  (`src/lib/board-outbox.ts`) owns the policy. Records are deleted on
+  (`src/lib/board-outbox/`) owns the policy. Records are deleted on
   the op's ACK (the write is durable then), never replayed under
   another user, and purged on explicit sign-out.
 - The retry policy (#145, `src/lib/retry-policy.ts`): every send
@@ -62,8 +62,9 @@ ADR-6; only payload shapes move to entity keys (ADR-1).
   board delete is the one write still left to the user. The ACK timeout
   stays terminal (the 40s sweep owns a wedged ACK; a re-send while the
   first still hangs would double-send). The drain additionally wakes
-  on focus/visibility; the service-worker Background Sync tag is
-  deliberately not in this slice (a separate fix owns the worker).
+  on focus/visibility. Background Sync is deliberately NOT part of the
+  drain (5 Dec decision: offline is read-only — the page's own wakes
+  are the whole story; no service-worker `sync` handler exists).
 
 ## May not
 
@@ -95,7 +96,16 @@ ADR-6; only payload shapes move to entity keys (ADR-1).
    up" op kinds.
 6. **Guards are entity keys now**: an in-flight `update-card` guards
    `card:${id}` — incoming events for that entity wait; everything else
-   applies. Finer-grained than the old snapshot guard, same semantics.
+   applies. Finer-grained than the old snapshot guard, same semantics. A
+   guard names the STORE row the write owns, so a stale snapshot's
+   re-ingest cannot revert it (#243): the store's keep check reads the
+   same entity keys the engine mints. Creates guard their raw temp id
+   (the store never carries a provisional row — the echo's durable row
+   ingests through, and the dispatch's identity swap re-keys the
+   follow-up's guard); surfaces still snapshot-shaped (the board's own
+   row, access, members, chat) keep their raw sentinel keys until their
+   surface switch. Tags converted with the members-page switch (#134
+   slice 3): a `tag-changed` op guards `tag:${id}`.
 7. **A provisional id is never sent (#230)**: an id-addressed op on a
    not-yet-durable row awaits the create's temp id — parked and ordered
    after it, dispatched with the id the create resolved, failed with the
@@ -125,8 +135,9 @@ ADR-6; only payload shapes move to entity keys (ADR-1).
    (no catalogue code — the server never answered) on a durably-queued
    op parks it: the local apply stays, the guard holds, the ACK sweep
    skips it, and nothing reverts. A catalogue raise is the server
-   SAYING no — that fails the op exactly as before, surfaced through
-   the failures tray; the queue never retries a server rejection. The
+   SAYING no — that fails the op exactly as before; which surface
+   owns the message is rule 11's (#267). The queue never retries a
+   server rejection. The
    drain owns all re-dispatch of held ops, in enqueue order, one
    drainer per browser (Web Lock). A queued write is superseded only by
    a newer local write that covers everything it writes (`writes`), and
@@ -146,18 +157,40 @@ ADR-6; only payload shapes move to entity keys (ADR-1).
     waiting to retry is the only copy of that intent: only a newer
     local op covering all its writes replaces it, never a relayed one. The same holds while a queued write is being re-sent
     (#257): its answer, a conflict included, must reach the user.
+11. **One place per failure (#267)**: a refusal never shows on two
+    surfaces — where the user was decides which one owns the message.
+    The author's screen owns the FIRST send of a fresh action: the op
+    fails (revert + one toast with the reason) and the durable record
+    is deleted, so nothing enters the queue — no red chip, no panel
+    entry. The queue panel owns a change that already waited (a
+    re-send after a park, or a replayed/adopted record): the record
+    keeps the refusal's plain reason, and the engine retires the op
+    quietly — the revert still runs, but the op never reaches
+    `failed()`, so no toast and no tray line. While a change is only
+    waiting to send, the queue chip alone says so (#144: no toast).
+    Where the app already knows a refusal is certain (deleting a list
+    that still has open cards), the control is disabled with the
+    reason before the click, and no doomed send is ever dispatched.
+    The shared decision lives in `src/lib/refusal-surface.ts` —
+    `refusalKeptByQueue` for the record, `retiresQuietly` for the
+    engine — and a spec marks its send queued with `requeuedSend`.
+    Two behaviors are deliberately unchanged: a session refusal
+    (#251) keeps its record waiting for the sign-in round trip, and a
+    retryable refusal (#145's rate limit) keeps the engine's backoff
+    and its existing record handling. The ACK timeout is never quiet:
+    an ambiguous loss is not a refusal, and the tray may offer its
+    retry.
 
 ## Known violations
 
-_Describes: current. Verified against the code on 2026-12-01._ The
+_Describes: current. Verified against the code on 2026-12-07._ The
 sections above are the **target** contract. This table lists where today's
 code breaks it, and the board card that fixes each one. A PR must not add
 a row here. A PR that fixes one removes its row.
 
 | Violation | Path | Fixing card |
 | --- | --- | --- |
-| Payloads are still snapshot-shaped: the engine merges `BoardSnapshot` / `WorkspaceDetail` views, not entity-store entries (ADR-6 allows only the payload to move; it hasn't yet). | `src/lib/sync.ts`, `src/components/board/route/create-board-sync.ts` (`createBoardEngine`) | #134 |
-| Guards are per-entity but not typed keys (rule 6): `guardsFor` returns bare ids (`payload.cardId`, `payload.listId`), not `card:${id}` / `list:${id}`. | `src/lib/board-ops.ts:123` | #134 |
+| Payloads are still snapshot-shaped: the engine merges `BoardSnapshot` / `WorkspaceDetail` views, not entity-store entries (ADR-6 allows only the payload to move; it hasn't yet). | `src/lib/sync/engine.ts`, `src/components/board/route/create-board-sync.ts` (`createBoardEngine`) | #134 |
 
 ## Worked example — a card move (target: after Phase 1)
 

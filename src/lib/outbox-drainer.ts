@@ -278,7 +278,13 @@ export function createOutboxDrainer(userId: () => string | null | undefined): {
 
   // The wake-ups: app start (this mount, when online), every reconnect
   // from any screen, focus/visibility, and queue retries/cancels.
-  const stopListening = onConnectivityChange(() => kick());
+  // Background Sync was removed from the drain wakes (#145): offline is
+  // read-only by decision (5 Dec), so a parked write drains on the
+  // page's own wakes — app start, reconnect, focus/visibility — and
+  // never via the service worker.
+  const stopListening = onConnectivityChange(() => {
+    kick();
+  });
   const stopPoke = registerQueuePoke(kick);
   const wake = () => kick();
   const onVisible = () => {

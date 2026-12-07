@@ -6,7 +6,7 @@
 // refresh on workspace switch, reset on sign-out). PostHog fetching is
 // never real here — the provider takes an injected fetch and the client
 // an injected instance.
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 
 import {
   clearFlagDiagnostics,
@@ -21,8 +21,8 @@ import {
   type FlagClient,
   type FlagSyncState,
 } from './client';
-import { readWorkspaceCandidate } from './snapshot';
-import { FLAGS } from './registry';
+import { flagValue, readFlagsOrFallback, readWorkspaceCandidate } from './snapshot';
+import { FLAGS, FLAG_COUNT, FLAG_OWNERSHIP } from './registry';
 
 beforeEach(() => {
   clearFlagDiagnostics();
@@ -31,10 +31,21 @@ beforeEach(() => {
 // ── the registry ──────────────────────────────────────────────────────────
 
 describe('the flag registry', () => {
-  it('is deliberately empty — flags register with the PR that consumes them', () => {
-    // Playground access is environment-gated (ADR-17's amendment), not a
-    // flag; the redesign's release flags arrive with their surfaces.
+  it('is empty — the rt v2 gates were deleted with the v1 path (#296), flags register with the PR that consumes them', () => {
+    // ADR-0030 D8's two gate flags lived here until the contract card
+    // #296 removed them WITH the old path. Playground access is
+    // environment-gated (ADR-17's amendment), not a flag.
     expect(Object.keys(FLAGS)).toEqual([]);
+    expect(Object.keys(FLAG_OWNERSHIP)).toEqual([]);
+    // The entry chunk's budget: FlagSync reads the count as an inlined
+    // primitive, so the literal must never drift from the def map.
+    expect(FLAG_COUNT).toBe(Object.keys(FLAGS).length);
+  });
+
+  it('a read of a removed key is a type error, not a runtime fallback', () => {
+    // FlagKey is `never` while the registry is empty, so no key literal
+    // (rt_v2_board / rt_v2_workspace included) type-checks at flagValue.
+    expectTypeOf<Parameters<typeof flagValue>[1]>().toEqualTypeOf<never>();
   });
 });
 
@@ -121,9 +132,28 @@ describe('resolveFlagDef with synthetic definitions (kinds the registry does not
 });
 
 describe('evaluateAllFlags', () => {
-  it('an empty registry resolves to an empty snapshot — provider failures are vacuously safe', () => {
+  it('a provider failure resolves every flag to its declared fallback (safe by declaration)', () => {
+    // The registry is empty: a null evaluation serves exactly its
+    // (empty) declared fallbacks — the contract's shape, no invented keys.
     expect(evaluateAllFlags(null, noWorkspace)).toEqual({});
     expect(evaluateAllFlags({}, noWorkspace)).toEqual({});
+  });
+});
+
+describe('readFlagsOrFallback (the offline failure answer)', () => {
+  it('a rejected read answers the declared fallbacks — never a rejection', async () => {
+    // The cold offline device: the network is unreachable AND no saved
+    // copy exists — the offline contract's rethrow path. Flags are
+    // operational gates, so the failure answer is the same anonymous
+    // evaluation the server serves on a provider outage, not a throw
+    // that would break a route's setup (#291's CI offline pair).
+    const failing = () => Promise.reject(new TypeError('Failed to fetch'));
+    await expect(readFlagsOrFallback(failing)).resolves.toEqual({ values: {} });
+  });
+
+  it('an answered read passes through untouched', async () => {
+    const answered = { values: {} };
+    expect(await readFlagsOrFallback(() => Promise.resolve(answered))).toBe(answered);
   });
 });
 

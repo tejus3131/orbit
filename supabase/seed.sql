@@ -210,13 +210,19 @@ order by m.n;
 -- ── notifications ───────────────────────────────────────────────────────
 -- One per workspace for Mia, so a workspace-scoped (and an account-only)
 -- connection's list_notifications is observable — see the A-26 test.
+-- One for Olivia on the perf fixture's board 1 (card 1001): the perf
+-- journey's notification → card open leg (card #139) clicks it — read or
+-- unread, the bell panel lists it either way.
 insert into public.notifications (id, user_id, kind, board_id, card_id, actor_id, body) values
   ('5eed0000-0000-4000-800a-0000000000a1', '5eed0000-0000-4000-8000-000000000003', 'mention',
    '5eed0000-0000-4000-8003-000000000001', null, '5eed0000-0000-4000-8000-000000000001',
    'Thanks — ping Mia Member when done.'),
   ('5eed0000-0000-4000-800a-0000000000b1', '5eed0000-0000-4000-8000-000000000003', 'assignment',
    '5eed0000-0000-4000-8003-00000000000b', '5eed0000-0000-4000-8005-00000000b001',
-   '5eed0000-0000-4000-8000-000000000006', null);
+   '5eed0000-0000-4000-8000-000000000006', null),
+  ('5eed0000-0000-4000-800a-0000000000c1', '5eed0000-0000-4000-8000-000000000001', 'mention',
+   '5eed0000-0000-4000-8003-000000000001', '5eed0000-0000-4000-8005-000000001001',
+   '5eed0000-0000-4000-8000-000000000003', 'Seed: Olivia, this card is the perf journey''s target.');
 
 -- ── MCP tokens (all Mia's) ──────────────────────────────────────────────
 -- Stored the way the edge function stores them: hex SHA-256 of the
@@ -242,3 +248,16 @@ insert into public.api_tokens (id, user_id, name, token_hash, workspace_scope, a
    jsonb_build_object('*', jsonb_build_array(
      'get_me', 'list_workspaces', 'list_notifications', 'mark_notification_read',
      'mark_notification_unread', 'mark_all_notifications_read')));
+
+-- ── creation limits: relaxed for this stack (card #116) ─────────────────
+-- Migration 0118 seeds the REAL ceilings (3 workspaces an hour, 5
+-- boards a minute, … — docs/standards/security.md). This seed raises
+-- them out of the way so the local and CI stack can do what it exists
+-- for: the pgTAP suites and the e2e/perf journeys create many rows
+-- quickly as the same signed-in person, which a hosted project must
+-- refuse. This file never reaches a hosted project (see the header:
+-- deploys push migrations without --include-seed), and the limits
+-- table itself is closed to every API role (no privileges, no RLS
+-- policies), so a signed-in person cannot change a ceiling anywhere —
+-- only this seed, a migration, or a maintainer's SQL console can.
+update public.rate_limits set max_count = 1000000;

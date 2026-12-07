@@ -1,6 +1,6 @@
 # Feature: Workspaces and roles
 
-**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-03 · **Describes:** current · **Cards:** #76, #222, #234, #235
+**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-07 · **Describes:** current · **Cards:** #76, #222, #234, #235
 **Purpose:** The tenancy unit: who belongs, with what role, how people join, and what owners control.
 
 ## What it does (user's words)
@@ -14,12 +14,13 @@ email domains can be invited."
 
 - **Roles** (`workspace_members.role`, `0004_workspaces.sql`): `owner` |
   `admin` | `member`. Invites carry `admin` or `member`, never `owner`.
-- **A role alone doesn't grant board access to members.** Owners and
-  admins get `edit` on every board in the workspace. A plain member sees
-  a board only if they own it, have a personal grant, or belong to a team
-  with a grant (`user_board_access`, latest in
-  `0023_teams_org_numbers_workspace.sql`). See
-  [boards-and-access](./boards-and-access.md).
+- **A role alone doesn't grant board access to members.** Board access
+  is ownership or an explicit grant, resolved by `user_board_access`
+  (latest in `0112_workspace_owns_boards.sql`): for a workspace member,
+  the first match wins — a personal override (a `view` override beats an
+  admin's role), the creator pointer, the owner/admin role, then a team
+  grant. Everyone else, admins included, sees only what that ladder
+  gives them. See [boards-and-access](./boards-and-access.md).
 - **Signup creates no workspace** (`handle_new_user`, `0023`). New users
   join what they were invited to, or create one.
 - **Name:** 1–80 characters. **Slug:** `^[a-z0-9][a-z0-9-]{1,39}$`,
@@ -55,9 +56,11 @@ email domains can be invited."
   Reinvite button and MCP `invite_member` both re-upsert the row with a
   fresh window (the link is unchanged). The members page badges expired
   invites. Only workspace owners and admins can write invite rows.
-- **Delete guard** (`guard_workspace_delete`, latest in `0085`): refuses
-  while other members remain or while any board holds cards. Owners purge
-  boards first (`purge_workspace_boards`).
+- **Delete guard** (`guard_workspace_delete`, latest in `0119`): refuses
+  while other members remain or while any board holds work — a card or a
+  chat message (`#268`). The bulk purge left the settings page with it:
+  boards retire instead (nothing lost, revivable), and a workspace
+  deletes only when its boards hold nothing a person made.
 - **Teams** (`0023`, `0025`): name 1–60 characters. Team role `admin` |
   `member`. Workspace owners/admins create teams, and team admins manage
   membership. A team with members can't be deleted
@@ -87,13 +90,13 @@ Notifications of kind `invite`, `role_changed`, `team_added`,
   error and keeps the typed name; the submit shows its pending state
   and can't be double-sent (#235, held by the J7 journeys).
 - `/w/[workspaceId]/members`: roster, roles, invites, teams, policy,
-  allowlist, danger zone.
+  allowlist, retired boards (Revive, `#268`), danger zone.
 - `/w/[workspaceId]/t/[teamId]`: a team page.
 - `/invite/[token]`: accept an invite after sign-in.
 - Signed-out visits to `/w/…` redirect to sign-in and come back
   (`src/server/auth-guard.ts`, #105).
-- Live: `workspaceStream` re-snapshots the roster on member, invite,
-  team, and access changes. `myMembershipWatch` tells every page when
+- Live: the `workspace:<id>` topic folds member, invite, team, and
+  access changes into the roster (`src/lib/workspaces/rt-detail.ts`). The personal topic's membership notice (`src/lib/rt/user-watch.ts`) tells every page when
   you're removed or your role changes.
 
 ## MCP surface
@@ -109,7 +112,7 @@ remove members, revoke invites, or change workspace settings.
 ## Network & failure behaviour
 
 Member and role changes relay to other open pages on `ws-relay-<id>`
-(`src/lib/workspace-ops.ts`) and are confirmed by `workspaceStream`.
+(`src/lib/workspace-ops.ts`) and are confirmed by the workspace topic's fold.
 Unconfirmed predictions revert. Server-side role checks throw readable
 errors (`friendlyError`); domain failures raise the error catalogue
 (`orb_raise`, `0097` — accept refusals carry `ORB_FORBIDDEN` /
@@ -128,7 +131,10 @@ generic server error, because unmarked server-fn errors are sanitised.
 ## Telemetry
 
 `teammate_invited` (`channel: email | link`) from the members page.
-`invite_accepted` is in the playbook taxonomy but not in code.
+`invite_accepted` fires on the invite page once the join lands
+(`src/routes/invite/[token].tsx`): `board_id` and `channel` are null
+(invites are workspace-scoped; the send channel is the inviter's
+fact), and `days_since_invite` comes from the invite row server-side.
 
 ## Known gaps
 

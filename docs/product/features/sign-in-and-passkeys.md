@@ -1,13 +1,14 @@
 # Feature: Sign-in and passkeys
 
-**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-03 · **Describes:** current · **Cards:** #104, #105, #234, #238
+**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-05 · **Describes:** current · **Cards:** #104, #105, #110, #114, #223, #234, #238
 **Purpose:** How people get in (passwordless: passkeys, one-time email links, Google or GitHub), how they come back to where they were, how they leave (per-device or everywhere), and how an account is deleted or exported.
 
 ## What it does (user's words)
 
-"There's no password. I enter my email: if I have a passkey, my device
-signs me in. If I'm new, I get a one-time link and Orbit offers to add a
-passkey. I can also continue with Google or GitHub. A link I was sent
+"There's no password. I enter my email and Orbit sends me a one-time
+link — if I'm new, the link creates my account and Orbit offers to add a
+passkey. There's also a button to sign in with a passkey my device
+remembers. I can also continue with Google or GitHub. A link I was sent
 takes me through sign-in and back to that exact page. Signing out only
 ends the session on the device I'm on — there's a separate, clearly
 labelled control in settings for signing out everywhere."
@@ -17,16 +18,35 @@ labelled control in settings for signing out everywhere."
 - **Methods** (`src/routes/sign-in.tsx`, `src/lib/auth.ts`):
   - **Passkey:** Supabase Auth WebAuthn (`client.auth.signInWithPasskey`
     / `registerPasskey`, `src/lib/passkey.ts`). The ceremony is
-    discoverable, so no email is needed, and Conditional UI offers saved
-    passkeys as autofill. Raw WebAuthn errors are mapped to readable
-    text (`passkeyError`).
+    discoverable, so no email is needed. Raw WebAuthn errors are mapped
+    to readable text (`passkeyError`).
   - **Email link:** `signInWithOtp`. The account is created on first
     sign-in.
   - **OAuth:** `google` and `github` only (`PROVIDERS`;
     `src/server/auth-provider.ts` rejects anything else).
-- **Email branch:** `checkEmail` → `auth_check_email` RPC
-  (`0005` / `0010`) returns `{exists, has_passkey}` to choose between
-  the passkey ceremony and a magic link.
+- **Both doors for everyone (#223):** the screen offers the passkey
+  ceremony and the email link to every visitor — same buttons, same
+  messages, same timing whatever address is typed, known or new. The
+  form posts the link request for the typed email; the passkey button
+  runs the ceremony with no email at all.
+- **Passkey autofill (#110):** browsers with WebAuthn Conditional UI
+  offer passkeys through the email field's autofill while the person
+  types — `autocomplete="username webauthn"` on the field plus a
+  feature-detected `mediation: 'conditional'` request
+  (`signInWithPasskeyAutofill`, `src/lib/passkey.ts`). The request is
+  aborted the moment an explicit flow takes over (a link or provider
+  form submit, the passkey button) — WebAuthn never lets a conditional
+  request collide with an explicit ceremony. A resolution only counts
+  as a sign-in when the person actually engaged the email field
+  (focused or typed into it): conditional UI offers passkeys only on
+  that field, so an un-engaged resolution was never a pick and is
+  ignored, keeping the visitor on the screen with every door intact. A passkey picked from the
+  autofill signs in through the same landing as the button; a dismissal
+  stays a quiet non-event, and only a failure the person actually caused
+  (e.g. an expired challenge after an idle prompt) surfaces inline.
+  Browsers without Conditional UI (Firefox, older Safari) never see the
+  hint and keep the button as the only passkey door. No `.well-known`
+  file or RP ID change is involved — autofill needs neither.
 - **Landing:** links and OAuth end at `/auth/confirm`
   (`src/routes/auth/confirm.ts`, PKCE code exchange), which sets the
   session cookies. Every landing path — a full load through
@@ -75,6 +95,41 @@ labelled control in settings for signing out everywhere."
   connection). Per-user local caches are still cleared on both paths:
   `cacheClear()` on submit, and the entity store drops with the user-id
   change (`App.tsx`).
+- **Session lifecycle (#114):** a session's end is felt everywhere it
+  left state, at once.
+  - **Sibling tabs:** the signing-out tab arms the broadcast at submit
+    and sends it over a BroadcastChannel
+    (`src/lib/session-events.ts`) as its own session read confirms the
+    end — never before, so a sibling's re-read cannot race the
+    still-live cookies. Every sibling still signed in as that user
+    drops its in-memory state and re-reads the session (the shared
+    cookies are already gone). An EXPLICIT sign-out (both menu paths,
+    online and offline) also purges the siblings' local copy of the
+    ended session's data and lands them on the signed-out home within
+    the same second — no click, no reload (held by the J12
+    session-lifecycle journey). A session that ends another way
+    (expiry, a revoke noticed on a read) only flips the siblings'
+    chrome: local data is kept ([ADR-0022](../../decisions/0022-offline-model.md)
+    — offline reloads paint from it), and each page's own stream
+    carries it the rest of the way (#251). The broadcast is the answer
+    to the parked tab: a quiet board's live stream may not refuse for
+    up to an access token's hour.
+  - **The device:** the data cache and queued writes were already
+    sign-out-scoped (`cacheClear()`, `outboxPurgeUser` — queued writes
+    are purged on an explicit sign-out and kept on a mere session
+    expiry, [ADR-0022](../../decisions/0022-offline-model.md), #251);
+    #114 makes the purge race-proof — a background write (the offline
+    predownload, a stream's last value) that is in flight across the
+    clear, or steps while the purge settles, is dropped, in every tab —
+    and adds the service worker's image cache (avatars), dropped on
+    sign-out so no cached bytes outlive the session on a shared device.
+    Saved offline copies stay unreachable by key (user-scoped,
+    `src/lib/offline-identity.ts`).
+  - **Live streams and token refresh:** the browser's realtime socket
+    holds its access token in callback mode (supabase-js wires its
+    `accessToken` into realtime); the 25 s heartbeat re-pulls it,
+    refreshing near expiry and pushing the new token onto the open
+    channel in place — no resubscribe, no re-snapshot storm.
 - **Signup** creates a profile and no workspace (`handle_new_user`,
   `0023`). Preview is invite-only (ci-cd.md → Preview access setup).
 - **Account deletion** (`deleteAccount`): refused while you're an owner
@@ -105,7 +160,9 @@ cover the profile.
 
 Sign-in needs the network. Errors from providers or WebAuthn are mapped
 to friendly text (`providerError`, `passkeyError`). Cancelling a passkey
-ceremony isn't treated as an error.
+ceremony isn't treated as an error. A refused link request (an invalid
+address, a provider failure) surfaces in the form's own error area
+through the router's submission record for the action.
 
 > **Offline target ([ADR-0022](../../decisions/0022-offline-model.md)):**
 > Signing in (any method) will stay online-only; sign-in is never
@@ -119,12 +176,8 @@ code.
 
 ## Known gaps
 
-- **Account enumeration.** `checkEmail` is callable signed-out and
-  reveals whether an email has an account and a passkey. That's the
-  price of the passkey-first branch. Rate-limit it or accept it
-  explicitly.
 - **Cross-device iCloud Keychain** isn't offered natively on iOS
-  (audit A-24, Flowdeck #35).
+  (audit A-24, card #35).
 - **The auth guard checks cookie presence only.** Verifying the JWT
   (`getClaims`) is a separate card. 58 `auth.getUser()` calls each make
   a network round trip (audit A-33).

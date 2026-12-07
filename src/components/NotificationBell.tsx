@@ -3,13 +3,13 @@
 // unread-only (checked rows disappear), one-click mark-read everywhere
 // (optimistic, instant), and Grant/Deny right on access requests.
 import { For, Show, createMemo, createSignal, onCleanup, onSettled } from 'solid-js';
-import { liveQuery, useNavigate } from '@solidjs/router';
+import { useNavigate } from '@solidjs/router';
 
 import { Avatar } from './Avatar';
 import {
+  getMyInboxPage,
   markInboxSeen,
   markNotificationSeen,
-  notificationsStream,
   type NotificationRow,
 } from '../lib/notifications';
 import {
@@ -22,13 +22,19 @@ import { isRowSeen, markSeenOptimistic } from '../lib/inbox-seen';
 import { stampBoardChatSeen } from '../lib/board-chat-seen';
 import { markSeen } from '../lib/seen';
 import { cachedStream, type CancellableStream } from '../lib/cache';
+import { useOffline } from '../lib/use-offline';
 import { getMe } from '../lib/auth';
+import { captureNotificationClicked } from '../lib/telemetry';
+import { armNotifCardJourney } from '../lib/notif-journey';
 import { AccessRequestActions, InviteActions, inviteTokenOf } from './AccessRequestActions';
 
 export function NotificationBell() {
   const navigate = useNavigate();
   const me = createMemo(() => getMe());
-  const inboxLive = liveQuery(notificationsStream, 'inbox');
+  // Card #293: the inbox's source lives in the dynamically-imported
+  // notifications-rt module (the shell's budget carries no transport):
+  // the personal topic (user:<uid>), each id-only notice driving the ONE
+  // joined re-read — the only path since #296.
   // #241 — the shell owns this subscription for as long as it is signed
   // in: sign-out unmounts the bell (a route change to /sign-in), and a
   // raw for-await parks on the quiet inbox channel forever — the cancel
@@ -44,6 +50,39 @@ export function NotificationBell() {
   const [query, setQuery] = createSignal('');
   const [showRead, setShowRead] = createSignal(false);
   const [showChat, setShowChat] = createSignal(false);
+
+  // ── older pages (#225): the live inbox carries the newest 50 ─────────
+  // Older pages load on demand into `older` (each page newest-first,
+  // appended older-than-the-last) and the merged pool feeds every
+  // section — live rows win on the (defensive) id dedupe.
+  const PAGE = 50;
+  const offline = useOffline();
+  const [older, setOlder] = createSignal<NotificationRow[]>([]);
+  const [loadingMore, setLoadingMore] = createSignal(false);
+  const [noMore, setNoMore] = createSignal(false);
+  const allRows = () => {
+    const seen = new Set<string>();
+    return [...rows(), ...older()].filter((row) =>
+      seen.has(row.id) ? false : (seen.add(row.id), true),
+    );
+  };
+  const loadMore = async () => {
+    if (offline() || loadingMore() || noMore()) return;
+    const pool = allRows();
+    const oldest = pool[pool.length - 1];
+    if (!oldest) return;
+    setLoadingMore(true);
+    try {
+      const page = await getMyInboxPage({ createdAt: oldest.created_at, id: oldest.id }, PAGE);
+      setOlder((pages) => [...pages, ...page]);
+      if (page.length < PAGE) setNoMore(true);
+    } catch {
+      // best effort — the button stays for another try
+    } finally {
+      setLoadingMore(false);
+    }
+  };
+
   // Answers given from the panel, by notification id — an invite stays
   // locked in its answered state even across bell re-opens (the invite
   // itself and the workspace membership live server-side).
@@ -61,8 +100,12 @@ export function NotificationBell() {
         // transport failure leaves the saved rows standing — offline
         // the bell opens on what the predownload saved. The stream
         // adopts its source lazily and cancels it cleanly (#241's
-        // lifetime contract is built into the wrapper).
-        const stream = cachedStream('inbox', () => inboxLive());
+        // lifetime contract is built into the wrapper). The source
+        // lives in the dynamically-imported module — the shell's budget
+        // does not carry it.
+        const stream = cachedStream('inbox', () =>
+          import('../lib/notifications-rt').then((m) => m.inboxSource(() => me()?.id ?? null)),
+        );
         if (disposed) {
           stream.cancel();
           return;
@@ -89,7 +132,7 @@ export function NotificationBell() {
     };
   });
 
-  const nonChat = () => rows().filter((row) => !isChatRow(row));
+  const nonChat = () => allRows().filter((row) => !isChatRow(row));
   const unread = () => nonChat().filter((row) => !isRowSeen(row));
   const shown = () => {
     const q = query().trim().toLowerCase();
@@ -98,10 +141,33 @@ export function NotificationBell() {
     );
     return list.slice(0, 40);
   };
-  const chatRows = () => rows().filter((row) => isChatRow(row) && !isRowSeen(row));
+  const chatRows = () => allRows().filter((row) => isChatRow(row) && !isRowSeen(row));
   const chatCount = () => chatRows().length;
 
+  // The badge's exact visible text (it caps at "9+"). The accessible name
+  // must contain it: with a count showing, the button's visible text is
+  // human-interpretable, so axe's label-content-name-mismatch demands the
+  // name contain it — unparenthesised, because axe strips parentheticals
+  // from the name before matching ("(1 unread)" would never contain "1"),
+  // and aria-hidden on the emoji/badge is irrelevant: the rule measures
+  // VISUALLY visible text. Emoji-only content (0 unread) is
+  // uninterpretable, so the rule sleeps — which is why this only surfaced
+  // once #339's seed gave the owner her first unread notification.
+  const badgeText = () => {
+    const count = unread().length;
+    return count > 9 ? '9+' : String(count);
+  };
+  const bellLabel = () =>
+    unread().length > 0 ? `Notifications, ${badgeText()} unread` : 'Notifications';
+
   const openRow = (row: NotificationRow) => {
+    // The notification_clicked behavior event — same shape as the toast
+    // click; both inbox surfaces (the main list and the chat section)
+    // route through here.
+    captureNotificationClicked({ kind: row.kind, createdAt: row.created_at });
+    // The budgeted journey (card #139): the bell panel's rows open cards
+    // too — the mark arms here exactly as it does on a fresh toast.
+    if (row.card_id) armNotifCardJourney(row.card_id);
     markSeenOptimistic(row.id);
     clearIndicators(row);
     void markNotificationSeen(row.id).catch(() => {});
@@ -137,14 +203,14 @@ export function NotificationBell() {
       <button
         type="button"
         title="Notifications"
-        aria-label={`Notifications${unread().length > 0 ? ` (${unread().length} unread)` : ''}`}
+        aria-label={bellLabel()}
         class="relative rounded-lg px-2 py-1 text-lg text-neutral-500 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800"
         onClick={() => setOpen(!open())}
       >
         🔔
         <Show when={unread().length > 0}>
           <span class="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-indigo-600 px-1 text-[9px] font-bold text-white">
-            {unread().length > 9 ? '9+' : unread().length}
+            {badgeText()}
           </span>
         </Show>
       </button>
@@ -264,7 +330,7 @@ export function NotificationBell() {
                                   const token = inviteTokenOf(row);
                                   setInviteAnswers((current) => {
                                     const next = { ...current, [row.id]: state };
-                                    for (const other of rows()) {
+                                    for (const other of allRows()) {
                                       if (other.id !== row.id && inviteTokenOf(other) === token) {
                                         next[other.id] = state;
                                       }
@@ -351,6 +417,26 @@ export function NotificationBell() {
                       }}
                     </For>
                   </ul>
+                </Show>
+              </div>
+            </Show>
+
+            {/* #225 — the live inbox carries the newest 50; older pages
+                load on demand. The affordance hides when the inbox ran
+                out (and offline, like the other surfaces' reads). */}
+            <Show when={!offline() && !noMore() && allRows().length > 0}>
+              <div class="flex justify-center border-t border-neutral-100 px-4 py-3 dark:border-neutral-800">
+                <Show
+                  when={!loadingMore()}
+                  fallback={<span class="text-xs text-neutral-400">Loading…</span>}
+                >
+                  <button
+                    type="button"
+                    class="text-xs font-medium text-indigo-600 hover:underline dark:text-indigo-400"
+                    onClick={() => void loadMore()}
+                  >
+                    ↓ Load older notifications
+                  </button>
                 </Show>
               </div>
             </Show>

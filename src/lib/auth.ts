@@ -12,12 +12,18 @@ import { safeNext } from './next-path';
 import { friendlyError } from '../server/friendly';
 import { providerError, startProviderSignIn } from '../server/auth-provider';
 import {
-  createSupabaseAnonymousClient,
+  clientIpKey,
+  retryAfterSeconds,
+  SIGN_IN_EMAIL_LIMIT,
+  takeKeyedLimit,
+} from '../server/rate-limit';
+import {
   createSupabaseDetachedClient,
   createSupabaseRequestClient,
   createSupabaseServiceClient,
 } from '../server/supabase';
 import { requireFreshUser } from './require-user';
+import { removePushSubscription } from './push';
 import { offlineQuery, shellRenderHold } from './offline-query';
 import type { Database } from '../types/database.generated';
 
@@ -137,6 +143,22 @@ export const signIn = formAction(async (formData: FormData) => {
   }
 
   const supabase = createSupabaseRequestClient();
+
+  // The sign-in email ceiling (5 per minute per caller, 0120): counted
+  // here, before the email is sent, keyed by the hashed platform-set
+  // address. No platform header (local development) leaves the request
+  // uncounted, like the seed's relaxed ceilings. The refusal is the
+  // form's own rate-limit copy (the same text providerError uses when
+  // Auth itself throttles), with the standard Retry-After beside it.
+  const ipKey = await clientIpKey(request);
+  if (ipKey) {
+    const waitMs = await takeKeyedLimit(createSupabaseServiceClient(), SIGN_IN_EMAIL_LIMIT, ipKey);
+    if (waitMs > 0) {
+      getRequestEvent()?.response.headers.append('Retry-After', String(retryAfterSeconds(waitMs)));
+      throw friendlyError('Too many attempts — wait a minute and try again.');
+    }
+  }
+
   const { error } = await supabase.auth.signInWithOtp({
     email,
     options: { emailRedirectTo: `${origin}/auth/confirm` },
@@ -147,16 +169,32 @@ export const signIn = formAction(async (formData: FormData) => {
 });
 
 /**
+ * The shared body of both sign-out actions: the device's push row goes
+ * first — best-effort (#273), while the session can still name it — then
+ * the session itself. A removal failure must never block the sign-out:
+ * `removePushSubscription` swallows its own errors, and the `.catch`
+ * covers the transport between the two server functions. 'use server'
+ * keeps the push module out of the client graph; the form actions are
+ * its only production callers (tests drive it through the request
+ * scope, the same harness as boards/search.test.ts).
+ */
+export async function signOutBody(scope: 'local' | 'global', pushEndpoint: string): Promise<void> {
+  'use server';
+  await removePushSubscription(pushEndpoint).catch(() => {});
+  const supabase = createSupabaseRequestClient();
+  await supabase.auth.signOut({ scope });
+}
+
+/**
  * Sign out: ends ONLY this device's session and returns home. Local scope
  * by design (#238) — Supabase's `signOut` defaults to GLOBAL scope, which
  * used to revoke every session for the account from one device. The
  * global variant is a deliberate extra: "Sign out of all devices" in
  * profile settings (`signOutAllDevices`).
  */
-export const signOut = formAction(async () => {
+export const signOut = formAction(async (formData: FormData) => {
   'use server';
-  const supabase = createSupabaseRequestClient();
-  await supabase.auth.signOut({ scope: 'local' });
+  await signOutBody('local', String(formData.get('push_endpoint') ?? ''));
   throw redirect('/');
 });
 
@@ -167,12 +205,13 @@ export const signOut = formAction(async () => {
  *
  * MCP connections are `api_tokens` rows, not auth sessions: neither
  * sign-out touches them — they stay connected until revoked from
- * /profile.
+ * /profile. Other devices' push subscriptions are likewise untouched:
+ * this action removes only THIS browser's row (the sweep is a separate
+ * card's work).
  */
-export const signOutAllDevices = formAction(async () => {
+export const signOutAllDevices = formAction(async (formData: FormData) => {
   'use server';
-  const supabase = createSupabaseRequestClient();
-  await supabase.auth.signOut({ scope: 'global' });
+  await signOutBody('global', String(formData.get('push_endpoint') ?? ''));
   throw redirect('/');
 });
 
@@ -279,26 +318,6 @@ export async function deleteAccount(): Promise<boolean> {
     );
   }
   return true;
-}
-
-/**
- * The sign-in branch: does this email belong to an existing account, and
- * does that account have a passkey? New users get a magic link; returning
- * users with a passkey get the passkey ceremony by default.
- */
-export async function checkEmail(email: string): Promise<{ exists: boolean; hasPasskey: boolean }> {
-  'use server';
-  const clean = String(email ?? '')
-    .trim()
-    .toLowerCase();
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean)) {
-    throw new Error('Enter a valid email address');
-  }
-  const supabase = createSupabaseAnonymousClient();
-  const { data, error } = await supabase.rpc('auth_check_email', { p_email: clean });
-  if (error) throw friendlyError(providerError(error));
-  const result = (data ?? {}) as { exists?: boolean; has_passkey?: boolean };
-  return { exists: !!result.exists, hasPasskey: !!result.has_passkey };
 }
 
 /**

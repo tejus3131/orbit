@@ -36,11 +36,14 @@
 //     author time, replay + pending paint on mount, a held drain under
 //     the shared lock.
 import { isServer } from '@solidjs/web';
+import { flush } from 'solid-js';
 
 import type { Engine, OpSpec } from './sync';
+import { isAuthRequired } from './auth-required';
 import { errorCodeOf } from './errors/catalogue';
 import { isTransportFailure } from './errors/network';
 import { connectivity, onConnectivityChange } from './offline-state';
+import { refusalKeptByQueue, type RequeuedSend } from './refusal-surface';
 import {
   outboxEnqueue,
   outboxListAll,
@@ -120,9 +123,13 @@ export function refusalReason(error: unknown, fallback = 'The server refused tha
 
 /** A SESSION refusal, not a change refusal (#251 vs #256): the server
  *  refused the USER, not the write — the record stays waiting (never
- *  marked failed) so the sign-in round trip re-sends it. */
+ *  marked failed) so the sign-in round trip re-sends it. The NAME matches
+ *  in-process raises; over the RPC wire the error is reconstructed as a
+ *  plain object, so the safe-marked MESSAGE is the documented signal
+ *  (auth-required.ts) and must carry the verdict too. */
 export function isAuthRefusal(error: unknown): boolean {
-  return (error as { name?: string } | null)?.name === 'AuthRequiredError';
+  if ((error as { name?: string } | null)?.name === 'AuthRequiredError') return true;
+  return isAuthRequired(error);
 }
 
 // ── the queue kind vocabulary (#256) ───────────────────────────────────────
@@ -272,12 +279,31 @@ export function recordOwnedHere(record: OutboxRecord): boolean {
 // ── in-flight visibility (the public queue API's 'sending' state) ──────────
 
 const sendingIds = new Set<string>();
+const sendingListeners = new Set<() => void>();
 
 export function markSending(opId: string): void {
   sendingIds.add(opId);
+  notifySending();
 }
 export function unmarkSending(opId: string): void {
-  sendingIds.delete(opId);
+  // A no-op unmark (a nested wrapper's finally on an already-cleared
+  // id) is no change: no refresh.
+  if (!sendingIds.delete(opId)) return;
+  notifySending();
+}
+function notifySending(): void {
+  for (const listener of sendingListeners) listener();
+}
+
+/** Subscribe to in-flight visibility flips — a dispatch's start and
+ *  settle (#270). The public queue's snapshot derives 'sending' live
+ *  from this set, but its refresh is otherwise poked by store changes
+ *  only: a send that parks makes no store change for the unmarked
+ *  kinds, so without this poke the row froze at 'sending' and the
+ *  queue panel's Cancel never reappeared. */
+export function onSendingChange(listener: () => void): () => void {
+  sendingListeners.add(listener);
+  return () => sendingListeners.delete(listener);
 }
 export function isSending(opId: string): boolean {
   return sendingIds.has(opId);
@@ -365,6 +391,9 @@ export function trackAuthorSend(options: {
   /** True when the record carried a sendingAt mark (the park branch
    *  clears it — only then; see the comment there). */
   hadSendingMark?: () => boolean;
+  /** #267 — has this change already waited in the queue when this
+   *  send fails? (A park, or a replayed record.) */
+  requeued?: RequeuedSend;
 }): () => Promise<unknown> {
   const { userId, opId, send, onMinted } = options;
   return async () => {
@@ -399,10 +428,29 @@ export function trackAuthorSend(options: {
       // A server refusal: the op fails on its surface; the record
       // stays with the plain reason (never silently dropped, never
       // retried forever — the queue's retry/cancel owns it now).
+      // A SESSION refusal is the exception (#251) — the same one the
+      // board outbox and the app drainer already make: the server
+      // refused the user, not the change, so the record stays
+      // WAITING (no state mark) and the sign-in round trip re-sends
+      // it. Without this the dashboard's kept create/delete would be
+      // marked failed and lost exactly when the tray promises they
+      // will save.
+      if (isAuthRefusal(error)) {
+        releaseAuthor(opId);
+        throw error;
+      }
       const who = userId();
       if (who) {
-        const state = errorCodeOf(error) === 'CONFLICT' ? 'conflict' : 'failed';
-        await outboxUpdate(who, opId, { state, reason: refusalReason(error) }).catch(() => {});
+        // #267 — one place per failure: a fresh online action's
+        // refusal is the author's screen's alone (the record is
+        // deleted, nothing enters the queue); a queued re-send's
+        // refusal is the queue panel's (the record keeps the reason).
+        if (refusalKeptByQueue(error, options.requeued?.() ?? false)) {
+          const state = errorCodeOf(error) === 'CONFLICT' ? 'conflict' : 'failed';
+          await outboxUpdate(who, opId, { state, reason: refusalReason(error) }).catch(() => {});
+        } else {
+          await outboxRemoveAsync(who, opId).catch(() => {});
+        }
       }
       releaseAuthor(opId);
       throw error;
@@ -573,6 +621,12 @@ export function createQueueSurface<S>(options: {
   const claimed = new Set<string>();
   // Held ids: ops this surface replayed or saw park (resume candidates).
   const held = new Set<string>();
+  // #267 — ids whose send is a QUEUED re-send (replayed records, and
+  // anything that parked once): their refusals are the queue panel's.
+  const requeuedSends = new Set<string>();
+  // The spec builder rehydrate was given — the drain's rebuild path
+  // for a panel retry of a quietly-retired op (#267 rule 3).
+  let builder: ((record: OutboxRecord) => OpSpec<S> | null) | null = null;
   // The settle signals the drain serializes on (mirrors
   // board-outbox's settles).
   const settles = new Map<string, 'ack' | 'park' | 'fail'>();
@@ -581,7 +635,12 @@ export function createQueueSurface<S>(options: {
     settles.set(id, outcome);
     for (const waiter of waiters.get(id) ?? []) waiter();
     waiters.delete(id);
-    if (outcome === 'ack' || outcome === 'fail') claimed.delete(id);
+    if (outcome === 'ack' || outcome === 'fail') {
+      claimed.delete(id);
+      // #267 — settled for good: the record (gone or refused) no
+      // longer has a re-send to stamp.
+      requeuedSends.delete(id);
+    }
   };
   const awaitSettled = (id: string) =>
     new Promise<void>((resolve) => {
@@ -595,6 +654,9 @@ export function createQueueSurface<S>(options: {
   const parked = (record: OutboxRecord) => (error: unknown) => {
     if (!parksQueued(error)) return false;
     held.add(record.id);
+    // The resume is a queued re-send from here on (#267): a later
+    // refusal is the queue panel's, not a fresh action's.
+    requeuedSends.add(record.id);
     // The connectivity flip is the main wake-up, but a flaky hop can
     // park a send while the tracker still says online — re-arm every
     // drain until a pass sticks.
@@ -615,6 +677,8 @@ export function createQueueSurface<S>(options: {
       // single-sender: their records carry the sending mark while the
       // dispatch is on the wire, so the park branch must clear it.
       hadSendingMark: () => SINGLE_SENDER_KINDS.has(record.kind),
+      // #267 — a re-send (post-park, or the replay itself) is queued.
+      requeued: () => requeuedSends.has(record.id),
     });
     return async () => {
       markSending(record.id);
@@ -675,9 +739,32 @@ export function createQueueSurface<S>(options: {
             }
             if (op && op.status === 'inFlight' && !held.has(record.id)) continue; // sending now
             if (!op) {
-              // Adoption happened at replay (mount) only; a record that
-              // arrives later is the app drainer's to send directly.
-              continue;
+              // #267 rule 3 — a quietly-retired refusal retried from
+              // the queue panel: the op left the list without failing,
+              // so it enters the engine fresh (rebuilt from the record
+              // through the builder rehydrate captured) and this pass
+              // resumes it right below, visibly pending again.
+              if (builder && !claimed.has(record.id) && takeRetry(record.id)) {
+                const spec = builder(record);
+                if (spec) {
+                  spec.parkOnTransport = parked(record);
+                  spec.send = tracked(record, spec.send as () => Promise<unknown>);
+                  engine.replay(spec, record.id);
+                  requeuedSends.add(record.id);
+                  held.add(record.id);
+                  claimed.add(record.id);
+                  claimAuthor(record.id);
+                  flush();
+                  // Fall through: the resume below dispatches it.
+                } else {
+                  continue;
+                }
+              } else {
+                // Adoption happened at replay (mount) only; a record
+                // that arrives later is the app drainer's to send
+                // directly.
+                continue;
+              }
             }
             // An earlier park's verdict must not answer this attempt.
             settles.delete(record.id);
@@ -732,6 +819,7 @@ export function createQueueSurface<S>(options: {
     for (const { id } of records) {
       engine.cancel(id);
       held.delete(id);
+      requeuedSends.delete(id);
       // Let a drain waiting on this op move on.
       if (claimed.has(id)) notifySettled(id, 'fail');
     }
@@ -757,6 +845,9 @@ export function createQueueSurface<S>(options: {
       try {
         const who = userId();
         if (!who) return;
+        // #267 — the drain's panel-retry path rebuilds quietly-retired
+        // ops through this builder: capture it for the surface's life.
+        builder = buildSpec;
         const queued = await outboxListAll(who);
         for (const record of queued) {
           if (disposed) return;
@@ -767,7 +858,12 @@ export function createQueueSurface<S>(options: {
           if (!spec) continue;
           spec.parkOnTransport = parked(record);
           spec.send = tracked(record, spec.send as () => Promise<unknown>);
+          // #267 — a replayed op is a queued change by definition: a
+          // later refusal is the queue panel's alone (no toast, no
+          // tray — the engine retires the op quietly).
+          spec.requeuedSend = () => true;
           engine.replay(spec, record.id);
+          requeuedSends.add(record.id);
           held.add(record.id);
           claimed.add(record.id);
           claimAuthor(record.id);
@@ -789,6 +885,8 @@ export function createQueueSurface<S>(options: {
       for (const id of claimed) releaseAuthor(id);
       claimed.clear();
       held.clear();
+      requeuedSends.clear();
+      builder = null;
     },
   };
 }

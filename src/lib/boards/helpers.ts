@@ -6,6 +6,7 @@ import { getRequestEvent } from '@solidjs/web';
 import { AuthRequiredError } from '../auth-required';
 import { OrbitError } from '../errors/catalogue';
 import { requireUser as requireLocalUser } from '../require-user';
+import { logWarn } from '../logger';
 import type { createSupabaseRequestClient } from '../../server/supabase';
 
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -17,7 +18,7 @@ const SLOW_READ_MS = 500;
 
 export function warnSlow(startedAt: number, what: string): void {
   const ms = Date.now() - startedAt;
-  if (ms > SLOW_READ_MS) console.warn(`[perf] ${what} took ${ms}ms`);
+  if (ms > SLOW_READ_MS) logWarn('perf', 'slow_read', { read: what, ms });
 }
 export function assertId(id: string, what: string): string {
   if (!UUID.test(id)) throw new Error(`Invalid ${what}`);
@@ -44,6 +45,25 @@ export function cleanBody(value: unknown, what: string): string {
     throw new OrbitError('VALIDATION', `${what} must be at most 4,000 characters`);
   }
   return text;
+}
+
+/** #272: list descriptions REFUSE over 2,000, never cut — the same
+ *  refuse-never-cut rule cleanBody carries for comment/chat bodies
+ *  (#225), one cap over. The MCP edge schema caps agents at the same
+ *  2,000 (boards.ts maxLength) and the SQL op would left() anything
+ *  longer, so this is the web's half of keeping every surface identical.
+ *  Code points, as the database's char_length counts them. */
+export const LIST_DESCRIPTION_MAX = 2000;
+
+/** The over-length message for a list description — the count against
+ *  the limit, so the editing surface can show it before sending. Null
+ *  when the text fits. */
+export function listDescriptionError(value: unknown): string | null {
+  const length = [...String(value ?? '')].length;
+  if (length <= LIST_DESCRIPTION_MAX) return null;
+  return `List description must be at most 2,000 characters (this one is ${length.toLocaleString(
+    'en-US',
+  )}) — shorten it and try again`;
 }
 
 export async function requireUser(supabase: ReturnType<typeof createSupabaseRequestClient>) {

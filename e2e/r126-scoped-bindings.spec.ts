@@ -14,22 +14,28 @@
 // Journey 1 (isolation): a viewer of workspace B watches her dashboard
 // while a teammate writes in workspace A — a team-member role flip, a
 // board create, a board delete. None of it may reach her: zero
-// boardsStream pushes (a re-snapshot's only browser-side shadow — the
-// read itself happens server-side inside the already-open stream) and
-// zero refetches, with her own list still live and correct. The bindings
+// envelopes on her realtime socket (watchEnvelopes — the rt v2 wire,
+// #296) and zero refetches, with her own list still live and correct. The bindings
 // are the viewer's, so a workspace she does not belong to is invisible
 // to her channel.
+//
+// Journey 1b (the snapshot count — the card's remaining acceptance
+// criterion, "a team change in workspace A causes 0 snapshots for
+// viewers of workspace B"): the same two-context shape, judged on
+// SNAPSHOTS. The journey asserts both shadows zero: the envelopes
+// (journey 1's probe) and any client-initiated
+// snapshot fetch (collectSnapshots). The viewer's background polls are
+// off (support/quiet.ts), so every snapshot fetch counts. Zero on both
+// counts is the complete browser-side proof that zero snapshots reached
+// the viewer; a server-side logcursor count would measure attempts, not
+// delivery.
 //
 // Journey 2 (arrival): the same writes inside the VIEWER'S workspace
 // must still arrive — live, in place, and exactly once. A board another
 // person creates appears on the viewer's dashboard without a navigation,
-// as exactly ONE stream push (the workspace relay deliberately does not
-// apply board-created — the durable, RLS-filtered stream is the
-// delivery, so the appearance itself proves the scoped binding); the
-// delete that follows arrives as one push too, which is only possible
-// because 0095 set boards REPLICA IDENTITY FULL — at DEFAULT identity a
-// DELETE's old record carries only the primary key, the workspace
-// filter cannot evaluate, and the event is dropped (#232's bug class).
+// as exactly ONE `board` envelope (an id-only notice, ADR-0030 D2) and
+// the transport's one targeted RLS read of that row; the retire that
+// follows (#268: an UPDATE) arrives the same way.
 //
 // Journey 3 (the board topic's card-side bindings): 0095 gave the four
 // card-side tables (card_assignees, card_tags, card_comments,
@@ -37,31 +43,26 @@
 // with board_id=eq.<board> — the last unfiltered bindings. A teammate
 // assigns and tags a card on the viewer's open board, then removes
 // both; every step must land live, in place, with zero refetches.
-// Each write's row events (the join row plus its events-log row) land
-// inside one 80ms debounce window, so every step asserts exactly one
-// stream push. The push alone cannot prove the REMOVALS — the events
-// row wakes the topic even if the join-row DELETE is dropped — so the
-// removal steps pin the board engine's 20s drift-poll phase first and
-// then count that poll's own requests in their fetch logs (the poll
-// is revision-gated, 0032: a tiny getBoardRevision cursor first, the
-// full getBoardSnapshot only when the revision moved): inside the
-// pinned window the chips can only move through the fold. In the
-// broken case (a DELETE whose old record cannot evaluate the board_id
-// filter — REPLICA IDENTITY DEFAULT) the chips would stick until the
-// poll, and the poll's fetch would have to appear in the log before
-// any move: the journey fails on either count.
+// Every step asserts exactly one envelope of its join-row entity
+// (card_assignee / card_tag). The count alone cannot prove the
+// REMOVALS' fold — so the removal steps also count the board's own
+// snapshot and revision reads. The viewer's polls are off, so the chips
+// can only move through the fold: in the broken case (a DELETE whose old
+// record cannot evaluate the board_id filter — REPLICA IDENTITY DEFAULT)
+// the chips would stick and the journey fails.
 //
-// Both journeys count pushes on the wire (SSE `data:` messages on the
-// open boardsStream response — the same probe J6 uses for
-// workspaceStream), so they measure actual delivery, not the UI's shadow
-// of it. Like J6 they need a quiet fabric — a concurrently running
+// Every journey counts envelopes on the wire, so they measure actual
+// delivery, not the UI's shadow of it. Like J6 they need a quiet fabric — a concurrently running
 // journey's writes in workspace A would legitimately wake an A viewer —
-// hence this file runs in the `chromium-canonical` project, strictly
-// after every other journey has finished writing.
-import { expect, test, type Browser, type Page } from '@playwright/test';
+// hence this file runs in its own `chromium-canonical-bindings` project,
+// strictly after every other journey has finished writing, J6's
+// canonical journeys included (this file's noise writes wake J6's
+// observers, and J6's rename reaches this file's board topic).
+import { expect, test, type Browser, type Page } from './support/test';
 
 import { card, gotoHydrated, openWorkspace } from './support/board';
 import { signInWithMagicLink } from './support/auth';
+import { holdFor, muteBackgroundPolls, waitForQuiet } from './support/quiet';
 import { BEA, BOARDS, TEAMS, WORKSPACE_ALPHA, WORKSPACE_BETA, authFile } from './support/seed';
 
 // Journey 2's viewer rides the default page: Adam, workspace A's admin
@@ -70,32 +71,26 @@ test.use({ storageState: authFile('admin') });
 
 /** The observer's refetch-class requests, collected while active:
  *  server functions and direct Supabase REST reads. Realtime
- *  websockets are transport, not refetches, and are excluded. The
- *  engines' durable drift poll (POLL_MS = 20s, src/lib/sync.ts —
- *  realtime's silent-death fallback, the drift bound the architecture
- *  keeps on purpose) is excluded by endpoint — getBoardsSnapshot (the
- *  dashboard engine), getBoardSnapshot + getBoardRevision (the board
- *  engine: its refresh is revision-gated, 0032 — the 20s poll's first
- *  read is the tiny revision cursor, and getBoardSnapshot runs only
- *  when the revision moved) and getWorkspaceSnapshot (the ws-detail
- *  engine) — its phase is independent of the writes these journeys
- *  measure, and the viewer writes nothing, so no echo-grace refresh
- *  can fire either. The one exception: with `watchBoardPoll` the board
- *  engine's two requests are COUNTED — journey 3's removal windows
- *  pin that poll's phase first, so inside them the poll's own fetches
- *  are the discriminator (a chip that moved via the poll shows its
- *  fetch; the ws-detail poll stays excluded — workspace detail never
- *  moves a card's chips). */
-function collectRefetches(page: Page, watchBoardPoll = false): () => string[] {
+ *  websockets are transport, not refetches, and are excluded, and so
+ *  are the engines' snapshot and revision endpoints (the viewer's polls
+ *  are off, but a join-time refresh uses the same ones). The exception:
+ *  with `watchBoardReads` the board engine's two requests are COUNTED —
+ *  journey 3's removals use that. */
+function collectRefetches(page: Page, watchBoardReads = false): () => string[] {
   const seen: string[] = [];
   const onRequest = (request: { url: () => string; resourceType: () => string }) => {
     if (request.resourceType() === 'websocket') return;
     const url = request.url();
     if (!url.includes('/_server/') && !url.includes(':54321')) return;
     if (url.includes('getBoardsSnapshot')) return;
-    if (!watchBoardPoll && url.includes('getBoardSnapshot')) return;
-    if (!watchBoardPoll && url.includes('getBoardRevision')) return;
+    if (!watchBoardReads && url.includes('getBoardSnapshot')) return;
+    if (!watchBoardReads && url.includes('getBoardRevision')) return;
     if (url.includes('getWorkspaceSnapshot')) return;
+    if (url.includes('getWorkspaceRevision')) return;
+    // The rt v2 transport's version reads (the board's 60s rotate poll, the
+    // presence/relay poll): bookkeeping, not a data refetch. A rotate only
+    // renames the topic; rows still arrive through the envelopes.
+    if (url.includes('realtime_topic_versions')) return;
     seen.push(url.replace(/^https?:\/\/[^/]+/, '').split('?')[0]);
   };
   page.on('request', onRequest);
@@ -105,75 +100,41 @@ function collectRefetches(page: Page, watchBoardPoll = false): () => string[] {
   };
 }
 
-/** Init-script counter for boardsStream's pushed values (SSE `data:`
- *  messages on the open live response — the re-snapshot's only
- *  browser-side shadow; see J6 for the pattern's rationale). */
-const BOARDS_PUSH_INIT = `
-  window.__boardsChunks = [];
-  (() => {
-    const orig = window.fetch;
-    window.fetch = async (...args) => {
-      const res = await orig(...args);
-      try {
-        if (String(args[0]).includes('boardsStream')) {
-          const [a, b] = res.body.tee();
-          const reader = b.getReader();
-          const dec = new TextDecoder();
-          (async () => {
-            while (true) {
-              const { done, value } = await reader.read();
-              if (done) break;
-              window.__boardsChunks.push(dec.decode(value));
-            }
-          })();
-          return new Response(a, { headers: res.headers, status: res.status });
-        }
-      } catch {}
-      return res;
-    };
-  })();
-`;
-const boardsPushes = (page: Page) =>
-  page.evaluate(() => {
-    const chunks = (window as unknown as { __boardsChunks?: string[] }).__boardsChunks ?? [];
-    return (chunks.join('').match(/^data:/gm) ?? []).length;
-  });
+/** The observer's SNAPSHOT fetches — every client-initiated read of a
+ *  whole snapshot (getBoardsSnapshot, getBoardSnapshot,
+ *  getWorkspaceSnapshot). Each call returns what it saw since the last
+ *  one and clears. */
+function collectSnapshots(page: Page): () => string[] {
+  const seen: string[] = [];
+  const onRequest = (request: { url: () => string; resourceType: () => string }) => {
+    if (request.resourceType() === 'websocket') return;
+    const url = request.url();
+    if (!url.includes('/_server/') && !url.includes(':54321')) return;
+    if (!url.includes('Snapshot')) return;
+    seen.push(url.replace(/^https?:\/\/[^/]+/, '').split('?')[0]);
+  };
+  page.on('request', onRequest);
+  return () => {
+    page.off('request', onRequest);
+    return seen.splice(0);
+  };
+}
 
-/** The same probe for the BOARD topic (boardStream — the liveQuery URL
- *  carries the producer's name; 'boardsStream' does not contain
- *  'boardStream', so this matches only the board page's stream). One
- *  debounced fold burst yields one value, so a single join-row write
- *  arrives as exactly one `data:` message. */
-const BOARD_PUSH_INIT = `
-  window.__boardChunks = [];
-  (() => {
-    const orig = window.fetch;
-    window.fetch = async (...args) => {
-      const res = await orig(...args);
-      try {
-        if (String(args[0]).includes('boardStream')) {
-          const [a, b] = res.body.tee();
-          const reader = b.getReader();
-          const dec = new TextDecoder();
-          (async () => {
-            while (true) {
-              const { done, value } = await reader.read();
-              if (done) break;
-              window.__boardChunks.push(dec.decode(value));
-            }
-          })();
-          return new Response(a, { headers: res.headers, status: res.status });
-        }
-      } catch {}
-      return res;
-    };
-  })();
-`;
-const boardPushes = (page: Page) =>
-  page.evaluate(() => {
-    const chunks = (window as unknown as { __boardChunks?: string[] }).__boardChunks ?? [];
-    return (chunks.join('').match(/^data:/gm) ?? []).length;
+/** The rt v2 wire's shadow (#296 retired the SSE streams the browser
+ *  used to hold): every broadcast envelope ({entity, id, op, …}, one per
+ *  changed row) the page's realtime socket receives — actual delivery,
+ *  not the UI's shadow of it. Attach before the app loads; the reader
+ *  counts the envelopes seen so far, of one entity or (no argument) any. */
+function watchEnvelopes(page: Page): (entity?: string) => number {
+  const seen: string[] = [];
+  page.on('websocket', (socket) => {
+    socket.on('framereceived', ({ payload }) => {
+      const text = typeof payload === 'string' ? payload : payload.toString('utf8');
+      for (const match of text.matchAll(/"entity"\s*:\s*"([a-z_]+)"/g)) seen.push(match[1]!);
+    });
   });
+  return (entity) => seen.filter((seenEntity) => !entity || seenEntity === entity).length;
+}
 
 /** The device's workspace choice, as `switchWorkspace` would have set it —
  *  the ob_ws cookie is what makes a workspace current (no server state). */
@@ -194,15 +155,16 @@ async function createBoard(page: Page, boardName: string): Promise<void> {
   await expect(page.getByRole('link', { name: boardName })).toBeVisible();
 }
 
-/** Delete a board card from the dashboard (owner × → Delete?). The ×
+/** Retire a board card from the dashboard (owner × → Retire?). The ×
  *  is `hidden` until the card's `group-hover` — and click() waits for
  *  visibility BEFORE moving the mouse, so it can never reveal the
- *  button itself: hover the card first. */
-async function deleteBoardCard(page: Page, boardName: string): Promise<void> {
+ *  button itself: hover the card first. #268 — retire replaced delete;
+ *  a journey's fresh board holds no cards, so the precondition holds. */
+async function retireBoardCard(page: Page, boardName: string): Promise<void> {
   const boardCard = page.locator('li').filter({ hasText: boardName });
   await boardCard.hover();
-  await boardCard.getByTitle('Delete board').click();
-  await boardCard.getByRole('button', { name: 'Delete?' }).click();
+  await boardCard.getByTitle('Retire board').click();
+  await boardCard.getByRole('button', { name: 'Retire?' }).click();
   await expect(page.getByRole('link', { name: boardName })).toHaveCount(0);
 }
 
@@ -225,28 +187,35 @@ async function restoreSeed(
   const page = await ctx.newPage();
   try {
     // The team role: demote Adam back to a normal member if a journey
-    // left him a team admin.
+    // left him a team admin. The members list renders AFTER hydration
+    // (the ws-detail query streams in), so the row's own controls must
+    // be waited for — an instant isVisible() here raced the render,
+    // silently skipped the demote and left the seed with Adam promoted
+    // (the leak the r126 snapshot journey hung on).
     if (options.team) {
       await gotoHydrated(page, `/w/${WORKSPACE_ALPHA}/t/${TEAMS.platform}`);
       const adamRow = page.locator('li').filter({ hasText: 'Adam Admin' });
       const demote = adamRow.getByTitle('Make a normal member');
+      const promote = adamRow.getByTitle('Make a team admin');
+      await expect(promote.or(demote).first()).toBeVisible();
       if (await demote.isVisible()) {
         await demote.click();
         await expect(demote).toHaveCount(0);
       }
     }
-    // The noise board: delete it if a journey died between create and
-    // delete; either way a fresh load must no longer list it. (The × is
-    // hover-only — reveal it before asking whether it's there.)
+    // The noise board: retire it if a journey died between create and
+    // retire; either way a fresh load must no longer list it (retired
+    // boards leave the dashboard). (The × is hover-only — reveal it
+    // before asking whether it's there.)
     if (options.boardName) {
       await openWorkspace(page, 'Seed Alpha');
       const boardCard = page.locator('li').filter({ hasText: options.boardName });
       if ((await boardCard.count()) > 0) {
         await boardCard.hover();
-        const deleteBoard = boardCard.getByTitle('Delete board');
-        if (await deleteBoard.isVisible()) {
-          await deleteBoard.click();
-          await boardCard.getByRole('button', { name: 'Delete?' }).click();
+        const retireBoard = boardCard.getByTitle('Retire board');
+        if (await retireBoard.isVisible()) {
+          await retireBoard.click();
+          await boardCard.getByRole('button', { name: 'Retire?' }).click();
         }
       }
       await expect(page.getByRole('link', { name: options.boardName })).toHaveCount(0);
@@ -292,16 +261,17 @@ test('workspace A noise never reaches a workspace B viewer', async ({ browser })
     serviceWorkers: 'block',
   });
   const page = await viewerCtx.newPage();
-  await page.addInitScript(BOARDS_PUSH_INIT);
+  const envelopes = watchEnvelopes(page);
+  await muteBackgroundPolls(page);
   await choseWorkspace(page, WORKSPACE_BETA);
   await signInWithMagicLink(page, BEA.email);
   await expect(page).toHaveURL('/');
   await expect(page.getByRole('link', { name: 'Beta board' })).toBeVisible();
-  // Let the opened streams settle — initial value pushes included — so
+  // Let the opened topics settle — initial activity included — so
   // the baselines below start on a quiet page and nothing is excused by
   // load-time activity (the J6 settle).
-  await page.waitForTimeout(3_500);
-  const baselinePushes = await boardsPushes(page);
+  await waitForQuiet(page);
+  const baseline = envelopes();
   const fetched = collectRefetches(page);
 
   // The actor: Olivia writes in workspace A — a team-member role flip,
@@ -328,13 +298,13 @@ test('workspace A noise never reaches a workspace B viewer', async ({ browser })
     await test.step('a board create and delete in A', async () => {
       await openWorkspace(olivia, 'Seed Alpha');
       await createBoard(olivia, boardName);
-      await deleteBoardCard(olivia, boardName);
+      await retireBoardCard(olivia, boardName);
     });
 
     // Let any (wrong) propagation land inside the window before judging.
-    await page.waitForTimeout(2_500);
-    const pushes = (await boardsPushes(page)) - baselinePushes;
-    expect(pushes, 'boardsStream pushed values during workspace A noise').toBe(0);
+    await holdFor(page, 2_500);
+    const delivered = envelopes() - baseline;
+    expect(delivered, 'envelopes delivered during workspace A noise').toBe(0);
     const refetches = fetched();
     expect(
       refetches,
@@ -357,6 +327,81 @@ test('workspace A noise never reaches a workspace B viewer', async ({ browser })
   }
 });
 
+// Journey 1b: the snapshot count. See the header comment — the same
+// noise writes as journey 1, judged on snapshots instead of refetches.
+test('a team change in workspace A causes 0 snapshots for a workspace B viewer', async ({
+  browser,
+}) => {
+  test.setTimeout(150_000);
+  const run = Date.now().toString(36);
+  const boardName = `E2E snap ${run}`;
+
+  // The viewer: Bea, exactly journey 1's context (Mia belongs to both
+  // workspaces, so her bindings legitimately span A; Bea's do not).
+  const viewerCtx = await browser.newContext({
+    storageState: { cookies: [], origins: [] },
+    serviceWorkers: 'block',
+  });
+  const page = await viewerCtx.newPage();
+  const envelopes = watchEnvelopes(page);
+  await muteBackgroundPolls(page);
+  await choseWorkspace(page, WORKSPACE_BETA);
+  await signInWithMagicLink(page, BEA.email);
+  await expect(page).toHaveURL('/');
+  await expect(page.getByRole('link', { name: 'Beta board' })).toBeVisible();
+  // The J6 settle: the baseline below must start on a quiet page.
+  await waitForQuiet(page);
+  const baseline = envelopes();
+
+  const actorCtx = await browser.newContext({
+    storageState: authFile('owner'),
+    serviceWorkers: 'block',
+  });
+  const olivia = await actorCtx.newPage();
+  await gotoHydrated(olivia, `/w/${WORKSPACE_ALPHA}/t/${TEAMS.platform}`);
+
+  const snapshots = collectSnapshots(page);
+
+  let failed = false;
+  try {
+    await test.step('the team_members write in A', async () => {
+      const adamRow = olivia.locator('li').filter({ hasText: 'Adam Admin' });
+      await expect(adamRow).toBeVisible();
+      await adamRow.getByTitle('Make a team admin').click();
+      // The demote button appearing is the write's arrival on the
+      // ACTOR's side — the noise itself, not something the viewer sees.
+      await expect(adamRow.getByTitle('Make a normal member')).toBeVisible();
+    });
+
+    await test.step('the board create and delete in A', async () => {
+      await openWorkspace(olivia, 'Seed Alpha');
+      await createBoard(olivia, boardName);
+      await retireBoardCard(olivia, boardName);
+    });
+
+    // Let any (wrong) propagation land inside the window before judging.
+    await holdFor(page, 2_500);
+    const fetched = snapshots();
+    expect(
+      fetched,
+      `workspace B viewer fetched snapshots during workspace A noise: ${fetched.join(' | ')}`,
+    ).toEqual([]);
+    // The wire corroborates: nothing about A reached B's socket at all.
+    const delivered = envelopes() - baseline;
+    expect(delivered, 'envelopes delivered during workspace A noise').toBe(0);
+    // Her own workspace stayed live and correct throughout.
+    await expect(page.getByRole('link', { name: 'Beta board' })).toBeVisible();
+  } catch (error) {
+    failed = true;
+    throw error;
+  } finally {
+    await actorCtx.close().catch(() => {});
+    await viewerCtx.close().catch(() => {});
+    if (failed) await restoreSeed(browser, { team: true, boardName }).catch(() => {});
+    else await restoreSeed(browser, { team: true, boardName });
+  }
+});
+
 test('a teammate’s board change reaches the dashboard live, exactly once', async ({
   page,
   browser,
@@ -365,14 +410,15 @@ test('a teammate’s board change reaches the dashboard live, exactly once', asy
   const run = Date.now().toString(36);
   const boardName = `E2E live ${run}`;
 
-  // The viewer: Adam on his workspace A dashboard. The push counter is
-  // installed before the app loads.
-  await page.addInitScript(BOARDS_PUSH_INIT);
+  // The viewer: Adam on his workspace A dashboard. The envelope probe is
+  // attached before the app loads.
+  const envelopes = watchEnvelopes(page);
+  await muteBackgroundPolls(page);
   await choseWorkspace(page, WORKSPACE_ALPHA);
   await gotoHydrated(page, '/');
   await expect(page.getByRole('link', { name: 'Roadmap' })).toBeVisible();
-  await page.waitForTimeout(3_500);
-  const baselinePushes = await boardsPushes(page);
+  await waitForQuiet(page);
+  const baseline = envelopes();
 
   // The actor: Olivia, in her own context, writes in the SAME workspace.
   const actorCtx = await browser.newContext({
@@ -394,30 +440,32 @@ test('a teammate’s board change reaches the dashboard live, exactly once', asy
       // stream can put it on Adam's list.
       await expect(page.getByRole('link', { name: boardName })).toBeVisible();
       expect(page.url(), 'no navigation — the list moved in place').toBe(urlBefore);
-      // Let any late push land inside the window before judging: the
-      // create is exactly one wake → one re-snapshot → one push.
-      await page.waitForTimeout(1_500);
-      const pushes = (await boardsPushes(page)) - baselinePushes;
-      expect(pushes, 'the create arrived as exactly one stream push').toBe(1);
+      // Let any late envelope land inside the window before judging. A
+      // board row rides as an id-only notice (ADR-0030 D2): one envelope,
+      // then the transport's ONE targeted RLS-scoped read of that row —
+      // the delivery itself, never a snapshot refetch.
+      await holdFor(page, 1_500);
+      expect(envelopes('board') - baseline, 'the create arrived as exactly one envelope').toBe(1);
       const refetches = fetched();
-      expect(refetches, `viewer refetched: ${refetches.join(' | ')}`).toEqual([]);
+      expect(refetches, `viewer refetched: ${refetches.join(' | ')}`).toEqual(['/rest/v1/boards']);
     });
 
     await test.step('the delete arrives too (replica identity full)', async () => {
-      const baseAfterCreate = await boardsPushes(page);
+      const baseAfterCreate = envelopes('board');
       const fetched = collectRefetches(page);
-      await deleteBoardCard(olivia, boardName);
+      await retireBoardCard(olivia, boardName);
       await expect(page.getByRole('link', { name: boardName })).toHaveCount(0);
-      await page.waitForTimeout(1_500);
-      // The DELETE's old record must carry workspace_id for the filter
-      // to evaluate — 0095 set boards REPLICA IDENTITY FULL for exactly
-      // this; at DEFAULT identity the event is dropped and the count
-      // stays 0 (the relay would still remove the row, so the PUSH is
-      // the binding's own proof).
-      const pushes = (await boardsPushes(page)) - baseAfterCreate;
-      expect(pushes, 'the delete arrived as exactly one stream push').toBe(1);
+      await holdFor(page, 1_500);
+      // The retire must reach the workspace topic as its own envelope —
+      // the relay would still drop the row locally, so the ENVELOPE is
+      // the delivery's own proof (#268: retire is an UPDATE, the same
+      // id-only notice and targeted read as the create).
+      expect(
+        envelopes('board') - baseAfterCreate,
+        'the retire arrived as exactly one envelope',
+      ).toBe(1);
       const refetches = fetched();
-      expect(refetches, `viewer refetched: ${refetches.join(' | ')}`).toEqual([]);
+      expect(refetches, `viewer refetched: ${refetches.join(' | ')}`).toEqual(['/rest/v1/boards']);
     });
   } catch (error) {
     failed = true;
@@ -438,28 +486,26 @@ test('a teammate’s board change reaches the dashboard live, exactly once', asy
 test('a teammate’s untag and unassign land live on the open board', async ({ page, browser }) => {
   test.setTimeout(150_000);
 
-  // The viewer: Adam on the open Roadmap board — no drawer, so the only
-  // engine polls are the board engine's and the ws-detail engine's
-  // (both excluded above as drift). The push probe is installed before
-  // the app loads.
-  await page.addInitScript(BOARD_PUSH_INIT);
+  // The viewer: Adam on the open Roadmap board, no drawer. The envelope
+  // probe is attached before the app loads.
+  const envelopes = watchEnvelopes(page);
+  await muteBackgroundPolls(page);
   await gotoHydrated(page, `/b/${BOARDS.roadmap}`);
   await expect(card(page, 'Seed card 5')).toBeVisible();
   // The face starts clean: the seed's tag/assignee formulas skip card 5
   // (5 % 4 ≠ 0, 5 % 7 ≠ 0) — the arrivals below can only be the folds.
   await expect(card(page, 'Seed card 5').getByText('#bug', { exact: true })).toHaveCount(0);
   await expect(card(page, 'Seed card 5').getByTitle(/^Assigned to /)).toHaveCount(0);
-  // Let the opened streams settle — initial value pushes included — so
-  // the push baselines below start quiet (the J6 settle).
-  await page.waitForTimeout(3_500);
-  let basePushes = await boardPushes(page);
+  // Let the opened topics settle so each step's count starts quiet (the
+  // J6 settle).
+  await waitForQuiet(page);
 
   // The actor: Olivia (owner) assigns Mia and tags #bug on the same
   // card from her own context, then removes both. The removals are the
   // journey's point: each is a single join-row DELETE — the only wake
   // the topic can get for it (updateCard logs no events row for an
-  // assignee or tag change) — so the push count is the binding's own
-  // proof.
+  // assignee or tag change) — so the join row's own envelope is the
+  // binding's proof.
   const actorCtx = await browser.newContext({
     storageState: authFile('owner'),
     serviceWorkers: 'block',
@@ -474,22 +520,25 @@ test('a teammate’s untag and unassign land live on the open board', async ({ p
 
     await test.step('the assign lands live (card_assignees, board_id filter)', async () => {
       const fetched = collectRefetches(page);
+      const before = envelopes('card_assignee');
       await actorDrawer.getByRole('button', { name: '+ Assign' }).click();
       await actorDrawer.getByRole('button', { name: /Mia Member/ }).click();
       await expect(actorDrawer.getByTitle('Unassign Mia Member')).toBeVisible();
       // The avatar's title carries the member's name — the fold applied
       // on the viewer's side, in place, no navigation.
       await expect(card(page, 'Seed card 5').getByTitle('Assigned to Mia Member')).toBeVisible();
-      await page.waitForTimeout(1_500);
-      const pushes = (await boardPushes(page)) - basePushes;
-      expect(pushes, 'the assign arrived as exactly one stream push').toBe(1);
+      await holdFor(page, 1_500);
+      expect(
+        envelopes('card_assignee') - before,
+        'the assign arrived as exactly one card_assignee envelope',
+      ).toBe(1);
       const refetches = fetched();
       expect(refetches, `viewer refetched: ${refetches.join(' | ')}`).toEqual([]);
-      basePushes = await boardPushes(page);
     });
 
     await test.step('the tag lands live (card_tags, board_id filter)', async () => {
       const fetched = collectRefetches(page);
+      const before = envelopes('card_tag');
       // Close the assign picker first — its dropdown overlays the rows
       // below it while open.
       await actorDrawer.getByRole('button', { name: '+ Assign' }).click();
@@ -498,31 +547,21 @@ test('a teammate’s untag and unassign land live on the open board', async ({ p
       await tagInput.press('Enter');
       await expect(actorDrawer.getByTitle('Remove #bug')).toBeVisible();
       await expect(card(page, 'Seed card 5').getByText('#bug', { exact: true })).toBeVisible();
-      await page.waitForTimeout(1_500);
-      const pushes = (await boardPushes(page)) - basePushes;
-      expect(pushes, 'the tag arrived as exactly one stream push').toBe(1);
+      await holdFor(page, 1_500);
+      expect(
+        envelopes('card_tag') - before,
+        'the tag arrived as exactly one card_tag envelope',
+      ).toBe(1);
       const refetches = fetched();
       expect(refetches, `viewer refetched: ${refetches.join(' | ')}`).toEqual([]);
-      basePushes = await boardPushes(page);
     });
 
-    // Pin the board engine's drift-poll phase before the removals. The
-    // poll is revision-gated (0032): what fires every 20s is the tiny
-    // getBoardRevision cursor read — getBoardSnapshot only follows when
-    // the revision moved — so THIS is the request to pin on. The wait
-    // ends on one, the next is ~20s out, and neither removal window
-    // below can contain a poll. From here the collectors count the
-    // poll's own requests (collectRefetches(…, true)): inside the
-    // pinned window a chip can only move through the fold — a dropped
-    // DELETE would have to wait for the poll, whose cursor read (and,
-    // once the write's revision bump is seen, the full snapshot) would
-    // appear in the log before any move.
-    await page.waitForRequest((request) => request.url().includes('getBoardRevision'), {
-      timeout: 30_000,
-    });
-
+    // The removals count the board's own snapshot and revision reads too
+    // (collectRefetches(…, true)): with the polls off, a chip can only
+    // move through the fold, and any read here is the write's doing.
     await test.step('the unassign lands live (a DELETE through replica identity full)', async () => {
       const fetched = collectRefetches(page, true);
+      const before = envelopes('card_assignee');
       // Bounded (see the KNOWN EXPECTED FAILURE note): the untag step's
       // fold push can revert the chips on the actor's own drawer too, and
       // a hung click must fail as an ordinary locator timeout, never the
@@ -530,22 +569,26 @@ test('a teammate’s untag and unassign land live on the open board', async ({ p
       await actorDrawer.getByTitle('Unassign Mia Member').click({ timeout: 10_000 });
       await expect(actorDrawer.getByTitle('Unassign Mia Member')).toHaveCount(0);
       await expect(card(page, 'Seed card 5').getByTitle('Assigned to Mia Member')).toHaveCount(0);
-      await page.waitForTimeout(1_500);
-      const pushes = (await boardPushes(page)) - basePushes;
-      expect(pushes, 'the unassign arrived as exactly one stream push').toBe(1);
+      await holdFor(page, 1_500);
+      expect(
+        envelopes('card_assignee') - before,
+        'the unassign arrived as exactly one card_assignee envelope',
+      ).toBe(1);
       const refetches = fetched();
       expect(refetches, `viewer refetched: ${refetches.join(' | ')}`).toEqual([]);
-      basePushes = await boardPushes(page);
     });
 
     await test.step('the untag lands live (a DELETE through replica identity full)', async () => {
       const fetched = collectRefetches(page, true);
+      const before = envelopes('card_tag');
       await actorDrawer.getByTitle('Remove #bug').click({ timeout: 10_000 });
       await expect(actorDrawer.getByTitle('Remove #bug')).toHaveCount(0);
       await expect(card(page, 'Seed card 5').getByText('#bug', { exact: true })).toHaveCount(0);
-      await page.waitForTimeout(1_500);
-      const pushes = (await boardPushes(page)) - basePushes;
-      expect(pushes, 'the untag arrived as exactly one stream push').toBe(1);
+      await holdFor(page, 1_500);
+      expect(
+        envelopes('card_tag') - before,
+        'the untag arrived as exactly one card_tag envelope',
+      ).toBe(1);
       const refetches = fetched();
       expect(refetches, `viewer refetched: ${refetches.join(' | ')}`).toEqual([]);
     });

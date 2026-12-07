@@ -10,11 +10,13 @@ import { PriorityPill } from '../../PriorityPill';
 import { TagChip } from '../../TagChip';
 import { SmartTextarea } from '../SmartTextarea';
 import { TagInput } from '../TagInput';
+import { useOffline } from '../../../lib/use-offline';
 import { renderMarkdown, type MarkdownContext } from '../../../lib/markdown';
+import { createWindowList } from '../../../lib/create-window-list';
 import type { CardEventRow, CardView, CrossCard } from '../../../lib/boards';
 import type { Member, TeamView } from '../../../lib/workspaces';
 import type { CardDrawerProps } from './types';
-import { actorName, eventLine, timeAgo } from './timeline-text';
+import { TimelineRow } from './timeline-text';
 
 export function SettingsPanel(props: {
   card: CardView | undefined;
@@ -41,6 +43,11 @@ export function SettingsPanel(props: {
   onUpdate: CardDrawerProps['onUpdate'];
   events: CardEventRow[];
   timelineRows: CardEventRow[];
+  /** #225 — the drawer page holds the newest 100 trail rows; older
+   *  pages load on demand (the comments' "Load earlier" shape). */
+  loadingEarlier: boolean;
+  noMoreEarlier: boolean;
+  loadEarlier: () => Promise<void>;
   /** #260 — offline and this card's activity page was never delivered
    *  (live or saved): the placeholder says "needs a connection" instead
    *  of pretending the card has no history. */
@@ -49,8 +56,31 @@ export function SettingsPanel(props: {
   onBodyClick: (event: MouseEvent) => void;
   onBodyHover: (event: MouseEvent) => void;
 }) {
+  // Older trail pages are server reads — hidden offline, like the
+  // chat's "Load earlier" (nothing that can't be done stays silent).
+  const offline = useOffline();
+
+  // Windowed timeline (card #139, perf rule 10): a card with a long
+  // activity trail (older pages loaded) paints a window around the
+  // scroll position. This panel div IS the scroller — the window math
+  // subtracts the list's own offset (title, description above), so the
+  // window opens on the rows the reader is actually looking at.
+  let scrollerEl: HTMLDivElement | null = null;
+  let trailEl: HTMLOListElement | null = null;
+  const trail = createWindowList({
+    rows: () => props.timelineRows,
+    viewport: () => scrollerEl,
+    list: () => trailEl,
+    estimate: 28,
+    gap: 4, // gap-1
+    rowSelector: '[data-timeline-row]',
+  });
   return (
-    <div class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-5 py-3">
+    <div
+      ref={(el) => (scrollerEl = el)}
+      onScroll={trail.onScroll}
+      class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-5 py-3"
+    >
       {/* title — the card's name is edited here, not in the header */}
       <div class="flex flex-col gap-1.5">
         <span class="text-xs font-medium text-neutral-400">Title</span>
@@ -302,6 +332,7 @@ export function SettingsPanel(props: {
               teams={props.teams}
               cards={props.cards}
               workspaceTags={props.workspaceTags}
+              workspaceId={props.workspaceId}
               crossCards={props.crossCards}
               workspaceBoards={props.workspaceBoards}
               boardName={props.boardName}
@@ -359,40 +390,49 @@ export function SettingsPanel(props: {
             </Show>
           }
         >
+          {/* #225 — the trail reads oldest→newest, so older pages go on
+              top; the button hides once the trail ran out. */}
+          <div class="flex items-center gap-2">
+            <Show when={!props.loadingEarlier && !props.noMoreEarlier && !offline()}>
+              <button
+                type="button"
+                class="text-[11px] font-medium text-indigo-500 hover:text-indigo-600 dark:text-indigo-400"
+                onClick={() => void props.loadEarlier()}
+              >
+                ↑ Load earlier
+              </button>
+            </Show>
+            <Show when={props.loadingEarlier}>
+              <span class="text-[11px] text-neutral-400">Loading…</span>
+            </Show>
+          </div>
           <ol
+            ref={(el) => {
+              trailEl = el;
+            }}
             class="orb-timeline flex flex-col gap-1 border-l border-neutral-200 pl-3 dark:border-neutral-700"
             onClick={props.onBodyClick}
             onMouseOver={props.onBodyHover}
           >
-            <For each={props.timelineRows}>
-              {(row) => (
-                <li
-                  data-event-kind={row.kind}
-                  class="relative text-xs leading-relaxed text-neutral-500 dark:text-neutral-400"
-                >
-                  <span class="absolute -left-[17px] top-1.5 h-1.5 w-1.5 rounded-full bg-neutral-300 dark:bg-neutral-600" />
-                  <Show
-                    when={row.actor_id}
-                    fallback={
-                      <span class="font-medium text-neutral-700 dark:text-neutral-200">
-                        {actorName(props.members, row.actor_id)}
-                      </span>
-                    }
-                  >
-                    <span class="orb-mention" data-user-id={row.actor_id}>
-                      {actorName(props.members, row.actor_id)}
-                    </span>
-                  </Show>{' '}
-                  {eventLine(row, props.members, props.workspaceTags)}
-                  <Show when={row.agent}>
-                    <span class="ml-0.5 rounded bg-indigo-100 px-1 text-[9px] font-semibold uppercase tracking-wide text-indigo-600 dark:bg-indigo-500/20 dark:text-indigo-300">
-                      via agent
-                    </span>
-                  </Show>
-                  <span class="ml-1 text-[10px] text-neutral-400">{timeAgo(row.created_at)}</span>
-                </li>
-              )}
-            </For>
+            {/* Windowed rendering (card #139): long trails render a
+                window around the scroll position; the spacers stand in
+                for the off-window rows so the scroll geometry stays
+                honest. */}
+            <Show when={trail.rendered().start > 0}>
+              <li
+                aria-hidden="true"
+                class="shrink-0"
+                style={{ height: `${trail.rendered().start * 28}px` }}
+              />
+            </Show>
+            <For each={trail.rendered().slice}>{(row) => <TimelineRow row={row} />}</For>
+            <Show when={trail.rendered().end < props.timelineRows.length}>
+              <li
+                aria-hidden="true"
+                class="shrink-0"
+                style={{ height: `${(props.timelineRows.length - trail.rendered().end) * 28}px` }}
+              />
+            </Show>
           </ol>
         </Show>
       </div>

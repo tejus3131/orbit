@@ -7,7 +7,8 @@
     "scripts/generate-assets.mjs",
     "src/sw.ts",
     "e2e/auth.setup.ts",
-    "e2e/perf.setup.ts"
+    "e2e/perf.setup.ts",
+    "playwright.config.ts"
   ],
   "project": ["src/**/*.{ts,tsx}", "e2e/**/*.ts", "env.ts", "vite.config.ts"],
   "ignore": ["src/types/database.generated.ts", "src/vite-env.d.ts"],

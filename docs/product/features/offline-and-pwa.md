@@ -1,6 +1,6 @@
 # Feature: Offline and PWA
 
-**Type:** Feature spec · **Status:** Live (partial; see Known gaps) · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-04 · **Describes:** current · **Cards:** #144, #146, #148, #118, #254, #255, #258, #259
+**Type:** Feature spec · **Status:** Live (partial; see Known gaps) · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-05 · **Describes:** current · **Cards:** #144, #146, #148, #118, #254, #255, #258, #259, #267
 **Purpose:** Installing Orbit as an app, what works without a network today, how changes sync back, and how updates roll out to installed clients.
 
 ## What it does (user's words)
@@ -114,7 +114,7 @@ losing what I'm doing."
   no route content and is marked `data-orb-shell`; the client renders
   the requested route after hydrating it (`isShellDocument`).
 - **Reconnect (#254):** a live source that failed while offline is
-  pulled again when connectivity returns (`src/lib/sync.ts`); #260
+  pulled again when connectivity returns (`src/lib/sync/engine.ts`); #260
   extends the re-pull to a source that never delivered anything (a
   surface opened offline with nothing saved), so its "needs a
   connection" state fills without a reload.
@@ -158,24 +158,24 @@ losing what I'm doing."
   stops it before its next write, and sign-out clears it with the
   cache.
 - **Writes:** every edit goes through the sync engine's outbox
-  (`src/lib/sync.ts`). It applies locally at once, waits for the server
+  (`src/lib/sync/engine.ts`). It applies locally at once, waits for the server
   ACK (10 s timeout), and is retired by the database echo. A 20 s
   durable poll keeps boards converging even if realtime dies silently.
   The board poll is revision-gated: one tiny read, then a full snapshot
   only if the board changed.
-- **Persistent card outbox (#144, ADR-0023):** card ops (create,
-  update, move, resolve) are also written to IndexedDB
-  (`orbit-outbox`, `src/lib/outbox-store.ts`) before dispatch —
-  user-scoped, 7-day expiry, 500-op cap. A transport-level send
-  failure parks the op (still pending, nothing reverted) instead of
-  failing it; one drainer per browser (a Web Lock across tabs)
-  re-sends parked ops in queue order when connectivity returns, and a
-  reloaded board replays its queue after the first snapshot. Server
-  creates are idempotent on `client_op` (a retried create answers with
-  the row it already made — cards, comments, chat messages, lists and
-  boards, ADR-0025), so a lost reply or a 5xx re-sends them without
-  duplicates. Other op kinds queue in memory only — the follow-up cards
-  extend persistence to them.
+- **Persistent outbox (#144, #256, ADR-0023):** queueable writes (card,
+  comment, list and board edits, board chat posts, and board create and
+  delete) are also written to IndexedDB (`orbit-outbox`,
+  `src/lib/outbox-store.ts`) before dispatch — user-scoped, 7-day expiry,
+  500-op cap. A transport-level send failure parks the op (still pending,
+  nothing reverted) instead of failing it; one drainer per browser (a Web
+  Lock across tabs) re-sends parked ops in queue order when connectivity
+  returns, and a reloaded board replays its queue after the first
+  snapshot. Server creates are idempotent on `client_op` (a retried create
+  answers with the row it already made, ADR-0025), so a lost reply or a 5xx
+  re-sends them without duplicates. Access, role, invite, member, team and
+  connection ops are never queued (ADR-0022). The kinds are listed in
+  `src/lib/outbox-authors.ts`.
 - **Connectivity UI:** `ConnectionBanner.tsx` reads the combined
   connectivity signal (`lib/offline-state.ts`, card #147): browser
   events + the realtime socket's state + a `HEAD /api/health` heartbeat
@@ -334,7 +334,12 @@ records in enqueue order, per entity; a create's durable id is resolved
 into the records that follow it. Three senders share the lock: the open
 board's drain, the authoring panels' (chat, card comments, the
 dashboard) and the **app-wide drainer** mounted once from `App.tsx`,
-which wakes on app start and every reconnect from any screen. A record
+which wakes on app start and every reconnect from any screen. A retryable
+failure re-sends on the backoff schedule (1s doubling to a 60s cap,
+equal-jittered — `lib/retry-policy.ts`). Background Sync is
+deliberately NOT used (5 Dec decision: offline is read-only) — a
+parked write re-drains on the page's own wakes (reconnect, focus,
+visibility, the backoff timer). A record
 whose authoring surface is live is never taken over (exactly-once: the
 ACK deletes the record before the lock releases).
 
@@ -344,7 +349,10 @@ any surface) reads: `listQueue()`, `subscribeQueue(listener)`,
 and `retryQueued(id, { applyAnyway })` — `applyAnyway` drops the captured
 `expected` state so the change applies over whatever the server now
 holds. A refused record stays in the queue as `failed`/`conflict` with
-its plain reason until retried or canceled.
+its plain reason until retried or canceled — unless the refusal was
+the first send of a fresh online action, whose record is deleted
+instead (#267: the toast owns that one; the queue holds only changes
+that already waited).
 
 Cancelling is the user's choice, not a failed save: every surface drops
 the change quietly (engine `cancel`), with no toast. What depends on a
@@ -381,13 +389,14 @@ phone width and in dark mode. Its states are pinned in
 
 ## Known gaps
 
-- **Card ops persist; the rest don't (ADR-0023's slice).** Card ops
-  (create, update, move, resolve) survive reload, tab close and crash
-  (#144, ADR-0023). List, board, comment, chat and workspace ops still
-  queue **in memory only** (audit A-41) — follow-up cards extend the
-  durable queue to them. There's no Background Sync. The pending-count
-  half of A-42 shipped with #146 (the banner and chip); the
-  capability-matrix tooltips (its other half) remain open.
+- **Not every write is queued.** Access, role, invite, member, team and
+  connection ops fail offline by policy (ADR-0022). Background Sync is NOT
+  used for the drain (5 Dec decision: offline is read-only) — parked writes
+  re-drain on the page's own wakes (reconnect, focus, visibility, the
+  backoff timer).
+  The pending-count half of A-42 shipped with #146
+  (the banner and chip); the capability-matrix tooltips (its other
+  half) remain open.
 - **Only some surfaces are cached.** Search results and anything never
   opened aren't. "Offline-friendly reads" holds only for warmed views
   (audit A-16) — #254 extended the warmed set to the session reads

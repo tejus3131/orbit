@@ -1,6 +1,6 @@
 # Feature: Boards and access
 
-**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-04 · **Describes:** current · **Cards:** #75→#111, #115, #118, #221, #250
+**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-07 · **Describes:** current · **Cards:** #75→#111, #115, #118, #221, #250
 **Purpose:** Boards, who can see and edit each one, view-only access, and access delegation.
 
 ## What it does (user's words)
@@ -49,12 +49,18 @@ board. I can let editors invite others themselves."
   three lists: To do, In progress, Done (`DEFAULT_LISTS`).
 - **Name** 1–80 characters (`0001`). **Description** ≤ 4,000 (web and MCP
   truncate).
-- **Delete:** a member creator or workspace owner/admin
+- **Retire** (`#268`, the end-of-life for boards): the same right as the
+  old delete — a member creator or workspace owner/admin
   (`boards_delete_admin`, latest in `0112`; the creator clause needs
-  the membership too). A board holding cards refuses
-  (`guard_board_delete`, `0060`, latest in `0085`) unless purged with an
-  explicit confirmation (`purge_board`, `0061`). Cards are never deleted
-  on their own.
+  the membership too) — and only when no card is still open
+  (`set_board_retired`). A retired board leaves the dashboard, the
+  pickers and the default search, and turns read-only for every writer
+  (per-table triggers, `0119`); its cards, chat and history are kept,
+  links and mentions still open it, and a workspace owner/admin revives
+  it from workspace settings (`revive_board`). Nothing is deleted —
+  hard delete is a database rule with no user surface: a board that
+  ever had a card or a chat message never deletes
+  (`guard_board_delete`, latest in `0119`).
 - **Access delegation** (`boards.access_delegation`, `0021`): off by
   default. When on, anyone with `edit` may grant access. When off, only
   workspace owners/admins can, plus team admins on boards their team can
@@ -69,20 +75,23 @@ board. I can let editors invite others themselves."
 ## Data
 
 `boards` (`name`, `description`, `owner_id`, `workspace_id`,
-`access_delegation`), `board_access`, `board_team_access`,
-`board_revisions`. Notifications `access_granted`, `access_revoked`.
-`boards.owner_id` is the creator pointer — provenance the workspace
-owns (nullable; only the departed-member handover moves it, `0112`).
+`access_delegation`, `retired_at`, `retired_by`), `board_access`,
+`board_team_access`, `board_revisions`. Notifications `access_granted`,
+`access_revoked`. `boards.owner_id` is the creator pointer — provenance the
+workspace owns (nullable; only the departed-member handover moves it, `0112`).
 
 ## Web surface
 
-- `/`: the dashboard's board list (`boardsStream`).
+- `/`: the dashboard's board list (the workspace topics' board notices, `src/lib/boards/rt-dashboard.ts`).
 - `/b/[boardId]`: the board. **Settings** is a tab of the board's side
   panel (`BoardSettings.tsx`): name, description, delegation, per-person
-  and per-team access, resolved cards. The delegation switch renders for
-  workspace owners/admins only; members read a status line
+  and per-team access, resolved cards, and — for the retire right — the
+  Retire section (#268): it says what stays, refuses while cards are
+  open, and one deliberate click retires. The delegation switch renders
+  for workspace owners/admins only; members read a status line
   ("Members can grant access: on/off — set by workspace owners and
-  admins") and have no way to flip it (#115).
+  admins") and have no way to flip it (#115). A retired board renders
+  read-only everywhere (`canEdit` honors `retired_at`).
 - Signed-out visits to `/b/…` redirect to sign-in and come back
   (`src/server/auth-guard.ts`, #105). A signed-in visitor with no access
   sees the denied state.
@@ -95,17 +104,19 @@ owns (nullable; only the departed-member handover moves it, `0112`).
 
 `list_boards`, `get_board` (both include `your_access`),
 `get_board_full` (legacy, unbounded), `create_board`, `rename_board`,
-`update_board`, `delete_board`, `grant_board_access`. Permission group
-`boards`: `create` is offered only when the workspace policy allows it,
-and `delete` needs admin (`src/lib/mcp-permissions.ts`).
+`update_board`, `delete_board` (retires, `#268`), `revive_board`,
+`grant_board_access`. Permission group `boards`: `create` is offered only
+when the workspace policy allows it, and `delete` (retire & revive)
+needs admin (`src/lib/mcp-permissions.ts`).
 
 ## Network & failure behaviour
 
 Board edits are optimistic (`update-board` op). A denied or missing
-board renders the `denied` state from the snapshot. A deleted board
-re-snapshots straight away (`boardStream` → `resync: board-delete`).
-Offline: the board paints from the IndexedDB cache (`board:<id>`) and is
-read only.
+board renders the `denied` state from the snapshot. A retired board's
+read-only flip and its dashboard disappearance arrive through the boards
+realtime UPDATE (the board topic's notice re-reads it; the dashboard's retire relay
+drops it in one frame, `#268`). Offline: the board paints from the
+IndexedDB cache (`board:<id>`) and is read only.
 
 > **Offline ([ADR-0026](../../decisions/0026-offline-is-read-only.md)):**
 > A previously opened board stays readable (cached). Creating,
@@ -116,11 +127,13 @@ read only.
 ## Telemetry
 
 Open time is the `board-open` perf mark, reported as `page_open`.
-`board_created` is in the playbook taxonomy but **not in code**.
+`board_created` fires on the create op's echo retirement
+(`src/routes/index.tsx`); `is_from_template` is always `false` — no
+templates exist yet.
 
 ## Known gaps
 
-- **`boardsStream` re-snapshots on every matching change** (audit A-32's
+- **The dashboard re-snapshots on a matching change** (audit A-32's
   wake cost): any team or member change in the viewer's workspaces
   re-snapshots their dashboard. (#126 scoped the bindings, so a change
   in a workspace the viewer doesn't belong to no longer wakes them at

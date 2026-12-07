@@ -29,7 +29,7 @@ export type ClientErrorReport = {
   error: unknown;
   /** The stable route PATTERN ('board', 'search', …) — never a raw path. */
   route: string;
-  /** The panel name — panel sources only (the ui_error `panel`). */
+  /** The panel name — panel sources only (the boundary catch's `panel`). */
   panel?: string;
   /** The boundary's error ID (the one its fallback shows); generated
    * here for the unhandled sources. */
@@ -103,7 +103,7 @@ export function reportClientError(input: ClientErrorReport): void {
   }
 }
 
-/** Install the unhandled sinks (one `client_error` per window error /
+/** Install the unhandled sinks (one sanitized `$exception` per window error /
  * rejection, through the same sanitiser). Mirrors startTelemetry's
  * contract: null (nothing to tear down) wherever no client runtime
  * exists — SSR and local dev — so a dev console stays quiet. */

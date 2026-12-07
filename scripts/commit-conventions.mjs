@@ -81,3 +81,22 @@ export function validateHeader(header) {
 
   return { ok: errors.length === 0, errors };
 }
+
+/**
+ * Split one header into its parts: { type, scope, summary } — the summary
+ * with the trailing card/PR reference groups stripped — or null when the
+ * header is outside the grammar (pre-convention history, release-PR
+ * subjects). The changelog draft (scripts/release.mjs) reads commit
+ * subjects through this so the grammar keeps one owner.
+ * @param {string} header
+ */
+export function parseHeader(header) {
+  if (typeof header !== 'string') return null;
+  const typeMatch = TYPE_RE.exec(header);
+  if (!typeMatch) return null;
+  const summary = header.slice(typeMatch[0].length);
+  const tail = REF_TAIL.exec(summary)?.[0] ?? '';
+  const text = summary.slice(0, summary.length - tail.length).trim();
+  if (!text) return null;
+  return { type: typeMatch[1], scope: typeMatch[2] ?? null, summary: text };
+}

@@ -18,20 +18,28 @@ const PORT = 3000;
 const REMOTE = process.env.BASE_URL ?? null;
 const baseURL = REMOTE ?? `http://localhost:${PORT}`;
 const stack = REMOTE ? null : localStack();
-
-// The canonical journeys (J6, r126) measure observer fetches, and the
-// perf journey (J10) measures timings — both need a quiet fabric, so each
-// runs in its own project, strictly after every other journey — see the
-// project definitions below.
-const CANONICAL = /(j6-tag-rename|r126-scoped-bindings)\.spec\.ts/;
+// The canonical journeys (J6, r126, the card-rename canonical, the
+// member-rename canonical) measure observer fetches, and the perf journey
+// (J10) measures timings — both need a quiet fabric, so each runs in its
+// own project, strictly after every other journey — see the project
+// definitions below. The four canonical files also measure EACH OTHER as
+// noise (J6's rename wakes the board topic through its `tags` binding;
+// r126's noise writes wake any open workspace-A page; the card-rename and
+// member-rename journeys write on the same board/workspace J6 observes),
+// so they serialize as a four-project chain, never as parallel files.
+const J6_CANONICAL = /j6-tag-rename\.spec\.ts/;
+const R126_CANONICAL = /r126-scoped-bindings\.spec\.ts/;
+const CARDS_CANONICAL = /canonical-card-rename\.spec\.ts/;
+const MEMBERS_CANONICAL = /canonical-member-rename\.spec\.ts/;
+const CANONICAL =
+  /(j6-tag-rename|r126-scoped-bindings|canonical-card-rename|canonical-member-rename)\.spec\.ts/;
 const PERF_JOURNEY = /j10-perf-baseline\.spec\.ts/;
 // The network-condition matrix (#151): offline, slow 3G, flaky hops,
 // reconnect and expired sessions over the core journeys. Its own
 // project (E2E_NETWORK, `pnpm test:e2e:network`) — the conditions are
 // slower and condition-sensitive, so it gates sync/SW/cache PRs and
-// the nightly run instead of every PR's e2e job.
+// the nightly run instead of quality's network-matrix job.
 const NETWORK_JOURNEY = /net-matrix\.spec\.ts/;
-
 // The perf projects (J10) exist only under E2E_PERF/BASE_URL — and they
 // record nothing but their numbers: a trace, video or failure
 // screenshot from these runs would carry the Access session cookie and
@@ -55,16 +63,18 @@ const PERF_PROJECTS: Project[] = [
 export default defineConfig({
   testDir: './e2e',
   // Journeys share one seeded database; each one creates or restores
-  // what it mutates, so files may run in parallel but tests within a
-  // file run in order. The one exception is the canonical journeys
+  // what it mutates (support/test.ts enforces it for the seed), and
+  // tests within a file run in order. One exception is the canonical journeys
   // (J6), which measure fetches and need a quiet fabric — see the
   // `chromium-canonical` project.
   fullyParallel: false,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
-  // Two workers: the journeys share one local stack, and its Realtime
-  // delays live propagation under heavier parallel load.
-  workers: 2,
+  // One journey at a time per database (docs/guides/reliable-tests.md): two
+  // journeys running together changed each other's fetch counts and
+  // seeded access, and the red landed on the innocent one. Speed comes
+  // from CI's shards, each on its own stack.
+  workers: 1,
   timeout: 60_000,
   expect: { timeout: 10_000 },
   reporter: process.env.CI ? [['github'], ['html', { open: 'never' }]] : [['list']],
@@ -109,12 +119,60 @@ export default defineConfig({
       use: { ...devices['Desktop Chrome'] },
       dependencies: [
         ...(process.env.E2E_WEBKIT ? ['webkit'] : []),
-        'chromium',
+        // E2E_CANONICAL_ONLY (pnpm test:e2e:canonical) runs the chain on
+        // its OWN stack (the e2e-full workflow's canonical job, #277):
+        // physical isolation replaces the wait-for-quiet ordering, so the
+        // `chromium` dependency drops there — and `setup` takes its
+        // place: the chain reaches the sign-in states only THROUGH
+        // `chromium` normally, so dropping it alone left the canonical
+        // job without e2e/.auth/*.json (the first e2e-full run caught
+        // exactly that: every canonical journey died on a missing
+        // storage state).
+        ...(process.env.E2E_CANONICAL_ONLY ? ['setup'] : ['chromium']),
         // The matrix writes to the shared boards too — it must be quiet
         // before the canonical journeys measure.
         ...(process.env.E2E_NETWORK ? ['chromium-network'] : []),
       ],
-      testMatch: CANONICAL,
+      testMatch: J6_CANONICAL,
+    },
+    // r126 measures EXACT push counts while deliberately writing
+    // team_members and board rows in workspace A — writes that
+    // legitimately wake any same-workspace observer, including J6's.
+    // Playwright has no per-project `workers`, so the two files
+    // serialize as two projects in a dependency chain (#243: with the
+    // J6 journeys unmasked, the overlap went CI-red — a rename woke
+    // r126's board topic mid-measure, and r126's noise woke J6's
+    // workspaceStream).
+    {
+      name: 'chromium-canonical-bindings',
+      use: { ...devices['Desktop Chrome'] },
+      dependencies: ['chromium-canonical'],
+      testMatch: R126_CANONICAL,
+    },
+    // The card-level canonical test (#134 closeout): a card title rename
+    // must reach the face, the open drawer and a board-chat citation chip
+    // with zero network calls beyond the rename's own POST. It writes on
+    // the same board J6 observes (a rename wakes J6's board topic through
+    // the fold), so it runs strictly after r126 in the same chain — the
+    // three canonical files may never overlap on the shared stack.
+    {
+      name: 'chromium-canonical-cards',
+      use: { ...devices['Desktop Chrome'] },
+      dependencies: ['chromium-canonical-bindings'],
+      testMatch: CARDS_CANONICAL,
+    },
+    // The member-level canonical test (#134's checklist: "rename a member
+    // name: same"): a member's display-name rename must reach the roster
+    // row and a rendered @mention chip with zero network calls beyond the
+    // rename's own POST. It writes on the same workspace the other
+    // canonical files' observers hold (the roster, the chat), so it runs
+    // strictly after the card journey in the same chain — the four
+    // canonical files may never overlap on the shared stack.
+    {
+      name: 'chromium-canonical-members',
+      use: { ...devices['Desktop Chrome'] },
+      dependencies: ['chromium-canonical-cards'],
+      testMatch: MEMBERS_CANONICAL,
     },
     // The network matrix's own project (#151): exists only under
     // E2E_NETWORK (`pnpm test:e2e:network`), so `pnpm test:e2e` — the
@@ -154,28 +212,32 @@ export default defineConfig({
       : []),
   ],
   // BASE_URL runs against a deployed target: no local server to start
-  // (and, without one, no stack to read).
+  // (and, without one, no stack to read). One server otherwise, on :3000.
   ...(REMOTE
     ? {}
     : {
-        webServer: {
-          command: 'pnpm build && pnpm start',
-          url: baseURL,
-          reuseExistingServer: !process.env.CI,
-          timeout: 180_000,
-          stdout: 'ignore',
-          stderr: 'pipe',
-          env: {
-            PORT: String(PORT),
-            // Compiles in the panel fault seam (card #118), off in deploys.
-            E2E_FAULTS: '1',
-            // Client vars are baked at build time; server vars are read at boot.
-            VITE_SUPABASE_URL: stack!.apiUrl,
-            VITE_SUPABASE_PUBLISHABLE_KEY: stack!.publishableKey,
-            SUPABASE_URL: stack!.apiUrl,
-            SUPABASE_PUBLISHABLE_KEY: stack!.publishableKey,
-            SUPABASE_SECRET_KEY: stack!.secretKey,
+        webServer: [
+          {
+            command: 'pnpm build && pnpm start',
+            url: baseURL,
+            reuseExistingServer: !process.env.CI,
+            timeout: 180_000,
+            stdout: 'ignore',
+            stderr: 'pipe',
+            env: {
+              PORT: String(PORT),
+              // Compiles in the panel fault seam (card #118), off in deploys.
+              E2E_FAULTS: '1',
+              // Client vars are baked at build time; server vars are read at boot.
+              VITE_SUPABASE_URL: stack!.apiUrl,
+              VITE_SUPABASE_PUBLISHABLE_KEY: stack!.publishableKey,
+              SUPABASE_URL: stack!.apiUrl,
+              SUPABASE_PUBLISHABLE_KEY: stack!.publishableKey,
+              SUPABASE_SECRET_KEY: stack!.secretKey,
+              // Deliberately NO POSTHOG_* here: every seat evaluates the
+              // registry fallbacks.
+            },
           },
-        },
+        ],
       }),
 });

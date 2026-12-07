@@ -18,7 +18,12 @@ import {
   updateList as updateListServer,
 } from '../../../lib/boards';
 import { planDrop } from '../../../lib/card-drop';
-import { captureCardCompleted, captureCardCreated } from '../../../lib/telemetry';
+import {
+  captureCardCompleted,
+  captureCardCreated,
+  captureCardMoved,
+  captureTagApplied,
+} from '../../../lib/telemetry';
 import { useOffline } from '../../../lib/use-offline';
 import type { BoardSync } from './create-board-sync';
 
@@ -40,8 +45,10 @@ export function createBoardOps(props: RouteProps<'/b/:boardId'>, sync: BoardSync
       { kind: 'create-card', tempId: crypto.randomUUID(), listId, title, position, clientOp },
       () => createCard(listId, title, clientOp),
       // The cardCreated behavior event: quick-add creates bare cards —
-      // description and due date arrive later via update-card, so both
-      // ship false at creation today.
+      // a description can arrive later via update-card, but cards have
+      // no due-date field anywhere yet (no column, no update patch), so
+      // has_due_date ships false at every create until the redesign
+      // adds the affordance (the forward-schema slot pattern).
       () => captureCardCreated({ boardId, hasDescription: false, hasDueDate: false }),
     );
   };
@@ -67,10 +74,17 @@ export function createBoardOps(props: RouteProps<'/b/:boardId'>, sync: BoardSync
         { list_id: view().cards.find((c) => c.id === heal.cardId)?.list_id },
       );
     }
+    // The card_moved behavior event: plain locals captured at authoring
+    // time — the telemetry closure fires at echo retirement (outside any
+    // tracked scope), by which point the card may already have moved on.
+    // The heals are the same drag's mechanical re-spread — counting them
+    // would count one move twice.
+    const boardId = props.params.boardId;
+    const listFrom = view().cards.find((c) => c.id === cardId)?.list_id ?? null;
     runOp(
       { kind: 'move-card', cardId, listId: toListId, position: drop.position },
       () => moveCardServer(cardId, toListId, drop.position),
-      undefined,
+      () => captureCardMoved({ boardId, listFrom, listTo: toListId }),
       // #256 — what the user saw when they dragged: the list the card
       // came FROM. The queue stores it with the record and hands it to
       // the send; #257's server-side conflict check consumes it.
@@ -154,6 +168,13 @@ export function createBoardOps(props: RouteProps<'/b/:boardId'>, sync: BoardSync
     if (patch.priority !== undefined && prev) expected.priority = prev.priority;
     if (patch.tags !== undefined && prev) expected.tags = prev.tags;
     if (patch.assignees !== undefined && prev) expected.assignees = prev.assignees;
+    // The tag_applied behavior event: one per edit that applies at
+    // least one tag the card didn't have (a pure removal is not an
+    // application). Captured against the same pre-apply view the
+    // conflict context reads.
+    const appliedTag =
+      (patch.tags?.filter((tag) => !prev?.tags?.some((existing) => existing.id === tag.id))
+        .length ?? 0) > 0;
     runOp(
       {
         kind: 'update-card',
@@ -182,16 +203,23 @@ export function createBoardOps(props: RouteProps<'/b/:boardId'>, sync: BoardSync
           },
           clientOp ?? null,
         ),
-      undefined,
+      // 'card' — the drawer's tag input, the only application surface
+      // today; the kind is the surface, not the tag.
+      appliedTag
+        ? () => captureTagApplied({ kind: 'card', boardId: props.params.boardId })
+        : undefined,
       Object.keys(expected).length > 0 ? expected : undefined,
     );
   };
 
   // Viewers see the board without the editing surface: no mutation UI, no
   // drag; their effective access comes with every snapshot. Offline is
-  // the same surface for everyone: read-only.
+  // the same surface for everyone: read-only. So is a retired board
+  // (#268) — the database refuses every write; the UI just stops
+  // offering them.
   const offline = useOffline();
-  const canEdit = () => view().myAccess === 'edit' && !offline();
+  const canEdit = () =>
+    view().myAccess === 'edit' && !offline() && view().board.retired_at === null;
 
   return {
     addCard,

@@ -17,9 +17,17 @@ export type FlagPurpose = 'release' | 'operational' | 'permission' | 'experiment
  *  user-percentage rule would split teammates (the contract's limit). */
 export type FlagScope = 'user' | 'workspace';
 
+/** The slice the runtime reads: evaluation (evaluate.ts) resolves on
+ *  scope/kind, and flagValue's pending read serves the fallback. */
 export type FlagMeta = {
-  readonly purpose: FlagPurpose;
   readonly scope: FlagScope;
+};
+
+/** The contract's documentation slice — purpose, who owns the flag, when
+ *  it goes, and the exact behavior the fallback restores. No runtime code
+ *  reads these (only FLAG_OWNERSHIP below and the tests do). */
+export type FlagOwnership = {
+  readonly purpose: FlagPurpose;
   /** The responsible maintainer (the review/expiry owner). */
   readonly owner: string;
   /** Removal/review date for temporary flags, or the explicit reason a
@@ -46,14 +54,32 @@ export type VariantFlagDef = FlagMeta & {
 
 export type FlagDef = BooleanFlagDef | VariantFlagDef;
 
-// The registry is EMPTY right now — deliberately. Playground access is
-// environment-gated (ADR-17's amendment: preview deployments are already
-// Cloudflare-Access-gated to the maintainer, so VITE_APP_ENV decides —
-// production always 404s; no PostHog flag involved). A flag registers
-// here ONLY with the PR that consumes it: the redesign's release flags
-// arrive with the first redesigned surface, each carrying the full
-// metadata plus its removal task (docs/runbooks/posthog.md governs).
+// The registry is EMPTY again: the two rt v2 gate flags (ADR-0030 D8)
+// were deleted with the v1 path they guarded (card #296) — there is no
+// third path. FlagKey is `never` until a flag registers, so a read of a
+// removed or misspelled key (`flagValue(snapshot, 'rt_v2_board')`) is a
+// TYPE error, never a runtime fallback.
+//
+// The registry rides the shared entry chunk: entry-closure consumers read
+// FLAG_COUNT (a primitive the bundler inlines) instead of FLAGS, so the
+// def objects never materialize there for a key count. A flag's
+// documentation fields live in FLAG_OWNERSHIP below — type-checked per
+// key, verbatim, but compiled out of every bundle (nothing runtime-side
+// imports it).
 export const FLAGS = {} as const satisfies Record<string, FlagDef>;
+
+/** The number of registered flags, for entry-closure consumers (FlagSync's
+ *  empty-registry guard) that must not pull the def map into the entry
+ *  chunk. A literal so the bundler inlines it; flags.test.tsx pins it to
+ *  Object.keys(FLAGS).length, so a registration that forgets it fails CI. */
+export const FLAG_COUNT = 0;
+
+/** The contract's ownership record, per flag key — the purpose/owner/
+ *  expiry/rollback table the feature-flags standard requires every
+ *  registered flag to carry. Compile-time only: keeping these strings
+ *  out of the runtime object is what keeps the entry chunk (and every
+ *  route's first-load budget) from paying for documentation. */
+export const FLAG_OWNERSHIP = {} as const satisfies Record<keyof typeof FLAGS, FlagOwnership>;
 
 export type FlagKey = keyof typeof FLAGS;
 

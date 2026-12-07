@@ -40,6 +40,15 @@ const PERMISSIONS_POLICY = 'camera=(), microphone=(), geolocation=(), payment=()
 // enforced; base-uri and object-src cannot break anything the app does.
 export const ENFORCED_CSP = "frame-ancestors 'none'; base-uri 'self'; object-src 'none'";
 
+// Where violation reports of the report-only policy land (card #219): a
+// public POST route (src/routes/api/csp-report.ts) that logs one
+// allow-listed line per violation to Workers Logs. Both channels name
+// it: `report-uri` is the legacy one Firefox/Safari still POST to, and
+// `report-to` needs the Reporting-Endpoints header the middleware sets
+// next to the policy — without it browsers drop `report-to` entirely.
+export const CSP_REPORT_PATH = '/api/csp-report';
+const CSP_REPORT_TO_NAME = 'csp';
+
 // Paths that only ever answer JSON/redirects (or proxy someone else's
 // bytes). They get the baseline, never the document headers or a nonce.
 const NON_DOCUMENT_PREFIXES = ['/api/', '/.well-known/', '/ingest/', '/static/'] as const;
@@ -97,6 +106,10 @@ export function reportOnlyCsp(nonce: string, scriptHashes: readonly string[]): s
     'frame-ancestors': ["'none'"],
     'base-uri': ["'self'"],
     'object-src': ["'none'"],
+    // Both reporting channels point at the same sink (card #219);
+    // Chrome may deliver on both, so a violation can log twice.
+    'report-uri': [CSP_REPORT_PATH],
+    'report-to': [CSP_REPORT_TO_NAME],
   };
   return Object.entries(directives)
     .map(([name, sources]) => `${name} ${sources.join(' ')}`)
@@ -133,6 +146,9 @@ export const securityHeaders: StartMiddleware = async (event, next) => {
       'Content-Security-Policy-Report-Only',
       reportOnlyCsp(nonce, [await noFlashScriptHash()]),
     );
+    // Declares the endpoint `report-to` names (card #219); browsers
+    // ignore report-to when this header is absent.
+    headers.set('Reporting-Endpoints', `${CSP_REPORT_TO_NAME}="${CSP_REPORT_PATH}"`);
   }
   return next();
 };

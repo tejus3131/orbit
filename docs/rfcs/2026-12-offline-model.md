@@ -39,7 +39,7 @@ The product claims offline-friendliness without defining it. The history:
 - `src/lib/offline-state.ts:13` still says "the outbox makes offline
   edits safe — the UI says so, it never says 'you can't'". But the
   outbox is an in-memory store per engine
-  (`src/lib/sync.ts:498`): a reload or tab close loses every queued edit.
+  (`src/lib/sync/engine.ts`): a reload or tab close loses every queued edit.
   ADR-6's verification says exactly this
   (`docs/decisions/0006-outbox-semantics-unchanged.md:36`), audit A-41
   (`docs/process/audit-2026-12-01.md:81`) records it, and the feature
@@ -91,17 +91,17 @@ All claims verified against the code on 2026-12-04, on branch
 docs/143-offline-rfc cut from origin/preview.
 
 **The engine and its outbox.** Each surface creates its own engine
-(`src/lib/sync.ts:198`). An op applies locally at once, guards its
+(`src/lib/sync/engine.ts`). An op applies locally at once, guards its
 entities, and is retired by the durable echo; the ACK is the server call's
-resolution with a 10 s timeout (`src/lib/sync.ts:130`). The ops list is an
-in-memory Solid store (`src/lib/sync.ts:498`): nothing survives a reload.
+resolution with a 10 s timeout (`src/lib/sync/engine.ts`). The ops list is an
+in-memory Solid store (`src/lib/sync/engine.ts`): nothing survives a reload.
 Failed ops keep the catalogue code the server raised
-(`src/lib/sync.ts:834`) and revert; retry re-applies and re-sends
-(`src/lib/sync.ts:1030`). A new op on the same entity supersedes an
-in-flight one — newest intent wins (`src/lib/sync.ts:751`). Follow-ups
+(`src/lib/sync/engine.ts`) and revert; retry re-applies and re-sends
+(`src/lib/sync/engine.ts`). A new op on the same entity supersedes an
+in-flight one — newest intent wins (`src/lib/sync/engine.ts`). Follow-ups
 on provisional rows park behind a pending create's temp id
-(`src/lib/sync.ts:76`). A 20 s durable poll and a 5 s sweep are the
-safety nets (`src/lib/sync.ts:147`).
+(`src/lib/sync/engine.ts`). A 20 s durable poll and a 5 s sweep are the
+safety nets (`src/lib/sync/engine.ts`).
 
 **What persists today.** The IndexedDB cache (`src/lib/cache.ts`) is
 user-scoped by key prefix (`src/lib/cache.ts:176`), 300 entries with a
@@ -150,7 +150,7 @@ that class added by #145.
 
 **Positions.** Moves send a fractional midpoint the server re-validates
 and RLS-checks (`src/lib/boards/cards.ts`); the merge sorts by position
-(`src/lib/sync.ts:304`); `unresolve_card` already heals a position that
+(`src/lib/sync/board.ts`); `unresolve_card` already heals a position that
 collided with neighbours that moved (`src/lib/boards/cards.ts`). Chat and
 comment order is server-assigned at insert (`src/lib/boards/comments.ts`,
 `src/lib/boards/chat.ts`).
@@ -210,20 +210,20 @@ The server is the single authority (ADR-6; the database echo is the only
 retirement). No interactive merge UI: a solo-maintained product takes
 predictable, documented losers over a conflict dialog.
 
-| Op kind                                                                                  | Policy                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| ---------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Field edits (title, description, priority, board/list name)                              | Last-writer-wins **by field**. A queued op carries only the fields the user changed (`src/lib/boards/cards.ts`), so a peer's edit to a different field merges; the same field goes to whoever drains later.                                                                                                                                                                                                                                                                                               |
-| Tags / assignees                                                                         | Last-writer-wins on the set. The vocabulary itself lives in the entity store by stable id (`src/lib/entity-store.ts:31`), so a peer's new tag never disappears — only the card's membership set can be overwritten.                                                                                                                                                                                                                                                                                       |
-| `move-card`                                                                              | **Position rebase.** The queued op stores (target list, fractional position). On drain: target list gone or card gone → reject with an actionable message; otherwise the server-side op re-midpoints the stored position between the card's _current_ neighbours when the neighbourhood moved, else applies it as-is. Precedent: `unresolve_card` already heals colliding positions (`src/lib/boards/cards.ts`). Two offline peers' moves both land; the merge sorts by position (`src/lib/sync.ts:304`). |
-| Creates (`create-card`, `create-list`, `board-created`, `comment-created`, chat message) | Idempotent by `client_op`: a replay mints nothing new, and the echo retires the queued op by identity (`src/lib/chat-rows.ts:41`). Landing order is drain order, not send order (seq assigned server-side at insert).                                                                                                                                                                                                                                                                                     |
-| Deletes                                                                                  | Reject with an actionable message when the target is already gone ("'Fix login' was deleted while you were offline — nothing to do"); treat as resolved, not retried.                                                                                                                                                                                                                                                                                                                                     |
-| Target resolved meanwhile                                                                | Reject with the actionable pattern the resolve RPC already uses ("this card is resolved — unresolve it first", `src/lib/boards/cards.ts`); the move op needs the same check (a small server change, #144/#129 scope).                                                                                                                                                                                                                                                                                     |
-| Access revoked meanwhile                                                                 | Reject, revert, and toast the specific reason — the process §8 copy ("Couldn't move 'Fix login' to Done — you no longer have edit access"). RLS-filtered reads surface as generic "not found" today (`src/lib/boards/cards.ts`); #145's classification must map them to the access message. The view then follows the durable snapshot's `denied` state (`src/lib/sync.ts:327`).                                                                                                                          |
-| `update-board` / workspace policy ops                                                    | Workspace ops are disabled offline (matrix above), so no policy conflicts exist.                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| Op kind                                                                                  | Policy                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| ---------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Field edits (title, description, priority, board/list name)                              | Last-writer-wins **by field**. A queued op carries only the fields the user changed (`src/lib/boards/cards.ts`), so a peer's edit to a different field merges; the same field goes to whoever drains later.                                                                                                                                                                                                                                                                                                 |
+| Tags / assignees                                                                         | Last-writer-wins on the set. The vocabulary itself lives in the entity store by stable id (`src/lib/entity-store.ts:31`), so a peer's new tag never disappears — only the card's membership set can be overwritten.                                                                                                                                                                                                                                                                                         |
+| `move-card`                                                                              | **Position rebase.** The queued op stores (target list, fractional position). On drain: target list gone or card gone → reject with an actionable message; otherwise the server-side op re-midpoints the stored position between the card's _current_ neighbours when the neighbourhood moved, else applies it as-is. Precedent: `unresolve_card` already heals colliding positions (`src/lib/boards/cards.ts`). Two offline peers' moves both land; the merge sorts by position (`src/lib/sync/board.ts`). |
+| Creates (`create-card`, `create-list`, `board-created`, `comment-created`, chat message) | Idempotent by `client_op`: a replay mints nothing new, and the echo retires the queued op by identity (`src/lib/chat-rows.ts:41`). Landing order is drain order, not send order (seq assigned server-side at insert).                                                                                                                                                                                                                                                                                       |
+| Deletes                                                                                  | Reject with an actionable message when the target is already gone ("'Fix login' was deleted while you were offline — nothing to do"); treat as resolved, not retried.                                                                                                                                                                                                                                                                                                                                       |
+| Target resolved meanwhile                                                                | Reject with the actionable pattern the resolve RPC already uses ("this card is resolved — unresolve it first", `src/lib/boards/cards.ts`); the move op needs the same check (a small server change, #144/#129 scope).                                                                                                                                                                                                                                                                                       |
+| Access revoked meanwhile                                                                 | Reject, revert, and toast the specific reason — the process §8 copy ("Couldn't move 'Fix login' to Done — you no longer have edit access"). RLS-filtered reads surface as generic "not found" today (`src/lib/boards/cards.ts`); #145's classification must map them to the access message. The view then follows the durable snapshot's `denied` state (`src/lib/sync/board.ts`).                                                                                                                          |
+| `update-board` / workspace policy ops                                                    | Workspace ops are disabled offline (matrix above), so no policy conflicts exist.                                                                                                                                                                                                                                                                                                                                                                                                                            |
 
 Every rejection: revert the local apply, drop the queue entry (do not
 retry a refusal), fire the existing failed-mutation telemetry with the op
-kind, and show the catalogue-keyed toast (`src/lib/sync.ts:834`).
+kind, and show the catalogue-keyed toast (`src/lib/sync/engine.ts`).
 
 ### Queue semantics
 
@@ -231,13 +231,13 @@ kind, and show the catalogue-keyed toast (`src/lib/sync.ts:834`).
   pattern as `src/lib/cache.ts:72`), written on every `mutate` before the
   send, hydrated on boot. The queue stores the **registry payload** —
   kind plus the op's data — never the `OpSpec` closures
-  (`src/lib/sync.ts:76`): on hydrate the engine rebuilds the spec from
+  (`src/lib/sync/types.ts`): on hydrate the engine rebuilds the spec from
   the registry by kind, which is why the queue operates on entity ops.
 - **Ordering.** Drain in arrival order; ops on the same entity stay in
   that order (a create always precedes the edits parked behind it,
-  `src/lib/sync.ts:76`); ops on different entities are independent
+  `src/lib/sync/engine.ts`); ops on different entities are independent
   (ADR-6). Within a session the engine's supersede rule already collapses
-  same-entity intent (`src/lib/sync.ts:751`), so the queue never grows a
+  same-entity intent (`src/lib/sync/engine.ts`), so the queue never grows a
   stale intermediate edit the user replaced.
 - **Idempotency.** Every queued op carries a `client_op` id. The server
   must honour it on creates: lookup-before-insert or a partial unique
@@ -252,17 +252,19 @@ kind, and show the catalogue-keyed toast (`src/lib/sync.ts:834`).
   Matches the cache's 7-day TTL and the invite expiry window
   (`src/lib/workspaces/invites.ts:135`).
 - **Max size: 500 ops** (recommended, Q2), in the spirit of the engine's
-  512-entry caps (`src/lib/sync.ts:541`). On overflow the oldest ops fail
+  512-entry caps (`src/lib/sync/engine.ts`). On overflow the oldest ops fail
   with the same actionable message; the pending UI (#146) warns at 400.
 - **Drainer.** One tab drains: Web Locks leader election — MDN documents
   the API as baseline-widely-available and names exactly this use ("only
   one tab is syncing data between the network and IndexedDB";
   <https://developer.mozilla.org/en-US/docs/Web/API/Web_Locks_API>,
-  fetched 2026-12-04). Retry with capped exponential backoff and
-  Background Sync as an opportunistic wake-up (#145) — MDN labels the
-  Background Synchronization API limited-availability (it is
-  Chromium-only), so the page-side drainer remains the primary path
-  (<https://developer.mozilla.org/en-US/docs/Web/API/Background_Synchronization_API>,
+  fetched 2026-12-04). Retry with capped exponential backoff (#145).
+  Background Sync was considered as an opportunistic wake-up but is
+  deliberately NOT used (5 Dec decision: offline is read-only — the
+  page-side drainer's wakes are the whole story; the API is also
+  Chromium-only, MDN labels the Background Synchronization API
+  limited-availability,
+  <https://developer.mozilla.org/en-US/docs/Web/API/Background_Synchronization_API>,
   fetched 2026-12-04).
 - **Failure classification.** #145 adds the transport class (offline,
   timeout, 5xx) next to the catalogue's refusal codes, keyed on the
@@ -320,7 +322,7 @@ signed-in writes and fail closed at RLS exactly as online ones do.
 
 - Each create op dedupes by `client_op` (or fails closed on a unique
   index and re-resolves), returning the durable row so follow-ups send
-  without waiting for the echo (`src/lib/sync.ts:104` already supports
+  without waiting for the echo (`src/lib/sync/types.ts` already supports
   ACK-based id resolution).
 - The move op gains the resolved-target check (reject on resolved, per
   the conflict policy).
@@ -370,9 +372,12 @@ conflict policy row.
 - **#144** implements persistence, the Web Locks drainer, and
   server-honoured `client_op` idempotency (this RFC's Queue semantics +
   Migration).
-- **#145** implements backoff, Background Sync registration, and the
-  transport-vs-refusal failure classification (this RFC's Queue
-  semantics · Drainer + Failure classification).
+- **#145** implements backoff and the transport-vs-refusal failure
+  classification (this RFC's Queue semantics · Drainer + Failure
+  classification). It originally shipped Background Sync registration
+  too; the 5 Dec decision dropped it — offline is read-only, so the
+  page-side drainer's wakes are the whole story and no `sync` handler
+  exists in `src/sw.ts`.
 - **#146–#151** implement the pending UI and count, heartbeat
   connectivity detection, the lie-fi navigation timeout, and the
   Playwright network matrix (this RFC's Network & failure behaviour).
@@ -417,11 +422,11 @@ conflict policy row.
 
 - Drain cost: one server-fn call per op (unchanged), serialized per
   entity, with capped backoff — the poll budget is untouched
-  (`src/lib/sync.ts:147`).
+  (`src/lib/sync/engine.ts`).
 - Hydration: one IndexedDB cursor on boot; the queue write is one `put`
   per mutation.
 - Measurement: `mutation_echo` already samples every retire/fail
-  (`src/lib/sync.ts:642`); #144 adds a drained-offline flag so the
+  (`src/lib/sync/engine.ts`); #144 adds a drained-offline flag so the
   offline path's success rate is visible in the same dashboard
   (`docs/runbooks/observability.md`). The Playwright network matrix
   (#146–#151 range) gates the conflict rows before release; budgets per

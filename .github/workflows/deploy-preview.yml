@@ -233,6 +233,66 @@ jobs:
           # the perf dashboard can attribute a p95 shift to a deploy.
           VITE_RELEASE: preview-r${{ github.run_number }}
 
+      # 3.5 Source maps (card #122): inject chunk metadata into the built
+      #     client assets and upload the maps to PostHog, so $exception
+      #     stack traces resolve to source. The release name/version match
+      #     what the events carry (the release super property —
+      #     preview-rN, docs/runbooks/posthog.md) — unminified stacks are
+      #     keyed to the same label. GUARDED: HOG_PERSONAL_API_KEY is the
+      #     maintainer's setup (a personal API key with error_tracking:write;
+      #     POSTHOG_PROJECT_ID is a publishable project id var) — absent →
+      #     skip with a notice, the deploy ships minified stacks (never
+      #     fail a deploy for telemetry). Until the secret exists, source-
+      #     mapped stacks stay NOT MET (docs/runbooks/posthog.md).
+      #
+      # hog (the PostHog CLI) installs before the guarded upload step;
+      # it runs regardless of the secret guard. PostHog/setup-hog is NOT
+      # in this repo's action allow-list (only GitHub-owned actions and a
+      # fixed pattern set — an unlisted action fails the run at startup
+      # with zero jobs), so the CLI downloads in a plain step: pinned to
+      # an exact version, checksum fetched from the hog GitHub release
+      # AND compared against the pinned digest (the same chain of trust
+      # setup-hog uses; a moved upstream checksum refuses to run).
+      - name: Install hog (PostHog CLI)
+        run: |
+          version=1.1.1
+          file=hog-linux-x64.tar.gz
+          pinned=8cc4a8549f30bf38650a8c721e0c33562f50610450e482a9b0525cf16a9e3bac
+          dir="$RUNNER_TEMP/hog-$version"
+          sums="$RUNNER_TEMP/hog-$version-SHA256SUMS"
+          curl --proto '=https' --tlsv1.2 -fsSL --retry 3 --retry-all-errors --connect-timeout 10 \
+            -o "$sums" "https://github.com/PostHog/posthog/releases/download/hog/v$version/SHA256SUMS"
+          expected=$(awk -v f="$file" '$2 == f { print $1 }' "$sums")
+          if [ "$expected" != "$pinned" ]; then
+            echo "::error title=hog checksum moved::hog $version $file now hashes to $expected in the GitHub release; re-pin deliberately after reviewing the release."
+            exit 1
+          fi
+          mkdir -p "$dir"
+          curl --proto '=https' --tlsv1.2 -fsSL --retry 3 --retry-all-errors --connect-timeout 10 \
+            -o "$dir/$file" "https://releases.posthog.com/hog/v$version/$file"
+          actual=$(sha256sum <"$dir/$file" | awk '{ print $1 }')
+          if [ "$actual" != "$pinned" ]; then
+            echo "::error title=hog checksum mismatch::$file doesn't match the pinned digest of hog $version."
+            exit 1
+          fi
+          tar -xzf "$dir/$file" -C "$dir"
+          echo "$dir" >>"$GITHUB_PATH"
+          echo "HOG_NO_UPDATE_CHECK=1" >>"$GITHUB_ENV"
+
+      - name: Upload source maps to PostHog
+        if: needs.changes.outputs.worker == 'true'
+        env:
+          HOG_HOST: ${{ vars.POSTHOG_APP_HOST || 'https://us.posthog.com' }}
+          HOG_PROJECT_ID: ${{ vars.POSTHOG_PROJECT_ID }}
+          HOG_PERSONAL_API_KEY: ${{ secrets.HOG_PERSONAL_API_KEY }}
+        run: |
+          if [ -z "$HOG_PERSONAL_API_KEY" ] || [ -z "$HOG_PROJECT_ID" ]; then
+            echo "::notice::PostHog source-map upload skipped — HOG_PERSONAL_API_KEY (secret) or POSTHOG_PROJECT_ID (var) not set; stack traces stay minified until the maintainer adds them (docs/runbooks/posthog.md)"
+            exit 0
+          fi
+          hog error-tracking process ./dist/client \
+            --release-name orbit --release-version "preview-r${{ github.run_number }}"
+
       # No --env: the generated config is already preview-flattened.
       # pnpm exec, not npx: wrangler is a lockfile-pinned devDependency —
       # if local resolution ever fails, npx silently fetches the LATEST
@@ -244,6 +304,26 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+
+      # Post-deploy smoke (#161): prove the origin the deploy just shipped
+      # to actually serves, BEFORE the release step — a red smoke blocks
+      # the tag, so the next deploy diffs from the last successful tag and
+      # re-ships the stranded change (the same self-healing property a
+      # failed leg has). Runs only when an app surface was deployed: a
+      # migrations-only deploy changed no code the probes could see.
+      # Preview is behind Cloudflare Access: the CF_ACCESS_* service token
+      # (the same pair perf-nightly, W6, rides) passes the gate for the
+      # human-surface probes only — the MCP probes never carry it (those
+      # paths are Access-bypassed, and the proxy would forward the pair
+      # to Supabase). No new secrets: the pair already exists on the
+      # preview environment.
+      - name: Post-deploy smoke
+        if: needs.changes.outputs.worker == 'true' || needs.changes.outputs.functions == 'true'
+        env:
+          SMOKE_BASE_URL: ${{ vars.VITE_APP_URL }}
+          CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+        run: pnpm check:smoke
 
       # Every deploy is a release: a tag (preview-rN), auto-generated
       # notes (the PRs merged since the previous PREVIEW release, with

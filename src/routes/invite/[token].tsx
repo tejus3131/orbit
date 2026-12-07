@@ -10,6 +10,7 @@ import { Show, createSignal, onSettled } from 'solid-js';
 
 import { acceptInvite, enterWorkspaceOrdered, myProfileForRelay } from '../../lib/workspaces';
 import { broadcastMemberJoined } from '../../lib/workspace-relay';
+import { captureInviteAccepted } from '../../lib/telemetry';
 import { errorMessage } from '../../lib/error-message';
 import { errorCodeOf, type ErrorCode } from '../../lib/errors/catalogue';
 import { brand } from '../../lib/brand';
@@ -36,7 +37,10 @@ export default function AcceptInvite(props: RouteProps<'/invite/:token'>) {
         // by the router and the call RESOLVES with no payload — only a
         // real acceptance returns { workspaceId }, and only that navigates.
         const result = (await enterWorkspaceOrdered(() => acceptInvite(props.params.token))) as
-          { workspaceId?: string } | null | undefined | 'superseded';
+          | { workspaceId?: string; daysSinceInvite?: number | null }
+          | null
+          | undefined
+          | 'superseded';
         if (result === 'superseded') {
           // A newer workspace choice owns the outcome (the global switcher
           // is mounted on this page too). Leave quietly instead of
@@ -46,6 +50,9 @@ export default function AcceptInvite(props: RouteProps<'/invite/:token'>) {
           return;
         }
         if (result?.workspaceId) {
+          // The invite_accepted behavior event: the join is the action;
+          // the invite's age came back with it (null when unreadable).
+          captureInviteAccepted({ daysSinceInvite: result.daysSinceInvite ?? null });
           // Joined + this device's workspace cookie switched. Refresh the
           // workspace list (the "current" flag reads the cookie) and land
           // on the dashboard.

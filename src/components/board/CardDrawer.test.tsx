@@ -14,7 +14,7 @@ import { flush } from 'solid-js';
 import { render } from '@solidjs/testing-library';
 
 // The shared board channel, hoisted so the mocked boards module can point
-// boardStream at it. Every boardStream(id) call is a new SUBSCRIBER on
+// boardSeed at it. Every boardSeed(id) call is a new SUBSCRIBER on
 // one wire (the board-slices test's shape); push delivers one composite
 // to every live subscriber — the realtime digest's shape.
 const topic = vi.hoisted(() => {
@@ -38,19 +38,25 @@ const topic = vi.hoisted(() => {
 vi.mock('@solidjs/router', () => ({
   useNavigate: () => () => {},
   useSearchParams: () => [{}, vi.fn()],
-  // The drawer subscribes through liveQuery(boardStream, 'board'); the
-  // mock keeps the call shape (accessor + .status) on the mocked source.
-  liveQuery: (source: (id: string) => AsyncIterable<unknown>) => {
-    const access = (id: string) => source(id);
-    access.status = () => 'connected';
-    return access;
-  },
+}));
+
+// The topic arm (card #290; #296 removed its flag) picks the v2 hub in the
+// browser and the boardSeed handle only under the server render. This
+// file pins the slices' re-arm discipline over the shared v1-shaped
+// subscriber wire, so the arm is held on that handle — the slices are
+// topic-agnostic (board-slices.ts), the discipline under test is theirs.
+vi.mock('../../lib/rt/topic-arm', () => ({
+  boardTopicArm: async (id: string, v1: (boardId: string) => AsyncIterable<unknown>) => v1(id),
 }));
 
 vi.mock('../../lib/boards', () => ({
-  boardStream: vi.fn(() => topic.stream()),
+  boardSeed: Object.assign(
+    vi.fn(() => topic.stream()),
+    { status: () => 'connected' },
+  ),
   getCardComments: vi.fn(async () => []),
   getCardEvents: vi.fn(async () => []),
+  getBoardChatPage: vi.fn(async () => []),
   addComment: vi.fn(),
   editComment: vi.fn(),
   deleteComment: vi.fn(),
@@ -69,7 +75,13 @@ import { CardDrawer } from './CardDrawer';
 import { EntityContext, createEntityStore } from '../../lib/entity-store';
 import { getCardComments, getCardEvents } from '../../lib/boards';
 import { markCardNotificationsSeen } from '../../lib/notifications';
-import type { BoardTopicSnapshot, CardEventRow, CardView, CommentRow } from '../../lib/boards';
+import type {
+  BoardTopicSnapshot,
+  BoardSnapshot,
+  CardEventRow,
+  CardView,
+  CommentRow,
+} from '../../lib/boards';
 
 // ── fixtures ──────────────────────────────────────────────────────────────
 
@@ -269,5 +281,282 @@ describe('CardDrawer re-arm discipline (#244)', () => {
     await settle();
     expect(getCardEvents).toHaveBeenCalledTimes(2);
     expect(getCardEvents).toHaveBeenLastCalledWith('c2');
+  });
+
+  it('a store rename repaints the rendered markdown in one frame (#136)', async () => {
+    // The comments/timeline fetches stay (their verdicts live in the PR
+    // body); what #136 removes is the NAME COPY: the drawer's markdown
+    // context now resolves tags/members/teams from the entity store, so
+    // ONE store write re-renders every rendered body — no refetch, no
+    // detail re-snapshot (docs/architecture/ui-data.md rule 2).
+    const store = createEntityStore();
+    store.writeTags('ws1', [{ id: 't1', name: 'olddesign' }]);
+
+    vi.mocked(getCardComments).mockImplementation(async () => [
+      comment('cm1', 'look at [#olddesign](tag:t1) please'),
+    ]);
+
+    const [cards, setCards] = createStore<{ list: CardView[] }>({
+      list: [card('c1', { tags: [{ id: 't1', name: 'olddesign' }] })],
+    });
+    const utils = render(() => (
+      <EntityContext value={store}>
+        <CardDrawer
+          cardId="c1"
+          boardId="b1"
+          clientOp={null}
+          cards={cards.list}
+          members={[]}
+          workspaceId="ws1"
+          workspaceTags={[]}
+          crossCards={[]}
+          canEdit={false}
+          boardName="Board"
+          accessDelegation={false}
+          isWsAdmin={false}
+          myWsRole={null}
+          myTeamAdmin={null}
+          onAccessGranted={() => {}}
+          onTeamAccessGranted={() => {}}
+          myId="u1"
+          myAvatar={null}
+          teams={[]}
+          myName="Me"
+          onClose={() => {}}
+          onResolve={() => {}}
+          onUpdate={() => {}}
+          onPostComment={() => {}}
+          onCommentFail={() => {}}
+          onCommentArrived={() => () => {}}
+          onOpenCardRef={() => {}}
+          onHover={() => {}}
+          panelWidth={{ width: () => null, dragging: () => false, startDrag: () => {} }}
+          onOpenCrossCard={() => {}}
+          onOpenTag={() => {}}
+        />
+      </EntityContext>
+    ));
+    mounted.push(() => utils.unmount());
+    await settle();
+    expect(utils.container.querySelector('[data-tag-id="t1"]')?.textContent).toContain('olddesign');
+
+    // The canonical test: one store write — as a teammate's tag-changed
+    // relay would land it — updates the rendered chip in the same frame.
+    store.writeTags('ws1', [{ id: 't1', name: 'newdesign' }]);
+    flush();
+    expect(utils.container.querySelector('[data-tag-id="t1"]')?.textContent).toContain('newdesign');
+    // And nothing re-fetched: the rename rode the store, not a re-read.
+    expect(getCardComments).toHaveBeenCalledTimes(1);
+    expect(getCardEvents).not.toHaveBeenCalled();
+  });
+
+  it('a store rename repaints the activity trail in one frame, via the chip components (#136)', async () => {
+    // The trail's chips read the store (timeline-text's TagRefChip /
+    // PersonRefChip components — tracked JSX scopes, ui-data rule 3):
+    // one store write repaints chip and actor with no re-fetch.
+    const store = createEntityStore();
+    store.writeTags('ws1', [{ id: 't1', name: 'oldtag' }]);
+    store.writeMembers('ws1', [
+      {
+        user_id: 'u2',
+        role: 'member',
+        display_name: 'Robin',
+        username: null,
+        email: 'robin@example.test',
+        avatar_url: null,
+        created_at: '',
+      },
+    ]);
+
+    vi.mocked(getCardEvents).mockImplementation(async () => [
+      {
+        id: 7,
+        kind: 'tags',
+        detail: { added: [{ id: 't1', name: 'oldtag' }] },
+        actor_id: 'u2',
+        card_id: 'c1',
+        created_at: '2026-01-02T00:00:00Z',
+        agent: false,
+      },
+    ]);
+    vi.mocked(getCardComments).mockImplementation(async () => []);
+
+    const [cards] = createStore<{ list: CardView[] }>({ list: [card('c1')] });
+    const utils = render(() => (
+      <EntityContext value={store}>
+        <CardDrawer
+          cardId="c1"
+          boardId="b1"
+          clientOp={null}
+          cards={cards.list}
+          members={[]}
+          workspaceId="ws1"
+          workspaceTags={[]}
+          crossCards={[]}
+          canEdit={false}
+          boardName="Board"
+          accessDelegation={false}
+          isWsAdmin={false}
+          myWsRole={null}
+          myTeamAdmin={null}
+          onAccessGranted={() => {}}
+          onTeamAccessGranted={() => {}}
+          myId="u1"
+          myAvatar={null}
+          teams={[]}
+          myName="Me"
+          onClose={() => {}}
+          onResolve={() => {}}
+          onUpdate={() => {}}
+          onPostComment={() => {}}
+          onCommentFail={() => {}}
+          onCommentArrived={() => () => {}}
+          onOpenCardRef={() => {}}
+          onHover={() => {}}
+          panelWidth={{ width: () => null, dragging: () => false, startDrag: () => {} }}
+          onOpenCrossCard={() => {}}
+          onOpenTag={() => {}}
+        />
+      </EntityContext>
+    ));
+    mounted.push(() => utils.unmount());
+    await settle();
+    utils.getByRole('button', { name: '⚙ Settings' }).click();
+    await settle();
+    expect(getCardEvents).toHaveBeenCalledTimes(1);
+    expect(utils.container.querySelector('[data-tag-id="t1"]')?.textContent).toContain('oldtag');
+    expect(utils.getByText('Robin')).toBeInTheDocument();
+
+    // The canonical test: one store write repaints the trail — chip and
+    // actor — in the same frame, with no re-fetch of the event page.
+    store.writeTags('ws1', [{ id: 't1', name: 'newtag' }]);
+    flush();
+    expect(utils.container.querySelector('[data-tag-id="t1"]')?.textContent).toContain('newtag');
+    expect(getCardEvents).toHaveBeenCalledTimes(1);
+  });
+});
+
+// ── the drawer reads its card from the entity store (#134, phase 2) ──────
+// ui-data rule 1: the drawer resolves its row through `cardById` at render
+// time; the threaded slice is only the fallback for the moments the store
+// cannot have the row (cold paint, provisional temp id).
+
+describe('CardDrawer store-first card resolution (#134)', () => {
+  /** A durable board snapshot that ingests one card into the store. */
+  const durableSnapshot = (cards: CardView[]): BoardSnapshot =>
+    ({
+      board: {
+        id: 'b1',
+        name: 'Board',
+        owner_id: 'u1',
+        workspace_id: 'ws1',
+        created_at: '',
+        updated_at: '',
+        client_op: null,
+        description: '',
+        access_delegation: false,
+        retired_at: null,
+        retired_by: null,
+      },
+      lists: [
+        {
+          id: 'l1',
+          board_id: 'b1',
+          name: 'l1',
+          position: 1,
+          created_at: '',
+          client_op: null,
+          description: '',
+          deleted_at: null,
+          deleted_by: null,
+        },
+      ],
+      cards,
+      revision: 1,
+      myAccess: 'edit',
+      denied: false,
+    }) as unknown as BoardSnapshot;
+
+  const renderDrawer = (
+    store: ReturnType<typeof createEntityStore>,
+    cards: CardView[],
+    cardId = 'c1',
+    clientOp: string | null = null,
+  ) => {
+    const utils = render(() => (
+      <EntityContext value={store}>
+        <CardDrawer
+          cardId={cardId}
+          boardId="b1"
+          clientOp={clientOp}
+          cards={cards}
+          members={[]}
+          workspaceId="ws1"
+          workspaceTags={[]}
+          crossCards={[]}
+          canEdit={false}
+          boardName="Board"
+          accessDelegation={false}
+          isWsAdmin={false}
+          myWsRole={null}
+          myTeamAdmin={null}
+          onAccessGranted={() => {}}
+          onTeamAccessGranted={() => {}}
+          myId="u1"
+          myAvatar={null}
+          teams={[]}
+          myName="Me"
+          onClose={() => {}}
+          onResolve={() => {}}
+          onUpdate={() => {}}
+          onPostComment={() => {}}
+          onCommentFail={() => {}}
+          onCommentArrived={() => () => {}}
+          onOpenCardRef={() => {}}
+          onHover={() => {}}
+          panelWidth={{ width: () => null, dragging: () => false, startDrag: () => {} }}
+          onOpenCrossCard={() => {}}
+          onOpenTag={() => {}}
+        />
+      </EntityContext>
+    ));
+    mounted.push(() => utils.unmount());
+    return utils;
+  };
+
+  it('the store row wins over the slice, and an op write repaints in frame', async () => {
+    const store = createEntityStore();
+    store.ingestBoardSnapshot(durableSnapshot([card('c1', { title: 'Durable title' })]));
+    const utils = renderDrawer(
+      store,
+      // The slice still holds a STALE copy — the store row must answer.
+      [card('c1', { title: 'Stale slice title' })],
+    );
+    await settle();
+    expect(utils.getByText('Durable title')).toBeInTheDocument();
+    expect(utils.queryByText('Stale slice title')).not.toBeInTheDocument();
+
+    // The canonical read: a store write (the op path's decode) repaints
+    // the OPEN drawer with zero refetches — one flush, no engine churn.
+    store.writeBoardOp(
+      { kind: 'update-card', cardId: 'c1', title: 'Renamed in place' },
+      '2026-01-03T00:00:00Z',
+    );
+    flush();
+    expect(utils.getByText('Renamed in place')).toBeInTheDocument();
+  });
+
+  it('a provisional temp-id card still resolves from the slice (the swap case)', async () => {
+    const store = createEntityStore();
+    const utils = renderDrawer(
+      store,
+      // The provisional row: a temp id the store never carries, plus the
+      // durable echo (same client_op, durable id) the swap resolves to.
+      [card('temp-1', { client_op: 'op-1', title: 'Provisional' }), card('c1')],
+      'temp-1',
+      'op-1',
+    );
+    await settle();
+    expect(utils.getByText('Provisional')).toBeInTheDocument();
   });
 });

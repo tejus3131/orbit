@@ -30,7 +30,7 @@ export function BoardSettings(props: {
   board: { name: string; description: string; owner_id: string | null };
   canEdit: boolean;
   isWsAdmin: boolean;
-  canDelete: boolean;
+  canRetire: boolean;
   /** May editors grant board access themselves (the mention flow)? */
   accessDelegation: boolean;
   onToggleDelegation: (on: boolean) => void;
@@ -47,10 +47,11 @@ export function BoardSettings(props: {
   onEffectiveAccess: (member: Member) => 'edit' | 'view' | null;
   onIsGrantable: (member: Member) => boolean;
   onChangeAccess: (userId: string, access: 'edit' | 'view' | null) => void;
-  /** Deletes the board; purge=true takes the destructive path (0061). */
-  onDelete: (purge: boolean) => void;
+  /** Retires the board (#268) — reversible from workspace settings. */
+  onRetire: () => void;
   onClose: () => void;
-  /** Every card on the board (resolved too) — the purge confirm's stakes. */
+  /** Every card on the board (resolved too) — the retire section's
+   *  stakes: everything stays. */
   cardCount: number;
   /** The board's resolved (hidden) cards — the time capsule's view (0059). */
   resolvedCards: CardView[];
@@ -61,15 +62,16 @@ export function BoardSettings(props: {
 }) {
   const [nameDraft, setNameDraft] = createSignal(props.board.name);
   const [descriptionDraft, setDescriptionDraft] = createSignal<string | null>(null);
-  const [confirmingDelete, setConfirmingDelete] = createSignal(false);
+  const [confirmingRetire, setConfirmingRetire] = createSignal(false);
   /** How many resolved rows show at once — "Show more" grows the slice. */
   const [resolvedShown, setResolvedShown] = createSignal(20);
-  /** The purge confirm's typed board name (0061's deliberate path). */
-  const [typedConfirm, setTypedConfirm] = createSignal('');
-  // #255 — access, delegation, team access and delete are server ops;
+  // #255 — access, delegation, team access and retire are server ops;
   // offline they disable with the why. Name and description follow
   // `canEdit`, which is false offline (ADR-0026).
   const offline = useOffline();
+  // Retiring needs the open cards resolved first (#268); the count comes
+  // from the same view the resolved shelf reads.
+  const openCards = () => props.cardCount - props.resolvedCards.length;
 
   // Escape closes (same affordance as the card drawer).
   const onKey = (event: KeyboardEvent) => {
@@ -508,91 +510,60 @@ export function BoardSettings(props: {
         </Show>
       </section>
 
-      {/* ── danger zone ──────────────────────────────────────────────── */}
-      <Show when={props.canDelete}>
+      {/* ── retire (#268) ─────────────────────────────────────────────── */}
+      <Show when={props.canRetire}>
         <section class="mt-6 border-t border-neutral-200 pt-4 dark:border-neutral-800">
-          <h3 class="text-xs font-semibold uppercase tracking-wider text-red-500">
-            Danger zone <OfflineNote />
+          <h3 class="text-xs font-semibold uppercase tracking-wider text-neutral-400">
+            Retire this board <OfflineNote />
           </h3>
           <p class="mt-1 text-xs text-neutral-400">
-            Deleting removes the board, its lists, cards, and comments for everyone.
+            Retiring takes the board off the dashboard, the pickers and search, and makes it
+            read-only for everyone — nothing is deleted.{' '}
             <Show when={props.cardCount > 0}>
-              {' '}
-              Cards can never be deleted on their own — a board that holds them deletes only through
-              this deliberate, typed confirmation.
-            </Show>
+              Its {props.cardCount} card{props.cardCount === 1 ? '' : 's'}, chat and history stay.
+            </Show>{' '}
+            Revive it from workspace settings.
           </p>
           <Show
-            when={confirmingDelete()}
+            when={openCards() > 0}
             fallback={
-              <button
-                type="button"
-                disabled={offline()}
-                class="mt-2 rounded-lg border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50 dark:border-red-900 dark:hover:bg-red-950"
-                onClick={() => {
-                  setTypedConfirm('');
-                  setConfirmingDelete(true);
-                }}
+              <Show
+                when={confirmingRetire()}
+                fallback={
+                  <button
+                    type="button"
+                    disabled={offline()}
+                    class="mt-2 rounded-lg border border-neutral-300 px-3 py-1.5 text-xs font-semibold text-neutral-600 hover:border-amber-400 hover:text-amber-600 disabled:opacity-50 dark:border-neutral-700 dark:text-neutral-300 dark:hover:border-amber-600 dark:hover:text-amber-400"
+                    onClick={() => setConfirmingRetire(true)}
+                  >
+                    Retire this board…
+                  </button>
+                }
               >
-                Delete this board{props.cardCount > 0 ? ` (${props.cardCount} cards)` : ''}…
-              </button>
+                <span class="mt-2 flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={props.deleting || offline()}
+                    class="rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-500 disabled:opacity-50"
+                    onClick={() => props.onRetire()}
+                  >
+                    {props.deleting ? 'Retiring…' : 'Retire — nothing is deleted'}
+                  </button>
+                  <button
+                    type="button"
+                    class="text-xs font-medium text-neutral-500 hover:text-neutral-700 dark:hover:text-neutral-300"
+                    onClick={() => setConfirmingRetire(false)}
+                  >
+                    Cancel
+                  </button>
+                </span>
+              </Show>
             }
           >
-            <Show
-              when={props.cardCount === 0}
-              fallback={
-                <span class="mt-2 flex flex-col gap-2">
-                  <span class="text-xs text-neutral-500 dark:text-neutral-400">
-                    Type <span class="font-semibold">{props.board.name}</span> to permanently delete
-                    this board and its {props.cardCount} card
-                    {props.cardCount === 1 ? '' : 's'} (cards included — this is the capsule's one
-                    sanctioned purge):
-                  </span>
-                  <input
-                    class="max-w-xs"
-                    value={typedConfirm()}
-                    disabled={offline()}
-                    onInput={(event) => setTypedConfirm(event.currentTarget.value)}
-                    placeholder={props.board.name}
-                  />
-                  <span class="flex items-center gap-2">
-                    <button
-                      type="button"
-                      disabled={props.deleting || typedConfirm() !== props.board.name || offline()}
-                      class="rounded-lg bg-red-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-500 disabled:opacity-50"
-                      onClick={() => props.onDelete(true)}
-                    >
-                      {props.deleting ? 'Deleting…' : 'Purge everything permanently'}
-                    </button>
-                    <button
-                      type="button"
-                      class="text-xs font-medium text-neutral-500 hover:text-neutral-700 dark:hover:text-neutral-300"
-                      onClick={() => setConfirmingDelete(false)}
-                    >
-                      Cancel
-                    </button>
-                  </span>
-                </span>
-              }
-            >
-              <span class="mt-2 flex items-center gap-2">
-                <button
-                  type="button"
-                  disabled={props.deleting || offline()}
-                  class="rounded-lg bg-red-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-500 disabled:opacity-50"
-                  onClick={() => props.onDelete(false)}
-                >
-                  {props.deleting ? 'Deleting…' : 'Really delete everything?'}
-                </button>
-                <button
-                  type="button"
-                  class="text-xs font-medium text-neutral-500 hover:text-neutral-700 dark:hover:text-neutral-300"
-                  onClick={() => setConfirmingDelete(false)}
-                >
-                  Cancel
-                </button>
-              </span>
-            </Show>
+            <p class="mt-2 text-xs text-amber-600 dark:text-amber-400">
+              Resolve the {openCards()} open card{openCards() === 1 ? '' : 's'} first — a board
+              retires only when none of its cards is still open.
+            </p>
           </Show>
         </section>
       </Show>

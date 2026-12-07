@@ -88,9 +88,8 @@ work follows them unless a new ADR supersedes one.
 2. **One-frame consistency.** A one-row change updates every surface in
    one frame, with no refetch (the canonical test, AGENTS.md).
 3. **Optimistic and offline-tolerant.** Edits apply instantly and sync
-   behind the user. **Target:** the network-state contract in
-   `docs/process/README.md` §7 (a persistent outbox, card #144). **Today:**
-   the outbox is in memory only.
+   behind the user. With no connection the app is read only (ADR-0026); a
+   change already on its way is queued on the device and sent on reconnect.
 4. **Agents are first-class but bounded.** Every web capability is
    meant to have an MCP tool, scoped by the person's own consent.
 5. **$0 to run.** Free tiers only (Supabase, Cloudflare, PostHog). This

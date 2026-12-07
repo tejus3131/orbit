@@ -46,7 +46,12 @@ any time."
     has actions (read, create, edit, delete…).
   - **Account bucket** (`"*"` in `workspace_ops`): profile & status,
     notifications, workspaces (list, create).
-  - **Baseline**, always on: `get_me`, `list_workspaces`.
+  - **Baseline**, always on: `get_me`, `list_workspaces`. This means even
+    an account-only or empty-scope connection can call `list_workspaces`,
+    and it lists **every workspace the person belongs to** — name, id,
+    role, board-creation policy — not just workspaces in the connection's
+    scope. Board-level tools on a workspace outside the scope still fail
+    with `OUT_OF_SCOPE`; the listing itself is not scope-filtered.
   - Writes imply reads, and dependencies resolve both ways
     (`implies` / `requires`).
   - **Role-capped:** the picker only offers what the person's workspace
@@ -109,7 +114,8 @@ workspace snapshot in `detail`).
 
 ## MCP surface
 
-There are 52 tools in `TOOLS` (`supabase/functions/mcp/index.ts`). The
+There are 52 tools in `TOOLS` (`supabase/functions/mcp/tools.ts`,
+assembled from the per-domain slices in `supabase/functions/mcp/tools/`). The
 per-feature specs list them. Every mutating tool returns the result of
 the change, never a silent null. Errors come back as
 `isError: true` text, not protocol errors.

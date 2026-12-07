@@ -4,8 +4,9 @@
 **Status:** Active  
 **Owner:** Tejus Gupta <hello@tejusgupta.dev>  
 **Created:** 2026-11-27  
-**Last verified:** 2026-12-03  
-**Describes:** target (the wiring rules) + current (in force for tags; the other entities land with #134)  
+**Last verified:** 2026-12-07  
+**Describes:** target (the wiring rules) + current (in force: the store
+owns every entity, end to end)  
 **Review trigger:** store or entity-wiring contract changes  
 **Purpose:** How a view reads the store by id and stays live in one frame.
 
@@ -28,13 +29,42 @@ The rule underneath it all:
 > copy, a change to the entity never reaches it, and the canonical test
 > fails ("a one-row change updates every surface in one frame").
 
-**Scope today:** the entity store carries tags and the `card_tags` join
-links — every tag surface (chips, the tag hub, the per-tag page) reads it
-through `tagById`. Cards, members, teams, and boards still reach views as
-snapshot slices; moving them into the store is the work L2's
-[Known violations](./layers/l2-store.md) table tracks (card #134). The
-rules below are the contract every UI PR is held to now, and they bind each
-remaining entity the moment it joins the store.
+**Scope today:** the entity store carries tags, the `card_tags` join
+links, and (card #134, phase 2) the card and list rows with the
+membership index, the board rows, plus (slice 3) the workspace roster —
+members, teams, team memberships and board access. The card surfaces
+read it: a face resolves its row by id (`cardById`), the card drawer
+resolves its open card the same way (store first; the threaded slice
+answers only for a cold paint or a provisional temp-id row), a board
+column resolves its membership through `cardsOfList`, the members page
+resolves its roster through the workspace selectors
+(`membersOfWorkspace`, `teamsOfWorkspace`, `teamMembersOf`), and the
+dashboard resolves its board list through `boardsOfWorkspace` (the
+view's provisional temp-id create rows ride along as the fallback). The
+view keeps only its provisional (temp-id) rows, which the store cannot
+have until the echo ingests them. The counters closed the card (#134,
+final): each card's comment stats live on a `counterByCard` row (the
+ADR-7 `card_counters` entity — deliberately not cached, the rationale
+lives on the store's state field), the card faces' unseen badges derive
+from it, and the per-device seen half of the badge stays in the seen
+module (read state is not a server entity). What still reaches views as
+snapshot slices: the drawer's board-wide reads (the `#` autocomplete,
+the markdown context's card numbers and cross-board refs) — L2's
+[Known violations](./layers/l2-store.md) table tracks them. The
+rules below are the contract every UI PR is held to now, and they bind
+each remaining entity the moment it joins
+the
+store.
+
+**One live feed, one fold, one store.** How the feed arrives is a
+transport detail the views never see: in the browser (ADR-0030, card
+#289; the flags and the v1 producers were removed by #296) the board
+engine's snapshots are built from the rt v2 board topic — the only live
+path; the server render reads one `boardSeed` value — and the events
+decode into the SAME fold vocabulary (`planFold`/
+`applyFold`), merge through the SAME engine, and ingest the SAME store.
+A view cannot tell which transport fed a frame, and no surface may
+consume a second fold or a second copy of a row.
 
 ## Rule 1 — components read the store by id, never a props-threaded slice
 
@@ -121,6 +151,22 @@ store wins forever.
 ```tsx
 const label = entities.tagById(item.id)?.name ?? item.name ?? 'tag';
 ```
+
+## Workspace surfaces: one live topic
+
+The members, team, tag and search surfaces read the workspace roster the
+same way card faces read the store: their engine ingests every durable
+landing into the entity store, and the views resolve rows by id. What keeps
+those landings coming is one live path (ADR-0030): workspace-topic events
+fold into the same durable shape as the full read, which does not re-run
+per change. Full rows patch the fork; the five narrow tables arrive as
+id-only notices whose one targeted, RLS-scoped re-read answers them (a
+non-admin's read may answer nothing, so the UI never assumes invite rows);
+the feed-changed notice carries no entity id and only pings the tag feed's
+debounced re-read; a revision gap triggers exactly one re-snapshot through
+the existing snapshot path.
+
+A new surface adds no second selector, store or fold.
 
 ## URL state — what belongs where
 

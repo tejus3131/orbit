@@ -4,7 +4,7 @@
 **Status:** Active
 **Owner:** Tejus Gupta
 **Created:** 2026-12-01
-**Last verified:** 2026-12-01
+**Last verified:** 2026-12-07
 **Describes:** current
 **Purpose:** How to add a page or a side panel today: file routes, data wiring, sign-in handling, the service worker's route lists, crawler rules, and the panel conventions on the board page.
 
@@ -61,7 +61,7 @@ rolling its own:
    around every independent region (tier 1). A failure collapses that
    panel to a compact inline face ("Couldn't load chat · Retry ·
    Details"); everything else stays interactive. Retry re-mounts the
-   panel, and one `ui_error` telemetry event fires per catch, carrying
+   panel, and one sanitized `$exception` telemetry event fires per catch, carrying
    the same error ID the Details row shows.
 2. **Route** — `RouteBoundary` (`src/components/RouteBoundary.tsx`)
    sits inside the app shell around the route outlet (App.tsx wires it
@@ -125,17 +125,17 @@ The pattern every live page uses (`search.tsx`, the board route):
    `src/lib/*.ts`) running under the caller's JWT. Never fetch from a
    component. L5 forbids it, and the existing exceptions are listed debt
    (audit A-37).
-2. **Live:** `liveQuery(producer, '<name>')` (`@solidjs/router`) over a
-   server `live()` producer such as `boardStream`, `workspaceStream`, or
-   `notificationsStream`. See
+2. **Live:** the rt v2 transport's topics (`board:`, `workspace:`,
+   `user:`) through a source module such as `lib/workspaces/rt-detail.ts`
+   (the server render reads one seed value, `src/lib/boards/seed.ts`). See
    [add-a-realtime-event.md](./add-a-realtime-event.md).
 3. **Writes:** go through a sync engine (`createEngine` /
-   `createBoardEngine` in `src/lib/sync.ts`) and an op registry. See
+   `createBoardEngine` in `src/lib/sync/`) and an op registry. See
    [add-a-mutation-or-mcp-op.md](./add-a-mutation-or-mcp-op.md).
 4. **Warm open:** wrap the stream with
-   `cachedStream('<key>', () => live(key), '<perf-mark>')` from
+   `cachedStream('<key>', () => source(key), '<perf-mark>')` from
    `src/lib/cache.ts`. The cached value paints immediately and the live
-   producer revalidates behind it. Wrap the first value with
+   source revalidates behind it. Wrap the first value with
    `perfFirstValue(..., '<route>-open')` (`src/lib/perf.ts`) so the open
    time shows up in `?perf=1` and telemetry. Budgets are in
    [performance-rules.md](../standards/performance-rules.md).
@@ -210,7 +210,7 @@ panel should:
 5. Live in `src/components/board/<Panel>.tsx` and read the board engine's
    `view()` and the entity store. Don't start its own producer. Board
    chat and comment pages already ride the board topic (`chat`,
-   `commentPages` in `BoardTopicSnapshot`, `src/lib/boards/stream.ts`).
+   `commentPages` in `BoardTopicSnapshot`, `src/lib/rt/board-topic.ts`).
 6. Sit inside its own `PanelBoundary` (section 2) — a panel that renders
    outside one fails the review checklist.
 
@@ -220,8 +220,7 @@ panel should:
   in light and dark mode.
 - The canonical test if the page shows entity names.
 - Offline: open the page, go offline, reload. App routes should paint the
-  shell. Writes queue in memory only today (card #144), so a reload
-  loses them.
+  saved data, read only (ADR-0026).
 - `pnpm preflight` (format, lint, typecheck, knip, unit tests, build).
 
 ## Checklist

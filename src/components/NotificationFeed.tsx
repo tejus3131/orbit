@@ -7,13 +7,9 @@
 // toast. The dashboard's Updates strip and /notifications read the same
 // shared live query.
 import { For, Show, createMemo, createSignal, onCleanup, onSettled } from 'solid-js';
-import { liveQuery, useNavigate } from '@solidjs/router';
+import { useNavigate } from '@solidjs/router';
 
-import {
-  markNotificationSeen,
-  notificationsStream,
-  type NotificationRow,
-} from '../lib/notifications';
+import { markNotificationSeen, type NotificationRow } from '../lib/notifications';
 import {
   isChatRow,
   hrefToPath,
@@ -23,7 +19,9 @@ import {
 import { isScopeOpen } from '../lib/open-scopes';
 import { resolveAccessRequest } from '../lib/access';
 import { getMe } from '../lib/auth';
+import { captureNotificationClicked } from '../lib/telemetry';
 import { warmNotificationTarget } from '../lib/prefetch';
+import { armNotifCardJourney } from '../lib/notif-journey';
 import { dndActive, insideWorkHours, refreshMyStatus } from '../lib/status';
 import { appName } from '../lib/brand';
 import { cancellable, type CancellableStream } from '../lib/cache';
@@ -92,7 +90,9 @@ type Toast = NotificationRow & { key: string; text: string; busy?: boolean };
 export function NotificationFeed() {
   const navigate = useNavigate();
   const me = createMemo(() => getMe());
-  const inboxLive = liveQuery(notificationsStream, 'inbox');
+  // Card #293: the toast feed's source lives in the dynamically-imported
+  // notifications-rt module, beside the bell (the shared fork): the
+  // personal topic, the only path since #296.
 
   const [toasts, setToasts] = createSignal<Toast[]>([]);
   let bootstrapped = false;
@@ -113,7 +113,13 @@ export function NotificationFeed() {
 
   /** Click a toast: mark the row read and go where it points. */
   const open = (toast: Toast) => {
+    // The notification_clicked behavior event — kind plus the wait since
+    // the row was minted (the toast's own copy carries the same shape).
+    captureNotificationClicked({ kind: toast.kind, createdAt: toast.created_at });
     void markNotificationSeen(toast.id).catch(() => {});
+    // The budgeted journey (card #139): a card row's click→open is one
+    // perf mark — the arrival already warmed the target on idle.
+    if (toast.card_id) armNotifCardJourney(toast.card_id);
     navigate(hrefToPath(notificationHref(toast)));
     dismiss(toast.key);
   };
@@ -155,8 +161,14 @@ export function NotificationFeed() {
     void (async () => {
       try {
         // The adopt point (#241): the shell may unmount (sign-out) while
-        // the query resolves — nothing will ever pull that iterable.
-        const stream = cancellable(await inboxLive());
+        // the query resolves — nothing will ever pull that iterable. The
+        // source lives in the dynamically-imported module — the shell's
+        // budget does not carry it.
+        const stream = cancellable(
+          await import('../lib/notifications-rt').then((m) =>
+            m.inboxSource(() => me()?.id ?? null),
+          ),
+        );
         if (disposed) {
           stream.cancel();
           return;

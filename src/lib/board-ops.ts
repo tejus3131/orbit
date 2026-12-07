@@ -12,7 +12,7 @@
 // the op when the durable state contains its effect, and a dropped/failed
 // op reverts to the durable state. The database stays the single source of
 // truth; the broadcast only ever hides latency.
-import { BOARD_ENTITY } from './sync';
+import { BOARD_ENTITY, cardGuard, listGuard } from './sync';
 import type { BoardSnapshot, CardView, ListRow } from './boards';
 
 export type CreateCardOp = {
@@ -242,7 +242,14 @@ export function describeBoardOp(payload: BoardOpPayload, board: BoardSnapshot): 
   return DESCRIBE_BOARD_OP[payload.kind](payload as never, board);
 }
 
-/** Entities the op must guard against intermediate durable snapshots. */
+/** Entities the op must guard against intermediate durable snapshots.
+ *  A guard names the STORE ROW the in-flight write owns (#134, L3 rule
+ *  6): card and list rows guard under their entity key (`card:<id>` /
+ *  `list:<id>`), so a stale snapshot's re-ingest cannot revert the op's
+ *  store write (#243). Creates guard their raw temp id — the store never
+ *  carries a provisional row, and the dispatch's identity swap re-keys
+ *  the guard once the durable id lands — and the board's own row keeps
+ *  its snapshot-shaped sentinel (BOARD_ENTITY). */
 export function guardsFor(payload: BoardOpPayload): string[] {
   switch (payload.kind) {
     case 'create-card':
@@ -254,10 +261,10 @@ export function guardsFor(payload: BoardOpPayload): string[] {
     case 'resolve-card':
     case 'delete-card':
     case 'comment-created':
-      return [payload.cardId];
+      return [cardGuard(payload.cardId)];
     case 'update-list':
     case 'delete-list':
-      return [payload.listId];
+      return [listGuard(payload.listId)];
     case 'update-board':
       return [BOARD_ENTITY];
   }
@@ -366,6 +373,8 @@ export function applyBoardOp(draft: BoardSnapshot, payload: BoardOpPayload, now:
         created_at: now,
         client_op: payload.clientOp,
         description: '',
+        deleted_at: null,
+        deleted_by: null,
       };
       draft.lists.push(row);
       break;
@@ -378,8 +387,12 @@ export function applyBoardOp(draft: BoardSnapshot, payload: BoardOpPayload, now:
       break;
     }
     case 'delete-list':
+      // #268: the delete is a mark — the list leaves the board but its
+      // resolved cards stay (they were the reason the delete was
+      // allowed). They render wherever resolved cards are shown (the
+      // side panel's resolved section), with the list name falling back
+      // to "a deleted list" where a name was asked for.
       draft.lists = draft.lists.filter((l) => l.id !== payload.listId);
-      draft.cards = draft.cards.filter((c) => c.list_id !== payload.listId);
       break;
     case 'update-board':
       draft.board = {

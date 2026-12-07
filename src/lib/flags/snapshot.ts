@@ -14,6 +14,7 @@ import { env } from 'virtual:solid-env/server';
 
 import { createSupabaseRequestClient } from '../../server/supabase';
 import { requireUser } from '../require-user';
+import { logError } from '../logger';
 import { offlineQuery, shellRenderHold } from '../offline-query';
 import { evaluateAllFlags, type FlagValues } from './evaluate';
 import { posthogEvaluateFlags } from './provider';
@@ -84,17 +85,33 @@ const readFlagSnapshot = GET(async (): Promise<FlagSnapshot> => {
     // Provider failure (network, timeout, quota) is an expected state on
     // the free tier — every flag resolves to its declared fallback and
     // the app stays usable. The diagnostic is for Workers Logs.
-    console.error('[flags] evaluation failed — serving declared fallbacks:', error);
+    logError('flags', 'evaluation_failed_serving_fallbacks', error);
     return { values: evaluateAllFlags(null, { workspaceId: identity.workspaceId }) };
   }
 });
 
+/** The offline read's failure answer: the DECLARED FALLBACKS — the same
+ *  anonymous evaluation the server itself serves when the provider is
+ *  down (above). Flags are operational gates: an unanswered read on a
+ *  cold offline device (no saved copy — the offline contract's rethrow
+ *  path) must answer this, never reject — a rejection inside a route's
+ *  setup breaks the render (the #291 CI offline pair). The saved copy,
+ *  when one exists, still wins first: offlineRead answers it before the
+ *  fetcher is even asked. */
+export const readFlagsOrFallback = (read: () => Promise<FlagSnapshot>): Promise<FlagSnapshot> =>
+  read().catch(() => ({ values: evaluateAllFlags(null, { workspaceId: null }) }));
+
 /** The request-scoped snapshot, wrapped with the offline contract
  *  (#254): an offline reload serves the saved values; the signed-out
  *  stand-in is the same anonymous evaluation the server answers with. */
-export const getFlagSnapshot = offlineQuery('flags', () => 'flags', readFlagSnapshot, {
-  values: evaluateAllFlags(null, { workspaceId: null }),
-} satisfies FlagSnapshot);
+export const getFlagSnapshot = offlineQuery(
+  'flags',
+  () => 'flags',
+  () => readFlagsOrFallback(readFlagSnapshot),
+  {
+    values: evaluateAllFlags(null, { workspaceId: null }),
+  } satisfies FlagSnapshot,
+);
 
 /** The single typed accessor — the ONLY way application code reads a
  *  flag value. Takes the snapshot (observed via useFlags(), or awaited

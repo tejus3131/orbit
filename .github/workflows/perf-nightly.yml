@@ -70,6 +70,19 @@ jobs:
           key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
       - name: Install Chromium (headless shell + OS deps)
         run: pnpm test:e2e:browsers
+      # The notification leg's seed (#312): an idempotent, self-contained
+      # step — a seed-actor account (derived email, password rotated per
+      # run, GoTrue admin API) writes one [Perf](user:…) card comment
+      # through mcp_add_comment, and the DATABASE's own mention fan-out
+      # inserts the row the journey's leg clicks. A mention already in
+      # the inbox exits 0 without touching anything. SUPABASE_SECRET_KEY
+      # is already here for the journey's sign-in; no new secrets.
+      - name: Seed the perf mention
+        env:
+          SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          E2E_PERF_EMAIL: ${{ secrets.E2E_PERF_EMAIL }}
+        run: node scripts/seed-perf-mention.mjs
       # BASE_URL makes playwright.config.ts target the deployed origin
       # (no local server, no local stack); the perf projects sign in via
       # GoTrue's admin API and pass the Access gate by sending the service
@@ -84,6 +97,16 @@ jobs:
           CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
           CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
         run: pnpm test:e2e:perf
+      # Perf-mark budgets (#159): the journey above IS the measurement —
+      # this evaluates its artifact (the app's own warm/cold open marks,
+      # lib/perf.ts) against the ceilings of
+      # docs/architecture/performance.md → Budgets and fails the run on
+      # a regression. Same shape as the bundle budgets in the quality
+      # client job (#138): the script reads the measurement, no secrets.
+      # No `if: always()`: with the journey red there is no measurement
+      # to judge (and the run is red already).
+      - name: Perf-mark budgets
+        run: pnpm check:perf
       # The numbers are the point, not just the pass/fail — upload and
       # summarize on every outcome (a red run still carries its partial
       # measurements; a green one carries the baseline).

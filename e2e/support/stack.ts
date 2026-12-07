@@ -3,6 +3,7 @@
 // store. The keys the CLI prints are the stack's fixed local defaults,
 // identical on every machine and useless against a hosted project.
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 
 export type LocalStack = {
   apiUrl: string;
@@ -45,4 +46,35 @@ export function localStack(): LocalStack {
     mailpitUrl: env.MAILPIT_URL ?? 'http://127.0.0.1:54324',
   };
   return cached;
+}
+
+const dbContainer = (): string => {
+  const projectId =
+    readFileSync('supabase/config.toml', 'utf8').match(/^project_id = "(.+)"$/m)?.[1] ?? '';
+  if (!projectId) throw new Error('e2e: no project_id in supabase/config.toml');
+  return `supabase_db_${projectId}`;
+};
+
+const psql = (args: string[]) => ['exec', dbContainer(), 'psql', '-U', 'postgres', ...args];
+
+/** Run seed-shape SQL against the local stack's Postgres, straight
+ *  through docker (the j5 pattern: Docker is a prerequisite wherever
+ *  the stack runs, a local psql is not). For ARRANGING and RESTORING
+ *  durable state around a journey — never for a verdict the app's own
+ *  surfaces should carry. */
+export function stackSql(...statements: string[]): void {
+  execFileSync(
+    'docker',
+    psql(['-d', 'postgres', '-q', ...statements.flatMap((sql) => ['-c', sql])]),
+    { stdio: ['ignore', 'ignore', 'ignore'] },
+  );
+}
+
+/** The rows of a one-column query, one string each. */
+export function stackQuery(sql: string): string[] {
+  const out = execFileSync('docker', psql(['-d', 'postgres', '-tA', '-c', sql]), {
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'inherit'],
+  });
+  return out.split('\n').filter(Boolean);
 }

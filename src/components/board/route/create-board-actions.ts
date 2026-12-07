@@ -1,7 +1,7 @@
 // Extracted from the board route (card #137): the settings drawer's
 // half of the page — the workspace-detail memo and role gates, the
 // workspace op author path (wsRunOp) and its relay mirrors, the
-// effective-access resolver, the board delete flow, and the comment
+// effective-access resolver, the board retire flow, and the comment
 // relay halves (postComment/commentFailed). A helper module (not a
 // component) so the route stays a wiring file (L5 rule 6); called
 // synchronously from the route's setup, so every signal/effect/memo
@@ -9,7 +9,7 @@
 import { revalidate, type RouteProps } from '@solidjs/router';
 import { createEffect, createMemo, createSignal } from 'solid-js';
 
-import { deleteBoard } from '../../../lib/boards';
+import { retireBoard as retireBoardServer } from '../../../lib/boards';
 import { errorMessage } from '../../../lib/error-message';
 import { ACCESS_ENTITY } from '../../../lib/sync';
 import {
@@ -18,6 +18,7 @@ import {
   describeWorkspaceOp,
   echoDetailOp,
   guardsForDetailOp,
+  openBoardAccessLost,
   tempIdsForDetailOp,
   wsDescribeContext,
   type AccessChangedOp,
@@ -33,7 +34,7 @@ export function createBoardActions(
   sync: BoardSync,
   ws: WorkspaceSync,
 ) {
-  const { view, me, engine, presence, navigate } = sync;
+  const { view, me, engine, presence, navigate, entities } = sync;
   const { wsEngine, wsRelay } = ws;
 
   const [settingsError, setSettingsError] = createSignal<string | null>(null);
@@ -56,8 +57,61 @@ export function createBoardActions(
     },
   );
   const myRole = () => detail().myRole;
+  // #123 — the in-frame 403 verdict: true from the moment this viewer's
+  // access to the CURRENT board ends under them (the relayed revocation
+  // verdict in create-workspace-sync flips the guarded myAccess, or a
+  // denied durable snapshot says the same) until access returns. The
+  // board route renders its 403 face while it holds — the criterion asks
+  // the open board to SHOW the 403 state on revoke, not to navigate
+  // away — and the verdict is optimistic exactly like the myAccess flip:
+  // a wrong one reverts when the durable snapshot (or a re-grant, which
+  // lands live through the same relay) re-adds what RLS still allows.
+  const [accessLost, setAccessLost] = createSignal(false);
+  // Access-loss fall-back (#123): once this viewer HAD access to this
+  // board and the live board loses it — a revoked personal override or
+  // team grant flips the guarded myAccess (the relay's verdict in
+  // create-workspace-sync), or a denied durable snapshot says the same —
+  // show the 403 state in-frame and drop the board from the dashboard
+  // lists. Role-based access never ends (an override's removal lets the
+  // role speak), so the board's owner and workspace owners/admins stay.
+  // The flag resets per board, and only a snapshot for the CURRENT board
+  // can arm or clear: a board-to-board hop to a board this viewer cannot
+  // see is the 403 face's job, not a verdict (its first observation is
+  // the old board's access, mid-hop).
+  let hadAccessHere = false;
+  createEffect(
+    () => [props.params.boardId, view().board.id, view().myAccess] as const,
+    ([boardId, snapshotId, access], prev) => {
+      if (!prev || boardId !== prev[0]) {
+        hadAccessHere = false;
+        setAccessLost(false);
+      }
+      if (boardId !== snapshotId) return; // mid-hop — not this board's verdict
+      if (access) {
+        hadAccessHere = true;
+        // A re-grant (the relay flips myAccess back) returns the board
+        // live — the durable snapshot's resync lands right behind it.
+        setAccessLost(false);
+        return;
+      }
+      if (!hadAccessHere) return; // still loading — nothing lost yet
+      const role = detail().myRole;
+      const lost = openBoardAccessLost({
+        access,
+        hadAccess: true,
+        myRole: role,
+        isBoardOwner: view().board.owner_id === (me()?.id ?? ''),
+      });
+      if (!lost) return;
+      revalidate('workspaces');
+      revalidate('boards');
+      setAccessLost(true);
+    },
+  );
   const isWsAdmin = () => myRole() === 'owner' || myRole() === 'admin';
-  const canDeleteBoard = () => view().board.owner_id === (me()?.id ?? '') || isWsAdmin();
+  // The retire right is the delete right (#268): the member creator or a
+  // workspace owner/admin — the RPC re-checks the same ladder.
+  const canRetireBoard = () => view().board.owner_id === (me()?.id ?? '') || isWsAdmin();
   /** The viewer's workspace delete role on this board (owners/admins may
    *  delete others' messages — not edit them; 0057). */
   const myWsRole = () => {
@@ -240,23 +294,28 @@ export function createBoardActions(
   const isGrantable = (_member: Member) => true;
 
   const [deleting, setDeleting] = createSignal(false);
-  /** purge = the deliberate end-of-life (0061): only the settings drawer
-   *  passes it, after a typed confirmation when cards are involved. */
-  const removeBoard = async (purge = false) => {
+  /** Retire this board (#268): off the live surfaces, read-only, nothing
+   *  lost — the server refuses while any card is still open, and the
+   *  RPC re-checks the right (creator or ws owner/admin). */
+  const retireBoard = async () => {
     setSettingsError(null);
     setDeleting(true);
     try {
-      await deleteBoard(props.params.boardId, purge || undefined);
-      // Relay-after-ack (server-minted identity): open dashboards drop the
-      // board instantly; the durable echo covers everyone else.
+      await retireBoardServer(props.params.boardId);
+      // Relay-after-ack (server-minted identity): open dashboards drop
+      // the board in one frame; the durable echo covers everyone else.
       wsRelay.broadcastOp({
         opId: crypto.randomUUID(),
-        payload: { kind: 'board-deleted', boardId: props.params.boardId },
+        payload: {
+          kind: 'board-retired',
+          boardId: props.params.boardId,
+          name: view().board.name,
+        },
       });
       navigate('/');
     } catch (error) {
       setDeleting(false);
-      setSettingsError(errorMessage(error, 'Could not delete the board'));
+      setSettingsError(errorMessage(error, 'Could not retire the board'));
     }
   };
 
@@ -266,6 +325,8 @@ export function createBoardActions(
    *  engine alone (one insert); this half never sends, so the echo retires
    *  it and a failure reverts it via commentFailed below. */
   const postComment = (payload: CommentOp, relayOpId: string) => {
+    // #134 — the store's row decodes the stats bump with the view's.
+    entities.writeBoardOp(payload, new Date().toISOString());
     engine.applyRemote(
       {
         kind: payload.kind,
@@ -289,8 +350,9 @@ export function createBoardActions(
     settingsError,
     setSettingsError,
     detail,
+    accessLost,
     isWsAdmin,
-    canDeleteBoard,
+    canRetireBoard,
     myWsRole,
     myTeamAdminOnBoard,
     changeAccess,
@@ -300,7 +362,7 @@ export function createBoardActions(
     effectiveAccess,
     isGrantable,
     deleting,
-    removeBoard,
+    retireBoard,
     postComment,
     commentFailed,
   };

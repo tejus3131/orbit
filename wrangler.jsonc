@@ -17,6 +17,19 @@
   "main": "virtual:solid-ssr-handler",
   "compatibility_date": "2026-07-22",
   "compatibility_flags": ["nodejs_compat"],
+  // Smart Placement: the Worker runs near its most-consulted upstream (the
+  // Supabase project) instead of near each request — the app makes 8-12 DB
+  // round trips per snapshot read, so colocating with the database wins.
+  // Available on all Workers plans. Static assets are unaffected: with the
+  // default asset-first routing (no `run_worker_first`) they still serve
+  // from the data center nearest the request. Inherited by `env.preview`
+  // at the build-time flattening (verified in dist/server/wrangler.json).
+  // Never pair with `run_worker_first`: the whole Worker would be placed as
+  // one unit and every asset request would travel to the placed location.
+  // ADR-0027; before/after gate: docs/architecture/target.md.
+  "placement": {
+    "mode": "smart",
+  },
   "assets": {
     "directory": "./dist/client",
     "binding": "ASSETS",

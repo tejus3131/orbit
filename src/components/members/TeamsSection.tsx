@@ -2,11 +2,18 @@
 // searchable team list with its member chips, decommission/reinstate, and
 // the create-team modal. A panel is its own module so the route stays a
 // wiring file (L5 rule 6).
+//
+// Teams read the ENTITY STORE (#134 slice 3): the team rows by
+// workspace, each roster derived team → links → members (L2 rule 4),
+// and each chip's person resolved memberById. The snapshot slices
+// threaded as props are the fallback for the cold paint before the
+// workspace detail has merged. Store first, snapshot fallback.
 import { For, Show, createSignal } from 'solid-js';
 
 import { Avatar } from '../Avatar';
 import { createTeam, deleteTeam, reinstateTeam } from '../../lib/teams';
 import { type Member, type TeamView, type WorkspaceRole } from '../../lib/workspaces';
+import { useEntities } from '../../lib/entity-store';
 import { errorMessage } from '../../lib/error-message';
 import { useOffline } from '../../lib/use-offline';
 import { OfflineNote } from '../OfflineNote';
@@ -30,6 +37,17 @@ export function TeamsSection(props: {
   // retires them) — offline the controls say why, disabled. The team
   // list itself is cached and keeps rendering.
   const offline = useOffline();
+  const entities = useEntities();
+  // The store's teams (name-sorted) with rosters derived from the
+  // membership links; the prop slice only when the store has no rows yet.
+  const teams = () => {
+    const stored = entities.teamsOfWorkspace(props.workspaceId);
+    if (stored.length === 0) return props.teams;
+    return stored.map((team) => ({ ...team, members: entities.teamMembersOf(team.id) }));
+  };
+  /** A team chip's person: the store row first, the prop slice fallback. */
+  const personOf = (userId: string) =>
+    entities.memberById(userId) ?? props.members.find((m) => m.user_id === userId);
   const [teamName, setTeamName] = createSignal('');
   const [teamDescription, setTeamDescription] = createSignal('');
   const [teamBusy, setTeamBusy] = createSignal(false);
@@ -43,7 +61,7 @@ export function TeamsSection(props: {
 
   const filteredTeams = () => {
     const q = teamQuery().trim().toLowerCase();
-    return (props.teams ?? []).filter((team) => !q || team.name.toLowerCase().includes(q));
+    return (teams() ?? []).filter((team) => !q || team.name.toLowerCase().includes(q));
   };
 
   const createTeamHere = async () => {
@@ -163,8 +181,7 @@ export function TeamsSection(props: {
                     <span class="flex -space-x-1.5">
                       <For each={team.members.slice(0, 4)}>
                         {(member) => {
-                          const person = () =>
-                            props.members.find((m) => m.user_id === member.user_id);
+                          const person = () => personOf(member.user_id);
                           return (
                             <span
                               class="rounded-full ring-2 ring-white dark:ring-neutral-900"

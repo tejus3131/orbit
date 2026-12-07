@@ -6,6 +6,7 @@
 import { GET } from '@solidjs/web/server-functions';
 import { createSupabaseRequestClient } from '../../server/supabase';
 import { requireUser } from '../require-user';
+import { AuthRequiredError } from '../auth-required';
 import { offlineQuery, shellRenderHold } from '../offline-query';
 import type {
   Invite,
@@ -26,8 +27,15 @@ const readMyWorkspaces = GET(async (): Promise<MyWorkspace[]> => {
   const hold = shellRenderHold();
   if (hold) return hold;
   const supabase = createSupabaseRequestClient();
+  // #251 — a gone session is a POSITIVE refusal, not an empty list:
+  // answering [] here is exactly the "create workspace" emptiness a
+  // dead session painted on the dashboard (RLS hides every workspace
+  // from the anonymous caller, so [] meant "signed in with nothing").
+  // The offline wrap (offline-query.ts) rethrows this — only a network
+  // failure serves the saved list — so the boundary redirects instead
+  // of the chrome rendering the zero-workspace state.
   const user = await requireUser(supabase);
-  if (!user) return [];
+  if (!user) throw new AuthRequiredError();
 
   const { data } = await supabase
     .from('workspace_members')
@@ -86,18 +94,35 @@ export async function loadWorkspaceDetail(
   workspaceId: string,
 ): Promise<WorkspaceDetail | null> {
   const user = await requireUser(supabase);
-  if (!user) return null;
+  // #251 — null is the honest "you're not in this workspace" answer for
+  // a member-shaped caller; a gone SESSION is a positive refusal
+  // instead, so the members page and the settings drawer never render
+  // their empty/denied states over a dead session. The live producer
+  // dies on it (its engines' sessionExpired watchers redirect), the
+  // refresh paths catch it best-effort, and the routes' boundaries
+  // carry the user to sign-in.
+  if (!user) throw new AuthRequiredError();
 
-  const myRole = await myRoleIn(supabase, workspaceId);
-  if (!myRole) return null;
-
+  // One wave, not five (#314): every read here is workspace-scoped or
+  // client-side filtered, so none waits on another — the old shape ran
+  // myRole → the five-read batch → board_access → teams → the team pair,
+  // and on a distant preview stack (~300 ms per Supabase round trip) that
+  // serialization alone put a detail load past 1.3 s. myRoleIn joins the
+  // batch too: it gates the RESULT below (null for a non-member), not the
+  // reads — RLS answers each of them honestly for a non-member, and the
+  // gate discards that before anything is shaped.
   const [
+    myRole,
     { data: workspace },
     { data: members },
     { data: invites },
     { data: boards },
     { data: tags },
+    { data: teamRows },
+    { data: accessRows },
+    { data: teamAccessRows },
   ] = await Promise.all([
+    myRoleIn(supabase, workspaceId),
     supabase
       .from('workspaces')
       .select('id, name, invite_domains, board_creation')
@@ -116,31 +141,45 @@ export async function loadWorkspaceDetail(
       .eq('workspace_id', workspaceId)
       .eq('status', 'pending')
       .order('created_at'),
-    supabase.from('boards').select('id, name').eq('workspace_id', workspaceId).order('name'),
+    supabase
+      .from('boards')
+      .select('id, name, retired_at')
+      .eq('workspace_id', workspaceId)
+      .order('name'),
     supabase
       .from('tags')
       .select('id, name, description')
       .eq('workspace_id', workspaceId)
       .order('name'),
+    // Teams (workspace-scoped) and the two access tables, which the old
+    // shape fetched unfiltered and filtered here anyway — board_access
+    // per its boards, board_team_access per this workspace's boards.
+    supabase
+      .from('teams')
+      .select('id, name, description, deactivated_at')
+      .eq('workspace_id', workspaceId)
+      .order('name'),
+    supabase.from('board_access').select('board_id, user_id, access'),
+    supabase.from('board_team_access').select('board_id, team_id, access'),
   ]);
+  // (The session half of #251 threw above; this is the member half.)
+  if (!myRole) return null;
 
-  // board_access rows for these boards. The API can't join through boards,
-  // so fetch the rows this caller can see and filter to these boards —
-  // editors of the boards (workspace admins/owners qualify) see them all.
   const boardIds = (boards ?? []).map((b) => b.id);
-  let overrides: { board_id: string; user_id: string; access: 'edit' | 'view' }[] = [];
-  if (boardIds.length > 0) {
-    const { data: rows } = await supabase.from('board_access').select('board_id, user_id, access');
-    overrides = (rows ?? []).filter((r) => boardIds.includes(r.board_id)) as typeof overrides;
-  }
+  const overrides = (accessRows ?? []).filter((r) => boardIds.includes(r.board_id)) as {
+    board_id: string;
+    user_id: string;
+    access: 'edit' | 'view';
+  }[];
 
-  // Teams and their memberships; per-board team grants are filtered to
-  // this workspace's boards (RLS shows what this viewer may see).
-  const { data: teamRows } = await supabase
-    .from('teams')
-    .select('id, name, description, deactivated_at')
-    .eq('workspace_id', workspaceId)
-    .order('name');
+  // Team memberships are the one read that genuinely waits: it filters
+  // server-side by the team ids just fetched (an unfiltered team_members
+  // read would pull every team the caller can see across workspaces).
+  const teamIds = (teamRows ?? []).map((t) => t.id);
+  const { data: teamMemberRows } =
+    teamIds.length > 0
+      ? await supabase.from('team_members').select('team_id, user_id, role').in('team_id', teamIds)
+      : { data: [] as never[] };
   const deactivatedTeams = (teamRows ?? [])
     .filter((team) => team.deactivated_at !== null)
     .map((team) => ({
@@ -148,15 +187,6 @@ export async function loadWorkspaceDetail(
       name: team.name,
       deactivated_at: team.deactivated_at as string,
     }));
-  const teamIds = (teamRows ?? []).map((t) => t.id);
-  const [{ data: teamMemberRows }, { data: teamAccessRows }] = await Promise.all([
-    teamIds.length > 0
-      ? supabase.from('team_members').select('team_id, user_id, role').in('team_id', teamIds)
-      : Promise.resolve({ data: [] as never[] }),
-    boardIds.length > 0
-      ? supabase.from('board_team_access').select('board_id, team_id, access')
-      : Promise.resolve({ data: [] as never[] }),
-  ]);
   const teamViews: TeamView[] = (teamRows ?? [])
     .filter((team) => team.deactivated_at === null)
     .map((team) => ({
@@ -206,11 +236,16 @@ export async function loadWorkspaceDetail(
       };
     }),
     invites: (invites ?? []) as Invite[],
-    boards: boards ?? [],
+    boards: (boards ?? [])
+      .filter((b) => b.retired_at === null)
+      .map(({ retired_at: _r, ...b }) => b),
     access: Object.fromEntries(overrides.map((o) => [`${o.board_id}:${o.user_id}`, o.access])),
     tags: (tags ?? []) as { id: string; name: string; description: string }[],
     teams: teamViews,
     deactivatedTeams,
+    retiredBoards: (boards ?? [])
+      .filter((b) => b.retired_at !== null)
+      .map((b) => ({ id: b.id, name: b.name, retired_at: b.retired_at as string })),
     teamAccess,
   };
 }
@@ -236,6 +271,26 @@ export async function getWorkspaceSnapshot(workspaceId: string): Promise<Workspa
   'use server';
   const supabase = createSupabaseRequestClient();
   return loadWorkspaceDetail(supabase, workspaceId);
+}
+
+/**
+ * The workspace's revision cursor alone (migration 0132) — the durable
+ * poll's cheap first read (card #308): an unchanged workspace skips the
+ * full snapshot entirely (nine reads and the whole detail over the wire
+ * for one number). Null when the workspace — or the caller's membership
+ * in it — doesn't exist (RLS); the caller then takes the full path and
+ * gets the denied/empty answer it should.
+ */
+export async function getWorkspaceRevision(workspaceId: string): Promise<number | null> {
+  'use server';
+  const supabase = createSupabaseRequestClient();
+  const { data, error } = await supabase
+    .from('workspace_revisions')
+    .select('revision')
+    .eq('workspace_id', workspaceId)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  return data?.revision ?? null;
 }
 
 /**

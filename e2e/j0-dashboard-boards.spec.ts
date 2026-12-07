@@ -16,7 +16,8 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './support/test';
+import { holdFor } from './support/quiet';
 
 import { gotoHydrated } from './support/board';
 import { signInWithMagicLink } from './support/auth';
@@ -70,11 +71,10 @@ async function choseWorkspace(page: Page, workspaceId: string): Promise<void> {
  *  so the cleanup goes through the stack's own Postgres container
  *  (Docker is a prerequisite wherever the stack runs; a local `psql`
  *  is not) and re-derives `profiles.has_passkey` exactly the way the
- *  0010 trigger does. A leftover passkey breaks the setup project's
- *  magic-link sign-in (`checkEmail` would branch member's flow to the
- *  passkey ceremony, which has no authenticator there), so the verify
- *  is strict: a dirty seed fails loudly instead of poisoning the next
- *  run. */
+ *  0010 trigger does. The journey starts from the seeded no-passkey
+ *  state — the add-a-passkey prompt only appears for an account without
+ *  one — so the verify is strict: a dirty seed fails loudly instead of
+ *  poisoning the next run. */
 async function restoreSeedPasskeys(): Promise<void> {
   const { apiUrl, secretKey } = localStack();
   const projectId =
@@ -272,7 +272,7 @@ test('a full load of a board route mounts exactly one <main>', async ({ browser 
   // Let the live channel join and the first revalidate land: #231's
   // throw fired on a snapshot emission, not on first paint, and it was
   // never a pageerror — the console assertion is what catches it.
-  await page.waitForTimeout(2_000);
+  await holdFor(page, 2_000);
   expect(pageErrors(), 'no uncaught errors on the board route').toEqual([]);
   expect(consoleErrors(), 'no console errors on the board route (#231)').toEqual([]);
   await context.close();

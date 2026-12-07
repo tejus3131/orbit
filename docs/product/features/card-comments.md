@@ -1,6 +1,6 @@
 # Feature: Card comments
 
-**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-02 · **Describes:** current · **Cards:** #144, #118, #230
+**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-07 · **Describes:** current · **Cards:** #144, #118, #230
 **Purpose:** The conversation on a single card: posting (viewers included), editing, deleting with tombstones, counts, and notification levels.
 
 ## What it does (user's words)
@@ -49,7 +49,7 @@ visible trace."
 
 The comments section of the card drawer (`CardDrawer.tsx`, its own
 `commentsEngine`). It shows the latest 30 per card from the board
-topic's `commentPages` digest (`boardStream`, `src/lib/boards/stream.ts`).
+topic's `commentPages` digest (the v2 board topic's hub, `src/lib/rt/board-topic.ts`).
 Agent-made comments carry an agent badge.
 
 ## MCP surface

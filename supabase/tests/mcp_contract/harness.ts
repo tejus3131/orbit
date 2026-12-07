@@ -148,6 +148,15 @@ export async function callTool(
     } catch {
       throw new Error(`tools/call ${name} returned non-JSON payload: ${text.slice(0, 200)}`);
     }
+    // Card #109: EVERY successful result carries the untrusted-content
+    // envelope — the choke point in http.ts applies it to all tools, so
+    // a new tool cannot forget it; this pin keeps that true at test
+    // level too (a result without the marker fails here, whichever
+    // case called it).
+    assert(
+      Array.isArray(data?.untrusted_fields),
+      `tools/call ${name} result has no untrusted_fields envelope: ${text.slice(0, 160)}`,
+    );
   }
   return { isError: result.isError === true, text, data };
 }
@@ -175,6 +184,7 @@ export const world: {
   board: string;
   board2: string;
   boardDel: string;
+  boardRev: string;
   list: string;
   listOther: string;
   listDel: string;
@@ -201,6 +211,7 @@ export const world: {
   board: '',
   board2: '',
   boardDel: '',
+  boardRev: '',
   list: '',
   listOther: '',
   listDel: '',
@@ -281,6 +292,12 @@ export async function seedWorld(allOps: string[]): Promise<void> {
     .board_id as string;
   world.boardDel = (await exec('create_board', { name: 'Doomed board', workspace_id: world.ws1 }))
     .board_id as string;
+  // #268 — a board seeded RETIRED, through the same op the delete_board
+  // case runs: the revive_board happy case needs one whatever order the
+  // cases execute in (it retires a fresh board cleanly — no cards yet).
+  world.boardRev = (await exec('create_board', { name: 'Retired board', workspace_id: world.ws1 }))
+    .board_id as string;
+  await exec('delete_board', { board_id: world.boardRev });
   world.list = (await exec('create_list', { board_id: world.board, name: 'Probe list' }))
     .list_id as string;
   world.listDel = (await exec('create_list', { board_id: world.board, name: 'Doomed list' }))

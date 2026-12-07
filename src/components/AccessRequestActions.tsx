@@ -8,14 +8,14 @@ import { revalidate } from '@solidjs/router';
 import { acceptInvite } from '../lib/workspaces';
 import { resolveAccessRequest } from '../lib/access';
 import type { NotificationRow } from '../lib/notifications';
+import { inviteTokenOf } from '../lib/invite-link';
 import { errorMessage } from '../lib/error-message';
 import { refusedOffline } from './OfflineToast';
 
-/** Pull the invite token out of the notification's accept href. */
-export function inviteTokenOf(row: Pick<NotificationRow, 'href'>): string | null {
-  const match = row.href?.match(/\/invite\/([0-9a-f-]{16,})/i);
-  return match?.[1] ?? null;
-}
+// The token parser lives in lib (the inbox snapshot reads invite
+// statuses server-side, card #140); re-exported here so the bell keeps
+// its one import site.
+export { inviteTokenOf };
 
 /** Accept/Deny on an invite notification. Accept joins the workspace
  *  directly from the panel (the row's href page stays for email links);
@@ -28,6 +28,14 @@ export function InviteActions(props: {
 }) {
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal<string | null>(null);
+
+  // The invite row itself is the source of truth (#140): an accept away
+  // from this device — the email's accept link, another tab — flips
+  // workspace_invites, the live inbox re-reads it, and the row arrives
+  // here with invite_status set; the done prop only knows THIS device's
+  // answers. The server's accepted beats any local state.
+  const done = (): 'accepted' | 'declined' | null =>
+    props.row.invite_status === 'accepted' ? 'accepted' : props.done;
 
   const accept = async () => {
     const token = inviteTokenOf(props.row);
@@ -58,16 +66,16 @@ export function InviteActions(props: {
 
   return (
     <Show
-      when={!props.done}
+      when={!done()}
       fallback={
         <span
           class={`shrink-0 rounded-md px-2 py-1 text-[11px] font-semibold ${
-            props.done === 'accepted'
+            done() === 'accepted'
               ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300'
               : 'bg-neutral-100 text-neutral-400 dark:bg-neutral-800 dark:text-neutral-500'
           }`}
         >
-          {props.done === 'accepted' ? 'Accepted ✓' : 'Declined'}
+          {done() === 'accepted' ? 'Accepted ✓' : 'Declined'}
         </span>
       }
     >

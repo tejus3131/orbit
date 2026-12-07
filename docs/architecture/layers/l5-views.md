@@ -4,7 +4,7 @@
 **Status:** Active  
 **Owner:** Tejus Gupta <hello@tejusgupta.dev>  
 **Created:** 2026-11-26  
-**Last verified:** 2026-12-01  
+**Last verified:** 2026-12-07  
 **Describes:** target (Owns, May not, Rules, worked example) + current (Known violations)  
 **Review trigger:** the view-layer boundary or component contract changes  
 **Purpose:** The L5 contract: components, panels, routes, tokens.
@@ -27,7 +27,11 @@ lives in — this contract is what makes the redesign safe.
 
 - Fetch. A component that calls a server function for data is a bug —
   it reads selectors (L2). The only permitted direct calls are
-  user-triggered mutations through the sync engine (L3).
+  user-triggered mutations through the sync engine (L3). Card #136
+  landed the CI gate: `scripts/check-server-imports.mjs` (part of
+  `pnpm lint`) resolves every component import to its declaration and
+  fails on a `'use server'` body; its allow-list is the shrinking
+  backlog of the per-area fix PRs.
 - Hold server state. Duplicated entity copies in component signals are
   the bug class this layer exists to end.
 - Append to routes. New UI becomes its own module (performance-rules 9).
@@ -62,17 +66,16 @@ lives in — this contract is what makes the redesign safe.
 
 ## Known violations
 
-_Describes: current. Verified against the code on 2026-12-01._ The
+_Describes: current. Verified against the code on 2026-12-07._ The
 sections above are the **target** contract. This table lists where today's
 code breaks it, and the board card that fixes each one. A PR must not add
 a row here. A PR that fixes one removes its row.
 
 | Violation | Path | Fixing card |
 | --- | --- | --- |
-| Components fetch ("May not: fetch"): `CardDrawer` calls `getCardComments` and `getCardEvents`; `BoardChat` calls `getBoardChatSnapshot`; `TagInput` calls `findOrCreateTag`. | `src/components/board/card-drawer/comments.ts:62`, `:89`, `:127`; `src/components/board/card-drawer/timeline.ts:38`, `:86`; `src/components/board/BoardChat.tsx:133`; `src/components/board/TagInput.tsx:46` | #136 |
-| Routes are not wiring files (rule 6, ~300 lines): `index.tsx` 738, `w/[workspaceId]/t/[teamId].tsx` 565, `w/[workspaceId]/tags/[tagId].tsx` 565, `profile.tsx` 545, and four more between 308 and 432 lines. (Card #137 fixed the members route: 1,363 → 300, panels in `src/components/members/`; and the board route: 1,787 → 195, helpers + panels in `src/components/board/route/`.) | `src/routes/` | #137 |
-| Views hold server state ("May not"): the tag page keeps its feed in a component signal and re-fetches it on realtime pings. | `src/routes/w/[workspaceId]/tags/[tagId].tsx:195` | #136 |
-| Hardcoded Tailwind palette classes instead of `--orb-*` tokens (ADR-16) in most views, the app shell included. | `src/App.tsx`, `src/routes/**`, `src/components/**` (46 files) | none yet (audit A-55) |
+| Components fetch ("May not: fetch"): 40 component files import server functions, the card drawer's comments and timeline, the board chat and `TagInput` among them. `scripts/check-server-imports.mjs` holds the shrinking allow-list. | `src/components/` (`board/card-drawer/comments.ts`, `board/card-drawer/timeline.ts`, `board/chat/messages.ts`, `board/TagInput.tsx`) | #136 |
+| Views hold server state ("May not"): the tag page keeps its feed in a component signal and re-reads it on a feed-changed notice. | `src/components/tags/tag-feed.ts` | #136 |
+| Hardcoded Tailwind palette classes instead of `--orb-*` tokens (ADR-16) in most views, the app shell included. | `src/App.tsx`, `src/routes/**`, `src/components/**` | none yet (audit A-55) |
 
 ## Worked example — a tag chip (target: after Phase 1; true today for tag chips)
 

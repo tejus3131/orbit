@@ -143,5 +143,60 @@
     "name": "status:duplicate",
     "color": "cfd3d7",
     "description": "Duplicate of another issue (linked in a comment)"
+  },
+  {
+    "name": "migration",
+    "color": "d4c5f9",
+    "description": "PR touches supabase/migrations (applied by pr-intel)"
+  },
+  {
+    "name": "mcp",
+    "color": "5319e7",
+    "description": "PR touches the MCP edge function (applied by pr-intel)"
+  },
+  {
+    "name": "server",
+    "color": "0e8a16",
+    "description": "PR touches server code (applied by pr-intel)"
+  },
+  {
+    "name": "client",
+    "color": "1d76db",
+    "description": "PR touches client UI (applied by pr-intel)"
+  },
+  {
+    "name": "docs",
+    "color": "c5def5",
+    "description": "PR is docs-only (applied by pr-intel)"
+  },
+  {
+    "name": "infra",
+    "color": "f9d0c4",
+    "description": "PR touches build, CI or config (applied by pr-intel)"
+  },
+  {
+    "name": "sync-engine",
+    "color": "fbca04",
+    "description": "PR touches the sync engine (applied by pr-intel)"
+  },
+  {
+    "name": "cache",
+    "color": "fef2c0",
+    "description": "PR touches the cache/prefetch layer (applied by pr-intel)"
+  },
+  {
+    "name": "fold",
+    "color": "bfd4f2",
+    "description": "PR touches board-fold (applied by pr-intel)"
+  },
+  {
+    "name": "e2e",
+    "color": "d93f0b",
+    "description": "PR touches the Playwright suite (applied by pr-intel)"
+  },
+  {
+    "name": "misc",
+    "color": "ededed",
+    "description": "PR matched no classified area (applied by pr-intel)"
   }
 ]

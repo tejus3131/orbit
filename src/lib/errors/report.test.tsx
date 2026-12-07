@@ -63,19 +63,41 @@ describe('reportClientError — the no-user-content contract', () => {
     });
     expect(captured).toHaveLength(1);
     const event = captured[0]!;
-    expect(event.event).toBe('ui_error');
+    // The PostHog $exception shape (the SDK's ErrorTracking format,
+    // minus the message — card #122): one entry, type + mechanism +
+    // frame stacktrace; the allowlist rides the flat properties.
+    expect(event.event).toBe('$exception');
     expect(event.properties).toEqual({
+      $exception_list: [
+        {
+          type: 'Error',
+          stacktrace: {
+            type: 'raw',
+            frames: [
+              {
+                function: 'applyOp',
+                filename: 'https://orbit.test/assets/index-abc123.js',
+                lineno: 1,
+                colno: 2345,
+              },
+            ],
+          },
+          mechanism: { handled: true, type: 'generic', synthetic: false, exception_id: 0 },
+        },
+      ],
+      $exception_level: 'error',
       panel: 'board',
       route: 'board',
       code: 'UNKNOWN',
       error_id: 'the-id-the-user-sees',
-      name: 'Error',
-      // Only the frame line with no query string and no email survived.
-      stack: 'at applyOp (https://orbit.test/assets/index-abc123.js:1:2345)',
       // The build carries no VITE_RELEASE in tests — the 'dev' fallback.
       release: 'dev',
     });
     const serialized = JSON.stringify(event.properties);
+    // The message fields PostHog's own $exception events carry are the
+    // content carriers — they must not exist on ours at all.
+    expect(event.properties.$exception_list).not.toMatchObject([{ value: expect.anything() }]);
+    expect(event.properties).not.toHaveProperty('$exception_message');
     expect(serialized).not.toContain('Fix login');
     expect(serialized).not.toContain('someone@example.com');
     expect(serialized).not.toContain("Couldn't rename");
@@ -91,7 +113,8 @@ describe('reportClientError — the no-user-content contract', () => {
       error: new OrbitError('VALIDATION', 'card title in the message'),
       errorId: 'id-1',
     });
-    expect(captured[0]!.properties).toMatchObject({ code: 'VALIDATION', name: 'ORB_VALIDATION' });
+    expect(captured[0]!.properties).toMatchObject({ code: 'VALIDATION' });
+    expect(captured[0]!.properties.$exception_list).toMatchObject([{ type: 'ORB_VALIDATION' }]);
     expect(JSON.stringify(captured[0]!.properties)).not.toContain('card title');
   });
 
@@ -107,14 +130,16 @@ describe('reportClientError — the no-user-content contract', () => {
     });
     expect(captured).toHaveLength(1);
     const event = captured[0]!;
-    expect(event.event).toBe('client_error');
-    expect(event.properties).toEqual({
+    expect(event.event).toBe('$exception');
+    // The unhandled mechanism: handled false, the SDK's rejection type.
+    expect(event.properties.$exception_list).toMatchObject([
+      { type: 'Unknown', mechanism: { handled: false, type: 'onunhandledrejection' } },
+    ]);
+    expect(event.properties).toMatchObject({
       source: 'rejection',
       route: 'search',
       code: null,
-      name: 'Unknown',
       error_id: expect.any(String),
-      stack: null,
       release: 'dev',
     });
     expect(JSON.stringify(event.properties)).not.toContain('Fix login');

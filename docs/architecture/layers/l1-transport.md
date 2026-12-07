@@ -4,7 +4,7 @@
 **Status:** Active  
 **Owner:** Tejus Gupta <hello@tejusgupta.dev>  
 **Created:** 2026-11-26  
-**Last verified:** 2026-12-03  
+**Last verified:** 2026-12-07  
 **Describes:** target (Owns, May not, Rules, worked example) + current (Known violations)  
 **Review trigger:** the L1 boundary or event shape changes  
 **Purpose:** The L1 contract: typed row events between server and store.
@@ -49,40 +49,24 @@ knows nothing about what the entities mean.
 2. **`resync` is a fallback** — visibility-shaping changes and the drift
    bound only. A one-row change that emits `resync` is a bug (the canonical
    test).
-3. **Scope every subscription.** Unfiltered table subscriptions (the old
-   `tags` handler) are review blockers — with **no exceptions**: every
-   `postgres_changes` binding carries a server-side `filter`. Migration
-   0095 closed the last honest gap: the card-side join tables
-   (`card_tags`, `card_assignees`, `card_comments`, `card_counters`)
-   carried no column to filter by, so the board topic bound them
-   unfiltered and folded by the snapshot's card set — they now carry a
-   trigger-maintained `board_id` and bind `board_id=eq.<board>` like
-   the rest (workspace-shaped rows filter on their `workspace_id`,
-   personal rows on their `user_id`). The trigger recompute is the
-   integrity story: a writer cannot null or retarget the column, and
-   the parent scope keys (`boards.workspace_id`, `teams.workspace_id`,
-   `cards.board_id`) are immutable once set. `pnpm check:realtime`
-   enforces the rule (preflight): an unfiltered binding fails the
-   build, and there is no allow-list — a table that genuinely cannot
-   be scoped needs a migration first (0095 is the pattern), not an
-   exemption.
-   **DELETEs need the row's scope.** Realtime evaluates a binding's
-   filter server-side, but a DELETE's old record carries only the
-   primary key unless the table runs `REPLICA IDENTITY FULL` — a filter
-   on a non-key column (`workspace_id`, `user_id`, the join tables'
-   `board_id` …) then cannot evaluate and the event is dropped (the
-   #232 lesson: resolved access requests lingered in admins' bells).
-   Any table whose DELETEs must pass a non-key filter runs FULL
-   (migration 0095 set the set; pinned in
-   `supabase/tests/04_invariants.test.sql`). Key-only filters (the tag
-   page's `tag_id`, a PK column) evaluate out of the PK and stay
-   DEFAULT; `card_comments` and `card_counters` stay DEFAULT too —
-   their only DELETEs are purge cascades behind cards, which the cards
-   binding (FULL since 0001) already carries.
+3. **Scope every subscription.** No `postgres_changes` binding is left in
+   `src/` (#296). If one ever returns it needs a server-side `filter`:
+   `pnpm check:realtime` fails an unfiltered binding and there is no
+   allow-list. Migration 0095 is the pattern for a table with no column to
+   filter by (a trigger-maintained `board_id`), and it set
+   `REPLICA IDENTITY FULL` where a DELETE must carry the row's scope
+   (#232; pinned in `supabase/tests/04_invariants.test.sql`).
 4. **One connection per scope, reused** (performance-rules 4). Opening a
    panel subscribes to cached data; it never creates a channel.
 5. **Every topic carries the revision** so clients can ask "what changed
-   since N".
+   since N". For the board scope the answer is the `changes_since_board`
+   RPC (migration 0135, card #280): change-log entries past N with each
+   changed row as it is now, folded through the same fold as live
+   events; beyond the bound or before the replayable window it answers
+   "snapshot" and the client re-snapshots. A **workspace-scope gap
+   re-snapshots** — that is acceptable there by design (the workspace
+   surface's drift bound is its own revision poll) until the workspace
+   catch-up card builds the equivalent RPC.
 6. **A live producer never mutates a previously yielded object** (#243).
    The live wire serializes every yield of a connection through ONE refs
    table and re-serves the first-walk clone for any object identity it
@@ -115,29 +99,90 @@ knows nothing about what the entities mean.
    `realtimeAuthToken` in `src/lib/supabase-client.ts`), and a refused
    join degrades quietly: presence, ghosts and relay hints simply don't
    light up, the page stays functional. `pnpm check:realtime` fails a
-   browser channel that isn't private. Two gaps remain by design:
-   **authorization is evaluated at join time** — a member removed
-   mid-session keeps their joined channel until their token expires or
-   is refreshed (the versioned-topic design that closes this window is
-   a later card, not this layer's problem today), and
-   `postgres_changes`-only channels need no `realtime.messages` policy —
-   their row events are authorized per-event by the underlying tables'
-   RLS, private and public alike. The server producers still join public
-   channels, so the project's "Allow public access" setting stays on until
-   they are private or gone.
+   browser channel that isn't private. **Authorization is evaluated at
+   join time**, so presence and the relay carry a version in the topic
+   name (`presence-board-<id>:<v>`, `ws-relay-<id>:<v>`; migration 0136,
+   `src/lib/rt/versioned-channel.ts`): removing access bumps the version
+   and an older version is refused. One sender still
+   uses the unversioned `ws-relay-<id>` name, which 0136 also admits for
+   workspace members: the one-off member announcements (`sendOneOffOp`,
+   `src/lib/workspace-relay.ts`). Open pages listen on the versioned name.
+9. **Data topics are receive-only and live in one module** (ADR-0030,
+   D1/A6). A browser channel on the data-topic grammar
+   (`board:<id>:<v>`, `workspace:<id>:<v>`, `user:<uid>`) may exist only
+   in the v2 transport module (`src/lib/rt/connection.ts`) — ref-counted
+   per topic on the shared browser client, version-read before join,
+   rotated by the durable poll, refused joins surfaced (never silently
+   retried), revision gaps answered by exactly one catch-up call. Nothing
+   anywhere sends on a data-topic channel: only database triggers do
+   (A1 — `realtime_topic_allows` never admits the grammar).
+   `pnpm check:realtime` enforces both halves.
+
+   **Data topics are receive-only** (migration 0128; ADR-0030 D1). The
+   data topics `board:<id>:<v>`, `workspace:<id>:<v>` and `user:<uid>`
+   are gated by a separate, select-only policy on `realtime.messages`
+   (`realtime_data_topics_read`, extension `broadcast` only) through
+   `public.realtime_topic_version_allows`: the topic must be well-formed,
+   at the scope's current version (`public.realtime_topic_versions` —
+   one row per scope, bumped by database triggers in the same
+   transaction as the access change that removes someone; a missing row
+   reads as version 1), and the caller must have access through the same
+   membership helpers the browser gate uses. Nothing is ever sendable on
+   a data topic: `realtime_topic_allows` — which also feeds the write
+   policy — knows the browser topics only, so an authenticated send on a
+   data topic is refused, and the two gates are deliberately disjoint
+   (a topic failing both cannot join). The version column closes the
+   join-time gap for data topics: a removed member's old topic name is
+   dead the moment the version bumps.
+
+   The bumps themselves (migration 0129; ADR-0030 D5, rule A4): a
+   security-definer helper upserts the scope's version row — landing at
+   2 when no row exists, since a missing row READS as version 1 — and
+   sends a data-less `rotate` notice (`{"type":"rotate"}`, exception-
+   guarded: a failed send never aborts the write) on the OLD topic
+   name. AFTER row triggers fire it on every access-removal path:
+   `workspace_members` (delete, and the demoting owner/admin → member
+   role change), `board_access` and `board_team_access` (delete, and
+   the edit → view reduction), `team_members` delete, and the
+   `boards.owner_id` handover — so team deletes, account deletion and
+   workspace deletes rotate through their cascades, and a dead scope
+   (its row already gone) is skipped. Granting never bumps: no INSERT
+   trigger, and the UPDATE triggers admit only the reducing transition.
+   Presence and the workspace relay version the same way (D5): the same
+   paths bump 'presence' and 'relay' scope rows.
+
+   The broadcast half of the data topics (ADR-0030 D2's payload table;
+   migrations 0130–0133, then 0134): AFTER row triggers `realtime.send`
+   typed envelopes — full row + `rev` where the topic's audience is at
+   least as wide as the table's SELECT policy, an **id-only notice**
+   `{entity, id, op}` where it is not — exception-guarded (a failed send
+   never fails the write, A3) and private (the topic is served through
+   RLS-authorized subscription only). The **personal topic**
+   `user:<uid>` (migration 0134, RT06) carries the id-only notices that
+   replace the former `notificationsStream` and
+   `myMembershipWatch` server producers (both removed by #296): notifications for their recipient, a member's OWN
+   workspace_members changes, and workspace_invites addressed to them
+   (create, revoke, and accept-elsewhere — the invitee's email resolves
+   to their profile), and — migration 0139, card #296 — the owner's own
+   `user_profile` notice (theme, name, avatar or username changed on any
+   device; the owner's targeted read of their own row is the truth). The user scope is unversioned and its notices
+   carry no `rev` (the targeted RLS-scoped read is the truth), so it is
+   keyed by the user's own uid and **a workspace removal cannot revoke
+   it**: the same transaction that rotates the workspace and board
+   topics (0129) still lands the removal notice on the removed person's
+   personal topic. `workspaces` is NOT assigned to the personal topic
+   (the ADR's payload table sends it on the workspace topic only).
 
 ## Known violations
 
-_Describes: current. Verified against the code on 2026-12-03._ The
+_Describes: current. Verified against the code on 2026-12-07._ The
 sections above are the **target** contract. This table lists where today's
 code breaks it, and the board card that fixes each one. A PR must not add
 a row here. A PR that fixes one removes its row.
 
 | Violation | Path | Fixing card |
 | --- | --- | --- |
-| More than one board + one workspace topic per viewer: a board viewer holds 3 server `live()` producers (`boardStream`, `workspaceStream`, `notificationsStream`) plus 3 browser channels (presence, workspace relay, theme). Each producer has its own Supabase socket. | `src/lib/boards/stream.ts`, `src/lib/workspaces/streams.ts:20`, `src/lib/notifications.ts:109`, `src/lib/presence.ts:49`, `src/lib/workspace-relay.ts:30`, `src/components/ThemeSync.tsx:53` | #133 |
-| Delivery is `postgres_changes` into per-viewer producers that re-yield whole snapshots, not typed row events on shared topics. `workspaceStream` and `boardsStream` re-fetch on every bound change (a tag rename included). | `src/lib/workspaces/streams.ts:20`, `src/lib/boards/stream.ts` | #133 |
-| A surface opens its own channel (rule 4): the tag page subscribes `tag-events:<workspace>` and re-fetches its feed window. | `src/routes/w/[workspaceId]/tags/[tagId].tsx:241` | #133 |
+| More than one board + one workspace topic per viewer: a board viewer holds the v2 board, workspace and personal topics plus two browser channels (presence, workspace relay), and each consumer of the personal topic (inbox, dashboard, theme and membership watch in `user-watch.ts`) builds its own transport instance on `user:<uid>`. Every channel multiplexes on the one `browserClient()` WebSocket, so the viewer holds exactly one socket; folding the channels into one hub is the open part. | `src/lib/rt/connection.ts`, `src/lib/presence.ts`, `src/lib/workspace-relay.ts`, `src/lib/rt/user-watch.ts` | #133 |
 
 ## Worked example — the tag rename (target: after Phase 4)
 

@@ -6,6 +6,8 @@ import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { logWarn } from '../lib/logger';
+
 const DB_URL = 'postgresql://postgres:postgres@127.0.0.1:54322/postgres';
 
 /** Run SQL statements in ONE psql session (set_config/role stick per
@@ -35,7 +37,7 @@ const canConnect = (() => {
     sql('select 1');
     return true;
   } catch {
-    console.warn('[db-guards] local stack unreachable at 127.0.0.1:54322 — guard tests SKIP');
+    logWarn('db-guards', 'local stack unreachable — guard tests SKIP');
     return false;
   }
 })();

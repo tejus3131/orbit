@@ -11,16 +11,18 @@ export type {
   WorkspaceDetail,
   WorkspaceRole,
 } from './types';
-export { WORKSPACE_COOKIE } from './types';
+export { WORKSPACE_COOKIE, EMPTY_DETAIL } from './types';
 
 export {
   getMyWorkspaces,
   getWorkspaceDetail,
+  getWorkspaceRevision,
   getWorkspaceSnapshot,
   myProfileForRelay,
 } from './queries';
 
-export { workspaceStream, myMembershipWatch } from './streams';
+export { createRevisionGatedRefresh } from './revision-gate';
+export { createDetailPollRefresh } from './poll';
 
 export {
   switchWorkspace,
@@ -36,7 +38,6 @@ export {
   updateBoardCreation,
   updateInviteDomains,
   deleteWorkspace,
-  purgeAllBoards,
 } from './settings';
 
 export { inviteMember, revokeInvite, acceptInvite } from './invites';

@@ -8,15 +8,24 @@ import {
   createEffect,
   createMemo,
   createSignal,
+  lazy,
   onSettled,
 } from 'solid-js';
 import type { StatusVariant } from './lib/errors/status-variant';
 import { paths, Router } from './router';
 import { endServerSession, getMe } from './lib/auth';
+import { isAuthRequired } from './lib/auth-required';
+import { signInHref } from './lib/next-path';
 import { isShellDocument } from './lib/offline-query';
 import { connectivity, onConnectivityChange } from './lib/offline-state';
 import { flushPendingSignOut, pendingSignOut } from './lib/offline-identity';
 import { mountOfflineQueue } from './lib/offline-queue';
+import {
+  armSignOut,
+  broadcastSessionEnded,
+  homeLandingSettled,
+  onSessionEnded,
+} from './lib/session-events';
 import { swNavigated, ensureServiceWorker } from './lib/sw-update';
 import { StatusPage } from './components/StatusPage';
 import { RouteBoundary } from './components/RouteBoundary';
@@ -36,10 +45,15 @@ import { ConnectionBanner } from './components/ConnectionBanner';
 import { QueuePanel } from './components/QueuePanel';
 import { OfflineToast, showOfflineToast } from './components/OfflineToast';
 import { installOfflineBoardGuard } from './lib/offline-board-guard';
-import { InstallCard } from './components/InstallCard';
-import { PerfPanel } from './components/PerfPanel';
+import { createInstallCardGate } from './components/InstallCard';
+// The perf debug panel (?perf=1) — a devtool, so it ships as its own
+// lazy chunk and only loads when the query asks for it (perf rule 9).
+const PerfPanel = lazy(() =>
+  import('./components/PerfPanel').then((m) => ({ default: m.PerfPanel })),
+);
 import { perfActive } from './lib/perf';
-import { cachePersist, cacheSetUser } from './lib/cache';
+import { cachePersist, cachePurge, cacheSetUser } from './lib/cache';
+import { outboxPurgeUser } from './lib/outbox-store';
 import { installUnloadGuard } from './lib/unload-guard';
 import { appName } from './lib/brand';
 import { EntityContext, createEntityStore } from './lib/entity-store';
@@ -53,7 +67,7 @@ import '@fontsource-variable/inter';
 import './app.css';
 
 /** The app boundary's fallback face (card #118 tier 3, reported since
- * #122): the matching status page with the SAME error ID the ui_error
+ * #122): the matching status page with the SAME error ID the boundary's $exception
  * event carries — the tier-1/2 pattern, so a user report and the
  * telemetry line up at every level. Mounted once per caught error. */
 function AppBoundaryError(props: {
@@ -72,6 +86,14 @@ function AppBoundaryError(props: {
       route: routeNameOf(location.pathname),
       errorId,
     });
+    // #251 — a session refusal never renders the 401 face on the
+    // client: this boundary sees the CHROME's session reads (the
+    // switcher's workspaces query), and a dead session must leave for
+    // sign-in with the return path — the same document load as the
+    // route boundary, for the same stale getMe-cache reason.
+    if (isAuthRequired(props.error()) && !import.meta.env.SSR) {
+      window.location.assign(signInHref(location.pathname + location.search));
+    }
   });
   return (
     <Show
@@ -90,13 +112,22 @@ function AppBoundaryError(props: {
 
 function RouteLoading() {
   return (
-    <div role="status" class="p-6 text-sm text-neutral-400">
+    <div role="status" class="p-6 text-sm text-neutral-500 dark:text-neutral-400">
       Loading…
     </div>
   );
 }
 
+// The install affordance — engagement-gated, dismissible, its own lazy
+// chunk (perf rule 9). The gate below is what arms the chunk: an
+// ungated mount would load it on every route (InstallCard.tsx explains
+// why that races route transitions and perf measurement).
+const InstallCard = lazy(() =>
+  import('./components/InstallCardView').then((m) => ({ default: m.InstallCardView })),
+);
+
 export default function App() {
+  const installCard = createInstallCardGate();
   return (
     <Router>
       {(props) => {
@@ -173,16 +204,62 @@ export default function App() {
         // bounce) cannot seed the next user's warm opens with the
         // previous user's content.
         let lastUserId: string | undefined;
+        // #114 — set when a sibling broadcast an explicit sign-out of
+        // THIS tab's user: after the revalidation flips the session read,
+        // land on the signed-out home — the same place the signing-out
+        // tab itself lands (the redirect in its action).
+        let homeOnSessionEnd = false;
         createEffect(
           () => me()?.id ?? '',
           (id) => {
             if (lastUserId !== undefined && lastUserId !== id) {
               entities.clear();
               failures.clear();
+              // #114 — the session that filled this tab's memory just
+              // ended, by whichever path. Sibling tabs that are parked
+              // on a quiet stream may not hear it from the server for
+              // up to an access token's hour — this is the at-once
+              // word, and it speaks the strong truth when this tab's
+              // sign-out armed it (the arm is consumed here).
+              if (lastUserId) broadcastSessionEnded(lastUserId);
+              if (homeOnSessionEnd) {
+                homeOnSessionEnd = false;
+                navigate('/');
+              }
             }
             lastUserId = id;
+            // #114 — a new session begins: whatever home landing the
+            // previous end armed has long since happened.
+            if (id) homeLandingSettled();
             cacheSetUser(id);
           },
+        );
+        // #114 — a sibling tab ended this user's session: this tab
+        // still holds the signed-in surface in memory, and the cookies
+        // it would need to learn the truth on its own are already gone.
+        // An explicit sign-out purges this tab's copy of the ended
+        // session's data too — the data cache and the queued writes go
+        // in every tab, not just the signing-out one (ADR-0022 pt 6) —
+        // and arms this tab's own flip, so its echo to further siblings
+        // speaks the same explicit truth instead of a weaker duplicate.
+        // A mere expiry keeps them (ADR-0022: offline reloads paint
+        // from the cache); #251 carries each page the rest of the way
+        // when its own stream refuses. The user-id effect above clears
+        // the entity store and lands the tab on home as the read flips.
+        onSettled(() =>
+          onSessionEnded(({ userId, explicit }) => {
+            if (me()?.id !== userId) return;
+            if (explicit) {
+              cachePurge();
+              outboxPurgeUser(userId);
+              armSignOut(userId);
+              homeOnSessionEnd = true;
+            }
+            // The session read answers for the whole chrome — the flip
+            // effect above (and the #251 machinery under any live
+            // route) finishes the job from here.
+            revalidate();
+          }),
         );
         // SPA navigations never trigger the browser's SW update check —
         // each app-route navigation asks the registration to check here.
@@ -239,9 +316,28 @@ export default function App() {
                     read, so it sits in its own hold like the auth area
                     beside it (#254: the offline shell's build render
                     streams a neutral placeholder here, and a normal
-                    request resolves it before the boundary shows). */}
+                    request resolves it before the boundary shows).
+                    #251: the read refuses a dead session positively
+                    now; the switcher gates itself on me() so the
+                    anonymous visitor never reads it (public pages
+                    serialize a clean payload), and this Errored
+                    boundary is the quiet surface for a mid-use
+                    refusal — Solid 2's boundaries are async-aware,
+                    so the read's later rejection lands here as the
+                    refusal itself (the empty switcher is the honest
+                    face while the dashboard's own read carries the
+                    user to sign-in). Any other error — a transient
+                    network failure — escapes upward to the app
+                    boundary as before. */}
                   <Loading fallback={<span />}>
-                    <WorkspaceSwitcher />
+                    <Errored
+                      fallback={(err) => {
+                        if (!isAuthRequired(err())) throw err();
+                        return <span />;
+                      }}
+                    >
+                      <WorkspaceSwitcher me={me} />
+                    </Errored>
                   </Loading>
                   {/* The auth area reads getMe() — a pending read — so it sits
                   inside its own hold rather than the page-level one. */}
@@ -312,8 +408,12 @@ export default function App() {
                 <QueuePanel />
                 {/* The offline toast (card #255) — quiet "can't open" notes. */}
                 <OfflineToast />
-                {/* The install affordance — engagement-gated, dismissible. */}
-                <InstallCard />
+                {/* The install affordance — its lazy chunk loads only when
+                  the gate can actually show something (an armed prompt,
+                  or iOS instructions), never on a cold public-page visit. */}
+                <Show when={installCard()}>
+                  <InstallCard />
+                </Show>
                 {/* The perf debug panel (?perf=1) — a devtool, mounted app-wide. */}
                 <Show when={perfOn()}>
                   <PerfPanel />

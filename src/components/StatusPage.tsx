@@ -48,7 +48,7 @@ export type StatusPageProps = {
   errorId?: string | null;
   /** #118's route boundary: render a "Copy error ID" button beside the
    *  error ID (the support flow — the person pastes the handle, and it
-   *  matches the boundary's ui_error event). Client-only affordance:
+   *  matches the boundary's $exception event). Client-only affordance:
    *  the button hides where the clipboard API is missing. */
   copyErrorId?: boolean;
   /** 403 only: renders "Request access" as the primary action. The

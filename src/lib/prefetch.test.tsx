@@ -11,6 +11,7 @@ import {
   warmBoard,
   warmBoardActive,
   warmCardComments,
+  warmCardStreams,
   warmNotificationTarget,
   warmRecentBoards,
 } from './prefetch';
@@ -62,6 +63,15 @@ describe('prefetch by journey', () => {
     expect(await cacheGet('card-timeline:c1')).toEqual([{ id: 'e-c1' }]);
   });
 
+  it('hovering a card warms its drawer streams (the board→drawer journey, #139)', async () => {
+    warmCardStreams('c1');
+    await settle();
+    expect(getCardComments).toHaveBeenCalledWith('c1');
+    expect(getCardEvents).toHaveBeenCalledWith('c1');
+    expect(await cacheGet('card-comments:c1')).toEqual([{ id: 'c-c1' }]);
+    expect(await cacheGet('card-timeline:c1')).toEqual([{ id: 'e-c1' }]);
+  });
+
   it('a board-only notification warms the board and chat, no card pages', async () => {
     warmNotificationTarget({ board_id: 'b2', card_id: null });
     await settle();
@@ -108,6 +118,8 @@ describe('prefetch by journey', () => {
         updated_at: '',
         client_op: null,
         access_delegation: false,
+        retired_at: null,
+        retired_by: null,
       },
       lists: [],
       cards: [],

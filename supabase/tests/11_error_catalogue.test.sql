@@ -145,20 +145,27 @@ select is(pg_temp.orb($q$select public.mcp_delete_list(
                  '5eed0000-0000-4000-8000-000000000003'::uuid,
                  jsonb_build_object('list_id','5eed0000-0000-4000-8004-000000000011'),
                  null, null)$q$)->'detail'->>'message',
-          'this list still holds cards — move or resolve them first',
-          'deleting a list that still holds cards: the detail keeps the 0053 message');
+          'this list still has open cards — move or resolve them first',
+          'deleting a list that still has open cards: the detail keeps the 0053 message');
 
+-- #268: delete_board retires, and the PRECONDITION is the retire one —
+-- open cards. The right is the delete tier (an editor like Mia is
+-- refused before the precondition), so this leg runs as the owner.
+select set_config('request.jwt.claims',
+  '{"sub":"5eed0000-0000-4000-8000-000000000001","role":"authenticated"}', true);
 select is(pg_temp.orb($q$select public.mcp_delete_board(
-                 '5eed0000-0000-4000-8000-000000000003'::uuid,
+                 '5eed0000-0000-4000-8000-000000000001'::uuid,
                  jsonb_build_object('board_id','5eed0000-0000-4000-8003-000000000001'),
                  null, null)$q$)->>'message',
-          'ORB_PRECONDITION', 'deleting a board that still holds cards: PRECONDITION');
+          'ORB_PRECONDITION', 'retiring a board that still has open cards: PRECONDITION');
 select is(pg_temp.orb($q$select public.mcp_delete_board(
-                 '5eed0000-0000-4000-8000-000000000003'::uuid,
+                 '5eed0000-0000-4000-8000-000000000001'::uuid,
                  jsonb_build_object('board_id','5eed0000-0000-4000-8003-000000000001'),
                  null, null)$q$)->'detail'->>'message',
-          'this board still holds cards — delete it with force: true to remove them permanently (a deliberate purge, fully destructive)',
-          'deleting a board that still holds cards: the detail keeps the force-purge message');
+          'this board still has open cards — resolve them first',
+          'retiring a board that still has open cards: the detail says what to do');
+select set_config('request.jwt.claims',
+  '{"sub":"5eed0000-0000-4000-8000-000000000003","role":"authenticated"}', true);
 
 select is(pg_temp.orb($q$select public.mcp_delete_card(
                  '5eed0000-0000-4000-8000-000000000003'::uuid,

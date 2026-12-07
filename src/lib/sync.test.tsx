@@ -21,6 +21,8 @@ const lists = (over: ListRow[] = []): ListRow[] => [
     created_at: '',
     client_op: null,
     description: '',
+    deleted_at: null,
+    deleted_by: null,
   },
   {
     id: 'l2',
@@ -30,6 +32,8 @@ const lists = (over: ListRow[] = []): ListRow[] => [
     created_at: '',
     client_op: null,
     description: '',
+    deleted_at: null,
+    deleted_by: null,
   },
   {
     id: 'l3',
@@ -39,6 +43,8 @@ const lists = (over: ListRow[] = []): ListRow[] => [
     created_at: '',
     client_op: null,
     description: '',
+    deleted_at: null,
+    deleted_by: null,
   },
   ...over,
 ];
@@ -75,6 +81,8 @@ const snapshot = (cards: CardView[], ls = lists()): BoardSnapshot => ({
     client_op: null,
     description: '',
     access_delegation: false,
+    retired_at: null,
+    retired_by: null,
   },
   lists: ls,
   cards,
@@ -94,6 +102,8 @@ const EMPTY: BoardSnapshot = {
     client_op: null,
     description: '',
     access_delegation: false,
+    retired_at: null,
+    retired_by: null,
   },
   lists: [],
   cards: [],
@@ -217,7 +227,7 @@ describe('sync engine', () => {
 
     h.engine.mutate({
       kind: 'moveCard',
-      guards: ['c1'],
+      guards: ['card:c1'],
       apply: (draft) => {
         const target = draft.cards.find((c) => c.id === 'c1');
         if (target) target.list_id = 'l2';
@@ -278,7 +288,7 @@ describe('sync engine', () => {
 
     h.engine.mutate({
       kind: 'moveCard',
-      guards: ['c1'],
+      guards: ['card:c1'],
       apply: (draft) => {
         const target = draft.cards.find((c) => c.id === 'c1');
         if (target) target.list_id = 'l2';
@@ -329,7 +339,7 @@ describe('sync engine', () => {
     // error must carry its message, not "[object Object]" (card #13).
     h.engine.mutate({
       kind: 'moveCard',
-      guards: ['c1'],
+      guards: ['card:c1'],
       apply: (draft) => {
         const target = draft.cards.find((c) => c.id === 'c1');
         if (target) target.list_id = 'l2';
@@ -366,7 +376,7 @@ describe('sync engine', () => {
     h.engine.mutate({
       kind: 'updateCard',
       idempotent: true,
-      guards: ['c1'],
+      guards: ['card:c1'],
       apply: (draft) => {
         const target = draft.cards.find((c) => c.id === 'c1');
         if (target) target.title = 'Renamed';
@@ -382,6 +392,10 @@ describe('sync engine', () => {
     // sign in), not held on the backoff schedule…
     expect(h.engine.failed().length).toBe(1);
     expect(h.engine.failed()[0].error).toBe('Sign in first');
+    // …the refusal stays the WRITE's failure — the board does not
+    // bounce the user mid-edit over it; the tray tells, the record
+    // waits, and the sign-in round trip is the auth-guard's…
+    expect(h.engine.sessionExpired()).toBe(false);
     // …the card snapped back to the durable state…
     expect(h.engine.view().cards.find((c) => c.id === 'c1')?.title).toBe('c1');
     // …and nothing is in flight or waiting to re-send.
@@ -400,7 +414,7 @@ describe('sync engine', () => {
 
     h.engine.mutate({
       kind: 'moveCard',
-      guards: ['c1'],
+      guards: ['card:c1'],
       apply: (draft) => {
         const target = draft.cards.find((c) => c.id === 'c1');
         if (target) target.list_id = 'l2';
@@ -415,6 +429,9 @@ describe('sync engine', () => {
     await settle();
     expect(h.engine.view().cards.find((c) => c.id === 'c1')?.list_id).toBe('l1');
     expect(h.engine.failed().length).toBe(1);
+    // A plain refusal is the WRITE's failure, not the session's: the
+    // route must not leave for sign-in over it.
+    expect(h.engine.sessionExpired()).toBe(false);
     h.dispose();
   });
 
@@ -424,7 +441,7 @@ describe('sync engine', () => {
 
     h.engine.mutate({
       kind: 'deleteCard',
-      guards: ['c1'],
+      guards: ['card:c1'],
       apply: (draft) => {
         draft.cards = draft.cards.filter((c) => c.id !== 'c1');
       },
@@ -910,7 +927,7 @@ describe('follow-ups behind pending creates (#230)', () => {
       const editSends: Array<Record<string, string>> = [];
       h.engine.mutate({
         kind: 'editCard',
-        guards: ['c1'],
+        guards: ['card:c1'],
         awaits: ['c1'],
         apply: (draft) => {
           const target = draft.cards.find((row) => row.id === 'c1');
@@ -1663,7 +1680,7 @@ describe('#144: persisted-outbox engine hooks', () => {
       expect(pendingOpCount()).toBe(before);
       h.engine.mutate({
         kind: 'moveCard',
-        guards: ['c1'],
+        guards: ['card:c1'],
         apply: (draft) => {
           const target = draft.cards.find((c) => c.id === 'c1');
           if (target) target.list_id = 'l2';
@@ -1689,7 +1706,7 @@ describe('#144: persisted-outbox engine hooks', () => {
       await settle();
       h2.engine.mutate({
         kind: 'moveCard',
-        guards: ['c1'],
+        guards: ['card:c1'],
         apply: () => {},
         send: deferredSend(h2.sent),
         echo: () => false,
@@ -1759,6 +1776,48 @@ describe('#145: failure classification + backoff', () => {
       expect(send).toHaveBeenCalledTimes(3);
       expect(h.engine.failed()).toHaveLength(0);
       // The echo retires the op — the write is applied exactly once.
+      h.push(snapshot([card('c1', 'l1', 1, 'Renamed')]));
+      await tick();
+      expect(h.engine.ops()).toHaveLength(0);
+      expect(h.engine.view().cards.find((c) => c.id === 'c1')?.title).toBe('Renamed');
+    } finally {
+      h?.dispose();
+      vi.useRealTimers();
+    }
+  });
+
+  it('a 30% packet loss still lands the write — eventually, once', async () => {
+    vi.useFakeTimers();
+    let h: ReturnType<typeof makeHarness> | undefined;
+    try {
+      h = makeHarness(snapshot([card('c1', 'l1', 1)]));
+      await tick();
+      // A seeded PRNG (mulberry32): a deterministic ~30%-drop sequence —
+      // every CI run sees the same weather, at a real random share.
+      let seed = 0x145;
+      const random = () => {
+        seed = (seed + 0x6d2b79f5) | 0;
+        let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+      let acked = 0;
+      const send = vi.fn(async () => {
+        // The packet drops at the transport level ~30% of the time.
+        if (random() < 0.3) throw new TypeError('Failed to fetch');
+        acked += 1;
+      });
+      h.engine.mutate(renameSpec(send));
+      await tick();
+      // Drive the backoff until the write lands — it must, whatever the
+      // loss share, because the schedule never gives up.
+      for (let i = 0; acked === 0 && i < 200; i += 1) {
+        await vi.advanceTimersByTimeAsync(500);
+      }
+      expect(acked).toBe(1); // the write landed
+      expect(send.mock.calls.length).toBeGreaterThan(1); // retries carried it there
+      expect(h.engine.failed()).toHaveLength(0); // never shown failed through the blips
+      // The echo retires the op — applied exactly once, never duplicated.
       h.push(snapshot([card('c1', 'l1', 1, 'Renamed')]));
       await tick();
       expect(h.engine.ops()).toHaveLength(0);
@@ -2104,5 +2163,55 @@ describe('#145: failure classification + backoff', () => {
       h?.dispose();
       vi.useRealTimers();
     }
+  });
+});
+
+// ── guard keys are entity keys (#134, L3 rule 6) ───────────────────────────
+
+describe('guardsFor mints entity-keyed guards', () => {
+  it('a card op guards its store row under `card:<id>`', () => {
+    expect(guardsFor({ kind: 'move-card', cardId: 'c1', listId: 'l2', position: 3 })).toEqual([
+      'card:c1',
+    ]);
+    expect(guardsFor({ kind: 'update-card', cardId: 'c1', title: 'x' })).toEqual(['card:c1']);
+    expect(
+      guardsFor({ kind: 'resolve-card', cardId: 'c1', resolved: true, at: 't', by: 'u' }),
+    ).toEqual(['card:c1']);
+    expect(
+      guardsFor({
+        kind: 'comment-created',
+        tempId: 'm1',
+        cardId: 'c1',
+        body: 'hi',
+        author: 'u',
+        authorId: 'u',
+        avatarUrl: null,
+        createdAt: 't',
+        clientOp: 'co',
+        countBefore: 0,
+      }),
+    ).toEqual(['card:c1']);
+  });
+
+  it('a list op guards its store row under `list:<id>`; the board row keeps its sentinel', () => {
+    expect(guardsFor({ kind: 'update-list', listId: 'l1', name: 'x' })).toEqual(['list:l1']);
+    expect(guardsFor({ kind: 'delete-list', listId: 'l1' })).toEqual(['list:l1']);
+    expect(guardsFor({ kind: 'update-board', name: 'x' })).toEqual(['board']);
+  });
+
+  it('a create guards its RAW temp id — the store never carries a provisional row', () => {
+    expect(
+      guardsFor({
+        kind: 'create-card',
+        tempId: 'temp-1',
+        listId: 'l1',
+        title: 'x',
+        position: 1,
+        clientOp: 'co',
+      }),
+    ).toEqual(['temp-1']);
+    expect(
+      guardsFor({ kind: 'create-list', tempId: 'temp-1', name: 'x', position: 1, clientOp: 'co' }),
+    ).toEqual(['temp-1']);
   });
 });

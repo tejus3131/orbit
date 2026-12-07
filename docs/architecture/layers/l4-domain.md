@@ -4,7 +4,7 @@
 **Status:** Active  
 **Owner:** Tejus Gupta <hello@tejusgupta.dev>  
 **Created:** 2026-11-26  
-**Last verified:** 2026-12-01  
+**Last verified:** 2026-12-07  
 **Describes:** target (Owns, May not, Rules, worked example) + current (Known violations)  
 **Review trigger:** the server API surface or domain split changes  
 **Purpose:** The L4 contract: thin server functions over L0 domain logic.
@@ -33,7 +33,10 @@ domain functions.
 - Contain mutation logic: validation + orchestration only; the write and
   its event logging live in L0's per-op functions (ADR-5).
 - Grow unbounded files: domain reads and mutations split by concern as
-  they grow. A 2,000-line module is a review blocker.
+  they grow. A module over 1,000 lines is a review blocker — enforced
+  by CI (`scripts/check-file-sizes.mjs`, part of `pnpm lint`, card
+  #137): routes ≤ 300, modules ≤ 1,000, today's offenders in a shrinking
+  allow-list.
 
 ## Rules
 
@@ -59,8 +62,8 @@ domain functions.
 3. **Producers are scoped and few** (L1's contract): a new `live()`
    producer needs an ADR. The target shape is one board + one workspace
    producer per viewer.
-4. **Session before subscribe** in every producer (the boardStream
-   lesson).
+4. **Session before subscribe** before any realtime join (the lesson
+   of the removed v1 producers; the transport sets the token first).
 5. **Failures never break the write that caused them** (notify's rule) —
    but they log loudly.
 6. **Every read path carries a perf mark** with a budget line
@@ -73,7 +76,7 @@ domain functions.
 
 ## Known violations
 
-_Describes: current. Verified against the code on 2026-12-01._ The
+_Describes: current. Verified against the code on 2026-12-07._ The
 sections above are the **target** contract. This table lists where today's
 code breaks it, and the board card that fixes each one. A PR must not add
 a row here. A PR that fixes one removes its row.
@@ -81,7 +84,6 @@ a row here. A PR that fixes one removes its row.
 | Violation | Path | Fixing card |
 | --- | --- | --- |
 | Web writes don't go through per-op functions (rule 2, "May not: contain mutation logic"): `createWorkspace` (two-step bootstrap — the workspace row, then the owner membership) and `inviteMember` (Resend email side-effect) still write tables directly; every other card, board, list, tag, access, comment, chat, team, status, profile, workspace and member write goes through the per-op functions under the caller's JWT (#129–#132). `scripts/check-write-path.mjs` (part of `pnpm lint`) fails a PR that adds a new direct write outside its allow-listed exceptions. | `src/lib/workspaces/settings.ts` (`createWorkspace`), `src/lib/workspaces/invites.ts` (`inviteMember`) | #132 |
-| More producers per viewer than the target of one board + one workspace producer (rule 3): a board viewer holds three (`boardStream`, `workspaceStream`, `notificationsStream`). | `src/lib/boards/stream.ts`, `src/lib/workspaces/streams.ts:20`, `src/lib/notifications.ts:109` | #133 |
 | Page-shaped payloads with embedded display names ("May not"): `BoardSnapshot` cards carry their tags' names, and `WorkspaceDetail` is a page-shaped bundle. | `src/lib/boards/read.ts` (`snapshot()`), `src/lib/workspaces/queries.ts` (`loadWorkspaceDetail`) | #134 |
 
 ## Worked example — `updateTag` (target: after Phase 5)

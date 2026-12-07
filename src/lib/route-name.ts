@@ -1,6 +1,6 @@
 // The stable route PATTERN for telemetry and server logs (card #122's
 // "route pattern"): the same vocabulary the perf marks use ('board',
-// 'search', …), so a `ui_error`/`client_error` line slices next to
+// 'search', …), so a sanitized `$exception` line slices next to
 // `page_open`/`panel_open` — and a raw path with ids in it never
 // travels. Pure: client reporters and the server logger both read it.
 

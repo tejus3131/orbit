@@ -7,14 +7,30 @@ export default defineConfig({
   settings: solidV2.settings,
   rules: {
     ...solidV2.rules,
-    // Warn, not error: existing lib/server code logs to console (#160); the
-    // ratchet to error happens when those call sites are cleaned up.
-    'no-console': 'warn',
+    // Card #140: console.* is the loggers' job — every other surface
+    // goes through logDebug/logWarn/logError (src/lib/logger.ts),
+    // serverLog (src/server/logger.ts) or mcpLog
+    // (supabase/functions/mcp/logger.ts, card #122). The override below
+    // is the whole exemption list; a new console call fails lint.
+    'no-console': 'error',
   },
   overrides: [
     {
       // Node CLI scripts print by design; `no-console` is an app-code rule.
       files: ['scripts/**'],
+      rules: { 'no-console': 'off' },
+    },
+    {
+      // The e2e journeys print their measurement lines for the CI run
+      // log (the workflow's summary reads them — j10's perf journey);
+      // same class as scripts/**.
+      files: ['e2e/**'],
+      rules: { 'no-console': 'off' },
+    },
+    {
+      // The loggers own the console — the emit primitives everything
+      // else must call instead (see the rule above).
+      files: ['src/lib/logger.ts', 'src/server/logger.ts', 'supabase/functions/mcp/logger.ts'],
       rules: { 'no-console': 'off' },
     },
     {

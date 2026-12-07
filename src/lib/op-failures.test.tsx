@@ -55,6 +55,8 @@ const base = (): BoardSnapshot => ({
     client_op: null,
     description: '',
     access_delegation: false,
+    retired_at: null,
+    retired_by: null,
   },
   lists: [
     {
@@ -65,6 +67,8 @@ const base = (): BoardSnapshot => ({
       created_at: '',
       client_op: null,
       description: '',
+      deleted_at: null,
+      deleted_by: null,
     },
     {
       id: 'l2',
@@ -74,6 +78,8 @@ const base = (): BoardSnapshot => ({
       created_at: '',
       client_op: null,
       description: '',
+      deleted_at: null,
+      deleted_by: null,
     },
   ],
   cards: [
@@ -166,6 +172,7 @@ const WS_SAMPLES: Record<WorkspaceOpPayload['kind'], WorkspaceOpPayload> = {
   },
   'member-role': { kind: 'member-role', userId: 'u2', role: 'admin' },
   'member-removed': { kind: 'member-removed', userId: 'u2' },
+  'member-renamed': { kind: 'member-renamed', userId: 'u2', displayName: 'Priya P' },
   'access-changed': { kind: 'access-changed', boardId: 'b1', userId: 'u2', access: 'edit' },
   'board-created': {
     kind: 'board-created',
@@ -178,15 +185,26 @@ const WS_SAMPLES: Record<WorkspaceOpPayload['kind'], WorkspaceOpPayload> = {
       updated_at: '',
       client_op: 'co-4',
       access_delegation: false,
+      retired_at: null,
+      retired_by: null,
       description: '',
     },
   },
   'board-deleted': { kind: 'board-deleted', boardId: 'b2' },
+  'board-retired': { kind: 'board-retired', boardId: 'b2', name: 'Design' },
+  'board-revived': { kind: 'board-revived', boardId: 'b2', name: 'Design' },
   'team-created': { kind: 'team-created', teamId: 't1', name: 'Core', description: '' },
   'team-deleted': { kind: 'team-deleted', teamId: 't1' },
   'team-member': { kind: 'team-member', teamId: 't1', userId: 'u2', role: 'admin' },
   'team-access': { kind: 'team-access', boardId: 'b1', teamId: 't1', access: 'edit' },
   'ws-policy-changed': { kind: 'ws-policy-changed', boardCreation: 'everyone' },
+  'tag-changed': {
+    kind: 'tag-changed',
+    tagId: 't1',
+    workspaceId: 'ws1',
+    name: 'beta',
+    description: 'renamed',
+  },
 };
 
 const WS_CTX = {
@@ -359,7 +377,7 @@ describe('the failures tray (#121)', () => {
 
     engine.mutate({
       kind: 'update-card',
-      guards: ['c1'],
+      guards: ['card:c1'],
       describe: () => describeBoardOp(BOARD_SAMPLES['update-card'], base()),
       apply: (draft) => {
         const card = draft.cards.find((c) => c.id === 'c1');
@@ -384,6 +402,115 @@ describe('the failures tray (#121)', () => {
     api.retry(entry.id);
     await settle();
     expect(api.list()).toHaveLength(0);
+    utils.unmount();
+  });
+
+  it('a session refusal says so and never offers a dead-end Retry (#251)', async () => {
+    const initial = base();
+    let api!: OpFailuresApi;
+    let engine!: ReturnType<typeof createBoardEngine>;
+    const utils = render(() => (
+      <OpFailuresProvider>
+        <TrayProbe
+          onReady={(a, e) => {
+            api = a;
+            engine = e;
+          }}
+          initial={initial}
+          failSend={() => false}
+        />
+      </OpFailuresProvider>
+    ));
+    await settle();
+
+    // The wire shape of a refused session (#251): the server function
+    // answers with a 500 around the safe-marked error, and only its
+    // properties survive the round-trip — name, code, message.
+    engine.mutate({
+      kind: 'update-card',
+      guards: ['card:c1'],
+      describe: () => describeBoardOp(BOARD_SAMPLES['update-card'], base()),
+      apply: (draft) => {
+        const card = draft.cards.find((c) => c.id === 'c1');
+        if (card) card.title = 'Renamed while away';
+      },
+      send: () =>
+        Promise.reject({
+          name: 'AuthRequiredError',
+          code: 'AUTH_REQUIRED',
+          message: 'Sign in first',
+          status: 401,
+        }),
+      echo: (durable) =>
+        durable.cards.some((c) => c.id === 'c1' && c.title === 'Renamed while away'),
+    });
+    await settle();
+
+    expect(api.list()).toHaveLength(1);
+    const refused: OpFailure = api.list()[0]!;
+    // The tray tells the user to sign in — not generic failure copy over
+    // a change that is safely waiting for the round trip — and the
+    // entry carries the way out: the tray's Sign in action (#251).
+    expect(refused.reason).toBe('Sign in first — the change will save when you’re back');
+    expect(refused.signIn).toBe(true);
+    expect(refused.kept).toBe(true);
+    // And no Retry: a re-send cannot succeed while signed out. The kept
+    // record re-sends itself once the ceremony returns.
+    expect(refused.retryable).toBe(false);
+    utils.unmount();
+  });
+
+  it('an online-only engine’s refusal tells the truth: it was not saved (#251)', async () => {
+    const initial = base();
+    let api!: OpFailuresApi;
+    let engine!: ReturnType<typeof createBoardEngine>;
+    const utils = render(() => (
+      <OpFailuresProvider>
+        <TrayProbe
+          onReady={(a, e) => {
+            api = a;
+            engine = e;
+          }}
+          initial={initial}
+          failSend={() => false}
+          kept={false}
+        />
+      </OpFailuresProvider>
+    ));
+    await settle();
+
+    // The same wire-shaped refusal, through an engine whose ops are
+    // NEVER queued (the settings drawer's grants, the members page —
+    // ADR-0022 keeps security-state ops out of the outbox): nothing
+    // waits, so promising "it will save when you're back" would be a
+    // lie the user could act on (close the tab, trust the queue).
+    engine.mutate({
+      kind: 'update-card',
+      guards: ['card:c1'],
+      describe: () => describeBoardOp(BOARD_SAMPLES['update-card'], base()),
+      apply: (draft) => {
+        const card = draft.cards.find((c) => c.id === 'c1');
+        if (card) card.title = 'Renamed while away';
+      },
+      send: () =>
+        Promise.reject({
+          name: 'AuthRequiredError',
+          code: 'AUTH_REQUIRED',
+          message: 'Sign in first',
+          status: 401,
+        }),
+      echo: (durable) =>
+        durable.cards.some((c) => c.id === 'c1' && c.title === 'Renamed while away'),
+    });
+    await settle();
+
+    expect(api.list()).toHaveLength(1);
+    const refused: OpFailure = api.list()[0]!;
+    expect(refused.reason).toBe('Sign in first — the change was not saved');
+    expect(refused.kept).toBe(false);
+    // Sign in is still the way out — the retry is still dead.
+    expect(refused.signIn).toBe(true);
+    expect(refused.retryable).toBe(false);
     utils.unmount();
   });
 
@@ -502,6 +629,8 @@ function TrayProbe(props: {
   onReady: (api: OpFailuresApi, engine: ReturnType<typeof createBoardEngine>) => void;
   initial: BoardSnapshot;
   failSend: () => boolean;
+  /** The engine's writes' fate on a session refusal (#251). */
+  kept?: boolean;
 }) {
   const api = useOpFailures();
   const engine = createBoardEngine(
@@ -517,7 +646,7 @@ function TrayProbe(props: {
     () => 'b1',
     props.initial,
   );
-  api.track(engine, 'this board');
+  api.track(engine, 'this board', { kept: props.kept ?? true });
   props.onReady(api, engine);
   return null;
 }

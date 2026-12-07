@@ -3,6 +3,7 @@
 // and its bigint identity is monotonic, so ordering never depends on
 // timestamps.
 import { createSupabaseRequestClient } from '../../server/supabase';
+import { logError } from '../logger';
 import { assertId, warnSlow } from './helpers';
 
 /** One entry in the card's activity timeline (the Settings tab streams
@@ -19,16 +20,27 @@ export type CardEventRow = {
   agent?: boolean;
 };
 
-/** The card's timeline — newest last (a trail reads chronologically). */
-export async function getCardEvents(cardId: string): Promise<CardEventRow[]> {
+/** The card's timeline — newest last (a trail reads chronologically).
+ *  #225: the drawer's page is the newest `limit` (100) rows; older trail
+ *  pages load on demand — `before` is the id of the oldest row already
+ *  loaded (only events with a LOWER id come back). */
+export async function getCardEvents(
+  cardId: string,
+  before?: number,
+  limit = 100,
+): Promise<CardEventRow[]> {
   'use server';
-  return fetchCardEvents(cardId);
+  return fetchCardEvents(cardId, before, limit);
 }
 
 /** The timeline fetch as a PLAIN function — the live producer calls this
  *  (a 'use server' function called from producer context resolves as a
  *  self-RPC that never lands; producers must do plain work). */
-async function fetchCardEvents(cardId: string): Promise<CardEventRow[]> {
+async function fetchCardEvents(
+  cardId: string,
+  before?: number,
+  limit = 100,
+): Promise<CardEventRow[]> {
   const startedAt = Date.now();
   const supabase = createSupabaseRequestClient();
   // The events log (ADR-4): id-ordered — the bigint identity is
@@ -38,12 +50,14 @@ async function fetchCardEvents(cardId: string): Promise<CardEventRow[]> {
   // history than the window opens showing the same window the fold
   // keeps (the oldest-100 read pre-dated the live path and would have
   // self-healed only on the next event).
-  const { data, error } = await supabase
+  let query = supabase
     .from('events')
     .select('id, kind, detail, actor_id, created_at, agent')
     .eq('card_id', assertId(cardId, 'card id'))
     .order('id', { ascending: false })
-    .limit(100);
+    .limit(limit);
+  if (before) query = query.lt('id', before);
+  const { data, error } = await query;
   if (error) throw new Error(error.message);
   warnSlow(startedAt, `card events (${cardId})`);
   return (data ?? [])
@@ -80,8 +94,8 @@ async function logEntityEvent(
       p_board_id: boardId,
       p_detail: detail as never,
     });
-    if (error) console.error('event log failed:', error.message);
+    if (error) logError('events', 'event_log_failed', error);
   } catch (cause) {
-    console.error('event log failed:', cause);
+    logError('events', 'event_log_failed', cause);
   }
 }

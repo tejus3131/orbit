@@ -4,9 +4,9 @@
 // sends it again — and the server must answer with the row it already
 // made (the client_op unique indexes, ADR-0025). Proven per create kind:
 // a list, a card comment, a board chat message.
-import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { expect, test, type BrowserContext, type Page } from './support/test';
 
-import { card, column, gotoHydrated, liveBoard } from './support/board';
+import { card, column, gotoHydrated, liveBoard, scrollToCard } from './support/board';
 import { BOARDS, authFile } from './support/seed';
 
 /** How many changes are still waiting in the device's queue. */
@@ -99,6 +99,9 @@ test('a create whose reply is lost is sent again and lands once', async ({ brows
   await test.step('a card comment', () =>
     loseTheReply(context, commentBody, boardUrl, async (page) => {
       const drawer = page.getByRole('complementary');
+      // The card sits at the end of the windowed column (#139) — bring
+      // it into the rendered range before opening the drawer.
+      await scrollToCard(page, cardTitle);
       await card(page, cardTitle).click();
       await drawer.getByRole('button', { name: /Chat ·/ }).click();
       const composer = drawer.locator(
@@ -130,6 +133,8 @@ test('a create whose reply is lost is sent again and lands once', async ({ brows
     await other.goto(boardUrl);
     await expect(column(other, listName)).toHaveCount(1, { timeout: 25_000 });
     const drawer = other.getByRole('complementary');
+    // The created card sits at the windowed column's end (#139).
+    await scrollToCard(other, cardTitle);
     await card(other, cardTitle).click();
     await expect(drawer.locator('[data-comment-id]').filter({ hasText: commentBody })).toHaveCount(
       1,

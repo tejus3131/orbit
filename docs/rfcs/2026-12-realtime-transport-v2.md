@@ -1,12 +1,12 @@
 # RFC: Realtime transport v2 — typed broadcast events on one board topic and one workspace topic per viewer
 
 **Type:** Decision  
-**Status:** Proposed — direction agreed 2026-12-04, acceptance waits on the spike · **Card:** #133 · **Author:** research agent (ASI1) · **Date:** 2026-12-04  
+**Status:** Accepted — maintainer accepted 2026-12-05 (comment on card #133); the design decisions are recorded in [ADR-0030](../decisions/0030-realtime-v2-design-decisions.md) · **Card:** #133 · **Author:** research agent (ASI1) · **Date:** 2026-12-04  
 **Owner:** Tejus Gupta <hello@tejusgupta.dev>  
 **Created:** 2026-12-04  
-**Last verified:** 2026-12-04 — code citations and external sources checked on this date; the spike's measurements were not taken (see Performance budget)  
+**Last verified:** 2026-12-05 — code citations checked 2026-12-04 and re-checked against the five producers on 2026-12-05 (ADR-0030's payload table); the spike was not run and is not an acceptance gate (ADR-0030, D7)  
 **Describes:** target (the proposal); "Current state" describes current  
-**Review trigger:** the spike's measurements land, Supabase changes broadcast/quota behavior, or ADR-3 / ADR-10 are superseded  
+**Review trigger:** Supabase changes broadcast/quota behavior, or ADR-3 / ADR-10 / ADR-30 are superseded  
 **Purpose:** Decide how realtime delivery moves from per-viewer Worker producers that re-yield snapshots to typed broadcast events consumed directly by the browser, within free-tier limits.
 
 ## Summary
@@ -26,9 +26,10 @@ connection ceiling about 4×, halves the per-change message count for cross-cutt
 rows, and delivers events one network hop closer to the browser. The main
 cost is a security one: topic authorization is checked at **join time**
 (cached for the connection), not per message. Versioned topic names close that
-gap (§ Topic versions). The maintainer agreed this direction on 2026-12-04. A
-load-test spike on preview must confirm latency, message rate and revocation
-before the RFC is accepted; that spike is **specified here but not run**.
+gap (§ Topic versions). The maintainer agreed this direction on 2026-12-04 and
+**accepted the RFC on 2026-12-05** (comment on card #133) without running the
+spike: the spike is not a gate, and revocation plus reconnect catch-up are
+proven by automated tests instead (ADR-0030, D7).
 
 ## Motivation (problem + evidence)
 
@@ -45,15 +46,15 @@ counters say so" (lines 24–25). Card #133 asks for this RFC.
 The specific pains, all verified in code on 2026-12-04:
 
 1. **Four connections per board viewer.** A board viewer holds three server
-   producers — `boardStream` (`src/lib/boards/stream.ts`),
-   `workspaceStream` (`src/lib/workspaces/streams.ts:20`),
+   producers — `boardStream` (src/lib/boards/stream.ts),
+   `workspaceStream` (src/lib/workspaces/streams.ts:20),
    `notificationsStream` (`src/lib/notifications.ts:110`) — plus one
    browser socket (`browserClient()` is a single shared client,
    `src/lib/supabase-client.ts`) multiplexing three channels — presence (`src/lib/presence.ts:49`), workspace relay
    (`src/lib/workspace-relay.ts:30`), theme (`src/components/ThemeSync.tsx:53`).
    Each producer builds its own request-scoped Supabase client and channel
-   (`createSupabaseRequestClient()` at `src/lib/boards/stream.ts`,
-   `src/lib/workspaces/streams.ts:22`, `src/lib/notifications.ts:112`), so each holds
+   (`createSupabaseRequestClient()` at src/lib/boards/stream.ts,
+   src/lib/workspaces/streams.ts:22, `src/lib/notifications.ts:112`), so each holds
    its own server-side Realtime socket.
 2. **RLS is re-checked per change per subscriber.** Postgres Changes
    authorizes every event against every subscriber
@@ -62,13 +63,13 @@ The specific pains, all verified in code on 2026-12-04:
    user"), processed on a single thread, and compute add-ons don't help.
 3. **Two of five producers re-fetch on every bound change.**
    `workspaceStream` re-runs `loadWorkspaceDetail` on any of its nine
-   bindings (`src/lib/workspaces/streams.ts:41-125`) — a tag rename included
-   (`src/lib/workspaces/streams.ts:83-86`), violating the canonical test.
+   bindings (src/lib/workspaces/streams.ts:41-125) — a tag rename included
+   (src/lib/workspaces/streams.ts:83-86), violating the canonical test.
    `boardsStream` (dashboard) re-snapshots on any bound change
-   (`src/lib/boards/stream.ts`).
+   (src/lib/boards/stream.ts).
 4. **ADR-3's typed events were never built end-to-end.** `boardStream` does
    fold row events in memory (`src/lib/board-fold.ts:31`,
-   `src/lib/boards/stream.ts`) — but server-side, then re-yields the whole
+   src/lib/boards/stream.ts) — but server-side, then re-yields the whole
    snapshot over the live wire; the browser never sees events.
 
 ## Goals / non-goals
@@ -102,18 +103,18 @@ Describes current. All citations opened 2026-12-04.
 
 - **Server producers** (each a `live()` generator under the viewer's request
   event, each with its own Supabase socket carrying the caller's JWT):
-  - `boardStream` (`src/lib/boards/stream.ts`) — 13 `postgres_changes` bindings
-    scoped to the board or viewer (`src/lib/boards/stream.ts`); folds into an
-    in-memory snapshot with an 80 ms debounce (`src/lib/boards/stream.ts`), a
-    periodic resync every 20 batches (`src/lib/boards/stream.ts`), then re-yields
+  - `boardStream` (src/lib/boards/stream.ts) — 13 `postgres_changes` bindings
+    scoped to the board or viewer (src/lib/boards/stream.ts); folds into an
+    in-memory snapshot with an 80 ms debounce (src/lib/boards/stream.ts), a
+    periodic resync every 20 batches (src/lib/boards/stream.ts), then re-yields
     the whole snapshot.
-  - `boardsStream` (`src/lib/boards/stream.ts`, channel `boards:all` at :196) —
+  - `boardsStream` (src/lib/boards/stream.ts, channel `boards:all` at :196) —
     dashboard; bindings built by `dashboardBindings`
-    (`src/lib/realtime-scopes.ts`); full re-snapshot on any change.
-  - `workspaceStream` (`src/lib/workspaces/streams.ts:20`, channel
+    (src/lib/realtime-scopes.ts); full re-snapshot on any change.
+  - `workspaceStream` (src/lib/workspaces/streams.ts:20, channel
     `ws-delta:<workspaceId>` at :40) — nine workspace-scoped bindings; full
     `loadWorkspaceDetail` re-fetch per change.
-  - `myMembershipWatch` (`src/lib/workspaces/streams.ts:172`, channel at :192) — the
+  - `myMembershipWatch` (src/lib/workspaces/streams.ts:172, channel at :192) — the
     viewer's own membership rows.
   - `notificationsStream` (`src/lib/notifications.ts:110`, channel at :122) —
     the viewer's inbox.
@@ -124,13 +125,13 @@ Describes current. All citations opened 2026-12-04.
   (`src/routes/w/[workspaceId]/tags/[tagId].tsx:253`, the L1 rule-4 violation
   listed in `docs/architecture/layers/l1-transport.md` line 104).
 - **Scoping is enforced**: every binding carries a server-side filter
-  (`src/lib/realtime-scopes.ts:1-11`; `pnpm lint` runs
+  (src/lib/realtime-scopes.ts:1-11; `pnpm lint` runs
   `scripts/check-realtime.mjs`, `package.json:23`), and the join tables got
   trigger-maintained scope columns in `supabase/migrations/0095_realtime_workspace_scope.sql`.
 - **Reconnect contract**: every connection yields the current snapshot first
-  (`src/lib/boards/stream.ts`); the client adds a 20 s revision-gated poll
-  (`POLL_MS`, `src/lib/sync.ts:147`) and best-effort refreshes
-  (`src/lib/sync.ts:373-381`).
+  (src/lib/boards/stream.ts); the client adds a 20 s revision-gated poll
+  (`POLL_MS`, `src/lib/sync/engine.ts`) and best-effort refreshes
+  (`src/lib/sync/engine.ts`).
 - **Revision cursor**: `board_revisions` bumps transactionally on every
   board-scoped change (`supabase/migrations/0032_board_revisions.sql`), read
   cheaply by `getBoardRevision` (`src/lib/boards/read.ts`). The events log
@@ -174,7 +175,8 @@ fetched 2026-12-04), with the event name set to the op:
 `realtime.send()` is chosen over the `realtime.broadcast_changes()` helper so
 the payload is our typed envelope (with the revision) rather than the
 helper's raw-change shape; the exact client-side nesting of a `send()` payload
-is **unverified** — the spike confirms it before Card 4 starts. Payloads are
+is **unverified** — the client-decode card confirms it (the spike decoder
+already accepts both nestings, `src/lib/rt/envelope.ts:59-61`). Payloads are
 row-sized (well under the 256 KB free-tier broadcast limit;
 [Realtime limits](https://supabase.com/docs/guides/realtime/limits), fetched
 2026-12-04).
@@ -223,8 +225,8 @@ fetched 2026-12-04):
 messages): a `tags` rename ships on `workspace:<id>` only; the board page
 folds it because the board's fold consumes the workspace topic for
 vocabulary rows. Today the same rename wakes both `boardStream`'s and
-`workspaceStream`'s `tags` bindings (`src/lib/boards/stream.ts`,
-`src/lib/workspaces/streams.ts:83-86`).
+`workspaceStream`'s `tags` bindings (src/lib/boards/stream.ts,
+src/lib/workspaces/streams.ts:83-86).
 
 ### Topic versions (revocation)
 
@@ -244,7 +246,9 @@ a version: `board:<id>:<version>` and `workspace:<id>:<version>`.
 - Cost: one version column per scope and a burst of rejoins on revocation,
   bounded by the join-rate limit. Granting access does not raise the version.
 
-This is untested. Spike row 5 must show it before acceptance.
+This is proven by automated tests, not the spike (ADR-0030, D7): a removed
+member receives zero events after the commit, with a client that ignores
+`rotate` included in the test.
 
 ### API surface (server fns, MCP ops)
 
@@ -275,10 +279,10 @@ This is untested. Spike row 5 must show it before acceptance.
   already unit-tested; this is the single biggest code reuse in the RFC.
   Views keep reading snapshot slices produced by the fold, so
   `docs/architecture/ui-data.md` wiring is unchanged.
-- The sync engine (`src/lib/sync.ts`) keeps its contract: its source becomes
+- The sync engine (`src/lib/sync/engine.ts`) keeps its contract: its source becomes
   a local event-driven generator that yields the folded snapshot after each
   batch (same shape the engine consumes today via the replayable wrapper,
-  `src/lib/sync.ts:398`). Guards, echo retirement, ACK paths, and the
+  `src/lib/sync/engine.ts`). Guards, echo retirement, ACK paths, and the
   outbox are untouched.
 - Per-surface: the board page drops `boardStream`; the workspace/dashboard
   surfaces fold from the workspace topic; the inbox consumes a personal
@@ -290,17 +294,17 @@ This is untested. Spike row 5 must show it before acceptance.
 
 | State           | Behaviour (no worse than today)                                                                                                                                                                                                                                        |
 | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Online, fast    | Cache paints immediately; snapshot request fills; events fold O(1). No server debounce on the path (the 80 ms burst debounce at `src/lib/boards/stream.ts` moves client-side, so latency is not added back).                                                           |
+| Online, fast    | Cache paints immediately; snapshot request fills; events fold O(1). No server debounce on the path (the 80 ms burst debounce at src/lib/boards/stream.ts moves client-side, so latency is not added back).                                                             |
 | Online, slow    | Same as today: cache-first, navigations time out to the cached shell.                                                                                                                                                                                                  |
-| Offline         | Cache reads; outbox queues; events stop. No change (`src/lib/sync.ts`).                                                                                                                                                                                                |
+| Offline         | Cache reads; outbox queues; events stop. No change (`src/lib/sync/engine.ts`).                                                                                                                                                                                         |
 | Reconnecting    | Socket reconnects → channel re-joins (policy re-checked at join) → replay recent messages (Broadcast Replay: `since` + `limit ≤ 25`, 72 h retention; [limits](https://supabase.com/docs/guides/realtime/limits)) → revision check → `changesSinceBoard` fills any gap. |
 | Session expired | Same as today: queued writes kept, sign-in prompt, drain.                                                                                                                                                                                                              |
 
 Failure modes: a swallowed `realtime.send()` error costs one drift beat
 (healed by the rev poll); a rejected join surfaces as the existing denied /
 read-only states (never a silent nothing — the loud-`system`-error lesson,
-`src/lib/boards/stream.ts`, carries into the decode module); a dropped
-channel falls back to the durable poll (`src/lib/sync.ts:147`).
+src/lib/boards/stream.ts, carries into the decode module); a dropped
+channel falls back to the durable poll (`src/lib/sync/engine.ts`).
 
 ## Alternatives considered
 
@@ -338,11 +342,12 @@ events out to connected browsers over Cloudflare WebSockets.
 
 This is the status quo after #126/0095: `pnpm check:realtime`
 (`package.json:23`) already enforces scoped bindings
-(`src/lib/realtime-scopes.ts:1-11`). It costs nothing more, but the
+(src/lib/realtime-scopes.ts:1-11). It costs nothing more, but the
 connection count (4/viewer), the per-change-per-subscriber RLS cost, the
 snapshot re-yield shape, and the connection ceiling all stay. It does not
 implement ADR-3 and does not lift the constraint this RFC exists to remove.
-**Rejected** as the plan of record; it is the fallback if the spike fails.
+**Rejected** as the plan of record; it remains the fallback if the v2 rollout
+fails in practice.
 
 ### Comparison
 
@@ -395,12 +400,13 @@ both fetched 2026-12-04; every server-side socket counts toward the project's
 
 ## Performance budget & measurement plan
 
-**Status: Proposed — the spike has NOT been run.** This RFC cannot execute it
-from a docs-only task with no preview stack; the numbers below are
-**thresholds to check, not results**. Current baselines (echo p95, resync
-counts) come from the existing taxonomy
-(`docs/runbooks/observability.md` line 51); no current latency numbers are
-claimed here.
+**Status: Accepted — the spike was not run and is not a gate (ADR-0030,
+D7).** The table below stays as the thresholds the implementation checks
+after deploy, via observability, not as an acceptance gate. Revocation
+(row 5) and reconnect catch-up (row 7) are proven by automated tests
+instead. Current baselines (echo p95, resync counts) come from the existing
+taxonomy (`docs/runbooks/observability.md` line 51); no current latency
+numbers are claimed here.
 
 **Spike scope** (one branch, no product-surface changes; deploy to preview
 behind `?rt=1`):
@@ -443,17 +449,17 @@ contract.
 **Card-sized breakdown with dependencies** (sizes per
 `docs/process/README.md` §4):
 
-| #   | Card                                                                                                                                                                                                              | Size | Depends on                       |
-| --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---- | -------------------------------- |
-| 1   | **Spike**: run § Performance budget on preview, record numbers on the card                                                                                                                                        | M    | — (gates acceptance of this RFC) |
-| 2   | **Topic auth**: `realtime.messages` policies + pgTAP tests + private-join helper; confirm "Allow public access" is off on both projects                                                                           | M    | 1 passing                        |
-| 3   | **Board topic triggers**: envelope + per-table triggers + revision ordering + exception-guard; pgTAP (trigger fires, never fails mutation)                                                                        | M    | 2                                |
-| 4   | **Client decode**: `src/lib/rt-topics.ts` (new), decode → fold in browser, engine source swap behind `rt_v2_board`; unit + Playwright                                                                             | L    | 2, 3                             |
-| 5   | **Board surface migration**: board page flips to events; `boardStream` unused while flag on; preview video + telemetry                                                                                            | M    | 4                                |
-| 6   | **Workspace topic triggers** (+ workspace revision decision, § Open questions)                                                                                                                                    | M    | 2                                |
-| 7   | **Workspace + dashboard migration**: `workspaceStream`, `boardsStream`, `myMembershipWatch` fold from the workspace topic                                                                                         | L    | 4, 6                             |
-| 8   | **Inbox + tag page**: personal inbox topic; tag page drops its channel (`src/routes/w/[workspaceId]/tags/[tagId].tsx:253`)                                                                                        | M    | 4                                |
-| 9   | **Contract**: remove the five producers and old bindings, update `scripts/check-realtime.mjs`, ADR-3/ADR-10 implementation status, L1 violations table, overview sequences, `docs/guides/add-a-realtime-event.md` | M    | 5, 7, 8 verified                 |
+| #   | Card                                                                                                                                                                                                              | Size | Depends on                                                                                                               |
+| --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---- | ------------------------------------------------------------------------------------------------------------------------ |
+| 1   | **Spike**: run § Performance budget on preview, record numbers on the card                                                                                                                                        | M    | — (no longer an acceptance gate — ADR-0030, D7; rows 5 and 7 become automated tests, the rest post-deploy observability) |
+| 2   | **Topic auth**: `realtime.messages` policies + pgTAP tests + private-join helper; confirm "Allow public access" is off on both projects                                                                           | M    | —                                                                                                                        |
+| 3   | **Board topic triggers**: envelope + per-table triggers + revision ordering + exception-guard; pgTAP (trigger fires, never fails mutation)                                                                        | M    | 2                                                                                                                        |
+| 4   | **Client decode**: `src/lib/rt-topics.ts` (new), decode → fold in browser, engine source swap behind `rt_v2_board`; unit + Playwright                                                                             | L    | 2, 3                                                                                                                     |
+| 5   | **Board surface migration**: board page flips to events; `boardStream` unused while flag on; preview video + telemetry                                                                                            | M    | 4                                                                                                                        |
+| 6   | **Workspace topic triggers** (+ workspace revision — decided yes, ADR-0030 D3)                                                                                                                                    | M    | 2                                                                                                                        |
+| 7   | **Workspace + dashboard migration**: `workspaceStream`, `boardsStream`, `myMembershipWatch` fold from the workspace topic                                                                                         | L    | 4, 6                                                                                                                     |
+| 8   | **Inbox + tag page**: personal inbox topic; tag page drops its channel (`src/routes/w/[workspaceId]/tags/[tagId].tsx:253`)                                                                                        | M    | 4                                                                                                                        |
+| 9   | **Contract**: remove the five producers and old bindings, update `scripts/check-realtime.mjs`, ADR-3/ADR-10 implementation status, L1 violations table, overview sequences, `docs/guides/add-a-realtime-event.md` | M    | 5, 7, 8 verified                                                                                                         |
 
 Docs impact per implementation card (same PR as the code, per
 `docs/standards/documentation.md` §4 rule 3): `docs/architecture/layers/l1-transport.md`
@@ -464,14 +470,14 @@ for rev-gap heals).
 
 ## Recommendation
 
-Adopt **Option A**, gated on the spike: it implements ADR-3 end to end,
+Adopt **Option A** (accepted 2026-12-05, ADR-0030): it implements ADR-3 end to end,
 cuts each board viewer from four Realtime connections to one (free-tier ceiling
 by connections ~50 → ~200 viewers, with the 100 msg/s rate becoming the binding limit),
 halves cross-cutting message volume, and removes the Worker hop from the
 delivery path — all with policies, triggers, and client code, no new
 infrastructure. Its one real cost, join-time authorization, is handled by
-versioned topics and must be proven by spike row 5. Keep Option B as ADR-10's escape hatch and
-Option C as the fallback if the spike fails any row.
+versioned topics and is proven by automated tests (D7). Keep Option B as ADR-10's escape hatch and
+Option C as the fallback if the v2 rollout fails in practice.
 
 ## Open questions
 
@@ -479,7 +485,8 @@ Answered by the maintainer on 2026-12-04:
 
 1. **Revocation:** versioned topic names (§ Topic versions).
 2. **Envelope:** our own `realtime.send()` payload.
-3. **Workspace revision:** deferred until card 7.
+3. **Workspace revision:** deferred until card 7 — **now decided: yes**
+   (ADR-0030, D3).
 4. **Trigger coalescing:** only if spike row 3 fails.
 5. **Inbox and theme channels:** a follow-up.
 6. **Spike environment:** the preview project.
@@ -488,8 +495,28 @@ Answered by the maintainer on 2026-12-04:
    card 2. The server producers also join public channels, so the setting
    stays on until they are private or removed (card 9).
 
+Answered by the maintainer on 2026-12-05 (recorded in ADR-0030):
+
+8. **Data topics are receive-only for browsers**; presence and op relay
+   stay on their own topics (D1).
+9. **Payload width:** id-only notices for the tables narrower than their
+   topic — `boards`, `board_access`, `board_team_access`,
+   `workspace_invites`, `notifications` (D2).
+10. **Board change log:** the events table is card #280's replay source (D4).
+11. **Presence and relay topics version** like the data topics (D5).
+12. **The tag page's channel is replaced** by an id-less feed-changed notice
+    on the workspace topic (D6).
+13. **The spike is not a gate**; revocation and reconnect are proven by
+    automated tests (D7).
+14. **Flags** `rt_v2_board` / `rt_v2_workspace` (default off) stay until the
+    contract card #296 (D8).
+
 ## Decision (filled when accepted → becomes ADR-NNNN)
 
-Direction agreed 2026-12-04: Option A with versioned topics. Not yet
-accepted: the spike's numbers come first. The accepted decision record cites
-them and becomes the ADR that ADR-3 and ADR-10 point to for delivery.
+Accepted 2026-12-05: **Option A** with versioned topics, without the spike.
+The full set of accepted design decisions — receive-only data topics, the
+id-only notice rule and the per-table payload table, the workspace revision
+counter, the replay source, presence/relay versioning, the tag-page notice,
+the test-based spike obligations, and the flag plan — is recorded in
+[ADR-0030](../decisions/0030-realtime-v2-design-decisions.md), which ADR-3
+and ADR-10 point to for delivery.

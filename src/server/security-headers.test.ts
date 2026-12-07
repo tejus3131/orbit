@@ -62,6 +62,18 @@ describe('securityHeaders middleware', () => {
     expect(h.get('Content-Security-Policy-Report-Only')).toContain("frame-ancestors 'none'");
   });
 
+  it('points both report channels of the report-only policy at the sink', async () => {
+    // card #219: report-uri (legacy) + report-to (Reporting API) name the
+    // same endpoint, and Reporting-Endpoints declares the name — without
+    // that header browsers ignore report-to.
+    const event = await run('/');
+    const h = event.response.headers;
+    expect(h.get('Reporting-Endpoints')).toBe('csp="/api/csp-report"');
+    const csp = directives(h.get('Content-Security-Policy-Report-Only') ?? '');
+    expect(csp.get('report-uri')).toEqual(['/api/csp-report']);
+    expect(csp.get('report-to')).toEqual(['csp']);
+  });
+
   it('blocks framing of the MCP consent page', async () => {
     const event = await run('/mcp/authorize?client_id=x&redirect_uri=http://127.0.0.1:1/cb');
     const h = event.response.headers;
@@ -88,6 +100,7 @@ describe('securityHeaders middleware', () => {
       expect(h.get('Strict-Transport-Security')).not.toBeNull();
       expect(h.get('Content-Security-Policy')).toBeNull();
       expect(h.get('Content-Security-Policy-Report-Only')).toBeNull();
+      expect(h.get('Reporting-Endpoints')).toBeNull();
       expect(h.get('X-Frame-Options')).toBeNull();
       expect(event.nonce).toBeUndefined();
     }
@@ -132,6 +145,8 @@ describe('report-only policy', () => {
     expect(csp.get('frame-ancestors')).toEqual(["'none'"]);
     expect(csp.get('base-uri')).toEqual(["'self'"]);
     expect(csp.get('object-src')).toEqual(["'none'"]);
+    expect(csp.get('report-uri')).toEqual(['/api/csp-report']);
+    expect(csp.get('report-to')).toEqual(['csp']);
   });
 
   it('maps a local http Supabase to ws for realtime', () => {

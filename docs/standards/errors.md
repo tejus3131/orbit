@@ -32,7 +32,7 @@ fix.
 | `CONFLICT`     | The change collides with existing state (reserved; no SQL site yet).                                                 | Re-fetch, then decide.                                  |
 | `VALIDATION`   | The request itself is malformed (bad cursor, bad enum, empty name, unknown op).                                      | Fix the request; retrying it unchanged fails again.     |
 | `RATE_LIMITED` | Too many requests, too fast.                                                                                         | Retry after a pause — the only retryable code.          |
-| `PRECONDITION` | A state the caller must change first (a list that still holds cards, an unresolved card).                            | Explain what to change; no retry.                       |
+| `PRECONDITION` | A state the caller must change first (a list that still has open cards, an unresolved card).                         | Explain what to change; no retry.                       |
 
 **`OUT_OF_SCOPE` and `FORBIDDEN` are distinct on purpose** — the first is
 the _connection's_ boundary (the fix is widening the connection's
@@ -47,7 +47,7 @@ One raise site for everything — `public.orb_raise` (0097):
 ```sql
 perform public.orb_raise(
   'PRECONDITION',                              -- the catalogue code
-  'this list still holds cards — move or resolve them first',  -- the human text
+  'this list still has open cards — move or resolve them first',  -- the human text
   jsonb_build_object('entity', 'list'));       -- optional context
 ```
 
@@ -199,18 +199,18 @@ limits surface in toasts today), 503 (no maintenance gate exists).
 
 Three tiers keep one thrown error from taking down a route (card #118):
 
-| Tier     | Component                                                                       | Catches                                                                                | Face                                                                                      |
-| -------- | ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| 1. panel | `PanelBoundary` (`src/components/PanelBoundary.tsx`)                            | anything thrown inside one panel — a read, a `live()` stream the panel pulls, a render | compact inline "Couldn't load X · Retry · Details" with the error ID + code under Details |
-| 2. route | `RouteBoundary` (`src/components/RouteBoundary.tsx`), mounted once in `App.tsx` | route errors no panel caught                                                           | the branded status page with Retry / Go back / Copy error ID; the nav header stays        |
-| 3. app   | the #119 `<Errored>` in `App.tsx`                                               | app chrome (flags, notification feed, banners)                                         | the matching status page with Reload                                                      |
+| Tier     | Component                                                                       | Catches                                                                            | Face                                                                                      |
+| -------- | ------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| 1. panel | `PanelBoundary` (`src/components/PanelBoundary.tsx`)                            | anything thrown inside one panel — a read, a live stream the panel pulls, a render | compact inline "Couldn't load X · Retry · Details" with the error ID + code under Details |
+| 2. route | `RouteBoundary` (`src/components/RouteBoundary.tsx`), mounted once in `App.tsx` | route errors no panel caught                                                       | the branded status page with Retry / Go back / Copy error ID; the nav header stays        |
+| 3. app   | the #119 `<Errored>` in `App.tsx`                                               | app chrome (flags, notification feed, banners)                                     | the matching status page with Reload                                                      |
 
 Rules:
 
 - **Every panel gets a boundary** — the review checklist item. The
   boundary takes a stable `name` (the panel) and `route` (the route), the
   vocabulary the perf marks already use; never a raw path with ids.
-- **Errors from `live()` streams surface in the panel that reads them**,
+- **Errors from live streams surface in the panel that reads them**,
   so a dead channel collapses one panel while the page stays; nothing
   adds a route-level catch around a stream.
 - **The catalogue picks the face.** `NOT_FOUND` hides Retry (retrying a
@@ -227,14 +227,15 @@ Rules:
   cached data with the stale watermark (`SyncWatermark`), the offline
   banner, and the engine's status chip — a cached surface never swaps
   to a boundary face for losing the network.
-- **Telemetry:** one `ui_error` per caught error
-  (`panel`, `route`, `code`, `name`, `error_id`, `release`, `stack` —
-  the SAME id the user sees, so a report and the event line up; never
-  message text). All three tiers report through the same sanitiser
+- **Telemetry:** one `$exception` event per caught error (PostHog's
+  exception shape minus the message — `panel`, `route`, `code`,
+  `error_id`, `release`, and the sanitized frames — the SAME id the
+  user sees, so a report and the event line up; never message text).
+  All three tiers report through the same sanitiser
   (`src/lib/errors/report.ts`, card #122), which dedupes repeats within
   5 s and caps reports per load so a render loop cannot burn the
-  quota; unhandled window errors/rejections report as `client_error`
-  through it too. The taxonomy row is in
+  quota; unhandled window errors/rejections report through it too
+  (the unhandled mechanism + `source`). The taxonomy row is in
   [`observability.md`](../runbooks/observability.md).
 - **The test seam:** `?fault=<panel>` makes that panel throw on its next
   settle, so tests prove the other panels stay interactive. It exists in
@@ -244,8 +245,9 @@ Rules:
 
 ## The MCP surface
 
-`supabase/functions/mcp/index.ts` cannot import `src/`, so it carries a
-tiny local parser (the brand.json rule) and formats a catalogue failure
+`supabase/functions/mcp/http.ts` cannot import `src/` (the bundle-wide
+rule, brand.json included), so it carries a
+tiny local parser and formats a catalogue failure
 for the agent as:
 
 ```

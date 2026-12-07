@@ -2,8 +2,7 @@
 // so the route stays a wiring file (L5 rule 6).
 import { For, Show } from 'solid-js';
 
-import { isRetryableCode } from '../../lib/errors/catalogue';
-import { opReason, opSummary } from '../../lib/op-failures';
+import { opReason, opSummary, retryCanHelp } from '../../lib/op-failures';
 import type { PendingOp } from '../../lib/sync';
 
 /** Bottom-right stack of failed writes — the engine's error surface.
@@ -18,6 +17,10 @@ import type { PendingOp } from '../../lib/sync';
  *  READ_ONLY, …) shows the reason and only the dismiss affordance. */
 export function FailureToasts(props: {
   failures: PendingOp[];
+  /** #251 — true when the engine's ops are durably queued (the board
+   *  and dashboard engines): a session refusal then truthfully
+   *  promises the re-send after sign-in. */
+  kept: boolean;
   onRetry: (id: string) => void;
   onDismiss: (id: string) => void;
 }) {
@@ -28,9 +31,9 @@ export function FailureToasts(props: {
           <div class="flex items-start gap-3 rounded-xl border border-red-200 bg-white p-3 text-sm shadow-lg dark:border-red-900 dark:bg-neutral-900">
             <div class="flex-1">
               <p class="font-medium">Couldn’t {opSummary(failure)}</p>
-              <p class="mt-0.5 text-xs text-neutral-400">{opReason(failure)}</p>
+              <p class="mt-0.5 text-xs text-neutral-400">{opReason(failure, props.kept)}</p>
             </div>
-            <Show when={failure.code === undefined || isRetryableCode(failure.code)}>
+            <Show when={retryCanHelp(failure)}>
               <button
                 type="button"
                 class="rounded-md bg-indigo-600 px-2 py-1 text-xs font-semibold text-white hover:bg-indigo-500"

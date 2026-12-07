@@ -56,6 +56,14 @@ const ALLOW = {
     // edge function consumes; the op twins here are the issuer itself.
     mcp_auth_codes: 'auth handshake issuer — no op exists to call',
   },
+  'push.ts': {
+    // removePushSubscription (#273): the browser releases its own
+    // endpoint row at sign-out — RLS delete_own already authorizes
+    // exactly this, and no MCP twin exists (an agent cannot hold a
+    // web-push subscription). save_push_subscription needed SECURITY
+    // DEFINER for the cross-account takeover; plain removal does not.
+    push_subscriptions: 'push: browser releases its own endpoint row at sign-out',
+  },
 };
 
 const VERBS = ['insert', 'update', 'delete', 'upsert'];

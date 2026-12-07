@@ -5,6 +5,7 @@ import { For, Show, createEffect, createSignal } from 'solid-js';
 import { Avatar } from '../Avatar';
 import { TagChip } from '../TagChip';
 import { statusOf, type PublicStatus } from '../../lib/status';
+import { useEntities } from '../../lib/entity-store';
 import { type CardView, type CrossCard, type ListRow } from '../../lib/boards';
 
 import { type Member, type TeamView } from '../../lib/workspaces';
@@ -25,6 +26,10 @@ export function DetailHoverCard(props: {
   teams: TeamView[];
   onOpenCard: (cardId: string, clientOp: string | null) => void;
 }) {
+  // The hovered tag resolves by id from the entity store (#136, ui-data
+  // rule 1): the CURRENT name and description, one frame after a rename
+  // — the workspaceTags prop slice is only the fallback (rule 4).
+  const entities = useEntities();
   // Position: below-left of the target; when space runs short, anchor to
   // the viewport BOTTOM above the target (no guessed heights — the card
   // grows upward from the anchor edge).
@@ -57,7 +62,9 @@ export function DetailHoverCard(props: {
   const crossCard = () => props.crossCards.find((c) => c.id === props.hover?.id);
   const card = () =>
     props.cards.find((c) => c.number === Number(props.hover?.id) || c.id === props.hover?.id);
-  const tag = () => props.workspaceTags.find((t) => t.id === props.hover?.id);
+  const tag = () =>
+    (props.hover?.id ? entities.tagById(props.hover.id) : undefined) ??
+    props.workspaceTags.find((t) => t.id === props.hover?.id);
   const list = () => props.lists.find((l) => l.id === card()?.list_id);
   const team = () => props.teams.find((t) => t.id === props.hover?.id);
 
@@ -150,7 +157,7 @@ export function DetailHoverCard(props: {
                           <p class="mt-1 text-xs text-neutral-400">
                             in{' '}
                             <span class="font-medium text-neutral-500 dark:text-neutral-300">
-                              {list()?.name ?? '…'}
+                              {list()?.name ?? 'a deleted list'}
                             </span>
                             <Show when={target().priority}> · {target().priority}</Show>
                           </p>

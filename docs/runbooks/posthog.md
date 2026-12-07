@@ -50,8 +50,12 @@ fallback served in that state ([`feature-flags-and-ui-playground.md`](../standar
   `person_properties` overrides evaluate as documented.
 - The browser SDK (`posthog-js`) runs the telemetry sink's config
   (`src/lib/telemetry.ts`): pageview (`history_change`) + pageleave
-  capture, dead-click autocapture, `$exception` capture, and session
-  recording — all under the masking posture above. The privacy review
+  capture, dead-click autocapture, and session recording — with the
+  SDK's `$exception` autocapture OFF since #122 (it would send the raw
+  exception message; errors travel only through the sanitized
+  `$exception` path — the reporter emits that event name in the SDK's
+  ErrorTracking shape minus the message, canonical in
+  [`observability.md`](./observability.md)). The privacy review
   lives with the observability taxonomy ([`observability.md`](./observability.md)), not here.
 
 ## Environments: one project, one property
@@ -132,7 +136,15 @@ The browser SDK points at **our own origin** (`api_host` =
 middleware forwards ONLY the SDK's known endpoint families to
 `POSTHOG_HOST` — event ingest (`e`), `batch`, `decide`, client flag
 evaluation (`flags`), session recording (`s`), the v1 ingest API
-(`i/v0`), `surveys`, `trackers`, and the `/static/*` loader assets.
+(`i/v0`), `surveys`, `trackers`, the `/static/*` loader assets, and the
+`/array/<token>/config` remote-config probe the array.js loader makes at
+init (#318). The two asset families (`static`, `array`) forward to
+PostHog's **assets host** (`us-assets.i.posthog.com`, derived from
+`POSTHOG_HOST`), everything else to the ingestion host — the split
+PostHog's own Cloudflare proxy guide encodes. The leg's matching sits on
+the path AFTER the `/ingest` prefix: the SDK requests
+`/ingest/static/...` and `/ingest/array/...`, so a bare `/static/` check
+on the full pathname never fires (#318's 404s, fixed 2026-12).
 Why: most ad blockers match `*.posthog.com` by default, so direct
 delivery silently loses data; a same-domain path beats those lists
 (not every list — generic `/ingest` patterns exist — but the big win is
@@ -190,3 +202,33 @@ project: `POSTHOG_HOST`, `POSTHOG_KEY`, and `APP_ENV` (`preview` /
 `production` — the same split, server-side). Absent values skip the
 capture; tool calls never fail or wait on telemetry beyond a 1s
 timeout.
+
+## Source maps + the server `$exception` mirror (card #122)
+
+Error events are PostHog's `$exception` events in the SDK's
+ErrorTracking shape minus the message (the sanitized reporter,
+[`observability.md`](./observability.md) → errors): Error Tracking, its
+alerts, and the replay trigger's exception-sessions group read the
+standard stream. Two deploy-side legs complete the picture:
+
+- **Source maps**: both deploy workflows run
+  `hog error-tracking process ./dist/client` between build and wrangler
+  deploy (the build emits `build.sourcemap` maps; hog injects the chunk
+  metadata PostHog matches stacks against and uploads the maps). The
+  upload is keyed to the same release label the events carry
+  (`preview-rN` / `release-rN`). It is **gated on the maintainer's
+  setup**: the `HOG_PERSONAL_API_KEY` secret (a personal API key with
+  `error_tracking:write`) and the `POSTHOG_PROJECT_ID` var (the
+  project's publishable id). Until both exist the step skips with a
+  notice and stack traces stay minified — source-mapped stacks are
+  explicitly NOT MET until then.
+- **Server 5xx mirror**: every structured error line the worker's
+  `serverLog` emits is mirrored to PostHog as a sanitized `$exception`
+  event (`src/server/exceptions.ts`), with the request id — the
+  `X-Request-Id` on the response and the id in the Workers Logs line —
+  as the event's `error_id`. One handle finds both surfaces. It uses
+  the existing `POSTHOG_HOST`/`POSTHOG_KEY` worker values; absent
+  values skip the forward, and a failed forward is swallowed
+  (telemetry never breaks a failing request). The MCP edge function's
+  logger is NOT mirrored yet — its errors surface only in Supabase
+  logs.
