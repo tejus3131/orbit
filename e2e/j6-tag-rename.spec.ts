@@ -93,11 +93,10 @@ const wsPushes = (page: Page) =>
     return (chunks.join('').match(/^data:/gm) ?? []).length;
   });
 
-// J6's restore cannot live inside either journey body: a restore error
-// must fail independently, not masquerade as a propagation failure.
-// These ordinary isolation checks run after each mutating journey,
-// restore in a fresh owner context, and fail if the seed cannot be made
-// durable.
+// Each journey restores the tag before it ends (a retry and every later
+// journey start from the seed). A restore error is reported only when
+// the journey itself passed, so it cannot masquerade as, or hide, a
+// propagation failure.
 async function restorePerfTag(browser: Browser): Promise<void> {
   const restoreCtx = await browser.newContext({
     storageState: authFile('owner'),
@@ -207,18 +206,10 @@ test('a tag rename reaches the board chips with zero refetches', async ({ page, 
     throw error;
   } finally {
     await actorCtx.close().catch(() => {});
-    // A CI retry (retries: 1) must start from the seed, not from this
-    // attempt's rename — the standalone restore test below runs only
-    // after the whole file, never between attempt and retry. The
-    // restore error is swallowed so it cannot masquerade as a
-    // propagation failure; the restore test still fails independently
-    // if the seed is stuck.
-    if (failed) await restorePerfTag(browser).catch(() => {});
+    await restorePerfTag(browser).catch((error) => {
+      if (!failed) throw error;
+    });
   }
-});
-
-test('J6 board journey restores the perf-tag seed', async ({ browser }) => {
-  await restorePerfTag(browser);
 });
 
 test('a tag rename reaches the tags hub with zero refetches', async ({ page, browser }) => {
@@ -283,13 +274,8 @@ test('a tag rename reaches the tags hub with zero refetches', async ({ page, bro
     throw error;
   } finally {
     await actorCtx.close().catch(() => {});
-    // Same retry contract as the board journey: restore the seed so a
-    // CI retry starts clean; swallow the restore error so the
-    // propagation failure stays the reported one.
-    if (failed) await restorePerfTag(browser).catch(() => {});
+    await restorePerfTag(browser).catch((error) => {
+      if (!failed) throw error;
+    });
   }
-});
-
-test('J6 tags-hub journey restores the perf-tag seed', async ({ browser }) => {
-  await restorePerfTag(browser);
 });

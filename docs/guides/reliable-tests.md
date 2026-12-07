@@ -39,6 +39,9 @@ whenever a test is added or the shard count moves.
   per-board grants, and demoting them does not bring those back.
 - If you must change seeded state, restore it in a `finally`, including
   the side effects. The guard compares the rows, so it will tell you.
+  The restore belongs to the test that made the change: a separate
+  "restores the seed" test leaves it changed in between, and does not
+  run before a retry.
 - Do not depend on another test having run first, and do not depend on
   it _not_ having run. Assert on your own run id, or on a count you read
   at the start, never on "the first row" or "exactly 3 boards".
