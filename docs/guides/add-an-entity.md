@@ -168,22 +168,11 @@ set the GUC.
 
 ## 4. Realtime
 
-Add the table to the publication if any live surface must react to it:
-
-```sql
-alter publication supabase_realtime add table public.widgets;
-```
-
-Then bind it in the server-side `live()` producer that owns the surface.
-See [add-a-realtime-event.md](./add-a-realtime-event.md). A table missing
-from the publication doesn't fail the subscribe: it shows up only as a
-`system` error after the join (a v1 `postgres_changes` lesson; v2 has no
-publication binding to forget — the trigger is the binding).
-
-**Today vs target:** ADR-3 targets typed broadcast events on one board
-topic and one workspace topic. Today every live surface is
-`postgres_changes` bound in a server `live()` generator, which re-reads or
-folds (audit A-36).
+If a live surface must react to the table, give it a database trigger that
+broadcasts on the board, workspace or personal topic (ADR-0030), and decode
+the envelope on the client. There is no publication binding and no server
+`live()` producer. Follow
+[add-a-realtime-event.md](./add-a-realtime-event.md).
 
 ## 5. Types
 
@@ -215,13 +204,12 @@ snapshot the board stream yields:
 ## 7. The client store
 
 **Today vs target:** the L2 entity store (`src/lib/entity-store.ts`)
-holds **only tags and `card_tags` join rows** (its header: "Scope of
-Phase 1"). Every other entity still lives inside the view-shaped
-snapshots the engines hold (`BoardSnapshot`, `WorkspaceDetail`). The
-target is one store for every entity (L2 → Owns).
+holds every entity the views resolve by id: tags, cards, lists, boards,
+comment counters and the workspace roster. The engines still merge
+page-shaped snapshots (`BoardSnapshot`, `WorkspaceDetail`) and feed the
+store from them (L2 and L3, Known violations).
 
-If your entity is a shared vocabulary whose name shows on many surfaces
-(the canonical test), put it in the store the way tags are:
+A new entity goes in the store the way tags did:
 
 1. **State entry** keyed by id in `State`, plus any scope index (like
    `workspaceTagIds`). Store ids in the index, not row copies.
@@ -240,19 +228,15 @@ If your entity is a shared vocabulary whose name shows on many surfaces
 6. Views read through `useEntities()`, never a props-threaded slice
    (ui-data.md rule 1).
 
-Otherwise, extend the snapshot type and read it from the engine's
-`view()`. That's the honest current pattern for card-shaped data, and
-it's what L2 is meant to retire.
-
 ## 8. Cache key
 
-The IndexedDB cache is `src/lib/cache.ts` (300 entries, 7-day TTL, LRU,
+The IndexedDB cache is `src/lib/cache.ts` (1,000 entries, 30-day TTL, LRU,
 user-scoped through `cacheSetUser`).
 
-**Today vs target:** keys are **view-shaped**: `board:${id}`,
-`ws-detail:${id}`, and more (audit A-38). Only tags are per-entity
-(`tag:${id}`, written by `writeTags`). The target is `type:id` for every
-entity (L2 rule 5).
+**Today vs target:** entity rows are cached per entity (`type:id`, the
+keys in `src/lib/entity-cache.ts`), and view-shaped keys (`board:${id}`,
+`ws-detail:${id}`, and more) are still written beside them. The target is
+`type:id` only (L2 rule 5).
 
 - If the entity rides an existing snapshot, it's cached with that
   snapshot. Nothing to add, but check the snapshot stays bounded
@@ -280,7 +264,7 @@ should touch it, continue with
 - [ ] `bump_board_revision` trigger attached (board-scoped), with a `when` arm for card-side tables
 - [ ] Mutations log through `log_event` with `{id, name}` snapshots in `detail`
 - [ ] `agent` column + `orbit_mark_agent_origin` trigger if agents can create it
-- [ ] Added to `supabase_realtime` and bound in the owning `live()` producer
+- [ ] Broadcast trigger on the owning topic, and the envelope decoded (if a live surface reacts)
 - [ ] `src/types/database.generated.ts` regenerated (`pnpm db:types`); `pnpm typecheck` clean
 - [ ] Snapshot / fold / merge updated, or entity-store entry + ingest + selectors + `clear()`
 - [ ] Cache: rides a snapshot key, or `type:id` write-through; `VERSION` bumped if a shape broke

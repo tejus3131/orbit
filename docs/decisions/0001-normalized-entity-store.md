@@ -2,7 +2,7 @@
 
 **Status:** Accepted · **Date:** 2026-11-26 · **RFC:** none (pre-RFC process) · **Implementation:** partial
 
-**Type:** Decision · **Owner:** Tejus Gupta · **Describes:** target (the decision); the Verification section describes current · **Last verified:** 2026-12-01
+**Type:** Decision · **Owner:** Tejus Gupta · **Describes:** target (the decision); the Verification section describes current · **Last verified:** 2026-12-07
 
 ## Context
 
@@ -34,8 +34,9 @@ store is written only from L3 merge paths and L1 event decode.
 Done when every entity a view renders (cards, lists, members, boards, join
 rows, counters) lives in the store and no view reads a snapshot slice.
 
-State on 2026-12-01: **partial.** `src/lib/entity-store.ts` holds only
-tags and `card_tags` links (its header comment, lines 12–14, says so).
-Cards, lists, members and boards still reach views as snapshot slices
-(`BoardSnapshot` in `src/lib/boards/types.ts`, `WorkspaceDetail` in
-`src/lib/workspaces/types.ts`). Board card: #134.
+State on 2026-12-07: **partial.** `src/lib/entity-store.ts` holds every
+entity the views resolve by id (tags, cards, lists, boards, counters and
+the workspace roster with its join rows; #134, merged). Not yet true: the
+sync engine still merges page-shaped snapshots (`BoardSnapshot`,
+`WorkspaceDetail`) rather than projecting over the store, and the card
+drawer's board-wide lookups still read snapshot slices. Board card: #134.

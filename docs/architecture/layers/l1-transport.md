@@ -49,36 +49,13 @@ knows nothing about what the entities mean.
 2. **`resync` is a fallback** — visibility-shaping changes and the drift
    bound only. A one-row change that emits `resync` is a bug (the canonical
    test).
-3. **Scope every subscription.** Unfiltered table subscriptions (the old
-   `tags` handler) are review blockers — with **no exceptions**: every
-   `postgres_changes` binding carries a server-side `filter`. Migration
-   0095 closed the last honest gap: the card-side join tables
-   (`card_tags`, `card_assignees`, `card_comments`, `card_counters`)
-   carried no column to filter by, so the board topic bound them
-   unfiltered and folded by the snapshot's card set — they now carry a
-   trigger-maintained `board_id` and bind `board_id=eq.<board>` like
-   the rest (workspace-shaped rows filter on their `workspace_id`,
-   personal rows on their `user_id`). The trigger recompute is the
-   integrity story: a writer cannot null or retarget the column, and
-   the parent scope keys (`boards.workspace_id`, `teams.workspace_id`,
-   `cards.board_id`) are immutable once set. `pnpm check:realtime`
-   enforces the rule (preflight): an unfiltered binding fails the
-   build, and there is no allow-list — a table that genuinely cannot
-   be scoped needs a migration first (0095 is the pattern), not an
-   exemption.
-   **DELETEs need the row's scope.** Realtime evaluates a binding's
-   filter server-side, but a DELETE's old record carries only the
-   primary key unless the table runs `REPLICA IDENTITY FULL` — a filter
-   on a non-key column (`workspace_id`, `user_id`, the join tables'
-   `board_id` …) then cannot evaluate and the event is dropped (the
-   #232 lesson: resolved access requests lingered in admins' bells).
-   Any table whose DELETEs must pass a non-key filter runs FULL
-   (migration 0095 set the set; pinned in
-   `supabase/tests/04_invariants.test.sql`). Key-only filters (the tag
-   page's `tag_id`, a PK column) evaluate out of the PK and stay
-   DEFAULT; `card_comments` and `card_counters` stay DEFAULT too —
-   their only DELETEs are purge cascades behind cards, which the cards
-   binding (FULL since 0001) already carries.
+3. **Scope every subscription.** No `postgres_changes` binding is left in
+   `src/` (#296). If one ever returns it needs a server-side `filter`:
+   `pnpm check:realtime` fails an unfiltered binding and there is no
+   allow-list. Migration 0095 is the pattern for a table with no column to
+   filter by (a trigger-maintained `board_id`), and it set
+   `REPLICA IDENTITY FULL` where a DELETE must carry the row's scope
+   (#232; pinned in `supabase/tests/04_invariants.test.sql`).
 4. **One connection per scope, reused** (performance-rules 4). Opening a
    panel subscribes to cached data; it never creates a channel.
 5. **Every topic carries the revision** so clients can ask "what changed
@@ -122,19 +99,14 @@ knows nothing about what the entities mean.
    `realtimeAuthToken` in `src/lib/supabase-client.ts`), and a refused
    join degrades quietly: presence, ghosts and relay hints simply don't
    light up, the page stays functional. `pnpm check:realtime` fails a
-   browser channel that isn't private. Two gaps remain by design:
-   **authorization is evaluated at join time** — a member removed
-   mid-session keeps their joined channel until their token expires or
-   is refreshed. For the versioned data topics below, migration 0129's
-   revocation triggers close this: the removal transaction itself
-   retires the old topic name. The unversioned browser topics above
-   (presence, the workspace relay) still live with the gap until their
-   versioned client join lands (card #284, PR b), and
-   `postgres_changes`-only channels need no `realtime.messages` policy —
-   their row events are authorized per-event by the underlying tables'
-   RLS, private and public alike. The server producers still join public
-   channels, so the project's "Allow public access" setting stays on until
-   they are private or gone.
+   browser channel that isn't private. **Authorization is evaluated at
+   join time**, so presence and the relay carry a version in the topic
+   name (`presence-board-<id>:<v>`, `ws-relay-<id>:<v>`; migration 0136,
+   `src/lib/rt/versioned-channel.ts`): removing access bumps the version
+   and an older version is refused. One sender still
+   uses the unversioned `ws-relay-<id>` name, which 0136 also admits for
+   workspace members: the one-off member announcements (`sendOneOffOp`,
+   `src/lib/workspace-relay.ts`). Open pages listen on the versioned name.
 9. **Data topics are receive-only and live in one module** (ADR-0030,
    D1/A6). A browser channel on the data-topic grammar
    (`board:<id>:<v>`, `workspace:<id>:<v>`, `user:<uid>`) may exist only
@@ -144,10 +116,7 @@ knows nothing about what the entities mean.
    retried), revision gaps answered by exactly one catch-up call. Nothing
    anywhere sends on a data-topic channel: only database triggers do
    (A1 — `realtime_topic_allows` never admits the grammar).
-   `pnpm check:realtime` enforces both halves. (The v1 server producer's
-   unversioned public `board:<id>` postgres_changes channel in
-   src/lib/boards/stream.ts (removed by #296) is not a data topic — the grammar's
-   version suffix is what the check keys on.)
+   `pnpm check:realtime` enforces both halves.
 
    **Data topics are receive-only** (migration 0128; ADR-0030 D1). The
    data topics `board:<id>:<v>`, `workspace:<id>:<v>` and `user:<uid>`
@@ -164,8 +133,7 @@ knows nothing about what the entities mean.
    data topic is refused, and the two gates are deliberately disjoint
    (a topic failing both cannot join). The version column closes the
    join-time gap for data topics: a removed member's old topic name is
-   dead the moment the version bumps, where the unversioned browser
-   topics above still live with it.
+   dead the moment the version bumps.
 
    The bumps themselves (migration 0129; ADR-0030 D5, rule A4): a
    security-definer helper upserts the scope's version row — landing at
@@ -181,8 +149,7 @@ knows nothing about what the entities mean.
    (its row already gone) is skipped. Granting never bumps: no INSERT
    trigger, and the UPDATE triggers admit only the reducing transition.
    Presence and the workspace relay version the same way (D5): the same
-   paths bump 'presence' and 'relay' scope rows, while the browser
-   grammar stays unversioned until the versioned client join (PR b).
+   paths bump 'presence' and 'relay' scope rows.
 
    The broadcast half of the data topics (ADR-0030 D2's payload table;
    migrations 0130–0133, then 0134): AFTER row triggers `realtime.send`
