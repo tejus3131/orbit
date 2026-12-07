@@ -60,6 +60,7 @@ was last verified against the code. The rules are in
 - [Add a realtime event](./guides/add-a-realtime-event.md) — from a database change to every open screen
 - [Add a route or a panel](./guides/add-a-route-or-panel.md) — file routes, data wiring, sign-in, service worker lists
 - [Add a feature flag](./guides/add-a-feature-flag.md) — register, read, test, retire
+- [Write a reliable test](./guides/reliable-tests.md) — keep a red CI run meaning the code is wrong
 - [Solid 2.0 primer](./guides/solid-2.md) — the rules that differ from React and Solid 1.x
 
 ## `runbooks/` — operating Orbit

@@ -1,0 +1,103 @@
+# Write a test that only fails when the code is wrong
+
+**Type:** Guide
+**Status:** Active
+**Owner:** Tejus Gupta
+**Created:** 2026-12-07
+**Last verified:** 2026-12-07
+**Describes:** current
+**Purpose:** The rules that keep a red CI run meaningful. Read before adding or changing a test.
+
+A red check has to mean "your change broke something". A test that fails
+for any other reason costs more than the bug it might catch, because it
+teaches everyone to re-run instead of read. How the suites are laid out
+is in [`testing.md`](./testing.md); this page is about not lying.
+
+## What the repo enforces
+
+| Rule                                                  | Enforced by                                                          |
+| ----------------------------------------------------- | -------------------------------------------------------------------- |
+| One journey at a time on each database                | `workers: 1` in [`playwright.config.ts`](../../playwright.config.ts) |
+| A journey leaves the shared seed as it found it       | the guard in [`e2e/support/test.ts`](../../e2e/support/test.ts)      |
+| Journeys take `test` from there, so the guard applies | `scripts/check-e2e.mjs` (part of `pnpm lint`)                        |
+| A new or changed spec passes three times, no retry    | the `repeat` job in `e2e-full`                                       |
+| A flaky journey does not stay unnoticed               | nightly runs use `--fail-on-flaky-tests`                             |
+
+Do not weaken one of these to get a PR green.
+
+## Own what you change
+
+All journeys in a shard share one database, and their order changes
+whenever a test is added or the shard count moves.
+
+- **Create the rows you mutate**, under a run-unique name. For a person,
+  use `createTempMember` from
+  [`e2e/support/fixtures.ts`](../../e2e/support/fixtures.ts).
+- **Never change a seeded person's role, membership or grants** if you
+  can avoid it. Undoing the visible change is often not enough: app
+  rules have side effects. Promoting a member to admin deletes their
+  per-board grants, and demoting them does not bring those back.
+- If you must change seeded state, restore it in a `finally`, including
+  the side effects. The guard compares the rows, so it will tell you.
+- Do not depend on another test having run first, and do not depend on
+  it _not_ having run. Assert on your own run id, or on a count you read
+  at the start, never on "the first row" or "exactly 3 boards".
+
+## Wait for facts, not for time
+
+- Wait for something the app shows: a row, a badge clearing, a response.
+  `page.waitForTimeout` guesses how fast the machine is, and CI runners
+  are slower and uneven.
+- Use web-first assertions (`await expect(locator).toBeVisible()`), which
+  retry. A value read once with `locator.count()` or `isVisible()` and
+  then compared does not.
+- After a full load, `gotoHydrated` before clicking.
+- Make the condition you test certain, instead of hoping to hit a
+  window. "Kill the socket and write before it reconnects" is a race;
+  "block reconnects, write, then unblock" is not.
+
+## Counting requests
+
+"Zero refetches" assertions are the most fragile and the most valuable.
+
+- Open the counting window only after the page is quiet: initial reads
+  done and one poll tick passed.
+- Count only the observer's own requests, and only the kind you mean.
+- Know everything your write triggers. One click can fire several
+  access changes, and each can rotate a realtime topic and cause one
+  legitimate re-read.
+- Do not raise a limit to get green. Find which request is extra: it is
+  either a real regression or a wrong model of the app.
+
+## Retries hide things
+
+A retry starts from whatever the first attempt left behind, so it can
+pass for the wrong reason. The role-change journey failed on every first
+attempt and passed on every retry, because the first attempt had already
+deleted the grants that caused the extra read.
+
+Treat "flaky" in a report as a failure you have not read yet.
+
+## When a run is red
+
+1. Read the **first** failure in the first attempt. Later ones, and the
+   retry, are often fallout.
+2. Ask what ran before it on the same shard. The victim is not always
+   the cause.
+3. Reproduce on a fresh database (`pnpm dev:reset`), alone, then after
+   its neighbours. Passes alone but fails after another test means
+   shared state.
+4. Check the assumption, not only the symptom. In row 7's case the trace
+   showed the server refusing a channel; the question was whether the
+   user still had access, and they did not.
+5. Fix the cause. Do not add a sleep, raise a timeout, add retries or
+   skip the test.
+
+## Checklist
+
+- [ ] Imports `test` from `./support/test`.
+- [ ] Creates what it mutates; cleanup is in a `finally`.
+- [ ] No fixed sleep stands in for a signal.
+- [ ] Passes alone on a fresh database, and with `--repeat-each=3`.
+- [ ] Fails when the behaviour it guards is broken. A test that cannot
+      go red proves nothing.

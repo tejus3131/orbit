@@ -23,6 +23,9 @@ pnpm test:e2e:smoke               # the @smoke tier — fast LOCAL subset (J0/J1
 pnpm test:e2e:network              # the network-condition matrix (#151)
 ```
 
+**Before adding or changing a test, read
+[`reliable-tests.md`](./reliable-tests.md).**
+
 ## The seed is the contract
 
 `supabase/seed.sql` creates six users (`owner`, `admin`, `member`,
@@ -206,6 +209,7 @@ saved state:
 
 ```ts
 import { authFile } from './support/seed';
+import { expect, test } from './support/test';
 test.use({ storageState: authFile('member') });
 ```
 
@@ -243,6 +247,10 @@ For two people at once, open one context per role with
 - A known product bug gets a `test.fail()` repro naming it: the suite
   stays green, and the repro turns red the day the bug is fixed so the
   workaround can be deleted.
+
+Journeys import `test` and `expect` from `./support/test`, run one at a
+time, and fail if they leave the shared seed changed
+([`reliable-tests.md`](./reliable-tests.md)).
 
 On failure, `test-results/` holds the trace, video and screenshot
 (`pnpm exec playwright show-trace <trace.zip>`); CI uploads the same as
