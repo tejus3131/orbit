@@ -52,7 +52,27 @@ Rules:
 ## Typography
 
 One family: Inter (variable), with system monospace for code. Weights 400,
-500 and 600 only. Each step is a `-size`/`-lh` pair used as `text-orb-*`.
+500 and 600 only. Sizes are in `rem`; each is a `-size`/`-lh` pair.
+
+| Utility         | Size / line | Use                             |
+| --------------- | ----------- | ------------------------------- |
+| `text-orb-xs`   | 11 / 16     | badges, counts                  |
+| `text-orb-sm`   | 12 / 16     | metadata, timestamps            |
+| `text-orb-md`   | 13 / 20     | navigation, buttons, menus      |
+| `text-orb-base` | 14 / 22     | card titles, descriptions, chat |
+| `text-orb-lg`   | 16 / 24     | pane and section titles         |
+| `text-orb-xl`   | 20 / 28     | page titles                     |
+| `text-orb-2xl`  | 28 / 36     | landing and empty headlines     |
+
+Counts and times use tabular figures. Reading text is at most
+`--orb-measure` wide.
+
+## Icons
+
+Phosphor duotone, through `<Icon name="…" />` in `src/components/ui/`:
+16px by default, 20px in the rail and headers, 32px for empty states. A
+drawing is copied into `icon-paths.ts` when first needed. An icon that
+carries meaning alone gets a `label`. Emojis people type stay.
 
 ## Spacing and radius
 

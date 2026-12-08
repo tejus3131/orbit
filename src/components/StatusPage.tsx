@@ -142,7 +142,7 @@ function PrimaryLink(props: { href: string; label: string }) {
   return (
     <a
       href={props.href}
-      class="inline-flex items-center justify-center gap-orb-1 rounded-orb-sm bg-orb-accent px-orb-3 py-orb-1 text-orb-sm font-medium text-orb-on-accent transition-colors duration-orb-1 ease-orb-out hover:bg-orb-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orb-accent-strong"
+      class="inline-flex items-center justify-center gap-orb-1 rounded-orb-sm bg-orb-accent px-orb-3 py-orb-1 text-orb-md font-medium text-orb-on-accent transition-colors duration-orb-1 ease-orb-out hover:bg-orb-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orb-accent-strong"
     >
       {props.label}
     </a>
@@ -220,7 +220,7 @@ function SecondaryAction(props: { action: StatusAction }) {
         props.action.onClick ? (
           <button
             type="button"
-            class="text-orb-sm font-medium text-orb-text-2 hover:text-orb-text hover:underline"
+            class="text-orb-md font-medium text-orb-text-2 hover:text-orb-text hover:underline"
             onClick={() => props.action.onClick?.()}
           >
             {props.action.label}
@@ -231,7 +231,7 @@ function SecondaryAction(props: { action: StatusAction }) {
       {(href) => (
         <a
           href={href()}
-          class="text-orb-sm font-medium text-orb-text-2 hover:text-orb-text hover:underline"
+          class="text-orb-md font-medium text-orb-text-2 hover:text-orb-text hover:underline"
         >
           {props.action.label}
         </a>
@@ -298,7 +298,7 @@ export function StatusPage(props: StatusPageProps) {
       </p>
       <h1 class="text-lg font-semibold tracking-tight text-orb-text">{title()}</h1>
       <Show when={message()}>
-        <p class="max-w-sm text-orb-sm text-orb-text-2">{message()}</p>
+        <p class="max-w-sm text-orb-md text-orb-text-2">{message()}</p>
       </Show>
       <div class="mt-orb-2 flex flex-wrap items-center justify-center gap-orb-3">
         <Show when={primary()}>

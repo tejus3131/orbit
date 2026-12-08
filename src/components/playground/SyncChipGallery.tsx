@@ -77,15 +77,15 @@ export function SyncChipGallery() {
       </Row>
       <Row label="PendingBadge — the per-item marker (card face, chat message, comment)">
         <div class="flex flex-col gap-2">
-          <div class="relative w-full max-w-sm rounded-orb-md border border-orb-line bg-orb-bg-1 p-3 text-orb-sm">
+          <div class="relative w-full max-w-sm rounded-orb-md border border-orb-line bg-orb-bg-1 p-3 text-orb-md">
             A card whose move op is in flight
             <PendingBadge when class="absolute -top-2 right-2" />
           </div>
-          <div class="flex items-center gap-2 text-orb-sm">
+          <div class="flex items-center gap-2 text-orb-md">
             <span class="text-orb-text-3">You · 14:32</span>
             <PendingBadge when />
           </div>
-          <div class="flex items-center gap-2 text-orb-sm">
+          <div class="flex items-center gap-2 text-orb-md">
             <span class="text-orb-text-3">A synced row for contrast</span>
           </div>
         </div>

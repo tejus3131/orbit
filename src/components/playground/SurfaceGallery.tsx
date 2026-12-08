@@ -17,10 +17,10 @@ export function SurfaceGallery() {
           {() => (
             <div class="flex gap-3">
               <Surface flat>
-                <div class="p-4 text-orb-sm">Flat</div>
+                <div class="p-4 text-orb-md">Flat</div>
               </Surface>
               <Surface>
-                <div class="p-4 text-orb-sm">Elevated</div>
+                <div class="p-4 text-orb-md">Elevated</div>
               </Surface>
             </div>
           )}

@@ -27,7 +27,7 @@ hand-written set cannot do.
   only), one density.
 - **Elevation and motion:** modelled on Material 3: three shadow levels,
   lighter surfaces higher up in dark, arrivals slower than exits. No ripple.
-- **Icons:** filled and rounded, drawings copied into one component.
+- **Icons:** Phosphor duotone, drawings copied into one component.
 
 The values live in the RFC and `src/styles/tokens.css`. The `--orb-*`
 prefix (ADR-0018) and "components read tokens, never hardcode" stay.

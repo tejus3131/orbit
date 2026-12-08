@@ -3,7 +3,15 @@ import { For } from 'solid-js';
 
 import { Row } from './GalleryParts';
 
-const TYPE_SCALE = ['text-orb-xs', 'text-orb-sm', 'text-orb-base', 'text-orb-lg', 'text-orb-xl'];
+const TYPE_SCALE = [
+  'text-orb-xs',
+  'text-orb-sm',
+  'text-orb-md',
+  'text-orb-base',
+  'text-orb-lg',
+  'text-orb-xl',
+  'text-orb-2xl',
+];
 const RADIUS = ['rounded-orb-sm', 'rounded-orb-md', 'rounded-orb-lg', 'rounded-orb-full'];
 
 export function ShapeTokens() {

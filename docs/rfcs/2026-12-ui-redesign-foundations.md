@@ -267,7 +267,7 @@ Sound, feedback wording, panes and navigation are behaviour, so they live with t
 
 ### 8. Icons
 
-Filled and rounded, 16px by default and 20px in the rail and headers. We copy the drawings we use into one `Icon` component: no dependency, nothing unused in the bundle, and the set can change in one file. An icon never stands alone without an accessible name. Emojis people type stay; emojis used as interface icons go as each screen is rebuilt.
+[Phosphor](https://phosphoricons.com) duotone (MIT), 16px by default and 20px in the rail and headers. We copy the drawings we use into one `Icon` component: no dependency, nothing unused in the bundle, and the set can change in one file. An icon never stands alone without an accessible name. Emojis people type stay; emojis used as interface icons go as each screen is rebuilt.
 
 ### 9. Components
 
@@ -361,4 +361,4 @@ Product questions are in [Decisions](../product/journeys/decisions.md). Left for
 
 ## Decision
 
-Accepted on 2026-12-08, with filled rounded icons and Material 3 as the model for elevation and motion. [ADR-0035](../decisions/0035-generated-workspace-theme.md) supersedes ADR-0016.
+Accepted on 2026-12-08, with Phosphor duotone icons and Material 3 as the model for elevation and motion. [ADR-0035](../decisions/0035-generated-workspace-theme.md) supersedes ADR-0016.

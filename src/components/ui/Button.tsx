@@ -20,7 +20,7 @@ const VARIANT: Record<ButtonVariant, string> = {
 
 const SIZE: Record<ButtonSize, string> = {
   sm: 'px-orb-2 py-orb-1 text-orb-xs',
-  md: 'px-orb-3 py-orb-1 text-orb-sm',
+  md: 'px-orb-3 py-orb-1 text-orb-md',
 };
 
 export function Button(

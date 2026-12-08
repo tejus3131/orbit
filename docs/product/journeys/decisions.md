@@ -44,7 +44,7 @@ says what changed. Architecture decisions also get an ADR when built.
 | M26 | Owners and admins cannot read private channels or DMs, exports included                           | private talk stays private                                | owner export                                                        |
 | M27 | Agents need a separate permission for DMs, off by default                                         | least access                                              | DMs with the chat permission                                        |
 | M28 | The next production release waits for P0 to P9, done and verified                                 | ship the redesign as one product                          | releasing in parts                                                  |
-| M29 | Icons are filled and rounded; elevation and motion follow Material 3                              | friendly and calm                                         | outline icons; no motion on menus                                   |
+| M29 | Icons are Phosphor duotone; elevation and motion follow Material 3                                | friendly and calm                                         | outline or plain filled icons; no motion on menus                   |
 
 ## Recommended, waiting for your word
 

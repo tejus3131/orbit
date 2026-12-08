@@ -69,16 +69,21 @@
   --orb-font: 'Inter Variable', Inter, -apple-system, sans-serif;
   --orb-mono: ui-monospace, SFMono-Regular, monospace;
   --orb-measure: 708px;
-  --orb-text-xs-size: 11px;
-  --orb-text-xs-lh: 1.45;
-  --orb-text-sm-size: 13px;
-  --orb-text-sm-lh: 1.5;
-  --orb-text-base-size: 14px;
-  --orb-text-base-lh: 1.5;
-  --orb-text-lg-size: 16px;
-  --orb-text-lg-lh: 1.4;
-  --orb-text-xl-size: 20px;
-  --orb-text-xl-lh: 1.3;
+  /* rem, so the reader's own browser text size works. Weights: 400, 500, 600. */
+  --orb-text-xs-size: 0.6875rem;
+  --orb-text-xs-lh: 1rem;
+  --orb-text-sm-size: 0.75rem;
+  --orb-text-sm-lh: 1rem;
+  --orb-text-md-size: 0.8125rem;
+  --orb-text-md-lh: 1.25rem;
+  --orb-text-base-size: 0.875rem;
+  --orb-text-base-lh: 1.375rem;
+  --orb-text-lg-size: 1rem;
+  --orb-text-lg-lh: 1.5rem;
+  --orb-text-xl-size: 1.25rem;
+  --orb-text-xl-lh: 1.75rem;
+  --orb-text-2xl-size: 1.75rem;
+  --orb-text-2xl-lh: 2.25rem;
 
   /* spacing & radius — Canva's 8px grid, Notion's semantic aliases */
   --orb-space-1: 4px;

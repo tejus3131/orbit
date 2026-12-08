@@ -70,7 +70,7 @@ export function PlaygroundHeading(props: { title: string; note: string }) {
   return (
     <div class="mb-6">
       <h1 class="text-lg font-semibold">{props.title}</h1>
-      <p class="mt-1 text-orb-sm text-orb-text-2">{props.note}</p>
+      <p class="mt-1 text-orb-md text-orb-text-2">{props.note}</p>
     </div>
   );
 }

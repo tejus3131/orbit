@@ -104,12 +104,16 @@
   --text-orb-xs--line-height: var(--orb-text-xs-lh);
   --text-orb-sm: var(--orb-text-sm-size);
   --text-orb-sm--line-height: var(--orb-text-sm-lh);
+  --text-orb-md: var(--orb-text-md-size);
+  --text-orb-md--line-height: var(--orb-text-md-lh);
   --text-orb-base: var(--orb-text-base-size);
   --text-orb-base--line-height: var(--orb-text-base-lh);
   --text-orb-lg: var(--orb-text-lg-size);
   --text-orb-lg--line-height: var(--orb-text-lg-lh);
   --text-orb-xl: var(--orb-text-xl-size);
   --text-orb-xl--line-height: var(--orb-text-xl-lh);
+  --text-orb-2xl: var(--orb-text-2xl-size);
+  --text-orb-2xl--line-height: var(--orb-text-2xl-lh);
 }
 
 /* Orbit design tokens & base. Native form controls and scrollbars match

@@ -37,7 +37,7 @@ export function ThemeControls() {
   });
 
   return (
-    <div class="mt-3 flex flex-wrap items-center gap-3 text-orb-sm">
+    <div class="mt-3 flex flex-wrap items-center gap-3 text-orb-md">
       <div role="group" aria-label="Mode" class="flex gap-1">
         <For each={['light', 'dark'] as const}>
           {(option) => (
