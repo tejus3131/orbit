@@ -15,11 +15,9 @@
 
 - **Look:** near white or near black, with a faint trace of the workspace colour. Butter yellow is the default.
 - **Theme:** the owner sets the workspace colour; each member may override it. Everything is generated from one hue.
-- **Frame:** left, top, middle, right; the right panel expands over the middle.
-- **Memory:** back and refresh restore what you were looking at.
-- **History:** every entity keeps a timeline that outlives the people in it.
-- **Speed:** no new request to open anything already seen, and no new realtime connection.
-- This replaces the visual decisions of ADR-0016. When accepted it becomes new ADRs.
+- **Tokens:** type, spacing, radius, elevation, motion and states, in one place.
+- **Icons and components:** one icon set, one set of parts, each shown in the playground.
+- This replaces the visual decisions of ADR-0016 with [ADR-0035](../decisions/0035-generated-workspace-theme.md).
 
 ## Motivation
 
@@ -30,9 +28,9 @@
 
 ## Goals and non-goals
 
-**Goals:** tokens, theme engine, surfaces, states, motion, type, spacing, components, UI code layers, and the foundations the journeys depend on.
+**Goals:** tokens, theme engine, surfaces, states, motion, elevation, type, icons, spacing, components and UI code layers.
 
-**Non-goals:** the pixels of each screen, brand assets and landing content (P7), and the design of planned features beyond leaving room for them.
+**Non-goals:** the pixels of each screen; the frame, navigation and view memory (stage 3, its own RFC); the database (the [data model](./2026-12-data-model.md), accepted); brand assets and landing content (P7). The [implementation plan](./2026-12-redesign-implementation-plan.md) owns the order.
 
 ## Current state
 
@@ -94,7 +92,7 @@ Material's own elevation and sound pages did not load, so nothing here rests on 
 
 **Generation:** the fill takes the lightest lightness between 0.885 and 0.80 that can hold chroma 0.14; if none can, it takes 0.80 and the most chroma the screen can show. All other chroma values are capped to what the screen can show, so hues never shift by clipping.
 
-**Checked:** across all 360 hues, the lowest results were `on-accent` on any state of the fill 6.99:1, `accent-text` on any light surface 5.42:1, and `accent-strong` against the pane, card and hover surfaces 3.24:1. All pass. This check becomes a unit test.
+**Checked** across all 360 hues on 2026-12-08: the lowest results were `on-accent` on any state of the fill 6.8:1, `accent-text` on any surface 5.1:1, and `accent-strong` on any surface 3.2:1. All pass. This check becomes a unit test.
 
 **Presets** (a custom hue slider sits beside them and moves only the hue):
 
@@ -115,16 +113,18 @@ Material's own elevation and sound pages did not load, so nothing here rests on 
 - Links in text are the text colour, underlined. A dark shade of yellow reads as brown, so the accent is not used for reading text.
 - Destructive actions are solid dark red with white text and an icon, so they never look like a primary button in a red or coral workspace.
 
-#### Data model
+#### Where the choice is stored
 
-| Column                                              | Meaning                                                                |
-| --------------------------------------------------- | ---------------------------------------------------------------------- |
-| `workspaces.accent_hue` (new), not null, default 95 | The workspace default. Only the owner changes it.                      |
-| `workspace_members.accent_hue` (new), nullable      | My override. `null` means follow the default, including later changes. |
+The columns are part of the accepted [data model](./2026-12-data-model.md):
 
-- Both are written through per-op database functions (ADR-0005). A member can change only their own override and never their role.
-- Leaving a workspace deletes the membership row, so a rejoin starts from the default.
-- Both tables are already on the workspace's live feed, so no new channel is needed. The feed sends a fixed column list (`supabase/migrations/0132_rt_v2_workspace_triggers.sql`), so a new migration and the client fold must add both columns. The canonical test proves it.
+| Column                | Meaning                                                    |
+| --------------------- | ---------------------------------------------------------- |
+| `workspaces.colour`   | The workspace default hue (95). Only the owner changes it. |
+| `person_prefs.colour` | My own hue in this workspace. Empty means follow default.  |
+
+- Stage 2 builds the engine and the picker, and stores nothing. The columns, their per-op functions (ADR-0005) and the live feed arrive with the work that applies the theme (stage 3).
+- No new realtime channel; a change reaches open tabs on the existing feeds. The canonical test proves it.
+- Rejoining returns the same profile, so your own colour comes back; account deletion erases it.
 - Offline, the picker is disabled with a reason (ADR-0026).
 
 #### Applying it
@@ -153,8 +153,6 @@ Neutrals carry the theme hue at a chroma so low it is felt more than seen; dark 
 | `text-3`  | .515 / .008  | .64 / .004   | Timestamps, placeholders                        |
 
 **Checked** over all 360 hues: every text token reaches 4.5:1 and `accent-strong` 3:1 on `bg`, `surface`, `bg-1`, `bg-2` and `sel`, in both modes (`accent-strong` dark was checked at L .82). `line` and `line-2` are not 3:1, so an input also needs its fill, label and focus ring; confirm with an accessibility review.
-
-The prototype and the design-system page use `text-3` .54 and `accent-strong` .62 in light, which fall just short on `bg-2` and `sel`.
 
 Status colours are fixed: danger (hue 25), warning (70), success (150), info (250), each with text, tint and solid forms. Priority and the eight tag hues are fixed too.
 
@@ -244,35 +242,42 @@ Every interactive component has all that apply:
 
 Entities in text (person, team, card, board, list, tag, priority) use one chip component everywhere (#264).
 
-### 7. Motion, sound, feedback and the frame
+### 7. Motion
 
-These are behaviour, so they live with the journeys:
+[Feel](../product/journeys/feel.md) says what moves and when; these are the values.
 
-| Subject                                | Page                                                |
-| -------------------------------------- | --------------------------------------------------- |
-| The loop, states, speed, motion, sound | [Feel](../product/journeys/feel.md)                 |
-| Panes, placement, expand, widths       | [Where things live](../product/journeys/screens.md) |
-| History, restoring, deep links         | [Navigation](../product/journeys/navigation.md)     |
-| Palette, shortcuts, discovery          | [Commands](../product/journeys/commands.md)         |
+| Token         | Value                         | For                             |
+| ------------- | ----------------------------- | ------------------------------- |
+| `dur-fast`    | 100ms                         | pressed and checked states      |
+| `dur-base`    | 200ms                         | exits; cards making room        |
+| `dur-slow`    | 300ms                         | right panel and toasts arriving |
+| `dur-finish`  | 420ms                         | finishing a card                |
+| `dur-glow`    | 1.8s                          | someone else's change, once     |
+| `ease-out`    | `cubic-bezier(.16,1,.3,1)`    | arrivals                        |
+| `ease-panel`  | `cubic-bezier(.32,.72,0,1)`   | the right panel                 |
+| `ease-move`   | `cubic-bezier(.2,0,0,1)`      | cards making room, remote moves |
+| `ease-drop`   | `cubic-bezier(.2,1,.1,1)`     | drop settle, 330–550ms          |
+| `ease-spring` | `cubic-bezier(.45,1.45,.8,1)` | finishing only, the one spring  |
 
-Motion tokens: `dur-fast` 100ms, `dur-base` 200ms, `dur-slow` 300ms; `ease-out` `cubic-bezier(.16,1,.3,1)`, `ease-panel` `(.32,.72,0,1)`, `ease-move` `(.2,0,0,1)`, `ease-spring` `(.45,1.45,.8,1)` for completion only.
+Menus, hovers, the palette and tab switches have none. Only position and opacity animate. Reduced motion turns all of it off.
 
-### 8. Foundations the journeys depend on
+Sound, feedback wording, panes and navigation are behaviour, so they live with the journeys: [Feel](../product/journeys/feel.md), [Where things live](../product/journeys/screens.md), [Navigation](../product/journeys/navigation.md), [Commands](../product/journeys/commands.md).
 
-None of these exists today. Each needs its own RFC or ADR in the implementation plan.
+### 8. Icons
 
-| #   | Foundation                      | Because                                                                                               | Size |
-| --- | ------------------------------- | ----------------------------------------------------------------------------------------------------- | ---- |
-| 1   | Navigation and view memory      | back and refresh must restore inner scroll, panels and tabs; the router restores only the page scroll | M    |
-| 2   | Right panel with its own data   | a card from board A stays open on board B; today the drawer depends on the board's engine             | L    |
-| 3   | Command registry                | palette, menus, shortcuts, tooltips and `?` read one list, with permissions and offline rules         | M    |
-| 4   | Workspace history               | events need no board, an audience, and the same transaction as the change                             | L    |
-| 5   | Workspace profiles              | every reference to a person moves; revisits ADR-0024                                                  | XL   |
-| 6   | Home read and "last seen" marks | one grouped request for Home                                                                          | M    |
-| 7   | Paged chat and comments         | restoring a spot needs older pages; today 100 and 30                                                  | S    |
-| 8   | Preference storage              | collapsed lists, colour, sounds, shortcuts per account and workspace                                  | S    |
+[Lucide](https://lucide.dev) (ISC licence), 1.75px stroke, 16px by default and 20px in the rail and headers. Its Solid package supports only Solid 1, so we copy the drawings we use into one `Icon` component: no dependency, nothing unused in the bundle. An icon never stands alone without an accessible name. Emojis people type stay; emojis used as interface icons go as each screen is rebuilt.
 
-Order: 1, 3 and 7 are independent and can start first; 4 before 5 is cheaper if events point at profiles from the start, so design them together.
+### 9. Components
+
+| Group   | Components                                                                                                                           | Built in |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------ | -------- |
+| Base    | Button, icon button, input, textarea, checkbox, switch, radio, select, slider (hue), avatar, badge, chip, tooltip, spinner, skeleton | stage 2  |
+| Overlay | Menu, popover, dialog, sheet, toast                                                                                                  | stage 2  |
+| Shared  | Tabs, entity chip, empty and error states, colour picker                                                                             | stage 2  |
+| Frame   | Frame, pane, pane header, nav item, breadcrumb, command palette                                                                      | stage 3  |
+| Product | Card face, column, composer, comment, activity line, filter bar                                                                      | stage 4  |
+
+Each ships with its states, light and dark, several hues, keyboard behaviour, a playground page and a test. Behaviour is built on native elements first (`<dialog>`, `popover`); no headless library unless it works with Solid 2.
 
 ### 11. Components
 
@@ -285,7 +290,7 @@ Order: 1, 3 and 7 are independent and can start first; 4 before 5 is cheaper if 
 
 Each ships with: all states, light and dark, at least three hues, keyboard map, a playground page and a test. One icon set (#169); check its Solid 2 support before choosing. Behaviour is built on native elements first; adopt a headless library only if it works with Solid 2.
 
-### 12. UI code layers
+### 10. UI code layers
 
 Each layer imports only from the ones above it.
 
@@ -300,9 +305,9 @@ Each layer imports only from the ones above it.
 | Product components | Read the store by id (`docs/architecture/ui-data.md`) | `src/components/`            |
 | Routes             | Wiring only                                           | `src/routes/`                |
 
-A lint check blocks raw palette classes and wrong-direction imports, first as warnings.
+A lint check that blocks raw palette classes arrives with the first rebuilt page (stage 4).
 
-### 13. Keeping it fast
+### 11. Keeping it fast
 
 - **The frame never remounts.** Left and right panes sit above the router outlet, so changing boards redraws only the middle.
 - **Views read the store by id** and write through the op registries. No new fetch paths.
@@ -324,11 +329,8 @@ WCAG 2.2 AA is the target. Automated: the contrast test over all hues, and the e
 
 ## Migration and rollout
 
-1. You review the journeys and this RFC.
-2. An implementation plan: the foundations above, then screens one at a time.
-3. Each surface ships behind a release flag (ADR-0017, #183); the old UI is the fallback until parity, then deleted.
-
-Old and new token names live side by side during the move. Colour columns are additive; the profile migration needs its own expand-and-contract plan.
+- No per-screen flags: new screens replace old ones on `preview`, and everything ships in one release ([ADR-0034](../decisions/0034-one-release-after-the-redesign.md)).
+- Stage 2 changes the values behind the existing `--orb-*` names. The few places already on them (status pages, panel errors, docs tables, the playground) take the new look; every other screen looks as today until stage 4 rebuilds it.
 
 ## Alternatives considered
 
@@ -343,12 +345,18 @@ Old and new token names live side by side during the move. Colour columns are ad
 
 ## Open questions
 
-Product questions are in [Decisions](../product/journeys/decisions.md). Technical ones:
+Product questions are in [Decisions](../product/journeys/decisions.md). Left for later: a second typeface for the landing page (P7).
 
-1. A second typeface for the landing page?
-2. Should the right pane close when you switch workspace? The navigation page treats each workspace as keeping its own.
-3. Palette matching: in the browser over saved data first, then the server?
+## The open axes of card #167
+
+| Axis      | Answer                                                              |
+| --------- | ------------------------------------------------------------------- |
+| gray      | neither warm nor cool: a near-neutral tinted by the workspace hue   |
+| accent    | the workspace hue, butter by default                                |
+| elevation | a line and `shadow-1` on cards; `shadow-2` only for floating things |
+| spring    | one, for finishing a card                                           |
+| density   | one; card titles, descriptions and chat at 14px                     |
 
 ## Decision
 
-Pending. When accepted, it becomes a new ADR that supersedes ADR-0016.
+Pending. When accepted, [ADR-0035](../decisions/0035-generated-workspace-theme.md) supersedes ADR-0016.

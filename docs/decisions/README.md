@@ -60,6 +60,7 @@ decision as ADR-000N below.
 | [0032](./0032-every-conversation-is-a-channel.md)          | Every conversation is a channel                                                                              | Accepted                                       | not started                                |
 | [0033](./0033-retention-and-private-conversations.md)      | What is kept after people leave, and who may read private talk                                               | Accepted                                       | not started                                |
 | [0034](./0034-one-release-after-the-redesign.md)           | One production release after P0 to P9                                                                        | Accepted                                       | not started                                |
+| [0035](./0035-generated-workspace-theme.md)                | The theme is generated from one hue per workspace                                                            | Proposed                                       | not started                                |
 
 ## Adding a decision
 
