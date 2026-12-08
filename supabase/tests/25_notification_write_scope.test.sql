@@ -14,6 +14,22 @@ create extension if not exists pgtap with schema extensions;
 
 select plan(59);
 
+-- A notification with the event it points at, named as the assertions
+-- below read it.
+create temp view notices with (security_invoker = true) as
+select n.id, n.account_id as user_id, n.seen_at, n.created_at, n.event_id,
+       e.kind, e.board_id, e.card_id, e.agent,
+       e.detail->>'body' as body, e.detail->>'href' as href,
+       a.account_id as actor_id,
+       case when s.kind = 'person' then s.account_id end as subject_id,
+       case when s.kind <> 'person' then s.id end as subject_team_id
+  from public.notifications n
+  join public.events e on e.id = n.event_id
+  left join public.teams a on a.id = e.actor_id
+  left join public.teams s on s.id = e.subject;
+grant select on notices to authenticated, service_role, anon;
+
+
 -- The session's base role, restored after every impersonated call.
 create temp table base on commit drop as select current_user as role_name;
 
@@ -95,40 +111,32 @@ end $$;
 -- ── direct inserts: refused by the privilege system itself ────────────────
 select throws_ok(
   $q$select pg_temp.as_user('5eed0000-0000-4000-8000-000000000003'::uuid,
-    $i$insert into public.notifications (user_id, kind, board_id, actor_id, body)
-       values ('5eed0000-0000-4000-8000-000000000003', 'mention',
-               '5eed0000-0000-4000-8003-000000000001', '5eed0000-0000-4000-8000-000000000002',
-               'not my words')$i$)$q$,
+    $i$insert into public.notifications (account_id, event_id)
+      values ('5eed0000-0000-4000-8000-000000000003', 1)$i$)$q$,
   '42501', null,
   'direct insert: refused, whatever actor the row names');
 select throws_ok(
   $q$select pg_temp.as_user('5eed0000-0000-4000-8000-000000000003'::uuid,
-    $i$insert into public.notifications (user_id, kind, actor_id, body)
-       values ('5eed0000-0000-4000-8000-000000000004', 'invite',
-               '5eed0000-0000-4000-8000-000000000003', 'board-less, someone else')$i$)$q$,
+    $i$insert into public.notifications (account_id, event_id)
+      values ('5eed0000-0000-4000-8000-000000000004', 1)$i$)$q$,
   '42501', null,
   'direct insert: refused, whatever recipient the row names');
 select throws_ok(
   $q$select pg_temp.as_user('5eed0000-0000-4000-8000-000000000003'::uuid,
-    $i$insert into public.notifications (user_id, kind, board_id, actor_id, body)
-       values ('5eed0000-0000-4000-8000-000000000005', 'mention',
-               '5eed0000-0000-4000-8003-000000000001', '5eed0000-0000-4000-8000-000000000003',
-               'recipient cannot see the board')$i$)$q$,
+    $i$insert into public.notifications (account_id, event_id)
+      values ('5eed0000-0000-4000-8000-000000000005', 1)$i$)$q$,
   '42501', null,
   'direct insert: refused, even for a recipient inside the board');
 select throws_ok(
   $q$select pg_temp.as_user('5eed0000-0000-4000-8000-000000000005'::uuid,
-    $i$insert into public.notifications (user_id, kind, board_id, actor_id, body)
-       values ('5eed0000-0000-4000-8000-000000000005', 'mention',
-               '5eed0000-0000-4000-8003-000000000001', '5eed0000-0000-4000-8000-000000000005',
-               'caller cannot see the board')$i$)$q$,
+    $i$insert into public.notifications (account_id, event_id)
+      values ('5eed0000-0000-4000-8000-000000000005', 1)$i$)$q$,
   '42501', null,
   'direct insert: refused, even for a caller who can see the board');
 select throws_ok(
   $q$select pg_temp.as_user('5eed0000-0000-4000-8000-000000000003'::uuid,
-    $i$insert into public.notifications (user_id, kind, actor_id, body)
-       values ('5eed0000-0000-4000-8000-000000000003', 'mention',
-               '5eed0000-0000-4000-8000-000000000003', 'my own note to myself')$i$)$q$,
+    $i$insert into public.notifications (account_id, event_id)
+      values ('5eed0000-0000-4000-8000-000000000003', 1)$i$)$q$,
   '42501', null,
   'direct insert: refused, even for the writer themself');
 
@@ -181,10 +189,10 @@ select throws_like(
 -- ── mentions and chat (the ops' own definer writers) ──────────────────────
 select is((pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_add_comment',
                jsonb_build_object('card_id', '5eed0000-0000-4000-8005-000000001001'::uuid,
-                                  'body', 'ping [mia](user:5eed0000-0000-4000-8000-000000000003) please'))
+                                  'body', 'ping [mia](team:' || public.person_of('5eed0000-0000-4000-8001-00000000000a', '5eed0000-0000-4000-8000-000000000003') || ') please'))
              -> 'notifications' -> 0 ->> 'user_id'), '5eed0000-0000-4000-8000-000000000003',
            'mention: the comment mention reaches its target');
-select is((select count(*)::int from public.notifications
+select is((select count(*)::int from pg_temp.notices
             where user_id = '5eed0000-0000-4000-8000-000000000003'::uuid
               and kind = 'mention'
               and board_id = '5eed0000-0000-4000-8003-000000000001'::uuid
@@ -194,24 +202,24 @@ select is((select count(*)::int from public.notifications
 select throws_like(
   $$select pg_temp.web('5eed0000-0000-4000-8000-000000000004'::uuid, 'mcp_post_board_message',
                jsonb_build_object('board_id', '5eed0000-0000-4000-8003-000000000003'::uuid,
-                                  'body', 'hello [mia](user:5eed0000-0000-4000-8000-000000000003)'))$$,
+                                  'body', 'hello [mia](team:' || public.person_of('5eed0000-0000-4000-8001-00000000000a', '5eed0000-0000-4000-8000-000000000003') || ')'))$$,
   'ORB_NOT_FOUND',
   'board chat: a caller without the board is refused before anything resolves');
-select is((select count(*)::int from public.notifications
+select is((select count(*)::int from pg_temp.notices
             where kind = 'mention'
               and board_id = '5eed0000-0000-4000-8003-000000000003'::uuid), 0,
            'board chat: nothing landed for the board they cannot see');
 select is((pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_update_card',
                jsonb_build_object('card_id', '5eed0000-0000-4000-8005-000000001001'::uuid,
-                                  'description', 'see [mia](user:5eed0000-0000-4000-8000-000000000003)'))
+                                  'description', 'see [mia](team:' || public.person_of('5eed0000-0000-4000-8001-00000000000a', '5eed0000-0000-4000-8000-000000000003') || ')'))
              -> 'notifications' -> 0 ->> 'kind'), 'mention',
            'description mention: the description writer delivers its target');
-select is((select count(*)::int from public.notifications
+select is((select count(*)::int from pg_temp.notices
             where user_id = '5eed0000-0000-4000-8000-000000000003'::uuid
               and kind = 'mention'
               and card_id = '5eed0000-0000-4000-8005-000000001001'::uuid
               and actor_id = '5eed0000-0000-4000-8000-000000000001'::uuid
-              and body = 'see [mia](user:5eed0000-0000-4000-8000-000000000003)'), 1,
+              and body = 'see [mia](team:' || public.person_of('5eed0000-0000-4000-8001-00000000000a', '5eed0000-0000-4000-8000-000000000003') || ')'), 1,
            'description mention: the loud row landed');
 select throws_like(
   $q$select pg_temp.as_user('5eed0000-0000-4000-8000-000000000004'::uuid,
@@ -223,10 +231,10 @@ select throws_like(
 -- ── assignments (the definer writer, best-effort branch) ──────────────────
 select is((pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_update_card',
                jsonb_build_object('card_id', '5eed0000-0000-4000-8005-000000001001'::uuid,
-                                  'assignees', '["5eed0000-0000-4000-8000-000000000003"]'::jsonb))
+                                  'assignees', jsonb_build_array(public.person_of('5eed0000-0000-4000-8001-00000000000a', '5eed0000-0000-4000-8000-000000000003'))))
              -> 'notifications' -> 0 ->> 'kind'), 'assignment',
            'assignment: the newly assigned person is reported');
-select is((select count(*)::int from public.notifications
+select is((select count(*)::int from pg_temp.notices
             where user_id = '5eed0000-0000-4000-8000-000000000003'::uuid
               and kind = 'assignment'
               and card_id = '5eed0000-0000-4000-8005-000000001001'::uuid), 1,
@@ -237,7 +245,7 @@ select is((pg_temp.web('5eed0000-0000-4000-8000-000000000004'::uuid, 'self_reque
                jsonb_build_object('board_id', '5eed0000-0000-4000-8003-000000000003'::uuid))
              -> 'data' ->> 'requested'), 'true',
            'request: the self-serve ask is accepted');
-select is((select count(*)::int from public.notifications
+select is((select count(*)::int from pg_temp.notices
             where kind = 'access_request'
               and board_id = '5eed0000-0000-4000-8003-000000000003'::uuid
               and actor_id = '5eed0000-0000-4000-8000-000000000004'::uuid), 2,
@@ -248,7 +256,7 @@ select is((pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_resolv
                                   'grant', 'false'))
              -> 'data' ->> 'askers_notified'), '1',
            'resolve: the deny reached the asker');
-select is((select count(*)::int from public.notifications
+select is((select count(*)::int from pg_temp.notices
             where user_id = '5eed0000-0000-4000-8000-000000000004'::uuid
               and kind = 'access_denied'
               and board_id = '5eed0000-0000-4000-8003-000000000003'::uuid), 1,
@@ -266,12 +274,12 @@ select is((pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_resolv
                                   'grant', 'true'))
              -> 'data' ->> 'granted'), 'true',
            'resolve: the grant is accepted');
-select is((select count(*)::int from public.notifications
+select is((select count(*)::int from pg_temp.notices
             where user_id = '5eed0000-0000-4000-8000-000000000004'::uuid
               and kind = 'access_granted'
               and board_id = '5eed0000-0000-4000-8003-000000000003'::uuid), 1,
            'resolve: the granted subject got their row');
-select is((select count(*)::int from public.notifications
+select is((select count(*)::int from pg_temp.notices
             where user_id = '5eed0000-0000-4000-8000-000000000003'::uuid
               and kind = 'access_provided'
               and board_id = '5eed0000-0000-4000-8003-000000000003'::uuid), 1,
@@ -285,21 +293,26 @@ select is((pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_grant_
                                   'user_ids', '["5eed0000-0000-4000-8000-000000000004"]'::jsonb))
              -> 'data' ->> 'granted_users'), '1',
            'grant: the access grant landed');
-select is((select count(*)::int from public.notifications
+select is((select count(*)::int from pg_temp.notices
             where user_id = '5eed0000-0000-4000-8000-000000000004'::uuid
               and kind = 'access_granted'
               and board_id = '5eed0000-0000-4000-8003-000000000002'::uuid), 1,
            'grant: the granted person got their row');
 
 -- ── board access clear (SECURITY DEFINER: the recipient just lost access) ─
+insert into public.board_access (board_id, team_id, access)
+values ('5eed0000-0000-4000-8003-000000000003',
+        public.person_of('5eed0000-0000-4000-8001-00000000000a', '5eed0000-0000-4000-8000-000000000004'),
+        'view')
+on conflict (board_id, team_id) do nothing;
 select is((pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_set_board_access',
                jsonb_build_object('board_id', '5eed0000-0000-4000-8003-000000000003'::uuid,
-                                  'user_id', '5eed0000-0000-4000-8000-000000000005'::uuid,
+                                  'user_id', '5eed0000-0000-4000-8000-000000000004'::uuid,
                                   'access', null))
              -> 'notifications' -> 0 ->> 'kind'), 'access_revoked',
            'revoke: the lockout is reported');
-select is((select count(*)::int from public.notifications
-            where user_id = '5eed0000-0000-4000-8000-000000000005'::uuid
+select is((select count(*)::int from pg_temp.notices
+            where user_id = '5eed0000-0000-4000-8000-000000000004'::uuid
               and kind = 'access_revoked'
               and board_id = '5eed0000-0000-4000-8003-000000000003'::uuid), 1,
            'revoke: the person who just lost the board got their row');
@@ -310,7 +323,7 @@ select is((pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_add_te
                                   'user_id', '5eed0000-0000-4000-8000-000000000004'::uuid))
              -> 'notifications' -> 0 ->> 'kind'), 'team_added',
            'team: the added member is reported');
-select is((select count(*)::int from public.notifications
+select is((select count(*)::int from pg_temp.notices
             where user_id = '5eed0000-0000-4000-8000-000000000004'::uuid
               and kind = 'team_added'
               and subject_team_id = '5eed0000-0000-4000-8002-000000000001'::uuid), 1,
@@ -320,7 +333,7 @@ select is((pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_remove
                                   'user_id', '5eed0000-0000-4000-8000-000000000004'::uuid))
              -> 'notifications' -> 0 ->> 'kind'), 'team_removed',
            'team: the removed member is reported');
-select is((select count(*)::int from public.notifications
+select is((select count(*)::int from pg_temp.notices
             where user_id = '5eed0000-0000-4000-8000-000000000004'::uuid
               and kind = 'team_removed'
               and subject_team_id = '5eed0000-0000-4000-8002-000000000001'::uuid), 1,
@@ -333,11 +346,11 @@ select is((pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_set_bo
                                   'access', null))
              ->> 'ok'), 'true',
            'team grant: the clear is accepted');
-select is((select count(*)::int from public.notifications
+select is((select count(*)::int from pg_temp.notices
             where kind = 'access_revoked'
               and board_id = '5eed0000-0000-4000-8003-000000000002'::uuid), 1,
            'team grant: only the blocked member (not the ws admin) was notified');
-select is((select count(*)::int from public.notifications
+select is((select count(*)::int from pg_temp.notices
             where kind = 'access_revoked'
               and board_id = '5eed0000-0000-4000-8003-000000000002'::uuid
               and user_id = '5eed0000-0000-4000-8000-000000000003'::uuid), 1,
@@ -350,7 +363,7 @@ select is((pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_update
                                   'role', 'admin'))
              -> 'notifications' -> 0 ->> 'kind'), 'role_changed',
            'role: the promotion is reported');
-select is((select count(*)::int from public.notifications
+select is((select count(*)::int from pg_temp.notices
             where user_id = '5eed0000-0000-4000-8000-000000000004'::uuid
               and kind = 'role_changed'
               and actor_id = '5eed0000-0000-4000-8000-000000000001'::uuid), 1,
@@ -371,12 +384,12 @@ select lives_ok(
   $$select pg_temp.web_invite('5eed0000-0000-4000-8000-000000000001'::uuid,
                '5eed0000-0000-4000-8001-00000000000a'::uuid, 'member@example.test')$$,
   'invite note: the owner call is quiet (void)');
-select is((select count(*)::int from public.notifications
+select is((select count(*)::int from pg_temp.notices
             where user_id = '5eed0000-0000-4000-8000-000000000003'::uuid
               and kind = 'invite'
               and actor_id = '5eed0000-0000-4000-8000-000000000001'::uuid), 1,
            'invite note: the invited account got the row');
-select is((select n.href from public.notifications n
+select is((select n.href from pg_temp.notices n
             where user_id = '5eed0000-0000-4000-8000-000000000003'::uuid
               and kind = 'invite'),
           (select '/invite/' || i.token from public.workspace_invites i
@@ -387,7 +400,7 @@ select lives_ok(
   $$select pg_temp.web_invite('5eed0000-0000-4000-8000-000000000001'::uuid,
                '5eed0000-0000-4000-8001-00000000000a'::uuid, 'viewer@example.test')$$,
   'invite note: an email with no live invite is quiet too');
-select is((select count(*)::int from public.notifications
+select is((select count(*)::int from pg_temp.notices
             where user_id = '5eed0000-0000-4000-8000-000000000004'::uuid
               and kind = 'invite'), 0,
            'invite note: nothing was written without a live invite');
@@ -423,9 +436,10 @@ select ok(not has_function_privilege('anon', 'public.user_board_access_for(uuid,
 select pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_update_card',
          jsonb_build_object('card_id', '5eed0000-0000-4000-8005-000000001001'::uuid,
                             'assignees', jsonb_build_array(
-                              '5eed0000-0000-4000-8000-000000000002',
+                              public.person_of('5eed0000-0000-4000-8001-00000000000a', '5eed0000-0000-4000-8000-000000000002'),
+                              -- an outsider has no person team here
                               '5eed0000-0000-4000-8000-000000000005')));
-select is((select count(*)::int from public.notifications
+select is((select count(*)::int from pg_temp.notices
             where kind = 'assignment'
               and user_id = '5eed0000-0000-4000-8000-000000000002'::uuid
               and card_id = '5eed0000-0000-4000-8005-000000001001'::uuid), 1,

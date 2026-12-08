@@ -1,6 +1,6 @@
 # Feature: Card comments
 
-**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-07 · **Describes:** current · **Cards:** #144, #118, #230
+**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-08 · **Describes:** current · **Cards:** #144, #118, #230
 **Purpose:** The conversation on a single card: posting (viewers included), editing, deleting with tombstones, counts, and notification levels.
 
 ## What it does (user's words)
@@ -13,16 +13,15 @@ visible trace."
 ## Rules & limits
 
 - **Post:** **any** access to the board, so `view` counts
-  (`comments_insert_member`, `0004_workspaces.sql`). This is the one
-  write a viewer can make.
+  (`post_message`, `0144`). This is the one write a viewer can make.
 - **Body:** 1–4,000 characters — the `0001` column check, one cap on
   both surfaces (#225): the web refuses over-limit bodies
   (`addComment`/`editComment`, `src/lib/boards/comments.ts`), and MCP's
   `add_comment`/`edit_comment` schema carries the same 4,000, enforced
   at the edge-function boundary (`ORB_VALIDATION` — never a silent cut).
-- **Order:** a per-card monotonic `seq` (`0035_chat_sequence.sql`).
-- **Edit:** the author only, while they still have access to the board
-  (`comments_update`, `0057`).
+- **Order:** a per-channel monotonic `seq` (`channels.last_seq`).
+- **Edit:** the author only, while they still have access to the board,
+  and only the words (`0144`).
 - **Delete:** a tombstone, with the same role rules as board chat:
   author, workspace owner/admin, or team admin
   (`delete_comment` RPC, `0057`). The body is blanked on read, and
@@ -31,19 +30,20 @@ visible trace."
   maintained by trigger and counting only live (non-tombstoned)
   comments (`0074_card_counters.sql`). They drive the unread badge on
   card faces.
-- **Notification level** per user per card (`chat_prefs` with
-  `scope_type = 'card'`, `0024`). Card **followers** (the creator and
-  the assignees) default to `all`, everyone else to `mentions_team`
-  (`chatLevelFor` / `notifyChatActivity`, `src/server/notify.ts`).
+- **Notification level** per user per card (`channel_state.level`).
+  Card **followers** (the creator, the assignees and anyone who has
+  commented) default to `all`, everyone else to `mentions_team`
+  (`notify_comment_mentions`).
 - While the card drawer is open, its comments don't toast or push
   (`openCardScope`, `src/lib/open-scopes.ts`).
 - Mentions and card/board backlinks work as in chat (the mentions spec).
 
 ## Data
 
-`card_comments` (`card_id`, `user_id`, `body`, `seq`, `client_op`,
-`edited_at`, `deleted_*`, `agent`), `card_counters`, `chat_seq`,
-`chat_prefs`. Notification kinds `comment`, `mention`, `chat`.
+The card's channel (`channels`, kind `card`) holds `messages` (`author`
+is a person team; `body`, `seq`, `client_op`, `edited_at`, `deleted_*`,
+`agent`). `channel_state` keeps each person's level. `card_counters` holds
+the counts. Notification kinds `comment`, `mention`, `chat`.
 
 ## Web surface
 
@@ -85,10 +85,6 @@ inaccessible comment answers a typed `NotFoundError`
 
 ## Known gaps
 
-- **MCP comments notify without chat levels, `@all`, or push** (the SQL
-  path).
 - The drawer shows the latest 30 comments per card. Check scroll-back
   before claiming full history on the web.
-- The `card_comments` realtime binding is unfiltered (no `board_id`
-  column), so every board stream receives every comment change.
 - No per-panel error boundary (#118).

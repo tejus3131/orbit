@@ -22,7 +22,8 @@ import { telemetryCacheAccess } from './telemetry';
 const DB_NAME = 'orbit-cache';
 const STORE = 'entries';
 /** Bump to wipe every cached entry on upgrade (shapes change with it). */
-const VERSION = 1;
+// 2: content ids became person team ids.
+const VERSION = 3;
 
 /** Entries kept before the LRU sweep starts deleting the stalest. The
  *  offline contract (#254) raised this from 300: the cache is what an

@@ -37,7 +37,12 @@ const PROVIDERS = [
 ] as const;
 
 export default function SignIn() {
-  const [search] = useSearchParams<{ sent?: string; error?: string; next?: string }>();
+  const [search] = useSearchParams<{
+    sent?: string;
+    error?: string;
+    next?: string;
+    deletion?: string;
+  }>();
   const navigate = useNavigate();
   // Busy tracks only the passkey ceremony — the link request's in-flight
   // state is the router's own `aria-busy` on the form (a signal written
@@ -178,6 +183,11 @@ export default function SignIn() {
               onFocus={autofill.markFieldEngaged}
               onInput={autofill.markFieldEngaged}
             />
+            <Show when={search.deletion}>
+              <p role="status" class="text-sm text-neutral-600 dark:text-neutral-300">
+                Your account will be deleted in 30 days. Sign in before then to keep it.
+              </p>
+            </Show>
             <Show when={search.error || notice() || linkError()}>
               <p
                 class="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600 dark:bg-red-950 dark:text-red-400"

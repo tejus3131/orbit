@@ -39,12 +39,12 @@ export function DangerZone() {
         // user-id effect broadcasts it).
         armSignOut(userId);
       }
-      // The server cleared the (now invalid) session cookies; make sure no
-      // cached view of the account lingers, then land signed-out.
+      // The server ended every session; make sure no cached view of the
+      // account lingers, then land signed-out with the date to act by.
       revalidate('me');
-      navigate('/');
+      navigate('/sign-in?deletion=scheduled');
     } catch (err) {
-      setDeleteError(errorMessage(err, 'Could not delete the account'));
+      setDeleteError(errorMessage(err, 'Could not schedule the deletion'));
       setDeleting(false);
     }
   };
@@ -58,9 +58,10 @@ export function DangerZone() {
         <div>
           <p class="text-sm font-medium">Delete your account</p>
           <p class="mt-0.5 text-sm text-neutral-500 dark:text-neutral-400">
-            Removes the account, your profile, boards you own and any workspace you're the only
-            member of. Workspaces you own with other people must be transferred first. This cannot
-            be undone.
+            Your account is deleted 30 days after you ask, and signing in during that time cancels
+            it. You are signed out everywhere now. Workspaces where you are the only member are
+            removed. What you added to shared workspaces stays there under your name and photo.
+            Workspaces you own with other people must be transferred first.
           </p>
         </div>
         <Show
@@ -68,8 +69,8 @@ export function DangerZone() {
           fallback={
             <div class="flex flex-col gap-2">
               <p class="text-sm text-red-600 dark:text-red-400">
-                Type <span class="font-mono font-semibold">delete</span> to confirm — everything you
-                own is removed permanently.
+                Type <span class="font-mono font-semibold">delete</span> to confirm. You are signed
+                out now and the account is deleted in 30 days.
               </p>
               <form
                 class="flex max-w-sm items-center gap-2"
@@ -90,7 +91,7 @@ export function DangerZone() {
                   disabled={deleting() || deleteWord() !== 'delete' || offline()}
                   class="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-500 disabled:opacity-60"
                 >
-                  {deleting() ? 'Deleting…' : 'Delete my account'}
+                  {deleting() ? 'Scheduling…' : 'Schedule deletion'}
                 </button>
                 <button
                   type="button"

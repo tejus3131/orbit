@@ -15,6 +15,31 @@ create extension if not exists pgtap with schema extensions;
 
 select plan(51);
 
+-- Chat and comments as two lists, to keep the assertions readable.
+create temp view board_messages with (security_invoker = true) as
+  select m.*, public.account_of(m.author) as user_id
+  from public.messages m where m.card_id is null;
+create temp view card_comments with (security_invoker = true) as
+  select m.*, public.account_of(m.author) as user_id
+  from public.messages m where m.card_id is not null;
+grant select, update, delete on board_messages, card_comments to anon, authenticated;
+
+-- A notification with the event it points at, named as the assertions
+-- below read it.
+create temp view notices with (security_invoker = true) as
+select n.id, n.account_id as user_id, n.seen_at, n.created_at, n.event_id,
+       e.kind, e.board_id, e.card_id, e.agent,
+       e.detail->>'body' as body, e.detail->>'href' as href,
+       a.account_id as actor_id,
+       case when s.kind = 'person' then s.account_id end as subject_id,
+       case when s.kind <> 'person' then s.id end as subject_team_id
+  from public.notifications n
+  join public.events e on e.id = n.event_id
+  left join public.teams a on a.id = e.actor_id
+  left join public.teams s on s.id = e.subject;
+grant select on notices to authenticated, service_role, anon;
+
+
 -- The session's base role, restored after every impersonated call.
 create temp table base on commit drop as select current_user as role_name;
 
@@ -82,11 +107,11 @@ end $$;
 
 -- ── the ONE parser: every mention syntax ──────────────────────────────────
 select is((select count(*)::int from public.parse_mentions(
-  '[Mia](user:5eed0000-0000-4000-8000-000000000003) [Platform](team:5eed0000-0000-4000-8002-000000000001) [All](all:everyone) [one](card:5eed0000-0000-4000-8005-000000001001) [a board](board:5eed0000-0000-4000-8003-000000000002) [bug](tag:5eed0000-0000-4000-8006-0000000000a1) see #14, but [#x](#12), a#9 and /#7 are not refs')
-  where kind = 'user'), 1, 'parser: user chips parse');
+  '[Platform](team:5eed0000-0000-4000-8002-000000000001) [All](all:everyone) [one](card:5eed0000-0000-4000-8005-000000001001) [a board](board:5eed0000-0000-4000-8003-000000000002) [bug](tag:5eed0000-0000-4000-8006-0000000000a1) see #14, but [#x](#12), a#9 and /#7 are not refs')
+  where kind = 'team'), 1, 'parser: a mention chip parses');
 select is((select ref from public.parse_mentions(
-  '[Mia](user:5eed0000-0000-4000-8000-000000000003)') where kind = 'user'),
-  '5eed0000-0000-4000-8000-000000000003'::uuid, 'parser: the user chip carries the uuid');
+  '[Mia](team:5eed0000-0000-4000-8000-000000000003)') where kind = 'team'),
+  '5eed0000-0000-4000-8000-000000000003'::uuid, 'parser: the chip carries the uuid');
 select is((select count(*)::int from public.parse_mentions(
   '[Platform](team:5eed0000-0000-4000-8002-000000000001)') where kind = 'team'),
   1, 'parser: team chips parse');
@@ -111,18 +136,18 @@ select is((select count(*)::int from public.parse_mentions(
   'but [#x](#12), a#9 and /#7 are not refs') where kind = 'number'),
   0, 'parser: #N inside a [label](href) span, after word chars or a slash does not parse');
 select is((select count(*)::int from public.parse_mentions(
-  '](user:not-a-uuid) and ](team:zzz)') where kind in ('user', 'team')),
-  0, 'parser: non-uuid chip targets do not parse');
+  '](user:5eed0000-0000-4000-8000-000000000003) and ](team:zzz)') where kind = 'team'),
+  0, 'parser: an old user: link and a non-uuid target do not parse');
 
 -- ── twin comments: one per write path ─────────────────────────────────────
 create temp table twins on commit drop as
 select
   (pg_temp.web('5eed0000-0000-4000-8000-000000000003'::uuid, 'mcp_add_comment',
                jsonb_build_object('card_id', '5eed0000-0000-4000-8005-000000001001'::uuid,
-                                  'body', 'Twin comment — hey [Vic](user:5eed0000-0000-4000-8000-000000000004)')) -> 'data') as web_data,
+                                  'body', 'Twin comment — hey [Vic](team:' || public.person_of('5eed0000-0000-4000-8001-00000000000a', '5eed0000-0000-4000-8000-000000000004') || ')')) -> 'data') as web_data,
   (pg_temp.mcp('5eed0000-0000-4000-8000-000000000003'::uuid, 'add_comment',
                jsonb_build_object('card_id', '5eed0000-0000-4000-8005-000000001001'::uuid,
-                                  'body', 'Twin comment — hey [Vic](user:5eed0000-0000-4000-8000-000000000004)')) -> 'data') as mcp_data;
+                                  'body', 'Twin comment — hey [Vic](team:' || public.person_of('5eed0000-0000-4000-8001-00000000000a', '5eed0000-0000-4000-8000-000000000004') || ')')) -> 'data') as mcp_data;
 
 select ok((select web_data->>'comment_id' from twins) is not null,
           'web: addComment lands through mcp_add_comment');
@@ -139,14 +164,14 @@ select is((select web_data->'delivered_mentions' from twins),
           'a direct mention of a viewer who can see the board is delivered');
 select is((select jsonb_array_length(web_data->'withheld_mentions'->'users') from twins),
           0, 'no withheld users when every target can see the board');
-select is((select count(*)::int from public.notifications n
+select is((select count(*)::int from pg_temp.notices n
             where n.card_id = '5eed0000-0000-4000-8005-000000001001'::uuid
               and n.kind = 'mention'
               and n.user_id = '5eed0000-0000-4000-8000-000000000004'::uuid
               and n.actor_id = '5eed0000-0000-4000-8000-000000000003'::uuid
               and n.body like 'Twin comment%'),
           2, 'both paths inserted the viewer''s loud mention row');
-select is((select count(*)::int from public.notifications n
+select is((select count(*)::int from pg_temp.notices n
             where n.card_id = '5eed0000-0000-4000-8005-000000001001'::uuid
               and n.kind = 'chat'
               and n.user_id = '5eed0000-0000-4000-8000-000000000001'::uuid
@@ -162,22 +187,27 @@ select is((select count(*)::int from public.events e
           1, 'mcp: the comment.created trail row is agent-stamped');
 
 -- The seq allocation rides the op: both twins got consecutive rows.
-select is((select count(distinct seq)::int from public.card_comments
+select is((select count(distinct seq)::int from pg_temp.card_comments
             where id in ((select (web_data->>'comment_id')::uuid from twins),
                          (select (mcp_data->>'comment_id')::uuid from twins))),
           2, 'each twin carries its own server-assigned seq');
 
 -- ── withheld reporting: mentions that cannot be delivered ────────────────
+-- Otto is a former member here: their person team stays, their seat does not.
+select public.join_workspace('5eed0000-0000-4000-8001-00000000000a', '5eed0000-0000-4000-8000-000000000005', 'member');
+select public.end_membership('5eed0000-0000-4000-8001-00000000000a', '5eed0000-0000-4000-8000-000000000005');
 select is((pg_temp.web('5eed0000-0000-4000-8000-000000000003'::uuid, 'mcp_add_comment',
              jsonb_build_object('card_id', '5eed0000-0000-4000-8005-000000001001'::uuid,
-                                'body', 'Withheld — [Otto](user:5eed0000-0000-4000-8000-000000000005) [Beta](user:5eed0000-0000-4000-8000-000000000006)'))
+                                'body', 'Withheld — [Otto](team:' || public.person_of('5eed0000-0000-4000-8001-00000000000a', '5eed0000-0000-4000-8000-000000000005') || ') [Beta](team:' || public.person_of('5eed0000-0000-4000-8001-00000000000b', '5eed0000-0000-4000-8000-000000000006') || ')'))
            -> 'data' -> 'withheld_mentions'),
           jsonb_build_object('users', jsonb_build_array(
-            jsonb_build_object('id', '5eed0000-0000-4000-8000-000000000005'::uuid, 'name', 'someone'),
+            jsonb_build_object('id', '5eed0000-0000-4000-8000-000000000005'::uuid, 'name',
+              (select t.name from public.teams t
+                where t.id = public.person_of('5eed0000-0000-4000-8001-00000000000a', '5eed0000-0000-4000-8000-000000000005'))),
             jsonb_build_object('id', '5eed0000-0000-4000-8000-000000000006'::uuid, 'name', 'Bea Beta')),
             'teams', jsonb_build_array()),
-          'mentioned people who cannot see the board are reported withheld; a profile the caller cannot see reads as someone (RLS)');
-select is((select count(*)::int from public.notifications n
+          'mentioned people who cannot see the board are reported withheld; a name from a workspace the caller is not in reads as someone');
+select is((select count(*)::int from pg_temp.notices n
             where n.body like 'Withheld%'
               and n.user_id in ('5eed0000-0000-4000-8000-000000000005'::uuid,
                                 '5eed0000-0000-4000-8000-000000000006'::uuid)),
@@ -193,13 +223,13 @@ select is((pg_temp.web('5eed0000-0000-4000-8000-000000000003'::uuid, 'mcp_add_co
            -> 'data' -> 'delivered_mentions'),
           jsonb_build_array('5eed0000-0000-4000-8000-000000000002'),
           'a team mention is loud for each accessible member at mentions_team or all');
-select is((select count(*)::int from public.notifications n
+select is((select count(*)::int from pg_temp.notices n
             where n.card_id = '5eed0000-0000-4000-8005-000000001001'::uuid
               and n.user_id = '5eed0000-0000-4000-8000-000000000002'::uuid
               and n.kind = 'mention'
               and n.body like 'Team ping%'),
           1, 'the team member got the loud mention row');
-select is((select count(*)::int from public.notifications n
+select is((select count(*)::int from pg_temp.notices n
             where n.card_id = '5eed0000-0000-4000-8005-000000001001'::uuid
               and n.user_id = '5eed0000-0000-4000-8000-000000000001'::uuid
               and n.kind = 'chat'
@@ -231,7 +261,7 @@ select is((pg_temp.web('5eed0000-0000-4000-8000-000000000003'::uuid, 'mcp_add_co
 -- (0110), so a saved pref wins over the follower default — the app's
 -- chatLevelFor honored the same rule. Pinned in both directions: the
 -- follower default first, then the mute.
-select is((select count(*)::int from public.notifications n
+select is((select count(*)::int from pg_temp.notices n
             where n.card_id = '5eed0000-0000-4000-8005-000000001014'::uuid
               and n.user_id = '5eed0000-0000-4000-8000-000000000003'::uuid
               and n.kind = 'chat'
@@ -245,22 +275,23 @@ select is((pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_add_co
            -> 'data' -> 'delivered_mentions'),
           jsonb_build_array(),
           'an unmentioned comment delivers no loud rows');
-select is((select count(*)::int from public.notifications n
+select is((select count(*)::int from pg_temp.notices n
             where n.card_id = '5eed0000-0000-4000-8005-000000001014'::uuid
               and n.user_id = '5eed0000-0000-4000-8000-000000000003'::uuid
               and n.kind = 'chat'
               and n.body like 'Follower comment%'),
           1, 'the assignee (a follower, default level all) gets the quiet chat row');
 -- Now she mutes the card: the saved pref wins over the follower default.
-insert into public.chat_prefs (user_id, scope_type, scope_id, level) values
-  ('5eed0000-0000-4000-8000-000000000003', 'card', '5eed0000-0000-4000-8005-000000001014', 'none');
+insert into public.channel_state (channel_id, team_id, level) values
+  (public.channel_of('card', '5eed0000-0000-4000-8005-000000001014'),
+   public.person_of('5eed0000-0000-4000-8001-00000000000a', '5eed0000-0000-4000-8000-000000000003'), 'none');
 select is((pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_add_comment',
              jsonb_build_object('card_id', '5eed0000-0000-4000-8005-000000001014'::uuid,
                                 'body', 'Muted follow-up — still no mentions'))
            -> 'data' -> 'delivered_mentions'),
           jsonb_build_array(),
           'the muted card still delivers no loud rows');
-select is((select count(*)::int from public.notifications n
+select is((select count(*)::int from pg_temp.notices n
             where n.card_id = '5eed0000-0000-4000-8005-000000001014'::uuid
               and n.user_id = '5eed0000-0000-4000-8000-000000000003'::uuid
               and n.body like 'Muted follow-up%'),
@@ -280,7 +311,7 @@ select is((pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_add_co
                                 'client_op', '5eed00ff-0000-4000-8000-000000000d02'::uuid))
            -> 'data' -> 'message' ->> 'id' is not null),
           true, 'the provisional card id resolves and the comment lands');
-select is((select count(*)::int from public.card_comments
+select is((select count(*)::int from pg_temp.card_comments
             where card_id = (select card_id from tempcard)
               and body = 'Provisional host comment'
               and client_op = '5eed00ff-0000-4000-8000-000000000d02'::uuid),
@@ -300,7 +331,7 @@ select is((select count(*)::int from public.events e
               and e.kind = 'mentioned'
               and e.detail->>'comment_id' = (select comment_id::text from citer)),
           1, 'a card cited in a comment gets the mentioned backlink row');
-select is((select count(*)::int from public.board_messages m
+select is((select count(*)::int from pg_temp.board_messages m
             where m.board_id = '5eed0000-0000-4000-8003-000000000002'::uuid
               and m.body like '%mentioned this board in a comment%'),
           1, 'a board cited in a comment gets the backlink chat message');
@@ -316,7 +347,7 @@ select is((pg_temp.web('5eed0000-0000-4000-8000-000000000003'::uuid, 'mcp_edit_c
                                 'body', 'Edit me'))
            -> 'data' ->> 'edited'),
           'false', 'an unchanged body is a no-op (no edit marker)');
-select is((select edited_at is null from public.card_comments
+select is((select edited_at is null from pg_temp.card_comments
             where id = (select comment_id from editee)),
           true, 'the unchanged save stamped nothing');
 select is((pg_temp.web('5eed0000-0000-4000-8000-000000000003'::uuid, 'mcp_edit_comment',
@@ -324,7 +355,7 @@ select is((pg_temp.web('5eed0000-0000-4000-8000-000000000003'::uuid, 'mcp_edit_c
                                 'body', 'Edited — citing [#fourteen](card:5eed0000-0000-4000-8005-000000001014)'))
            -> 'data' ->> 'edited'),
           'true', 'a changed body edits');
-select is((select edited_at is not null from public.card_comments
+select is((select edited_at is not null from pg_temp.card_comments
             where id = (select comment_id from editee)),
           true, 'the real edit stamps the (edited) marker');
 select is((select count(*)::int from public.events e
@@ -352,13 +383,13 @@ select throws_ok($q$select pg_temp.web('5eed0000-0000-4000-8000-000000000003'::u
                  'a viewer-level member cannot post to a view-only board chat');
 select is((pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_post_board_message',
              jsonb_build_object('board_id', '5eed0000-0000-4000-8003-000000000001'::uuid,
-                                'body', 'Twin chat — [Vic](user:5eed0000-0000-4000-8000-000000000004) you around?')
+                                'body', 'Twin chat — [Vic](team:' || public.person_of('5eed0000-0000-4000-8001-00000000000a', '5eed0000-0000-4000-8000-000000000004') || ') you around?')
              ) -> 'data' -> 'delivered_mentions'),
           jsonb_build_array('5eed0000-0000-4000-8000-000000000004'),
           'web: postBoardMessage delivers through the shared fan-out');
 select is((pg_temp.mcp('5eed0000-0000-4000-8000-000000000001'::uuid, 'post_board_message',
              jsonb_build_object('board_id', '5eed0000-0000-4000-8003-000000000001'::uuid,
-                                'body', 'Twin chat mcp — [Vic](user:5eed0000-0000-4000-8000-000000000004) you around?')
+                                'body', 'Twin chat mcp — [Vic](team:' || public.person_of('5eed0000-0000-4000-8001-00000000000a', '5eed0000-0000-4000-8000-000000000004') || ') you around?')
              ) -> 'data' -> 'delivered_mentions'),
           jsonb_build_array('5eed0000-0000-4000-8000-000000000004'),
           'mcp: post_board_message delivers the identical set');
@@ -373,7 +404,7 @@ select is((pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_post_b
                                 'body', 'Quiet board chat', 'client_op', '5eed00ff-0000-4000-8000-000000000d03'::uuid)
              ) -> 'data' -> 'message' ->> 'author_name'),
           'Olivia Owner', 'the minted row carries the author identity for the web relay');
-select is((select count(*)::int from public.board_messages
+select is((select count(*)::int from pg_temp.board_messages
             where body = 'Quiet board chat'
               and client_op = '5eed00ff-0000-4000-8000-000000000d03'::uuid),
           1, 'the board message carries the client_op identity stamp');

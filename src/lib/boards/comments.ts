@@ -23,7 +23,7 @@ export type CommentRow = {
   edited_at: string | null;
   /** True when posted through an MCP connection (an agent). */
   agent?: boolean;
-  /** Server-assigned send order (chat_seq). Absent while a provisional
+  /** Server-assigned send order in its channel. Absent while a provisional
    * row has not been echoed by the database yet. */
   seq?: number | null;
   client_op: string | null;
@@ -37,6 +37,51 @@ export type CommentRow = {
   deleted_as?: 'author' | 'owner' | 'admin' | 'team_admin' | null;
   deleted_as_team_id?: string | null;
 };
+
+/** A stored message as the app reads it: card comments and board chat are
+ *  rows of one table. The author and whoever deleted it are person teams;
+ *  the screens speak in accounts. */
+export const MESSAGE_SELECT =
+  'id, body, created_at, edited_at, deleted_at, deleted_as, deleted_as_team_id, seq, client_op, agent, writer:teams!messages_author_fkey(name, account_id, account:accounts!teams_account_id_fkey(display_name, avatar_url)), deleter:teams!messages_deleted_by_fkey(account_id)';
+
+export type MessageRaw = {
+  id: string;
+  body: string;
+  created_at: string;
+  edited_at: string | null;
+  deleted_at: string | null;
+  deleted_as: string | null;
+  deleted_as_team_id: string | null;
+  seq: number;
+  client_op: string | null;
+  agent: boolean | null;
+  writer: {
+    name: string;
+    account_id: string | null;
+    account: { display_name: string | null; avatar_url: string | null } | null;
+  } | null;
+  deleter: { account_id: string | null } | null;
+};
+
+export function messageRow(row: MessageRaw): CommentRow {
+  return {
+    id: row.id,
+    body: row.deleted_at ? '' : row.body,
+    created_at: row.created_at,
+    edited_at: row.edited_at,
+    deleted_at: row.deleted_at,
+    deleted_by: row.deleter?.account_id ?? null,
+    deleted_as: (row.deleted_as as CommentRow['deleted_as']) ?? null,
+    deleted_as_team_id: row.deleted_as_team_id,
+    seq: row.seq,
+    agent: row.agent ?? false,
+    client_op: row.client_op,
+    author_id: row.writer?.account_id ?? null,
+    avatar_url: row.writer?.account?.avatar_url ?? null,
+    // The person team keeps the name of someone whose account is gone.
+    author: row.writer?.account?.display_name ?? row.writer?.name ?? 'Someone',
+  };
+}
 
 /** One card's comments with author names, newest last. */
 export async function getCardComments(
@@ -53,10 +98,8 @@ export async function getCardComments(
   // durable row by client_op (RLS gates the lookup to visible cards).
   const resolved = await resolveCardId(supabase, assertId(cardId, 'card id'), cardClientOp);
   let query = supabase
-    .from('card_comments')
-    .select(
-      'id, body, created_at, edited_at, deleted_at, deleted_by, deleted_as, deleted_as_team_id, seq, client_op, user_id, agent, profiles!card_comments_user_id_fkey(display_name, avatar_url)',
-    )
+    .from('messages')
+    .select(MESSAGE_SELECT)
     .eq('card_id', resolved)
     .order('seq', { ascending: false })
     .limit(limit);
@@ -64,27 +107,7 @@ export async function getCardComments(
   const { data, error } = await query;
   if (error) throw new Error(error.message);
   // Newest-first from the database → chronological for display.
-  return (data ?? [])
-    .slice()
-    .reverse()
-    .map((row) => ({
-      id: row.id,
-      body: row.deleted_at ? '' : row.body,
-      created_at: row.created_at,
-      edited_at: row.edited_at,
-      deleted_at: row.deleted_at,
-      deleted_by: row.deleted_by,
-      deleted_as: (row.deleted_as as CommentRow['deleted_as']) ?? null,
-      deleted_as_team_id: row.deleted_as_team_id,
-      seq: row.seq,
-      agent: row.agent ?? false,
-      client_op: row.client_op,
-      author_id: row.user_id ?? null,
-      avatar_url:
-        (row.profiles as { display_name: string | null; avatar_url: string | null } | null)
-          ?.avatar_url ?? null,
-      author: (row.profiles as { display_name: string | null } | null)?.display_name ?? 'Someone',
-    }));
+  return ((data ?? []) as unknown as MessageRaw[]).slice().reverse().map(messageRow);
 }
 
 /** The per-op chat/comment result: the minted row, the delivered and

@@ -1,3 +1,4 @@
+/* oxlint-disable no-console -- the runner reports on the console */
 // MCP contract suite runner (card #156) — every tool in the registry,
 // called through the served edge function against the local stack.
 //
@@ -347,9 +348,9 @@ async function untrustedContentCases(): Promise<void> {
             'authenticated', 'authenticated', 'mcp-contract-outsider@orbit.local', 'x', now(), now(), now(),
             '{"provider":"email","providers":["email"]}', '{"display_name":"Contract Outsider"}', '', '', '', ''
      on conflict do nothing;
-     insert into public.profiles (id, email, display_name) values ('${OUTSIDER}', 'mcp-contract-outsider@orbit.local', 'Contract Outsider')
+     insert into public.accounts (id, email, display_name) values ('${OUTSIDER}', 'mcp-contract-outsider@orbit.local', 'Contract Outsider')
      on conflict (id) do update set display_name = excluded.display_name;
-     insert into public.workspace_members (workspace_id, user_id, role) values ('${world.ws2}', '${OUTSIDER}', 'member') on conflict do nothing`,
+     select public.join_workspace('${world.ws2}', '${OUTSIDER}', 'member')`,
   );
   await run(group, 'check_mention_access marks blocked display names', async () => {
     const result = await callTool(tokens.all!, 'check_mention_access', {

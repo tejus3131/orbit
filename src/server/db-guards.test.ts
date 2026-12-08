@@ -93,16 +93,14 @@ d('DB guards (local stack)', () => {
       `insert into auth.identities (id, provider_id, user_id, identity_data, provider, created_at, updated_at)
        values ('${OWNER}', '${OWNER}', '${OWNER}', json_build_object('sub', '${OWNER}', 'email', 'probe@orbit.local', 'email_verified', true, 'phone_verified', false), 'email', now(), now())
        on conflict do nothing`,
-      `insert into public.profiles (id, email, display_name) values ('${OWNER}', 'probe@orbit.local', 'Probe User') on conflict do nothing`,
+      `insert into public.accounts (id, email, display_name) values ('${OWNER}', 'probe@orbit.local', 'Probe User') on conflict do nothing`,
     );
     WS = sql(
-      `insert into public.workspaces (name, slug, owner_id) values ('DB guards ${SLUG}', '${SLUG}', '${OWNER}') returning id`,
+      `insert into public.workspaces (name, slug) values ('DB guards ${SLUG}', '${SLUG}') returning id`,
     ).trim();
-    sql(
-      `insert into public.workspace_members (workspace_id, user_id, role) values ('${WS}', '${OWNER}', 'owner')`,
-    );
+    sql(`select public.join_workspace('${WS}', '${OWNER}', 'owner')`);
     BOARD = sql(
-      `insert into public.boards (workspace_id, name, owner_id) select '${WS}', 'Guard board', '${OWNER}' returning id`,
+      `insert into public.boards (workspace_id, name, created_by) select '${WS}', 'Guard board', '${OWNER}' returning id`,
     ).trim();
     LIST = sql(
       `insert into public.lists (board_id, name, position) values ('${BOARD}', 'L', 1) returning id`,
@@ -111,9 +109,7 @@ d('DB guards (local stack)', () => {
       `insert into auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at, raw_app_meta_data, raw_user_meta_data)
        values (gen_random_uuid(), null, 'authenticated', 'authenticated', '${SLUG}@db-guards.test', 'x', now(), now(), now(), '{}', '{}') returning id`,
     ).trim();
-    sql(
-      `insert into public.workspace_members (workspace_id, user_id, role) values ('${WS}', '${MEMBER}', 'member')`,
-    );
+    sql(`select public.join_workspace('${WS}', '${MEMBER}', 'member')`);
   });
 
   afterAll(() => {
@@ -170,9 +166,7 @@ d('DB guards (local stack)', () => {
     const memberRefusal = failSql(`delete from public.workspaces where id = '${WS}'`);
     expect(memberRefusal).toContain('other member');
     // Cards: move the member out of the way, then a card blocks.
-    sql(
-      `delete from public.workspace_members where workspace_id = '${WS}' and user_id = '${MEMBER}'`,
-    );
+    sql(`select public.end_membership('${WS}', '${MEMBER}')`);
     sql(
       `insert into public.cards (board_id, list_id, title, number, created_by) select '${BOARD}', '${LIST}', 'Blocker', 2, '${OWNER}'`,
     );
@@ -207,14 +201,14 @@ d('DB guards (local stack)', () => {
 
   it('log_board_mentions is idempotent per (source, target) — a retried call does not double-post (ON CONFLICT is the atomic guarantee)', () => {
     const targetBoard = sql(
-      `insert into public.boards (workspace_id, name, owner_id) select '${WS}', 'Backlink target', '${OWNER}' returning id`,
+      `insert into public.boards (workspace_id, name, created_by) select '${WS}', 'Backlink target', '${OWNER}' returning id`,
     ).trim();
     sql(`insert into public.lists (board_id, name, position) values ('${targetBoard}', 'L', 1)`);
     // A REAL source message — the anchor validation (0071) rejects
     // invented ids.
     const sourceId = '88888888-8888-8888-8888-888888888888';
     sql(
-      `insert into public.board_messages (id, board_id, user_id, body, seq) select '${sourceId}'::uuid, '${BOARD}', '${OWNER}', 'see [target](board:${targetBoard})', public.allocate_chat_seq('board_message', '${BOARD}')`,
+      `insert into public.messages (id, channel_id, author, body, seq) select '${sourceId}'::uuid, c.id, '${OWNER}', 'see [target](board:${targetBoard})', public.next_message_seq(c.id) from public.channels c where c.kind = 'board' and c.board_id = '${BOARD}'`,
     );
     const run = () =>
       sql(
@@ -230,18 +224,18 @@ d('DB guards (local stack)', () => {
     expect(Number(first)).toBe(1);
     expect(Number(retry)).toBe(0); // the deterministic client_op dedupes
     const rows = sql(
-      `select count(*) from public.board_messages where board_id = '${targetBoard}' and client_op is not null`,
+      `select count(*) from public.messages where board_id = '${targetBoard}' and card_id is null and client_op is not null`,
     ).trim();
     expect(rows).toBe('1');
   });
 
   it('log_board_mentions bodies name the actor, keep the board name out, and carry the ?m anchor (0073)', () => {
     const targetBoard = sql(
-      `insert into public.boards (workspace_id, name, owner_id) select '${WS}', 'Polish target', '${OWNER}' returning id`,
+      `insert into public.boards (workspace_id, name, created_by) select '${WS}', 'Polish target', '${OWNER}' returning id`,
     ).trim();
     const sourceId = '77777777-7777-7777-7777-777777777777';
     sql(
-      `insert into public.board_messages (id, board_id, user_id, body, seq) select '${sourceId}'::uuid, '${BOARD}', '${OWNER}', 'see [Polish target](board:${targetBoard})', public.allocate_chat_seq('board_message', '${BOARD}')`,
+      `insert into public.messages (id, channel_id, author, body, seq) select '${sourceId}'::uuid, c.id, '${OWNER}', 'see [Polish target](board:${targetBoard})', public.next_message_seq(c.id) from public.channels c where c.kind = 'board' and c.board_id = '${BOARD}'`,
     );
     sql(
       "select set_config('role', 'authenticated', false)",
@@ -249,16 +243,17 @@ d('DB guards (local stack)', () => {
       `select public.log_board_mentions('see [Polish target](board:${targetBoard})', 'chat', '${BOARD}', null, '${sourceId}'::uuid)`,
     );
     const body = sql(
-      `select body from public.board_messages where board_id = '${targetBoard}' and client_op is not null`,
+      `select body from public.messages where board_id = '${targetBoard}' and card_id is null and client_op is not null`,
     ).trim();
     // The actor is named — a real mention chip, so renames follow the
     // profile like every other member chip.
     const actorName = sql(
-      `select coalesce(nullif(display_name, ''), split_part(email, '@', 1)) from public.profiles where id = '${OWNER}'`,
+      `select coalesce(nullif(display_name, ''), split_part(email, '@', 1)) from public.accounts where id = '${OWNER}'`,
     ).trim();
-    expect(body.startsWith(`[@${actorName}](user:${OWNER}) mentioned this board in the `)).toBe(
-      true,
-    );
+    const actorPerson = sql(`select public.person_of('${WS}', '${OWNER}')`).trim();
+    expect(
+      body.startsWith(`[@${actorName}](team:${actorPerson}) mentioned this board in the `),
+    ).toBe(true);
     // The citing board's NAME is not in the stored body — only its id,
     // under the neutral label (the renderer resolves the name per viewer).
     expect(body).not.toContain('Guard board');
@@ -270,21 +265,19 @@ d('DB guards (local stack)', () => {
 
   it('purge_workspace_boards notifies the members it reaches', () => {
     // Re-add the throwaway member, purge, expect their notification row.
-    sql(
-      `insert into public.workspace_members (workspace_id, user_id, role) values ('${WS}', '${MEMBER}', 'member')`,
-    );
+    sql(`select public.join_workspace('${WS}', '${MEMBER}', 'member')`);
     sql(
       "select set_config('role', 'authenticated', false)",
       `select set_config('request.jwt.claims', json_build_object('sub', '${OWNER}', 'role', 'authenticated')::text, false)`,
       `select public.purge_workspace_boards('${WS}')`,
     );
     const notified = sql(
-      `select count(*) from public.notifications where kind = 'workspace_purged' and user_id = '${MEMBER}'`,
+      `select count(*) from public.notifications n join public.events e on e.id = n.event_id where e.kind = 'workspace_purged' and n.account_id = '${MEMBER}'`,
     ).trim();
     expect(notified).toBe('1');
     // The actor does not notify themselves.
     const selfNotified = sql(
-      `select count(*) from public.notifications where kind = 'workspace_purged' and user_id = '${OWNER}'`,
+      `select count(*) from public.notifications n join public.events e on e.id = n.event_id where e.kind = 'workspace_purged' and n.account_id = '${OWNER}'`,
     ).trim();
     expect(selfNotified).toBe('0');
   });

@@ -172,6 +172,10 @@ export type State = {
   members: Record<string, MemberEntity>;
   /** workspace id → member user id → true. */
   workspaceMemberIds: Record<string, Record<string, true>>;
+  /** person team id → account id (content points at the person team). */
+  personAccounts: Record<string, string>;
+  /** workspace id → account id → person team id. */
+  workspacePeople: Record<string, Record<string, string>>;
   /** team id → row. */
   teams: Record<string, TeamEntity>;
   /** workspace id → team id → true. */
@@ -294,6 +298,10 @@ export type EntityStore = {
   cardsOfList: (listId: string) => CardEntity[];
   /** The member's durable row. */
   memberById: (id: string) => MemberEntity | undefined;
+  /** The member behind a person team — what content ids resolve with. */
+  memberByPersonId: (personId: string) => MemberEntity | undefined;
+  /** An account's person team in one workspace, when known. */
+  personIdOf: (workspaceId: string, userId: string) => string | null;
   /** The workspace's roster, joined-at ascending (the detail merge's
    * own order). */
   membersOfWorkspace: (workspaceId: string) => MemberEntity[];
@@ -357,6 +365,8 @@ export function createEntityStore(): EntityStore {
     workspaceBoardIds: {},
     members: {},
     workspaceMemberIds: {},
+    personAccounts: {},
+    workspacePeople: {},
     teams: {},
     workspaceTeamIds: {},
     teamMembers: {},
@@ -625,6 +635,8 @@ export function createEntityStore(): EntityStore {
       draft.workspaceBoardIds = {};
       draft.members = {};
       draft.workspaceMemberIds = {};
+      draft.personAccounts = {};
+      draft.workspacePeople = {};
       draft.teams = {};
       draft.workspaceTeamIds = {};
       draft.teamMembers = {};

@@ -4,7 +4,7 @@
 **Status:** Active
 **Owner:** Tejus Gupta
 **Created:** 2026-12-01
-**Last verified:** 2026-12-07
+**Last verified:** 2026-12-08
 **Describes:** current
 **Purpose:** How a database change reaches every open screen (trigger-sent broadcasts on the v2 data topics, the transport and hub, client engines and relays) and how to add a new one without making the canonical test worse.
 
@@ -75,8 +75,9 @@ with no version row lives on topic `:1`). `0131_rt_v2_board_triggers_b.sql`
 extends the same pattern to **card_tags, card_assignees, card_counters,
 board_revisions** (full row + `rev` on the board topic; the composite
 PK's envelope `id` is `card_id`, and the `revision` entity is the bump
-itself), **board_access / board_team_access** (an id-only notice on the
-board topic AND the workspace topic, per D2), and **tags /
+itself), **board_access** (an id-only notice on the board topic AND the
+workspace topic, per D2; it is sent as `board_access` for a person's grant
+and `board_team_access` for a team's), and **tags /
 team_members** (full row on the workspace topic).
 `0132_rt_v2_workspace_triggers.sql` completes the workspace topic and
 adds D3's counter:
@@ -84,9 +85,9 @@ adds D3's counter:
 - **`workspace_revisions`** (D3, the 0032 shape): one row per workspace,
   bumped by `bump_workspace_revision_*` triggers — named so they sort
   before the `rt_*` broadcasts — in the same transaction as every change
-  that broadcasts on the workspace topic (workspaces, workspace_members,
+  that broadcasts on the workspace topic (workspaces, memberships (entity `workspace_member`),
   teams, team_members, tags, workspace_invites, boards, board_access,
-  board_team_access, profiles). Every workspace-topic full-row envelope
+  board_team_access, accounts). Every workspace-topic full-row envelope
   carries `rev` = the committed value; the D2 notices stay exactly
   `{entity, id, op}`.
 - **Full row + rev on the workspace topic**: workspaces,
@@ -95,8 +96,8 @@ adds D3's counter:
 - **Id-only notices on the workspace topic** (D2): boards (the
   workspace-topic half of the board+workspace notice, insert/update
   only) and workspace_invites — never an email or a token.
-- **The profiles fan-out**: a display-field change (display_name,
-  avatar_url — never email/username/theme) emits ONE `{entity: 'profile',
+- **The accounts fan-out**: a display-field change (display_name,
+  avatar_url — never email/theme) emits ONE `{entity: 'profile',
 id, op, rev, row}` event per workspace the person belongs to, each on
   that workspace's topic.
 - **The feed-changed notice** (D6): the tags trigger also emits an
@@ -107,8 +108,9 @@ id, op, rev, row}` event per workspace the person belongs to, each on
 (`0131`'s shape — one function per table, so every `new.<col>`
 reference is compile-safe against its own rowtype):
 
-- **`card_comments`** (entity `card_comment`) and **`board_messages`**
-  (entity `board_message`): full row + `rev` on the board topic. The
+- **`messages`** (entity `card_comment` for a card's channel,
+  `board_message` for a board's, since `0144`): full row + `rev` on the
+  board topic. The
   0057 tombstone flip (`delete_comment` / `delete_board_message` set
   `deleted_at`) ships as `op: 'delete'` with **no row**; a tombstone
   touched again is silent; the tombstone columns (`deleted_at`,
@@ -131,7 +133,7 @@ reference is compile-safe against its own rowtype):
 - **Id-only notices, exactly `{entity, id, op}`** — no row, no `rev`
   (the user scope is unversioned; the targeted RLS-scoped read is the
   truth): `notifications` (entity `notification`, to the row's
-  `user_id`, insert/update/delete), a member's OWN `workspace_members`
+  `account_id`, insert/update/delete), a member's OWN `workspace_members`
   rows (entity `workspace_member`, id is the workspace id — the
   composite-PK rule), and `workspace_invites` addressed to them (entity
   `workspace_invite`; create, revoke, and the accept-elsewhere
@@ -148,7 +150,7 @@ reference is compile-safe against its own rowtype):
   workspace topic only.
 - `0139_rt_v2_profile_theme_notice.sql` (card #296) adds the owner's own
   `user_profile` notice (entity `user_profile`, id = the profile id,
-  `op: 'update'`) when theme, display_name, avatar_url or username changes
+  `op: 'update'`) when theme, display_name, avatar_url changes
   — the replacement of the last browser `postgres_changes` binding. The
   client (`src/lib/rt/user-watch.ts`) answers it with one targeted read of
   its own profile row; no theme value rides the wire.

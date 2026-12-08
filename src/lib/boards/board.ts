@@ -18,13 +18,13 @@ import type { BoardSummary } from './types';
 export function provisionalBoard(
   name: string,
   description: string,
-  ownerId: string,
+  creatorPersonId: string,
   workspaceId: string,
 ): BoardSummary {
   return {
     id: crypto.randomUUID(),
     name,
-    owner_id: ownerId,
+    created_by: creatorPersonId,
     workspace_id: workspaceId,
     created_at: new Date().toISOString(),
     updated_at: new Date().toISOString(),

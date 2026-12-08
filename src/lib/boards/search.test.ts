@@ -93,7 +93,7 @@ describe('searchCards', () => {
   it('expresses the mixed assignee facet in SQL, before the cap', async () => {
     await runInScope(() => searchCards('ws-1', { assigneeIds: ['user-a', '__none'] }));
     // The people's ids come from the same pre-fetch as the pure case…
-    expect(queries.built[0]).toContain('user_id=in.(user-a)');
+    expect(queries.built[0]).toContain('team_id=in.(user-a)');
     // …and the union narrows the capped fetch: the ids at the root (no
     // embed column inside or=() — PostgREST rejects it) OR the embed
     // anti-join for the unassigned half.

@@ -81,7 +81,7 @@ any time."
   `workspace_ops`): `allowed_ops = null` means **every tool**. They
   convert on their next edit.
 - **Provenance:** every row an agent writes to `events`,
-  `board_messages`, `card_comments`, or `notifications` gets
+  `messages` gets
   `agent = true` (trigger on `orbit.agent`, `0049`, renamed in `0085`).
   The UI shows an agent badge in chat, comments, and the timeline.
 - **Rate limits** (per edge isolate, best effort): MCP calls 100 burst /

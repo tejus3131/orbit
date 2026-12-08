@@ -111,7 +111,7 @@ const boardRow = (id: string, name: string, updated = '2026-12-01T00:00:00Z') =>
   name,
   description: '',
   workspace_id: WS,
-  owner_id: ME,
+  created_by: ME,
   access_delegation: false,
   client_op: null,
   retired_at: null,
@@ -249,7 +249,7 @@ describe('the fold into the boards fork', () => {
 
     // The composite visibility re-read: one row event per row (user
     // overrides and team grants on the same board, both directions).
-    ctl.tables.set('board_access', {
+    ctl.tables.set('board_person_grants', {
       board_id: BOARD,
       user_id: ME,
       workspace_id: WS,
@@ -265,7 +265,7 @@ describe('the fold into the boards fork', () => {
     // The team row only patches the name map the access rebuild reads —
     // the fork's snapshot is unchanged, so no landing (the fold's
     // touched rule); the access rows below are what the fork lands.
-    ctl.tables.set('board_team_access', {
+    ctl.tables.set('board_team_grants', {
       board_id: BOARD,
       team_id: TEAM,
       workspace_id: WS,

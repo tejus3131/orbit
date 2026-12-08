@@ -82,21 +82,21 @@ d('mcp per-op functions (local stack)', () => {
               '{"provider":"email","providers":["email"]}', '{"display_name":"MCP Ops Probe"}',
               '', '', '', ''
        on conflict do nothing`,
-      `insert into public.profiles (id, email, display_name) values ('${OWNER}', 'mcp-ops@orbit.local', 'MCP Ops Probe') on conflict do nothing`,
+      `insert into public.accounts (id, email, display_name) values ('${OWNER}', 'mcp-ops@orbit.local', 'MCP Ops Probe') on conflict do nothing`,
       `insert into auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at, raw_app_meta_data, raw_user_meta_data, confirmation_token, recovery_token, email_change, email_change_token_new)
        select '${MEMBER}',
               coalesce((select instance_id from auth.users limit 1), '00000000-0000-0000-0000-000000000000'),
               'authenticated', 'authenticated', 'mcp-member@orbit.local', 'x', now(), now(), now(),
               '{"provider":"email","providers":["email"]}', '{}', '', '', '', ''
        on conflict do nothing`,
-      `insert into public.profiles (id, email, display_name) values ('${MEMBER}', 'mcp-member@orbit.local', 'MCP Member Probe') on conflict do nothing`,
-      `insert into public.workspaces (name, slug, owner_id) values ('MCP ops world', 'mcp-ops-world', '${OWNER}') on conflict do nothing`,
+      `insert into public.accounts (id, email, display_name) values ('${MEMBER}', 'mcp-member@orbit.local', 'MCP Member Probe') on conflict do nothing`,
+      `insert into public.workspaces (name, slug) values ('MCP ops world', 'mcp-ops-world') on conflict do nothing`,
       `select id from public.workspaces where slug = 'mcp-ops-world'`,
     );
     WS = sql(`select id from public.workspaces where slug = 'mcp-ops-world'`).trim();
     sql(
-      `insert into public.workspace_members (workspace_id, user_id, role) values ('${WS}', '${OWNER}', 'owner') on conflict do nothing`,
-      `insert into public.workspace_members (workspace_id, user_id, role) values ('${WS}', '${MEMBER}', 'member') on conflict do nothing`,
+      `select public.join_workspace('${WS}', '${OWNER}', 'owner')`,
+      `select public.join_workspace('${WS}', '${MEMBER}', 'member')`,
     );
   });
 
@@ -139,17 +139,20 @@ d('mcp per-op functions (local stack)', () => {
     // grant) — a mention on someone who cannot see the board is
     // deliberately withheld (check_mention_access's contract).
     sql(
-      `insert into public.board_access (board_id, user_id, access) values ('${BOARD}', '${MEMBER}', 'edit') on conflict do nothing`,
+      `insert into public.board_access (board_id, team_id, access) values ('${BOARD}', public.person_of('${WS}', '${MEMBER}'), 'edit') on conflict do nothing`,
     );
+    const memberPerson = sql(
+      `select public.person_of((select workspace_id from public.boards where id = '${BOARD}'), '${MEMBER}')`,
+    ).trim();
     sql(
-      `select public.mcp_exec('${OWNER}', 'add_comment', jsonb_build_object('card_id', '${cardOut}', 'body', 'hello [member](user:${MEMBER})'))`,
+      `select public.mcp_exec('${OWNER}', 'add_comment', jsonb_build_object('card_id', '${cardOut}', 'body', 'hello [member](team:${memberPerson})'))`,
     );
     const commentCount = sql(
-      `select count(*) from public.card_comments where card_id = '${cardOut}'`,
+      `select count(*) from public.messages where card_id = '${cardOut}'`,
     ).trim();
     expect(commentCount).toBe('1');
     const mentionCount = sql(
-      `select count(*) from public.notifications where user_id = '${MEMBER}' and kind = 'mention' and card_id = '${cardOut}'`,
+      `select count(*) from public.notifications n join public.events e on e.id = n.event_id where n.account_id = '${MEMBER}' and e.kind = 'mention' and e.card_id = '${cardOut}'`,
     ).trim();
     expect(mentionCount).toBe('1');
 
@@ -159,7 +162,7 @@ d('mcp per-op functions (local stack)', () => {
     ).trim();
     expect(agentFlags).toBe('t');
     const commentAgent = sql(
-      `select agent from public.card_comments where card_id = '${cardOut}'`,
+      `select agent from public.messages where card_id = '${cardOut}'`,
     ).trim();
     expect(commentAgent).toBe('t');
   });

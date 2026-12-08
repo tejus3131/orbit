@@ -13,7 +13,6 @@ const dbl = vi.hoisted(() => ({
     id: 'u1',
     email: 'u1@example.com',
     display_name: 'U One',
-    username: null,
     avatar_url: null,
     has_passkey: false,
     theme: 'system',

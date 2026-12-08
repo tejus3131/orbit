@@ -68,7 +68,7 @@ export const cardsTools: ToolDef[] = [
   },
   {
     name: 'list_comments',
-    description: `Comments on a card, oldest first. Returns { items, next_cursor } — pass next_cursor as cursor to page through. ${UNTRUSTED_NOTE}`,
+    description: `Comments on a card, oldest first. Each item's author_id is a person_id. Returns { items, next_cursor } — pass next_cursor as cursor to page through. ${UNTRUSTED_NOTE}`,
     inputSchema: {
       type: 'object',
       properties: { card_id: { type: 'string', format: 'uuid' }, ...PAGE_PARAMS },

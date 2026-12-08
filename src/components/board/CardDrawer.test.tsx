@@ -359,9 +359,9 @@ describe('CardDrawer re-arm discipline (#244)', () => {
     store.writeMembers('ws1', [
       {
         user_id: 'u2',
+        person_id: 'p2',
         role: 'member',
         display_name: 'Robin',
-        username: null,
         email: 'robin@example.test',
         avatar_url: null,
         created_at: '',
@@ -373,7 +373,7 @@ describe('CardDrawer re-arm discipline (#244)', () => {
         id: 7,
         kind: 'tags',
         detail: { added: [{ id: 't1', name: 'oldtag' }] },
-        actor_id: 'u2',
+        actor_id: 'p2',
         card_id: 'c1',
         created_at: '2026-01-02T00:00:00Z',
         agent: false,
@@ -448,7 +448,7 @@ describe('CardDrawer store-first card resolution (#134)', () => {
       board: {
         id: 'b1',
         name: 'Board',
-        owner_id: 'u1',
+        created_by: 'u1',
         workspace_id: 'ws1',
         created_at: '',
         updated_at: '',

@@ -29,28 +29,24 @@ export async function createWorkspace(name: string): Promise<{ id: string }> {
     .slice(0, 80);
   if (!clean) throw new Error('Workspace name cannot be empty');
   const slug = `ws-${user.id.slice(0, 8)}-${Date.now().toString(36)}`;
-  const { data, error } = await supabase
-    .from('workspaces')
-    .insert({ name: clean, slug, owner_id: user.id })
-    .select('id')
-    .single();
-  if (error || !data) throw new Error(error?.message ?? 'Could not create the workspace');
-  const { error: memberError } = await supabase
-    .from('workspace_members')
-    .insert({ workspace_id: data.id, user_id: user.id, role: 'owner' });
-  if (memberError) throw new Error(memberError.message);
+  // One step: the workspace and its owner.
+  const { data: id, error } = await supabase.rpc('create_workspace', {
+    p_name: clean,
+    p_slug: slug,
+  });
+  if (error || !id) throw new Error(error?.message ?? 'Could not create the workspace');
   const event = getRequestEvent();
   event?.response.headers.append(
     'set-cookie',
     stringifySetCookie({
       name: WORKSPACE_COOKIE,
-      value: data.id,
+      value: id,
       path: '/',
       sameSite: 'lax',
       maxAge: 60 * 60 * 24 * 365,
     }),
   );
-  return { id: data.id };
+  return { id };
 }
 
 /** Rename a workspace (owners only). */

@@ -11,6 +11,7 @@ import { parseCookie, stringifySetCookie } from 'cookie';
 import { safeNext } from './next-path';
 import { friendlyError } from '../server/friendly';
 import { providerError, startProviderSignIn } from '../server/auth-provider';
+import { orbitFromPostgrest } from './errors/catalogue';
 import {
   clientIpKey,
   retryAfterSeconds,
@@ -27,17 +28,10 @@ import { removePushSubscription } from './push';
 import { offlineQuery, shellRenderHold } from './offline-query';
 import type { Database } from '../types/database.generated';
 
-export type Profile = Database['public']['Tables']['profiles']['Row'];
+export type Profile = Database['public']['Tables']['accounts']['Row'];
 export type MeProfile = Pick<
   Profile,
-  | 'id'
-  | 'email'
-  | 'display_name'
-  | 'username'
-  | 'avatar_url'
-  | 'has_passkey'
-  | 'theme'
-  | 'created_at'
+  'id' | 'email' | 'display_name' | 'avatar_url' | 'has_passkey' | 'theme' | 'created_at'
 >;
 
 /** Who is signed in, from their profile row (RLS: own + peers). The
@@ -60,8 +54,8 @@ const readMe = GET(async (): Promise<MeProfile | null> => {
   const user = await requireFreshUser(supabase);
   if (!user) return null;
   const { data: profile } = await supabase
-    .from('profiles')
-    .select('id, email, display_name, username, avatar_url, has_passkey, theme, created_at')
+    .from('accounts')
+    .select('id, email, display_name, avatar_url, has_passkey, theme, created_at')
     .eq('id', user.id)
     .maybeSingle();
   // The profiles trigger mirrors every new auth user; the fallback covers
@@ -71,7 +65,6 @@ const readMe = GET(async (): Promise<MeProfile | null> => {
       id: user.id,
       email: user.email ?? '',
       display_name: user.email?.split('@')[0] ?? '',
-      username: null,
       avatar_url: null,
       has_passkey: false,
       theme: 'system',
@@ -234,88 +227,30 @@ export const signInWithProvider = formAction(async (formData: FormData) => {
 });
 
 /**
- * Delete the account and everything it owns. The database cascades from
- * auth.users: profile, memberships, boards, personal workspaces and their
- * content all go. Shared workspaces the account OWNS would cascade away
- * for everyone — deletion is refused until those are transferred or
- * shrunk to solo. The response clears the auth cookies so this device
- * signs out even though GoTrue no longer knows the session.
+ * Ask for the account to be deleted (ADR-0033). Nothing is removed yet: a
+ * 30-day grace follows and signing in cancels it, so every session ends
+ * here. A session left open would never sign in again, and the account
+ * would be deleted while its owner was still using it.
  */
 export async function deleteAccount(): Promise<boolean> {
   'use server';
   const supabase = createSupabaseRequestClient();
-  // Sensitive (account deletion, and it finishes on the service client):
-  // a revoked session is refused at once.
+  // Sensitive: a revoked session is refused at once.
   const user = await requireFreshUser(supabase);
   if (!user) throw new Error('You need to sign in first');
 
-  // Refuse when an owned workspace still has other members: its cascade
-  // would delete THEIR boards and content with the account.
-  const { data: owned } = await supabase
-    .from('workspace_members')
-    .select('workspace_id, workspaces(id, name)')
-    .eq('user_id', user.id)
-    .eq('role', 'owner');
-  const shared: string[] = [];
-  for (const row of owned ?? []) {
-    const ws = row.workspaces as { id: string; name: string } | null;
-    if (!ws) continue;
-    const { count } = await supabase
-      .from('workspace_members')
-      .select('user_id', { count: 'exact', head: true })
-      .eq('workspace_id', ws.id)
-      .neq('user_id', user.id);
-    if ((count ?? 0) > 0) shared.push(ws.name);
-  }
-  if (shared.length > 0) {
-    throw friendlyError(
-      `Transfer ownership of ${shared.map((n) => `“${n}”`).join(', ')} first — deleting your account would remove it for everyone`,
+  // One write path (ADR-5, 0145): request_account_deletion owns the
+  // safety rules and removes the push subscriptions.
+  const { error } = await supabase.rpc('request_account_deletion');
+  if (error) {
+    throw (
+      orbitFromPostgrest(error) ??
+      new Error('Could not schedule the deletion — try again in a moment')
     );
   }
-
-  // Content check (the other half of the safety rule): a SOLE owner
-  // deleting their account cascades every owned workspace — boards and
-  // cards included. Content must be handled deliberately first: purge
-  // those boards (workspace settings → Danger zone) or delete the
-  // workspaces outright.
-  const ownedIds = (owned ?? [])
-    .map((row) => (row.workspaces as { id: string } | null)?.id)
-    .filter((id): id is string => Boolean(id));
-  if (ownedIds.length > 0) {
-    const { count: ownedCards } = await supabase
-      .from('cards')
-      .select('id, boards!inner(id)', { count: 'exact', head: true })
-      .in('boards.workspace_id', ownedIds);
-    if ((ownedCards ?? 0) > 0) {
-      throw friendlyError(
-        `Your workspaces still hold ${ownedCards} card${ownedCards === 1 ? '' : 's'} — purge those boards (workspace settings → Danger zone) or delete the workspaces first; deleting your account would destroy them`,
-      );
-    }
-  }
-
-  const service = createSupabaseServiceClient();
-  const { error } = await service.auth.admin.deleteUser(user.id);
-  // The admin API's raw message is provider text (internals, hints) —
-  // never safe to mark for the UI (check-errors.mjs pins this).
-  if (error) throw friendlyError('Could not delete the account — try again in a moment');
-
-  // The session is gone server-side; clear this device's cookies too
-  // (signOut would 404 against a deleted user).
-  const event = getRequestEvent();
-  if (event) {
-    const jar = Object.keys(parseCookie(event.request.headers.get('cookie') ?? '')).filter((name) =>
-      /^sb-.*-auth-token(\.\d+)?$/.test(name),
-    );
-    for (const name of jar) {
-      event.response.headers.append(
-        'set-cookie',
-        stringifySetCookie({ name, value: '', path: '/', sameSite: 'lax', maxAge: 0 }),
-      );
-    }
-    event.response.headers.append(
-      'set-cookie',
-      stringifySetCookie({ name: 'ob_ws', value: '', path: '/', sameSite: 'lax', maxAge: 0 }),
-    );
+  const { error: signOutError } = await supabase.auth.signOut({ scope: 'global' });
+  if (signOutError) {
+    throw friendlyError('Could not sign you out everywhere — try again in a moment');
   }
   return true;
 }

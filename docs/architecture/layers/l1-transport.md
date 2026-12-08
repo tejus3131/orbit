@@ -4,7 +4,7 @@
 **Status:** Active  
 **Owner:** Tejus Gupta <hello@tejusgupta.dev>  
 **Created:** 2026-11-26  
-**Last verified:** 2026-12-07  
+**Last verified:** 2026-12-08  
 **Describes:** target (Owns, May not, Rules, worked example) + current (Known violations)  
 **Review trigger:** the L1 boundary or event shape changes  
 **Purpose:** The L1 contract: typed row events between server and store.
@@ -141,12 +141,11 @@ knows nothing about what the entities mean.
    sends a data-less `rotate` notice (`{"type":"rotate"}`, exception-
    guarded: a failed send never aborts the write) on the OLD topic
    name. AFTER row triggers fire it on every access-removal path:
-   `workspace_members` (delete, and the demoting owner/admin → member
-   role change), `board_access` and `board_team_access` (delete, and
-   the edit → view reduction), `team_members` delete, and the
-   `boards.owner_id` handover — so team deletes, account deletion and
-   workspace deletes rotate through their cascades, and a dead scope
-   (its row already gone) is skipped. Granting never bumps: no INSERT
+   `team_members` delete (leaving is a person seat going), the demoting
+   owner/admin → member role change on the person team, and
+   `board_access` delete or edit → view reduction — so team deletes and
+   account deletion rotate through their cascades. A dying or dead
+   workspace is skipped. Granting never bumps: no INSERT
    trigger, and the UPDATE triggers admit only the reducing transition.
    Presence and the workspace relay version the same way (D5): the same
    paths bump 'presence' and 'relay' scope rows.
@@ -164,7 +163,7 @@ knows nothing about what the entities mean.
    workspace_members changes, and workspace_invites addressed to them
    (create, revoke, and accept-elsewhere — the invitee's email resolves
    to their profile), and — migration 0139, card #296 — the owner's own
-   `user_profile` notice (theme, name, avatar or username changed on any
+   `user_profile` notice (theme, name, avatar changed on any
    device; the owner's targeted read of their own row is the truth). The user scope is unversioned and its notices
    carry no `rev` (the targeted RLS-scoped read is the truth), so it is
    keyed by the user's own uid and **a workspace removal cannot revoke

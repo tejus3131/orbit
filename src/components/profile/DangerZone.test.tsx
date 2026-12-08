@@ -13,7 +13,6 @@ const dbl = vi.hoisted(() => {
     id: 'u1',
     email: 'u1@example.com',
     display_name: 'U One',
-    username: null,
     avatar_url: null,
     has_passkey: false,
     theme: 'system',
@@ -77,7 +76,7 @@ describe('DangerZone (#114 arming)', () => {
     expect(dbl.deleteAccount).toHaveBeenCalled();
     expect(dbl.armSignOut).toHaveBeenCalledWith('u1');
     expect(dbl.revalidate).toHaveBeenCalledWith('me');
-    expect(dbl.navigate).toHaveBeenCalledWith('/');
+    expect(dbl.navigate).toHaveBeenCalledWith('/sign-in?deletion=scheduled');
   });
 
   it('a refused delete leaves no arm behind', async () => {

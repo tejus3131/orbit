@@ -12,7 +12,7 @@ import { type Member, type TeamView } from '../../lib/workspaces';
  *  so every rendered @/# is an actual reference. */
 /** A textarea that knows the board and LOOKS like Slack:
  *  - typing `@` offers members, `#` offers cards; picking inserts the
- *    real reference (`@[Name](user:id)` / `#N`) — but the box shows a
+ *    real reference (`@[Name](team:id)` / `#N`) — but the box shows a
  *    clean chip instead of the raw markdown (a synced backdrop renders
  *    the highlight while the textarea's own text stays transparent);
  *  - `sendOnEnter` gives comment boxes Enter-to-send (Shift+Enter
@@ -125,7 +125,7 @@ export function SmartTextarea(props: {
   const renderValue = (value: string) => {
     if (!root) return;
     root.textContent = '';
-    const pattern = /\[([^\]\n]+)\]\((user|team|tag|card|board|all):([0-9a-f-]{36}|everyone)\)/g;
+    const pattern = /\[([^\]\n]+)\]\((team|tag|card|board|all):([0-9a-f-]{36}|everyone)\)/g;
     let last = 0;
     let match: RegExpExecArray | null;
     const appendText = (text: string) => {
@@ -139,15 +139,14 @@ export function SmartTextarea(props: {
       const chip = document.createElement('span');
       chip.contentEditable = 'false';
       chip.className =
-        kind === 'user' || kind === 'team' || kind === 'all'
+        kind === 'team' || kind === 'all'
           ? kind === 'all'
             ? 'orb-chip orb-chip-all'
             : 'orb-chip orb-chip-user'
           : kind === 'tag'
             ? 'orb-chip orb-chip-tag'
             : 'orb-chip orb-chip-card';
-      if (kind === 'user' || kind === 'team' || kind === 'all')
-        chip.setAttribute('data-mention', `${kind}:${id}`);
+      if (kind === 'team' || kind === 'all') chip.setAttribute('data-mention', `${kind}:${id}`);
       else if (kind === 'tag') chip.setAttribute('data-tag', id);
       else if (kind === 'board') chip.setAttribute('data-board', id);
       else chip.setAttribute('data-cross', id);
@@ -155,7 +154,7 @@ export function SmartTextarea(props: {
       // so only prefix when it's missing — otherwise a re-edit doubles
       // it into ##name. People and teams take @; cards and boards
       // render bare (the board chip names the board itself).
-      chip.textContent = `${kind === 'tag' ? (match[1].startsWith('#') ? '' : '#') : kind === 'user' || kind === 'team' || kind === 'all' ? '@' : ''}${match[1]}`;
+      chip.textContent = `${kind === 'tag' ? (match[1].startsWith('#') ? '' : '#') : kind === 'team' || kind === 'all' ? '@' : ''}${match[1]}`;
       root.appendChild(chip);
       last = pattern.lastIndex;
     }
@@ -211,12 +210,12 @@ export function SmartTextarea(props: {
         .map((member) => {
           const label = (member.display_name ?? member.email ?? 'member').replace(/[\]([]/g, '');
           return {
-            key: member.user_id,
+            key: member.person_id,
             label,
             hint: member.email ?? undefined,
             chip: makeChip(
               'orb-chip orb-chip-user',
-              ['data-mention', `user:${member.user_id}`],
+              ['data-mention', `team:${member.person_id}`],
               null,
               `@${label}`,
             ),

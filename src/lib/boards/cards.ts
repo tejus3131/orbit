@@ -80,8 +80,8 @@ export async function updateCard(
   if (patch.tagIds !== undefined)
     arg.tag_ids = [...new Set(patch.tagIds)].filter((tagId) => /^[0-9a-f-]{36}$/i.test(tagId));
   if (patch.assignees !== undefined)
-    arg.assignees = [...new Set(patch.assignees)].filter((userId) =>
-      /^[0-9a-f-]{36}$/i.test(userId),
+    arg.assignees = [...new Set(patch.assignees)].filter((teamId) =>
+      /^[0-9a-f-]{36}$/i.test(teamId),
     );
   // A card opened mid-provisional still carries its temp id — the op
   // resolves it to the durable row (same client_op) inside the call.

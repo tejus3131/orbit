@@ -4,7 +4,7 @@
 // route, beside the search effect that fills them.
 import { For, Show } from 'solid-js';
 
-import { Avatar } from '../Avatar';
+import { AssigneeAvatar } from '../board/AssigneeAvatar';
 import { PanelBoundary } from '../PanelBoundary';
 import { PriorityPill } from '../PriorityPill';
 import { createWindowList } from '../../lib/create-window-list';
@@ -18,7 +18,7 @@ export function SearchResults(props: {
   detail: () => WorkspaceDetail | null;
 }) {
   const memberName = (id: string | null) =>
-    props.detail()?.members.find((m) => m.user_id === id)?.display_name ?? null;
+    props.detail()?.members.find((m) => m.person_id === id)?.display_name ?? null;
 
   // Windowed results (card #139, perf rule 10): a query matching hundreds
   // of cards paints a window around the scroll position, not the world.
@@ -103,18 +103,12 @@ export function SearchResults(props: {
                           )}
                         </For>
                         <For each={hit.assignees}>
-                          {(userId) => {
-                            const person = () =>
-                              props.detail()?.members.find((m) => m.user_id === userId);
-                            return (
-                              <Avatar
-                                src={person()?.avatar_url}
-                                name={person()?.display_name}
-                                email={person()?.email}
-                                size="sm"
-                              />
-                            );
-                          }}
+                          {(teamId) => (
+                            <AssigneeAvatar
+                              teamId={teamId}
+                              members={props.detail()?.members ?? []}
+                            />
+                          )}
                         </For>
                       </div>
                     </div>

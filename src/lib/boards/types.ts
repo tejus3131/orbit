@@ -13,7 +13,7 @@ export type TagView = { id: string; name: string };
 export type CardView = CardRow & {
   comment_count: number;
   last_comment_at: string | null;
-  /** Profiles assigned to this card (user ids — resolve against members). */
+  /** Teams assigned to this card: a person's own, or a group. */
   assignees: string[];
   /** Tags linked to this card (stable rows — same name, same id). */
   tags: TagView[];

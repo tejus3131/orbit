@@ -44,7 +44,7 @@ const snapshot = (cards: CardView[] = [], revision = 1): BoardSnapshot => ({
   board: {
     id: 'b1',
     name: 'Board',
-    owner_id: 'u1',
+    created_by: 'u1',
     workspace_id: 'w1',
     created_at: '',
     updated_at: '',

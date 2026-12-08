@@ -121,6 +121,7 @@ export async function loadWorkspaceDetail(
     { data: teamRows },
     { data: accessRows },
     { data: teamAccessRows },
+    { data: personRows },
   ] = await Promise.all([
     myRoleIn(supabase, workspaceId),
     supabase
@@ -130,7 +131,7 @@ export async function loadWorkspaceDetail(
       .maybeSingle(),
     supabase
       .from('workspace_members')
-      .select('user_id, role, created_at, profiles(display_name, username, email, avatar_url)')
+      .select('user_id, role, created_at, profiles:accounts(display_name, email, avatar_url)')
       .eq('workspace_id', workspaceId)
       .order('created_at'),
     // RLS hides pending invites from non-admins — that's fine, the UI
@@ -151,16 +152,21 @@ export async function loadWorkspaceDetail(
       .select('id, name, description')
       .eq('workspace_id', workspaceId)
       .order('name'),
-    // Teams (workspace-scoped) and the two access tables, which the old
-    // shape fetched unfiltered and filtered here anyway — board_access
-    // per its boards, board_team_access per this workspace's boards.
+    // Teams (workspace-scoped) and the board grants, people's and teams',
+    // fetched unfiltered and filtered here by this workspace's boards.
     supabase
       .from('teams')
       .select('id, name, description, deactivated_at')
       .eq('workspace_id', workspaceId)
+      .eq('kind', 'group')
       .order('name'),
-    supabase.from('board_access').select('board_id, user_id, access'),
-    supabase.from('board_team_access').select('board_id, team_id, access'),
+    supabase.from('board_person_grants').select('board_id, user_id, access'),
+    supabase.from('board_team_grants').select('board_id, team_id, access'),
+    supabase
+      .from('teams')
+      .select('id, account_id')
+      .eq('workspace_id', workspaceId)
+      .eq('kind', 'person'),
   ]);
   // (The session half of #251 threw above; this is the member half.)
   if (!myRole) return null;
@@ -209,6 +215,8 @@ export async function loadWorkspaceDetail(
     teamAccess[row.board_id] = list;
   }
 
+  const personOf = new Map((personRows ?? []).map((row) => [row.account_id, row.id]));
+
   return {
     workspace: workspace
       ? {
@@ -221,15 +229,14 @@ export async function loadWorkspaceDetail(
     members: (members ?? []).map((m) => {
       const joined = m.profiles as {
         display_name: string | null;
-        username: string | null;
         email: string | null;
         avatar_url: string | null;
       } | null;
       return {
         user_id: m.user_id,
+        person_id: personOf.get(m.user_id) ?? '',
         role: m.role as WorkspaceRole,
         display_name: joined?.display_name ?? null,
-        username: joined?.username ?? null,
         email: joined?.email ?? null,
         avatar_url: joined?.avatar_url ?? null,
         created_at: m.created_at,
@@ -310,7 +317,7 @@ export async function myProfileForRelay(workspaceId: string): Promise<{
   const role = await myRoleIn(supabase, workspaceId);
   if (!role) return null;
   const { data: profile } = await supabase
-    .from('profiles')
+    .from('accounts')
     .select('display_name, avatar_url')
     .eq('id', user.id)
     .maybeSingle();

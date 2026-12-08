@@ -43,8 +43,8 @@ which also revisits ADR-0024.
 | agent connections to this workspace                  | stop working here                         | erased                 |
 | email, sign-in, passkeys, devices, push, preferences | kept with the account                     | **erased**             |
 
-Today deleting an account **removes** the person's comments and messages,
-and history often reads "Someone".
+Since `0145` the stored data behaves this way. The "Former member" and
+"Deactivated" marks are not on screen yet.
 
 A person may ask for their name and photo to be removed. The profile then
 reads "Deleted user" everywhere; the words they wrote stay.
@@ -61,9 +61,6 @@ This is a product proposal, not legal advice. Have it checked before launch.
   with this workspace, with your name, even if you leave."
 - Honour removal requests (a right under GDPR and India's DPDP Act that a
   notice cannot remove).
-- **Today the privacy page is wrong:** it says deleting an account removes
-  your boards, cards and chats. They stay with the workspace. Fix it
-  before any of this.
 
 ## Journeys
 

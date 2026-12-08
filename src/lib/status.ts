@@ -82,21 +82,30 @@ export async function readMyStatus(): Promise<MyStatus> {
   const supabase = createSupabaseRequestClient();
   const user = await requireUser(supabase);
   if (!user) return EMPTY;
-  const { data } = await supabase
-    .from('user_status')
-    .select('emoji, label, clear_at, dnd, presets, work_start, work_end, workdays')
-    .eq('user_id', user.id)
-    .maybeSingle();
-  if (!data) return EMPTY;
+  // The combined read (0145): the current status lives on the person
+  // teams, presets and work hours in status_settings — get_my_status
+  // returns both in the shape the old user_status row had.
+  const { data, error } = await supabase.rpc('get_my_status');
+  if (error || !data) return EMPTY;
+  const row = data as {
+    emoji: string | null;
+    label: string | null;
+    clear_at: string | null;
+    dnd: boolean | null;
+    presets: StatusPreset[] | null;
+    work_start: string | null;
+    work_end: string | null;
+    workdays: number[] | null;
+  };
   return {
-    emoji: data.emoji ?? null,
-    label: data.label ?? null,
-    clearAt: data.clear_at ?? null,
-    dnd: data.dnd ?? false,
-    presets: (data.presets ?? []) as StatusPreset[],
-    workStart: data.work_start ?? null,
-    workEnd: data.work_end ?? null,
-    workdays: (data.workdays ?? []) as number[],
+    emoji: row.emoji ?? null,
+    label: row.label ?? null,
+    clearAt: row.clear_at ?? null,
+    dnd: row.dnd ?? false,
+    presets: row.presets ?? [],
+    workStart: row.work_start ?? null,
+    workEnd: row.work_end ?? null,
+    workdays: row.workdays ?? [1, 2, 3, 4, 5],
   };
 }
 
@@ -221,17 +230,22 @@ export async function setWorkHours(input: {
 export async function statusOf(userId: string): Promise<PublicStatus | null> {
   'use server';
   const supabase = createSupabaseRequestClient();
+  // Status lives on the person teams (0145); every team of the account
+  // wears the same one, the newest stamp wins.
   const { data } = await supabase
-    .from('user_status')
-    .select('emoji, label, clear_at, dnd')
-    .eq('user_id', userId)
+    .from('teams')
+    .select('status_emoji, status_label, status_clear_at, status_dnd')
+    .eq('kind', 'person')
+    .eq('account_id', userId)
+    .order('status_updated_at', { ascending: false, nullsFirst: false })
+    .limit(1)
     .maybeSingle();
   if (!data) return null;
   const status: PublicStatus = {
-    emoji: data.emoji ?? null,
-    label: data.label ?? null,
-    clearAt: data.clear_at ?? null,
-    dnd: data.dnd ?? false,
+    emoji: data.status_emoji ?? null,
+    label: data.status_label ?? null,
+    clearAt: data.status_clear_at ?? null,
+    dnd: data.status_dnd ?? false,
   };
   return isActive({ clearAt: status.clearAt }) ? status : null;
 }

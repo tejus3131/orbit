@@ -188,15 +188,15 @@ const NOTICE_READS: Record<RtNoticeEntity, { table: string; columns: string; byB
     board: {
       table: 'boards',
       columns:
-        'id, name, description, workspace_id, owner_id, access_delegation, client_op, retired_at, retired_by, created_at, updated_at',
+        'id, name, description, workspace_id, created_by, access_delegation, client_op, retired_at, retired_by, created_at, updated_at',
     },
     board_access: {
-      table: 'board_access',
+      table: 'board_person_grants',
       columns: 'board_id, user_id, workspace_id, access',
       byBoard: true,
     },
     board_team_access: {
-      table: 'board_team_access',
+      table: 'board_team_grants',
       columns: 'board_id, team_id, workspace_id, access',
       byBoard: true,
     },
@@ -208,11 +208,10 @@ const NOTICE_READS: Record<RtNoticeEntity, { table: string; columns: string; byB
     },
     // 0139's theme notice: the consumer re-reads its own profile (the
     // theme sync's onNotices path); this entry only satisfies the table.
-    user_profile: { table: 'profiles', columns: 'id, theme' },
+    user_profile: { table: 'accounts', columns: 'id, theme' },
     notification: {
       table: 'notifications',
-      columns:
-        'id, user_id, kind, card_id, board_id, actor_id, subject_id, subject_team_id, href, agent, body, created_at, seen_at',
+      columns: 'id, account_id, event_id, created_at, seen_at',
     },
   };
 

@@ -31,6 +31,16 @@ export default function SearchPage() {
   // a refresh (the stream re-yields, the search re-runs). The rt v2
   // branch lives with the subscription (create-detail-live.ts).
   const [detail, setDetail] = createSignal<WorkspaceDetail | null>(null);
+  /** A person's cards include the ones assigned to their groups. */
+  const withGroups = (ids: string[]) => {
+    const accounts = new Set(
+      (detail()?.members ?? []).filter((m) => ids.includes(m.person_id)).map((m) => m.user_id),
+    );
+    const groups = (detail()?.teams ?? []).filter((team) =>
+      team.members.some((m) => accounts.has(m.user_id)),
+    );
+    return [...new Set([...ids, ...groups.map((team) => team.id)])];
+  };
   const [dirty, setDirty] = createSignal(true);
   createDetailLive({
     workspaceId,
@@ -123,6 +133,7 @@ export default function SearchPage() {
       tags: selectedTags(),
       priorities: priorities(),
       assignees: assignees(),
+      assigneeTeams: withGroups(assignees()),
       creators: creators(),
       untagged: untagged(),
       resolved: resolved(),
@@ -148,7 +159,7 @@ export default function SearchPage() {
         ...(filters.boards.length > 0 ? { boardIds: filters.boards } : {}),
         ...(filters.tags.length > 0 ? { tagIds: filters.tags } : {}),
         ...(filters.priorities.length > 0 ? { priorities: filters.priorities } : {}),
-        ...(filters.assignees.length > 0 ? { assigneeIds: filters.assignees } : {}),
+        ...(filters.assignees.length > 0 ? { assigneeIds: filters.assigneeTeams } : {}),
         ...(filters.creators.length > 0 ? { creatorIds: filters.creators } : {}),
         ...(filters.untagged ? { untagged: true } : {}),
       })

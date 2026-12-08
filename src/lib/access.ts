@@ -88,7 +88,7 @@ export async function checkMentionAccess(
   if (blocked.length === 0) return [];
   const { data: members } = await supabase
     .from('workspace_members')
-    .select('user_id, workspace_id, profiles(display_name, email)')
+    .select('user_id, workspace_id, profiles:accounts(display_name, email)')
     .in('user_id', blocked)
     .order('created_at');
   const names = new Map(
@@ -277,14 +277,18 @@ export async function checkTeamMentionAccess(
   const ids = [...new Set(teamIds)].filter((id) => UUID.test(id));
   if (ids.length === 0) return [];
   const { data: grants } = await supabase
-    .from('board_team_access')
+    .from('board_team_grants')
     .select('team_id')
     .eq('board_id', boardId)
     .in('team_id', ids);
   const granted = new Set((grants ?? []).map((row) => row.team_id as string));
   const blocked = ids.filter((id) => !granted.has(id));
   if (blocked.length === 0) return [];
-  const { data: teams } = await supabase.from('teams').select('id, name').in('id', blocked);
+  const { data: teams } = await supabase
+    .from('teams')
+    .select('id, name')
+    .eq('kind', 'group')
+    .in('id', blocked);
   return (teams ?? []).map((team) => ({ teamId: team.id, name: team.name }));
 }
 
@@ -292,7 +296,7 @@ export async function checkTeamMentionAccess(
  * Grant the mentioned teams access and notify everyone: each member gets
  * their (withheld) mention + an access note, the granter gets one
  * confirmation row per team. The op's gate mirrors the
- * board_team_access INSERT policy exactly.
+ * board_access INSERT policy exactly.
  */
 export async function grantTeamMentionAccess(input: {
   boardId: string;

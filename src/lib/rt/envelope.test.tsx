@@ -38,7 +38,7 @@ const snapshot = (cards: CardView[]): BoardSnapshot => ({
   board: {
     id: 'b1',
     name: 'Board',
-    owner_id: 'u1',
+    created_by: 'u1',
     workspace_id: 'w1',
     created_at: '',
     updated_at: '',
@@ -190,9 +190,9 @@ describe('envelopeToFoldEvents', () => {
         entity: 'card_assignee',
         id: 'a1',
         op: 'insert',
-        row: { card_id: 'c1', user_id: 'u2' },
+        row: { card_id: 'c1', team_id: 'u2' },
       }).events,
-    ).toEqual([{ kind: 'card-assignee-set', cardId: 'c1', userId: 'u2', assigned: true }]);
+    ).toEqual([{ kind: 'card-assignee-set', cardId: 'c1', teamId: 'u2', assigned: true }]);
     expect(
       envelopeToFoldEvents({
         entity: 'card_counter',
@@ -240,9 +240,9 @@ describe('envelopeToFoldEvents', () => {
         entity: 'card_assignee',
         id: 'c1',
         op: 'delete',
-        row: { card_id: 'c1', user_id: 'u2', board_id: 'b1', assigned_at: '2026-12-05T00:00:00Z' },
+        row: { card_id: 'c1', team_id: 'u2', board_id: 'b1', assigned_at: '2026-12-05T00:00:00Z' },
       }).events,
-    ).toEqual([{ kind: 'card-assignee-set', cardId: 'c1', userId: 'u2', assigned: false }]);
+    ).toEqual([{ kind: 'card-assignee-set', cardId: 'c1', teamId: 'u2', assigned: false }]);
     expect(
       envelopeToFoldEvents({
         entity: 'card_tag',

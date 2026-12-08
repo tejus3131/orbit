@@ -179,6 +179,8 @@ export const MEMBER = '2d1b3c4e-0000-4000-8000-00000000b156';
 export const world: {
   owner: string;
   member: string;
+  /** The member's person team in ws1 — what content points at. */
+  memberPerson: string;
   ws1: string;
   ws2: string;
   board: string;
@@ -206,6 +208,7 @@ export const world: {
 } = {
   owner: OWNER,
   member: MEMBER,
+  memberPerson: '',
   ws1: '',
   ws2: '',
   board: '',
@@ -261,7 +264,7 @@ function seedUser(id: string, email: string, display: string): string {
    -- Upsert, not on-conflict-do-nothing: the auth.users insert trigger
    -- derives profiles.display_name from the email local-part, and the
    -- suite asserts the display names it seeds.
-   insert into public.profiles (id, email, display_name) values ('${id}', '${email}', '${display}')
+   insert into public.accounts (id, email, display_name) values ('${id}', '${email}', '${display}')
    on conflict (id) do update set display_name = excluded.display_name`;
 }
 
@@ -272,7 +275,7 @@ export async function seedWorld(allOps: string[]): Promise<void> {
   await psql(
     'begin',
     "select set_config('orbit.purge', 'on', true)",
-    `delete from public.workspaces where owner_id = '${OWNER}'`,
+    `delete from public.workspaces w where exists (select 1 from public.workspace_members m where m.workspace_id = w.id and m.user_id = '${OWNER}' and m.role = 'owner')`,
     'commit',
   );
   await psql(`delete from public.api_tokens where name = 'mcp-contract-probe'`);
@@ -283,9 +286,8 @@ export async function seedWorld(allOps: string[]): Promise<void> {
   const ws2 = await exec('create_workspace', { name: 'Contract WS two' });
   world.ws1 = ws1.workspace_id as string;
   world.ws2 = ws2.workspace_id as string;
-  await psql(
-    `insert into public.workspace_members (workspace_id, user_id, role) values ('${world.ws1}', '${MEMBER}', 'member') on conflict do nothing`,
-  );
+  await psql(`select public.join_workspace('${world.ws1}', '${MEMBER}', 'member')`);
+  world.memberPerson = await psql(`select public.person_of('${world.ws1}', '${MEMBER}')`);
 
   // The in-scope world (ws1)…
   world.board = (await exec('create_board', { name: 'Contract board', workspace_id: world.ws1 }))
@@ -341,9 +343,11 @@ export async function seedWorld(allOps: string[]): Promise<void> {
     await exec('post_board_message', { board_id: world.board2, body: 'far message' })
   ).message_id as string;
 
-  world.notification = await psql(
-    `insert into public.notifications (user_id, kind, board_id, actor_id, body)
-     values ('${OWNER}', 'mention', '${world.board}', '${MEMBER}', 'contract probe') returning id`,
+  world.notification = crypto.randomUUID();
+  await psql(
+    `select public.notify(jsonb_build_array(jsonb_build_object(
+       'id', '${world.notification}', 'user_id', '${OWNER}', 'kind', 'mention',
+       'board_id', '${world.board}', 'actor_id', '${MEMBER}', 'body', 'contract probe')))`,
   );
 
   // The connections under test. readOnly carries EVERY op in its ws1
@@ -364,7 +368,7 @@ export async function teardownWorld(): Promise<void> {
     await psql(
       'begin',
       "select set_config('orbit.purge', 'on', true)",
-      `delete from public.workspaces where owner_id = '${OWNER}'`,
+      `delete from public.workspaces w where exists (select 1 from public.workspace_members m where m.workspace_id = w.id and m.user_id = '${OWNER}' and m.role = 'owner')`,
       'commit',
     );
   } catch {

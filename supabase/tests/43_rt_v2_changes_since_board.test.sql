@@ -191,15 +191,16 @@ select is(pg_temp.events_visible_as('5eed0000-0000-4000-8000-000000000005'::uuid
   'RLS: the gate is events RLS itself — the outsider sees zero log rows');
 
 -- ── 4. a removed member gets nothing ──────────────────────────────────
-insert into public.board_access (board_id, user_id, workspace_id, access)
-values ((select board_id from fx), '5eed0000-0000-4000-8000-000000000004'::uuid,
+insert into public.board_access (board_id, team_id, workspace_id, access)
+values ((select board_id from fx),
+        public.person_of('5eed0000-0000-4000-8001-00000000000a', '5eed0000-0000-4000-8000-000000000004'),
         '5eed0000-0000-4000-8001-00000000000a'::uuid, 'view');
 select is(pg_temp.events_visible_as('5eed0000-0000-4000-8000-000000000004'::uuid,
                                     (select board_id from fx)) > 0,
           true, 'removed-member: with access, Vic reads the log (not empty-by-broken)');
 delete from public.board_access
 where board_id = (select board_id from fx)
-  and user_id = '5eed0000-0000-4000-8000-000000000004'::uuid;
+  and team_id in (select t.id from public.teams t where t.kind = 'person' and t.account_id = '5eed0000-0000-4000-8000-000000000004'::uuid);
 
 create temp table removed on commit drop as
 select pg_temp.rpc_as('5eed0000-0000-4000-8000-000000000004'::uuid,

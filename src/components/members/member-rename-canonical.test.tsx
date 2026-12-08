@@ -116,9 +116,9 @@ const comment = (id: string, body: string): CommentRow =>
 
 const memberRow = (display_name: string) => ({
   user_id: 'u2',
+  person_id: 'p2',
   role: 'member' as const,
   display_name,
-  username: null,
   email: 'robin@example.test',
   avatar_url: null,
   created_at: '2026-01-01T00:00:00Z',
@@ -132,7 +132,7 @@ afterEach(() => {
 describe('a member display-name rename (the writeMembers path) reaches every surface in one write', () => {
   it('the roster and a rendered @mention chip repaint from one store write, no refetch', async () => {
     vi.mocked(getCardComments).mockImplementation(async () => [
-      comment('cm1', 'handing this to [@Robin](user:u2) today'),
+      comment('cm1', 'handing this to [@Robin](team:p2) today'),
     ]);
 
     const store = createEntityStore();

@@ -8,6 +8,22 @@ create extension if not exists pgtap with schema extensions;
 
 select plan(22);
 
+-- A notification with the event it points at, named as the assertions
+-- below read it.
+create temp view notices with (security_invoker = true) as
+select n.id, n.account_id as user_id, n.seen_at, n.created_at, n.event_id,
+       e.kind, e.board_id, e.card_id, e.agent,
+       e.detail->>'body' as body, e.detail->>'href' as href,
+       a.account_id as actor_id,
+       case when s.kind = 'person' then s.account_id end as subject_id,
+       case when s.kind <> 'person' then s.id end as subject_team_id
+  from public.notifications n
+  join public.events e on e.id = n.event_id
+  left join public.teams a on a.id = e.actor_id
+  left join public.teams s on s.id = e.subject;
+grant select on notices to authenticated, service_role, anon;
+
+
 create temp table ids (k text primary key, v uuid) on commit drop;
 insert into ids values
   ('owner',   '5eed0000-0000-4000-8000-000000000001'),
@@ -31,12 +47,12 @@ end $$;
 grant execute on function pg_temp.mcp(text, text, jsonb) to service_role, authenticated;
 
 create function pg_temp.vic_access() returns text language sql as $$
-  select ba.access from public.board_access ba
+  select ba.access from public.board_person_grants ba
   where ba.board_id = '5eed0000-0000-4000-8003-000000000003' and ba.user_id = '5eed0000-0000-4000-8000-000000000004'
 $$;
 create function pg_temp.reset_vic(p_delegation boolean) returns void language sql as $$
   delete from public.board_access
-   where board_id = '5eed0000-0000-4000-8003-000000000003' and user_id = '5eed0000-0000-4000-8000-000000000004';
+   where board_id = '5eed0000-0000-4000-8003-000000000003' and team_id in (select t.id from public.teams t where t.kind = 'person' and t.account_id = '5eed0000-0000-4000-8000-000000000004');
   update public.boards set access_delegation = p_delegation where id = '5eed0000-0000-4000-8003-000000000003';
 $$;
 
@@ -65,7 +81,7 @@ select pg_temp.reset_vic(true);
 select is(pg_temp.mcp('member', 'grant_board_access', '{"board_id":"5eed0000-0000-4000-8003-000000000003","user_ids":["5eed0000-0000-4000-8000-000000000004"]}')->'data'->'granted_users',
           '1'::jsonb, 'delegation on, member with edit: grant runs');
 select is(pg_temp.vic_access(), 'edit', 'delegation on, member: Vic has edit');
-select cmp_ok((select count(*)::int from public.notifications
+select cmp_ok((select count(*)::int from pg_temp.notices
                where user_id = '5eed0000-0000-4000-8000-000000000004' and kind = 'access_granted'
                  and board_id = '5eed0000-0000-4000-8003-000000000003'), '>=', 1,
               'the grantee is told (access_granted)');
@@ -80,7 +96,7 @@ select is(pg_temp.mcp('admin', 'grant_board_access', '{"board_id":"5eed0000-0000
 
 -- ── request -> resolve ──────────────────────────────────────────────────
 select pg_temp.reset_vic(false);
-delete from public.notifications where kind = 'access_request';
+delete from public.notifications n using public.events e where e.id = n.event_id and e.kind = 'access_request';
 select is(pg_temp.mcp('member', 'request_board_access', '{"board_id":"5eed0000-0000-4000-8003-000000000003","user_ids":["5eed0000-0000-4000-8000-000000000004"],"body":"please"}')->'data'->'asked',
           '2'::jsonb, 'member request: both workspace admins (owner + admin) are asked');
 select is(pg_temp.mcp('member', 'request_board_access', '{"board_id":"5eed0000-0000-4000-8003-000000000003","user_ids":["5eed0000-0000-4000-8000-000000000004"]}')->'data'->'asked',
@@ -94,10 +110,10 @@ select throws_ok($$select pg_temp.mcp('member', 'resolve_access_request', '{"boa
 select is(pg_temp.mcp('admin', 'resolve_access_request', '{"board_id":"5eed0000-0000-4000-8003-000000000003","user_id":"5eed0000-0000-4000-8000-000000000004","grant":true}')->'data'->'askers_notified',
           '1'::jsonb, 'admin resolves (grant): the asker is notified');
 select is(pg_temp.vic_access(), 'edit', 'resolve grant: Vic has edit');
-select is((select count(*)::int from public.notifications where kind = 'access_request'
+select is((select count(*)::int from pg_temp.notices where kind = 'access_request'
              and board_id = '5eed0000-0000-4000-8003-000000000003' and subject_id = '5eed0000-0000-4000-8000-000000000004'),
           0, 'resolve dismisses the request from every admin''s inbox');
-select is((select count(*)::int from public.notifications
+select is((select count(*)::int from pg_temp.notices
            where user_id = '5eed0000-0000-4000-8000-000000000003' and kind = 'access_provided'
              and actor_id = '5eed0000-0000-4000-8000-000000000002'
              and subject_id = '5eed0000-0000-4000-8000-000000000004'), 1, 'the asker gets access_provided from the resolving admin');
@@ -109,7 +125,7 @@ select is(pg_temp.mcp('member', 'request_board_access', '{"board_id":"5eed0000-0
 select is(pg_temp.mcp('owner', 'resolve_access_request', '{"board_id":"5eed0000-0000-4000-8003-000000000003","user_id":"5eed0000-0000-4000-8000-000000000004","grant":false}')->'data'->'granted',
           'false'::jsonb, 'owner denies');
 select is(pg_temp.vic_access(), null, 'deny: no access granted');
-select is((select count(*)::int from public.notifications
+select is((select count(*)::int from pg_temp.notices
            where user_id = '5eed0000-0000-4000-8000-000000000003' and kind = 'access_denied'), 1, 'the asker gets access_denied');
 
 select * from finish();

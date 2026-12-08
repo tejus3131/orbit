@@ -89,10 +89,16 @@ export function SearchFilterBar(props: {
         />
         <FilterDropdown
           label="Assignee"
-          items={(props.detail()?.members ?? []).map((member) => ({
-            value: member.user_id,
-            label: member.display_name ?? member.email ?? 'member',
-          }))}
+          items={[
+            ...(props.detail()?.members ?? []).map((member) => ({
+              value: member.person_id,
+              label: member.display_name ?? member.email ?? 'member',
+            })),
+            ...(props.detail()?.teams ?? []).map((team) => ({
+              value: team.id,
+              label: `${team.name} · team`,
+            })),
+          ]}
           leading={[{ value: '__none', label: 'Unassigned' }]}
           selected={props.assignees()}
           onChange={props.onAssignees}
@@ -101,7 +107,7 @@ export function SearchFilterBar(props: {
         <FilterDropdown
           label="Creator"
           items={(props.detail()?.members ?? []).map((member) => ({
-            value: member.user_id,
+            value: member.person_id,
             label: member.display_name ?? member.email ?? 'member',
           }))}
           selected={props.creators()}

@@ -159,7 +159,7 @@ the workspace topic folds no display-name patch for it, the workspace relay has
 no member-rename op, and the only path that eventually lands the new
 name is the engines' 20-second durable-poll refetch (a full snapshot
 re-read). The journey stands as the criterion's guard; the propagation
-work (a relayed rename op or a profiles binding, the tag-rename
+work (a relayed rename op or a accounts binding, the tag-rename
 treatment) is what turns it green.
 
 J10 measures timings, so it gets the same treatment in reverse: it runs

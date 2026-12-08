@@ -1,6 +1,6 @@
 # Feature: Notifications and push
 
-**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-07 · **Describes:** current · **Cards:** #106, #140, #232
+**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-08 · **Describes:** current · **Cards:** #106, #140, #232
 **Purpose:** The inbox, in-app toasts, and web push: what notifies whom, how loudly, and how it's silenced.
 
 ## What it does (user's words)
@@ -13,13 +13,15 @@ quiet, and each chat can be set to as loud or quiet as I like."
 
 ## Rules & limits
 
-- **Kinds** (`notifications_kind_check`, `0071_review_backstops.sql`):
+- **Kinds** (the event's, `events_notice_kind`, `0143`):
   `mention`, `assignment`, `comment`, `access_request`,
   `access_provided`, `access_denied`, `access_granted`,
   `access_revoked`, `role_changed`, `chat`, `team_added`,
   `team_removed`, `workspace_purged`, `invite`.
-- **Private:** each row belongs to one user (`user_id`). Team mentions
-  fan out to one row per member.
+- **Private:** each row belongs to one account (`account_id`) and points
+  at the event that caused it. Team mentions fan out to one row per
+  member, all on one event. Losing a board hides what was said about it;
+  "your access was removed" and "your request was denied" stay readable.
 - **Who gets mention rows:** only people who can see the board (see the
   mentions spec). Assignment rows aren't access-filtered (see the
   assignees spec).
@@ -29,7 +31,7 @@ quiet, and each chat can be set to as loud or quiet as I like."
     separate inbox section
   - level `none`: nothing
 - **Silencing:**
-  - **DND** (`user_status.dnd`, honouring `clear_at`) suppresses toasts
+  - **DND** (`teams.status_dnd` on person teams, honouring `status_clear_at`) suppresses toasts
     in the browser (`NotificationFeed.tsx` → `dndActive`) **and** push
     on the server (`src/server/push.ts` skips DND users). Rows still
     land in the bell (`0030`).
@@ -52,14 +54,15 @@ quiet, and each chat can be set to as loud or quiet as I like."
   (`notify_card_description_mentions`), the card's assignees
   (`notify_new_assignees`), an access ask (`notify_access_requests`),
   an access grant (`notify_access_grants`), and the member, role,
-  board-access and invite ops. `authenticated` and `anon` hold no
-  INSERT on the table.
+  board-access and invite ops. All of them insert through `notify()`
+  (`0143`), which records the event and its rows together.
+  `authenticated` and `anon` hold no INSERT on the table.
 
 ## Data
 
-`notifications` (`user_id`, `kind`, `card_id`, `board_id`, `actor_id`,
-`subject_id`, `subject_team_id`, `body`, `href`, `seen_at`, `agent`),
-`push_subscriptions`, `chat_prefs`, `user_status`.
+`notifications` (`account_id`, `event_id`, `seen_at`, `created_at`);
+everything shown comes from the event (`events`: kind, board, card, actor,
+subject team, body and link in `detail`, `agent`). `push_subscriptions`, `channel_state`, `teams` (person-status columns), `status_settings`.
 
 ## Web surface
 

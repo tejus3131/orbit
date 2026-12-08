@@ -14,12 +14,12 @@ select concat_ws(' ', 'team_member', team_id, user_id, role)
   from public.team_members where team_id::text like ${SEEDED}
 union all
 select concat_ws(' ', 'board_access', board_id, user_id, access)
-  from public.board_access where board_id::text like ${SEEDED}
+  from public.board_person_grants where board_id::text like ${SEEDED}
 union all
 select concat_ws(' ', 'board_team_access', board_id, team_id, access)
-  from public.board_team_access where board_id::text like ${SEEDED}
+  from public.board_team_grants where board_id::text like ${SEEDED}
 union all
-select concat_ws(' ', 'board', id, name, owner_id, retired_at is not null)
+select concat_ws(' ', 'board', id, name, created_by, retired_at is not null)
   from public.boards where id::text like ${SEEDED}
 union all
 select concat_ws(' ', 'workspace', id, name) from public.workspaces where id::text like ${SEEDED}
@@ -28,7 +28,7 @@ select concat_ws(' ', 'team', id, name) from public.teams where id::text like ${
 union all
 select concat_ws(' ', 'tag', id, name) from public.tags where id::text like ${SEEDED}
 union all
-select concat_ws(' ', 'profile', id, display_name) from public.profiles where id::text like ${SEEDED}
+select concat_ws(' ', 'account', id, display_name) from public.accounts where id::text like ${SEEDED}
 order by 1`;
 
 export const readSeedState = (): string[] => stackQuery(STATE_SQL);

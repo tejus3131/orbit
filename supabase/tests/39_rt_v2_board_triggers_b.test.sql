@@ -37,6 +37,15 @@ create extension if not exists pgtap with schema extensions;
 
 select plan(65);
 
+-- Chat and comments as two lists, to keep the assertions readable.
+create temp view board_messages with (security_invoker = true) as
+  select m.*, public.account_of(m.author) as user_id
+  from public.messages m where m.card_id is null;
+create temp view card_comments with (security_invoker = true) as
+  select m.*, public.account_of(m.author) as user_id
+  from public.messages m where m.card_id is not null;
+grant select, update, delete on board_messages, card_comments to anon, authenticated;
+
 -- ── the probes ────────────────────────────────────────────────────────
 -- The session's base role, restored after every impersonated call.
 create temp table base on commit drop as select current_user as role_name;
@@ -173,7 +182,7 @@ create function pg_temp.card_tag_row_keys() returns text[] language sql as $$
   select array['board_id','card_id','tag_id']
 $$;
 create function pg_temp.card_assignee_row_keys() returns text[] language sql as $$
-  select array['assigned_at','board_id','card_id','user_id']
+  select array['assigned_at','board_id','card_id','team_id']
 $$;
 create function pg_temp.card_counter_row_keys() returns text[] language sql as $$
   select array['board_id','card_id','comment_count','last_comment_at']
@@ -276,8 +285,8 @@ select is(pg_temp.row_keys(pg_temp.last_payload(pg_temp.topic('board', (select w
           'card_tags delete: row carries exactly the pinned columns, from OLD');
 
 -- ── 2. card_assignees ─────────────────────────────────────────────────
-insert into public.card_assignees (card_id, user_id, board_id)
-values ((select id from cardf), '5eed0000-0000-4000-8000-000000000003'::uuid,
+insert into public.card_assignees (card_id, team_id, board_id)
+values ((select id from cardf), public.person_of('5eed0000-0000-4000-8001-00000000000a', '5eed0000-0000-4000-8000-000000000003'),
         (select web_id from twins));
 
 select is(pg_temp.msgs(pg_temp.topic('board', (select web_id from twins)), 'insert',
@@ -341,7 +350,7 @@ select is((select (payload->>'rev')::bigint from realtime.messages
           'card_counters insert: rev equals board_revisions (the comment''s bump, committed first)');
 select pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_delete_comment',
                    jsonb_build_object('comment_id',
-                     (select id from public.card_comments where card_id = (select id from cardf)
+                     (select id from pg_temp.card_comments where card_id = (select id from cardf)
                       and deleted_at is null order by created_at desc limit 1)));
 select is(pg_temp.msgs(pg_temp.topic('board', (select web_id from twins)), 'update',
                        (select id from cardf), 'card_counter'),
@@ -387,11 +396,11 @@ select is(pg_temp.msgs(pg_temp.topic('workspace', '5eed0000-0000-4000-8001-00000
                        'insert', (select id from accb), 'board_access'),
           1::bigint, 'board_access insert: exactly ONE notice on the workspace topic too');
 update public.board_access set access = 'edit'
-where board_id = (select id from accb) and user_id = '5eed0000-0000-4000-8000-000000000003';
+where board_id = (select id from accb) and team_id in (select t.id from public.teams t where t.kind = 'person' and t.account_id = '5eed0000-0000-4000-8000-000000000003');
 select is(pg_temp.msgs_any('board', (select id from accb), 'update', 'board_access'),
           1::bigint, 'board_access update (an escalation): exactly ONE update notice');
 delete from public.board_access
-where board_id = (select id from accb) and user_id = '5eed0000-0000-4000-8000-000000000003';
+where board_id = (select id from accb) and team_id in (select t.id from public.teams t where t.kind = 'person' and t.account_id = '5eed0000-0000-4000-8000-000000000003');
 select is(pg_temp.msgs_any('board', (select id from accb), 'delete', 'board_access'),
           1::bigint, 'board_access delete (a revocation): exactly ONE delete notice');
 select ok(pg_temp.keys_are(pg_temp.last_payload_any('board', (select id from accb),
@@ -417,7 +426,7 @@ select ok(pg_temp.keys_are(pg_temp.last_payload(pg_temp.topic('board', (select i
                                                 'board_team_access'),
                            pg_temp.notice_keys()),
           'board_team_access insert: keys are exactly {entity, id, op} — no row, no rev');
-delete from public.board_team_access
+delete from public.board_access
 where board_id = (select id from accb) and team_id = (select id from teamf);
 select is(pg_temp.msgs_any('board', (select id from accb), 'delete', 'board_team_access'),
           1::bigint, 'board_team_access delete: exactly ONE delete notice');
@@ -553,7 +562,7 @@ select pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_update_car
                    jsonb_build_object('card_id', (select card_id from purged),
                                       'tag_ids', jsonb_build_array((select tag_id from tagf3)),
                                       'assignees',
-                                      jsonb_build_array('5eed0000-0000-4000-8000-000000000003')));
+                                      jsonb_build_array(public.person_of('5eed0000-0000-4000-8001-00000000000a', '5eed0000-0000-4000-8000-000000000003'))));
 select lives_ok(
   $f$ do $$ begin
         perform set_config('orbit.purge', 'on', true);

@@ -90,11 +90,13 @@ export default function Terms() {
 
       <LegalSection n="8" title="Termination and your data">
         <p>
-          You can delete your account at any time (Profile → Delete account); deletion removes your
-          account and its content immediately, subject to the backup retention described in the
-          privacy policy. We may suspend or terminate accounts for acceptable-use violations. On
-          termination, your right to use the service ends; the privacy policy governs what data we
-          retain and for how long.
+          You can ask to delete your account at any time (Profile → Delete account); it is deleted
+          30 days later, and signing in before then cancels the request. Content you added to a
+          workspace shared with others belongs to that workspace and stays there under your name and
+          photo after you leave or delete your account. The privacy policy describes what is erased,
+          what stays and how to ask for your name and photo to be removed. We may suspend or
+          terminate accounts for acceptable-use violations. On termination, your right to use the
+          service ends.
         </p>
       </LegalSection>
 

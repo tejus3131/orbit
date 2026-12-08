@@ -68,9 +68,9 @@ export default function McpDocsPage() {
       <h2 class="mt-8 text-lg font-semibold tracking-tight">Mentions</h2>
       <p class="mt-2 text-sm text-neutral-600 dark:text-neutral-300">
         Chat surfaces and card descriptions mention people, teams, and cards with link syntax:{' '}
-        <code>[Name](user:UUID)</code>, <code>[Team](team:UUID)</code>, and{' '}
-        <code>[Card title](card:UUID)</code> (cross-board cards render as “Board › Card”). Find user
-        ids with <code>list_workspace_members</code> / <code>get_user</code> and team ids with{' '}
+        <code>[Name](team:UUID)</code> and <code>[Card title](card:UUID)</code> (cross-board cards
+        render as “Board › Card”). A mention always names a team: a person’s id is the{' '}
+        <code>person_id</code> from <code>list_workspace_members</code>, and group ids come from{' '}
         <code>list_teams</code>. A mention the target cannot see (no board access) is not delivered
         — the agent should call <code>check_mention_access</code> first, then grant or request
         access based on <code>can_grant</code> / <code>can_request</code>.

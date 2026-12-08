@@ -27,7 +27,7 @@ import { OfflineNote } from '../OfflineNote';
  */
 export function BoardSettings(props: {
   boardId: string;
-  board: { name: string; description: string; owner_id: string | null };
+  board: { name: string; description: string };
   canEdit: boolean;
   isWsAdmin: boolean;
   canRetire: boolean;

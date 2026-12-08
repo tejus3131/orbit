@@ -33,13 +33,11 @@ select u.id, u.id::text, u.id,
 from auth.users u
 where u.id::text like 'de300000-%';
 
-insert into public.workspaces (id, name, slug, owner_id) values
-  ('de300000-0000-4000-8001-000000000001', 'Lumen Studio', 'lumen-studio',
-   'de300000-0000-4000-8000-000000000001');
+insert into public.workspaces (id, name, slug) values
+  ('de300000-0000-4000-8001-000000000001', 'Lumen Studio', 'lumen-studio');
 
-insert into public.workspace_members (workspace_id, user_id, role)
-select 'de300000-0000-4000-8001-000000000001',
-       ('de300000-0000-4000-8000-00000000000' || m.n)::uuid, m.role
+select public.join_workspace('de300000-0000-4000-8001-000000000001',
+       ('de300000-0000-4000-8000-00000000000' || m.n)::uuid, m.role)
 from (values (1, 'owner'), (2, 'admin'), (3, 'member'), (4, 'member'), (5, 'member')) as m(n, role);
 
 -- ── teams ───────────────────────────────────────────────────────────────
@@ -99,7 +97,7 @@ begin
   loop
     v_board := ('de300000-0000-4000-8003-00000000000' || b.n)::uuid;
     v_actor := ('de300000-0000-4000-8000-00000000000' || b.owner)::uuid;
-    insert into public.boards (id, workspace_id, name, owner_id, description)
+    insert into public.boards (id, workspace_id, name, created_by, description)
     values (v_board, v_ws, b.name, v_actor, b.about);
     perform public.log_event(v_actor, 'board.created', 'board', v_board, v_board, null,
                              jsonb_build_object('name', b.name));
@@ -152,7 +150,7 @@ begin
     v_board := ('de300000-0000-4000-8003-00000000000' || c.board)::uuid;
     v_list := ('de300000-0000-4000-8004-0000000000' || c.board || c.list)::uuid;
     v_card := ('de300000-0000-4000-8005-' || lpad(n::text, 12, '0'))::uuid;
-    select owner_id into v_actor from public.boards where id = v_board;
+    select public.account_of(created_by) into v_actor from public.boards where id = v_board;
     v_who := case when c.assignee > 0
                   then ('de300000-0000-4000-8000-00000000000' || c.assignee)::uuid end;
     insert into public.cards (id, board_id, list_id, title, description, position, priority,
@@ -163,7 +161,8 @@ begin
     perform public.log_event(v_actor, 'created', 'card', v_card, v_board, v_card,
                              jsonb_build_object('title', c.title));
     if v_who is not null then
-      insert into public.card_assignees (card_id, user_id) values (v_card, v_who);
+      insert into public.card_assignees (card_id, team_id)
+      values (v_card, public.person_of(v_ws, v_who));
     end if;
     if c.tag > 0 then
       insert into public.card_tags (card_id, tag_id)
@@ -172,7 +171,7 @@ begin
   end loop;
 end $$;
 
-insert into public.board_team_access (board_id, team_id, access)
+insert into public.board_access (board_id, team_id, access)
 select ('de300000-0000-4000-8003-00000000000' || a.board)::uuid,
        ('de300000-0000-4000-8002-00000000000' || a.team)::uuid, a.access
 from (values
@@ -183,40 +182,40 @@ from (values
 ) as a(board, team, access);
 
 -- ── conversations ───────────────────────────────────────────────────────
-insert into public.board_messages (board_id, user_id, body, seq, created_at)
-select ('de300000-0000-4000-8003-00000000000' || m.board)::uuid,
-       ('de300000-0000-4000-8000-00000000000' || m.author)::uuid, m.body,
-       public.allocate_chat_seq('board_message',
-                                ('de300000-0000-4000-8003-00000000000' || m.board)::uuid),
-       now() - make_interval(mins => m.ago)
+insert into public.messages (channel_id, author, body, seq, created_at)
+select ch.id, ('de300000-0000-4000-8000-00000000000' || m.author)::uuid, m.body,
+       public.next_message_seq(ch.id), now() - make_interval(mins => m.ago)
 from (values
   (1, 1, 'Roadmap is up to date for this quarter. Shout if something is missing.', 1500),
   (1, 3, 'Drawer designs are nearly there, showing them Thursday.', 240),
   (1, 2, 'Shortcuts are behind a flag, try them when you get a minute.', 55),
-  (1, 5, '[Dana Reyes](user:de300000-0000-4000-8000-000000000001) can you check the filter wording?', 20),
+  (1, 5, '[Dana Reyes](team:' || public.person_of('de300000-0000-4000-8001-000000000001', 'de300000-0000-4000-8000-000000000001') || ') can you check the filter wording?', 20),
   (2, 4, 'Pricing copy is drafted.', 300),
   (2, 3, 'Hero options are in the card.', 90),
   (3, 2, 'Invite link bug is mine today.', 130),
   (3, 5, 'Notification count: I can reproduce it.', 45)
 ) as m(board, author, body, ago)
+join public.channels ch
+  on ch.kind = 'board' and ch.board_id = ('de300000-0000-4000-8003-00000000000' || m.board)::uuid
 order by m.ago desc;
 
-insert into public.card_comments (card_id, user_id, body, seq, created_at)
-select c.id, ('de300000-0000-4000-8000-00000000000' || m.author)::uuid, m.body,
-       public.allocate_chat_seq('card_comment', c.id), now() - make_interval(mins => m.ago)
+insert into public.messages (channel_id, author, body, seq, created_at)
+select ch.id, ('de300000-0000-4000-8000-00000000000' || m.author)::uuid, m.body,
+       public.next_message_seq(ch.id), now() - make_interval(mins => m.ago)
 from (values
   ('Redesign the card drawer', 3, 'First pass: comments move beside the description.', 400),
   ('Redesign the card drawer', 1, 'Like it. What happens on a phone?', 350),
-  ('Redesign the card drawer', 3, 'Two tabs. [Dana Reyes](user:de300000-0000-4000-8000-000000000001) mock-up tomorrow.', 80),
+  ('Redesign the card drawer', 3, 'Two tabs. [Dana Reyes](team:' || public.person_of('de300000-0000-4000-8001-000000000001', 'de300000-0000-4000-8000-000000000001') || ') mock-up tomorrow.', 80),
   ('Notification count stays after reading', 5, 'Happens when two tabs are open.', 200),
   ('Notification count stays after reading', 2, 'That matches. The second tab never hears about it.', 150),
   ('Homepage hero', 4, 'Option B says what we do faster.', 100),
   ('Interview five teams about handovers', 3, 'Three booked so far.', 600)
 ) as m(title, author, body, ago)
 join public.cards c on c.title = m.title and c.id::text like 'de300000-%'
+join public.channels ch on ch.kind = 'card' and ch.card_id = c.id
 order by m.ago desc;
 
-insert into public.notifications (user_id, kind, board_id, card_id, actor_id, body)
+select public.notify((select jsonb_agg(to_jsonb(x)) from (
 select 'de300000-0000-4000-8000-000000000001', m.kind, c.board_id, c.id,
        ('de300000-0000-4000-8000-00000000000' || m.actor)::uuid, m.body
 from (values
@@ -224,8 +223,17 @@ from (values
   ('assignment', 'Offline indicator wording', 2, null),
   ('assignment', 'Review hiring plan', 1, null)
 ) as m(kind, title, actor, body)
-join public.cards c on c.title = m.title and c.id::text like 'de300000-%';
+join public.cards c on c.title = m.title and c.id::text like 'de300000-%'
+) as x(user_id, kind, board_id, card_id, actor_id, body)));
 
-insert into public.user_status (user_id, emoji, label) values
-  ('de300000-0000-4000-8000-000000000002', '🎧', 'Focusing'),
-  ('de300000-0000-4000-8000-000000000003', '🎨', 'In design review');
+-- Status lives on the person teams now (0145); the seating flag lets
+-- the seed write the system-managed rows.
+select set_config('orbit.seating', 'on', true);
+update public.teams t
+   set status_emoji = s.emoji, status_label = s.label
+  from (values
+    ('de300000-0000-4000-8000-000000000002'::uuid, '🎧', 'Focusing'),
+    ('de300000-0000-4000-8000-000000000003'::uuid, '🎨', 'In design review')
+  ) as s(account_id, emoji, label)
+ where t.kind = 'person' and t.account_id = s.account_id;
+select set_config('orbit.seating', '', true);

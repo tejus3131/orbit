@@ -1,7 +1,7 @@
 # Feature: Assignees
 
-**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-01 · **Describes:** current · **Cards:** n/a
-**Purpose:** Who is responsible for a card: several people per card, with a notification when you're assigned.
+**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-08 · **Describes:** current · **Cards:** n/a
+**Purpose:** Who is responsible for a card: several people or teams per card, with a notification when you're assigned.
 
 ## What it does (user's words)
 
@@ -15,8 +15,11 @@ to unassigned ones."
   replaced the single `assignee_id` column.
 - **Who can assign:** `edit` on the card's board (`card_assignees_insert`
   / `_delete`, `0018`). Viewers see assignees but can't change them.
-- **Who can be assigned:** any profile id. RLS doesn't require the
-  assignee to have access to the board.
+- **Who can be assigned:** a team of the card's workspace: a person's
+  own team or a group (`0141`, ADR-0031). Assigning a group notifies
+  every seat in it, and a person's search filter includes their groups'
+  cards. The web picker offers people only for now. The assignee does not
+  need access to the board.
 - **Replacement semantics:** web (`updateCard`) and MCP (`update_card`)
   both take the **full set**. Only newly added people are notified
   (kind `assignment`).
@@ -27,7 +30,7 @@ to unassigned ones."
 
 ## Data
 
-`card_assignees (card_id, user_id, assigned_at)`, notifications kind
+`card_assignees (card_id, team_id, assigned_at)`, notifications kind
 `assignment`, `events` (assigned / unassigned).
 
 ## Web surface
@@ -37,8 +40,9 @@ facets: assignee (multi), "unassigned" (`searchCards`).
 
 ## MCP surface
 
-`update_card` with `assignees: [uuid…]`. Find ids with
-`list_workspace_members` / `get_user`.
+`update_card` with `assignees: [team id…]`. A person's team id is the
+`person_id` from `list_workspace_members`; groups come from
+`list_teams`.
 
 ## Network & failure behaviour
 
@@ -56,8 +60,6 @@ None.
 
 ## Known gaps
 
-- **You can assign someone who can't see the board.** `notifyUsers`
-  (`src/server/notify.ts`) doesn't run the `filterInaccessible` check
-  that mentions use, so they get an `assignment` notification linking to
-  a board they can't open. Self-assignment doesn't notify.
+- **You can assign someone who can't see the board.** They get no
+  notification. Self-assignment doesn't notify.
 - Delete-then-insert replacement isn't atomic (audit A-34).

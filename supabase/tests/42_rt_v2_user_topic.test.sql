@@ -42,6 +42,22 @@ create extension if not exists pgtap with schema extensions;
 
 select plan(36);
 
+-- A notification with the event it points at, named as the assertions
+-- below read it.
+create temp view notices with (security_invoker = true) as
+select n.id, n.account_id as user_id, n.seen_at, n.created_at, n.event_id,
+       e.kind, e.board_id, e.card_id, e.agent,
+       e.detail->>'body' as body, e.detail->>'href' as href,
+       a.account_id as actor_id,
+       case when s.kind = 'person' then s.account_id end as subject_id,
+       case when s.kind <> 'person' then s.id end as subject_team_id
+  from public.notifications n
+  join public.events e on e.id = n.event_id
+  left join public.teams a on a.id = e.actor_id
+  left join public.teams s on s.id = e.subject;
+grant select on notices to authenticated, service_role, anon;
+
+
 -- ── the probes ────────────────────────────────────────────────────────
 create temp table base on commit drop as select current_user as role_name;
 
@@ -96,22 +112,26 @@ create function pg_temp.guard_writes(p_ws uuid, p_olivia uuid) returns void
 language plpgsql as $$
 declare
   v_role text := (select role_name from base);
+  v_event bigint;
 begin
+  insert into public.events (workspace_id, actor_id, kind, entity_type, entity_id, audience)
+    values (p_ws, p_olivia, 'comment', 'workspace', p_ws, 'inbox')
+    returning id into v_event;
   grant insert on public.notifications to authenticated;
   create policy rt42_guard_insert on public.notifications
     for insert to authenticated
-    with check (actor_id = auth.uid() and board_id is null and user_id = auth.uid());
+    with check (account_id = auth.uid());
   perform set_config('orbit.agent', '', true);
   perform set_config('request.jwt.claims',
     jsonb_build_object('sub', p_olivia, 'role', 'authenticated',
                        'email', 'owner@example.test')::text, true);
   perform set_config('role', 'authenticated', true);
-  -- notification (board-less self-note: the 0111 policy's own shape)
-  insert into public.notifications (user_id, kind, actor_id)
-    values (p_olivia, 'comment', p_olivia);
-  -- membership (the owner seats Otto — ws_members_manage_admin admits it)
-  insert into public.workspace_members (workspace_id, user_id, role)
-    values (p_ws, '5eed0000-0000-4000-8000-000000000005', 'member');
+  -- notification (a row of her own, pointing at the event above)
+  insert into public.notifications (account_id, event_id) values (p_olivia, v_event);
+  -- membership (only the database's own function writes it)
+  perform set_config('role', v_role, true);
+  perform public.join_workspace(p_ws, '5eed0000-0000-4000-8000-000000000005', 'member');
+  perform set_config('role', 'authenticated', true);
   -- invite (ws_invites_manage_admin admits the owner's insert)
   insert into public.workspace_invites (workspace_id, email, role, invited_by)
     values (p_ws, 'rt42.guard@example.test', 'member', p_olivia);
@@ -222,11 +242,12 @@ select ok(
   'auth: the client cannot SEND on its own user topic (A1 — receive-only)');
 
 -- ══ §2. notifications: one notice per op, pinned key set ═════════════
-insert into public.notifications (user_id, kind, body)
-values ('5eed0000-0000-4000-8000-000000000003'::uuid, 'comment', 'rt42 probe note');
+select public.notify((select jsonb_agg(to_jsonb(x)) from (
+values ('5eed0000-0000-4000-8000-000000000003'::uuid, 'comment', 'rt42 probe note')
+) as x(user_id, kind, body)));
 
 create temp table notif on commit drop as
-select id from public.notifications where body = 'rt42 probe note';
+select id from pg_temp.notices where body = 'rt42 probe note';
 
 select is(pg_temp.usermsgs('5eed0000-0000-4000-8000-000000000003'::uuid, 'insert',
                            'notification', (select id from notif)),
@@ -271,12 +292,13 @@ select (pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_create_bo
                                        'name', 'RT42 lost board'))
           -> 'data' ->> 'board_id')::uuid as board;
 
-insert into public.notifications (user_id, kind, board_id, body)
+select public.notify((select jsonb_agg(to_jsonb(x)) from (
 values ('5eed0000-0000-4000-8000-000000000003'::uuid, 'comment',
-        (select board from board_lost), 'rt42 secret body for a lost board');
+        (select board from board_lost), 'rt42 secret body for a lost board')
+) as x(user_id, kind, board_id, body)));
 
 create temp table notif2 on commit drop as
-select id from public.notifications where body = 'rt42 secret body for a lost board';
+select id from pg_temp.notices where body = 'rt42 secret body for a lost board';
 
 select ok(pg_temp.keys_are(pg_temp.user_last('5eed0000-0000-4000-8000-000000000003'::uuid,
                                              'insert', 'notification', (select id from notif2)),
@@ -290,8 +312,7 @@ select is((select count(*) from realtime.messages
 -- ══ §4. workspace_members: my own rows, and the removal that lands ═══
 -- Seat Mia (direct SQL — the writer-agnostic shape; §6 exercises the
 -- RLS-admitted one).
-insert into public.workspace_members (workspace_id, user_id, role)
-values ((select ws from wsf), '5eed0000-0000-4000-8000-000000000003'::uuid, 'member');
+select public.join_workspace((select ws from wsf), '5eed0000-0000-4000-8000-000000000003'::uuid, 'member');
 
 select is(pg_temp.usermsgs('5eed0000-0000-4000-8000-000000000003'::uuid, 'insert',
                            'workspace_member', (select ws from wsf)),
@@ -301,9 +322,7 @@ select ok(pg_temp.keys_are(pg_temp.user_last('5eed0000-0000-4000-8000-0000000000
                            pg_temp.notice_keys()),
           'membership insert: keys are exactly {entity, id, op} — no row, no role');
 
-update public.workspace_members set role = 'admin'
-where workspace_id = (select ws from wsf)
-  and user_id = '5eed0000-0000-4000-8000-000000000003';
+select public.set_workspace_role((select ws from wsf), '5eed0000-0000-4000-8000-000000000003', 'admin');
 select is(pg_temp.usermsgs('5eed0000-0000-4000-8000-000000000003'::uuid, 'update',
                            'workspace_member', (select ws from wsf)),
           1::bigint, 'membership update (a role change): exactly ONE notice on her topic');
@@ -312,9 +331,7 @@ select is(pg_temp.usermsgs('5eed0000-0000-4000-8000-000000000003'::uuid, 'update
 -- that 0129 uses to rotate the workspace topic also fires the personal
 -- notice — user:<uid> is keyed by Mia's own uid and is not revoked by
 -- the removal.
-delete from public.workspace_members
-where workspace_id = (select ws from wsf)
-  and user_id = '5eed0000-0000-4000-8000-000000000003';
+select public.end_membership((select ws from wsf), '5eed0000-0000-4000-8000-000000000003');
 
 select is(pg_temp.usermsgs('5eed0000-0000-4000-8000-000000000003'::uuid, 'delete',
                            'workspace_member', (select ws from wsf)),
@@ -402,16 +419,16 @@ select is((select count(*) from realtime.messages
 -- swallow it and the mutation must commit with NO message. (A write as
 -- the superuser test role would bypass RLS and prove nothing.)
 alter function public.rt_user_broadcast_notification() security invoker;
-alter function public.rt_user_broadcast_membership() security invoker;
 alter function public.rt_user_broadcast_invite() security invoker;
 
 create temp table guard_before on commit drop as
-select (select count(*) from realtime.messages where topic like 'user:%') as all_user_msgs;
+select (select count(*) from realtime.messages
+        where topic like 'user:%' and payload->>'entity' <> 'workspace_member') as all_user_msgs;
 
 select pg_temp.guard_writes((select ws from wsf),
                             '5eed0000-0000-4000-8000-000000000001'::uuid);
 
-select is((select count(*) from public.notifications
+select is((select count(*) from pg_temp.notices
            where user_id = '5eed0000-0000-4000-8000-000000000001'::uuid
              and actor_id = '5eed0000-0000-4000-8000-000000000001'::uuid
              and kind = 'comment' and board_id is null),
@@ -424,12 +441,12 @@ select is((select count(*) from public.workspace_invites
            where workspace_id = (select ws from wsf)
              and email = 'rt42.guard@example.test'),
           1::bigint, 'A3: the invite commits when the send raises');
-select is((select count(*) from realtime.messages where topic like 'user:%')
+select is((select count(*) from realtime.messages
+           where topic like 'user:%' and payload->>'entity' <> 'workspace_member')
           - (select all_user_msgs from guard_before),
           0::bigint, 'A3: the failed sends delivered NOTHING on any user topic');
 
 alter function public.rt_user_broadcast_notification() security definer;
-alter function public.rt_user_broadcast_membership() security definer;
 alter function public.rt_user_broadcast_invite() security definer;
 
 -- ══ §7. the sweep: everything the topic carried in this run ══════════
@@ -453,8 +470,9 @@ select is((select count(*) from realtime.messages m
                  ('notification', 'workspace_member', 'workspace_invite')),
           0::bigint, 'sweep: only the three assigned entities ride the user topic');
 select is((select count(*) from realtime.messages
-           where topic = 'user:5eed0000-0000-4000-8000-000000000005'),
-          0::bigint, 'isolation: Otto''s topic (never addressed) received NOTHING all run');
+           where topic = 'user:5eed0000-0000-4000-8000-000000000005'
+             and payload->>'entity' <> 'workspace_member'),
+          0::bigint, 'isolation: Otto''s topic received nothing but his own membership');
 
 select finish();
 rollback;

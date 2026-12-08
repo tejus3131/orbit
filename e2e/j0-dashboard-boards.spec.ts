@@ -70,7 +70,7 @@ async function choseWorkspace(page: Page, workspaceId: string): Promise<void> {
  *  factors the admin API lists, and the product has no remove flow —
  *  so the cleanup goes through the stack's own Postgres container
  *  (Docker is a prerequisite wherever the stack runs; a local `psql`
- *  is not) and re-derives `profiles.has_passkey` exactly the way the
+ *  is not) and re-derives `accounts.has_passkey` exactly the way the
  *  0010 trigger does. The journey starts from the seeded no-passkey
  *  state — the add-a-passkey prompt only appears for an account without
  *  one — so the verify is strict: a dirty seed fails loudly instead of
@@ -94,11 +94,11 @@ async function restoreSeedPasskeys(): Promise<void> {
       '-c',
       `delete from auth.webauthn_credentials where user_id = '${USERS.mia}'`,
       '-c',
-      `update public.profiles set has_passkey = exists (select 1 from auth.webauthn_credentials where user_id = '${USERS.mia}') where id = '${USERS.mia}'`,
+      `update public.accounts set has_passkey = exists (select 1 from auth.webauthn_credentials where user_id = '${USERS.mia}') where id = '${USERS.mia}'`,
     ],
     { stdio: ['ignore', 'ignore', 'ignore'] },
   );
-  const res = await fetch(`${apiUrl}/rest/v1/profiles?id=eq.${USERS.mia}&select=has_passkey`, {
+  const res = await fetch(`${apiUrl}/rest/v1/accounts?id=eq.${USERS.mia}&select=has_passkey`, {
     headers: { apikey: secretKey, Authorization: `Bearer ${secretKey}` },
   });
   const rows = (await res.json()) as { has_passkey: boolean }[];

@@ -17,9 +17,9 @@ const MEMBER_ID = '4cc1d2e3-7b55-4a4f-8d42-c15b3e6f8a12';
 
 const member = (): Member => ({
   user_id: MEMBER_ID,
+  person_id: MEMBER_ID,
   role: 'member',
   display_name: 'Morgan Member',
-  username: null,
   email: 'morgan@orbit.test',
   avatar_url: null,
   created_at: '2026-01-01T00:00:00Z',
@@ -44,7 +44,7 @@ const harness = (over: { isWsAdmin: boolean; accessDelegation: boolean }) => {
   const utils = render(() => (
     <BoardSettings
       boardId={BOARD_ID}
-      board={{ name: 'Roadmap', description: '', owner_id: 'owner-1' }}
+      board={{ name: 'Roadmap', description: '' }}
       canEdit={over.isWsAdmin}
       isWsAdmin={over.isWsAdmin}
       canRetire={over.isWsAdmin}

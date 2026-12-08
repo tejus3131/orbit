@@ -224,9 +224,9 @@ export function envelopeToFoldEvents(
       // The envelope's id is the composite PK's leading column (card_id
       // — 0131), so a rowless delete still names its card.
       const cardId = String(source.card_id ?? id);
-      const userId = String(source.user_id ?? '');
+      const teamId = String(source.team_id ?? '');
       if (!cardId) return { events: [], known: true };
-      if (!userId) {
+      if (!teamId) {
         // A rowless DELETE (an old-shape envelope in flight across the
         // 0137 deploy): the fold cannot place WHICH assignee left, so
         // it re-reads exactly this card's views — the fold's small
@@ -235,7 +235,7 @@ export function envelopeToFoldEvents(
         return { events: [], known: true };
       }
       return {
-        events: [{ kind: 'card-assignee-set', cardId, userId, assigned: op !== 'delete' }],
+        events: [{ kind: 'card-assignee-set', cardId, teamId, assigned: op !== 'delete' }],
         known: true,
       };
     }

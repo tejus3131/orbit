@@ -132,17 +132,22 @@ labelled control in settings for signing out everywhere."
     channel in place — no resubscribe, no re-snapshot storm.
 - **Signup** creates a profile and no workspace (`handle_new_user`,
   `0023`). Preview is invite-only (ci-cd.md → Preview access setup).
-- **Account deletion** (`deleteAccount`): refused while you're an owner
-  of a workspace shared with others ("transfer ownership first"), or the
-  sole owner of a workspace that still holds content (`0011`).
+- **Account deletion** (`deleteAccount`, `0145`, ADR-0033): a request,
+  not a delete. Refused while you own a workspace shared with others
+  ("transfer ownership first"), or are the only member of one that still
+  holds cards. The request ends every session and removes push
+  subscriptions; agent connections are refused. Signing in cancels it.
+  After 30 days a daily job (`purge_deleted_accounts`) removes the
+  account. What was added to shared workspaces stays under the person's
+  name and photo.
 - **Data export:** `GET /api/account/export`
   (`src/routes/api/account/export.ts`).
 
 ## Data
 
 `auth.users` (Supabase Auth, including passkey credentials),
-`profiles` (`display_name`, `username`, `has_passkey`, `avatar_url`,
-which mirrors Auth metadata since `0086`).
+`accounts` (`display_name`, `has_passkey`, `avatar_url`, which mirrors
+Auth metadata since `0086`), `account_deletions` (pending requests).
 
 ## Web surface
 

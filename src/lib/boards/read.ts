@@ -20,7 +20,7 @@ export const getBoards = query(async (): Promise<BoardSummary[]> => {
   const queryBuilder = supabase
     .from('boards')
     .select(
-      'id, name, description, owner_id, workspace_id, created_at, updated_at, client_op, access_delegation, retired_at, retired_by',
+      'id, name, description, created_by, workspace_id, created_at, updated_at, client_op, access_delegation, retired_at, retired_by',
     )
     // Retired boards leave the dashboard (#268): they stay readable (a
     // link or mention still opens them) but never headline the lists.
@@ -130,7 +130,7 @@ export async function boardsSnapshot(
     supabase
       .from('boards')
       .select(
-        'id, name, description, owner_id, workspace_id, created_at, updated_at, client_op, access_delegation, retired_at, retired_by',
+        'id, name, description, created_by, workspace_id, created_at, updated_at, client_op, access_delegation, retired_at, retired_by',
       )
       // The dashboard's live unit excludes retired boards (#268): the fold
       // re-snapshots on every boards change, so a retire (an UPDATE) drops
@@ -138,8 +138,8 @@ export async function boardsSnapshot(
       .is('retired_at', null)
       .order('updated_at', { ascending: false }),
     Promise.all([
-      supabase.from('board_access').select('board_id, user_id, access'),
-      supabase.from('board_team_access').select('board_id, team_id, access'),
+      supabase.from('board_person_grants').select('board_id, user_id, access'),
+      supabase.from('board_team_grants').select('board_id, team_id, access'),
       supabase.from('teams').select('id, name'),
     ]),
   ]);
@@ -199,7 +199,7 @@ export async function snapshot(
     supabase
       .from('cards')
       .select(
-        '*, card_tags(tag_id, tags(id, name)), card_counters(comment_count, last_comment_at), card_assignees(user_id)',
+        '*, card_tags(tag_id, tags(id, name)), card_counters(comment_count, last_comment_at), card_assignees(team_id)',
       )
       .eq('board_id', boardId)
       .order('position', { ascending: true }),
@@ -232,11 +232,11 @@ export async function snapshot(
   const assigneeMap = new Map<string, string[]>();
   for (const card of (cards.data ?? []) as unknown as {
     id: string;
-    card_assignees?: { user_id: string }[] | null;
+    card_assignees?: { team_id: string }[] | null;
   }[]) {
     assigneeMap.set(
       card.id,
-      (card.card_assignees ?? []).map((link) => link.user_id),
+      (card.card_assignees ?? []).map((link) => link.team_id),
     );
   }
   const value: BoardSnapshot = {
@@ -249,7 +249,7 @@ export async function snapshot(
           | { comment_count: number; last_comment_at: string | null }
           | { comment_count: number; last_comment_at: string | null }[]
           | null;
-        card_assignees?: { user_id: string }[] | null;
+        card_assignees?: { team_id: string }[] | null;
       })[]
     ).map((card) => {
       // The one-to-one counters join: an object when the row exists,
@@ -297,7 +297,7 @@ export async function fetchCardViews(
       .select('*, card_tags(tag_id, tags(id, name)), card_counters(comment_count, last_comment_at)')
       .eq('board_id', boardId)
       .in('id', ids),
-    supabase.from('card_assignees').select('card_id, user_id').in('card_id', ids),
+    supabase.from('card_assignees').select('card_id, team_id').in('card_id', ids),
   ]);
   if (cardsRes.error) throw new Error(cardsRes.error.message);
   // Throw-on-error like snapshot(): a transient failure of the assignee
@@ -306,9 +306,9 @@ export async function fetchCardViews(
   // snapshot restores truth in ~1s instead of waiting for a resync.
   if (assigneesRes.error) throw new Error(assigneesRes.error.message);
   const assigneeMap = new Map<string, string[]>();
-  for (const row of (assigneesRes.data ?? []) as { card_id: string; user_id: string }[]) {
+  for (const row of (assigneesRes.data ?? []) as { card_id: string; team_id: string }[]) {
     const list = assigneeMap.get(row.card_id) ?? [];
-    list.push(row.user_id);
+    list.push(row.team_id);
     assigneeMap.set(row.card_id, list);
   }
   return (
@@ -339,8 +339,8 @@ const EMPTY_BOARD: BoardSummary = {
   id: '',
   access_delegation: false,
   name: '',
-  owner_id: '',
-  workspace_id: null,
+  created_by: '',
+  workspace_id: '',
   created_at: '',
   updated_at: '',
   client_op: null,
