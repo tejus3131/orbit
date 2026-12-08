@@ -8,7 +8,7 @@ import { revalidate } from '@solidjs/router';
 import { createWorkspace, enterWorkspaceOrdered } from '../../lib/workspaces';
 import { errorMessage } from '../../lib/error-message';
 
-export function CreateWorkspaceCard() {
+export function CreateWorkspaceCard(props: { onCreated?: (workspaceId: string) => void } = {}) {
   const [name, setName] = createSignal('');
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal<string | null>(null);
@@ -23,6 +23,7 @@ export function CreateWorkspaceCard() {
       if (outcome !== 'superseded') {
         revalidate('workspaces');
         revalidate('boards');
+        props.onCreated?.(outcome.id);
       } else {
         // A newer intent owns the outcome and this card stays mounted —
         // become usable again instead of stranding on "Creating…".

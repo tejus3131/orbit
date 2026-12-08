@@ -32,8 +32,8 @@ pages are rebuilt (stage 4).
 - **Four kinds of memory.** The address holds the page and what is open in
   the right panel (`card`, `chat`, `settings`, and `on` for a panel from
   another board). The history step holds the scroll of each area, in
-  session storage. The device holds recent places, pane state, drafts and
-  the shortcut switch. The account holds preferences.
+  session storage. The device holds recent places, pane state and the
+  shortcut switch (drafts join them with the card page). The account holds preferences.
 - **History:** opening a page or a panel adds a step; scrolling updates it.
   Closing the panel goes back when the step before is the same view without
   it. The in-app back arrow never leaves Orbit. Only the navigation module touches

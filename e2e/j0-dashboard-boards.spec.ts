@@ -19,7 +19,7 @@ import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from './support/test';
 import { holdFor } from './support/quiet';
 
-import { gotoHydrated } from './support/board';
+import { gotoHydrated, BOARDS_PATH, openFromHome } from './support/board';
 import { signInWithMagicLink } from './support/auth';
 import { localStack } from './support/stack';
 import { BOARDS, ROLES, USERS, WORKSPACE_ALPHA, authFile } from './support/seed';
@@ -118,10 +118,12 @@ test('a signed-in reload of / lists the boards without navigating away @smoke', 
   const pageErrors = trackPageErrors(page);
   await choseWorkspace(page, WORKSPACE_ALPHA);
 
-  await gotoHydrated(page, '/');
+  await gotoHydrated(page, BOARDS_PATH);
   // The owner sees every Alpha board, straight from the open.
-  await expect(page.getByRole('link', { name: 'Roadmap' })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Announcements' })).toBeVisible();
+  await expect(page.locator('[data-boards]').getByRole('link', { name: 'Roadmap' })).toBeVisible();
+  await expect(
+    page.locator('[data-boards]').getByRole('link', { name: 'Announcements' }),
+  ).toBeVisible();
   // The empty state may not paint for a workspace WITH boards — that is
   // the list rendering before the stream answered (#234).
   await expect(page.getByText(EMPTY_TEXT)).toHaveCount(0);
@@ -142,9 +144,10 @@ test('a magic-link sign-in lands on a dashboard that already lists the boards @s
   await choseWorkspace(page, WORKSPACE_ALPHA);
 
   await signInWithMagicLink(page, ROLES.viewer.email);
-  await expect(page).toHaveURL('/');
+  await expect(page).toHaveURL('/home');
+  await openFromHome(page, 'Seed Alpha');
   // Vic sees the boards he has access to — no reload, no detour.
-  await expect(page.getByRole('link', { name: 'Roadmap' })).toBeVisible();
+  await expect(page.locator('[data-boards]').getByRole('link', { name: 'Roadmap' })).toBeVisible();
   await expect(page.getByText(EMPTY_TEXT)).toHaveCount(0);
   await expect(page.locator('main')).toHaveCount(1);
   expect(pageErrors(), 'no uncaught errors after the magic-link landing').toEqual([]);
@@ -181,7 +184,7 @@ test('passkey sign-in lists the boards without a reload', async ({ browser }) =>
     // Register: sign in with the one-time link, then add the passkey from
     // the dashboard's own prompt (the fresh-account flow).
     await signInWithMagicLink(page, ROLES.member.email);
-    await expect(page).toHaveURL('/');
+    await expect(page).toHaveURL('/home');
     const promptCard = page.getByText('Sign in faster next time');
     const addPasskey = page.getByRole('button', { name: 'Add passkey', exact: true });
     await expect(addPasskey).toBeVisible();
@@ -215,9 +218,12 @@ test('passkey sign-in lists the boards without a reload', async ({ browser }) =>
 
     await gotoHydrated(page, '/sign-in');
     await page.getByRole('button', { name: 'Sign in with a passkey' }).click();
-    await expect(page).toHaveURL('/');
+    await expect(page).toHaveURL('/home');
+    await openFromHome(page, 'Seed Alpha');
     // The landing must list the boards straight away — no reload needed.
-    await expect(page.getByRole('link', { name: 'Roadmap' })).toBeVisible();
+    await expect(
+      page.locator('[data-boards]').getByRole('link', { name: 'Roadmap' }),
+    ).toBeVisible();
     await expect(page.getByText(EMPTY_TEXT)).toHaveCount(0);
     await expect(page.locator('main')).toHaveCount(1);
     expect(pageErrors(), 'no uncaught errors after the passkey landing').toEqual([]);
@@ -245,10 +251,10 @@ test('a warm reload paints the boards and never the empty state', async ({ brows
   // The first open fills the per-user cache; the warm open may paint from
   // it while the live channel revalidates — but the empty state may never
   // appear in either window (#234's warm-open contract).
-  await gotoHydrated(page, '/');
-  await expect(page.getByRole('link', { name: 'Roadmap' })).toBeVisible();
-  await gotoHydrated(page, '/');
-  await expect(page.getByRole('link', { name: 'Roadmap' })).toBeVisible();
+  await gotoHydrated(page, BOARDS_PATH);
+  await expect(page.locator('[data-boards]').getByRole('link', { name: 'Roadmap' })).toBeVisible();
+  await gotoHydrated(page, BOARDS_PATH);
+  await expect(page.locator('[data-boards]').getByRole('link', { name: 'Roadmap' })).toBeVisible();
   await expect(page.getByText(EMPTY_TEXT)).toHaveCount(0);
   await expect(page.locator('main')).toHaveCount(1);
   await context.close();

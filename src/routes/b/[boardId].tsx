@@ -3,7 +3,7 @@
 // modules under components/board/route/, and the header, columns, card
 // drawer and side panel are components there. This file composes them;
 // it owns nothing but the wiring (and the page shell: title, the 403
-// face, the hover card and the failure toasts).
+// face and the failure toasts).
 import { Title } from '@solidjs/meta';
 import type { RouteProps } from '@solidjs/router';
 import { Show, createEffect, createSignal, onSettled } from 'solid-js';
@@ -14,16 +14,12 @@ import { cacheGet } from '../../lib/cache';
 import type { BoardSnapshot } from '../../lib/boards';
 import { useOffline } from '../../lib/use-offline';
 import { showOfflineToast } from '../../components/OfflineToast';
-import {
-  DetailHoverCard,
-  FailureToasts,
-  prefetchBoardPanels,
-  SidePanel,
-} from '../../components/board/route/lazy-panels';
+import { FailureToasts, prefetchBoardPanels } from '../../components/board/route/lazy-panels';
 import { StatusPage } from '../../components/StatusPage';
 import { BoardColumns } from '../../components/board/route/BoardColumns';
 import { BoardHeader } from '../../components/board/route/BoardHeader';
-import { CardDrawerLayer } from '../../components/board/route/CardDrawerLayer';
+import { BoardPanels } from '../../components/board/route/BoardPanels';
+import { createBoardCommands } from '../../components/board/route/create-board-commands';
 import { createBoardActions } from '../../components/board/route/create-board-actions';
 import { createBoardOps } from '../../components/board/route/create-board-ops';
 import { createBoardSync } from '../../components/board/route/create-board-sync';
@@ -76,7 +72,7 @@ export default function Board(props: RouteProps<'/b/:boardId'>) {
           // message carries the board-specific why, and the secondary
           // is the way back.
           message="This board isn't saved on this device yet, so it can't open offline. Boards you've already opened keep working."
-          secondary={{ label: 'Back to your boards', href: '/' }}
+          secondary={{ label: 'Back to Home', href: '/home' }}
         />
       }
     >
@@ -93,6 +89,7 @@ function BoardPage(props: RouteProps<'/b/:boardId'> & { onSeeded: () => void }) 
   const ui = createBoardUi(props, sync, ws);
   const ops = createBoardOps(props, sync);
   const actions = createBoardActions(props, sync, ws);
+  createBoardCommands(props, sync, ui, ops);
 
   // The engine painted a real snapshot: this board is on this device
   // now (memory and cache) — the offline gate (#255) must never block
@@ -145,7 +142,7 @@ function BoardPage(props: RouteProps<'/b/:boardId'> & { onSeeded: () => void }) 
             edge must stay inside it — with vh the last sliver of the shell
             sat below the fold and the page grew a second scroll. The shell
             owns the page's one scroll; columns scroll inside it. */}
-        <main class="flex h-[calc(100dvh-3rem)] flex-col overflow-hidden">
+        <main class="flex h-full flex-col overflow-hidden">
           <BoardHeader
             boardId={props.params.boardId}
             view={sync.view}
@@ -190,84 +187,7 @@ function BoardPage(props: RouteProps<'/b/:boardId'> & { onSeeded: () => void }) 
         </main>
       </Show>
 
-      <CardDrawerLayer
-        openCardId={ui.openCardId}
-        setOpenCardId={ui.setOpenCardId}
-        openCardOp={ui.openCardOp}
-        openCardResolvedId={ui.openCardResolvedId}
-        openCard={ui.openCard}
-        view={sync.view}
-        detail={actions.detail}
-        crossCards={ui.crossCards}
-        workspaceBoards={ui.workspaceBoards}
-        canEdit={ops.canEdit}
-        isWsAdmin={actions.isWsAdmin}
-        myWsRole={actions.myWsRole}
-        myTeamAdmin={actions.myTeamAdminOnBoard}
-        relayMentionGrant={actions.relayMentionGrant}
-        relayTeamMentionGrant={actions.relayTeamMentionGrant}
-        me={sync.me}
-        setHover={ui.setHover}
-        toggleResolve={ops.toggleResolve}
-        updateCard={ops.updateCard}
-        postComment={actions.postComment}
-        commentFailed={actions.commentFailed}
-        commentBus={sync.commentBus}
-        navigate={sync.navigate}
-        panelWidth={ui.panelWidth}
-      />
-
-      <DetailHoverCard
-        hover={ui.hover()}
-        members={actions.detail().members}
-        cards={sync.view().cards}
-        lists={sync.view().lists}
-        crossCards={ui.crossCards()}
-        workspaceBoards={ui.workspaceBoards()}
-        workspaceTags={actions.detail().tags}
-        teams={actions.detail().teams}
-        onOpenCard={(cardId, clientOp) => {
-          ui.setHover(null);
-          ui.openCard(cardId, clientOp);
-        }}
-      />
-
-      <SidePanel
-        boardId={props.params.boardId}
-        panel={ui.panel}
-        setPanel={ui.setPanel}
-        switchPanel={ui.switchPanel}
-        panelStyle={ui.panelStyle}
-        panelWidth={ui.panelWidth}
-        view={sync.view}
-        detail={actions.detail}
-        me={sync.me}
-        crossCards={ui.crossCards}
-        workspaceBoards={ui.workspaceBoards}
-        chatAnchor={ui.chatAnchor}
-        canEdit={ops.canEdit}
-        isWsAdmin={actions.isWsAdmin}
-        canRetireBoard={actions.canRetireBoard}
-        myWsRole={actions.myWsRole}
-        myTeamAdmin={actions.myTeamAdminOnBoard}
-        relayMentionGrant={actions.relayMentionGrant}
-        relayTeamMentionGrant={actions.relayTeamMentionGrant}
-        setHover={ui.setHover}
-        openCard={ui.openCard}
-        navigate={sync.navigate}
-        toggleDelegation={ops.toggleDelegation}
-        deleting={actions.deleting}
-        settingsError={actions.settingsError}
-        setSettingsError={actions.setSettingsError}
-        relayTeamAccess={actions.relayTeamAccess}
-        renameBoard={ops.renameBoard}
-        describeBoard={ops.describeBoard}
-        effectiveAccess={actions.effectiveAccess}
-        isGrantable={actions.isGrantable}
-        changeAccess={actions.changeAccess}
-        retireBoard={actions.retireBoard}
-        toggleResolve={ops.toggleResolve}
-      />
+      <BoardPanels boardId={props.params.boardId} sync={sync} ui={ui} ops={ops} actions={actions} />
 
       {/* The failure toasts ride a lazy chunk (route-chunk budget) and
           mount only when a failed op exists — a failure-path surface,

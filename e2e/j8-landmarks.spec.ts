@@ -29,13 +29,16 @@ test('a full load of every route mounts exactly one <main>', async ({ page }) =>
   const routes = [
     '/',
     `/b/${BOARDS.roadmap}`,
-    '/profile',
+    '/home',
+    '/home/profile',
+    `/w/${WORKSPACE_ALPHA}`,
+    `/w/${WORKSPACE_ALPHA}/settings`,
     '/search',
     `/u/${USERS.olivia}`,
-    `/w/${WORKSPACE_ALPHA}/members`,
+    `/w/${WORKSPACE_ALPHA}/people`,
     `/w/${WORKSPACE_ALPHA}/tags`,
     `/w/${WORKSPACE_ALPHA}/tags/${TAGS.perf.id}`,
-    `/w/${WORKSPACE_ALPHA}/t/${TEAMS.platform}`,
+    `/t/${TEAMS.platform}`,
     '/sign-in',
     '/contact',
     '/legal/terms',
@@ -113,11 +116,11 @@ test('a client navigation to the board fits the viewport at 1440x900 and 390x844
         serviceWorkers: 'block',
       });
       const page = await context.newPage();
-      await openWorkspace(page, 'Seed Alpha');
+      await openWorkspace(page);
       // A client-side navigation: the router intercepts the board link,
       // so the loading fallback and the board live in the SAME document —
       // the #229/#236 window at its tightest.
-      await page.getByRole('link', { name: 'Roadmap' }).click();
+      await page.locator('[data-boards]').getByRole('link', { name: 'Roadmap' }).click();
       await expect(page).toHaveURL(/\/b\//);
       await expect(page.locator('article[data-card]').first()).toBeVisible();
       await expectBoardFitsViewport(page);

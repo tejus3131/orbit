@@ -87,7 +87,7 @@ describe('requestLogger middleware', () => {
 
   it('logs a handled 5xx response with the request id and route pattern', async () => {
     const event = await run(
-      '/w/1f0e5c3a-0c76-4b8f-9f9e-1a2b3c4d5e6f/members',
+      '/w/1f0e5c3a-0c76-4b8f-9f9e-1a2b3c4d5e6f/people',
       async () => new Response('boom', { status: 502 }),
     );
     const id = event.locals.requestId;

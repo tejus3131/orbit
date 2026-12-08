@@ -98,12 +98,6 @@ declare module "virtual:file-routes" {
       $$route?: undefined;
     },
     {
-      path: "/connection/:tokenId";
-      page: true;
-      $component: FileRouteLazyRef<Pick<typeof import("./src/routes/connection/[tokenId]"), Extract<"default", keyof typeof import("./src/routes/connection/[tokenId]")>>>;
-      $$route?: undefined;
-    },
-    {
       path: "/contact";
       page: true;
       $component: FileRouteLazyRef<Pick<typeof import("./src/routes/contact"), Extract<"default", keyof typeof import("./src/routes/contact")>>>;
@@ -113,6 +107,24 @@ declare module "virtual:file-routes" {
       path: "/docs/mcp";
       page: true;
       $component: FileRouteLazyRef<Pick<typeof import("./src/routes/docs/mcp"), Extract<"default", keyof typeof import("./src/routes/docs/mcp")>>>;
+      $$route?: undefined;
+    },
+    {
+      path: "/home/:section";
+      page: true;
+      $component: FileRouteLazyRef<Pick<typeof import("./src/routes/home/[section]"), Extract<"default", keyof typeof import("./src/routes/home/[section]")>>>;
+      $$route: FileRouteEagerRef<Pick<typeof import("./src/routes/home/[section]"), Extract<"route", keyof typeof import("./src/routes/home/[section]")>>>;
+    },
+    {
+      path: "/home/agents/:tokenId";
+      page: true;
+      $component: FileRouteLazyRef<Pick<typeof import("./src/routes/home/agents/[tokenId]"), Extract<"default", keyof typeof import("./src/routes/home/agents/[tokenId]")>>>;
+      $$route?: undefined;
+    },
+    {
+      path: "/home/";
+      page: true;
+      $component: FileRouteLazyRef<Pick<typeof import("./src/routes/home/index"), Extract<"default", keyof typeof import("./src/routes/home/index")>>>;
       $$route?: undefined;
     },
     {
@@ -146,6 +158,12 @@ declare module "virtual:file-routes" {
       $$route?: undefined;
     },
     {
+      path: "/p/:personId";
+      page: true;
+      $component: FileRouteLazyRef<Pick<typeof import("./src/routes/p/[personId]"), Extract<"default", keyof typeof import("./src/routes/p/[personId]")>>>;
+      $$route?: undefined;
+    },
+    {
       path: "/playground/components/:name";
       page: true;
       $component: FileRouteLazyRef<Pick<typeof import("./src/routes/playground/components/[name]"), Extract<"default", keyof typeof import("./src/routes/playground/components/[name]")>>>;
@@ -170,12 +188,6 @@ declare module "virtual:file-routes" {
       $$route: FileRouteEagerRef<Pick<typeof import("./src/routes/playground/tokens"), Extract<"route", keyof typeof import("./src/routes/playground/tokens")>>>;
     },
     {
-      path: "/profile";
-      page: true;
-      $component: FileRouteLazyRef<Pick<typeof import("./src/routes/profile"), Extract<"default", keyof typeof import("./src/routes/profile")>>>;
-      $$route: FileRouteEagerRef<Pick<typeof import("./src/routes/profile"), Extract<"route", keyof typeof import("./src/routes/profile")>>>;
-    },
-    {
       path: "/search";
       page: true;
       $component: FileRouteLazyRef<Pick<typeof import("./src/routes/search"), Extract<"default", keyof typeof import("./src/routes/search")>>>;
@@ -188,21 +200,33 @@ declare module "virtual:file-routes" {
       $$route?: undefined;
     },
     {
+      path: "/t/:teamId";
+      page: true;
+      $component: FileRouteLazyRef<Pick<typeof import("./src/routes/t/[teamId]"), Extract<"default", keyof typeof import("./src/routes/t/[teamId]")>>>;
+      $$route?: undefined;
+    },
+    {
       path: "/u/:userId";
       page: true;
       $component: FileRouteLazyRef<Pick<typeof import("./src/routes/u/[userId]"), Extract<"default", keyof typeof import("./src/routes/u/[userId]")>>>;
       $$route?: undefined;
     },
     {
-      path: "/w/:workspaceId/members";
+      path: "/w/:workspaceId/";
       page: true;
-      $component: FileRouteLazyRef<Pick<typeof import("./src/routes/w/[workspaceId]/members"), Extract<"default", keyof typeof import("./src/routes/w/[workspaceId]/members")>>>;
+      $component: FileRouteLazyRef<Pick<typeof import("./src/routes/w/[workspaceId]/index"), Extract<"default", keyof typeof import("./src/routes/w/[workspaceId]/index")>>>;
       $$route?: undefined;
     },
     {
-      path: "/w/:workspaceId/t/:teamId";
+      path: "/w/:workspaceId/people";
       page: true;
-      $component: FileRouteLazyRef<Pick<typeof import("./src/routes/w/[workspaceId]/t/[teamId]"), Extract<"default", keyof typeof import("./src/routes/w/[workspaceId]/t/[teamId]")>>>;
+      $component: FileRouteLazyRef<Pick<typeof import("./src/routes/w/[workspaceId]/people"), Extract<"default", keyof typeof import("./src/routes/w/[workspaceId]/people")>>>;
+      $$route?: undefined;
+    },
+    {
+      path: "/w/:workspaceId/settings";
+      page: true;
+      $component: FileRouteLazyRef<Pick<typeof import("./src/routes/w/[workspaceId]/settings"), Extract<"default", keyof typeof import("./src/routes/w/[workspaceId]/settings")>>>;
       $$route?: undefined;
     },
     {
@@ -260,6 +284,14 @@ declare module "virtual:file-routes" {
       children?: undefined;
     },
     {
+      path: "/home/";
+      id: "/home/";
+      page: true;
+      $component: FileRouteLazyRef<Pick<typeof import("./src/routes/home/index"), Extract<"default", keyof typeof import("./src/routes/home/index")>>>;
+      $$route?: undefined;
+      children?: undefined;
+    },
+    {
       path: "/search";
       id: "/search";
       page: true;
@@ -276,14 +308,6 @@ declare module "virtual:file-routes" {
       children?: undefined;
     },
     {
-      path: "/profile";
-      id: "/profile";
-      page: true;
-      $component: FileRouteLazyRef<Pick<typeof import("./src/routes/profile"), Extract<"default", keyof typeof import("./src/routes/profile")>>>;
-      $$route: FileRouteEagerRef<Pick<typeof import("./src/routes/profile"), Extract<"route", keyof typeof import("./src/routes/profile")>>>;
-      children?: undefined;
-    },
-    {
       path: "/sign-in";
       id: "/sign-in";
       page: true;
@@ -296,6 +320,14 @@ declare module "virtual:file-routes" {
       id: "/docs/mcp";
       page: true;
       $component: FileRouteLazyRef<Pick<typeof import("./src/routes/docs/mcp"), Extract<"default", keyof typeof import("./src/routes/docs/mcp")>>>;
+      $$route?: undefined;
+      children?: undefined;
+    },
+    {
+      path: "/t/:teamId";
+      id: "/t/:teamId";
+      page: true;
+      $component: FileRouteLazyRef<Pick<typeof import("./src/routes/t/[teamId]"), Extract<"default", keyof typeof import("./src/routes/t/[teamId]")>>>;
       $$route?: undefined;
       children?: undefined;
     },
@@ -324,11 +356,27 @@ declare module "virtual:file-routes" {
       children?: undefined;
     },
     {
+      path: "/p/:personId";
+      id: "/p/:personId";
+      page: true;
+      $component: FileRouteLazyRef<Pick<typeof import("./src/routes/p/[personId]"), Extract<"default", keyof typeof import("./src/routes/p/[personId]")>>>;
+      $$route?: undefined;
+      children?: undefined;
+    },
+    {
       path: "/playground/";
       id: "/playground/";
       page: true;
       $component: FileRouteLazyRef<Pick<typeof import("./src/routes/playground/index"), Extract<"default", keyof typeof import("./src/routes/playground/index")>>>;
       $$route: FileRouteEagerRef<Pick<typeof import("./src/routes/playground/index"), Extract<"route", keyof typeof import("./src/routes/playground/index")>>>;
+      children?: undefined;
+    },
+    {
+      path: "/home/:section";
+      id: "/home/:section";
+      page: true;
+      $component: FileRouteLazyRef<Pick<typeof import("./src/routes/home/[section]"), Extract<"default", keyof typeof import("./src/routes/home/[section]")>>>;
+      $$route: FileRouteEagerRef<Pick<typeof import("./src/routes/home/[section]"), Extract<"route", keyof typeof import("./src/routes/home/[section]")>>>;
       children?: undefined;
     },
     {
@@ -356,6 +404,14 @@ declare module "virtual:file-routes" {
       children?: undefined;
     },
     {
+      path: "/w/:workspaceId/";
+      id: "/w/:workspaceId/";
+      page: true;
+      $component: FileRouteLazyRef<Pick<typeof import("./src/routes/w/[workspaceId]/index"), Extract<"default", keyof typeof import("./src/routes/w/[workspaceId]/index")>>>;
+      $$route?: undefined;
+      children?: undefined;
+    },
+    {
       path: "/playground/tokens";
       id: "/playground/tokens";
       page: true;
@@ -364,10 +420,10 @@ declare module "virtual:file-routes" {
       children?: undefined;
     },
     {
-      path: "/connection/:tokenId";
-      id: "/connection/:tokenId";
+      path: "/home/agents/:tokenId";
+      id: "/home/agents/:tokenId";
       page: true;
-      $component: FileRouteLazyRef<Pick<typeof import("./src/routes/connection/[tokenId]"), Extract<"default", keyof typeof import("./src/routes/connection/[tokenId]")>>>;
+      $component: FileRouteLazyRef<Pick<typeof import("./src/routes/home/agents/[tokenId]"), Extract<"default", keyof typeof import("./src/routes/home/agents/[tokenId]")>>>;
       $$route?: undefined;
       children?: undefined;
     },
@@ -380,6 +436,14 @@ declare module "virtual:file-routes" {
       children?: undefined;
     },
     {
+      path: "/w/:workspaceId/people";
+      id: "/w/:workspaceId/people";
+      page: true;
+      $component: FileRouteLazyRef<Pick<typeof import("./src/routes/w/[workspaceId]/people"), Extract<"default", keyof typeof import("./src/routes/w/[workspaceId]/people")>>>;
+      $$route?: undefined;
+      children?: undefined;
+    },
+    {
       path: "/playground/components/";
       id: "/playground/components/";
       page: true;
@@ -388,18 +452,10 @@ declare module "virtual:file-routes" {
       children?: undefined;
     },
     {
-      path: "/w/:workspaceId/members";
-      id: "/w/:workspaceId/members";
+      path: "/w/:workspaceId/settings";
+      id: "/w/:workspaceId/settings";
       page: true;
-      $component: FileRouteLazyRef<Pick<typeof import("./src/routes/w/[workspaceId]/members"), Extract<"default", keyof typeof import("./src/routes/w/[workspaceId]/members")>>>;
-      $$route?: undefined;
-      children?: undefined;
-    },
-    {
-      path: "/w/:workspaceId/t/:teamId";
-      id: "/w/:workspaceId/t/:teamId";
-      page: true;
-      $component: FileRouteLazyRef<Pick<typeof import("./src/routes/w/[workspaceId]/t/[teamId]"), Extract<"default", keyof typeof import("./src/routes/w/[workspaceId]/t/[teamId]")>>>;
+      $component: FileRouteLazyRef<Pick<typeof import("./src/routes/w/[workspaceId]/settings"), Extract<"default", keyof typeof import("./src/routes/w/[workspaceId]/settings")>>>;
       $$route?: undefined;
       children?: undefined;
     },

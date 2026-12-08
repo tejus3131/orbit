@@ -24,7 +24,7 @@
 import { expect, test, type Browser, type BrowserContext, type Page } from './support/test';
 import { holdFor } from './support/quiet';
 
-import { boardListSaved, column, gotoHydrated, openHome } from './support/board';
+import { boardListSaved, column, gotoHydrated, openHome, BOARDS_PATH } from './support/board';
 import { authFile, BOARDS, ROLES, WORKSPACE_ALPHA } from './support/seed';
 
 /** The device's workspace choice (j0's pattern): the ob_ws cookie makes
@@ -83,8 +83,7 @@ function hangNetwork(context: BrowserContext): { unhang: () => Promise<void> } {
 /** The member's face in the nav: the avatar button's title, scoped to
  *  the nav (the same title sits on card assignee faces). */
 const avatarOf = (page: Page) => page.getByRole('navigation').first().getByTitle(ROLES.member.name);
-const signInFace = (page: Page) =>
-  page.getByText('Sign in with a passkey or a one-time email link');
+const signInFace = (page: Page) => page.getByRole('button', { name: /Sign in with a passkey/ });
 const roadmapLink = (page: Page) => page.locator(`a[href="/b/${BOARDS.roadmap}"]`).first();
 
 /** No raw transport text and no framework crash face (offline-foundation
@@ -125,7 +124,7 @@ test('lie-fi: a hanging navigation answers the shell and paints saved data', asy
   // swallowed here and the paint assertions failing below.
   const hung = hangNetwork(ctx);
   const startedAt = Date.now();
-  await page.goto('/', { waitUntil: 'commit' }).catch(() => {});
+  await page.goto(BOARDS_PATH, { waitUntil: 'commit' }).catch(() => {});
 
   // The shell answered and the reads' own budget painted the saved
   // copies — signed-in boards, inside the ceiling, not the browser's

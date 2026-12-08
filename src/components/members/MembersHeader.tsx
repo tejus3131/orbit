@@ -13,6 +13,8 @@ import type { WorkspaceOpPayload } from '../../lib/workspace-ops';
 
 export function MembersHeader(props: {
   workspaceId: string;
+  /** What the page under this header holds. */
+  subtitle: string;
   workspace: { name: string };
   myRole: WorkspaceRole | null;
   meId: string | null;
@@ -41,7 +43,7 @@ export function MembersHeader(props: {
       // shows the workspace picker instead of a dead board list.
       revalidate('workspaces');
       revalidate('boards');
-      navigate('/');
+      navigate('/home');
     });
   };
 
@@ -117,7 +119,7 @@ export function MembersHeader(props: {
           </h1>
         </Show>
         <p class="mt-1 text-sm text-neutral-500 dark:text-neutral-400">
-          People with access · you are {props.myRole} <OfflineNote />
+          {props.subtitle} · you are {props.myRole} <OfflineNote />
         </p>
       </div>
       <div class="flex items-center gap-2">
@@ -155,12 +157,6 @@ export function MembersHeader(props: {
             </span>
           </Show>
         </Show>
-        <a
-          href="/"
-          class="rounded-lg border border-neutral-300 px-3 py-1.5 text-sm font-medium hover:bg-neutral-50 dark:border-neutral-700 dark:hover:bg-neutral-800"
-        >
-          ← Boards
-        </a>
       </div>
     </div>
   );

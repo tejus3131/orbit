@@ -75,7 +75,7 @@ export function ConnectionBanner() {
     <Show when={status() !== 'online'}>
       <div
         role="status"
-        class="fixed bottom-4 left-4 z-[55] rounded-full bg-neutral-900 text-xs font-medium text-white shadow-lg dark:bg-neutral-100 dark:text-neutral-900"
+        class="orb-conn fixed bottom-4 z-[55] rounded-full bg-neutral-900 text-xs font-medium text-white shadow-lg dark:bg-neutral-100 dark:text-neutral-900"
       >
         <Show
           when={queue().length > 0}

@@ -45,7 +45,10 @@ export default function McpDocsPage() {
         's consent page in your browser, you pick the which workspaces it may act in and, per
         entity, exactly which actions (read, create, update, delete) it may take, and the client
         receives its token. If your client wants a manual token instead, mint one on your{' '}
-        <a href="/profile" class="font-medium text-indigo-600 hover:underline dark:text-indigo-400">
+        <a
+          href="/home/agents"
+          class="font-medium text-indigo-600 hover:underline dark:text-indigo-400"
+        >
           Profile → MCP connections
         </a>{' '}
         page. Either way, revocation lives on that same profile page.
@@ -54,7 +57,10 @@ export default function McpDocsPage() {
         Every connection is named, and you choose exactly what it may do per workspace — entities
         (boards, cards, chat, tags…) and actions within them. Manage, re-permission, or revoke a
         connection any time on{' '}
-        <a href="/profile" class="font-medium text-indigo-600 hover:underline dark:text-indigo-400">
+        <a
+          href="/home/agents"
+          class="font-medium text-indigo-600 hover:underline dark:text-indigo-400"
+        >
           Profile → MCP connections
         </a>
         . Revoking signs the agent out immediately; reconnecting means running the sign-in flow

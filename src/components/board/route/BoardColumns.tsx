@@ -52,7 +52,7 @@ export function BoardColumns(props: {
     // columns takes the scroll area alone — the header (rename,
     // chat, settings, presence) stays interactive.
     <PanelBoundary name="board" route="board">
-      <div data-board-scroll class="flex flex-1 gap-4 overflow-x-auto p-4">
+      <div data-board-scroll data-scroll-area="board" class="flex flex-1 gap-4 overflow-x-auto p-4">
         <For each={props.view().lists}>
           {(list) => (
             <BoardColumn

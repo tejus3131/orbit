@@ -33,11 +33,11 @@ afterEach(() => {
 });
 
 describe('GET /auth/confirm', () => {
-  it('exchanges a PKCE code, establishes the session, and lands on /', async () => {
+  it('exchanges a PKCE code, establishes the session, and lands on Home', async () => {
     exchangeCodeForSession.mockResolvedValue({ error: null });
     const response = (await GET(event('https://x.test/auth/confirm?code=abc123'))) as Response;
     expect(response.status).toBe(302);
-    expect(response.headers.get('location')).toBe('https://x.test/');
+    expect(response.headers.get('location')).toBe('https://x.test/home');
     // The session cookies queued by the exchange ride the redirect.
     expect(exchangeCodeForSession).toHaveBeenCalledWith('abc123');
   });
@@ -61,15 +61,15 @@ describe('GET /auth/confirm', () => {
     expect(setCookie).toContain('ob_next=');
   });
 
-  it('drops an unsafe ob_next value and lands on /', async () => {
+  it('drops an unsafe ob_next value and lands on Home', async () => {
     exchangeCodeForSession.mockResolvedValue({ error: null });
     const response = (await GET(
       event('https://x.test/auth/confirm?code=abc', 'ob_next=%2F%2Fevil.test'),
     )) as Response;
-    expect(response.headers.get('location')).toBe('https://x.test/');
+    expect(response.headers.get('location')).toBe('https://x.test/home');
   });
 
-  it('survives a malformed ob_next cookie (bad percent-encoding) and lands on /', async () => {
+  it('survives a malformed ob_next cookie (bad percent-encoding) and lands on Home', async () => {
     exchangeCodeForSession.mockResolvedValue({ error: null });
     // %E0%A4%A is a truncated UTF-8 sequence — decodeURIComponent throws
     // URIError on it. The landing must degrade to /, not 500.
@@ -77,7 +77,7 @@ describe('GET /auth/confirm', () => {
       event('https://x.test/auth/confirm?code=abc', 'ob_next=%E0%A4%A'),
     )) as Response;
     expect(response.status).toBe(302);
-    expect(response.headers.get('location')).toBe('https://x.test/');
+    expect(response.headers.get('location')).toBe('https://x.test/home');
   });
 
   it('maps an expired link to an actionable message without leaking state', async () => {

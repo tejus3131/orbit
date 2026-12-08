@@ -77,12 +77,12 @@ test('a route leave releases its live sockets — only the current route stays o
     expect.poll(() => live.keys(), { timeout: 10_000 }).toEqual(expected);
 
   // Dashboard: the app shell plus the boards engine.
-  await openWorkspace(page, 'Seed Alpha');
+  await openWorkspace(page);
   await expectLive(DASHBOARD_LIVE);
 
   // Dashboard → board (client nav): the dashboard's boardsStream must
   // close as its engine is disposed.
-  await page.locator(`a[href="/b/${BOARDS.roadmap}"]`).click();
+  await page.locator(`[data-boards] a[href="/b/${BOARDS.roadmap}"]`).click();
   await expect(card(page, 'Seed card 1')).toBeVisible();
   await expectLive(boardLive(BOARDS.roadmap));
 
@@ -92,7 +92,7 @@ test('a route leave releases its live sockets — only the current route stays o
   await expectLive(DASHBOARD_LIVE);
 
   // Dashboard → a second board: the same route, a different channel.
-  await page.locator(`a[href="/b/${BOARDS.announcements}"]`).click();
+  await page.locator(`[data-boards] a[href="/b/${BOARDS.announcements}"]`).click();
   await expect(card(page, 'Seed card 1')).toBeVisible();
   await expectLive(boardLive(BOARDS.announcements));
 

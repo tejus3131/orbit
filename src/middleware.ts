@@ -17,6 +17,8 @@ import routes from 'virtual:file-routes';
 // forwards ONLY the SDK's known endpoint families upstream — a same-domain
 // path beats the ad-blocker blocklists that match *.posthog.com.
 import { authGuard } from './server/auth-guard';
+import { forwards } from './server/forwards';
+import { isAppPath } from './lib/nav/addresses';
 import { posthogProxy } from './server/posthog-proxy';
 import { securityHeaders } from './server/security-headers';
 import { serverTiming } from './server/server-timing';
@@ -33,21 +35,11 @@ import { shellRoute } from './server/shell';
 // public/_headers covers the static-asset layer the middleware never sees
 // (the braces). App routes carry no SEO value and leak board/workspace
 // titles into SERPs if indexed.
-const NOINDEX_PREFIXES = [
-  '/b/',
-  '/w/',
-  '/u/',
-  '/profile',
-  '/search',
-  '/invite/',
-  '/connection/',
-  '/mcp/authorize',
-  '/playground',
-] as const;
+const NOINDEX_PREFIXES = ['/invite/', '/mcp/authorize', '/playground'] as const;
 
 const noindexAppRoutes: StartMiddleware = (event, next) => {
   const path = new URL(event.request.url).pathname;
-  if (NOINDEX_PREFIXES.some((prefix) => path === prefix || path.startsWith(prefix))) {
+  if (isAppPath(path) || NOINDEX_PREFIXES.some((prefix) => path.startsWith(prefix))) {
     event.response.headers.append('X-Robots-Tag', 'noindex, nofollow');
   }
   return next();
@@ -67,6 +59,7 @@ export default [
   // lists it under unknown paths — it must never bounce to sign-in), and
   // the signed-out shell is exactly what the service worker precaches.
   shellRoute,
+  forwards,
   authGuard,
   createAPIHandler(routes),
 ] satisfies StartMiddleware[];

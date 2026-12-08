@@ -21,7 +21,7 @@ test('asking to delete signs you out; signing in again keeps the account', async
     await signInWithMagicLink(page, email);
     const signedInAt = Date.now();
 
-    await gotoHydrated(page, '/profile');
+    await gotoHydrated(page, '/home/data');
     await page.getByRole('button', { name: 'Delete account…' }).click();
     await page.getByRole('textbox', { name: 'Type delete to confirm' }).fill('delete');
     await page.getByRole('button', { name: 'Schedule deletion' }).click();

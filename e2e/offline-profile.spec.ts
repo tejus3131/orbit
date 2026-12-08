@@ -9,7 +9,7 @@
 // itself when the connection returns.
 import { expect, test, type Browser, type BrowserContext, type Page } from './support/test';
 
-import { gotoHydrated, openHome } from './support/board';
+import { gotoHydrated, openHome, BOARDS_PATH } from './support/board';
 import { authFile, ROLES, USERS } from './support/seed';
 
 /** The shared "disabled, and why" note (src/components/OfflineNote). */
@@ -135,7 +135,7 @@ test('offline profile, teammate page and New workspace are truthful; reconnect r
   await expect(avatarOf(page)).toBeVisible();
   await warmServiceWorker(page);
   await clearThrottleMarker(page);
-  await gotoHydrated(page, '/');
+  await gotoHydrated(page, BOARDS_PATH);
 
   // The predownload's profile-page keys: the connections list and the
   // status, saved through the same wrappers /profile reads.
@@ -156,9 +156,9 @@ test('offline profile, teammate page and New workspace are truthful; reconnect r
   // and the predownloaded tokens + status. Saved data paints: not the
   // red panel, not the offline status page.
   await ctx.setOffline(true);
-  await gotoHydrated(page, '/profile').catch(() => {});
+  await gotoHydrated(page, '/home/profile').catch(() => {});
 
-  await expect(page.getByRole('heading', { name: 'Your profile' })).toBeVisible({
+  await expect(page.getByRole('heading', { name: 'Profile' })).toBeVisible({
     timeout: 15_000,
   });
   await expect(page.getByText(ROLES.member.email)).toBeVisible();
@@ -169,6 +169,10 @@ test('offline profile, teammate page and New workspace are truthful; reconnect r
   await expect(page.getByText(NOTE).first()).toBeVisible();
   // The work hours section paints from the predownloaded status, its
   // inputs disabled — the saved window still shows.
+  await page
+    .getByRole('navigation', { name: 'Main' })
+    .getByRole('link', { name: 'Notifications' })
+    .click();
   await expect(page.getByLabel('Work hours start')).toBeDisabled();
   await expectNoLeakage(page);
 
@@ -240,15 +244,15 @@ test('offline connection page serves the saved copy or says why; reconnect fills
 
   // Online: open one connection — the detail and the workspace choices
   // save through their offline wrappers.
-  await gotoHydrated(page, '/profile');
-  await page.locator(`a[href="/connection/${TOKENS.legacy}"]`).click();
+  await gotoHydrated(page, '/home/agents');
+  await page.locator(`a[href="/home/agents/${TOKENS.legacy}"]`).click();
   await expect(page.getByRole('heading', { name: 'seed: legacy unscoped' })).toBeVisible();
   await warmServiceWorker(page);
 
   // Offline: the SAME connection opens from the saved copy — the page
   // renders with its changes disabled and the reason shown.
   await ctx.setOffline(true);
-  await gotoHydrated(page, `/connection/${TOKENS.legacy}`).catch(() => {});
+  await gotoHydrated(page, `/home/agents/${TOKENS.legacy}`).catch(() => {});
 
   await expect(page.getByRole('heading', { name: 'seed: legacy unscoped' })).toBeVisible({
     timeout: 15_000,
@@ -261,7 +265,7 @@ test('offline connection page serves the saved copy or says why; reconnect fills
   await expectNoLeakage(page);
 
   // Offline: a connection this device NEVER saw keeps the honest gate.
-  await gotoHydrated(page, `/connection/${TOKENS.accountOnly}`).catch(() => {});
+  await gotoHydrated(page, `/home/agents/${TOKENS.accountOnly}`).catch(() => {});
 
   await expect(page.getByText("You're offline — can't open this connection")).toBeVisible({
     timeout: 15_000,

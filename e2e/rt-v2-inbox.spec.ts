@@ -68,14 +68,14 @@ test('bell: a mention and its read state ride the personal topic across two cont
   const run = Date.now().toString(36);
   // Two contexts of the SAME user (Adam): two sockets, one personal topic.
   const v1A = v1InboxRequests(page);
-  await gotoHydrated(page, '/');
+  await gotoHydrated(page, '/home');
   const countA = unreadCount(page);
   // Quiet first: a badge read before the inbox lands says 0.
   await waitForQuiet(page);
   const baseA = await countA();
   const b = await pageAs(browser, authFile('admin'));
   const v1B = v1InboxRequests(b);
-  await gotoHydrated(b, '/');
+  await gotoHydrated(b, '/home');
   const countB = unreadCount(b);
   await waitForQuiet(b);
   const baseB = await countB();
@@ -118,7 +118,7 @@ test('invite: an accept-elsewhere flips the badge in the other context', async (
   // rate limit); the second context CLONES the first's storage state —
   // two sockets, one personal topic, the same session.
   const olivia = await pageAs(browser, authFile('owner'));
-  await gotoHydrated(olivia, `/w/${WORKSPACE_ALPHA}/members`);
+  await gotoHydrated(olivia, `/w/${WORKSPACE_ALPHA}/people`);
   await olivia.getByPlaceholder('teammate@company.com').fill(BEA.email);
   await olivia.getByRole('button', { name: 'Invite', exact: true }).click();
 
@@ -128,13 +128,13 @@ test('invite: an accept-elsewhere flips the badge in the other context', async (
   });
   const a = await contextA.newPage();
   await signInWithMagicLink(a, BEA.email);
-  await gotoHydrated(a, '/');
+  await gotoHydrated(a, '/home');
   const contextB = await browser.newContext({
     storageState: await contextA.storageState(),
     serviceWorkers: 'block',
   });
   const b = await contextB.newPage();
-  await gotoHydrated(b, '/');
+  await gotoHydrated(b, '/home');
 
   // The newest invite row: an earlier run (a retry, a repeat) leaves its
   // own accepted one below it.
@@ -165,7 +165,7 @@ test('invite: an accept-elsewhere flips the badge in the other context', async (
   // Restoration: the accept joined Bea — remove her membership again so
   // reruns (and the other journeys' fixtures) keep a clean roster.
   await test.step('restore: Olivia removes Bea from the roster', async () => {
-    await gotoHydrated(olivia, `/w/${WORKSPACE_ALPHA}/members`);
+    await gotoHydrated(olivia, `/w/${WORKSPACE_ALPHA}/people`);
     const row = olivia.locator('li').filter({ hasText: BEA.name });
     await row.getByRole('button', { name: 'Remove', exact: true }).click();
     await row.getByRole('button', { name: 'Really remove?' }).click();

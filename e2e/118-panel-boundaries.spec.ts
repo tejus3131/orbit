@@ -47,7 +47,7 @@ test('a fault in each board panel leaves the rest interactive', async ({ page })
     await page.getByTitle('Board chat').click();
     await expectPanelError(page, 'chat');
     // The errored panel's own header chrome (outside the boundary)
-    // still closes it — the backdrop is gone, the board is back.
+    // still closes it, and the board is back.
     await page.getByTitle('Close', { exact: true }).click();
     await expect(page.getByRole('alert')).toHaveCount(0);
     // …and a card opens a healthy drawer over the recovered board.
@@ -114,14 +114,14 @@ test('a fault in each full-page panel leaves the shell interactive', async ({ pa
   });
 
   await test.step('profile — sections collapse, the page header and nav stay', async () => {
-    await gotoHydrated(page, '/profile?fault=profile');
+    await gotoHydrated(page, '/home/profile?fault=profile');
     await expectPanelError(page, 'your profile');
-    await expect(page.getByRole('heading', { name: 'Your profile' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Profile' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Mia Member' })).toBeVisible();
   });
 
   await test.step('members — roster collapses, the nav stays', async () => {
-    await gotoHydrated(page, `/w/${WORKSPACE_ALPHA}/members?fault=members`);
+    await gotoHydrated(page, `/w/${WORKSPACE_ALPHA}/people?fault=members`);
     await expectPanelError(page, 'members');
     await expect(page.locator('main')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Mia Member' })).toBeVisible();

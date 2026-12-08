@@ -1,6 +1,7 @@
 // Home's two reads (ADR-0036): the caller's open cards across every
 // workspace, and what happened lately in one. RLS scopes every row.
 import { createSupabaseRequestClient } from '../server/supabase';
+import { AuthRequiredError } from './auth-required';
 import { offlineRead } from './offline-query';
 import { requireUser } from './require-user';
 
@@ -31,7 +32,7 @@ export async function readMyCards(): Promise<MyCard[]> {
   'use server';
   const supabase = createSupabaseRequestClient();
   const user = await requireUser(supabase);
-  if (!user) return [];
+  if (!user) throw new AuthRequiredError();
   const { data: people } = await supabase
     .from('teams')
     .select('id')
@@ -71,7 +72,7 @@ export async function readWorkspaceActivity(workspaceId: string): Promise<Activi
   const supabase = createSupabaseRequestClient();
   if (!/^[0-9a-f-]{36}$/i.test(workspaceId)) return [];
   const user = await requireUser(supabase);
-  if (!user) return [];
+  if (!user) throw new AuthRequiredError();
   const { data, error } = await supabase
     .from('events')
     .select('id, kind, actor_id, agent, created_at, board_id, card_id, boards(name), cards(title)')

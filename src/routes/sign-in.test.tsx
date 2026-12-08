@@ -162,7 +162,7 @@ describe('the sign-in screen', () => {
     expect(stubs.passkey).toHaveBeenCalledWith();
     // The link form stays untouched — the doors are independent.
     expect(stubs.signIn).not.toHaveBeenCalled();
-    await waitFor(() => expect(window.location.pathname).toBe('/'));
+    await waitFor(() => expect(window.location.pathname).toBe('/home'));
   });
 
   it('treats a dismissed passkey ceremony as a quiet non-event', async () => {
@@ -371,7 +371,7 @@ describe('the sign-in screen', () => {
 
       // The parked delivery, one macrotask later: the landing lands.
       await new Promise((resolve) => setTimeout(resolve, 50));
-      await waitFor(() => expect(window.location.pathname).toBe('/'));
+      await waitFor(() => expect(window.location.pathname).toBe('/home'));
     });
 
     // The stop must hold even when it lands while the screen is still

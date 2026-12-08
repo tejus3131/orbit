@@ -134,11 +134,12 @@ describe('RouteBoundary', () => {
 
 describe('routeNameOf — the stable telemetry route names', () => {
   it('maps raw paths to the perf-mark vocabulary, ids never leak', () => {
-    expect(routeNameOf('/')).toBe('dashboard');
+    expect(routeNameOf('/')).toBe('landing');
+    expect(routeNameOf('/home')).toBe('home');
     expect(routeNameOf('/b/1f0e5c3a-0c76-4b8f-9f9e-1a2b3c4d5e6f')).toBe('board');
-    expect(routeNameOf('/w/1f0e5c3a-0c76-4b8f-9f9e-1a2b3c4d5e6f/members')).toBe('members');
+    expect(routeNameOf('/w/1f0e5c3a-0c76-4b8f-9f9e-1a2b3c4d5e6f/people')).toBe('members');
     expect(routeNameOf('/search')).toBe('search');
-    expect(routeNameOf('/profile')).toBe('profile');
+    expect(routeNameOf('/home/security')).toBe('profile');
     expect(routeNameOf('/u/1f0e5c3a-0c76-4b8f-9f9e-1a2b3c4d5e6f')).toBe('profile-view');
     expect(routeNameOf('/sign-in')).toBe('other');
   });

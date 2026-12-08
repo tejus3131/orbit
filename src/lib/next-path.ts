@@ -2,7 +2,7 @@
 // OAuth, passkey): a `next` value may only ever be a same-origin PATH.
 // Anything else — protocol-relative hosts, absolute URLs, schemes, control
 // characters — is an open-redirect attempt and collapses to null (the
-// caller then lands on `/`).
+// caller then lands on `/home`).
 //
 // The cap must fit a real MCP consent URL (/mcp/authorize with client_id,
 // redirect_uri, PKCE challenge, state, scope, resource — all URL-encoded,

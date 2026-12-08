@@ -566,8 +566,8 @@ export function rtV2TopicFor(boardId: string, deps?: RtV2TopicDeps): RtV2BoardTo
 /** The board route's leave/switch: drop the cached pages (a param
  *  change reuses the route component — the previous board's pages must
  *  not leak into the next board's first paint). */
-export function retireRtV2Topics(except?: string): void {
+export function retireRtV2Topics(keep?: ReadonlySet<string>): void {
   for (const id of [...topics.keys()]) {
-    if (id !== except) topics.delete(id);
+    if (!keep?.has(id)) topics.delete(id);
   }
 }

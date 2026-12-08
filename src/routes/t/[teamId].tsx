@@ -1,33 +1,31 @@
-// The team profile — where an @team mention lands. One page per team:
+// `/t/:team`: one team, where an @team mention lands. One page per team:
 // who's on it (and who administers it), which boards it can reach, its
 // description, and its lifecycle (decommissioned teams explain themselves
 // and can be reinstated by workspace admins).
-// A wiring route (card #137): the engine, the missing-team verification
+// The engine, the missing-team verification
 // and the op plumbing live here; panels render from components/team/.
+import { ByTeamAddress } from '../../components/frame/ByAddress';
+import { Page } from '../../components/frame/Page';
 import { Title } from '@solidjs/meta';
 import { useNavigate, type RouteProps } from '@solidjs/router';
 import { Show, createEffect, createMemo, createSignal, onCleanup, onSettled } from 'solid-js';
 
-import { getMe } from '../../../../lib/auth';
-import { createEngine } from '../../../../lib/sync';
-import { createWorkspaceRt } from '../../../../lib/workspaces/rt-detail';
-import {
-  getWorkspaceSnapshot,
-  EMPTY_DETAIL,
-  type WorkspaceDetail,
-} from '../../../../lib/workspaces';
-import { mergeWorkspaceDetail } from '../../../../lib/workspace-ops';
-import { reinstateTeam, updateTeam } from '../../../../lib/teams';
-import { errorMessage } from '../../../../lib/error-message';
-import { cachePut } from '../../../../lib/cache';
-import { brand } from '../../../../lib/brand';
-import { useOffline } from '../../../../lib/use-offline';
-import { TeamHeader } from '../../../../components/team/TeamHeader';
-import { DecommissionedBanner } from '../../../../components/team/DecommissionedBanner';
-import { TeamMembers } from '../../../../components/team/TeamMembers';
-import { TeamBoardAccess } from '../../../../components/team/TeamBoardAccess';
+import { getMe } from '../../lib/auth';
+import { createEngine } from '../../lib/sync';
+import { createWorkspaceRt } from '../../lib/workspaces/rt-detail';
+import { getWorkspaceSnapshot, EMPTY_DETAIL, type WorkspaceDetail } from '../../lib/workspaces';
+import { mergeWorkspaceDetail } from '../../lib/workspace-ops';
+import { reinstateTeam, updateTeam } from '../../lib/teams';
+import { errorMessage } from '../../lib/error-message';
+import { cachePut } from '../../lib/cache';
+import { brand } from '../../lib/brand';
+import { useOffline } from '../../lib/use-offline';
+import { TeamHeader } from '../../components/team/TeamHeader';
+import { DecommissionedBanner } from '../../components/team/DecommissionedBanner';
+import { TeamMembers } from '../../components/team/TeamMembers';
+import { TeamBoardAccess } from '../../components/team/TeamBoardAccess';
 
-export default function TeamPage(props: RouteProps<'/w/:workspaceId/t/:teamId'>) {
+function TeamPage(props: { params: { workspaceId: string; teamId: string } }) {
   const navigate = useNavigate();
   const me = createMemo(() => getMe());
   // #255 — every team op here is a direct server call (no outbox):
@@ -199,7 +197,7 @@ export default function TeamPage(props: RouteProps<'/w/:workspaceId/t/:teamId'>)
   };
 
   return (
-    <main class="mx-auto max-w-3xl px-4 py-10">
+    <Page>
       <Title>Team - {brand.name}</Title>
       <Show
         when={exists()}
@@ -211,7 +209,7 @@ export default function TeamPage(props: RouteProps<'/w/:workspaceId/t/:teamId'>)
             <p class="mt-8 text-sm text-neutral-400">
               This team doesn't exist in this workspace.{' '}
               <a
-                href={`/w/${props.params.workspaceId}/members`}
+                href={`/w/${props.params.workspaceId}/people`}
                 class="text-indigo-600 underline dark:text-indigo-400"
               >
                 Back to members
@@ -276,6 +274,16 @@ export default function TeamPage(props: RouteProps<'/w/:workspaceId/t/:teamId'>)
         {/* Boards the team can reach */}
         <TeamBoardAccess boards={boards()} />
       </Show>
-    </main>
+    </Page>
+  );
+}
+
+export default function TeamRoute(props: RouteProps<'/t/:teamId'>) {
+  return (
+    <ByTeamAddress id={props.params.teamId} missing="This team doesn't exist, or you can't see it.">
+      {(place) => (
+        <TeamPage params={{ workspaceId: place().workspaceId, teamId: props.params.teamId }} />
+      )}
+    </ByTeamAddress>
   );
 }

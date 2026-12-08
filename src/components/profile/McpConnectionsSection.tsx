@@ -31,7 +31,7 @@ export function McpConnectionsSection() {
             {(token) => (
               <li>
                 <a
-                  href={`/connection/${token.id}`}
+                  href={`/home/agents/${token.id}`}
                   class="flex items-center gap-3 py-2.5 text-sm hover:bg-neutral-50 dark:hover:bg-neutral-900"
                 >
                   <span class="min-w-0 flex-1">

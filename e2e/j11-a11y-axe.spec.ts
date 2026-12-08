@@ -84,10 +84,17 @@ const PUBLIC_PAGES: SweptPage[] = [
  * swept as the workspace owner. */
 const APP_PAGES: SweptPage[] = [
   {
-    key: '/',
-    route: '/',
+    key: '/home',
+    route: '/home',
     ready: async (page) => {
-      await expect(page.getByRole('link', { name: 'Roadmap' })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Needs you' })).toBeVisible();
+    },
+  },
+  {
+    key: '/w/:workspaceId',
+    route: `/w/${WORKSPACE_ALPHA}`,
+    ready: async (page) => {
+      await expect(page.locator('main').getByRole('link', { name: 'Roadmap' })).toBeVisible();
     },
   },
   {
@@ -98,10 +105,10 @@ const APP_PAGES: SweptPage[] = [
     },
   },
   {
-    key: '/profile',
-    route: '/profile',
+    key: '/home/profile',
+    route: '/home/profile',
     ready: async (page) => {
-      await expect(page.locator('h1')).toContainText('Your profile');
+      await expect(page.locator('h1')).toContainText('Profile');
     },
   },
   {
@@ -119,8 +126,8 @@ const APP_PAGES: SweptPage[] = [
     },
   },
   {
-    key: '/w/:workspaceId/members',
-    route: `/w/${WORKSPACE_ALPHA}/members`,
+    key: '/w/:workspaceId/people',
+    route: `/w/${WORKSPACE_ALPHA}/people`,
     ready: async (page) => {
       await expect(page.locator('li').filter({ hasText: 'Mia Member' })).toBeVisible();
     },
@@ -140,8 +147,8 @@ const APP_PAGES: SweptPage[] = [
     },
   },
   {
-    key: '/w/:workspaceId/t/:teamId',
-    route: `/w/${WORKSPACE_ALPHA}/t/${TEAMS.platform}`,
+    key: '/t/:teamId',
+    route: `/t/${TEAMS.platform}`,
     ready: async (page) => {
       await expect(page.locator('h1')).toContainText('@Platform');
     },
@@ -266,10 +273,10 @@ test('the MCP connection page passes axe (a PAT minted through the real consent 
     });
     expect(exchanged.ok, 'the consent flow minted the probe PAT').toBe(true);
 
-    await gotoHydrated(page, '/profile');
+    await gotoHydrated(page, '/home/agents');
     await page.getByRole('link', { name: new RegExp(`${connectionName}.*Manage`) }).click();
     await expect(page.getByRole('heading', { name: connectionName })).toBeVisible();
-    await expectPageAccessible(page, '/connection/:tokenId');
+    await expectPageAccessible(page, '/home/agents/:tokenId');
   } finally {
     await context.close().catch(() => {});
     // Quiet on failure — the sweep's error is the report; no verify on

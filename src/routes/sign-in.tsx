@@ -4,6 +4,7 @@ import { For, Show, createEffect, createMemo, createSignal, onSettled } from 'so
 
 import { getMe, signIn, signInWithProvider } from '../lib/auth';
 import { brand } from '../lib/brand';
+import { HOME } from '../lib/nav/addresses';
 import { safeNext } from '../lib/next-path';
 import { SeoHead } from '../lib/seo';
 import { createPasskeyAutofillGate } from '../lib/passkey-autofill';
@@ -59,7 +60,7 @@ export default function SignIn() {
   const me = createMemo(() => getMe());
   // The return path, validated once through the shared gate — the same
   // rule the server actions apply to their `next` form fields.
-  const nextPath = createMemo(() => safeNext(search.next) ?? '/');
+  const nextPath = createMemo(() => safeNext(search.next) ?? HOME);
   createEffect(
     () => me()?.id,
     (id) => {
@@ -201,7 +202,7 @@ export default function SignIn() {
                 Cancelled — nothing was signed in. Try again, or use the email link.
               </p>
             </Show>
-            <Show when={nextPath() !== '/'}>
+            <Show when={nextPath() !== HOME}>
               <input type="hidden" name="next" value={nextPath()} />
             </Show>
             {/* The form's own submit is the whole email-link flow — the
@@ -241,7 +242,7 @@ export default function SignIn() {
                 onSubmit={() => autofill.stop()}
               >
                 <input type="hidden" name="provider" value={provider.id} />
-                <Show when={nextPath() !== '/'}>
+                <Show when={nextPath() !== HOME}>
                   <input type="hidden" name="next" value={nextPath()} />
                 </Show>
                 <button

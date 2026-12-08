@@ -460,7 +460,7 @@ describe('invalidate and the registry', () => {
     const b = rtV2TopicFor('board-b', { fetchChat: async () => [] });
     expect(rtV2TopicFor('board-a')).toBe(a);
     expect(rtV2TopicFor('board-b')).toBe(b);
-    retireRtV2Topics('board-b');
+    retireRtV2Topics(new Set(['board-b']));
     expect(rtV2TopicFor('board-a')).not.toBe(a);
     expect(rtV2TopicFor('board-b')).toBe(b);
   });

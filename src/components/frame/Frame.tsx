@@ -1,0 +1,213 @@
+// The app frame (ADR-0036): left pane, top bar, middle and right panel for
+// every signed-in page. It sits above the router outlet and does not remount
+// while you move, so only the middle redraws.
+import { revalidate, useLocation } from '@solidjs/router';
+import type { JSX } from '@solidjs/web';
+import {
+  Errored,
+  Loading,
+  Show,
+  createEffect,
+  createMemo,
+  createSignal,
+  lazy,
+  onSettled,
+} from 'solid-js';
+
+import type { MeProfile } from '../../lib/auth';
+import { isAuthRequired } from '../../lib/auth-required';
+import { panelOf } from '../../lib/nav/panel';
+import { loadPlaces } from '../../lib/nav/places';
+import { installViewMemory } from '../../lib/nav/view-memory';
+import { dismissToast, toast } from '../../lib/toasts';
+import { getMyWorkspaces, switchWorkspaceOrdered, type MyWorkspace } from '../../lib/workspaces';
+import type { DashboardSync } from '../dashboard/dashboard-sync';
+import { ToastRegion } from '../ui/Toast';
+import { IconButton } from '../ui/Button';
+import { BoardsContext } from './boards-context';
+import { createFrameCommands } from './create-frame-commands';
+import { LeftPane } from './LeftPane';
+import { TopBar } from './TopBar';
+
+const BoardsHost = lazy(() => import('./BoardsHost'));
+const CommandPalette = lazy(() => import('./CommandPalette'));
+const ShortcutsSheet = lazy(() => import('./ShortcutsSheet'));
+const ForeignPanel = lazy(() => import('./ForeignPanel'));
+
+const LEFT_KEY = 'orb-left-hidden';
+
+export default function Frame(props: { me: () => MeProfile | null; children: JSX.Element }) {
+  const location = useLocation();
+  // Signed out there is nothing to list; a dead session answers quietly
+  // here while the page's own read carries the person to sign-in.
+  const workspaces = createMemo<MyWorkspace[]>(() => {
+    if (!props.me()) return [];
+    return getMyWorkspaces();
+  });
+  const account = () => location.pathname === '/home' || location.pathname.startsWith('/home/');
+  const pathWorkspace = () => location.pathname.match(/^\/w\/([^/]+)/)?.[1] ?? null;
+  const workspaceId = () =>
+    pathWorkspace() ?? (workspaces().find((w) => w.current) ?? workspaces()[0])?.id ?? null;
+  // For the back arrow: the workspaces may still be on their way.
+  const shownWorkspace = () => {
+    try {
+      return workspaceId();
+    } catch {
+      return null;
+    }
+  };
+
+  // The address decides the workspace: going to one makes it the current one
+  // for everything workspace-scoped. Keyed on the address alone, so making a
+  // workspace elsewhere is never undone by the page you are leaving. A memo,
+  // so a re-read of the list never counts as going there again.
+  const asked = createMemo(() => {
+    const id = pathWorkspace();
+    return id && workspaces().some((w) => w.id === id) ? id : null;
+  });
+  createEffect(
+    () => asked(),
+    (id) => {
+      if (!id) return;
+      void switchWorkspaceOrdered(id)
+        .then((outcome) => {
+          // 'current' changed nothing: re-reading for it would never settle.
+          if (outcome !== 'switched') return;
+          revalidate('workspaces');
+          revalidate('boards');
+        })
+        .catch(() => {
+          // Offline: the address still decides what the page shows.
+        });
+    },
+  );
+
+  const [boards, setBoards] = createSignal<DashboardSync | null>(null);
+  const [mounted, setMounted] = createSignal(false);
+  const [hidden, setHidden] = createSignal(false);
+  const [over, setOver] = createSignal(false);
+  const [palette, setPalette] = createSignal(false);
+  const [shortcuts, setShortcuts] = createSignal(false);
+
+  const toggleLeft = () => {
+    if (window.matchMedia('(max-width: 839px)').matches) return setOver((open) => !open);
+    const next = !hidden();
+    setHidden(next);
+    setOver(false);
+    try {
+      localStorage.setItem(LEFT_KEY, next ? '1' : '');
+    } catch {
+      // blocked storage: lasts this visit
+    }
+  };
+  /** The rail's button: show the pane again, or open it over a narrow one. */
+  const openLeft = () => (hidden() ? toggleLeft() : setOver(true));
+
+  createFrameCommands({
+    workspaceId,
+    workspaces,
+    openPalette: () => setPalette(true),
+    openShortcuts: () => setShortcuts(true),
+    toggleLeft,
+    openYou: () => {
+      openLeft();
+      requestAnimationFrame(() =>
+        document.querySelector<HTMLButtonElement>('[data-you-menu]')?.click(),
+      );
+    },
+  });
+
+  onSettled(() => {
+    setMounted(true);
+    void loadPlaces();
+    try {
+      setHidden(localStorage.getItem(LEFT_KEY) === '1');
+    } catch {
+      // blocked storage
+    }
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOver(false);
+    };
+    document.addEventListener('keydown', onKey);
+    const forget = installViewMemory();
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      forget();
+    };
+  });
+  // Going somewhere closes the pane that was opened over the page.
+  createEffect(
+    () => location.pathname + location.search,
+    () => {
+      setOver(false);
+    },
+  );
+
+  /** The board of a panel that is not the page in the middle. */
+  const foreign = () => {
+    const panel = panelOf(location.pathname, location.search);
+    if (!panel || location.pathname === `/b/${panel.boardId}`) return null;
+    return panel.boardId;
+  };
+
+  return (
+    <BoardsContext value={boards}>
+      <div
+        class="orb-frame bg-orb-bg text-orb-text"
+        data-left={hidden() ? 'hidden' : 'open'}
+        data-left-over={over() ? 'true' : 'false'}
+      >
+        <Show when={over()}>
+          <div class="fixed inset-0 z-40 bg-black/20" onClick={() => setOver(false)} />
+        </Show>
+        <div class="orb-rail w-14 shrink-0 flex-col items-center gap-orb-2 border-r border-orb-line bg-orb-bg-1 pt-orb-2">
+          <IconButton icon="list" label="Open the left pane" onClick={openLeft} />
+        </div>
+        <Loading fallback={<nav class="orb-left border-r border-orb-line bg-orb-bg-1" />}>
+          <Errored
+            fallback={(error) => {
+              if (!isAuthRequired(error())) throw error();
+              return <nav class="orb-left border-r border-orb-line bg-orb-bg-1" />;
+            }}
+          >
+            <LeftPane
+              me={props.me}
+              account={account}
+              workspaceId={workspaceId}
+              workspaces={workspaces}
+            />
+          </Errored>
+        </Loading>
+        <div class="flex min-w-0 flex-1 flex-col">
+          <TopBar me={props.me} workspaceId={shownWorkspace} onSearch={() => setPalette(true)} />
+          <div class="orb-content">
+            {props.children}
+            <Show when={mounted() && foreign()} keyed>
+              {(boardId) => (
+                <Loading fallback={null}>
+                  <ForeignPanel boardId={boardId} />
+                </Loading>
+              )}
+            </Show>
+          </div>
+        </div>
+      </div>
+      <Show when={mounted() && props.me()}>
+        <Loading fallback={null}>
+          <BoardsHost onReady={setBoards} />
+        </Loading>
+      </Show>
+      <Show when={palette()}>
+        <Loading fallback={null}>
+          <CommandPalette workspaceId={workspaceId} onClose={() => setPalette(false)} />
+        </Loading>
+      </Show>
+      <Show when={shortcuts()}>
+        <Loading fallback={null}>
+          <ShortcutsSheet onClose={() => setShortcuts(false)} />
+        </Loading>
+      </Show>
+      <ToastRegion toast={toast()} onDismiss={dismissToast} />
+    </BoardsContext>
+  );
+}

@@ -11,6 +11,13 @@ import { describe, expect, it, vi } from 'vitest';
 import { AuthRequiredError, isAuthRequired } from '../lib/auth-required';
 import { authGuard, hasSessionCookie, routeAccess } from './auth-guard';
 
+const session = vi.hoisted(() => ({ user: null as { id: string } | null, down: false }));
+vi.mock('./supabase', () => ({ createSupabaseRequestClient: () => ({}) }));
+vi.mock('../lib/require-user', () => ({
+  requireFreshUser: () =>
+    session.down ? Promise.reject(new Error('unreachable')) : Promise.resolve(session.user),
+}));
+
 const SESSION = 'sb-abcdefgh-auth-token=base64-eyJhY2Nlc3NfdG9rZW4iOiJ4In0';
 
 async function run(path: string, init: { cookie?: string; method?: string } = {}) {
@@ -21,7 +28,10 @@ async function run(path: string, init: { cookie?: string; method?: string } = {}
   const downstream = new Response('page');
   const next = vi.fn(() => Promise.resolve(downstream));
   // The guard only reads event.request; the rest of the event is irrelevant.
-  const event = { request } as unknown as Parameters<typeof authGuard>[0];
+  const event = {
+    request,
+    response: { headers: new Headers() },
+  } as unknown as Parameters<typeof authGuard>[0];
   const response = await authGuard(event, next);
   return { response, passed: response === downstream };
 }
@@ -29,13 +39,17 @@ async function run(path: string, init: { cookie?: string; method?: string } = {}
 const APP_PATHS = [
   '/b/board-1',
   '/b/board-1?card=c1&tab=chat',
-  '/w/ws-1/members',
+  '/w/ws-1/people',
+  '/w/ws-1',
+  '/w/ws-1/settings',
   '/w/ws-1/tags',
   '/w/ws-1/tags/tag-1',
-  '/w/ws-1/t/team-1',
+  '/t/team-1',
+  '/p/person-1',
   '/u/user-1',
-  '/connection/tok-1',
-  '/profile',
+  '/home/agents/tok-1',
+  '/home',
+  '/home/profile',
   '/search',
   '/search?q=hello%20world&type=card',
 ];
@@ -168,5 +182,26 @@ describe('AuthRequiredError', () => {
     expect(isAuthRequired({ message: 'Internal Server Error' })).toBe(false);
     expect(isAuthRequired('Sign in first')).toBe(false);
     expect(isAuthRequired(null)).toBe(false);
+  });
+});
+
+describe('authGuard — /sign-in with a session cookie', () => {
+  it('sends a signed-in visitor on, to Home or where they were going', async () => {
+    session.user = { id: 'me' };
+    const bare = await run('/sign-in', { cookie: SESSION });
+    expect(bare.response.headers.get('location')).toBe('/home');
+    const deep = await run('/sign-in?next=%2Fb%2F1', { cookie: SESSION });
+    expect(deep.response.headers.get('location')).toBe('/b/1');
+    expect(deep.response.headers.get('cache-control')).toContain('no-store');
+  });
+
+  it('shows the page on a dead or unverifiable session, and on a failure', async () => {
+    session.user = null;
+    expect((await run('/sign-in?next=%2Fb%2F1', { cookie: SESSION })).passed).toBe(true);
+    session.down = true;
+    expect((await run('/sign-in', { cookie: SESSION })).passed).toBe(true);
+    session.down = false;
+    session.user = { id: 'me' };
+    expect((await run('/sign-in?error=link', { cookie: SESSION })).passed).toBe(true);
   });
 });

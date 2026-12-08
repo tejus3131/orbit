@@ -84,7 +84,7 @@ Notifications of kind `invite`, `role_changed`, `team_added`,
 
 - Workspace switcher (`src/components/WorkspaceSwitcher.tsx`). The
   active workspace rides the `ob_ws` cookie (`switchWorkspace`).
-- The dashboard's boards list (`src/routes/index.tsx`): a skeleton owns
+- The workspace overview's boards list (`src/routes/w/[workspaceId]/index.tsx`): a skeleton owns
   the window before the boards stream answers; the "no boards in this
   workspace" message paints only once it has (a warm open may paint the
   cached list first, revalidating behind it — #234).
@@ -95,9 +95,9 @@ Notifications of kind `invite`, `role_changed`, `team_added`,
   `boards` queries revalidate on the spot. A failed create shows the
   error and keeps the typed name; the submit shows its pending state
   and can't be double-sent (#235, held by the J7 journeys).
-- `/w/[workspaceId]/members`: roster, roles, invites, teams, policy,
+- `/w/[workspaceId]/people`: roster, roles, invites, teams, policy,
   allowlist, retired boards (Revive, `#268`), danger zone.
-- `/w/[workspaceId]/t/[teamId]`: a team page.
+- `/t/[teamId]`: a team page.
 - `/invite/[token]`: accept an invite after sign-in.
 - Signed-out visits to `/w/…` redirect to sign-in and come back
   (`src/server/auth-guard.ts`, #105).

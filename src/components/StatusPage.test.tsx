@@ -19,7 +19,7 @@ describe('the variant presets', () => {
   it('404 — back to the boards as the primary, Search as the secondary', () => {
     const { getByRole } = render(() => <StatusPage variant="404" />);
     expect(getByRole('heading', { level: 1 }).textContent).toBe('Page not found');
-    expect(getByRole('link', { name: 'Back to your boards' })).toHaveAttribute('href', '/');
+    expect(getByRole('link', { name: 'Back to Home' })).toHaveAttribute('href', '/home');
     expect(getByRole('link', { name: 'Search' })).toHaveAttribute('href', '/search');
   });
 
@@ -39,7 +39,7 @@ describe('the variant presets', () => {
     expect(getByRole('heading', { level: 1 }).textContent).toBe(
       "You don't have access to this board",
     );
-    expect(getByRole('link', { name: 'Back to your boards' })).toBeInTheDocument();
+    expect(getByRole('link', { name: 'Back to Home' })).toBeInTheDocument();
     // No fabricated "Request access" without a live flow behind it.
     expect(queryByRole('button', { name: 'Request access' })).not.toBeInTheDocument();
   });
@@ -51,7 +51,7 @@ describe('the variant presets', () => {
     ));
     fireEvent.click(getByRole('button', { name: 'Request access' }));
     expect(onRequestAccess).toHaveBeenCalledTimes(1);
-    expect(getByRole('link', { name: 'Back to your boards' })).toBeInTheDocument();
+    expect(getByRole('link', { name: 'Back to Home' })).toBeInTheDocument();
     await waitFor(() => expect(getByRole('button', { name: 'Request sent ✓' })).toBeDisabled());
   });
 

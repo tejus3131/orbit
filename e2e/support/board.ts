@@ -3,6 +3,8 @@
 // (data-column, data-card); no test-only ids are needed.
 import { expect, type Locator, type Page } from '@playwright/test';
 
+import { WORKSPACE_ALPHA } from './seed';
+
 /** A list column, found by its visible name. */
 export function column(page: Page, listName: string): Locator {
   return page
@@ -66,24 +68,28 @@ export async function gotoHydrated(page: Page, path: string): Promise<void> {
   );
 }
 
-/**
- * Reach home on a full page load, hydration settled. The pre-#234 detour
- * (in via /legal/terms, because a full load of `/` hydrated detached and
- * its buttons were dead) is gone — j3's interactivity test and j0's
- * journeys hold the fix.
- */
+/** The seed workspace's overview — its boards — on a full page load,
+ *  hydration settled. `/home` is the cross-workspace page and `/` the
+ *  landing page (ADR-0036). */
+export const BOARDS_PATH = `/w/${WORKSPACE_ALPHA}`;
+
 export async function openHome(page: Page): Promise<void> {
-  await gotoHydrated(page, '/');
+  await gotoHydrated(page, BOARDS_PATH);
 }
 
-/** Home: open a workspace from the picker when none is current yet. */
-export async function openWorkspace(page: Page, name: string): Promise<void> {
+/** The same, waiting for the boards themselves. */
+export async function openWorkspace(page: Page): Promise<void> {
   await openHome(page);
-  const pick = page.getByRole('button', { name: new RegExp(`^${name} .*Open`) });
-  const boardsSearch = page.getByPlaceholder('Search boards…');
-  await expect(pick.or(boardsSearch).first()).toBeVisible();
-  if (await pick.isVisible()) await pick.click();
-  await expect(boardsSearch).toBeVisible();
+  await expect(page.getByPlaceholder('Search boards…')).toBeVisible();
+}
+
+/** From `/home`, into a workspace by its name in the left pane — a client
+ *  navigation, so no reload can hide a stale list. */
+export async function openFromHome(page: Page, workspace: string): Promise<void> {
+  await page
+    .getByRole('navigation', { name: 'Main' })
+    .getByRole('link', { name: new RegExp(`^${workspace}`) })
+    .click();
 }
 
 /** Wait until the dashboard's board list is saved on the device. It is

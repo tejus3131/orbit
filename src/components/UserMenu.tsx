@@ -37,7 +37,11 @@ const QUICK_THEMES: { value: Theme; icon: string; label: string }[] = [
   { value: 'dark', icon: '🌙', label: 'Dark' },
 ];
 
-export function UserMenu(props: { profile: () => MeProfile }) {
+export function UserMenu(props: {
+  profile: () => MeProfile;
+  /** At the bottom of the left pane the menu opens upward. */
+  up?: boolean;
+}) {
   const [open, setOpen] = createSignal(false);
   const [passkeyBusy, setPasskeyBusy] = createSignal(false);
   // #273 — the browser's push endpoint, captured when the menu opens so
@@ -164,6 +168,7 @@ export function UserMenu(props: { profile: () => MeProfile }) {
       <button
         type="button"
         aria-haspopup="menu"
+        data-you-menu
         aria-expanded={open() ? 'true' : 'false'}
         title={props.profile().display_name ?? props.profile().email}
         class="rounded-full transition hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500"
@@ -186,11 +191,11 @@ export function UserMenu(props: { profile: () => MeProfile }) {
       <Show when={open()}>
         <div
           role="menu"
-          class="absolute right-0 top-full z-50 mt-2 w-64 rounded-2xl border border-neutral-200 bg-white p-2 shadow-xl dark:border-neutral-800 dark:bg-neutral-900"
+          class={`absolute z-50 w-56 ${props.up ? 'bottom-full left-0 mb-2' : 'right-0 top-full mt-2'} rounded-2xl border border-neutral-200 bg-white p-2 shadow-xl dark:border-neutral-800 dark:bg-neutral-900`}
         >
           <a
             role="menuitem"
-            href="/profile"
+            href="/home/profile"
             class="flex items-center gap-3 rounded-xl px-2 py-2 hover:bg-neutral-100 dark:hover:bg-neutral-800"
             onClick={() => setOpen(false)}
           >
@@ -398,7 +403,7 @@ export function UserMenu(props: { profile: () => MeProfile }) {
 
           <a
             role="menuitem"
-            href="/profile"
+            href="/home/profile"
             class="block rounded-xl px-2 py-2 text-sm font-medium hover:bg-neutral-100 dark:hover:bg-neutral-800"
             onClick={() => setOpen(false)}
           >

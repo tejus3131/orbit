@@ -32,7 +32,7 @@ export function DangerZone(props: {
       await deleteWorkspace(props.workspaceId);
       revalidate('workspaces');
       revalidate('boards');
-      navigate('/');
+      navigate('/home');
     } catch (cause) {
       props.onError(errorMessage(cause, 'Could not delete the workspace'));
       setDeletingWs(false);

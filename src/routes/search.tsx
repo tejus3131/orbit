@@ -1,4 +1,5 @@
 import { Title } from '@solidjs/meta';
+import { Page } from '../components/frame/Page';
 import { useSearchParams } from '@solidjs/router';
 import { createEffect, createMemo, createSignal } from 'solid-js';
 
@@ -181,7 +182,7 @@ export default function SearchPage() {
   };
 
   return (
-    <main class="mx-auto max-w-4xl px-4 py-8">
+    <Page width="4xl">
       <MembershipWatch />
       <Title>Search - {brand.name}</Title>
       <div class="flex items-center justify-between">
@@ -192,7 +193,7 @@ export default function SearchPage() {
             text, tags, priority, assignee, or creator.
           </p>
         </div>
-        <a href="/" class="text-sm text-indigo-600 underline dark:text-indigo-400">
+        <a href="/home" class="text-sm text-indigo-600 underline dark:text-indigo-400">
           ← Boards
         </a>
       </div>
@@ -242,6 +243,6 @@ export default function SearchPage() {
 
       {/* ── results ────────────────────────────────────────────────────── */}
       <SearchResults hits={hits} busy={busy} detail={detail} />
-    </main>
+    </Page>
   );
 }

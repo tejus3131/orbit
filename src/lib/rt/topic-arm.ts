@@ -61,7 +61,18 @@ export function setRtV2AuthorFaceResolver(
   void import('./board-topic').then((hub) => hub.setRtV2AuthorResolver(resolve));
 }
 
-/** The board route's leave/switch: drop the cached pages. */
-export function retireRtV2BoardTopics(except?: string): void {
-  void import('./board-topic').then((hub) => hub.retireRtV2Topics(except));
+/** How many mounted surfaces show each board: the page in the middle and a
+ *  right panel from another board each hold theirs (ADR-0036). */
+const holders = new Map<string, number>();
+
+/** Hold a board's cached pages while it is on screen; releasing the last
+ *  hold drops them. */
+export function holdRtV2Board(boardId: string): () => void {
+  holders.set(boardId, (holders.get(boardId) ?? 0) + 1);
+  return () => {
+    const left = (holders.get(boardId) ?? 1) - 1;
+    if (left > 0) holders.set(boardId, left);
+    else holders.delete(boardId);
+    void import('./board-topic').then((hub) => hub.retireRtV2Topics(new Set(holders.keys())));
+  };
 }

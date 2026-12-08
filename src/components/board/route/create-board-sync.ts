@@ -14,7 +14,7 @@ import { boardSurfaceSource } from './create-board-rt-source';
 import { noteEngagementEdit } from '../../InstallCard';
 import { useEntities } from '../../../lib/entity-store';
 import {
-  retireRtV2BoardTopics,
+  holdRtV2Board,
   rtV2RowDispatch,
   rtV2GapArm,
   setRtV2AuthorFaceResolver,
@@ -152,11 +152,10 @@ export function createBoardSync(props: RouteProps<'/b/:boardId'>) {
     () => props.params.boardId,
     (boardId) => {
       void entities.hydrateBoardFromCache(boardId);
-      // The v2 hub's cached pages are per-board (card #290): a param
-      // change retires every OTHER board's pages — the route component
-      // is reused, the previous board's chat/comments/events must not
-      // leak into the next board's first paint.
-      retireRtV2BoardTopics(boardId);
+      // The v2 hub's cached pages are per-board (card #290), held while the
+      // board is on screen: the route component is reused, so a param change
+      // releases the previous board's chat/comments/events.
+      return holdRtV2Board(boardId);
     },
   );
   // The v2 hub's author faces resolve from the roster FIRST (one fold,
@@ -169,7 +168,6 @@ export function createBoardSync(props: RouteProps<'/b/:boardId'>) {
       ? { display_name: member.display_name, avatar_url: member.avatar_url }
       : undefined;
   });
-  onCleanup(() => retireRtV2BoardTopics());
   // The rt v2 seam (card #289, the only browser path since #296 removed
   // the rt_v2_board flag): in the browser the engine consumes the v2
   // transport source through the SAME cachedStream wrapper — the initial

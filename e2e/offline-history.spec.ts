@@ -17,7 +17,7 @@
 // re-render of the honest-empty face.
 import { expect, test, type Browser, type BrowserContext, type Page } from './support/test';
 
-import { card, gotoHydrated, liveBoard, openHome } from './support/board';
+import { card, gotoHydrated, liveBoard, openHome, BOARDS_PATH } from './support/board';
 import { authFile, BOARDS, WORKSPACE_ALPHA } from './support/seed';
 
 /** The side panel (board chat/settings) closes on its × button, not
@@ -101,7 +101,7 @@ async function predownloaded(page: Page, boardId: string): Promise<void> {
         };
       }),
   );
-  await gotoHydrated(page, '/');
+  await gotoHydrated(page, BOARDS_PATH);
   await expect
     .poll(
       () =>

@@ -81,6 +81,7 @@ export function SettingsPanel(props: {
     <div
       ref={(el) => (scrollerEl = el)}
       onScroll={trail.onScroll}
+      data-scroll-area="card"
       class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-5 py-3"
     >
       {/* title — the card's name is edited here, not in the header */}

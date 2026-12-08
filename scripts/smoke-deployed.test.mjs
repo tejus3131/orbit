@@ -99,7 +99,7 @@ describe('verdictFor — matching probes', () => {
       reason: '',
     });
     expect(
-      verdictFor(byPath('/manifest.webmanifest'), 200, '{"name":"Orbit","start_url":"/"}'),
+      verdictFor(byPath('/manifest.webmanifest'), 200, '{"name":"Orbit","start_url":"/home"}'),
     ).toEqual({
       ok: true,
       retry: false,
