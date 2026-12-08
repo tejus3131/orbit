@@ -89,8 +89,7 @@ deployed to Cloudflare Workers. To run it locally:
 
 ```bash
 pnpm install
-supabase start && supabase db reset   # local Postgres + auth + realtime, seeded
-pnpm dev:node                         # the app on :3000 (Node SSR — the local default)
+pnpm local   # database stack, schema for this branch, app on http://localhost:3000
 ```
 
 The full command reference is in [`docs/runbooks/dev-setup.md`](docs/runbooks/dev-setup.md#commands).

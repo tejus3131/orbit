@@ -5,6 +5,7 @@
   "type": "module",
   "packageManager": "pnpm@11.14.0",
   "scripts": {
+    "local": "node scripts/local.mjs",
     "dev": "vite",
     "dev:node": "DEV_EDGE=0 vite",
     "dev:stack": "supabase start",
