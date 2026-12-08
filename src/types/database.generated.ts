@@ -777,17 +777,23 @@ isOneToOne: false
                   ]
                 },"teams": {
                   Row: {
-                    "created_at": string,"deactivated_at": string | null,"description": string,"id": string,"name": string,"workspace_id": string
+                    "account_id": string | null,"created_at": string,"deactivated_at": string | null,"description": string,"id": string,"kind": string,"name": string,"photo": string | null,"workspace_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"deactivated_at"?: string | null,"description"?: string,"id"?: string,"name": string,"workspace_id": string
+                    "account_id"?: string | null,"created_at"?: string,"deactivated_at"?: string | null,"description"?: string,"id"?: string,"kind"?: string,"name": string,"photo"?: string | null,"workspace_id": string
                   }
                   Update: {
-                    "created_at"?: string,"deactivated_at"?: string | null,"description"?: string,"id"?: string,"name"?: string,"workspace_id"?: string
+                    "account_id"?: string | null,"created_at"?: string,"deactivated_at"?: string | null,"description"?: string,"id"?: string,"kind"?: string,"name"?: string,"photo"?: string | null,"workspace_id"?: string
                   }
                   Relationships: [
                     {
+      foreignKeyName: "teams_account_id_fkey"
+      columns: ["account_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
       foreignKeyName: "teams_workspace_id_fkey"
       columns: ["workspace_id"]
 isOneToOne: false
@@ -1330,6 +1336,9 @@ isOneToOne: false
 "save_push_subscription":
 { Args: { "p_auth": string,"p_endpoint": string,"p_p256dh": string }; Returns: undefined
                            },
+"seat_person":
+{ Args: { "p_account_id": string,"p_workspace_id": string }; Returns: undefined
+                           },
 "self_request_board_access":
 { Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
                            },
@@ -1344,6 +1353,9 @@ isOneToOne: false
                            },
 "tag_event_rows":
 { Args: { "p_from"?: string,"p_limit"?: number,"p_offset"?: number,"p_query"?: string,"p_tag_id": string,"p_to"?: string }; Returns: Json
+                           },
+"team_is_group":
+{ Args: { "p_team_id": string }; Returns: boolean
                            },
 "unresolve_card":
 { Args: { "p_card_id": string }; Returns: Json

@@ -62,11 +62,12 @@ select is((select count(*)::int from public.card_counters  where board_id is nul
 insert into public.team_members (team_id, user_id, role)
 select t.id, '5eed0000-0000-4000-8000-000000000005'::uuid, 'member'
   from public.teams t
- where t.workspace_id is not null
+ where t.workspace_id is not null and t.kind = 'group'
  limit 1;
 select is((select count(*)::int from public.team_members tm
            join public.teams t on t.id = tm.team_id
           where tm.user_id = '5eed0000-0000-4000-8000-000000000005'::uuid
+            and t.kind = 'group'
             and tm.workspace_id is not distinct from t.workspace_id), 1,
           'a new team_members row carries its team''s workspace');
 
@@ -84,7 +85,7 @@ select is((select count(*)::int from public.board_access ba
 insert into public.board_team_access (board_id, team_id, access)
 select b.id, t.id, 'view'
   from public.boards b
-  join public.teams t on t.workspace_id = b.workspace_id
+  join public.teams t on t.workspace_id = b.workspace_id and t.kind = 'group'
  where b.workspace_id is not null
    and not exists (
      select 1 from public.board_team_access x

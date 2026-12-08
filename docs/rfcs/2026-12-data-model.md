@@ -200,14 +200,14 @@ own table because everyone in a workspace can read a team row.
 
 ## Rules for a person team
 
-| Rule                                            | Held by                                                |
-| ----------------------------------------------- | ------------------------------------------------------ |
-| one per account per workspace                   | unique index                                           |
-| exactly one seat while you are in, none after   | one guard                                              |
-| only you change its name, photo and status      | row policy                                             |
-| nobody can add members, rename or deactivate it | same guard                                             |
-| names may repeat; group names stay unique       | index on groups only (today every team name is unique) |
-| hidden from team lists                          | `kind = 'group'` filter                                |
+| Rule                                            | Held by                                         |
+| ----------------------------------------------- | ----------------------------------------------- |
+| one per account per workspace                   | unique index                                    |
+| exactly one seat while you are in, none after   | one guard                                       |
+| only you change its name, photo and status      | row policy                                      |
+| nobody can add members, rename or deactivate it | same guard                                      |
+| names may repeat                                | nothing: team names are not unique today either |
+| hidden from team lists                          | `kind = 'group'` filter                         |
 
 ## Access, in one rule
 

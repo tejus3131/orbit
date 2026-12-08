@@ -32,7 +32,7 @@ decision). Its rule that access needs membership stands, as the seat.
 - **Good:** one target to mention, grant, assign and notify; history
   survives people.
 - **Bad:** nearly every table and permission check changes; team lists
-  must filter by kind; group names stay unique while people's may repeat.
+  must filter by kind. Team names are not unique, so people's may repeat.
 - **Rules out:** a separate profile table, and any access without a seat.
 
 ## Verification

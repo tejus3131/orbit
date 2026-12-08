@@ -61,6 +61,11 @@ email domains can be invited."
   chat message (`#268`). The bulk purge left the settings page with it:
   boards retire instead (nothing lost, revivable), and a workspace
   deletes only when its boards hold nothing a person made.
+- **Person and everyone teams** (`0140`,
+  [ADR-0031](../../decisions/0031-people-are-teams.md)): every membership
+  has a team of one and a seat in the workspace's `everyone` team. The
+  database keeps both in step with `workspace_members`; they are hidden,
+  can't be edited, and nothing reads them yet.
 - **Teams** (`0023`, `0025`): name 1–60 characters. Team role `admin` |
   `member`. Workspace owners/admins create teams, and team admins manage
   membership. A team with members can't be deleted

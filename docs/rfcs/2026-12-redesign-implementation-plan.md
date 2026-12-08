@@ -65,6 +65,11 @@ leaves `preview` working.
 5. channels and messages
 6. leaving, account deletion with the 30-day grace, and cleanup
 
+Slice 1 (`0140`) adds the new teams beside `workspace_members`, which
+stays the source of truth for now. Moving the workspace role to the person
+team comes with slice 3; moving status there, and renaming `profiles` to
+`accounts`, come with slice 6.
+
 Today's screens need small changes to keep working. That work is thrown
 away later; it is the price of a testable `preview`.
 
