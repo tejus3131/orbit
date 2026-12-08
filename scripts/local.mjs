@@ -146,7 +146,7 @@ async function main() {
 
   say(`app:   http://localhost:${PORT}`);
   say(`mail:  ${status.MAILPIT_URL ?? 'http://127.0.0.1:54324'} (open it for the sign-in link)`);
-  say('sign in as owner@, admin@, member@ or viewer@example.test');
+  say('sign in as demo@example.test (also marco@, lena@, priya@, kenji@example.test)');
 
   const app = spawn('pnpm', ['exec', 'vite', '--port', String(PORT), '--strictPort'], {
     stdio: 'inherit',

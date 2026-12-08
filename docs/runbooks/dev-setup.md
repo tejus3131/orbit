@@ -110,6 +110,14 @@ job regenerates after `db reset` and fails the PR on any diff
 (`pnpm db:types:check`), so a schema change without regenerated types
 cannot merge.
 
+## Demo workspace
+
+`supabase db reset` also loads `supabase/seed_demo.sql`: **Lumen
+Studio**, with teams, five boards, cards, comments, chat and
+notifications. Sign in as `demo@example.test` (Dana, the owner);
+`marco@`, `lena@`, `priya@` and `kenji@example.test` are teammates. No
+test depends on it, and a schema change must keep it loading.
+
 ## Seeded accounts
 
 `supabase db reset` also loads `supabase/seed.sql`: deterministic
