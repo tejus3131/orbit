@@ -1,8 +1,9 @@
-// The deletion request (0145): scheduling succeeds with the session
-// kept — the 30-day grace means nothing ends at request time, so no
-// sign-out arm is set, no landing happens, and the page just says
-// where things stand. A refusal (an owned workspace still shared, say)
-// surfaces as the error text. The auth lib is a double.
+// The delete-account arm (#114): the strong broadcast is armed only
+// when the delete SUCCEEDS — a refused delete leaves no arm behind, so
+// no later, unrelated end of the session can speak this tab's explicit
+// truth by mistake (unlike the menu's form POST, this handler has a
+// success boundary to arm at). The auth lib and the router are doubles;
+// the arm is asserted against the failure path too.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render } from '@solidjs/testing-library';
 import { flush } from 'solid-js';
@@ -20,11 +21,21 @@ const dbl = vi.hoisted(() => {
   return {
     getMe: () => me,
     deleteAccount: vi.fn(async () => true),
+    navigate: vi.fn(),
+    revalidate: vi.fn(),
+    outboxPurgeUser: vi.fn(),
+    armSignOut: vi.fn(),
     useOffline: () => () => false,
   };
 });
 
+vi.mock('@solidjs/router', () => ({
+  useNavigate: () => dbl.navigate,
+  revalidate: dbl.revalidate,
+}));
 vi.mock('../../lib/auth', () => dbl);
+vi.mock('../../lib/outbox-store', () => ({ outboxPurgeUser: dbl.outboxPurgeUser }));
+vi.mock('../../lib/session-events', () => ({ armSignOut: dbl.armSignOut }));
 vi.mock('../../lib/use-offline', () => ({ useOffline: dbl.useOffline }));
 
 import { DangerZone } from './DangerZone';
@@ -43,27 +54,38 @@ const submitDelete = (h: ReturnType<typeof render>) => {
 const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
 
 beforeEach(() => {
-  dbl.deleteAccount.mockClear();
+  for (const fn of [
+    dbl.deleteAccount,
+    dbl.navigate,
+    dbl.revalidate,
+    dbl.outboxPurgeUser,
+    dbl.armSignOut,
+  ]) {
+    fn.mockClear();
+  }
 });
 
 afterEach(cleanup);
 
-describe('DangerZone (deletion request)', () => {
-  it('a successful request keeps the session and says the grace started', async () => {
+describe('DangerZone (#114 arming)', () => {
+  it('arms the broadcast on success, before the session read is revalidated', async () => {
     const h = render(() => <DangerZone />);
     submitDelete(h);
     await settle();
     flush();
     expect(dbl.deleteAccount).toHaveBeenCalled();
-    expect(h.getByRole('status').textContent).toMatch(/30 days/);
+    expect(dbl.armSignOut).toHaveBeenCalledWith('u1');
+    expect(dbl.revalidate).toHaveBeenCalledWith('me');
+    expect(dbl.navigate).toHaveBeenCalledWith('/sign-in?deletion=scheduled');
   });
 
-  it('a refused request leaves no notice and shows why', async () => {
+  it('a refused delete leaves no arm behind', async () => {
     dbl.deleteAccount.mockRejectedValueOnce(new Error('transfer first'));
     const h = render(() => <DangerZone />);
     submitDelete(h);
     await settle();
     flush();
-    expect(h.getByRole('alert').textContent).toMatch(/transfer first/);
+    expect(dbl.armSignOut).not.toHaveBeenCalled();
+    expect(dbl.navigate).not.toHaveBeenCalled();
   });
 });

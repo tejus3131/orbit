@@ -108,7 +108,8 @@ update public.teams t
        status_clear_at = s.clear_at,
        status_updated_at = s.updated_at
   from public.user_status s
- where t.kind = 'person' and t.account_id = s.user_id;
+ where t.kind = 'person' and t.account_id = s.user_id
+   and exists (select 1 from public.team_members m where m.team_id = t.id);
 
 alter table public.teams enable trigger user;
 
@@ -227,7 +228,8 @@ begin
     from public.accounts a where a.id = p_account_id;
 
   -- The status you already wear: the latest one set on any person team.
-  select t.status_emoji, t.status_label, t.status_dnd, t.status_clear_at
+  select t.status_emoji, t.status_label, t.status_dnd, t.status_clear_at,
+         t.status_updated_at
     into v_status
     from public.teams t
    where t.kind = 'person' and t.account_id = p_account_id
@@ -236,14 +238,20 @@ begin
 
   perform set_config('orbit.seating', 'on', true);
   insert into public.teams (workspace_id, kind, account_id, name, photo, workspace_role,
-                            status_emoji, status_label, status_dnd, status_clear_at)
+                            status_emoji, status_label, status_dnd, status_clear_at,
+                            status_updated_at)
   values (p_workspace_id, 'person', p_account_id, coalesce(v_name, 'Member'), v_photo, p_role,
           v_status.status_emoji, v_status.status_label,
-          coalesce(v_status.status_dnd, false), v_status.status_clear_at)
+          coalesce(v_status.status_dnd, false), v_status.status_clear_at,
+          v_status.status_updated_at)
   on conflict (workspace_id, account_id)
     where kind = 'person' and account_id is not null
   do update set name = excluded.name, photo = excluded.photo,
-                workspace_role = excluded.workspace_role
+                workspace_role = excluded.workspace_role,
+                status_emoji = excluded.status_emoji,
+                status_label = excluded.status_label,
+                status_dnd = excluded.status_dnd,
+                status_clear_at = excluded.status_clear_at
   returning id into v_person;
 
   insert into public.teams (workspace_id, kind, name)
@@ -311,7 +319,8 @@ begin
     perform public.orb_raise('OUT_OF_SCOPE', 'this connection does not have that permission', jsonb_build_object('entity', 'connection'));
   end if;
   insert into public.status_settings (account_id, presets, updated_at)
-  values (p_user_id, '[]'::jsonb, now())
+  values (p_user_id, jsonb_build_array(jsonb_build_object(
+            'emoji', v_emoji, 'label', v_label, 'dnd', v_dnd)), now())
   on conflict (account_id) do update set
     presets = jsonb_path_query_array(
       coalesce((
@@ -414,7 +423,7 @@ grant execute on function public.mcp_set_status(uuid, jsonb, uuid[], jsonb),
   to authenticated, service_role;
 
 -- ---------------------------------------------------------------------
--- Leaving takes the open work with it.
+-- Leaving takes the open work with it, and the status on that seat.
 -- ---------------------------------------------------------------------
 
 -- ADR-0033: content stays under the person's name after they leave,
@@ -446,7 +455,13 @@ begin
   delete from public.board_access ba where ba.team_id = old.team_id;
   delete from public.team_members s using public.teams t
    where t.id = s.team_id and t.workspace_id = v_ws and s.user_id = old.user_id;
-  update public.teams set workspace_role = null where id = old.team_id;
+  update public.teams
+     set workspace_role = null, status_emoji = null, status_label = null,
+         status_dnd = false, status_clear_at = null
+   where id = old.team_id;
+  -- No stamp: a departed seat must never count as the latest status. A
+  -- second statement, because the stamp trigger sets it on the first.
+  update public.teams set status_updated_at = null where id = old.team_id;
   return null;
 end;
 $$;
@@ -588,6 +603,9 @@ begin
     select d.account_id from public.account_deletions d
      where d.requested_at < now() - interval '30 days'
   loop
+    -- Its own block: one account that cannot be removed is reported and
+    -- tried again tomorrow, without holding back the others.
+    begin
     for v_ws in
       select t.workspace_id from public.teams t
        where t.kind = 'person' and t.account_id = v_account
@@ -617,6 +635,9 @@ begin
 
     delete from auth.users where id = v_account;
     -- The FK cascade removes the account_deletions row.
+    exception when others then
+      raise warning 'could not purge account %: %', v_account, sqlerrm;
+    end;
   end loop;
   perform set_config('orbit.purge', '', true);
 end;
@@ -625,30 +646,13 @@ $$;
 revoke all on function public.purge_deleted_accounts() from public, anon, authenticated;
 grant execute on function public.purge_deleted_accounts() to service_role;
 
-do $$
-begin
-  create extension if not exists pg_cron;
-exception
-  when others then
-    raise warning 'pg_cron unavailable (%): purge_deleted_accounts must be scheduled by hand', sqlerrm;
-end
-$$;
+-- Deleting after the grace is a promise to the person, so a database
+-- that cannot schedule it fails here, loudly.
+create extension if not exists pg_cron;
 
--- 17:03 UTC, daily — away from the top of the hour, where the platform's
--- own maintenance lands. Re-scheduling is a no-op on an existing job.
-do $$
-begin
-  if exists (select 1 from pg_extension where extname = 'pg_cron') then
-    perform cron.unschedule('purge-deleted-accounts')
-      where exists (select 1 from cron.job where jobname = 'purge-deleted-accounts');
-    perform cron.schedule('purge-deleted-accounts', '3 17 * * *',
-                          'select public.purge_deleted_accounts()');
-  end if;
-exception
-  when others then
-    raise warning 'could not schedule the purge: %', sqlerrm;
-end
-$$;
+-- 17:03 UTC, daily. Scheduling an existing name replaces that job.
+select cron.schedule('purge-deleted-accounts', '3 17 * * *',
+                     'select public.purge_deleted_accounts()');
 
 -- Agents lose their seat the moment the grace starts: a pending
 -- account's PAT answers FORBIDDEN for every op.

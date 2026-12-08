@@ -68,12 +68,11 @@ what history records → the likely next step → what happens if it fails.
 
 These matter whether or not the redesign goes ahead.
 
-| Finding                                                                                               | Why it matters                    |
-| ----------------------------------------------------------------------------------------------------- | --------------------------------- |
-| The privacy page says deleting an account removes your boards, cards and chats; boards and cards stay | a public statement that is untrue |
-| A workspace with any card can never be deleted, which can block account deletion (#342)               | a privacy obligation              |
-| History exists only for board things                                                                  | no time capsule yet               |
-| Nothing inside a board or panel keeps its scroll                                                      | back cannot feel right yet        |
+| Finding                                                                                 | Why it matters             |
+| --------------------------------------------------------------------------------------- | -------------------------- |
+| A workspace with any card can never be deleted, which can block account deletion (#342) | a privacy obligation       |
+| History exists only for board things                                                    | no time capsule yet        |
+| Nothing inside a board or panel keeps its scroll                                        | back cannot feel right yet |
 
 ## Biggest work underneath
 

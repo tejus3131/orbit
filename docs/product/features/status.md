@@ -1,6 +1,6 @@
 # Feature: Status and presence
 
-**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-01 · **Describes:** current · **Cards:** n/a
+**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-08 · **Describes:** current · **Cards:** n/a
 **Purpose:** A Slack-style personal status (emoji, text, expiry, do-not-disturb, work hours) and live presence on boards.
 
 ## What it does (user's words)
@@ -16,7 +16,8 @@ move while someone drags it."
   expiry, `dnd`) lives on the **person team** — one row per workspace
   you belong to, all wearing the same status; presets and work hours
   (`work_start` / `work_end` / `workdays`, default Mon–Fri) stay with
-  the account in `status_settings`.
+  the account in `status_settings`. Leaving a workspace takes the status
+  off that seat; joining or rejoining copies the current one.
 - **Visibility:** any signed-in member can read the person teams of
   their workspaces, so the status shows in hover cards and on profiles.
   Settings are readable signed-in (`status_settings_select_auth`).
@@ -37,7 +38,7 @@ move while someone drags it."
 
 ## Data
 
-`user_status`. Presence is ephemeral (a realtime channel only).
+`teams` (status columns on person teams), `status_settings`. Presence is ephemeral (a realtime channel only).
 
 ## Web surface
 
@@ -69,13 +70,5 @@ None.
 
 ## Known gaps
 
-- **MCP `set_status` doesn't touch `clear_at`.** The upsert updates
-  emoji, label, and dnd but keeps the old expiry. An agent setting a
-  status after an earlier one expired produces a status that's already
-  expired and won't show. Verify, then decide: clear `clear_at`, or
-  accept it as a parameter.
 - Work hours use the **browser's** clock and timezone. Server-side push
   ignores work hours: only DND gates push.
-- Status is visible to every signed-in user, including people in other
-  workspaces. This is deliberate per `0030`, but worth stating in the
-  privacy copy.

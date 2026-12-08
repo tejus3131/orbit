@@ -227,12 +227,10 @@ export const signInWithProvider = formAction(async (formData: FormData) => {
 });
 
 /**
- * Delete the account and everything it owns. The database cascades from
- * auth.users: profile, memberships, boards, personal workspaces and their
- * content all go. Shared workspaces the account OWNS would cascade away
- * for everyone — deletion is refused until those are transferred or
- * shrunk to solo. The response clears the auth cookies so this device
- * signs out even though GoTrue no longer knows the session.
+ * Ask for the account to be deleted (ADR-0033). Nothing is removed yet: a
+ * 30-day grace follows and signing in cancels it, so every session ends
+ * here. A session left open would never sign in again, and the account
+ * would be deleted while its owner was still using it.
  */
 export async function deleteAccount(): Promise<boolean> {
   'use server';
@@ -241,17 +239,18 @@ export async function deleteAccount(): Promise<boolean> {
   const user = await requireFreshUser(supabase);
   if (!user) throw new Error('You need to sign in first');
 
-  // One write path (ADR-5, 0145): the request lands through the
-  // request_account_deletion function, which re-checks the same safety
-  // rules the client checks used to own and clears the device's push
-  // subscriptions. Nothing is deleted here: a 30-day grace follows, and
-  // signing in during it cancels the request.
+  // One write path (ADR-5, 0145): request_account_deletion owns the
+  // safety rules and removes the push subscriptions.
   const { error } = await supabase.rpc('request_account_deletion');
   if (error) {
     throw (
       orbitFromPostgrest(error) ??
       new Error('Could not schedule the deletion — try again in a moment')
     );
+  }
+  const { error: signOutError } = await supabase.auth.signOut({ scope: 'global' });
+  if (signOutError) {
+    throw friendlyError('Could not sign you out everywhere — try again in a moment');
   }
   return true;
 }

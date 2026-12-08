@@ -6,7 +6,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(20);
+select plan(25);
 
 create temp table base on commit drop as select current_user as role_name;
 
@@ -112,6 +112,37 @@ select is(
      and account_id = '51000000-0000-0000-0000-000000000003'),
   '🚀', 'join_workspace copies the status the account already wears');
 
+-- The first preset ever saved is kept (no settings row yet).
+select is(
+  pg_temp.as_val('51000000-0000-0000-0000-000000000003',
+    $$select public.mcp_save_status_preset('51000000-0000-0000-0000-000000000003',
+        '{"emoji":"x","label":"first"}') -> 'data' -> 'presets' -> 0 ->> 'label'$$),
+  'first', 'the first saved preset is kept');
+
+-- Leaving takes the status off that seat: do not disturb must not go on
+-- silencing from a workspace left behind. A return wears today's status.
+select pg_temp.as_user('51000000-0000-0000-0000-000000000003',
+  $$select public.set_my_status('{"emoji":"x","dnd":true}')$$);
+select public.end_membership('51000000-0000-0000-0000-0000000000bb',
+                             '51000000-0000-0000-0000-000000000003');
+select pg_temp.as_user('51000000-0000-0000-0000-000000000003',
+  $$select public.set_my_status('{"emoji":"y","dnd":false}')$$);
+select is(
+  (select count(*)::int from public.teams
+    where kind = 'person' and account_id = '51000000-0000-0000-0000-000000000003'
+      and status_dnd),
+  0, 'no workspace left behind keeps do not disturb on');
+select is(
+  pg_temp.as_val('51000000-0000-0000-0000-000000000003',
+    $$select (public.get_my_status()) ->> 'emoji'$$),
+  'y', 'and it never counts as the current status');
+select public.join_workspace('51000000-0000-0000-0000-0000000000bb', '51000000-0000-0000-0000-000000000003', 'member');
+select is(
+  (select status_emoji from public.teams
+    where kind = 'person' and workspace_id = '51000000-0000-0000-0000-0000000000bb'
+      and account_id = '51000000-0000-0000-0000-000000000003'),
+  'y', 'a return wears the current status');
+
 -- ── the deletion grace ──────────────────────────────────────────────────
 
 -- The happy path: a member with nothing owned asks, and lands in the
@@ -170,6 +201,25 @@ select is(
    where t.kind = 'person' and t.workspace_id = '51000000-0000-0000-0000-0000000000aa'
      and t.account_id = '51000000-0000-0000-0000-000000000002'),
   'owner', 'the remaining member inherits the workspace');
+
+-- One account that cannot be removed does not hold back the others.
+create function pg_temp.refuse_delete() returns trigger language plpgsql as $$
+begin raise exception 'kept'; end $$;
+create trigger t51_refuse before delete on auth.users for each row
+  when (old.id = '51000000-0000-0000-0000-000000000003')
+  execute function pg_temp.refuse_delete();
+insert into auth.users (id, email) values
+  ('51000000-0000-0000-0000-000000000004', 't51-other@example.test');
+insert into public.account_deletions (account_id, requested_at) values
+  ('51000000-0000-0000-0000-000000000003', now() - interval '32 days'),
+  ('51000000-0000-0000-0000-000000000004', now() - interval '31 days');
+select public.purge_deleted_accounts();
+select is(
+  (select string_agg(right(id::text, 1), ',' order by id) from auth.users
+    where id in ('51000000-0000-0000-0000-000000000003',
+                 '51000000-0000-0000-0000-000000000004')),
+  '3', 'the purge goes on past an account it cannot remove');
+drop trigger t51_refuse on auth.users;
 
 -- ── leaving clears more than the seat ───────────────────────────────────
 

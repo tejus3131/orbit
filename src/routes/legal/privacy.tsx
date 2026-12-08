@@ -95,13 +95,16 @@ export default function PrivacyPolicy() {
 
       <LegalSection n="5" title="How long we keep data">
         <p>
-          Account and content data are kept while your account exists. When you request account
-          deletion, the request takes effect after a 30-day grace period — signing in during those
-          30 days cancels it and everything stays as it was. When the grace ends, the account row
-          and everything it owns (profile, memberships, boards, cards, chats) are deleted; residual
-          copies in encrypted database backups age out within 30 days of that deletion, and erasure
-          requests extend to those backups on the same schedule. Request logs are kept at most 30
-          days.
+          Account data is kept while your account exists. When you ask to delete your account, it is
+          deleted 30 days later; signing in during those 30 days cancels the request. Deleting it
+          erases your email address, sign-in methods, devices, preferences and agent connections,
+          and removes the workspaces where you are the only member. What you added to workspaces
+          shared with others (cards, comments, chat messages and history) stays with the workspace,
+          under your name and photo, so that its record stays whole. The same applies when you leave
+          a workspace. You can ask us to remove your name and photo from it. If you sign up again
+          with the same email after the deletion, you start as a new person. Residual copies in
+          encrypted database backups age out within 30 days of deletion. Request logs are kept at
+          most 30 days.
         </p>
       </LegalSection>
 
@@ -118,9 +121,9 @@ export default function PrivacyPolicy() {
             permissions.
           </li>
           <li>
-            <strong>Erasure</strong> — Profile → "Delete account" schedules the deletion: a 30-day
-            grace follows, signing in during it cancels the request, and the account and its content
-            are removed when it ends (see the retention note above for backups).
+            <strong>Erasure</strong> — Profile → "Delete account" schedules the deletion 30 days
+            out. What is erased and what stays with shared workspaces is described above; email us
+            to have your name and photo removed from content that stays.
           </li>
         </ul>
         <p>
