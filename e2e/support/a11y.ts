@@ -39,12 +39,6 @@ export const A11Y_ALLOWLIST: readonly A11yAllowEntry[] = [
     page: '/mcp/authorize',
     reason: CONTRAST_DEBT,
   },
-  {
-    rule: 'color-contrast',
-    page: '/no-such-route',
-    reason:
-      'the decorative aria-hidden "404" code label (text-orb-text-3, 3.5:1) — a screen reader never meets it; not worth a token change',
-  },
   { rule: 'color-contrast', page: '/profile', reason: CONTRAST_DEBT },
   {
     rule: 'color-contrast',
