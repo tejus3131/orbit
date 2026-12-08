@@ -1,6 +1,6 @@
 # ADR-0016: Frozen design token layer
 
-**Status:** Accepted; token prefix superseded by ADR-0018 · **Date:** 2026-11-27 · **RFC:** none (pre-RFC process) · **Implementation:** partial
+**Status:** Superseded by ADR-0035; token prefix by ADR-0018 · **Date:** 2026-11-27 · **RFC:** none (pre-RFC process) · **Implementation:** partial
 
 **Type:** Decision · **Owner:** Tejus Gupta · **Describes:** target (the decision); the Verification section describes current · **Last verified:** 2026-12-01
 

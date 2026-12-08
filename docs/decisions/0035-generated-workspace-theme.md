@@ -1,6 +1,6 @@
 # ADR-0035: The theme is generated from one hue per workspace
 
-**Status:** Proposed · **Date:** 2026-12-08 · **RFC:** [UI foundations](../rfcs/2026-12-ui-redesign-foundations.md) · **Implementation:** not started
+**Status:** Accepted · **Date:** 2026-12-08 · **RFC:** [UI foundations](../rfcs/2026-12-ui-redesign-foundations.md) · **Implementation:** not started
 
 **Type:** Decision · **Owner:** Tejus Gupta · **Describes:** target · **Last verified:** 2026-12-08
 
@@ -23,9 +23,11 @@ hand-written set cannot do.
 - **Fixed regardless of hue:** status, priority and tag colours.
 - **Default:** butter yellow (hue 95, the brand value). The workspace owner
   sets the workspace hue; a member may override it for themselves.
-- **Open axes closed:** tinted near-neutral gray, two shadows, one spring
-  (finishing only), one density.
-- **Icons:** Lucide drawings, copied into one component.
+- **Open axes closed:** tinted near-neutral gray, one spring (finishing
+  only), one density.
+- **Elevation and motion:** modelled on Material 3: three shadow levels,
+  lighter surfaces higher up in dark, arrivals slower than exits. No ripple.
+- **Icons:** filled and rounded, drawings copied into one component.
 
 The values live in the RFC and `src/styles/tokens.css`. The `--orb-*`
 prefix (ADR-0018) and "components read tokens, never hardcode" stay.

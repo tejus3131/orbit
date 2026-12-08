@@ -1,6 +1,6 @@
 # RFC: UI redesign foundations — theme engine, tokens, frame, and interaction rules
 
-**Type:** Plan · **Status:** Proposed · **Card:** #165 · **Author:** Claude, with Tejus Gupta · **Date:** 2026-12-08
+**Type:** Plan · **Status:** Accepted · **Card:** #165 · **Author:** Claude, with Tejus Gupta · **Date:** 2026-12-08
 **Owner:** Tejus Gupta <hello@tejusgupta.dev> · **Created:** 2026-12-08 · **Last verified:** 2026-12-08
 **Describes:** target (the proposal; "Current state" is current)
 **Review trigger:** a token, the theme engine, the frame, or an interaction rule changes
@@ -198,15 +198,16 @@ Inter Variable only (already self-hosted), system monospace for code.
 
 ### 5. Elevation and layers
 
-Borders and surface tone make hierarchy; shadow only means "this floats".
+Modelled on Material 3: the higher a thing sits, the lighter its surface (in dark) and the softer and wider its shadow.
 
-| Level | Surface      | Shadow     | Used by                                    |
-| ----- | ------------ | ---------- | ------------------------------------------ |
-| 0     | sunken, base | none       | Panes (separated by a line)                |
-| 1     | raised       | `shadow-1` | Cards at rest                              |
-| 2     | overlay      | `shadow-2` | Menu, popover, dialog, toast, dragged card |
+| Level | Shadow     | Used by                             |
+| ----- | ---------- | ----------------------------------- |
+| 0     | none       | Page and panes (separated by lines) |
+| 1     | `shadow-1` | Cards at rest                       |
+| 2     | `shadow-2` | Menu, popover, toast, dragged card  |
+| 3     | `shadow-3` | Dialog, sheet                       |
 
-Each shadow has two layers (a tight edge and a soft spread). In dark mode the surface gets lighter and keeps a 1px line, because shadow barely shows. A docked right pane is not floating, so it gets a line, not a shadow.
+Each shadow has two layers (a tight edge and a soft spread). In dark mode shadow barely shows, so levels 1 to 3 also step lighter and keep a 1px line. A docked right pane is not floating, so it gets a line, not a shadow.
 
 **Layer order**, one list:
 
@@ -244,28 +245,29 @@ Entities in text (person, team, card, board, list, tag, priority) use one chip c
 
 ### 7. Motion
 
-[Feel](../product/journeys/feel.md) says what moves and when; these are the values.
+Material 3's idea: things arrive quickly and settle gently, leave faster than they came, and grow from where they were opened. [Feel](../product/journeys/feel.md) says what moves; these are the values.
 
-| Token         | Value                         | For                             |
-| ------------- | ----------------------------- | ------------------------------- |
-| `dur-fast`    | 100ms                         | pressed and checked states      |
-| `dur-base`    | 200ms                         | exits; cards making room        |
-| `dur-slow`    | 300ms                         | right panel and toasts arriving |
-| `dur-finish`  | 420ms                         | finishing a card                |
-| `dur-glow`    | 1.8s                          | someone else's change, once     |
-| `ease-out`    | `cubic-bezier(.16,1,.3,1)`    | arrivals                        |
-| `ease-panel`  | `cubic-bezier(.32,.72,0,1)`   | the right panel                 |
-| `ease-move`   | `cubic-bezier(.2,0,0,1)`      | cards making room, remote moves |
-| `ease-drop`   | `cubic-bezier(.2,1,.1,1)`     | drop settle, 330–550ms          |
-| `ease-spring` | `cubic-bezier(.45,1.45,.8,1)` | finishing only, the one spring  |
+| Token         | Value                         | For                                |
+| ------------- | ----------------------------- | ---------------------------------- |
+| `dur-1`       | 100ms                         | pressed and checked; menus leaving |
+| `dur-2`       | 150ms                         | menus and popovers arriving        |
+| `dur-3`       | 200ms                         | dialogs, panel and toasts leaving  |
+| `dur-4`       | 300ms                         | dialogs, panel and toasts arriving |
+| `dur-finish`  | 420ms                         | finishing a card                   |
+| `dur-glow`    | 1.8s                          | someone else's change, once        |
+| `ease-out`    | `cubic-bezier(.05,.7,.1,1)`   | arriving (emphasized decelerate)   |
+| `ease-in`     | `cubic-bezier(.3,0,.8,.15)`   | leaving (emphasized accelerate)    |
+| `ease-move`   | `cubic-bezier(.2,0,0,1)`      | cards making room, remote moves    |
+| `ease-drop`   | `cubic-bezier(.2,1,.1,1)`     | drop settle, 330–550ms             |
+| `ease-spring` | `cubic-bezier(.45,1.45,.8,1)` | finishing only, the one spring     |
 
-Menus, hovers, the palette and tab switches have none. Only position and opacity animate. Reduced motion turns all of it off.
+Hovers, the palette and tab or board switches have none. No ripple. Only position, size and opacity animate. Reduced motion turns all of it off.
 
 Sound, feedback wording, panes and navigation are behaviour, so they live with the journeys: [Feel](../product/journeys/feel.md), [Where things live](../product/journeys/screens.md), [Navigation](../product/journeys/navigation.md), [Commands](../product/journeys/commands.md).
 
 ### 8. Icons
 
-[Lucide](https://lucide.dev) (ISC licence), 1.75px stroke, 16px by default and 20px in the rail and headers. Its Solid package supports only Solid 1, so we copy the drawings we use into one `Icon` component: no dependency, nothing unused in the bundle. An icon never stands alone without an accessible name. Emojis people type stay; emojis used as interface icons go as each screen is rebuilt.
+Filled and rounded, 16px by default and 20px in the rail and headers. We copy the drawings we use into one `Icon` component: no dependency, nothing unused in the bundle, and the set can change in one file. An icon never stands alone without an accessible name. Emojis people type stay; emojis used as interface icons go as each screen is rebuilt.
 
 ### 9. Components
 
@@ -359,4 +361,4 @@ Product questions are in [Decisions](../product/journeys/decisions.md). Left for
 
 ## Decision
 
-Pending. When accepted, [ADR-0035](../decisions/0035-generated-workspace-theme.md) supersedes ADR-0016.
+Accepted on 2026-12-08, with filled rounded icons and Material 3 as the model for elevation and motion. [ADR-0035](../decisions/0035-generated-workspace-theme.md) supersedes ADR-0016.
