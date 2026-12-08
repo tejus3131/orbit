@@ -1,0 +1,78 @@
+# Public site and email
+
+**Type:** Plan  
+**Status:** Proposed  
+**Owner:** Tejus Gupta <hello@tejusgupta.dev>  
+**Created:** 2026-12-08  
+**Last verified:** 2026-12-08  
+**Describes:** target (lines marked "Today" were checked against the code or the feature specs)  
+**Review trigger:** a public page, email or analytics choice changes  
+**Purpose:** Walk everyone who is not inside the app: visitors, readers, crawlers and the email inbox.
+
+Marks: **(new)** needs something Orbit does not have today.
+Public pages have no panes, load without signing in, and share one header
+(Docs, Sign in) and footer (Privacy, Terms, Contact, Roadmap, Changelog).
+
+## Visitors
+
+### A1 · First visit
+
+**Wants:** to know what this is and whether to try it.
+**Today:** the name, a line and a sign-in link.
+**Proposed (#186):** one sentence, a live demo board, how people and agents
+share it, why to trust it, questions, **Start free**. Signed in, `/` sends
+you to Home (#185).
+
+### A2 · Privacy, terms, contact
+
+**Wants:** to check before trusting, or reach a person. Readable pages with
+a contents list and "last changed". Contact has three doors (today):
+support, privacy, security. When terms change, signed-in people see one
+quiet notice with what changed.
+
+### A3 · Docs, blog, changelog, roadmap
+
+**Wants:** to learn, or see it is alive (#187, #189, #269). Fast static
+pages, search inside docs, copy buttons, back returns to the same place.
+The blog link appears only once posts exist.
+
+### A4 · A broken or private link
+
+| If                  | Then                            |
+| ------------------- | ------------------------------- |
+| not found           | "Not found", search, a way home |
+| private, signed out | sign in, then land on it (B3)   |
+| private, no access  | T5                              |
+
+### A5 · Search engines and AI readers
+
+Sitemap, structured data, `llms.txt`, registry listings (#188, #190).
+Nothing from a workspace is ever public.
+
+### A6 · "What's new"
+
+After an update, a dot under **You** opens a short list (#161). No pop-up.
+
+### A7 · Analytics choice (#348)
+
+If consent-based analytics is adopted: a small, honest choice with **Yes**
+and **No** equally easy, changeable under **You**. Refusing costs nothing.
+It contradicts today's "no consent banner" and needs a decision first.
+
+## Email (#182)
+
+Every email says who, what and where, has **one** button that lands on the
+exact spot, a plain-text version, and a link to settings.
+
+| Email                              | When              | Button     |
+| ---------------------------------- | ----------------- | ---------- |
+| sign-in link                       | asked             | Sign in    |
+| invite                             | invited, resent   | See invite |
+| mention or assignment **(new)**    | you were away     | Open       |
+| access request **(new)**           | an admin was away | Review     |
+| removed from a workspace **(new)** | removed           | none       |
+| account deleted **(new)**          | done              | none       |
+| weekly summary **(new, off)**      | opted in          | Open Home  |
+
+Not both push and email for the same thing. An opened link that has
+expired says so and offers a new one.
