@@ -1296,6 +1296,12 @@ isOneToOne: false
 "mcp_write_error":
 { Args: { "p_board": string,"p_what": string }; Returns: string
                            },
+"my_board_ids":
+{ Args: Record<PropertyKey, never>; Returns: string[]
+                           },
+"my_workspace_ids":
+{ Args: Record<PropertyKey, never>; Returns: string[]
+                           },
 "next_message_seq":
 { Args: { "p_channel_id": string }; Returns: number
                            },
