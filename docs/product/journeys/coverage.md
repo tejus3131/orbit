@@ -16,25 +16,28 @@ planned, **F** failures.
 
 ## Pages today
 
-| Page                                        | Journeys                  |
-| ------------------------------------------- | ------------------------- |
-| `/`                                         | A1, E1, [Home](./home.md) |
-| `/sign-in`, `/auth/confirm`                 | B1, B2, B3                |
-| `/invite/:token`                            | C1–C4                     |
-| `/b/:board`                                 | W1–W14, T2                |
-| `/search`                                   | K7, K8                    |
-| `/profile`                                  | P10–P13, X3               |
-| `/u/:user`                                  | P3                        |
-| `/w/:ws/members`                            | P1, P2, P6, P8, X4        |
-| `/w/:ws/t/:team`                            | P4–P6                     |
-| `/w/:ws/tags`, `…/:tag`                     | P7, K9                    |
-| `/connection/:id`                           | G4, G6                    |
-| `/mcp/authorize`                            | G2                        |
-| `/docs/mcp`                                 | G1, A3                    |
-| `/legal/*`, `/contact`                      | A2, X6                    |
-| not found, error pages                      | A4, F8, F19               |
-| `/api/account/export`                       | P13, X3                   |
-| `/playground`, other `/api`, `/.well-known` | not user journeys         |
+| Page                                        | Journeys              |
+| ------------------------------------------- | --------------------- |
+| `/`                                         | A1                    |
+| `/home`                                     | E1, [Home](./home.md) |
+| `/home/:section`                            | P10–P13, X3           |
+| `/home/agents/:id`                          | G4, G6                |
+| `/w/:ws`                                    | E1, W1, K6            |
+| `/w/:ws/people`                             | P1, P2, P6, X4        |
+| `/w/:ws/settings`                           | P8, X4                |
+| `/w/:ws/tags`, `…/:tag`                     | P7, K9                |
+| `/sign-in`, `/auth/confirm`                 | B1, B2, B3            |
+| `/invite/:token`                            | C1–C4                 |
+| `/b/:board`                                 | W1–W14, T2            |
+| `/search`                                   | K7, K8                |
+| `/p/:person`                                | P3                    |
+| `/t/:team`                                  | P4–P6                 |
+| `/mcp/authorize`                            | G2                    |
+| `/docs/mcp`                                 | G1, A3                |
+| `/legal/*`, `/contact`                      | A2, X6                |
+| not found, error pages                      | A4, F8, F19           |
+| `/api/account/export`                       | P13, X3               |
+| `/playground`, other `/api`, `/.well-known` | not user journeys     |
 
 ## Features today
 

@@ -29,55 +29,68 @@ search (just left of it).
 
 ## The frame
 
+Signed-in pages share one frame ([ADR-0036](../../decisions/0036-navigation-and-app-frame.md)):
+the left pane and the middle always, the right panel only when something is
+opened. Public pages (`/`, `/docs`, `/legal`, `/contact`, `/sign-in`,
+`/invite`, `/mcp/authorize`) have no panes.
+
 ```
-┌ left ──────────┬ ← →  Roadmap  (faces)   Filter Chat …  [ Search ⌘K ]  Bell ┐
-│ Acme ▾         ├ middle ──────────────────────────────┬ right panel ───────┤
-│ Home           │ the thing you work in                │ one thing at a time│
-│ Boards         │                                      │                    │
-│  Roadmap       │                                      │                    │
-│ + New board    │                                      │                    │
-│ People · Tags  │                                      │                    │
-│ You            │                                      │                    │
-└────────────────┴──────────────────────────────────────┴────────────────────┘
+┌ left ──────────┬ ← →                      [ Search or jump ⌘K ]  Bell ┐
+│ ← Home         ├ middle ──────────────────────┬ right panel ─────────┤
+│ Acme ▾         │ the thing you work in        │ one thing at a time  │
+│ Overview       │                              │                      │
+│ Boards         │                              │                      │
+│  Roadmap       │                              │                      │
+│ + New board    │                              │                      │
+│ People · Tags  │                              │                      │
+│ Settings       │                              │                      │
+│ You            │                              │                      │
+└────────────────┴──────────────────────────────┴──────────────────────┘
 ```
 
-| Thing                                             | Its one home                      | Key          |
-| ------------------------------------------------- | --------------------------------- | ------------ |
-| Switch workspace, workspace settings              | workspace name, top of left pane  |              |
-| Home **(new)**                                    | left pane, first                  | `G` `H`      |
-| Boards, new board                                 | left pane                         | `[` hides it |
-| People and teams, tags                            | left pane                         |              |
-| Sprints (later, #198)                             | left pane, above Boards           |              |
-| You: profile, status, theme, agents, sign out     | bottom of left pane               |              |
-| Search and every action **(new)**                 | the search box, top right         | `⌘K`         |
-| What is waiting on you                            | bell, far right                   | `G` `N`      |
-| Back and forward through where you were **(new)** | top bar, left                     | browser keys |
-| Offline, saving, something didn't save            | top bar, only while true          |              |
-| Update ready, install Orbit                       | bottom of left pane, only if true |              |
+**The address decides the left pane:** your account under `/home`,
+otherwise the workspace of what is shown.
 
-Today: a top bar holds the logo, workspace switcher, failed-writes tray,
-bell and your menu. Boards are the page at `/`, search is the page at
-`/search`, and there is no shortcut for either.
+| Left pane at `/home`                                                     | Left pane in a workspace    |
+| ------------------------------------------------------------------------ | --------------------------- |
+| Home                                                                     | back to Home                |
+| workspaces with unread counts, new, invites                              | workspace switcher          |
+| account: Profile, Notifications, Appearance, Security, Agents, Your data | Overview, boards, new board |
+|                                                                          | People, Tags, Settings      |
+| You                                                                      | You                         |
+
+| Thing                                         | Its one home                      | Key          |
+| --------------------------------------------- | --------------------------------- | ------------ |
+| Switch workspace                              | workspace name, top of left pane  |              |
+| Home                                          | left pane, first                  | `G` `H`      |
+| Boards, new board                             | left pane                         | `[` hides it |
+| People and teams, tags, workspace settings    | left pane                         |              |
+| Sprints (later, #198)                         | left pane, above Boards           |              |
+| You: profile, status, theme, agents, sign out | bottom of left pane               |              |
+| Search and every action                       | the search box, top right         | `⌘K`         |
+| What is waiting on you                        | bell, far right                   | `G` `N`      |
+| Back and forward through where you were       | top bar, left                     | browser keys |
+| Offline, saving, something didn't save        | top bar, only while true          |              |
+| Update ready, install Orbit                   | bottom of left pane, only if true |              |
 
 ## The middle: one page at a time
 
-| Page               | Address (proposed)             | Today                   |
-| ------------------ | ------------------------------ | ----------------------- |
-| Home               | `/home`                        | `/` (a list of boards)  |
-| Board              | `/b/:board`                    | same                    |
-| A card, expanded   | `/b/:board?card=:id&view=full` | none                    |
-| People and teams   | `/w/:ws/people`                | `/w/:ws/members`        |
-| One team           | `/w/:ws/teams/:team`           | `/w/:ws/t/:team`        |
-| Tags, one tag      | `/w/:ws/tags`, `…/tags/:tag`   | same                    |
-| A person           | `/w/:ws/people/:profile`       | `/u/:user`              |
-| Workspace settings | `/w/:ws/settings`              | inside the members page |
-| You                | `/me/:section`                 | `/profile`              |
-| One agent          | `/me/agents/:id`               | `/connection/:id`       |
-| All search results | `?find=…` on any page          | `/search`               |
+| Page               | Address                            | Before stage 3          |
+| ------------------ | ---------------------------------- | ----------------------- |
+| Home               | `/home`                            | none                    |
+| Your account       | `/home/:section`                   | `/profile`              |
+| One agent          | `/home/agents/:id`                 | `/connection/:id`       |
+| Workspace overview | `/w/:ws`                           | `/` (a list of boards)  |
+| People and teams   | `/w/:ws/people`                    | `/w/:ws/members`        |
+| Tags, one tag      | `/w/:ws/tags`, `…/tags/:tag`       | same                    |
+| Workspace settings | `/w/:ws/settings`                  | inside the members page |
+| Board              | `/b/:board`                        | same                    |
+| A card, expanded   | `/b/:board?card=:id&view=full`     | none (stage 4)          |
+| A person           | `/p/:person` (one workspace)       | `/u/:user`              |
+| One team           | `/t/:team`                         | `/w/:ws/t/:team`        |
+| All search results | `/search` until `?find=` (stage 4) | `/search`               |
 
-Old addresses keep working and forward to the new ones. Public pages
-(`/`, `/docs`, `/legal`, `/sign-in`, `/invite`, `/mcp/authorize`) have no
-panes.
+Old addresses forward to the new ones, including links already sent.
 
 ## The right panel
 
@@ -111,7 +124,8 @@ Picking one shows it **expanded in the middle**, while the list stays.
 
 | Screen             | Shows                                                               | Hidden until asked               |
 | ------------------ | ------------------------------------------------------------------- | -------------------------------- |
-| Home               | Continue, Needs you, Your cards, Jump back in, Around you           | settings                         |
+| Home               | Continue, Needs you, Your cards, Recent boards                      | settings                         |
+| Workspace overview | boards, what happened here                                          |                                  |
 | Board              | lists, cards                                                        | settings, access, finished cards |
 | Card face          | number, title, priority, up to three of: people, comments, tags     | description, history             |
 | Card               | number, title, list, Finish, then **Details · Comments · Activity** | empty fields (one "+ add" line)  |

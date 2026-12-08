@@ -45,25 +45,32 @@ says what changed. Architecture decisions also get an ADR when built.
 | M27 | Agents need a separate permission for DMs, off by default                                         | least access                                              | DMs with the chat permission                                        |
 | M28 | The next production release waits for P0 to P9, done and verified                                 | ship the redesign as one product                          | releasing in parts                                                  |
 | M29 | Icons are Phosphor duotone; elevation and motion follow Material 3                                | friendly and calm                                         | outline or plain filled icons; no motion on menus                   |
+| M30 | Signed-in pages share one frame; the address decides the left pane                                | one place for each thing                                  | a layout per page                                                   |
+| M31 | `/` is the landing page for everyone; the app is at `/home`                                       | one address for visitors, one for work                    | `/` for both; `/dashboard`                                          |
+| M32 | `/home` is across workspaces; `/w/:ws` is what is happening in one, with the feed                 | two different questions                                   | one Home per workspace                                              |
 
 ## Recommended, waiting for your word
 
-| #   | Question                                    | Recommended                 | Instead of                                |
-| --- | ------------------------------------------- | --------------------------- | ----------------------------------------- |
-| O1  | Does expanding a notification mark it read? | yes                         | only when opened                          |
-| O2  | Reply from inside a notification?           | yes                         | go there to reply (my earlier answer)     |
-| O3  | Tapping a push                              | Orbit, item expanded        | straight to the target                    |
-| O4  | Does an invite link ask before joining?     | yes                         | join at once (today)                      |
-| O5  | Tell creator and assignees on finish?       | yes, quietly                | nobody                                    |
-| O6  | Sample cards on a new board?                | no; offer templates         | keep-or-discard samples (design findings) |
-| O7  | Sounds                                      | Arrive, Done, Refused on    | all off by default (earlier RFC)          |
-| O8  | Phone navigation                            | side rail                   | bottom tabs (#166, #170)                  |
-| O9  | Card tabs                                   | Details, Comments, Activity | Details and Chat (#172)                   |
-| O10 | Search syntax or filter chips (#175, #327)  | both, one state             | either alone                              |
-| O11 | App address                                 | `/home`; `/` is the landing | `/` for both (#185 proposes the split)    |
-| O12 | Members see each other's email              | yes, as today               | admins only                               |
-| O13 | Webhooks and a public API (#210, #275)      | decide later, with an ADR   | MCP stays the only surface                |
-| O14 | Consent-based analytics (#348)              | decide with a legal check   | stay cookieless                           |
+| #   | Question                                    | Recommended               | Instead of                                |
+| --- | ------------------------------------------- | ------------------------- | ----------------------------------------- |
+| O1  | Does expanding a notification mark it read? | yes                       | only when opened                          |
+| O2  | Reply from inside a notification?           | yes                       | go there to reply (my earlier answer)     |
+| O3  | Tapping a push                              | Orbit, item expanded      | straight to the target                    |
+| O4  | Does an invite link ask before joining?     | yes                       | join at once (today)                      |
+| O5  | Tell creator and assignees on finish?       | yes, quietly              | nobody                                    |
+| O6  | Sample cards on a new board?                | no; offer templates       | keep-or-discard samples (design findings) |
+| O7  | Sounds                                      | Arrive, Done, Refused on  | all off by default (earlier RFC)          |
+| O10 | Search syntax or filter chips (#175, #327)  | both, one state           | either alone                              |
+| O12 | Members see each other's email              | yes, as today             | admins only                               |
+| O13 | Webhooks and a public API (#210, #275)      | decide later, with an ADR | MCP stays the only surface                |
+| O14 | Consent-based analytics (#348)              | decide with a legal check | stay cookieless                           |
+
+## Defaults taken, still changeable
+
+| #   | Question         | Taken                       |
+| --- | ---------------- | --------------------------- |
+| O8  | Phone navigation | side rail                   |
+| O9  | Card tabs        | Details, Comments, Activity |
 
 ## Ruled out by research
 
