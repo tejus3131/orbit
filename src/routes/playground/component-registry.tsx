@@ -11,6 +11,7 @@ import { BadgeGallery } from '../../components/playground/BadgeGallery';
 import { ButtonGallery } from '../../components/playground/ButtonGallery';
 import { IconGallery } from '../../components/playground/IconGallery';
 import { InputGallery } from '../../components/playground/InputGallery';
+import { MotionGallery } from '../../components/playground/MotionGallery';
 import { StatusPagesGallery } from '../../components/playground/StatusPagesGallery';
 import { SurfaceGallery } from '../../components/playground/SurfaceGallery';
 import { SyncChipGallery } from '../../components/playground/SyncChipGallery';
@@ -52,6 +53,11 @@ export const PAGES: Record<string, PlaygroundPage> = {
     title: 'Icon',
     status: 'candidate',
     render: () => <IconGallery />,
+  },
+  motion: {
+    title: 'Elevation and motion',
+    status: 'candidate',
+    render: () => <MotionGallery />,
   },
   button: {
     title: 'Button',

@@ -42,6 +42,8 @@ function contrast(a: Color | readonly [number, number, number], b: Color): numbe
 }
 
 const SURFACES = ['bg', 'surface', 'bg-1', 'bg-2', 'sel'];
+/** Only dark steps these; light uses `surface`. */
+const RAISED = ['surface-2', 'surface-3'];
 
 /** The worst ratio of each promise across all hues. */
 function worstCases() {
@@ -58,7 +60,7 @@ function worstCases() {
       ['light', LIGHT],
       ['dark', DARK],
     ] as const) {
-      for (const surface of SURFACES) {
+      for (const surface of mode === 'dark' ? [...SURFACES, ...RAISED] : SURFACES) {
         const ground = token(source, surface, hue);
         for (const name of ['text', 'text-2', 'text-3']) {
           note(`${mode} ${name}`, contrast(token(source, name, hue), ground));

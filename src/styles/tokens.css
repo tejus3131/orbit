@@ -62,6 +62,13 @@
   --orb-tag-6: oklch(0.75 0.14 300);
   --orb-tag-7: oklch(0.75 0.14 340);
   --orb-tag-8: oklch(0.75 0.14 60);
+  /* elevation: level 1 cards, 2 menus and toasts, 3 dialogs. Each is a
+     tight edge plus a soft spread. */
+  --orb-surface-2: var(--orb-surface);
+  --orb-surface-3: var(--orb-surface);
+  --orb-shadow-1: 0 1px 2px oklch(0 0 0 / 0.07), 0 1px 3px oklch(0 0 0 / 0.04);
+  --orb-shadow-2: 0 2px 6px oklch(0 0 0 / 0.07), 0 6px 16px oklch(0 0 0 / 0.1);
+  --orb-shadow-3: 0 4px 10px oklch(0 0 0 / 0.08), 0 16px 40px oklch(0 0 0 / 0.16);
 }
 
 :root {
@@ -85,31 +92,44 @@
   --orb-text-2xl-size: 1.75rem;
   --orb-text-2xl-lh: 2.25rem;
 
-  /* spacing & radius — Canva's 8px grid, Notion's semantic aliases */
+  /* spacing & radius — an 8px grid. A child's radius is never larger
+     than its parent's. */
   --orb-space-1: 4px;
   --orb-space-2: 8px;
   --orb-space-3: 12px;
   --orb-space-4: 16px;
   --orb-space-5: 24px;
   --orb-space-6: 32px;
-  --orb-radius-sm: 6px;
-  --orb-radius-md: 10px;
-  --orb-radius-lg: 14px;
+  --orb-radius-xs: 4px; /* chips */
+  --orb-radius-sm: 6px; /* controls */
+  --orb-radius-md: 8px; /* cards, popovers */
+  --orb-radius-lg: 12px; /* dialogs, sheets */
   --orb-radius-full: 999px;
 
-  /* motion — the frozen budget (enter 300 / exit 200, never equal) */
-  --orb-dur-1: 100ms;
-  --orb-dur-2: 200ms;
-  --orb-dur-3: 300ms;
-  --orb-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-  --orb-ease-panel: cubic-bezier(0.32, 0.72, 0, 1);
-  --orb-ease-move: cubic-bezier(0.2, 0, 0, 1);
-  --orb-ease-drop: cubic-bezier(0.2, 1, 0.1, 1);
-  --orb-ease-spring: cubic-bezier(0.45, 1.45, 0.8, 1);
+  /* control heights; touch screens get at least 44px targets */
+  --orb-control-sm: 28px;
+  --orb-control-md: 32px;
+  --orb-control-lg: 40px;
 
-  /* elevation — two levels only ("felt not seen") */
-  --orb-shadow-1: 0 1px 2px oklch(0 0 0 / 0.06);
-  --orb-shadow-2: 0 8px 24px oklch(0 0 0 / 0.14);
+  /* motion, after Material 3: arrive gently, leave faster */
+  --orb-dur-1: 100ms; /* pressed, checked, menus leaving */
+  --orb-dur-2: 150ms; /* menus arriving */
+  --orb-dur-3: 200ms; /* dialogs, panels, toasts leaving */
+  --orb-dur-4: 300ms; /* dialogs, panels, toasts arriving */
+  --orb-dur-finish: 420ms;
+  --orb-dur-glow: 1800ms;
+  --orb-ease-out: cubic-bezier(0.05, 0.7, 0.1, 1); /* arriving */
+  --orb-ease-in: cubic-bezier(0.3, 0, 0.8, 0.15); /* leaving */
+  --orb-ease-move: cubic-bezier(0.2, 0, 0, 1); /* making room */
+  --orb-ease-drop: cubic-bezier(0.2, 1, 0.1, 1); /* drop settle */
+  --orb-ease-spring: cubic-bezier(0.45, 1.45, 0.8, 1); /* finishing only */
+
+  /* layers, for the little that is not in the browser's top layer */
+  --orb-z-sticky: 10;
+  --orb-z-pane: 20;
+  --orb-z-drag: 30;
+  --orb-z-toast: 70;
+  --orb-z-tooltip: 80;
 }
 
 .dark {
@@ -149,8 +169,12 @@
   --orb-tag-7: oklch(0.7 0.13 340);
   --orb-tag-8: oklch(0.7 0.13 60);
 
-  --orb-shadow-1: 0 1px 2px oklch(0 0 0 / 0.3);
-  --orb-shadow-2: 0 8px 24px oklch(0 0 0 / 0.5);
+  /* shadow barely shows on black, so higher surfaces are also lighter */
+  --orb-surface-2: oklch(0.215 0.0025 var(--orb-hue));
+  --orb-surface-3: oklch(0.235 0.003 var(--orb-hue));
+  --orb-shadow-1: 0 1px 2px oklch(0 0 0 / 0.4), 0 1px 3px oklch(0 0 0 / 0.2);
+  --orb-shadow-2: 0 2px 6px oklch(0 0 0 / 0.4), 0 6px 16px oklch(0 0 0 / 0.35);
+  --orb-shadow-3: 0 4px 10px oklch(0 0 0 / 0.45), 0 16px 40px oklch(0 0 0 / 0.5);
 }
 
 /* The motion rule with no exceptions: reduced motion turns ALL

@@ -79,10 +79,35 @@ carries meaning alone gets a `label`. Emojis people type stay.
 An 8px grid (`--orb-space-1…6`) and radius aliases (`--orb-radius-*`).
 Micro-spacing of 2px or less uses Tailwind's own scale.
 
-## Motion and elevation
+## Elevation
 
-Durations `--orb-dur-*`, curves `--orb-ease-*`, shadows `--orb-shadow-*`.
-Reduced motion turns all animation and transitions off.
+| Level | Utility        | Used by                            |
+| ----- | -------------- | ---------------------------------- |
+| 0     | none           | page and panes, separated by lines |
+| 1     | `shadow-orb-1` | cards at rest                      |
+| 2     | `shadow-orb-2` | menu, popover, toast, dragged card |
+| 3     | `shadow-orb-3` | dialog, sheet                      |
+
+Levels 2 and 3 pair with `bg-orb-surface-2` and `-3`: in dark they are
+lighter, because shadow barely shows. A docked pane is not floating, so it
+gets a line.
+
+## Motion
+
+After Material 3: things arrive gently, leave faster, and grow from where
+they were opened. The classes are in `src/styles/motion.css`.
+
+| Class        | For                              | Time        |
+| ------------ | -------------------------------- | ----------- |
+| `orb-popup`  | menu, popover, tooltip           | 150, 100 ms |
+| `orb-dialog` | dialog                           | 300, 200 ms |
+| `orb-sheet`  | sheet                            | 300, 200 ms |
+| `orb-toast`  | toast arriving                   | 300 ms      |
+| `orb-finish` | finishing a card, the one spring | 420 ms      |
+| `orb-glow`   | someone else's change, once      | 1.8 s       |
+
+Hovers, the palette and tab switches don't move. No ripple. Reduced motion
+turns all animation and transitions off.
 
 ## The contract
 
