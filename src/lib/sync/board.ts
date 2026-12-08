@@ -8,6 +8,7 @@ import type { BoardSnapshot } from '../boards';
 import { createEngine } from './engine';
 import { ACCESS_ENTITY, BOARD_ENTITY, cardGuard, listGuard } from './types';
 import type { Engine } from './types';
+import { createNewestCards } from './newest-cards';
 
 /** True when both arrays hold the same item identities, same order. */
 function sameItems<T>(a: T[], b: T[]): boolean {
@@ -93,6 +94,7 @@ export function createBoardEngine(
       cards: snapshot.cards.slice(),
     }),
     merge: mergeBoardSnapshot,
+    admit: createNewestCards(),
     ...(status ? { status } : {}),
     ...(refresh ? { refresh } : {}),
     ...(ingest ? { ingest } : {}),

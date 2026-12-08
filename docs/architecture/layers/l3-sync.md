@@ -106,6 +106,10 @@ ADR-6; only payload shapes move to entity keys (ADR-1).
    row, access, members, chat) keep their raw sentinel keys until their
    surface switch. Tags converted with the members-page switch (#134
    slice 3): a `tag-changed` op guards `tag:${id}`.
+   Guards cover rows with a write in flight. Once a write has retired,
+   `createNewestCards` (`src/lib/sync/newest-cards.ts`) keeps a card from
+   going back: a snapshot row with an older `updated_at` than one already
+   seen is replaced by the newer row, wherever the snapshot came from.
 7. **A provisional id is never sent (#230)**: an id-addressed op on a
    not-yet-durable row awaits the create's temp id — parked and ordered
    after it, dispatched with the id the create resolved, failed with the
