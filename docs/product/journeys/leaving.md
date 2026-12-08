@@ -25,22 +25,23 @@ copies your account name and photo into it; after that you change it per
 workspace. Agents act as your profile there, marked ◆. Members see each
 other's email, as they do today.
 
-**Cost:** every reference to a person moves. It needs its own RFC and
-migration before any screen, and it revisits ADR-0024.
+**Cost:** every reference to a person moves. A profile is stored as a team
+of one; the shape is in the [data model RFC](../../rfcs/2026-12-data-model.md),
+which also revisits ADR-0024.
 
 ## What the workspace keeps
 
 **Content belongs to the workspace.** A person leaving does not change it.
 
-| Thing                                                | Leave or removal            | Account deletion       |
-| ---------------------------------------------------- | --------------------------- | ---------------------- |
-| cards, comments, chat, files, history                | stay, under their name      | stay, under their name |
-| name and photo on the profile                        | stay                        | stay                   |
-| the mark beside the name                             | "Former member"             | "Deactivated"          |
-| boards they created                                  | pass to the workspace owner | same                   |
-| board access, team seats, assignments on open cards  | removed                     | removed                |
-| agent connections to this workspace                  | stop working here           | erased                 |
-| email, sign-in, passkeys, devices, push, preferences | kept with the account       | **erased**             |
+| Thing                                                | Leave or removal                          | Account deletion       |
+| ---------------------------------------------------- | ----------------------------------------- | ---------------------- |
+| cards, comments, chat, files, history                | stay, under their name                    | stay, under their name |
+| name and photo on the profile                        | stay                                      | stay                   |
+| the mark beside the name                             | "Former member"                           | "Deactivated"          |
+| boards they created                                  | stay credited to them; admins manage them | same                   |
+| board access, team seats, assignments on open cards  | removed                                   | removed                |
+| agent connections to this workspace                  | stop working here                         | erased                 |
+| email, sign-in, passkeys, devices, push, preferences | kept with the account                     | **erased**             |
 
 Today deleting an account **removes** the person's comments and messages,
 and history often reads "Someone".
