@@ -111,6 +111,7 @@ jobs:
               - 'supabase/config.toml'
               # db reset loads it: a seed change can break server tests.
               - 'supabase/seed.sql'
+              - 'supabase/seed_demo.sql'
               # pgTAP suites (pnpm test:db) run in the server job.
               - 'supabase/tests/**'
               - 'src/server/**'
