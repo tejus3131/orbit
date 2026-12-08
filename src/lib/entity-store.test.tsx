@@ -880,6 +880,7 @@ describe('entity store — members, teams, and access', () => {
   /** A member row with a configurable joined-at (the roster's sort). */
   const member = (id: string, role: 'owner' | 'admin' | 'member', joinedAt: string) => ({
     user_id: id,
+    person_id: id,
     role,
     display_name: id.toUpperCase(),
     username: id,
@@ -1279,6 +1280,7 @@ describe('entity store — per-entity cache write-through', () => {
     store.writeMembers('ws1', [
       {
         user_id: 'u1',
+        person_id: 'u1',
         role: 'admin',
         display_name: 'A',
         username: 'a',
@@ -1308,6 +1310,7 @@ describe('entity store — per-entity cache write-through', () => {
     store.writeMembers('ws1', [
       {
         user_id: 'u1',
+        person_id: 'u1',
         role: 'member',
         display_name: 'A',
         username: 'a',
@@ -1356,6 +1359,7 @@ describe('entity store — cold paint hydration', () => {
    *  the vocabulary's hydration is exercised too). */
   const memberRow = (id: string, role: 'owner' | 'admin' | 'member', joinedAt: string) => ({
     user_id: id,
+    person_id: id,
     role,
     display_name: id.toUpperCase(),
     username: id,

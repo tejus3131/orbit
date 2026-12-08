@@ -121,6 +121,7 @@ export async function loadWorkspaceDetail(
     { data: teamRows },
     { data: accessRows },
     { data: teamAccessRows },
+    { data: personRows },
   ] = await Promise.all([
     myRoleIn(supabase, workspaceId),
     supabase
@@ -158,9 +159,15 @@ export async function loadWorkspaceDetail(
       .from('teams')
       .select('id, name, description, deactivated_at')
       .eq('workspace_id', workspaceId)
+      .eq('kind', 'group')
       .order('name'),
     supabase.from('board_access').select('board_id, user_id, access'),
     supabase.from('board_team_access').select('board_id, team_id, access'),
+    supabase
+      .from('teams')
+      .select('id, account_id')
+      .eq('workspace_id', workspaceId)
+      .eq('kind', 'person'),
   ]);
   // (The session half of #251 threw above; this is the member half.)
   if (!myRole) return null;
@@ -209,6 +216,8 @@ export async function loadWorkspaceDetail(
     teamAccess[row.board_id] = list;
   }
 
+  const personOf = new Map((personRows ?? []).map((row) => [row.account_id, row.id]));
+
   return {
     workspace: workspace
       ? {
@@ -227,6 +236,7 @@ export async function loadWorkspaceDetail(
       } | null;
       return {
         user_id: m.user_id,
+        person_id: personOf.get(m.user_id) ?? '',
         role: m.role as WorkspaceRole,
         display_name: joined?.display_name ?? null,
         username: joined?.username ?? null,

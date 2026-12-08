@@ -179,6 +179,8 @@ export const MEMBER = '2d1b3c4e-0000-4000-8000-00000000b156';
 export const world: {
   owner: string;
   member: string;
+  /** The member's person team in ws1 — what content points at. */
+  memberPerson: string;
   ws1: string;
   ws2: string;
   board: string;
@@ -206,6 +208,7 @@ export const world: {
 } = {
   owner: OWNER,
   member: MEMBER,
+  memberPerson: '',
   ws1: '',
   ws2: '',
   board: '',
@@ -286,6 +289,7 @@ export async function seedWorld(allOps: string[]): Promise<void> {
   await psql(
     `insert into public.workspace_members (workspace_id, user_id, role) values ('${world.ws1}', '${MEMBER}', 'member') on conflict do nothing`,
   );
+  world.memberPerson = await psql(`select public.person_of('${world.ws1}', '${MEMBER}')`);
 
   // The in-scope world (ws1)…
   world.board = (await exec('create_board', { name: 'Contract board', workspace_id: world.ws1 }))

@@ -123,7 +123,7 @@ export const TOOLS: { name: string; args: string; returns: string; note?: string
     name: 'update_card',
     args: 'card_id, title?/description?/priority?/assignees?/tag_ids?',
     returns: '—',
-    note: "priority: 'low' | 'medium' | 'high' | 'urgent' | '' (clear); assignees = full replacement set, newly added users get notified; tag_ids = full replacement set",
+    note: "priority: 'low' | 'medium' | 'high' | 'urgent' | '' (clear); assignees = full replacement set of team ids (a person_id or a group), newly added people get notified; tag_ids = full replacement set",
   },
   {
     name: 'list_tags',
@@ -228,7 +228,7 @@ export const TOOLS: { name: string; args: string; returns: string; note?: string
     name: 'list_workspace_members',
     args: 'workspace_id, cursor?, limit?',
     returns: '{ items, next_cursor } — members with display names, emails, workspace roles',
-    note: 'use this to find user ids for mentions and assignments',
+    note: 'person_id is the id to mention or assign; id is the account',
   },
   {
     name: 'get_user',

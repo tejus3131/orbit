@@ -173,7 +173,7 @@ create function pg_temp.card_tag_row_keys() returns text[] language sql as $$
   select array['board_id','card_id','tag_id']
 $$;
 create function pg_temp.card_assignee_row_keys() returns text[] language sql as $$
-  select array['assigned_at','board_id','card_id','user_id']
+  select array['assigned_at','board_id','card_id','team_id']
 $$;
 create function pg_temp.card_counter_row_keys() returns text[] language sql as $$
   select array['board_id','card_id','comment_count','last_comment_at']
@@ -276,8 +276,8 @@ select is(pg_temp.row_keys(pg_temp.last_payload(pg_temp.topic('board', (select w
           'card_tags delete: row carries exactly the pinned columns, from OLD');
 
 -- ── 2. card_assignees ─────────────────────────────────────────────────
-insert into public.card_assignees (card_id, user_id, board_id)
-values ((select id from cardf), '5eed0000-0000-4000-8000-000000000003'::uuid,
+insert into public.card_assignees (card_id, team_id, board_id)
+values ((select id from cardf), public.person_of('5eed0000-0000-4000-8001-00000000000a', '5eed0000-0000-4000-8000-000000000003'),
         (select web_id from twins));
 
 select is(pg_temp.msgs(pg_temp.topic('board', (select web_id from twins)), 'insert',
@@ -553,7 +553,7 @@ select pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_update_car
                    jsonb_build_object('card_id', (select card_id from purged),
                                       'tag_ids', jsonb_build_array((select tag_id from tagf3)),
                                       'assignees',
-                                      jsonb_build_array('5eed0000-0000-4000-8000-000000000003')));
+                                      jsonb_build_array(public.person_of('5eed0000-0000-4000-8001-00000000000a', '5eed0000-0000-4000-8000-000000000003'))));
 select lives_ok(
   $f$ do $$ begin
         perform set_config('orbit.purge', 'on', true);

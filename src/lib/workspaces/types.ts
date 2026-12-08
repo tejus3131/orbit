@@ -20,6 +20,8 @@ export type MyWorkspace = {
 
 export type Member = {
   user_id: string;
+  /** This account's person team in the workspace — what content points at. */
+  person_id: string;
   role: WorkspaceRole;
   display_name: string | null;
   username: string | null;

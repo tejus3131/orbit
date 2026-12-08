@@ -134,7 +134,7 @@ select is((select count(*)::int from public.notifications n
 -- a mute (Mia): even a direct mention delivers nothing at board scope.
 select is((pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_post_board_message',
              jsonb_build_object('board_id', '5eed0000-0000-4000-8003-000000000001'::uuid,
-                                'body', 'Muted board ping — [Mia](user:5eed0000-0000-4000-8000-000000000003)'))
+                                'body', 'Muted board ping — [Mia](team:' || public.person_of('5eed0000-0000-4000-8001-00000000000a', '5eed0000-0000-4000-8000-000000000003') || ')'))
            -> 'data' -> 'delivered_mentions'),
           jsonb_build_array(), 'a board-level mute suppresses a direct mention');
 select is((select count(*)::int from public.notifications n
@@ -145,7 +145,7 @@ select is((select count(*)::int from public.notifications n
 -- the default (Adam): a direct mention stays loud.
 select is((pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_post_board_message',
              jsonb_build_object('board_id', '5eed0000-0000-4000-8003-000000000001'::uuid,
-                                'body', 'Loud board ping — [Adam](user:5eed0000-0000-4000-8000-000000000002)'))
+                                'body', 'Loud board ping — [Adam](team:' || public.person_of('5eed0000-0000-4000-8001-00000000000a', '5eed0000-0000-4000-8000-000000000002') || ')'))
            -> 'data' -> 'delivered_mentions'),
           jsonb_build_array('5eed0000-0000-4000-8000-000000000002'::uuid),
           'the default level keeps a direct board mention loud');
@@ -172,7 +172,7 @@ select is((select count(*)::int from public.notifications n
 -- a mute (Mia): even a direct mention delivers nothing at card scope.
 select is((pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_add_comment',
              jsonb_build_object('card_id', '5eed0000-0000-4000-8005-000000001001'::uuid,
-                                'body', 'Muted comment ping — [Mia](user:5eed0000-0000-4000-8000-000000000003)'))
+                                'body', 'Muted comment ping — [Mia](team:' || public.person_of('5eed0000-0000-4000-8001-00000000000a', '5eed0000-0000-4000-8000-000000000003') || ')'))
            -> 'data' -> 'delivered_mentions'),
           jsonb_build_array(), 'a card-level mute suppresses a direct mention');
 select is((select count(*)::int from public.notifications n
@@ -183,7 +183,7 @@ select is((select count(*)::int from public.notifications n
 -- the default (Adam): a direct mention stays loud.
 select is((pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_add_comment',
              jsonb_build_object('card_id', '5eed0000-0000-4000-8005-000000001001'::uuid,
-                                'body', 'Loud comment ping — [Adam](user:5eed0000-0000-4000-8000-000000000002)'))
+                                'body', 'Loud comment ping — [Adam](team:' || public.person_of('5eed0000-0000-4000-8001-00000000000a', '5eed0000-0000-4000-8000-000000000002') || ')'))
            -> 'data' -> 'delivered_mentions'),
           jsonb_build_array('5eed0000-0000-4000-8000-000000000002'::uuid),
           'the default level keeps a direct comment mention loud');
@@ -192,7 +192,7 @@ select is((pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_add_co
 -- The default (Adam) notifies; the mute (Mia) does not.
 select is((pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_update_card',
              jsonb_build_object('card_id', '5eed0000-0000-4000-8005-000000001001'::uuid,
-                                'description', 'Described — ping [Adam](user:5eed0000-0000-4000-8000-000000000002)'))
+                                'description', 'Described — ping [Adam](team:' || public.person_of('5eed0000-0000-4000-8001-00000000000a', '5eed0000-0000-4000-8000-000000000002') || ')'))
            ->> 'ok'), 'true', 'the description update lands');
 select is((select count(*)::int from public.notifications n
             where n.user_id = '5eed0000-0000-4000-8000-000000000002'::uuid
@@ -202,7 +202,7 @@ select is((select count(*)::int from public.notifications n
           1, 'a description mention notifies at the default level');
 select is((pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_update_card',
              jsonb_build_object('card_id', '5eed0000-0000-4000-8005-000000001001'::uuid,
-                                'description', 'Muted description — ping [Mia](user:5eed0000-0000-4000-8000-000000000003)'))
+                                'description', 'Muted description — ping [Mia](team:' || public.person_of('5eed0000-0000-4000-8001-00000000000a', '5eed0000-0000-4000-8000-000000000003') || ')'))
            ->> 'ok'), 'true', 'the muted description update lands');
 select is((select count(*)::int from public.notifications n
             where n.user_id = '5eed0000-0000-4000-8000-000000000003'::uuid

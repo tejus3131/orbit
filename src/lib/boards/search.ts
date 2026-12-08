@@ -129,7 +129,7 @@ export async function searchCards(
     const { data: mine } = await supabase
       .from('card_assignees')
       .select('card_id')
-      .in('user_id', assigneeIds);
+      .in('team_id', assigneeIds);
     assignedCardIds = [...new Set((mine ?? []).map((row) => row.card_id as string))];
   } else if (assigneeIds.length > 0 && includeUnassigned) {
     // The union narrows BEFORE the cap too: the people's cards by id
@@ -140,7 +140,7 @@ export async function searchCards(
     const { data: mine } = await supabase
       .from('card_assignees')
       .select('card_id')
-      .in('user_id', assigneeIds);
+      .in('team_id', assigneeIds);
     assigneeUnion = `id.in.(${[...new Set((mine ?? []).map((row) => row.card_id as string))].join(',')}),card_assignees.is.null`;
   }
   // Tag facet: a card matches when it carries ANY selected tag. Applied
@@ -155,7 +155,7 @@ export async function searchCards(
     let query = supabase
       .from('cards')
       .select(
-        'id, number, title, priority, resolved_at, created_by, created_at, updated_at, boards!inner(id, name), card_assignees(user_id), card_tags(tags(id, name))',
+        'id, number, title, priority, resolved_at, created_by, created_at, updated_at, boards!inner(id, name), card_assignees(team_id), card_tags(tags(id, name))',
       )
       // The current workspace only — the page is a workspace view, and
       // without this the query spans every workspace the user can see.
@@ -222,7 +222,7 @@ export async function searchCards(
         created_at: row.created_at,
         updated_at: row.updated_at,
         resolved_at: row.resolved_at,
-        assignees: ((row.card_assignees ?? []) as { user_id: string }[]).map((a) => a.user_id),
+        assignees: ((row.card_assignees ?? []) as { team_id: string }[]).map((a) => a.team_id),
         tags,
         comment_count: 0,
       };

@@ -71,6 +71,7 @@ export async function readUserProfile(userId: string): Promise<PublicProfile | n
         .from('teams')
         .select('id, name, workspace_id, workspaces(name)')
         .in('workspace_id', wsIds)
+        .eq('kind', 'group')
         .is('deactivated_at', null);
       const byId = new Map(
         (teamRows ?? []).map((team) => [

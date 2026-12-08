@@ -1,6 +1,6 @@
 # Feature: Mentions and access requests
 
-**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-04 · **Describes:** current · **Cards:** #75→#111, #119
+**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-08 · **Describes:** current · **Cards:** #75→#111, #119
 **Purpose:** Referencing people, teams, cards, boards, and tags in text, who gets notified, and the flow when a mentioned person can't see the board.
 
 ## What it does (user's words)
@@ -14,13 +14,15 @@ so its readers can see where it was discussed."
 ## Rules & limits
 
 **Syntax** (markdown links, parsed in `public.parse_mentions`,
-migration `0104` — one SQL parser for both write paths). Each link
+migration `0104`, amended `0141` — one SQL parser for both write paths).
+`@` always names a team: a person is their own team in the workspace
+(ADR-0031). Each link
 points at an id, and the label is resolved at render time:
 
 | Link                       | Effect                                                                                                        |
 | -------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `[Name](user:<uuid>)`      | direct mention: notification kind `mention`                                                                   |
-| `[Team](team:<uuid>)`      | fans out to each team member as their own row (`0023`)                                                        |
+| `[Name](team:<person-id>)` | direct mention: notification kind `mention`                                                                   |
+| `[Team](team:<uuid>)`      | a group: fans out to each member as their own row (`0023`)                                                    |
 | `[All](all:everyone)`      | `@all`: every audience member counts as directly mentioned, except people at level `none`                     |
 | `[#12 Title](card:<uuid>)` | card backlink: a `mentioned` event on the cited card's timeline (`0062`, `0065`)                              |
 | `[Board](board:<uuid>)`    | board backlink: a message in the cited board's chat (`0066`). Needs `edit` there; skipped if self-referencing |
@@ -91,8 +93,8 @@ The self-request op (`0109`) is web-only: the MCP tool stays on
 its caller can see — a different flow), name and schema unchanged; the
 self-request function carries the same `mcp_scope_ok` / `mcp_op_ok`
 checks should an MCP tool ever route to it.
-`add_comment` and `post_board_message` deliver `user:` and `team:`
-mentions (`0044`), with per-person chat levels, `@all`, and the
+`add_comment` and `post_board_message` deliver `team:` mentions of
+people and groups (`0044`, `0141`), with per-person chat levels, `@all`, and the
 `withheld_mentions` report (`0104`). The syntax is in every chat-tool
 description (`MENTION_SYNTAX`, `supabase/functions/mcp/tools/shared.ts`).
 Permission group `access` (grant and resolve need admin).

@@ -402,6 +402,7 @@ export function applyDetailOp(
       if (!draft.members.some((m) => m.user_id === payload.userId)) {
         const member: Member = {
           user_id: payload.userId,
+          person_id: '',
           role: payload.role,
           display_name: payload.displayName,
           username: null,

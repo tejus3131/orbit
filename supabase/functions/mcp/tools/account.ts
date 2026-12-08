@@ -35,7 +35,7 @@ export const accountTools: ToolDef[] = [
   {
     name: 'list_workspace_members',
     description:
-      'Members of a workspace with display names, emails, and their workspace role. Use this to find user ids for mentions and assignments. Returns { items, next_cursor }.',
+      'Members of a workspace with display names, emails, their workspace role, and person_id (their team in this workspace). Use person_id to mention or assign someone, and id (the account) for access and membership tools. Returns { items, next_cursor }.',
     inputSchema: {
       type: 'object',
       properties: { workspace_id: { type: 'string', format: 'uuid' }, ...PAGE_PARAMS },

@@ -199,7 +199,7 @@ export async function snapshot(
     supabase
       .from('cards')
       .select(
-        '*, card_tags(tag_id, tags(id, name)), card_counters(comment_count, last_comment_at), card_assignees(user_id)',
+        '*, card_tags(tag_id, tags(id, name)), card_counters(comment_count, last_comment_at), card_assignees(team_id)',
       )
       .eq('board_id', boardId)
       .order('position', { ascending: true }),
@@ -232,11 +232,11 @@ export async function snapshot(
   const assigneeMap = new Map<string, string[]>();
   for (const card of (cards.data ?? []) as unknown as {
     id: string;
-    card_assignees?: { user_id: string }[] | null;
+    card_assignees?: { team_id: string }[] | null;
   }[]) {
     assigneeMap.set(
       card.id,
-      (card.card_assignees ?? []).map((link) => link.user_id),
+      (card.card_assignees ?? []).map((link) => link.team_id),
     );
   }
   const value: BoardSnapshot = {
@@ -249,7 +249,7 @@ export async function snapshot(
           | { comment_count: number; last_comment_at: string | null }
           | { comment_count: number; last_comment_at: string | null }[]
           | null;
-        card_assignees?: { user_id: string }[] | null;
+        card_assignees?: { team_id: string }[] | null;
       })[]
     ).map((card) => {
       // The one-to-one counters join: an object when the row exists,
@@ -297,7 +297,7 @@ export async function fetchCardViews(
       .select('*, card_tags(tag_id, tags(id, name)), card_counters(comment_count, last_comment_at)')
       .eq('board_id', boardId)
       .in('id', ids),
-    supabase.from('card_assignees').select('card_id, user_id').in('card_id', ids),
+    supabase.from('card_assignees').select('card_id, team_id').in('card_id', ids),
   ]);
   if (cardsRes.error) throw new Error(cardsRes.error.message);
   // Throw-on-error like snapshot(): a transient failure of the assignee
@@ -306,9 +306,9 @@ export async function fetchCardViews(
   // snapshot restores truth in ~1s instead of waiting for a resync.
   if (assigneesRes.error) throw new Error(assigneesRes.error.message);
   const assigneeMap = new Map<string, string[]>();
-  for (const row of (assigneesRes.data ?? []) as { card_id: string; user_id: string }[]) {
+  for (const row of (assigneesRes.data ?? []) as { card_id: string; team_id: string }[]) {
     const list = assigneeMap.get(row.card_id) ?? [];
-    list.push(row.user_id);
+    list.push(row.team_id);
     assigneeMap.set(row.card_id, list);
   }
   return (

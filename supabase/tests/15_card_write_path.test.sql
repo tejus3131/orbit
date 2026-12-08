@@ -127,22 +127,22 @@ create temp table web_push on commit drop as
 select pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_update_card',
          jsonb_build_object(
            'card_id', (select web_id from twins)::text,
-           'description', 'Ping [Member](user:5eed0000-0000-4000-8000-000000000003) please',
+           'description', 'Ping [Member](team:' || public.person_of('5eed0000-0000-4000-8001-00000000000a', '5eed0000-0000-4000-8000-000000000003') || ') please',
            'priority', 'urgent',
            'tag_ids', jsonb_build_array('5eed0000-0000-4000-8006-0000000000a1'::uuid,
                                         '5eed0000-0000-4000-8006-0000000000a3'::uuid),
-           'assignees', jsonb_build_array('5eed0000-0000-4000-8000-000000000002'::uuid,
-                                          '5eed0000-0000-4000-8000-000000000003'::uuid))) as result;
+           'assignees', jsonb_build_array(public.person_of('5eed0000-0000-4000-8001-00000000000a', '5eed0000-0000-4000-8000-000000000002'),
+                                          public.person_of('5eed0000-0000-4000-8001-00000000000a', '5eed0000-0000-4000-8000-000000000003')))) as result;
 
 select is(pg_temp.mcp('5eed0000-0000-4000-8000-000000000001'::uuid, 'update_card',
              jsonb_build_object(
                'card_id', (select mcp_id from twins)::text,
-               'description', 'Ping [Member](user:5eed0000-0000-4000-8000-000000000003) please',
+               'description', 'Ping [Member](team:' || public.person_of('5eed0000-0000-4000-8001-00000000000a', '5eed0000-0000-4000-8000-000000000003') || ') please',
                'priority', 'urgent',
                'tag_ids', jsonb_build_array('5eed0000-0000-4000-8006-0000000000a1'::uuid,
                                             '5eed0000-0000-4000-8006-0000000000a3'::uuid),
-               'assignees', jsonb_build_array('5eed0000-0000-4000-8000-000000000002'::uuid,
-                                              '5eed0000-0000-4000-8000-000000000003'::uuid))) ->> 'ok',
+               'assignees', jsonb_build_array(public.person_of('5eed0000-0000-4000-8001-00000000000a', '5eed0000-0000-4000-8000-000000000002'),
+                                          public.person_of('5eed0000-0000-4000-8001-00000000000a', '5eed0000-0000-4000-8000-000000000003')))) ->> 'ok',
           'true', 'mcp: the same patch through mcp_exec');
 
 select is(jsonb_array_length((select result from web_push) -> 'notifications'), 3,

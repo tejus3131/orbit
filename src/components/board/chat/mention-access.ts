@@ -4,7 +4,7 @@
 // move, no behaviour change).
 import { createSignal, onCleanup } from 'solid-js';
 
-import { mentionIds, mentionTeamIds } from '../../../lib/notification-text';
+import { splitMentions } from '../../../lib/notification-text';
 import {
   checkMentionAccess,
   grantMentionAccess,
@@ -29,8 +29,7 @@ export function createBoardChatMentionAccess(props: BoardChatProps) {
   const [accessBody, setAccessBody] = createSignal('');
 
   const checkBlocked = (text: string) => {
-    const ids = mentionIds(text);
-    const teamIds = mentionTeamIds(text);
+    const { userIds: ids, teamIds } = splitMentions(text, props.members);
     if (ids.length === 0 && teamIds.length === 0) return;
     setAccessBody(text.slice(0, 200));
     if (ids.length > 0) {

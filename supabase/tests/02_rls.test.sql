@@ -161,7 +161,7 @@ select throws_ok(
   $$insert into public.card_tags (card_id, tag_id) values ('5eed0000-0000-4000-8005-000000004001', '5eed0000-0000-4000-8006-0000000000a1')$$,
   '42501', null, 'viewer: card_tags insert on a view-only board refused');
 select throws_ok(
-  $$insert into public.card_assignees (card_id, user_id) values ('5eed0000-0000-4000-8005-000000004001', '5eed0000-0000-4000-8000-000000000004')$$,
+  $$insert into public.card_assignees (card_id, team_id) values ('5eed0000-0000-4000-8005-000000004001', public.person_of('5eed0000-0000-4000-8001-00000000000a', '5eed0000-0000-4000-8000-000000000004'))$$,
   '42501', null, 'viewer: card_assignees insert on a view-only board refused');
 select throws_ok(
   $$insert into public.board_messages (board_id, user_id, body, seq) values ('5eed0000-0000-4000-8003-000000000004', '5eed0000-0000-4000-8000-000000000004', 'nope', 999)$$,

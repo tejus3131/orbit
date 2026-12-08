@@ -181,7 +181,7 @@ select throws_like(
 -- ── mentions and chat (the ops' own definer writers) ──────────────────────
 select is((pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_add_comment',
                jsonb_build_object('card_id', '5eed0000-0000-4000-8005-000000001001'::uuid,
-                                  'body', 'ping [mia](user:5eed0000-0000-4000-8000-000000000003) please'))
+                                  'body', 'ping [mia](team:' || public.person_of('5eed0000-0000-4000-8001-00000000000a', '5eed0000-0000-4000-8000-000000000003') || ') please'))
              -> 'notifications' -> 0 ->> 'user_id'), '5eed0000-0000-4000-8000-000000000003',
            'mention: the comment mention reaches its target');
 select is((select count(*)::int from public.notifications
@@ -194,7 +194,7 @@ select is((select count(*)::int from public.notifications
 select throws_like(
   $$select pg_temp.web('5eed0000-0000-4000-8000-000000000004'::uuid, 'mcp_post_board_message',
                jsonb_build_object('board_id', '5eed0000-0000-4000-8003-000000000003'::uuid,
-                                  'body', 'hello [mia](user:5eed0000-0000-4000-8000-000000000003)'))$$,
+                                  'body', 'hello [mia](team:' || public.person_of('5eed0000-0000-4000-8001-00000000000a', '5eed0000-0000-4000-8000-000000000003') || ')'))$$,
   'ORB_NOT_FOUND',
   'board chat: a caller without the board is refused before anything resolves');
 select is((select count(*)::int from public.notifications
@@ -203,7 +203,7 @@ select is((select count(*)::int from public.notifications
            'board chat: nothing landed for the board they cannot see');
 select is((pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_update_card',
                jsonb_build_object('card_id', '5eed0000-0000-4000-8005-000000001001'::uuid,
-                                  'description', 'see [mia](user:5eed0000-0000-4000-8000-000000000003)'))
+                                  'description', 'see [mia](team:' || public.person_of('5eed0000-0000-4000-8001-00000000000a', '5eed0000-0000-4000-8000-000000000003') || ')'))
              -> 'notifications' -> 0 ->> 'kind'), 'mention',
            'description mention: the description writer delivers its target');
 select is((select count(*)::int from public.notifications
@@ -211,7 +211,7 @@ select is((select count(*)::int from public.notifications
               and kind = 'mention'
               and card_id = '5eed0000-0000-4000-8005-000000001001'::uuid
               and actor_id = '5eed0000-0000-4000-8000-000000000001'::uuid
-              and body = 'see [mia](user:5eed0000-0000-4000-8000-000000000003)'), 1,
+              and body = 'see [mia](team:' || public.person_of('5eed0000-0000-4000-8001-00000000000a', '5eed0000-0000-4000-8000-000000000003') || ')'), 1,
            'description mention: the loud row landed');
 select throws_like(
   $q$select pg_temp.as_user('5eed0000-0000-4000-8000-000000000004'::uuid,
@@ -223,7 +223,7 @@ select throws_like(
 -- ── assignments (the definer writer, best-effort branch) ──────────────────
 select is((pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_update_card',
                jsonb_build_object('card_id', '5eed0000-0000-4000-8005-000000001001'::uuid,
-                                  'assignees', '["5eed0000-0000-4000-8000-000000000003"]'::jsonb))
+                                  'assignees', jsonb_build_array(public.person_of('5eed0000-0000-4000-8001-00000000000a', '5eed0000-0000-4000-8000-000000000003'))))
              -> 'notifications' -> 0 ->> 'kind'), 'assignment',
            'assignment: the newly assigned person is reported');
 select is((select count(*)::int from public.notifications
@@ -423,7 +423,8 @@ select ok(not has_function_privilege('anon', 'public.user_board_access_for(uuid,
 select pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_update_card',
          jsonb_build_object('card_id', '5eed0000-0000-4000-8005-000000001001'::uuid,
                             'assignees', jsonb_build_array(
-                              '5eed0000-0000-4000-8000-000000000002',
+                              public.person_of('5eed0000-0000-4000-8001-00000000000a', '5eed0000-0000-4000-8000-000000000002'),
+                              -- an outsider has no person team here
                               '5eed0000-0000-4000-8000-000000000005')));
 select is((select count(*)::int from public.notifications
             where kind = 'assignment'

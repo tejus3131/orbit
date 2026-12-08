@@ -82,11 +82,11 @@ end $$;
 
 -- ── the ONE parser: every mention syntax ──────────────────────────────────
 select is((select count(*)::int from public.parse_mentions(
-  '[Mia](user:5eed0000-0000-4000-8000-000000000003) [Platform](team:5eed0000-0000-4000-8002-000000000001) [All](all:everyone) [one](card:5eed0000-0000-4000-8005-000000001001) [a board](board:5eed0000-0000-4000-8003-000000000002) [bug](tag:5eed0000-0000-4000-8006-0000000000a1) see #14, but [#x](#12), a#9 and /#7 are not refs')
-  where kind = 'user'), 1, 'parser: user chips parse');
+  '[Platform](team:5eed0000-0000-4000-8002-000000000001) [All](all:everyone) [one](card:5eed0000-0000-4000-8005-000000001001) [a board](board:5eed0000-0000-4000-8003-000000000002) [bug](tag:5eed0000-0000-4000-8006-0000000000a1) see #14, but [#x](#12), a#9 and /#7 are not refs')
+  where kind = 'team'), 1, 'parser: a mention chip parses');
 select is((select ref from public.parse_mentions(
-  '[Mia](user:5eed0000-0000-4000-8000-000000000003)') where kind = 'user'),
-  '5eed0000-0000-4000-8000-000000000003'::uuid, 'parser: the user chip carries the uuid');
+  '[Mia](team:5eed0000-0000-4000-8000-000000000003)') where kind = 'team'),
+  '5eed0000-0000-4000-8000-000000000003'::uuid, 'parser: the chip carries the uuid');
 select is((select count(*)::int from public.parse_mentions(
   '[Platform](team:5eed0000-0000-4000-8002-000000000001)') where kind = 'team'),
   1, 'parser: team chips parse');
@@ -111,18 +111,18 @@ select is((select count(*)::int from public.parse_mentions(
   'but [#x](#12), a#9 and /#7 are not refs') where kind = 'number'),
   0, 'parser: #N inside a [label](href) span, after word chars or a slash does not parse');
 select is((select count(*)::int from public.parse_mentions(
-  '](user:not-a-uuid) and ](team:zzz)') where kind in ('user', 'team')),
-  0, 'parser: non-uuid chip targets do not parse');
+  '](user:5eed0000-0000-4000-8000-000000000003) and ](team:zzz)') where kind = 'team'),
+  0, 'parser: an old user: link and a non-uuid target do not parse');
 
 -- ── twin comments: one per write path ─────────────────────────────────────
 create temp table twins on commit drop as
 select
   (pg_temp.web('5eed0000-0000-4000-8000-000000000003'::uuid, 'mcp_add_comment',
                jsonb_build_object('card_id', '5eed0000-0000-4000-8005-000000001001'::uuid,
-                                  'body', 'Twin comment — hey [Vic](user:5eed0000-0000-4000-8000-000000000004)')) -> 'data') as web_data,
+                                  'body', 'Twin comment — hey [Vic](team:' || public.person_of('5eed0000-0000-4000-8001-00000000000a', '5eed0000-0000-4000-8000-000000000004') || ')')) -> 'data') as web_data,
   (pg_temp.mcp('5eed0000-0000-4000-8000-000000000003'::uuid, 'add_comment',
                jsonb_build_object('card_id', '5eed0000-0000-4000-8005-000000001001'::uuid,
-                                  'body', 'Twin comment — hey [Vic](user:5eed0000-0000-4000-8000-000000000004)')) -> 'data') as mcp_data;
+                                  'body', 'Twin comment — hey [Vic](team:' || public.person_of('5eed0000-0000-4000-8001-00000000000a', '5eed0000-0000-4000-8000-000000000004') || ')')) -> 'data') as mcp_data;
 
 select ok((select web_data->>'comment_id' from twins) is not null,
           'web: addComment lands through mcp_add_comment');
@@ -168,15 +168,22 @@ select is((select count(distinct seq)::int from public.card_comments
           2, 'each twin carries its own server-assigned seq');
 
 -- ── withheld reporting: mentions that cannot be delivered ────────────────
+-- Otto is a former member here: their person team stays, their seat does not.
+insert into public.workspace_members (workspace_id, user_id, role)
+  values ('5eed0000-0000-4000-8001-00000000000a', '5eed0000-0000-4000-8000-000000000005', 'member');
+delete from public.workspace_members
+  where workspace_id = '5eed0000-0000-4000-8001-00000000000a' and user_id = '5eed0000-0000-4000-8000-000000000005';
 select is((pg_temp.web('5eed0000-0000-4000-8000-000000000003'::uuid, 'mcp_add_comment',
              jsonb_build_object('card_id', '5eed0000-0000-4000-8005-000000001001'::uuid,
-                                'body', 'Withheld — [Otto](user:5eed0000-0000-4000-8000-000000000005) [Beta](user:5eed0000-0000-4000-8000-000000000006)'))
+                                'body', 'Withheld — [Otto](team:' || public.person_of('5eed0000-0000-4000-8001-00000000000a', '5eed0000-0000-4000-8000-000000000005') || ') [Beta](team:' || public.person_of('5eed0000-0000-4000-8001-00000000000b', '5eed0000-0000-4000-8000-000000000006') || ')'))
            -> 'data' -> 'withheld_mentions'),
           jsonb_build_object('users', jsonb_build_array(
-            jsonb_build_object('id', '5eed0000-0000-4000-8000-000000000005'::uuid, 'name', 'someone'),
+            jsonb_build_object('id', '5eed0000-0000-4000-8000-000000000005'::uuid, 'name',
+              (select t.name from public.teams t
+                where t.id = public.person_of('5eed0000-0000-4000-8001-00000000000a', '5eed0000-0000-4000-8000-000000000005'))),
             jsonb_build_object('id', '5eed0000-0000-4000-8000-000000000006'::uuid, 'name', 'Bea Beta')),
             'teams', jsonb_build_array()),
-          'mentioned people who cannot see the board are reported withheld; a profile the caller cannot see reads as someone (RLS)');
+          'mentioned people who cannot see the board are reported withheld; a name from a workspace the caller is not in reads as someone');
 select is((select count(*)::int from public.notifications n
             where n.body like 'Withheld%'
               and n.user_id in ('5eed0000-0000-4000-8000-000000000005'::uuid,
@@ -352,13 +359,13 @@ select throws_ok($q$select pg_temp.web('5eed0000-0000-4000-8000-000000000003'::u
                  'a viewer-level member cannot post to a view-only board chat');
 select is((pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_post_board_message',
              jsonb_build_object('board_id', '5eed0000-0000-4000-8003-000000000001'::uuid,
-                                'body', 'Twin chat — [Vic](user:5eed0000-0000-4000-8000-000000000004) you around?')
+                                'body', 'Twin chat — [Vic](team:' || public.person_of('5eed0000-0000-4000-8001-00000000000a', '5eed0000-0000-4000-8000-000000000004') || ') you around?')
              ) -> 'data' -> 'delivered_mentions'),
           jsonb_build_array('5eed0000-0000-4000-8000-000000000004'),
           'web: postBoardMessage delivers through the shared fan-out');
 select is((pg_temp.mcp('5eed0000-0000-4000-8000-000000000001'::uuid, 'post_board_message',
              jsonb_build_object('board_id', '5eed0000-0000-4000-8003-000000000001'::uuid,
-                                'body', 'Twin chat mcp — [Vic](user:5eed0000-0000-4000-8000-000000000004) you around?')
+                                'body', 'Twin chat mcp — [Vic](team:' || public.person_of('5eed0000-0000-4000-8001-00000000000a', '5eed0000-0000-4000-8000-000000000004') || ') you around?')
              ) -> 'data' -> 'delivered_mentions'),
           jsonb_build_array('5eed0000-0000-4000-8000-000000000004'),
           'mcp: post_board_message delivers the identical set');

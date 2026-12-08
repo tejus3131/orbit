@@ -886,13 +886,13 @@ describe('envelopeToOutcomes (the ADR payload table)', () => {
     ]);
     expect(
       envelopeToOutcomes(
-        { entity: 'card_assignee', id: 'a1', op: 'delete', row: { card_id: 'c1', user_id: 'u1' } },
+        { entity: 'card_assignee', id: 'a1', op: 'delete', row: { card_id: 'c1', team_id: 'p1' } },
         'board',
       ).outcomes,
     ).toEqual([
       {
         kind: 'fold',
-        events: [{ kind: 'card-assignee-set', cardId: 'c1', userId: 'u1', assigned: false }],
+        events: [{ kind: 'card-assignee-set', cardId: 'c1', teamId: 'p1', assigned: false }],
       },
     ]);
     expect(

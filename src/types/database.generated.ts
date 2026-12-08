@@ -247,7 +247,7 @@ isOneToOne: false
       foreignKeyName: "boards_retired_by_fkey"
       columns: ["retired_by"]
 isOneToOne: false
-      referencedRelation: "profiles"
+      referencedRelation: "teams"
       referencedColumns: ["id"]
     },{
       foreignKeyName: "boards_workspace_id_fkey"
@@ -259,14 +259,14 @@ isOneToOne: false
                   ]
                 },"card_assignees": {
                   Row: {
-                    "assigned_at": string,"board_id": string | null,"card_id": string,"user_id": string
+                    "assigned_at": string,"board_id": string | null,"card_id": string,"team_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "assigned_at"?: string,"board_id"?: string | null,"card_id": string,"user_id": string
+                    "assigned_at"?: string,"board_id"?: string | null,"card_id": string,"team_id": string
                   }
                   Update: {
-                    "assigned_at"?: string,"board_id"?: string | null,"card_id"?: string,"user_id"?: string
+                    "assigned_at"?: string,"board_id"?: string | null,"card_id"?: string,"team_id"?: string
                   }
                   Relationships: [
                     {
@@ -276,10 +276,10 @@ isOneToOne: false
       referencedRelation: "cards"
       referencedColumns: ["id"]
     },{
-      foreignKeyName: "card_assignees_user_id_fkey"
-      columns: ["user_id"]
+      foreignKeyName: "card_assignees_team_id_fkey"
+      columns: ["team_id"]
 isOneToOne: false
-      referencedRelation: "profiles"
+      referencedRelation: "teams"
       referencedColumns: ["id"]
     }
                   ]
@@ -415,7 +415,7 @@ isOneToOne: false
       foreignKeyName: "cards_created_by_fkey"
       columns: ["created_by"]
 isOneToOne: false
-      referencedRelation: "profiles"
+      referencedRelation: "teams"
       referencedColumns: ["id"]
     },{
       foreignKeyName: "cards_list_id_fkey"
@@ -427,7 +427,7 @@ isOneToOne: false
       foreignKeyName: "cards_resolved_by_fkey"
       columns: ["resolved_by"]
 isOneToOne: false
-      referencedRelation: "profiles"
+      referencedRelation: "teams"
       referencedColumns: ["id"]
     }
                   ]
@@ -501,7 +501,7 @@ isOneToOne: false
       foreignKeyName: "events_actor_id_fkey"
       columns: ["actor_id"]
 isOneToOne: false
-      referencedRelation: "profiles"
+      referencedRelation: "teams"
       referencedColumns: ["id"]
     },{
       foreignKeyName: "events_board_id_fkey"
@@ -565,7 +565,7 @@ isOneToOne: false
       foreignKeyName: "lists_deleted_by_fkey"
       columns: ["deleted_by"]
 isOneToOne: false
-      referencedRelation: "profiles"
+      referencedRelation: "teams"
       referencedColumns: ["id"]
     }
                   ]
@@ -857,7 +857,7 @@ isOneToOne: true
       foreignKeyName: "workspace_invites_invited_by_fkey"
       columns: ["invited_by"]
 isOneToOne: false
-      referencedRelation: "profiles"
+      referencedRelation: "teams"
       referencedColumns: ["id"]
     },{
       foreignKeyName: "workspace_invites_workspace_id_fkey"
@@ -983,6 +983,9 @@ isOneToOne: false
         isOneToOne: false
         isSetofReturn: true
       } },
+"account_of":
+{ Args: { "p_team_id": string }; Returns: string
+                           },
 "allocate_card_position":
 { Args: { "p_list_id": string }; Returns: number
                            },
@@ -1308,6 +1311,9 @@ isOneToOne: false
 { Args: { "p_body": string }; Returns: {
               "kind": string,"num": number,"raw": string,"ref": string
             }[]
+                           },
+"person_of":
+{ Args: { "p_account_id": string,"p_workspace_id": string }; Returns: string
                            },
 "purge_board":
 { Args: { "p_board_id": string }; Returns: Json

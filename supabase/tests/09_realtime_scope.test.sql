@@ -108,7 +108,7 @@ select is((select count(*)::int from public.board_messages m
           'a new board_messages row carries its board''s workspace');
 
 insert into public.card_comments (card_id, user_id, body, seq)
-select k.id, k.created_by, 'pgtap scope probe comment', 9999
+select k.id, public.account_of(k.created_by), 'pgtap scope probe comment', 9999
   from public.cards k
   join public.boards b on b.id = k.board_id
  where b.workspace_id is not null
@@ -129,14 +129,14 @@ select is((select count(*)::int from public.card_comments c
 -- policy at all, so a probe row pinned to a known card (Roadmap's
 -- "Seed card 1" — unassigned and untagged in the seed) serves both the
 -- INSERT check here and the UPDATE check below.
-insert into public.card_assignees (card_id, user_id)
-select k.id, '5eed0000-0000-4000-8000-000000000005'::uuid
+insert into public.card_assignees (card_id, team_id)
+select k.id, public.person_of('5eed0000-0000-4000-8001-00000000000a', '5eed0000-0000-4000-8000-000000000003')
   from public.cards k
  where k.board_id = '5eed0000-0000-4000-8003-000000000001'
    and k.title = 'Seed card 1';
 select is((select ca.board_id from public.card_assignees ca
            join public.cards k on k.id = ca.card_id
-          where ca.user_id = '5eed0000-0000-4000-8000-000000000005'::uuid
+          where ca.team_id = public.person_of('5eed0000-0000-4000-8001-00000000000a', '5eed0000-0000-4000-8000-000000000003')
             and k.title = 'Seed card 1'),
           '5eed0000-0000-4000-8003-000000000001',
           'a fresh card_assignees row carries its card''s board');
@@ -161,7 +161,7 @@ select is((select ct.board_id from public.card_tags ct
 -- (0074): a probe comment on a comment-less Roadmap card creates one,
 -- and the new board trigger must scope it like any hand-written row.
 insert into public.card_comments (card_id, user_id, body, seq)
-select k.id, k.created_by, 'pgtap counters probe comment', 9999
+select k.id, public.account_of(k.created_by), 'pgtap counters probe comment', 9999
   from public.cards k
  where k.board_id = '5eed0000-0000-4000-8003-000000000001'
    and not exists (select 1 from public.card_comments c where c.card_id = k.id)
@@ -258,7 +258,9 @@ select is((select c.board_id from public.card_comments c
 -- strand a row's scope either).
 select is(pg_temp.affected(
   $q$update public.card_assignees set board_id = null
-      where user_id = '5eed0000-0000-4000-8000-000000000005'$q$),
+      where team_id = public.person_of('5eed0000-0000-4000-8001-00000000000a', '5eed0000-0000-4000-8000-000000000003')
+        and card_id = (select k.id from public.cards k
+          where k.board_id = '5eed0000-0000-4000-8003-000000000001' and k.title = 'Seed card 1')$q$),
   1, 'the card_assignees board null-scope probe matched one row');
 select is(pg_temp.affected(
   $q$update public.card_tags set board_id = null
@@ -273,7 +275,9 @@ select is(pg_temp.affected(
                          where c.body = 'pgtap counters probe comment')$q$),
   1, 'the card_counters board null-scope probe matched one row');
 select is((select ca.board_id from public.card_assignees ca
-          where ca.user_id = '5eed0000-0000-4000-8000-000000000005'),
+          where ca.team_id = public.person_of('5eed0000-0000-4000-8001-00000000000a', '5eed0000-0000-4000-8000-000000000003')
+            and ca.card_id = (select k.id from public.cards k
+          where k.board_id = '5eed0000-0000-4000-8003-000000000001' and k.title = 'Seed card 1')),
           '5eed0000-0000-4000-8003-000000000001',
           'nulling card_assignees.board_id does not stick (recomputed)');
 select is((select ct.board_id from public.card_tags ct

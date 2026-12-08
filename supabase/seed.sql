@@ -166,14 +166,17 @@ insert into public.card_tags (card_id, tag_id) values
   ('5eed0000-0000-4000-8005-00000000b001', '5eed0000-0000-4000-8006-0000000000b1');
 
 -- ── assignees ───────────────────────────────────────────────────────────
-insert into public.card_assignees (card_id, user_id)
-select c.id, case when c.number % 2 = 0 then '5eed0000-0000-4000-8000-000000000003'::uuid
-                  else '5eed0000-0000-4000-8000-000000000002'::uuid end
+-- Assignees are teams; these are the people's own.
+insert into public.card_assignees (card_id, team_id)
+select c.id, public.person_of('5eed0000-0000-4000-8001-00000000000a',
+         case when c.number % 2 = 0 then '5eed0000-0000-4000-8000-000000000003'::uuid
+              else '5eed0000-0000-4000-8000-000000000002'::uuid end)
 from public.cards c
 where c.board_id = '5eed0000-0000-4000-8003-000000000001' and c.number % 7 = 0;
 
-insert into public.card_assignees (card_id, user_id) values
-  ('5eed0000-0000-4000-8005-00000000b001', '5eed0000-0000-4000-8000-000000000003');
+insert into public.card_assignees (card_id, team_id) values
+  ('5eed0000-0000-4000-8005-00000000b001',
+   public.person_of('5eed0000-0000-4000-8001-00000000000b', '5eed0000-0000-4000-8000-000000000003'));
 
 -- ── board chat + card comments ──────────────────────────────────────────
 insert into public.board_messages (id, board_id, user_id, body, seq, created_at)
@@ -185,7 +188,7 @@ from (values
   (1, '5eed0000-0000-4000-8000-000000000001'::uuid, 'Kicking off the roadmap board.'),
   (2, '5eed0000-0000-4000-8000-000000000002'::uuid, 'I moved the perf items into Backlog.'),
   (3, '5eed0000-0000-4000-8000-000000000003'::uuid, 'Picking up the next three cards.'),
-  (4, '5eed0000-0000-4000-8000-000000000001'::uuid, 'Thanks — ping [Mia Member](user:5eed0000-0000-4000-8000-000000000003) when done.'),
+  (4, '5eed0000-0000-4000-8000-000000000001'::uuid, 'Thanks — ping [Mia Member](team:' || public.person_of('5eed0000-0000-4000-8001-00000000000a', '5eed0000-0000-4000-8000-000000000003') || ') when done.'),
   (5, '5eed0000-0000-4000-8000-000000000003'::uuid, 'Will do.')
 ) as m(n, author, body)
 order by m.n;

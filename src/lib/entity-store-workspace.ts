@@ -46,6 +46,8 @@ export type WorkspaceSlices = Pick<
   | 'removeBoard'
   | 'writeWorkspaceOp'
   | 'memberById'
+  | 'memberByPersonId'
+  | 'personIdOf'
   | 'membersOfWorkspace'
   | 'teamById'
   | 'teamsOfWorkspace'
@@ -74,6 +76,7 @@ export function createWorkspaceSlices(context: {
   // patch a single field (a role change) without the full row.
   const sameMember = (a: MemberEntity, b: MemberEntity) =>
     a.role === b.role &&
+    a.person_id === b.person_id &&
     a.display_name === b.display_name &&
     a.username === b.username &&
     a.email === b.email &&
@@ -108,6 +111,7 @@ export function createWorkspaceSlices(context: {
           ? { ...existing, ...row }
           : {
               user_id: row.user_id,
+              person_id: row.person_id ?? '',
               role: row.role ?? 'member',
               display_name: row.display_name ?? null,
               username: row.username ?? null,
@@ -116,6 +120,11 @@ export function createWorkspaceSlices(context: {
               created_at: row.created_at ?? '',
             };
         ids.push(row.user_id);
+        if (next.person_id) {
+          draft.personAccounts[next.person_id] = next.user_id;
+          draft.workspacePeople[workspaceId] ??= {};
+          draft.workspacePeople[workspaceId][next.user_id] = next.person_id;
+        }
         if (existing && sameMember(existing, next)) continue; // identity-stable: no churn
         draft.members[row.user_id] = next;
         changed.push(next);
@@ -361,13 +370,26 @@ export function createWorkspaceSlices(context: {
   // ── selectors (the only way views see data) ─────────────────────────
   const memberById: EntityStore['memberById'] = (id) => state.members[id];
 
+  const memberByPersonId: EntityStore['memberByPersonId'] = (personId) => {
+    const userId = state.personAccounts[personId];
+    return userId ? state.members[userId] : undefined;
+  };
+
+  const personIdOf: EntityStore['personIdOf'] = (workspaceId, userId) =>
+    state.workspacePeople[workspaceId]?.[userId] ?? null;
+
   const membersOfWorkspace: EntityStore['membersOfWorkspace'] = (workspaceId) => {
     const ids = state.workspaceMemberIds[workspaceId];
     if (!ids) return [];
     const out: MemberEntity[] = [];
     for (const id of Object.keys(ids)) {
       const member = state.members[id];
-      if (member) out.push(member);
+      if (!member) continue;
+      // The row is shared across workspaces; its person team is not.
+      const personId = state.workspacePeople[workspaceId]?.[id];
+      out.push(
+        personId && personId !== member.person_id ? { ...member, person_id: personId } : member,
+      );
     }
     // The detail merge's own order: joined-at, ascending.
     return out.sort((a, b) => +new Date(a.created_at) - +new Date(b.created_at));
@@ -555,6 +577,8 @@ export function createWorkspaceSlices(context: {
     removeBoard,
     writeWorkspaceOp,
     memberById,
+    memberByPersonId,
+    personIdOf,
     membersOfWorkspace,
     teamById,
     teamsOfWorkspace,

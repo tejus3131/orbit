@@ -181,12 +181,17 @@ select is(pg_temp.val('5eed0000-0000-4000-8000-000000000001'::uuid,
 
 -- ── the mention fan-out: the audience is who the ladder says it is ────────
 
+-- Otto is a former member here: their person team stays, their seat does not.
+insert into public.workspace_members (workspace_id, user_id, role)
+  values ('5eed0000-0000-4000-8001-00000000000a', '5eed0000-0000-4000-8000-000000000005', 'member');
+delete from public.workspace_members
+  where workspace_id = '5eed0000-0000-4000-8001-00000000000a' and user_id = '5eed0000-0000-4000-8000-000000000005';
 create temp table mention_card on commit drop as
   select id from public.cards
    where board_id = '5eed0000-0000-4000-8003-000000000001'::uuid
    order by id limit 1;
 update public.cards
-   set description = 'ping [Otto](user:5eed0000-0000-4000-8000-000000000005) and [Vic](user:5eed0000-0000-4000-8000-000000000004)'
+   set description = 'ping [Otto](team:' || public.person_of('5eed0000-0000-4000-8001-00000000000a', '5eed0000-0000-4000-8000-000000000005') || ') and [Vic](team:' || public.person_of('5eed0000-0000-4000-8001-00000000000a', '5eed0000-0000-4000-8000-000000000004') || ')'
  where id = (select id from mention_card);
 create temp table mention_result on commit drop as
   select pg_temp.val('5eed0000-0000-4000-8000-000000000001'::uuid,

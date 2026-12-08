@@ -63,6 +63,17 @@ export const GET: APIHandler = async (event: APIEvent) => {
       ? await supabase.from('cards').select('*').in('board_id', boardIds)
       : { data: [] };
 
+  // Content names people by their team in the workspace; the export
+  // carries those names so the ids resolve.
+  const { data: people } =
+    workspaceIds.length > 0
+      ? await supabase
+          .from('teams')
+          .select('id, workspace_id, name, account_id')
+          .eq('kind', 'person')
+          .in('workspace_id', workspaceIds)
+      : { data: [] };
+
   const payload = {
     exported_at: new Date().toISOString(),
     format: 'orbit-export/1',
@@ -74,6 +85,7 @@ export const GET: APIHandler = async (event: APIEvent) => {
     },
     workspaces,
     memberships,
+    people,
     boards,
     lists,
     cards,

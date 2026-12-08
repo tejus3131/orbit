@@ -98,6 +98,7 @@ const snapshot = (over: Partial<WorkspaceDetail> = {}): WorkspaceDetail => ({
   members: [
     {
       user_id: ME,
+      person_id: ME,
       role: 'admin',
       display_name: 'Me',
       username: 'me',
@@ -339,6 +340,7 @@ describe('a member joining (j5)', () => {
     const before = vi.mocked(getWorkspaceSnapshot).mock.calls.length;
     const joined = {
       user_id: U2,
+      person_id: U2,
       role: 'member' as const,
       display_name: 'Otto Outsider',
       username: 'otto',
@@ -389,6 +391,7 @@ describe('the D3 revision-gap catch-up', () => {
       members: [
         {
           user_id: ME,
+          person_id: ME,
           role: 'admin',
           display_name: 'Me',
           username: 'me',
@@ -398,6 +401,7 @@ describe('the D3 revision-gap catch-up', () => {
         },
         {
           user_id: U2,
+          person_id: U2,
           role: 'member',
           display_name: 'U2',
           username: 'u2',

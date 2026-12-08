@@ -4,7 +4,7 @@
 // behaviour change).
 import { createSignal, onCleanup } from 'solid-js';
 
-import { mentionIds, mentionTeamIds } from '../../../lib/notification-text';
+import { splitMentions } from '../../../lib/notification-text';
 import {
   checkMentionAccess,
   grantMentionAccess,
@@ -47,8 +47,7 @@ export function createMentionAccess(
   /** Did the text we just sent mention someone (or a team) without
    *  board access? Either lands in the access panel. */
   const checkBlocked = (text: string) => {
-    const ids = mentionIds(text);
-    const teamIds = mentionTeamIds(text);
+    const { userIds: ids, teamIds } = splitMentions(text, props.members);
     const boardId = card()?.board_id;
     if ((ids.length === 0 && teamIds.length === 0) || !boardId) return;
     setAccessBody(text.slice(0, 200));

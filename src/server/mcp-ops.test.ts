@@ -141,8 +141,11 @@ d('mcp per-op functions (local stack)', () => {
     sql(
       `insert into public.board_access (board_id, user_id, access) values ('${BOARD}', '${MEMBER}', 'edit') on conflict do nothing`,
     );
+    const memberPerson = sql(
+      `select public.person_of((select workspace_id from public.boards where id = '${BOARD}'), '${MEMBER}')`,
+    ).trim();
     sql(
-      `select public.mcp_exec('${OWNER}', 'add_comment', jsonb_build_object('card_id', '${cardOut}', 'body', 'hello [member](user:${MEMBER})'))`,
+      `select public.mcp_exec('${OWNER}', 'add_comment', jsonb_build_object('card_id', '${cardOut}', 'body', 'hello [member](team:${memberPerson})'))`,
     );
     const commentCount = sql(
       `select count(*) from public.card_comments where card_id = '${cardOut}'`,

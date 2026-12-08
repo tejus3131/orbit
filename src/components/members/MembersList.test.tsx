@@ -13,6 +13,7 @@ import type { Member } from '../../lib/workspaces';
 
 const member = (id: string, role: Member['role']): Member => ({
   user_id: id,
+  person_id: id,
   role,
   display_name: id.toUpperCase(),
   username: id,

@@ -18,6 +18,7 @@ import {
   updateList as updateListServer,
 } from '../../../lib/boards';
 import { planDrop } from '../../../lib/card-drop';
+import { useEntities } from '../../../lib/entity-store';
 import {
   captureCardCompleted,
   captureCardCreated,
@@ -29,6 +30,7 @@ import type { BoardSync } from './create-board-sync';
 
 export function createBoardOps(props: RouteProps<'/b/:boardId'>, sync: BoardSync) {
   const { view, me, engine, runOp } = sync;
+  const entities = useEntities();
 
   // ── engine ops: instant local apply, server ACK, echo retirement ──────
   const addCard = (listId: string, title: string) => {
@@ -104,7 +106,7 @@ export function createBoardOps(props: RouteProps<'/b/:boardId'>, sync: BoardSync
         cardId,
         resolved,
         at: new Date().toISOString(),
-        by: me()?.id ?? null,
+        by: entities.personIdOf(view().board.workspace_id ?? '', me()?.id ?? ''),
       },
       () => (resolved ? resolveCardServer(cardId) : unresolveCardServer(cardId)),
       // Completion only — an unresolve is not a task success.

@@ -284,7 +284,11 @@ export async function checkTeamMentionAccess(
   const granted = new Set((grants ?? []).map((row) => row.team_id as string));
   const blocked = ids.filter((id) => !granted.has(id));
   if (blocked.length === 0) return [];
-  const { data: teams } = await supabase.from('teams').select('id, name').in('id', blocked);
+  const { data: teams } = await supabase
+    .from('teams')
+    .select('id, name')
+    .eq('kind', 'group')
+    .in('id', blocked);
   return (teams ?? []).map((team) => ({ teamId: team.id, name: team.name }));
 }
 

@@ -163,7 +163,8 @@ begin
     perform public.log_event(v_actor, 'created', 'card', v_card, v_board, v_card,
                              jsonb_build_object('title', c.title));
     if v_who is not null then
-      insert into public.card_assignees (card_id, user_id) values (v_card, v_who);
+      insert into public.card_assignees (card_id, team_id)
+      values (v_card, public.person_of(v_ws, v_who));
     end if;
     if c.tag > 0 then
       insert into public.card_tags (card_id, tag_id)
@@ -193,7 +194,7 @@ from (values
   (1, 1, 'Roadmap is up to date for this quarter. Shout if something is missing.', 1500),
   (1, 3, 'Drawer designs are nearly there, showing them Thursday.', 240),
   (1, 2, 'Shortcuts are behind a flag, try them when you get a minute.', 55),
-  (1, 5, '[Dana Reyes](user:de300000-0000-4000-8000-000000000001) can you check the filter wording?', 20),
+  (1, 5, '[Dana Reyes](team:' || public.person_of('de300000-0000-4000-8001-000000000001', 'de300000-0000-4000-8000-000000000001') || ') can you check the filter wording?', 20),
   (2, 4, 'Pricing copy is drafted.', 300),
   (2, 3, 'Hero options are in the card.', 90),
   (3, 2, 'Invite link bug is mine today.', 130),
@@ -207,7 +208,7 @@ select c.id, ('de300000-0000-4000-8000-00000000000' || m.author)::uuid, m.body,
 from (values
   ('Redesign the card drawer', 3, 'First pass: comments move beside the description.', 400),
   ('Redesign the card drawer', 1, 'Like it. What happens on a phone?', 350),
-  ('Redesign the card drawer', 3, 'Two tabs. [Dana Reyes](user:de300000-0000-4000-8000-000000000001) mock-up tomorrow.', 80),
+  ('Redesign the card drawer', 3, 'Two tabs. [Dana Reyes](team:' || public.person_of('de300000-0000-4000-8001-000000000001', 'de300000-0000-4000-8000-000000000001') || ') mock-up tomorrow.', 80),
   ('Notification count stays after reading', 5, 'Happens when two tabs are open.', 200),
   ('Notification count stays after reading', 2, 'That matches. The second tab never hears about it.', 150),
   ('Homepage hero', 4, 'Option B says what we do faster.', 100),

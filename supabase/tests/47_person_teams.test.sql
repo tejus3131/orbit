@@ -76,7 +76,7 @@ select is((select name from public.teams where id = (select id from mia)), 'Mia'
 select is(
   pg_temp.as_user('47000000-0000-0000-0000-000000000001',
     $q$select 1 from public.teams where workspace_id = '47000000-0000-0000-0000-0000000000aa'$q$),
-  '0', 'people do not see person or everyone teams');
+  '3', 'members read the person and everyone teams of their workspace');
 select is(
   pg_temp.as_user('47000000-0000-0000-0000-000000000002',
     $q$select 1 from public.team_members where user_id = '47000000-0000-0000-0000-000000000002'$q$),

@@ -6,6 +6,7 @@
 import { For, Show } from 'solid-js';
 
 import { Avatar } from '../../Avatar';
+import { AssigneeAvatar, useAssigneeName } from '../AssigneeAvatar';
 import { PriorityPill } from '../../PriorityPill';
 import { TagChip } from '../../TagChip';
 import { SmartTextarea } from '../SmartTextarea';
@@ -56,6 +57,7 @@ export function SettingsPanel(props: {
   onBodyClick: (event: MouseEvent) => void;
   onBodyHover: (event: MouseEvent) => void;
 }) {
+  const assigneeName = useAssigneeName();
   // Older trail pages are server reads — hidden offline, like the
   // chat's "Load earlier" (nothing that can't be done stays silent).
   const offline = useOffline();
@@ -109,42 +111,29 @@ export function SettingsPanel(props: {
           <span class="w-16 shrink-0 text-xs font-medium text-neutral-400">Assigned</span>
           <span class="flex -space-x-1.5">
             <For each={props.card?.assignees ?? []}>
-              {(userId) => {
-                const member = () => props.members.find((m) => m.user_id === userId);
-                return (
-                  <Show
-                    when={props.canEdit}
-                    fallback={
-                      <span class="rounded-full ring-1 ring-white dark:ring-neutral-900">
-                        <Avatar
-                          src={member()?.avatar_url}
-                          name={member()?.display_name}
-                          email={member()?.email}
-                          size="sm"
-                        />
-                      </span>
+              {(teamId) => (
+                <Show
+                  when={props.canEdit}
+                  fallback={
+                    <span class="rounded-full ring-1 ring-white dark:ring-neutral-900">
+                      <AssigneeAvatar teamId={teamId} members={props.members} />
+                    </span>
+                  }
+                >
+                  <button
+                    type="button"
+                    title={`Unassign ${assigneeName(teamId, props.members)}`}
+                    class="rounded-full ring-1 ring-white transition hover:opacity-60 dark:ring-neutral-900"
+                    onClick={() =>
+                      props.onUpdate({
+                        assignees: (props.card?.assignees ?? []).filter((id) => id !== teamId),
+                      })
                     }
                   >
-                    <button
-                      type="button"
-                      title={`Unassign ${member()?.display_name ?? userId}`}
-                      class="rounded-full ring-1 ring-white transition hover:opacity-60 dark:ring-neutral-900"
-                      onClick={() =>
-                        props.onUpdate({
-                          assignees: (props.card?.assignees ?? []).filter((id) => id !== userId),
-                        })
-                      }
-                    >
-                      <Avatar
-                        src={member()?.avatar_url}
-                        name={member()?.display_name}
-                        email={member()?.email}
-                        size="sm"
-                      />
-                    </button>
-                  </Show>
-                );
-              }}
+                    <AssigneeAvatar teamId={teamId} members={props.members} />
+                  </button>
+                </Show>
+              )}
             </For>
           </span>
           <Show when={props.canEdit}>
@@ -160,7 +149,8 @@ export function SettingsPanel(props: {
                 <div class="absolute left-0 top-full z-30 mt-1 max-h-56 w-56 overflow-y-auto rounded-xl border border-neutral-200 bg-white p-1.5 shadow-xl dark:border-neutral-700 dark:bg-neutral-900">
                   <For each={props.members}>
                     {(member) => {
-                      const assigned = () => (props.card?.assignees ?? []).includes(member.user_id);
+                      const assigned = () =>
+                        (props.card?.assignees ?? []).includes(member.person_id);
                       return (
                         <button
                           type="button"
@@ -173,8 +163,8 @@ export function SettingsPanel(props: {
                             const current = props.card?.assignees ?? [];
                             props.onUpdate({
                               assignees: assigned()
-                                ? current.filter((id) => id !== member.user_id)
-                                : [...current, member.user_id],
+                                ? current.filter((id) => id !== member.person_id)
+                                : [...current, member.person_id],
                             });
                           }}
                         >
@@ -271,7 +261,7 @@ export function SettingsPanel(props: {
       <p class="text-[11px] text-neutral-400">
         Created by{' '}
         <span class="font-medium text-neutral-500 dark:text-neutral-300">
-          {props.members.find((m) => m.user_id === props.card?.created_by)?.display_name ??
+          {props.members.find((m) => m.person_id === props.card?.created_by)?.display_name ??
             'a former member'}
         </span>
         <Show when={props.card?.created_at}>

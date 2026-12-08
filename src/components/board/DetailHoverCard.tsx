@@ -3,6 +3,7 @@
 import { For, Show, createEffect, createSignal } from 'solid-js';
 
 import { Avatar } from '../Avatar';
+import { AssigneeAvatar } from './AssigneeAvatar';
 import { TagChip } from '../TagChip';
 import { statusOf, type PublicStatus } from '../../lib/status';
 import { useEntities } from '../../lib/entity-store';
@@ -165,18 +166,9 @@ export function DetailHoverCard(props: {
                             <div class="mt-2 flex items-center gap-1.5">
                               <span class="flex -space-x-1.5">
                                 <For each={target().assignees}>
-                                  {(userId) => {
-                                    const person = () =>
-                                      props.members.find((m) => m.user_id === userId);
-                                    return (
-                                      <Avatar
-                                        src={person()?.avatar_url}
-                                        name={person()?.display_name}
-                                        email={person()?.email}
-                                        size="sm"
-                                      />
-                                    );
-                                  }}
+                                  {(teamId) => (
+                                    <AssigneeAvatar teamId={teamId} members={props.members} />
+                                  )}
                                 </For>
                               </span>
                               <span class="text-xs text-neutral-400">

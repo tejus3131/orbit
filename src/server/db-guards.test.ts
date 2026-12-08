@@ -256,9 +256,10 @@ d('DB guards (local stack)', () => {
     const actorName = sql(
       `select coalesce(nullif(display_name, ''), split_part(email, '@', 1)) from public.profiles where id = '${OWNER}'`,
     ).trim();
-    expect(body.startsWith(`[@${actorName}](user:${OWNER}) mentioned this board in the `)).toBe(
-      true,
-    );
+    const actorPerson = sql(`select public.person_of('${WS}', '${OWNER}')`).trim();
+    expect(
+      body.startsWith(`[@${actorName}](team:${actorPerson}) mentioned this board in the `),
+    ).toBe(true);
     // The citing board's NAME is not in the stored body — only its id,
     // under the neutral label (the renderer resolves the name per viewer).
     expect(body).not.toContain('Guard board');

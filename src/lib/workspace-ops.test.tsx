@@ -125,6 +125,7 @@ const memberDetail = (displayName: string): WorkspaceDetail => ({
   members: [
     {
       user_id: 'u2',
+      person_id: 'u2',
       role: 'member',
       display_name: displayName,
       username: null,

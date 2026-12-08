@@ -154,8 +154,8 @@ insert into public.tags (id, workspace_id, name, description) values
 insert into public.card_tags (card_id, tag_id) values
   ('5eed0000-0000-4000-800c-0000000000c5'::uuid, '5eed0000-0000-4000-800e-0000000000c1'::uuid);
 
-insert into public.card_assignees (card_id, user_id) values
-  ('5eed0000-0000-4000-800c-0000000000c5'::uuid, '5eed0000-0000-4000-8000-000000000003'::uuid);
+insert into public.card_assignees (card_id, team_id) values
+  ('5eed0000-0000-4000-800c-0000000000c5'::uuid, public.person_of('5eed0000-0000-4000-8001-00000000000a', '5eed0000-0000-4000-8000-000000000003'));
 
 -- The card's timeline row — the "history is kept" stake of section C.
 select public.log_event('5eed0000-0000-4000-8000-000000000001'::uuid, 'created', 'card',
@@ -202,7 +202,7 @@ select is(
   'web: the owner retires a board whose cards are all resolved');
 
 select is(
-  (select (retired_at is not null and retired_by = '5eed0000-0000-4000-8000-000000000001'::uuid)
+  (select (retired_at is not null and retired_by = public.person_of('5eed0000-0000-4000-8001-00000000000a', '5eed0000-0000-4000-8000-000000000001'))
      from public.boards b where b.id = '5eed0000-0000-4000-8003-0000000000c1'::uuid),
   true,
   'the row carries the mark: retired_at set, retired_by the actor');
@@ -451,15 +451,15 @@ select throws_ok(
   'card_tags: delete refuses');
 
 select throws_ok(
-  $$insert into public.card_assignees (card_id, user_id)
-    values ('5eed0000-0000-4000-800c-0000000000c5'::uuid, '5eed0000-0000-4000-8000-000000000001'::uuid)$$,
+  $$insert into public.card_assignees (card_id, team_id)
+    values ('5eed0000-0000-4000-800c-0000000000c5'::uuid, public.person_of('5eed0000-0000-4000-8001-00000000000a', '5eed0000-0000-4000-8000-000000000001'))$$,
   'P0001', 'this board is retired — revive it first',
   'card_assignees: insert refuses');
 
 select throws_ok(
   $$delete from public.card_assignees
     where card_id = '5eed0000-0000-4000-800c-0000000000c5'::uuid
-      and user_id = '5eed0000-0000-4000-8000-000000000003'::uuid$$,
+      and team_id = public.person_of('5eed0000-0000-4000-8001-00000000000a', '5eed0000-0000-4000-8000-000000000003')$$,
   'P0001', 'this board is retired — revive it first',
   'card_assignees: delete refuses');
 
@@ -567,10 +567,11 @@ select is(
   'ownership handed to the workspace owner (0112)');
 
 select is(
-  (select (retired_at is not null and retired_by is null)
+  (select (retired_at is not null and public.account_of(retired_by) is null
+           and retired_by is not null)
      from public.boards b where b.id = '5eed0000-0000-4000-8003-0000000000c5'::uuid),
   true,
-  'the retirement kept; only the retirer was nulled');
+  'the retirement kept; retired_by still names the person team');
 
 select throws_ok(
   $$insert into public.lists (board_id, name, position)

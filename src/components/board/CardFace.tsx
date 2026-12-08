@@ -12,7 +12,7 @@
 // snapshot fallback — never the reverse.
 import { For, Show } from 'solid-js';
 
-import { Avatar } from '../Avatar';
+import { AssigneeAvatar, useAssigneeName } from './AssigneeAvatar';
 import { PriorityPill } from '../PriorityPill';
 import { TagChip } from '../TagChip';
 import { unseenCount } from '../../lib/seen';
@@ -22,6 +22,7 @@ import type { Member } from '../../lib/workspaces';
 
 export function CardFace(props: { card: CardView; members: Member[]; onOpenDetails?: () => void }) {
   const entities = useEntities();
+  const assigneeName = useAssigneeName();
   const durable = () => entities.cardById(props.card.id);
   const card = () => durable() ?? props.card;
   // The chip ids derive from the links when the store has the row (the
@@ -47,22 +48,14 @@ export function CardFace(props: { card: CardView; members: Member[]; onOpenDetai
         </For>
         <span class="flex -space-x-1.5">
           <For each={card().assignees.slice(0, 4)}>
-            {(userId) => {
-              const member = () => props.members.find((m) => m.user_id === userId);
-              return (
-                <span
-                  class="rounded-full ring-1 ring-white dark:ring-neutral-900"
-                  title={`Assigned to ${member()?.display_name ?? userId}`}
-                >
-                  <Avatar
-                    src={member()?.avatar_url}
-                    name={member()?.display_name}
-                    email={member()?.email}
-                    size="sm"
-                  />
-                </span>
-              );
-            }}
+            {(teamId) => (
+              <span
+                class="rounded-full ring-1 ring-white dark:ring-neutral-900"
+                title={`Assigned to ${assigneeName(teamId, props.members)}`}
+              >
+                <AssigneeAvatar teamId={teamId} members={props.members} />
+              </span>
+            )}
           </For>
           <Show when={card().assignees.length > 4}>
             <span class="flex h-7 w-7 items-center justify-center rounded-full bg-neutral-200 text-[10px] font-semibold text-neutral-600 ring-1 ring-white dark:bg-neutral-700 dark:text-neutral-200 dark:ring-neutral-900">

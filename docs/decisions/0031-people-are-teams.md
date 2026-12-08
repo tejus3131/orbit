@@ -1,6 +1,6 @@
 # ADR-0031: A person in a workspace is a team of one
 
-**Status:** Accepted · **Date:** 2026-12-08 · **RFC:** [data model](../rfcs/2026-12-data-model.md) · **Implementation:** not started
+**Status:** Accepted · **Date:** 2026-12-08 · **RFC:** [data model](../rfcs/2026-12-data-model.md) · **Implementation:** in progress (stage 1, slices 1 and 2)
 
 **Type:** Decision · **Owner:** Tejus Gupta · **Describes:** target · **Last verified:** 2026-12-08
 

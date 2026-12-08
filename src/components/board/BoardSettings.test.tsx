@@ -17,6 +17,7 @@ const MEMBER_ID = '4cc1d2e3-7b55-4a4f-8d42-c15b3e6f8a12';
 
 const member = (): Member => ({
   user_id: MEMBER_ID,
+  person_id: MEMBER_ID,
   role: 'member',
   display_name: 'Morgan Member',
   username: null,

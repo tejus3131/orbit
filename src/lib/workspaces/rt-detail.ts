@@ -123,6 +123,8 @@ const upsertMember = (d: WorkspaceDetail, row: Record<string, unknown>): boolean
   } else {
     const member: Member = {
       user_id: userId,
+      // The re-read this join asks for fills it in.
+      person_id: '',
       role,
       display_name: null,
       username: null,

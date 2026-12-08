@@ -297,7 +297,7 @@ select is(
   'every timeline event survived the delete');
 
 select is(
-  (select (deleted_at is not null and deleted_by = '5eed0000-0000-4000-8000-000000000001'::uuid)
+  (select (deleted_at is not null and deleted_by = public.person_of('5eed0000-0000-4000-8001-00000000000a', '5eed0000-0000-4000-8000-000000000001'))
      from public.lists l where l.id = '5eed0000-0000-4000-8004-000000000014'::uuid),
   true,
   'the row stays, marked deleted_at/deleted_by by the deleter');
@@ -647,13 +647,14 @@ select is(
 
 select lives_ok(
   $$delete from public.profiles where id = '5eed0000-0000-4000-8000-000000000003'::uuid$$,
-  'the account deletion completes (the FK set-null of deleted_by rides through the frozen guard)');
+  'the account deletion completes (deleted lists do not hold it back)');
 
 select is(
-  (select (deleted_at is not null and deleted_by is null)
+  (select (deleted_at is not null and public.account_of(deleted_by) is null
+           and deleted_by is not null)
      from public.lists l where l.id = (select list_id from member_list)),
   true,
-  'the deleted list kept its mark; only deleted_by was nulled (the 0011 treatment)');
+  'the deleted list kept its mark; deleted_by still names the person team');
 
 -- The exception is exactly one shape. The test role bypasses RLS, so
 -- this rename reaches the frozen row and the guard itself: still
