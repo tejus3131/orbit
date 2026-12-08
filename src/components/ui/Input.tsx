@@ -1,36 +1,56 @@
-// The shared input primitive — the token layer's baseline form control.
-// New surfaces and the playground use this so form controls and their
-// focus wells come from one place.
-import { Show, type ParentProps } from 'solid-js';
+// Text fields and their label. `data-orb` keeps the old global form styles
+// (app.css) off these controls until every screen has moved.
+import type { JSX } from '@solidjs/web';
+import { Show, omit, type ParentProps } from 'solid-js';
+
+import { CONTROL } from './styles';
 
 export function Input(
-  props: ParentProps & {
+  props: Omit<JSX.InputHTMLAttributes<HTMLInputElement>, 'class' | 'onInput' | 'value'> & {
     value?: string;
-    placeholder?: string;
     invalid?: boolean;
-    disabled?: boolean;
     onInput?: (value: string) => void;
   },
 ) {
+  const rest = omit(props, 'value', 'invalid', 'onInput');
   return (
     <input
+      {...rest}
+      data-orb=""
       value={props.value ?? ''}
-      placeholder={props.placeholder}
-      disabled={props.disabled ?? false}
       onInput={(event) => props.onInput?.(event.currentTarget.value)}
       aria-invalid={props.invalid ? 'true' : undefined}
       class={[
-        'w-full rounded-orb-sm border bg-orb-bg-1 px-orb-3 py-orb-2 text-orb-md text-orb-text outline-none',
-        'placeholder:text-orb-text-3 transition-colors duration-orb-1 ease-orb-out',
-        'focus:border-orb-accent-strong focus:ring-2 focus:ring-orb-accent-strong',
-        'disabled:cursor-not-allowed disabled:opacity-50',
-        props.invalid ? 'border-orb-danger' : 'border-orb-line',
+        CONTROL,
+        'h-(--orb-control-md)',
+        props.invalid ? 'border-orb-danger' : 'border-orb-line-2',
       ]}
     />
   );
 }
 
-/** A labeled field wrapper — the form rhythm (label, control, hint). */
+export function Textarea(
+  props: Omit<JSX.TextareaHTMLAttributes<HTMLTextAreaElement>, 'class' | 'onInput' | 'value'> & {
+    value?: string;
+    invalid?: boolean;
+    onInput?: (value: string) => void;
+  },
+) {
+  const rest = omit(props, 'value', 'invalid', 'onInput', 'rows');
+  return (
+    <textarea
+      {...rest}
+      data-orb=""
+      rows={props.rows ?? 3}
+      value={props.value ?? ''}
+      onInput={(event) => props.onInput?.(event.currentTarget.value)}
+      aria-invalid={props.invalid ? 'true' : undefined}
+      class={[CONTROL, 'py-orb-2', props.invalid ? 'border-orb-danger' : 'border-orb-line-2']}
+    />
+  );
+}
+
+/** A labelled field: label, control, hint. */
 export function Field(props: ParentProps & { label: string; hint?: string }) {
   return (
     <label class="block">

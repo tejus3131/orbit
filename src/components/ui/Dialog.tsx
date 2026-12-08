@@ -1,0 +1,81 @@
+// Dialog and Sheet on the native <dialog>: the browser traps focus, returns
+// it on close and handles Esc. A dialog decides something; a sheet holds
+// more, from the right.
+import type { JSX } from '@solidjs/web';
+import { Show, createEffect, createUniqueId } from 'solid-js';
+
+import { IconButton } from './Button';
+
+type ModalProps = {
+  open: boolean;
+  title: string;
+  onClose: () => void;
+  children: JSX.Element;
+  actions?: JSX.Element;
+};
+
+function Modal(props: ModalProps & { class: string }) {
+  const titleId = createUniqueId();
+  let dialog!: HTMLDialogElement;
+  createEffect(
+    () => props.open,
+    (open) => {
+      if (open === dialog.hasAttribute('open')) return;
+      // jsdom has no modal dialog; the attribute is what the tests read.
+      if (open) {
+        if (dialog.showModal) dialog.showModal();
+        else dialog.setAttribute('open', '');
+      } else if (dialog.close) dialog.close();
+      else dialog.removeAttribute('open');
+    },
+  );
+  return (
+    <dialog
+      ref={dialog}
+      aria-labelledby={titleId}
+      class={[
+        'flex-col gap-orb-4 border border-orb-line bg-orb-surface-3 p-orb-5 text-orb-text shadow-orb-3 open:flex',
+        props.class,
+      ]}
+      onClose={() => {
+        if (props.open) props.onClose();
+      }}
+      // The backdrop is the dialog element itself; its content is not.
+      onClick={(event) => {
+        if (event.target === dialog) props.onClose();
+      }}
+    >
+      <h2 id={titleId} class="pr-orb-6 text-orb-lg font-semibold">
+        {props.title}
+      </h2>
+      <div class="min-h-0 flex-1 overflow-y-auto text-orb-md">{props.children}</div>
+      <Show when={props.actions}>
+        <div class="flex justify-end gap-orb-2">{props.actions}</div>
+      </Show>
+      {/* Last in the page, so opening focuses the first field, not Close. */}
+      <span class="absolute top-orb-4 right-orb-4">
+        <IconButton icon="x" label="Close" onClick={() => props.onClose()} />
+      </span>
+    </dialog>
+  );
+}
+
+export function Dialog(props: ModalProps & { size?: 'sm' | 'md' }) {
+  return (
+    <Modal
+      {...props}
+      class={`orb-dialog m-auto rounded-orb-lg ${
+        props.size === 'md' ? 'w-[min(560px,calc(100vw-32px))]' : 'w-[min(400px,calc(100vw-32px))]'
+      }`}
+    />
+  );
+}
+
+export function Sheet(props: ModalProps) {
+  return (
+    <Modal
+      {...props}
+      class="orb-sheet my-0 mr-0 ml-auto h-dvh max-h-dvh w-[min(440px,100vw)] rounded-l-orb-lg"
+    />
+  );
+}

@@ -12,6 +12,8 @@ import { ButtonGallery } from '../../components/playground/ButtonGallery';
 import { IconGallery } from '../../components/playground/IconGallery';
 import { InputGallery } from '../../components/playground/InputGallery';
 import { MotionGallery } from '../../components/playground/MotionGallery';
+import { NavigationGallery } from '../../components/playground/NavigationGallery';
+import { OverlayGallery } from '../../components/playground/OverlayGallery';
 import { StatusPagesGallery } from '../../components/playground/StatusPagesGallery';
 import { SurfaceGallery } from '../../components/playground/SurfaceGallery';
 import { SyncChipGallery } from '../../components/playground/SyncChipGallery';
@@ -65,17 +67,27 @@ export const PAGES: Record<string, PlaygroundPage> = {
     render: () => <ButtonGallery />,
   },
   input: {
-    title: 'Input + Field',
+    title: 'Form controls',
     status: 'shipping',
     render: () => <InputGallery />,
   },
   badge: {
-    title: 'Badge (tag hues)',
+    title: 'Badges, chips, avatars, waiting',
     status: 'shipping',
     render: () => <BadgeGallery />,
   },
+  overlay: {
+    title: 'Menu, popover, dialog, sheet, toast',
+    status: 'candidate',
+    render: () => <OverlayGallery />,
+  },
+  navigation: {
+    title: 'Tabs, selection, states, colour picker',
+    status: 'candidate',
+    render: () => <NavigationGallery />,
+  },
   surface: {
-    title: 'Surface (the P2 elevation axis)',
+    title: 'Surface',
     status: 'candidate',
     render: () => <SurfaceGallery />,
   },

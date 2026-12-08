@@ -1,6 +1,6 @@
 # ADR-0035: The theme is generated from one hue per workspace
 
-**Status:** Accepted · **Date:** 2026-12-08 · **RFC:** [UI foundations](../rfcs/2026-12-ui-redesign-foundations.md) · **Implementation:** not started
+**Status:** Accepted · **Date:** 2026-12-08 · **RFC:** [UI foundations](../rfcs/2026-12-ui-redesign-foundations.md) · **Implementation:** partial (the hue is not stored or applied to screens yet)
 
 **Type:** Decision · **Owner:** Tejus Gupta · **Describes:** target · **Last verified:** 2026-12-08
 

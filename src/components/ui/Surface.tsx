@@ -1,14 +1,12 @@
-// The shared surface primitives — the elevation budget (two levels,
-// "felt not seen") and the raised-surface rhythm. Cards, drawers, and
-// popovers all come from these; the P2 elevation experiment renders
-// Surface with and without the shadow.
+// The shared surfaces: a card (level 1), a well, and the page. Menus and
+// dialogs bring their own level.
 import type { ParentProps } from 'solid-js';
 
 export type SurfaceTone = 'raised' | 'well' | 'page';
 
 const TONE: Record<SurfaceTone, string> = {
-  raised: 'bg-orb-bg-1 border border-orb-line shadow-orb-1',
-  well: 'bg-orb-bg-2',
+  raised: 'bg-orb-surface border border-orb-line shadow-orb-1',
+  well: 'bg-orb-bg-1',
   page: 'bg-orb-bg border border-orb-line',
 };
 
@@ -18,23 +16,9 @@ const RADIUS: Record<'sm' | 'md' | 'lg', string> = {
   lg: 'rounded-orb-lg',
 };
 
-export function Surface(
-  props: ParentProps & {
-    tone?: SurfaceTone;
-    /** Elevation off = the P2 flat-card experiment's ground truth. */
-    flat?: boolean;
-    radius?: 'sm' | 'md' | 'lg';
-  },
-) {
+export function Surface(props: ParentProps & { tone?: SurfaceTone; radius?: 'sm' | 'md' | 'lg' }) {
   return (
-    <div
-      class={[
-        TONE[props.tone ?? 'raised'],
-        RADIUS[props.radius ?? 'md'],
-        // The P2 axis: flat vs elevated cards, both from the same tokens.
-        props.flat ? 'shadow-none' : '',
-      ]}
-    >
+    <div class={['text-orb-text', TONE[props.tone ?? 'raised'], RADIUS[props.radius ?? 'md']]}>
       {props.children}
     </div>
   );

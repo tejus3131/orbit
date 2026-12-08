@@ -109,6 +109,32 @@ they were opened. The classes are in `src/styles/motion.css`.
 Hovers, the palette and tab switches don't move. No ripple. Reduced motion
 turns all animation and transitions off.
 
+## Components
+
+All in `src/components/ui/`, with no data of their own. Build on these
+before writing a new one.
+
+| Need                      | Use                                               |
+| ------------------------- | ------------------------------------------------- |
+| act                       | `Button`, `IconButton`                            |
+| enter                     | `Input`, `Textarea`, `Field`, `Select`            |
+| choose                    | `Checkbox`, `Radio`, `Switch`, `ColorPicker`      |
+| show who or what          | `EntityChip`, `Avatar`, `Badge`, `Icon`           |
+| float                     | `Menu`, `Popover`, `Tooltip`, `Dialog`, `Sheet`   |
+| answer                    | `ToastRegion`                                     |
+| switch views              | `Tabs`                                            |
+| wait, nothing, or failure | `Spinner`, `Skeleton`, `EmptyState`, `ErrorState` |
+| a card or well            | `Surface`                                         |
+
+Interaction states are the same everywhere: hover is `bg-2` (or the accent
+hover on fills), pressed one step stronger, keyboard focus a 2px
+`accent-strong` outline, selected `sel` plus an accent mark. Targets are at
+least 44px on touch screens.
+
+Native elements do the work (`popover`, `<dialog>`, `<select>`). Form
+controls carry `data-orb`, which keeps the old global styles in `app.css`
+off them.
+
 ## The contract
 
 Components read tokens; they never hardcode a value. A value that doesn't
