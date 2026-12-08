@@ -4,7 +4,7 @@
 **Status:** Active  
 **Owner:** Tejus Gupta <hello@tejusgupta.dev>  
 **Created:** 2026-11-26  
-**Last verified:** 2026-12-03  
+**Last verified:** 2026-12-08  
 **Describes:** current  
 **Review trigger:** setup steps, stack, or credential flow change  
 **Purpose:** Everything a new machine needs to run Orbit locally.
@@ -23,12 +23,25 @@ the preview environment's MCP server.
 
 ```bash
 pnpm install          # dependencies + the pre-commit hooks
-supabase start        # Postgres + auth + realtime on :54321
-supabase db reset     # migrations + supabase/seed.sql fixtures
-pnpm dev:node         # the app on :3000, SSR in Node — the local default
+pnpm local            # stack + database + app on http://localhost:3000
 ```
 
-**`pnpm dev:node` is the local default.** It sets `DEV_EDGE=0`, which
+`pnpm local` (`scripts/local.mjs`) runs whatever branch is checked out:
+
+- starts the Supabase stack if it is not running;
+- applies new migrations and keeps your local data, or rebuilds from
+  migrations and seed when the database came from another branch
+  (`pnpm local --reset` forces that, for example after the seed or an
+  unmerged migration changed);
+- starts the app with live reload, using the stack's own settings, so no
+  `.env` is needed and one that points elsewhere is overridden. Email and
+  push are off: sign-in mail lands in Mailpit.
+
+One stack serves one branch at a time. The agent function is served from
+the checkout that started the stack; after changing it, see
+[Local MCP](#local-mcp).
+
+The app runs as `pnpm dev:node` does. It sets `DEV_EDGE=0`, which
 drops the Cloudflare Vite plugin so the SSR runs in Node. Plain
 `pnpm dev` runs the SSR in workerd (miniflare), which blocks outbound
 websockets to loopback addresses — so it can't reach the local Supabase
@@ -50,7 +63,8 @@ here instead of repeating it. Every script is in `package.json`.
 
 | Command                        | What it does                                                                                                                                                                                          |
 | ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm dev:node`                | Dev server, SSR in Node (:3000). The local default.                                                                                                                                                   |
+| `pnpm local`                   | Stack, database for this branch, and the app on :3000. The local default.                                                                                                                             |
+| `pnpm dev:node`                | Dev server only, SSR in Node (:3000). Reads your `.env`.                                                                                                                                              |
 | `pnpm dev`                     | Dev server, SSR in workerd (:3000). Can't reach local Realtime; see above.                                                                                                                            |
 | `pnpm dev:stack`               | `supabase start`                                                                                                                                                                                      |
 | `pnpm dev:reset`               | `supabase db reset` (migrations + seed)                                                                                                                                                               |
