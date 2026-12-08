@@ -142,7 +142,7 @@ function PrimaryLink(props: { href: string; label: string }) {
   return (
     <a
       href={props.href}
-      class="inline-flex items-center justify-center gap-orb-1 rounded-orb-sm bg-orb-accent px-orb-3 py-orb-1 text-orb-sm font-medium text-orb-bg transition-colors duration-orb-1 ease-orb-out hover:bg-orb-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orb-accent"
+      class="inline-flex items-center justify-center gap-orb-1 rounded-orb-sm bg-orb-accent px-orb-3 py-orb-1 text-orb-sm font-medium text-orb-on-accent transition-colors duration-orb-1 ease-orb-out hover:bg-orb-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orb-accent-strong"
     >
       {props.label}
     </a>

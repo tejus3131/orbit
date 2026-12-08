@@ -18,7 +18,7 @@ describe('Button', () => {
     expect(button.className).toContain('bg-orb-accent');
     expect(button.className).toContain('rounded-orb-sm');
     // focus-visible rides the tokenized outline
-    expect(button.className).toContain('focus-visible:outline-orb-accent');
+    expect(button.className).toContain('focus-visible:outline-orb-accent-strong');
   });
 
   it('renders variants and sizes from the token sets', () => {

@@ -121,7 +121,7 @@ is its operating manual.
 3. [`docs/architecture/ui-data.md`](docs/architecture/ui-data.md): any UI work. Components read the
    store by id; snapshot slices threaded as props are the staleness bug.
 4. [`docs/standards/design-system.md`](docs/standards/design-system.md): `--orb-*` tokens
-   (ADR-16/18); never hardcode values.
+   (ADR-35/18); never hardcode values.
 5. [`docs/decisions/README.md`](docs/decisions/README.md): every locked decision. Read before
    proposing anything; new decisions get a new ADR in the same PR.
 6. [`docs/runbooks/ci-cd.md`](docs/runbooks/ci-cd.md): branch model, environments, deploys.

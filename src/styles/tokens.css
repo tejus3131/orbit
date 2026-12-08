@@ -1,35 +1,57 @@
-/* The Orbit token layer — docs/standards/design-system.md (ADR-16) implemented.
-   Every value here traces to that doc; nothing ships that invents a new
-   value. Raw `--orb-*` custom properties carry the semantics; app.css
-   maps them into Tailwind's theme so utilities (bg-orb-bg, text-orb-text,
-   rounded-orb-md…) read the SAME variables — one source of truth.
-
-   The still-open axes (gray, accent, elevation, spring, type density)
-   are the design-playground's P1–P4 experiments: the warm gray set is
-   the default and the cool set rides `[data-gray="cool"]` so the
-   playground can render both without a second token file. Whichever
-   wins becomes the default and the other stays as a one-token swap. */
+/* The Orbit token layer — docs/standards/design-system.md (ADR-0035).
+   Raw `--orb-*` custom properties carry the meaning; app.css maps them into
+   Tailwind's theme so utilities (bg-orb-bg, text-orb-text…) read the SAME
+   variables. The neutrals are tinted by --orb-hue in CSS; the accent values
+   below are butter's, and src/lib/accent.ts overrides them for another hue
+   (accent.test.tsx keeps the two in step and checks contrast at every hue). */
 
 :root {
-  /* text — warm gray (P1-A, Notion's calm near-black) */
-  --orb-text: oklch(0.22 0.01 80);
-  --orb-text-2: oklch(0.45 0.01 80);
-  --orb-text-3: oklch(0.62 0.01 80);
+  --orb-hue: 95;
 
-  /* surfaces — light */
-  --orb-bg: oklch(1 0 0);
-  --orb-bg-1: oklch(0.975 0.002 80);
-  --orb-bg-2: oklch(0.95 0.003 80);
-  --orb-line: oklch(0.91 0.003 80);
+  /* accent — generated from the hue */
+  --orb-accent: oklch(0.8691 0.1541 95);
+  --orb-accent-hover: oklch(0.8341 0.1541 95);
+  --orb-accent-pressed: oklch(0.7991 0.1541 95);
+  --orb-on-accent: oklch(0.22 0.04 95);
+  --orb-accent-strong-light: oklch(0.59 0.1212 95);
+  --orb-accent-strong-dark: oklch(0.8 0.14 95);
+  --orb-accent-text-light: oklch(0.48 0.0986 95);
+  --orb-accent-text-dark: oklch(0.85 0.12 95);
+}
 
-  /* accent — indigo (P2 tests indigo vs violet) */
-  --orb-accent: oklch(0.55 0.21 275);
-  --orb-accent-hover: oklch(0.6 0.21 275);
-  --orb-accent-tint: oklch(0.96 0.03 275);
+/* Everything that differs by mode. `.light` lets one panel render light
+   inside a dark page (the playground), the way `.dark` does the reverse. */
+:root,
+.light {
+  --orb-accent-strong: var(--orb-accent-strong-light);
+  --orb-accent-text: var(--orb-accent-text-light);
 
-  /* semantic — rationed */
-  --orb-danger: oklch(0.62 0.22 25);
-  --orb-success: oklch(0.65 0.17 150);
+  /* surfaces — near white, with a trace of the hue */
+  --orb-bg: oklch(0.997 0.0015 var(--orb-hue));
+  --orb-surface: oklch(0.999 0.001 var(--orb-hue));
+  --orb-bg-1: oklch(0.977 0.004 var(--orb-hue));
+  --orb-bg-2: oklch(0.956 0.005 var(--orb-hue));
+  --orb-sel: oklch(0.936 0.006 var(--orb-hue));
+  --orb-line: oklch(0.915 0.005 var(--orb-hue));
+  --orb-line-2: oklch(0.855 0.006 var(--orb-hue));
+
+  /* text */
+  --orb-text: oklch(0.22 0.008 var(--orb-hue));
+  --orb-text-2: oklch(0.45 0.008 var(--orb-hue));
+  --orb-text-3: oklch(0.515 0.008 var(--orb-hue));
+
+  /* status — fixed, never themed. Plain = text and icons, tint = a quiet
+     background, solid = a filled button with white text. */
+  --orb-danger: oklch(0.5 0.19 25);
+  --orb-danger-tint: oklch(0.95 0.025 25);
+  --orb-danger-solid: oklch(0.47 0.18 25);
+  --orb-warning: oklch(0.49 0.11 70);
+  --orb-warning-tint: oklch(0.95 0.045 80);
+  --orb-success: oklch(0.48 0.12 150);
+  --orb-success-tint: oklch(0.95 0.035 150);
+  --orb-info: oklch(0.49 0.13 250);
+  --orb-info-tint: oklch(0.95 0.025 250);
+  --orb-on-solid: oklch(0.99 0 0);
 
   /* tag chips — 8 hues at fixed L/C, perceptually even */
   --orb-tag-1: oklch(0.75 0.14 25);
@@ -40,7 +62,9 @@
   --orb-tag-6: oklch(0.75 0.14 300);
   --orb-tag-7: oklch(0.75 0.14 340);
   --orb-tag-8: oklch(0.75 0.14 60);
+}
 
+:root {
   /* typography — one family (Inter variable), one measure */
   --orb-font: 'Inter Variable', Inter, -apple-system, sans-serif;
   --orb-mono: ui-monospace, SFMono-Regular, monospace;
@@ -83,32 +107,32 @@
   --orb-shadow-2: 0 8px 24px oklch(0 0 0 / 0.14);
 }
 
-/* P1-B: the cool gray set — same lightness, hue 250. The playground
-   swaps the whole set with one data attribute; a win here becomes the
-   :root default and the loser stays as this swap. */
-[data-gray='cool'] {
-  --orb-text: oklch(0.22 0.007 250);
-  --orb-text-2: oklch(0.45 0.008 250);
-  --orb-text-3: oklch(0.62 0.005 250);
-  --orb-bg-1: oklch(0.975 0.002 250);
-  --orb-bg-2: oklch(0.95 0.002 250);
-  --orb-line: oklch(0.91 0.002 250);
-}
-
 .dark {
-  /* dark surfaces follow Linear's ladder: 0.11 → 0.14 → 0.17 → 0.20 L */
-  --orb-bg: oklch(0.145 0.004 260);
-  --orb-bg-1: oklch(0.17 0.004 260);
-  --orb-bg-2: oklch(0.2 0.005 260);
-  --orb-line: oklch(0.24 0.005 260);
-  --orb-text: oklch(0.95 0.004 260);
-  --orb-text-2: oklch(0.72 0.005 260);
-  --orb-text-3: oklch(0.56 0.005 260);
-  --orb-accent: oklch(0.68 0.19 275);
-  --orb-accent-hover: oklch(0.72 0.19 275);
-  --orb-accent-tint: oklch(0.3 0.06 275);
-  --orb-danger: oklch(0.7 0.19 25);
-  --orb-success: oklch(0.72 0.15 150);
+  --orb-accent-strong: var(--orb-accent-strong-dark);
+  --orb-accent-text: var(--orb-accent-text-dark);
+
+  /* near black; higher surfaces are lighter */
+  --orb-bg: oklch(0.145 0.0015 var(--orb-hue));
+  --orb-surface: oklch(0.188 0.002 var(--orb-hue));
+  --orb-bg-1: oklch(0.17 0.002 var(--orb-hue));
+  --orb-bg-2: oklch(0.215 0.0025 var(--orb-hue));
+  --orb-sel: oklch(0.258 0.003 var(--orb-hue));
+  --orb-line: oklch(0.255 0.003 var(--orb-hue));
+  --orb-line-2: oklch(0.33 0.004 var(--orb-hue));
+
+  --orb-text: oklch(0.95 0.003 var(--orb-hue));
+  --orb-text-2: oklch(0.72 0.004 var(--orb-hue));
+  --orb-text-3: oklch(0.64 0.004 var(--orb-hue));
+
+  --orb-danger: oklch(0.74 0.15 25);
+  --orb-danger-tint: oklch(0.27 0.06 25);
+  --orb-danger-solid: oklch(0.5 0.18 25);
+  --orb-warning: oklch(0.8 0.12 75);
+  --orb-warning-tint: oklch(0.28 0.045 75);
+  --orb-success: oklch(0.77 0.13 150);
+  --orb-success-tint: oklch(0.27 0.045 150);
+  --orb-info: oklch(0.76 0.11 250);
+  --orb-info-tint: oklch(0.27 0.05 250);
 
   /* tag chips — one lightness step down so they hold contrast on dark */
   --orb-tag-1: oklch(0.7 0.13 25);

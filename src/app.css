@@ -16,7 +16,7 @@
   size-adjust: 100%;
 }
 
-/* The frozen token layer (ADR-16) — raw --orb-* semantics; the @theme
+/* The token layer (ADR-0035) — raw --orb-* meanings; the @theme
    inline block below maps them into Tailwind utilities. */
 @import './styles/tokens.css';
 
@@ -29,23 +29,37 @@
 /* Tailwind reads the SAME custom properties the components read (L5:
    tokens are CSS custom properties that Tailwind 4 reads via @theme).
    `inline` makes each utility emit the var() reference directly, so the
-   .dark and [data-gray] runtime overrides flow through every utility. */
+   .dark and per-hue runtime overrides flow through every utility. */
 @theme inline {
   --font-orb: var(--orb-font);
   --font-orb-mono: var(--orb-mono);
 
   --color-orb-bg: var(--orb-bg);
+  --color-orb-surface: var(--orb-surface);
   --color-orb-bg-1: var(--orb-bg-1);
   --color-orb-bg-2: var(--orb-bg-2);
+  --color-orb-sel: var(--orb-sel);
   --color-orb-line: var(--orb-line);
+  --color-orb-line-2: var(--orb-line-2);
   --color-orb-text: var(--orb-text);
   --color-orb-text-2: var(--orb-text-2);
   --color-orb-text-3: var(--orb-text-3);
   --color-orb-accent: var(--orb-accent);
   --color-orb-accent-hover: var(--orb-accent-hover);
-  --color-orb-accent-tint: var(--orb-accent-tint);
+  --color-orb-accent-pressed: var(--orb-accent-pressed);
+  --color-orb-on-accent: var(--orb-on-accent);
+  --color-orb-accent-strong: var(--orb-accent-strong);
+  --color-orb-accent-text: var(--orb-accent-text);
   --color-orb-danger: var(--orb-danger);
+  --color-orb-danger-tint: var(--orb-danger-tint);
+  --color-orb-danger-solid: var(--orb-danger-solid);
+  --color-orb-warning: var(--orb-warning);
+  --color-orb-warning-tint: var(--orb-warning-tint);
   --color-orb-success: var(--orb-success);
+  --color-orb-success-tint: var(--orb-success-tint);
+  --color-orb-info: var(--orb-info);
+  --color-orb-info-tint: var(--orb-info-tint);
+  --color-orb-on-solid: var(--orb-on-solid);
   --color-orb-tag-1: var(--orb-tag-1);
   --color-orb-tag-2: var(--orb-tag-2);
   --color-orb-tag-3: var(--orb-tag-3);

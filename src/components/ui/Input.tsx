@@ -22,7 +22,7 @@ export function Input(
       class={[
         'w-full rounded-orb-sm border bg-orb-bg-1 px-orb-3 py-orb-2 text-orb-sm text-orb-text outline-none',
         'placeholder:text-orb-text-3 transition-colors duration-orb-1 ease-orb-out',
-        'focus:border-orb-accent focus:ring-2 focus:ring-orb-accent-tint',
+        'focus:border-orb-accent-strong focus:ring-2 focus:ring-orb-accent-strong',
         'disabled:cursor-not-allowed disabled:opacity-50',
         props.invalid ? 'border-orb-danger' : 'border-orb-line',
       ]}
