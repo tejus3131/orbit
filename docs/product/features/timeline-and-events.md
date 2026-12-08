@@ -1,6 +1,6 @@
 # Feature: Timeline and events
 
-**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-01 · **Describes:** current · **Cards:** n/a
+**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-08 · **Describes:** current · **Cards:** n/a
 **Purpose:** The per-card history: what changed, who changed it (human or agent), description diffs, and backlinks. It's backed by one event log.
 
 ## What it does (user's words)
@@ -15,10 +15,14 @@ labelled, so I always know what an agent did and on whose behalf."
 - **One log** (`events`, `0075_events_table.sql`, ADR-4) replaced
   `card_events` and `activity` (writers cut over in `0076`, old tables
   retired in `0078`).
-- **Readable** wherever the board is readable (`events_select`).
-  **Writable** by anyone with access to the board, viewers included
-  (`events_insert`). All writes go through `log_event`
-  (security invoker, latest in `0079`).
+- **Audience** (`0143`): `board` events are a board's history;
+  `workspace` events record joining, leaving, role and team changes;
+  `inbox` events are read only by the people they notified.
+- **Readable:** board history wherever the board is readable
+  (`events_select`). **Writable** by anyone with access to the board,
+  viewers included (`events_insert`), through `log_event` (security
+  invoker, latest in `0079`). The other audiences are written by database
+  functions only.
 - **Kinds written today:** `created`, `renamed`, `description`,
   `priority`, `moved` (only when the list changes; same-list reorders
   aren't logged), `tags`, `assignees`, `resolved` / `unresolved` (`0059`),
@@ -37,8 +41,8 @@ labelled, so I always know what an agent did and on whose behalf."
 ## Data
 
 `events` (`actor_id`, `kind`, `entity_type`, `entity_id`,
-`workspace_id`, `board_id`, `card_id`, `tag_ids`, `detail`, `agent`,
-`created_at`).
+`workspace_id`, `board_id`, `card_id`, `subject`, `audience`, `tag_ids`,
+`detail`, `agent`, `created_at`).
 
 ## Web surface
 

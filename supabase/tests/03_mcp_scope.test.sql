@@ -8,6 +8,22 @@ create extension if not exists pgtap with schema extensions;
 
 select plan(54);
 
+-- A notification with the event it points at, named as the assertions
+-- below read it.
+create temp view notices with (security_invoker = true) as
+select n.id, n.account_id as user_id, n.seen_at, n.created_at, n.event_id,
+       e.kind, e.board_id, e.card_id, e.agent,
+       e.detail->>'body' as body, e.detail->>'href' as href,
+       a.account_id as actor_id,
+       case when s.kind = 'person' then s.account_id end as subject_id,
+       case when s.kind <> 'person' then s.id end as subject_team_id
+  from public.notifications n
+  join public.events e on e.id = n.event_id
+  left join public.teams a on a.id = e.actor_id
+  left join public.teams s on s.id = e.subject;
+grant select on notices to authenticated, service_role, anon;
+
+
 -- Tokens from supabase/seed.sql, resolved the way the edge function's
 -- scopeOf() does since 0089: workspace_ops keys minus '*' (always a list,
 -- possibly empty), else the legacy workspace_scope or NULL (unrestricted).
@@ -243,7 +259,7 @@ select throws_ok($$select pg_temp.mcp('ws_a', 'mark_notification_read', '{"notif
                  'P0001', 'ORB_NOT_FOUND', 'A-scoped: marking the workspace-B notification read refuses');
 select ok((pg_temp.mcp('ws_a', 'mark_notification_read', '{"notification_id":"5eed0000-0000-4000-800a-0000000000a1"}')->>'ok')::boolean,
           'A-scoped: marking the workspace-A notification read works');
-select is((select seen_at is null from public.notifications where id = '5eed0000-0000-4000-800a-0000000000b1'), true,
+select is((select seen_at is null from pg_temp.notices where id = '5eed0000-0000-4000-800a-0000000000b1'), true,
           'A-scoped: the out-of-scope notification is untouched');
 select throws_ok($$select pg_temp.mcp('account', 'mark_notification_unread', '{"notification_id":"5eed0000-0000-4000-800a-0000000000a1"}')$$,
                  'P0001', 'ORB_NOT_FOUND', 'account-only: every workspace-bound notification is out of reach');

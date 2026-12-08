@@ -152,7 +152,7 @@ d('mcp per-op functions (local stack)', () => {
     ).trim();
     expect(commentCount).toBe('1');
     const mentionCount = sql(
-      `select count(*) from public.notifications where user_id = '${MEMBER}' and kind = 'mention' and card_id = '${cardOut}'`,
+      `select count(*) from public.notifications n join public.events e on e.id = n.event_id where n.account_id = '${MEMBER}' and e.kind = 'mention' and e.card_id = '${cardOut}'`,
     ).trim();
     expect(mentionCount).toBe('1');
 

@@ -91,52 +91,55 @@ async function attachInviteStatus(client: Client, rows: NotificationRow[]): Prom
 }
 
 /** The inbox read's shared SELECT + row mapping (getMyInbox, the live
- *  snapshot, and #225's older pages all ship the same display shape). */
+ *  snapshot, and #225's older pages all ship the same display shape). A
+ *  notification carries nothing of its own: it points at the event that
+ *  caused it, and the event names people by their team. */
 const INBOX_SELECT =
-  'id, kind, card_id, board_id, actor_id, subject_id, subject_team_id, body, created_at, seen_at, agent, href, actor_profile:profiles!notifications_actor_id_fkey(display_name), subject_profile:profiles!notifications_subject_id_fkey(display_name), subject_team:teams!notifications_subject_team_id_fkey(name), cards!card_id(number, title), boards!board_id(name)';
+  'id, created_at, seen_at, event:events!notifications_event_id_fkey!inner(kind, board_id, card_id, agent, detail, actor:teams!events_actor_id_fkey(name, account_id), about:teams!events_subject_fkey(id, name, kind, account_id), cards!events_card_id_fkey(number, title), boards!events_board_id_fkey(name))';
 
 type InboxRaw = {
   id: string;
-  kind: string;
-  card_id: string | null;
-  board_id: string | null;
-  actor_id: string | null;
-  subject_id: string | null;
-  subject_team_id: string | null;
-  body: string | null;
   created_at: string;
   seen_at: string | null;
-  agent: boolean | null;
-  href: string | null;
-  actor_profile: { display_name: string | null } | null;
-  subject_profile: { display_name: string | null } | null;
-  subject_team: { name: string | null } | null;
-  cards: { number: number | null; title: string | null } | null;
-  boards: { name: string | null } | null;
+  event: {
+    kind: string;
+    board_id: string | null;
+    card_id: string | null;
+    agent: boolean | null;
+    detail: { body?: string; href?: string } | null;
+    actor: { name: string | null; account_id: string | null } | null;
+    about: { id: string; name: string | null; kind: string; account_id: string | null } | null;
+    cards: { number: number | null; title: string | null } | null;
+    boards: { name: string | null } | null;
+  };
 };
 
 function mapInboxRows(data: InboxRaw[]): NotificationRow[] {
-  return data.map((row): NotificationRow => ({
-    id: row.id,
-    kind: row.kind as NotificationRow['kind'],
-    card_id: row.card_id,
-    board_id: row.board_id,
-    actor_id: row.actor_id,
-    subject_id: row.subject_id ?? null,
-    subject_team_id: row.subject_team_id ?? null,
-    href: row.href ?? null,
-    invite_status: null,
-    subject_team_name: row.subject_team?.name ?? null,
-    body: row.body,
-    created_at: row.created_at,
-    seen_at: row.seen_at,
-    agent: row.agent ?? false,
-    actor_name: row.actor_profile?.display_name ?? null,
-    subject_name: row.subject_profile?.display_name ?? null,
-    card_number: row.cards?.number ?? null,
-    card_title: row.cards?.title ?? null,
-    board_name: row.boards?.name ?? null,
-  }));
+  return data.map(({ event, ...row }): NotificationRow => {
+    const person = event.about?.kind === 'person' ? event.about : null;
+    const group = event.about && !person ? event.about : null;
+    return {
+      id: row.id,
+      kind: event.kind as NotificationRow['kind'],
+      card_id: event.card_id,
+      board_id: event.board_id,
+      actor_id: event.actor?.account_id ?? null,
+      subject_id: person?.account_id ?? null,
+      subject_team_id: group?.id ?? null,
+      href: event.detail?.href ?? null,
+      invite_status: null,
+      subject_team_name: group?.name ?? null,
+      body: event.detail?.body ?? null,
+      created_at: row.created_at,
+      seen_at: row.seen_at,
+      agent: event.agent ?? false,
+      actor_name: event.actor?.name ?? null,
+      subject_name: person?.name ?? null,
+      card_number: event.cards?.number ?? null,
+      card_title: event.cards?.title ?? null,
+      board_name: event.boards?.name ?? null,
+    };
+  });
 }
 
 /** My inbox with everything a row's display needs (actor, card, board). */
@@ -148,11 +151,11 @@ export async function getMyInbox(): Promise<NotificationRow[]> {
   const { data, error } = await supabase
     .from('notifications')
     .select(INBOX_SELECT)
-    .eq('user_id', user.id)
+    .eq('account_id', user.id)
     .order('created_at', { ascending: false })
     .limit(50);
   if (error) throw new Error(error.message);
-  const rows = mapInboxRows((data ?? []) as InboxRaw[]);
+  const rows = mapInboxRows((data ?? []) as unknown as InboxRaw[]);
   await attachInviteStatus(supabase, rows);
   return rows;
 }
@@ -174,7 +177,7 @@ export async function getMyInboxPage(
   const { data, error } = await supabase
     .from('notifications')
     .select(INBOX_SELECT)
-    .eq('user_id', user.id)
+    .eq('account_id', user.id)
     .or(
       `and(created_at.eq."${before.createdAt}",id.lt."${before.id}"),created_at.lt."${before.createdAt}"`,
     )
@@ -182,7 +185,7 @@ export async function getMyInboxPage(
     .order('id', { ascending: false })
     .limit(limit);
   if (error) throw new Error(error.message);
-  const rows = mapInboxRows((data ?? []) as InboxRaw[]);
+  const rows = mapInboxRows((data ?? []) as unknown as InboxRaw[]);
   await attachInviteStatus(supabase, rows);
   return rows;
 }
@@ -196,7 +199,7 @@ export async function markInboxSeen(): Promise<void> {
   await supabase
     .from('notifications')
     .update({ seen_at: new Date().toISOString() })
-    .eq('user_id', user.id)
+    .eq('account_id', user.id)
     .is('seen_at', null);
 }
 
@@ -213,12 +216,7 @@ export async function markCardNotificationsSeen(cardId: string): Promise<void> {
   const supabase = createSupabaseRequestClient();
   const user = await requireUser(supabase);
   if (!user) return;
-  await supabase
-    .from('notifications')
-    .update({ seen_at: new Date().toISOString() })
-    .eq('user_id', user.id)
-    .eq('card_id', cardId)
-    .is('seen_at', null);
+  await supabase.rpc('mark_notifications_seen', { p_card_id: cardId });
 }
 
 /** Opening a board = seeing its board-level rows (access granted, access
@@ -229,11 +227,5 @@ export async function markBoardNotificationsSeen(boardId: string): Promise<void>
   const supabase = createSupabaseRequestClient();
   const user = await requireUser(supabase);
   if (!user) return;
-  await supabase
-    .from('notifications')
-    .update({ seen_at: new Date().toISOString() })
-    .eq('user_id', user.id)
-    .eq('board_id', boardId)
-    .is('card_id', null)
-    .is('seen_at', null);
+  await supabase.rpc('mark_notifications_seen', { p_board_id: boardId });
 }

@@ -224,7 +224,7 @@ select is(pg_temp.affected(
       where id = (select v from ids where k = 'card1')$q$),
   1, 'a card still moves between lists of its own board');
 select throws_ok(
-  $q$update public.notifications set user_id = (select v from ids where k = 'owner')
+  $q$update public.notifications set account_id = (select v from ids where k = 'owner')
       where id = (select v from ids where k = 'notif1')$q$,
   '42501', 'new row violates row-level security policy for table "notifications"',
   'a notification stays its owner''s (the policy already refused the new row)');

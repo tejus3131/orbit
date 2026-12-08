@@ -6,6 +6,22 @@ create extension if not exists pgtap with schema extensions;
 
 select plan(67);
 
+-- A notification with the event it points at, named as the assertions
+-- below read it.
+create temp view notices with (security_invoker = true) as
+select n.id, n.account_id as user_id, n.seen_at, n.created_at, n.event_id,
+       e.kind, e.board_id, e.card_id, e.agent,
+       e.detail->>'body' as body, e.detail->>'href' as href,
+       a.account_id as actor_id,
+       case when s.kind = 'person' then s.account_id end as subject_id,
+       case when s.kind <> 'person' then s.id end as subject_team_id
+  from public.notifications n
+  join public.events e on e.id = n.event_id
+  left join public.teams a on a.id = e.actor_id
+  left join public.teams s on s.id = e.subject;
+grant select on notices to authenticated, service_role, anon;
+
+
 -- Seed ids (see supabase/seed.sql).
 create temp table ids (k text primary key, v uuid) on commit drop;
 insert into ids values
@@ -54,7 +70,7 @@ begin
     when 'team_members'       then $q$select count(*) from public.team_members where team_id = '5eed0000-0000-4000-8002-000000000001'$q$
     when 'tags'               then $q$select count(*) from public.tags where workspace_id = '5eed0000-0000-4000-8001-00000000000a'$q$
     when 'events'             then $q$select count(*) from public.events where workspace_id = '5eed0000-0000-4000-8001-00000000000a'$q$
-    when 'notifications'      then $q$select count(*) from public.notifications$q$
+    when 'notifications'      then $q$select count(*) from pg_temp.notices$q$
     when 'api_tokens'         then $q$select count(*) from public.api_tokens$q$
     when 'boards'             then format('select count(*) from public.boards where id = any(%s)', a_boards)
     else format('select count(*) from public.%I t where %s = any(%s)', p_table,
@@ -179,11 +195,13 @@ select set_config('request.jwt.claims', '{"role":"anon"}', true);
 set local role anon;
 select is((select count(*)::int from public.cards) + (select count(*)::int from public.boards)
           + (select count(*)::int from public.profiles), 0, 'anon: no cards, boards or profiles');
-select is((select count(*)::int from public.notifications), 0, 'anon: no notifications');
+select is((select count(*)::int from pg_temp.notices), 0, 'anon: no notifications');
 select is((select count(*)::int from public.card_assignees), 0, 'anon: no card_assignees');
 select is((select count(*)::int from public.push_subscriptions), 0, 'anon: no push_subscriptions');
 select throws_ok(
-  $$insert into public.notifications (user_id, kind, body) values ('5eed0000-0000-4000-8000-000000000003', 'invite', 'spoof')$$,
+  $$select public.notify((select jsonb_agg(to_jsonb(x)) from (
+values ('5eed0000-0000-4000-8000-000000000003', 'invite', 'spoof')
+) as x(user_id, kind, body)))$$,
   '42501', null, 'anon: board-less notification insert refused');
 select throws_ok($$select count(*) from public.board_seq$$, '42501', null, 'anon: board_seq refused');
 select throws_ok($$select count(*) from public.list_seq$$, '42501', null, 'anon: list_seq refused');

@@ -10,6 +10,22 @@ create extension if not exists pgtap with schema extensions;
 
 select plan(22);
 
+-- A notification with the event it points at, named as the assertions
+-- below read it.
+create temp view notices with (security_invoker = true) as
+select n.id, n.account_id as user_id, n.seen_at, n.created_at, n.event_id,
+       e.kind, e.board_id, e.card_id, e.agent,
+       e.detail->>'body' as body, e.detail->>'href' as href,
+       a.account_id as actor_id,
+       case when s.kind = 'person' then s.account_id end as subject_id,
+       case when s.kind <> 'person' then s.id end as subject_team_id
+  from public.notifications n
+  join public.events e on e.id = n.event_id
+  left join public.teams a on a.id = e.actor_id
+  left join public.teams s on s.id = e.subject;
+grant select on notices to authenticated, service_role, anon;
+
+
 -- The one neutral reply every path shares (no board/workspace ids, no
 -- counts — the function must never be an existence oracle).
 create function pg_temp.neutral() returns jsonb language sql as $$
@@ -33,7 +49,7 @@ begin
   return r;
 end $$;
 
-delete from public.notifications where kind = 'access_request';
+delete from public.notifications n using public.events e where e.id = n.event_id and e.kind = 'access_request';
 
 -- ── the function's shape ───────────────────────────────────────────────
 select ok((select p.prosecdef from pg_proc p
@@ -65,7 +81,7 @@ select is(pg_temp.self_req('5eed0000-0000-4000-8000-000000000004', 'not-a-uuid')
           pg_temp.neutral(), 'a malformed board id gets it too (no cast error to catch)');
 select is(pg_temp.self_req('5eed0000-0000-4000-8000-000000000006', '5eed0000-0000-4000-8003-000000000003'),
           pg_temp.neutral(), 'another workspace''s owner gets it too');
-select is((select count(*)::int from public.notifications
+select is((select count(*)::int from pg_temp.notices
            where kind = 'access_request' and board_id = '5eed0000-0000-4000-8003-000000000003'),
           0, 'and none of them wrote anything');
 
@@ -73,11 +89,11 @@ select is((select count(*)::int from public.notifications
 -- Vic: a workspace member denied the board — the 403 page's person.
 select is(pg_temp.self_req('5eed0000-0000-4000-8000-000000000004', '5eed0000-0000-4000-8003-000000000003'),
           pg_temp.neutral(), 'the recorded request replies with the SAME neutral jsonb');
-select is((select count(*)::int from public.notifications n
+select is((select count(*)::int from pg_temp.notices n
            where n.kind = 'access_request' and n.board_id = '5eed0000-0000-4000-8003-000000000003'),
           2, 'every workspace owner/admin (Olivia + Adam) was asked once');
 select ok(not exists (
-  select 1 from public.notifications n
+  select 1 from pg_temp.notices n
   where n.kind = 'access_request' and n.board_id = '5eed0000-0000-4000-8003-000000000003'
     and (n.user_id not in ('5eed0000-0000-4000-8000-000000000001', '5eed0000-0000-4000-8000-000000000002')
          or n.subject_id is distinct from '5eed0000-0000-4000-8000-000000000004'
@@ -88,7 +104,7 @@ select ok(not exists (
 -- ── repeat asks while pending send nothing new ─────────────────────────
 select is(pg_temp.self_req('5eed0000-0000-4000-8000-000000000004', '5eed0000-0000-4000-8003-000000000003'),
           pg_temp.neutral(), 'a repeat ask while pending still replies neutrally');
-select is((select count(*)::int from public.notifications n
+select is((select count(*)::int from pg_temp.notices n
            where n.kind = 'access_request' and n.board_id = '5eed0000-0000-4000-8003-000000000003'),
           2, 'and sends nothing new (the op''s dedupe, 0090)');
 
@@ -113,12 +129,12 @@ select is(pg_temp.self_req('5eed0000-0000-4000-8000-000000000004', '5eed0000-000
 select is(pg_temp.self_req('5eed0000-0000-4000-8000-000000000004', '5eed0000-0000-4000-8003-000000000004',
                            null, '{"*":[]}'::jsonb),
           pg_temp.neutral(), 'a connection with the op withheld writes nothing');
-select is((select count(*)::int from public.notifications
+select is((select count(*)::int from pg_temp.notices
            where kind = 'access_request' and board_id = '5eed0000-0000-4000-8003-000000000004'),
           0, 'neither withheld call wrote a row');
 select is(pg_temp.self_req('5eed0000-0000-4000-8000-000000000004', '5eed0000-0000-4000-8003-000000000004'),
           pg_temp.neutral(), 'the web defaults (no scope, no ops) get the neutral reply');
-select is((select count(*)::int from public.notifications n
+select is((select count(*)::int from pg_temp.notices n
            where n.kind = 'access_request' and n.board_id = '5eed0000-0000-4000-8003-000000000004'),
           2, 'and DO record — the withheld calls above were the checks blocking');
 

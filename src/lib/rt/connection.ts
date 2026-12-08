@@ -211,8 +211,7 @@ const NOTICE_READS: Record<RtNoticeEntity, { table: string; columns: string; byB
     user_profile: { table: 'profiles', columns: 'id, theme' },
     notification: {
       table: 'notifications',
-      columns:
-        'id, user_id, kind, card_id, board_id, actor_id, subject_id, subject_team_id, href, agent, body, created_at, seen_at',
+      columns: 'id, account_id, event_id, created_at, seen_at',
     },
   };
 

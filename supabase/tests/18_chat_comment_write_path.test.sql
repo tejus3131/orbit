@@ -15,6 +15,22 @@ create extension if not exists pgtap with schema extensions;
 
 select plan(51);
 
+-- A notification with the event it points at, named as the assertions
+-- below read it.
+create temp view notices with (security_invoker = true) as
+select n.id, n.account_id as user_id, n.seen_at, n.created_at, n.event_id,
+       e.kind, e.board_id, e.card_id, e.agent,
+       e.detail->>'body' as body, e.detail->>'href' as href,
+       a.account_id as actor_id,
+       case when s.kind = 'person' then s.account_id end as subject_id,
+       case when s.kind <> 'person' then s.id end as subject_team_id
+  from public.notifications n
+  join public.events e on e.id = n.event_id
+  left join public.teams a on a.id = e.actor_id
+  left join public.teams s on s.id = e.subject;
+grant select on notices to authenticated, service_role, anon;
+
+
 -- The session's base role, restored after every impersonated call.
 create temp table base on commit drop as select current_user as role_name;
 
@@ -139,14 +155,14 @@ select is((select web_data->'delivered_mentions' from twins),
           'a direct mention of a viewer who can see the board is delivered');
 select is((select jsonb_array_length(web_data->'withheld_mentions'->'users') from twins),
           0, 'no withheld users when every target can see the board');
-select is((select count(*)::int from public.notifications n
+select is((select count(*)::int from pg_temp.notices n
             where n.card_id = '5eed0000-0000-4000-8005-000000001001'::uuid
               and n.kind = 'mention'
               and n.user_id = '5eed0000-0000-4000-8000-000000000004'::uuid
               and n.actor_id = '5eed0000-0000-4000-8000-000000000003'::uuid
               and n.body like 'Twin comment%'),
           2, 'both paths inserted the viewer''s loud mention row');
-select is((select count(*)::int from public.notifications n
+select is((select count(*)::int from pg_temp.notices n
             where n.card_id = '5eed0000-0000-4000-8005-000000001001'::uuid
               and n.kind = 'chat'
               and n.user_id = '5eed0000-0000-4000-8000-000000000001'::uuid
@@ -182,7 +198,7 @@ select is((pg_temp.web('5eed0000-0000-4000-8000-000000000003'::uuid, 'mcp_add_co
             jsonb_build_object('id', '5eed0000-0000-4000-8000-000000000006'::uuid, 'name', 'Bea Beta')),
             'teams', jsonb_build_array()),
           'mentioned people who cannot see the board are reported withheld; a name from a workspace the caller is not in reads as someone');
-select is((select count(*)::int from public.notifications n
+select is((select count(*)::int from pg_temp.notices n
             where n.body like 'Withheld%'
               and n.user_id in ('5eed0000-0000-4000-8000-000000000005'::uuid,
                                 '5eed0000-0000-4000-8000-000000000006'::uuid)),
@@ -198,13 +214,13 @@ select is((pg_temp.web('5eed0000-0000-4000-8000-000000000003'::uuid, 'mcp_add_co
            -> 'data' -> 'delivered_mentions'),
           jsonb_build_array('5eed0000-0000-4000-8000-000000000002'),
           'a team mention is loud for each accessible member at mentions_team or all');
-select is((select count(*)::int from public.notifications n
+select is((select count(*)::int from pg_temp.notices n
             where n.card_id = '5eed0000-0000-4000-8005-000000001001'::uuid
               and n.user_id = '5eed0000-0000-4000-8000-000000000002'::uuid
               and n.kind = 'mention'
               and n.body like 'Team ping%'),
           1, 'the team member got the loud mention row');
-select is((select count(*)::int from public.notifications n
+select is((select count(*)::int from pg_temp.notices n
             where n.card_id = '5eed0000-0000-4000-8005-000000001001'::uuid
               and n.user_id = '5eed0000-0000-4000-8000-000000000001'::uuid
               and n.kind = 'chat'
@@ -236,7 +252,7 @@ select is((pg_temp.web('5eed0000-0000-4000-8000-000000000003'::uuid, 'mcp_add_co
 -- (0110), so a saved pref wins over the follower default — the app's
 -- chatLevelFor honored the same rule. Pinned in both directions: the
 -- follower default first, then the mute.
-select is((select count(*)::int from public.notifications n
+select is((select count(*)::int from pg_temp.notices n
             where n.card_id = '5eed0000-0000-4000-8005-000000001014'::uuid
               and n.user_id = '5eed0000-0000-4000-8000-000000000003'::uuid
               and n.kind = 'chat'
@@ -250,7 +266,7 @@ select is((pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_add_co
            -> 'data' -> 'delivered_mentions'),
           jsonb_build_array(),
           'an unmentioned comment delivers no loud rows');
-select is((select count(*)::int from public.notifications n
+select is((select count(*)::int from pg_temp.notices n
             where n.card_id = '5eed0000-0000-4000-8005-000000001014'::uuid
               and n.user_id = '5eed0000-0000-4000-8000-000000000003'::uuid
               and n.kind = 'chat'
@@ -265,7 +281,7 @@ select is((pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_add_co
            -> 'data' -> 'delivered_mentions'),
           jsonb_build_array(),
           'the muted card still delivers no loud rows');
-select is((select count(*)::int from public.notifications n
+select is((select count(*)::int from pg_temp.notices n
             where n.card_id = '5eed0000-0000-4000-8005-000000001014'::uuid
               and n.user_id = '5eed0000-0000-4000-8000-000000000003'::uuid
               and n.body like 'Muted follow-up%'),

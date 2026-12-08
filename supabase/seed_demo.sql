@@ -215,7 +215,7 @@ from (values
 join public.cards c on c.title = m.title and c.id::text like 'de300000-%'
 order by m.ago desc;
 
-insert into public.notifications (user_id, kind, board_id, card_id, actor_id, body)
+select public.notify((select jsonb_agg(to_jsonb(x)) from (
 select 'de300000-0000-4000-8000-000000000001', m.kind, c.board_id, c.id,
        ('de300000-0000-4000-8000-00000000000' || m.actor)::uuid, m.body
 from (values
@@ -223,7 +223,8 @@ from (values
   ('assignment', 'Offline indicator wording', 2, null),
   ('assignment', 'Review hiring plan', 1, null)
 ) as m(kind, title, actor, body)
-join public.cards c on c.title = m.title and c.id::text like 'de300000-%';
+join public.cards c on c.title = m.title and c.id::text like 'de300000-%'
+) as x(user_id, kind, board_id, card_id, actor_id, body)));
 
 insert into public.user_status (user_id, emoji, label) values
   ('de300000-0000-4000-8000-000000000002', '🎧', 'Focusing'),

@@ -461,14 +461,14 @@ isOneToOne: false
                   ]
                 },"events": {
                   Row: {
-                    "actor_id": string | null,"agent": boolean,"board_id": string,"card_id": string | null,"created_at": string,"detail": NonNullable<Json>,"entity_id": string,"entity_type": string,"id": number,"kind": string,"rev": number | null,"tag_ids": (string)[],"workspace_id": string | null
+                    "actor_id": string | null,"agent": boolean,"audience": string,"board_id": string | null,"card_id": string | null,"created_at": string,"detail": NonNullable<Json>,"entity_id": string,"entity_type": string,"id": number,"kind": string,"rev": number | null,"subject": string | null,"tag_ids": (string)[],"workspace_id": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "actor_id"?: string | null,"agent"?: boolean,"board_id": string,"card_id"?: string | null,"created_at"?: string,"detail"?: NonNullable<Json>,"entity_id": string,"entity_type": string,"id"?: never,"kind": string,"rev"?: number | null,"tag_ids"?: (string)[],"workspace_id"?: string | null
+                    "actor_id"?: string | null,"agent"?: boolean,"audience"?: string,"board_id"?: string | null,"card_id"?: string | null,"created_at"?: string,"detail"?: NonNullable<Json>,"entity_id": string,"entity_type": string,"id"?: never,"kind": string,"rev"?: number | null,"subject"?: string | null,"tag_ids"?: (string)[],"workspace_id"?: string | null
                   }
                   Update: {
-                    "actor_id"?: string | null,"agent"?: boolean,"board_id"?: string,"card_id"?: string | null,"created_at"?: string,"detail"?: NonNullable<Json>,"entity_id"?: string,"entity_type"?: string,"id"?: never,"kind"?: string,"rev"?: number | null,"tag_ids"?: (string)[],"workspace_id"?: string | null
+                    "actor_id"?: string | null,"agent"?: boolean,"audience"?: string,"board_id"?: string | null,"card_id"?: string | null,"created_at"?: string,"detail"?: NonNullable<Json>,"entity_id"?: string,"entity_type"?: string,"id"?: never,"kind"?: string,"rev"?: number | null,"subject"?: string | null,"tag_ids"?: (string)[],"workspace_id"?: string | null
                   }
                   Relationships: [
                     {
@@ -488,6 +488,12 @@ isOneToOne: false
       columns: ["card_id"]
 isOneToOne: false
       referencedRelation: "cards"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "events_subject_fkey"
+      columns: ["subject"]
+isOneToOne: false
+      referencedRelation: "teams"
       referencedColumns: ["id"]
     },{
       foreignKeyName: "events_workspace_id_fkey"
@@ -565,52 +571,34 @@ isOneToOne: false
                   ]
                 },"notifications": {
                   Row: {
-                    "actor_id": string | null,"agent": boolean,"board_id": string | null,"body": string | null,"card_id": string | null,"created_at": string,"href": string | null,"id": string,"kind": string,"seen_at": string | null,"subject_id": string | null,"subject_team_id": string | null,"user_id": string
+                    "account_id": string,"created_at": string,"event_id": number,"id": string,"seen_at": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "actor_id"?: string | null,"agent"?: boolean,"board_id"?: string | null,"body"?: string | null,"card_id"?: string | null,"created_at"?: string,"href"?: string | null,"id"?: string,"kind": string,"seen_at"?: string | null,"subject_id"?: string | null,"subject_team_id"?: string | null,"user_id": string
+                    "account_id": string,"created_at"?: string,"event_id": number,"id"?: string,"seen_at"?: string | null
                   }
                   Update: {
-                    "actor_id"?: string | null,"agent"?: boolean,"board_id"?: string | null,"body"?: string | null,"card_id"?: string | null,"created_at"?: string,"href"?: string | null,"id"?: string,"kind"?: string,"seen_at"?: string | null,"subject_id"?: string | null,"subject_team_id"?: string | null,"user_id"?: string
+                    "account_id"?: string,"created_at"?: string,"event_id"?: number,"id"?: string,"seen_at"?: string | null
                   }
                   Relationships: [
                     {
-      foreignKeyName: "notifications_actor_id_fkey"
-      columns: ["actor_id"]
+      foreignKeyName: "notifications_account_id_fkey"
+      columns: ["account_id"]
 isOneToOne: false
       referencedRelation: "profiles"
       referencedColumns: ["id"]
     },{
-      foreignKeyName: "notifications_board_id_fkey"
-      columns: ["board_id"]
+      foreignKeyName: "notifications_event_id_fkey"
+      columns: ["event_id"]
 isOneToOne: false
-      referencedRelation: "boards"
+      referencedRelation: "events"
       referencedColumns: ["id"]
     },{
-      foreignKeyName: "notifications_card_id_fkey"
-      columns: ["card_id"]
+      foreignKeyName: "notifications_event_id_fkey"
+      columns: ["event_id"]
 isOneToOne: false
-      referencedRelation: "cards"
-      referencedColumns: ["id"]
-    },{
-      foreignKeyName: "notifications_subject_id_fkey"
-      columns: ["subject_id"]
-isOneToOne: false
-      referencedRelation: "profiles"
-      referencedColumns: ["id"]
-    },{
-      foreignKeyName: "notifications_subject_team_id_fkey"
-      columns: ["subject_team_id"]
-isOneToOne: false
-      referencedRelation: "teams"
-      referencedColumns: ["id"]
-    },{
-      foreignKeyName: "notifications_user_id_fkey"
-      columns: ["user_id"]
-isOneToOne: false
-      referencedRelation: "profiles"
-      referencedColumns: ["id"]
+      referencedRelation: "rt_board_change_log"
+      referencedColumns: ["change_id"]
     }
                   ]
                 },"profiles": {
@@ -920,7 +908,7 @@ isOneToOne: false
                   ]
                 },"rt_board_change_log": {
                   Row: {
-                    "board_id": string,"change_id": number,"created_at": string,"entity": string,"id": string,"kind": string,"op": string | null
+                    "board_id": string | null,"change_id": number,"created_at": string,"entity": string,"id": string,"kind": string,"op": string | null
                   }
                   ComputedFields: never
                   Insert: {
@@ -1024,6 +1012,12 @@ isOneToOne: false
 "get_chat_seen":
 { Args: { "p_scope_id": string,"p_scope_type": string }; Returns: string
                            },
+"i_was_invited_by":
+{ Args: { "p_team_id": string }; Returns: boolean
+                           },
+"i_was_told":
+{ Args: { "p_event_id": number }; Returns: boolean
+                           },
 "is_workspace_peer":
 { Args: { "p_account_id": string }; Returns: boolean
                            },
@@ -1047,6 +1041,9 @@ isOneToOne: false
                            },
 "mark_list_deleted":
 { Args: { "p_list_id": string }; Returns: boolean
+                           },
+"mark_notifications_seen":
+{ Args: { "p_board_id"?: string,"p_card_id"?: string }; Returns: undefined
                            },
 "mcp_add_comment":
 { Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
@@ -1293,6 +1290,9 @@ isOneToOne: false
                            },
 "mcp_write_error":
 { Args: { "p_board": string,"p_what": string }; Returns: string
+                           },
+"notify":
+{ Args: { "p_rows": Json }; Returns: undefined
                            },
 "notify_access_grants":
 { Args: { "p_board_id": string,"p_body": string,"p_card_id": string,"p_team_ids": (string)[],"p_user_ids": (string)[] }; Returns: Json

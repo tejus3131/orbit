@@ -132,7 +132,7 @@ reference is compile-safe against its own rowtype):
 - **Id-only notices, exactly `{entity, id, op}`** — no row, no `rev`
   (the user scope is unversioned; the targeted RLS-scoped read is the
   truth): `notifications` (entity `notification`, to the row's
-  `user_id`, insert/update/delete), a member's OWN `workspace_members`
+  `account_id`, insert/update/delete), a member's OWN `workspace_members`
   rows (entity `workspace_member`, id is the workspace id — the
   composite-PK rule), and `workspace_invites` addressed to them (entity
   `workspace_invite`; create, revoke, and the accept-elsewhere

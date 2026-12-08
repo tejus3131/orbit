@@ -16,6 +16,22 @@ create extension if not exists pgtap with schema extensions;
 
 select plan(26);
 
+-- A notification with the event it points at, named as the assertions
+-- below read it.
+create temp view notices with (security_invoker = true) as
+select n.id, n.account_id as user_id, n.seen_at, n.created_at, n.event_id,
+       e.kind, e.board_id, e.card_id, e.agent,
+       e.detail->>'body' as body, e.detail->>'href' as href,
+       a.account_id as actor_id,
+       case when s.kind = 'person' then s.account_id end as subject_id,
+       case when s.kind <> 'person' then s.id end as subject_team_id
+  from public.notifications n
+  join public.events e on e.id = n.event_id
+  left join public.teams a on a.id = e.actor_id
+  left join public.teams s on s.id = e.subject;
+grant select on notices to authenticated, service_role, anon;
+
+
 -- The session's base role, restored after every impersonated call.
 create temp table base on commit drop as select current_user as role_name;
 
@@ -125,7 +141,7 @@ select is((pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_post_b
                                 'body', 'Plain board chat'))
            -> 'data' -> 'delivered_mentions'),
           jsonb_build_array(), 'a plain board message delivers no loud rows');
-select is((select count(*)::int from public.notifications n
+select is((select count(*)::int from pg_temp.notices n
             where n.user_id = '5eed0000-0000-4000-8000-000000000004'::uuid
               and n.board_id = '5eed0000-0000-4000-8003-000000000001'::uuid
               and n.kind = 'chat'
@@ -137,7 +153,7 @@ select is((pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_post_b
                                 'body', 'Muted board ping — [Mia](team:' || public.person_of('5eed0000-0000-4000-8001-00000000000a', '5eed0000-0000-4000-8000-000000000003') || ')'))
            -> 'data' -> 'delivered_mentions'),
           jsonb_build_array(), 'a board-level mute suppresses a direct mention');
-select is((select count(*)::int from public.notifications n
+select is((select count(*)::int from pg_temp.notices n
             where n.user_id = '5eed0000-0000-4000-8000-000000000003'::uuid
               and n.board_id = '5eed0000-0000-4000-8003-000000000001'::uuid
               and n.body like 'Muted board ping%'),
@@ -149,7 +165,7 @@ select is((pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_post_b
            -> 'data' -> 'delivered_mentions'),
           jsonb_build_array('5eed0000-0000-4000-8000-000000000002'::uuid),
           'the default level keeps a direct board mention loud');
-select is((select count(*)::int from public.notifications n
+select is((select count(*)::int from pg_temp.notices n
             where n.user_id = '5eed0000-0000-4000-8000-000000000002'::uuid
               and n.board_id = '5eed0000-0000-4000-8003-000000000001'::uuid
               and n.kind = 'mention'
@@ -163,7 +179,7 @@ select is((pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_add_co
                                 'body', 'Plain card comment'))
            -> 'data' -> 'delivered_mentions'),
           jsonb_build_array(), 'a plain comment delivers no loud rows');
-select is((select count(*)::int from public.notifications n
+select is((select count(*)::int from pg_temp.notices n
             where n.user_id = '5eed0000-0000-4000-8000-000000000004'::uuid
               and n.card_id = '5eed0000-0000-4000-8005-000000001001'::uuid
               and n.kind = 'chat'
@@ -175,7 +191,7 @@ select is((pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_add_co
                                 'body', 'Muted comment ping — [Mia](team:' || public.person_of('5eed0000-0000-4000-8001-00000000000a', '5eed0000-0000-4000-8000-000000000003') || ')'))
            -> 'data' -> 'delivered_mentions'),
           jsonb_build_array(), 'a card-level mute suppresses a direct mention');
-select is((select count(*)::int from public.notifications n
+select is((select count(*)::int from pg_temp.notices n
             where n.user_id = '5eed0000-0000-4000-8000-000000000003'::uuid
               and n.card_id = '5eed0000-0000-4000-8005-000000001001'::uuid
               and n.body like 'Muted comment ping%'),
@@ -194,7 +210,7 @@ select is((pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_update
              jsonb_build_object('card_id', '5eed0000-0000-4000-8005-000000001001'::uuid,
                                 'description', 'Described — ping [Adam](team:' || public.person_of('5eed0000-0000-4000-8001-00000000000a', '5eed0000-0000-4000-8000-000000000002') || ')'))
            ->> 'ok'), 'true', 'the description update lands');
-select is((select count(*)::int from public.notifications n
+select is((select count(*)::int from pg_temp.notices n
             where n.user_id = '5eed0000-0000-4000-8000-000000000002'::uuid
               and n.card_id = '5eed0000-0000-4000-8005-000000001001'::uuid
               and n.kind = 'mention'
@@ -204,7 +220,7 @@ select is((pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_update
              jsonb_build_object('card_id', '5eed0000-0000-4000-8005-000000001001'::uuid,
                                 'description', 'Muted description — ping [Mia](team:' || public.person_of('5eed0000-0000-4000-8001-00000000000a', '5eed0000-0000-4000-8000-000000000003') || ')'))
            ->> 'ok'), 'true', 'the muted description update lands');
-select is((select count(*)::int from public.notifications n
+select is((select count(*)::int from pg_temp.notices n
             where n.user_id = '5eed0000-0000-4000-8000-000000000003'::uuid
               and n.card_id = '5eed0000-0000-4000-8005-000000001001'::uuid
               and n.body like 'Muted description%'),

@@ -343,9 +343,11 @@ export async function seedWorld(allOps: string[]): Promise<void> {
     await exec('post_board_message', { board_id: world.board2, body: 'far message' })
   ).message_id as string;
 
-  world.notification = await psql(
-    `insert into public.notifications (user_id, kind, board_id, actor_id, body)
-     values ('${OWNER}', 'mention', '${world.board}', '${MEMBER}', 'contract probe') returning id`,
+  world.notification = crypto.randomUUID();
+  await psql(
+    `select public.notify(jsonb_build_array(jsonb_build_object(
+       'id', '${world.notification}', 'user_id', '${OWNER}', 'kind', 'mention',
+       'board_id', '${world.board}', 'actor_id', '${MEMBER}', 'body', 'contract probe')))`,
   );
 
   // The connections under test. readOnly carries EVERY op in its ws1

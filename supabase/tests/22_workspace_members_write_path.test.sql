@@ -13,6 +13,22 @@ create extension if not exists pgtap with schema extensions;
 
 select plan(74);
 
+-- A notification with the event it points at, named as the assertions
+-- below read it.
+create temp view notices with (security_invoker = true) as
+select n.id, n.account_id as user_id, n.seen_at, n.created_at, n.event_id,
+       e.kind, e.board_id, e.card_id, e.agent,
+       e.detail->>'body' as body, e.detail->>'href' as href,
+       a.account_id as actor_id,
+       case when s.kind = 'person' then s.account_id end as subject_id,
+       case when s.kind <> 'person' then s.id end as subject_team_id
+  from public.notifications n
+  join public.events e on e.id = n.event_id
+  left join public.teams a on a.id = e.actor_id
+  left join public.teams s on s.id = e.subject;
+grant select on notices to authenticated, service_role, anon;
+
+
 -- The session's base role, restored after every impersonated call.
 create temp table base on commit drop as select current_user as role_name;
 
@@ -218,7 +234,7 @@ select is((pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_set_bo
                                   'access', 'edit'))
              -> 'data' ->> 'access'), 'edit',
            'web: setBoardAccess grants through the op');
-select is((select count(*)::int from public.notifications n
+select is((select count(*)::int from pg_temp.notices n
             where n.kind = 'access_granted'
               and n.board_id = '5eed0000-0000-4000-8003-000000000003'::uuid
               and n.user_id = '5eed0000-0000-4000-8000-000000000004'::uuid), 1,
@@ -258,7 +274,7 @@ select is((pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_set_bo
                                   'access', null))
              -> 'notifications' -> 0 ->> 'kind'), 'access_revoked',
            'web: the clear that locks Vic out carries the notification');
-select is((select count(*)::int from public.notifications n
+select is((select count(*)::int from pg_temp.notices n
             where n.kind = 'access_revoked'
               and n.board_id = '5eed0000-0000-4000-8003-000000000003'::uuid
               and n.user_id = '5eed0000-0000-4000-8000-000000000004'::uuid), 1,
@@ -324,7 +340,7 @@ select is((pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_update
                                   'role', 'admin'))
              -> 'data' ->> 'role'), 'admin',
            'web: the promotion lands through the op');
-select is((select count(*)::int from public.notifications n
+select is((select count(*)::int from pg_temp.notices n
             where n.kind = 'role_changed'
               and n.user_id = '5eed0000-0000-4000-8000-000000000003'::uuid
               and n.body = 'an admin'), 1,

@@ -13,6 +13,22 @@ create extension if not exists pgtap with schema extensions;
 
 select plan(71);
 
+-- A notification with the event it points at, named as the assertions
+-- below read it.
+create temp view notices with (security_invoker = true) as
+select n.id, n.account_id as user_id, n.seen_at, n.created_at, n.event_id,
+       e.kind, e.board_id, e.card_id, e.agent,
+       e.detail->>'body' as body, e.detail->>'href' as href,
+       a.account_id as actor_id,
+       case when s.kind = 'person' then s.account_id end as subject_id,
+       case when s.kind <> 'person' then s.id end as subject_team_id
+  from public.notifications n
+  join public.events e on e.id = n.event_id
+  left join public.teams a on a.id = e.actor_id
+  left join public.teams s on s.id = e.subject;
+grant select on notices to authenticated, service_role, anon;
+
+
 -- The session's base role, restored after every impersonated call.
 create temp table base on commit drop as select current_user as role_name;
 
@@ -303,7 +319,7 @@ select is((pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_add_te
                                  'role', 'admin'))
             ->> 'ok'), 'true',
           'web: addTeamMember lands through the op');
-select is((select count(*)::int from public.notifications n
+select is((select count(*)::int from pg_temp.notices n
             where n.kind = 'team_added'
               and n.subject_team_id = (select id from public.teams where name = 'Testflight')
               and n.user_id = '5eed0000-0000-4000-8000-000000000003'::uuid), 1,
@@ -355,12 +371,12 @@ select is((pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_set_bo
                                  'access', 'edit'))
             ->> 'ok'), 'true',
           'web: setBoardTeamAccess grants through the op');
-select is((select count(*)::int from public.notifications n
+select is((select count(*)::int from pg_temp.notices n
             where n.kind = 'access_granted'
               and n.board_id = '5eed0000-0000-4000-8003-000000000003'::uuid
               and n.user_id = '5eed0000-0000-4000-8000-000000000004'::uuid), 1,
           'web: the gaining member was notified (the only-way-in rule)');
-select is((select count(*)::int from public.notifications n
+select is((select count(*)::int from pg_temp.notices n
             where n.kind = 'access_granted'
               and n.board_id = '5eed0000-0000-4000-8003-000000000003'::uuid
               and n.user_id = '5eed0000-0000-4000-8000-000000000002'::uuid), 0,
@@ -395,7 +411,7 @@ select is((pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_remove
                                  'user_id', '5eed0000-0000-4000-8000-000000000003'::uuid))
             -> 'notifications' -> 0 ->> 'kind'), 'team_removed',
           'web: removeTeamMember carries the notification for the push fan-out');
-select is((select count(*)::int from public.notifications n
+select is((select count(*)::int from pg_temp.notices n
             where n.kind = 'team_removed'
               and n.subject_team_id = (select id from public.teams where name = 'Testflight')
               and n.user_id = '5eed0000-0000-4000-8000-000000000003'::uuid), 1,

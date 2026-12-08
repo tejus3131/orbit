@@ -14,6 +14,22 @@ create extension if not exists pgtap with schema extensions;
 
 select plan(41);
 
+-- A notification with the event it points at, named as the assertions
+-- below read it.
+create temp view notices with (security_invoker = true) as
+select n.id, n.account_id as user_id, n.seen_at, n.created_at, n.event_id,
+       e.kind, e.board_id, e.card_id, e.agent,
+       e.detail->>'body' as body, e.detail->>'href' as href,
+       a.account_id as actor_id,
+       case when s.kind = 'person' then s.account_id end as subject_id,
+       case when s.kind <> 'person' then s.id end as subject_team_id
+  from public.notifications n
+  join public.events e on e.id = n.event_id
+  left join public.teams a on a.id = e.actor_id
+  left join public.teams s on s.id = e.subject;
+grant select on notices to authenticated, service_role, anon;
+
+
 -- The session's base role, restored after every impersonated call.
 create temp table base on commit drop as select current_user as role_name;
 
@@ -149,14 +165,14 @@ select is(jsonb_array_length((select result from web_push) -> 'notifications'), 
           'web: the op returns its loud rows (mention + assignments) for the push fan-out');
 select is((select coalesce(jsonb_agg(jsonb_build_object('user', user_id, 'kind', kind, 'actor', actor_id, 'body', body)
                                     order by user_id, kind), '[]'::jsonb)
-             from public.notifications where card_id = (select web_id from twins)),
+             from pg_temp.notices where card_id = (select web_id from twins)),
           (select coalesce(jsonb_agg(jsonb_build_object('user', user_id, 'kind', kind, 'actor', actor_id, 'body', body)
                                     order by user_id, kind), '[]'::jsonb)
-             from public.notifications where card_id = (select mcp_id from twins)),
+             from pg_temp.notices where card_id = (select mcp_id from twins)),
           'update: the two paths wrote identical notification rows');
-select is((select count(*)::int from public.notifications where card_id = (select web_id from twins)), 3,
+select is((select count(*)::int from pg_temp.notices where card_id = (select web_id from twins)), 3,
           'the description mention notified the member; the assignments notified admin + member');
-select is((select count(*)::int from public.notifications
+select is((select count(*)::int from pg_temp.notices
             where card_id = (select web_id from twins)
               and user_id = '5eed0000-0000-4000-8000-000000000001'::uuid),
           0, 'the actor never self-notifies');

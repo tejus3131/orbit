@@ -272,12 +272,12 @@ d('DB guards (local stack)', () => {
       `select public.purge_workspace_boards('${WS}')`,
     );
     const notified = sql(
-      `select count(*) from public.notifications where kind = 'workspace_purged' and user_id = '${MEMBER}'`,
+      `select count(*) from public.notifications n join public.events e on e.id = n.event_id where e.kind = 'workspace_purged' and n.account_id = '${MEMBER}'`,
     ).trim();
     expect(notified).toBe('1');
     // The actor does not notify themselves.
     const selfNotified = sql(
-      `select count(*) from public.notifications where kind = 'workspace_purged' and user_id = '${OWNER}'`,
+      `select count(*) from public.notifications n join public.events e on e.id = n.event_id where e.kind = 'workspace_purged' and n.account_id = '${OWNER}'`,
     ).trim();
     expect(selfNotified).toBe('0');
   });
