@@ -47,6 +47,11 @@ export function appEnv(status) {
     VITE_SUPABASE_PUBLISHABLE_KEY: status.PUBLISHABLE_KEY,
     RESEND_API_KEY: '',
     VAPID_PRIVATE_KEY: '',
+    // A closed local port: telemetry and flag calls a configured .env
+    // would make go nowhere. (An empty value fails env validation.)
+    POSTHOG_HOST: 'http://127.0.0.1:9',
+    // Pages that print this deployment's endpoints print the local ones.
+    VITE_APP_URL: `http://localhost:${PORT}`,
     // SSR in Node: workerd cannot reach the local Realtime socket.
     DEV_EDGE: '0',
   };

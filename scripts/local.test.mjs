@@ -36,4 +36,9 @@ describe('appEnv', () => {
     expect(env.RESEND_API_KEY).toBe('');
     expect(env.VAPID_PRIVATE_KEY).toBe('');
   });
+
+  it('keeps telemetry and advertised endpoints on this machine', () => {
+    expect(env.POSTHOG_HOST).toBe('http://127.0.0.1:9');
+    expect(env.VITE_APP_URL).toBe('http://localhost:3000');
+  });
 });
