@@ -24,6 +24,13 @@ board. I can let editors invite others themselves."
      `view`)
   5. otherwise **no access**. A plain workspace member doesn't see
      boards they weren't granted.
+
+  The read rules on lists, cards and their tags, assignees and counters
+  ask this once per query, through `my_board_ids()`
+  (`0146_read_access_once_per_query.sql`), not once per row; tags and
+  teams do the same with `my_workspace_ids()`. A new read rule on a
+  board's rows uses these.
+
 - **The workspace owns its boards** (ADR-0024). Leaving, removal and
   account deletion delete the person's seats and grants; re-joining starts
   fresh. The board keeps its creator, which never changes: it names the
