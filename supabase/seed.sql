@@ -14,7 +14,7 @@
 -- Rows go in through the same machinery the app uses: auth.users fires
 -- handle_new_user (profiles), cards get their number from the trigger,
 -- positions come from allocate_card_position / allocate_list_position,
--- chat seqs from allocate_chat_seq, and the board_revisions / counter
+-- message seqs from next_message_seq, and the board_revisions / counter
 -- triggers fire on every insert. The pgTAP suites in supabase/tests/
 -- depend on the shape described here; change both together.
 
@@ -184,10 +184,9 @@ insert into public.card_assignees (card_id, team_id) values
    public.person_of('5eed0000-0000-4000-8001-00000000000b', '5eed0000-0000-4000-8000-000000000003'));
 
 -- ── board chat + card comments ──────────────────────────────────────────
-insert into public.board_messages (id, board_id, user_id, body, seq, created_at)
+insert into public.messages (id, channel_id, author, body, seq, created_at)
 select ('5eed0000-0000-4000-8008-00000000000' || m.n)::uuid,
-       '5eed0000-0000-4000-8003-000000000001', m.author, m.body,
-       public.allocate_chat_seq('board_message', '5eed0000-0000-4000-8003-000000000001'),
+       ch.id, m.author, m.body, public.next_message_seq(ch.id),
        now() - make_interval(mins => 10 - m.n)
 from (values
   (1, '5eed0000-0000-4000-8000-000000000001'::uuid, 'Kicking off the roadmap board.'),
@@ -196,15 +195,18 @@ from (values
   (4, '5eed0000-0000-4000-8000-000000000001'::uuid, 'Thanks — ping [Mia Member](team:' || public.person_of('5eed0000-0000-4000-8001-00000000000a', '5eed0000-0000-4000-8000-000000000003') || ') when done.'),
   (5, '5eed0000-0000-4000-8000-000000000003'::uuid, 'Will do.')
 ) as m(n, author, body)
+join public.channels ch
+  on ch.kind = 'board' and ch.board_id = '5eed0000-0000-4000-8003-000000000001'
 order by m.n;
 
-insert into public.board_messages (id, board_id, user_id, body, seq)
-values ('5eed0000-0000-4000-8008-0000000000b1', '5eed0000-0000-4000-8003-00000000000b', '5eed0000-0000-4000-8000-000000000006',
-        'Hello from workspace B.',
-        public.allocate_chat_seq('board_message', '5eed0000-0000-4000-8003-00000000000b'));
+insert into public.messages (id, channel_id, author, body, seq)
+select '5eed0000-0000-4000-8008-0000000000b1', ch.id, '5eed0000-0000-4000-8000-000000000006',
+       'Hello from workspace B.', public.next_message_seq(ch.id)
+from public.channels ch
+where ch.kind = 'board' and ch.board_id = '5eed0000-0000-4000-8003-00000000000b';
 
-insert into public.card_comments (id, card_id, user_id, body, seq, created_at)
-select ('5eed0000-0000-4000-8009-00000000000' || m.n)::uuid, m.card, m.author, m.body, public.allocate_chat_seq('card_comment', m.card),
+insert into public.messages (id, channel_id, author, body, seq, created_at)
+select ('5eed0000-0000-4000-8009-00000000000' || m.n)::uuid, ch.id, m.author, m.body, public.next_message_seq(ch.id),
        now() - make_interval(mins => 10 - m.n)
 from (values
   (1, '5eed0000-0000-4000-8005-000000001001'::uuid, '5eed0000-0000-4000-8000-000000000001'::uuid, 'What is the scope here?'),
@@ -213,6 +215,7 @@ from (values
   (3, '5eed0000-0000-4000-8005-000000004001'::uuid, '5eed0000-0000-4000-8000-000000000004'::uuid, 'Read and acknowledged.'),
   (4, '5eed0000-0000-4000-8005-00000000b001'::uuid, '5eed0000-0000-4000-8000-000000000006'::uuid, 'Workspace B comment.')
 ) as m(n, card, author, body)
+join public.channels ch on ch.kind = 'card' and ch.card_id = m.card
 order by m.n;
 
 -- ── notifications ───────────────────────────────────────────────────────

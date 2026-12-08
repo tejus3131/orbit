@@ -33,7 +33,7 @@ select is((select count(*) from public.cards c join public.boards b on b.id = c.
           'card numbers are unique per workspace');
 select is((select count(*)::int from public.cards c
            join public.card_counters k on k.card_id = c.id
-           where k.comment_count <> (select count(*) from public.card_comments m where m.card_id = c.id and m.deleted_at is null)),
+           where k.comment_count <> (select count(*) from public.messages m where m.card_id = c.id and m.deleted_at is null)),
           0, 'card_counters.comment_count matches the comments');
 select is((select count(*)::int from public.boards b
            where not exists (select 1 from public.board_revisions r where r.board_id = b.id)),
@@ -58,7 +58,7 @@ select is((select c.relreplident from pg_class c
 -- (workspace_members, workspace_invites' own filters) evaluate out of
 -- the PK and stay DEFAULT — card_tags is FULL for the BOARD topic's
 -- board_id filter, which its tag_id (PK) filter alone would not carry.
--- card_comments and card_counters stay DEFAULT too: their only DELETEs
+-- card_counters stays DEFAULT too: their only DELETEs
 -- are purge cascades behind cards — comment removal is a soft
 -- deleted_at UPDATE, which always carries the new row, and the cards
 -- binding (FULL since 0001) carries the card's own DELETE.
@@ -78,8 +78,8 @@ select is((select c.relreplident from pg_class c
            where c.oid = 'public.board_access'::regclass),
           'f', 'board_team_access keeps replica identity full (workspace-filtered DELETEs)');
 select is((select c.relreplident from pg_class c
-           where c.oid = 'public.board_messages'::regclass),
-          'f', 'board_messages keeps replica identity full (workspace-filtered DELETEs)');
+           where c.oid = 'public.messages'::regclass),
+          'f', 'messages keeps replica identity full (workspace-filtered DELETEs)');
 select is((select c.relreplident from pg_class c
            where c.oid = 'public.card_assignees'::regclass),
           'f', 'card_assignees keep replica identity full (board-filtered DELETEs)');

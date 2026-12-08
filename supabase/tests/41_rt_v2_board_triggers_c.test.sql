@@ -39,6 +39,15 @@ create extension if not exists pgtap with schema extensions;
 
 select plan(44);
 
+-- Chat and comments as two lists, to keep the assertions readable.
+create temp view board_messages with (security_invoker = true) as
+  select m.*, public.account_of(m.author) as user_id
+  from public.messages m where m.card_id is null;
+create temp view card_comments with (security_invoker = true) as
+  select m.*, public.account_of(m.author) as user_id
+  from public.messages m where m.card_id is not null;
+grant select, update, delete on board_messages, card_comments to anon, authenticated;
+
 -- ── the probes ────────────────────────────────────────────────────────
 -- The session's base role, restored after every impersonated call.
 create temp table base on commit drop as select current_user as role_name;
@@ -240,14 +249,14 @@ select is(pg_temp.msgs(pg_temp.topic('board', (select web_id from twins)), 'inse
           2::bigint, 'card_comments insert (mcp shape): the SECOND insert event — writer-agnostic');
 select pg_temp.mcp('5eed0000-0000-4000-8000-000000000001'::uuid, 'edit_comment',
                    jsonb_build_object('comment_id',
-                     (select id from public.card_comments where card_id = (select id from cardf)
+                     (select id from pg_temp.card_comments where card_id = (select id from cardf)
                       and deleted_at is null order by created_at desc limit 1),
                      'body', 'mcp comment v2'));
 select is(pg_temp.msgs(pg_temp.topic('board', (select web_id from twins)), 'update', null, 'card_comment'),
           2::bigint, 'card_comments edit (mcp shape): the SECOND update event');
 select pg_temp.mcp('5eed0000-0000-4000-8000-000000000001'::uuid, 'delete_comment',
                    jsonb_build_object('comment_id',
-                     (select id from public.card_comments where card_id = (select id from cardf)
+                     (select id from pg_temp.card_comments where card_id = (select id from cardf)
                       and deleted_at is null order by created_at desc limit 1)));
 select is(pg_temp.msgs(pg_temp.topic('board', (select web_id from twins)), 'delete', null, 'card_comment'),
           2::bigint, 'card_comments soft delete (mcp shape): the SECOND delete event');
@@ -304,7 +313,7 @@ select is(pg_temp.msgs(pg_temp.topic('board', (select web_id from twins)), 'inse
           2::bigint, 'board_messages insert (mcp shape): the SECOND insert event — writer-agnostic');
 select pg_temp.mcp('5eed0000-0000-4000-8000-000000000001'::uuid, 'delete_board_message',
                    jsonb_build_object('message_id',
-                     (select id from public.board_messages where board_id = (select web_id from twins)
+                     (select id from pg_temp.board_messages where board_id = (select web_id from twins)
                       and deleted_at is null order by created_at desc limit 1)));
 select is(pg_temp.msgs(pg_temp.topic('board', (select web_id from twins)), 'delete', null, 'board_message'),
           2::bigint, 'board_messages soft delete (mcp shape): the SECOND delete event');
@@ -385,9 +394,13 @@ select is((select payload->'row'->'detail'->>'probe' from realtime.messages
 -- guard must swallow it, and the mutation commits with NO message. (A
 -- direct SQL insert would run the invoker-flipped trigger as the
 -- superuser test role, which bypasses RLS and proves nothing.)
-alter function public.rt_board_broadcast_comment() security invoker;
 alter function public.rt_board_broadcast_message() security invoker;
 alter function public.rt_board_broadcast_event() security invoker;
+
+create temp table guard_cm on commit drop as
+select (pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_add_comment',
+                    jsonb_build_object('card_id', (select id from cardf), 'body', 'guard probe'))
+          -> 'data' ->> 'comment_id')::uuid as id;
 
 create temp table guard_before on commit drop as
 select (select count(*) from realtime.messages
@@ -396,13 +409,12 @@ select (select count(*) from realtime.messages
        (select max((payload->>'rev')::bigint) from realtime.messages
         where topic = pg_temp.topic('board', (select web_id from twins))) as max_rev;
 
-create temp table guard_cm on commit drop as
-select (pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_add_comment',
-                    jsonb_build_object('card_id', (select id from cardf), 'body', 'guard comment'))
-          -> 'data' ->> 'comment_id')::uuid as id;
+select pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_edit_comment',
+                   jsonb_build_object('comment_id', (select id from guard_cm), 'body', 'guard comment'));
 
-select is((select count(*) from public.card_comments where id = (select id from guard_cm)),
-          1::bigint, 'A3: the comment commits when the send raises (invoker-shape refusal)');
+select is((select count(*) from pg_temp.card_comments
+            where id = (select id from guard_cm) and body = 'guard comment'),
+          1::bigint, 'A3: the edit commits when the send raises (invoker-shape refusal)');
 select is((select count(*) from realtime.messages
            where topic = pg_temp.topic('board', (select web_id from twins))
              and payload->>'entity' in ('card_comment', 'board_message', 'event'))
@@ -416,7 +428,6 @@ select is((select count(*) from public.board_revisions
              and revision > (select max_rev from guard_before)),
           1::bigint, 'A3: board_revisions moved past the last delivered event — the poll heals');
 
-alter function public.rt_board_broadcast_comment() security definer;
 alter function public.rt_board_broadcast_message() security definer;
 alter function public.rt_board_broadcast_event() security definer;
 
@@ -514,7 +525,7 @@ select count(*) as n from realtime.messages
 where topic = pg_temp.topic('board', (select board_id from meas));
 select pg_temp.mcp('5eed0000-0000-4000-8000-000000000001'::uuid, 'edit_comment',
                    jsonb_build_object('comment_id',
-                     (select id from public.card_comments
+                     (select id from pg_temp.card_comments
                       where card_id = (select id from meascard)
                         and deleted_at is null order by created_at desc limit 1),
                      'body', 'measured comment v2'));
@@ -531,7 +542,7 @@ select count(*) as n from realtime.messages
 where topic = pg_temp.topic('board', (select board_id from meas));
 select pg_temp.mcp('5eed0000-0000-4000-8000-000000000001'::uuid, 'delete_comment',
                    jsonb_build_object('comment_id',
-                     (select id from public.card_comments
+                     (select id from pg_temp.card_comments
                       where card_id = (select id from meascard)
                         and deleted_at is null order by created_at desc limit 1)));
 select is((select count(*) from realtime.messages

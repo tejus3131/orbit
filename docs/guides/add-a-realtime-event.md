@@ -108,8 +108,9 @@ id, op, rev, row}` event per workspace the person belongs to, each on
 (`0131`'s shape — one function per table, so every `new.<col>`
 reference is compile-safe against its own rowtype):
 
-- **`card_comments`** (entity `card_comment`) and **`board_messages`**
-  (entity `board_message`): full row + `rev` on the board topic. The
+- **`messages`** (entity `card_comment` for a card's channel,
+  `board_message` for a board's, since `0144`): full row + `rev` on the
+  board topic. The
   0057 tombstone flip (`delete_comment` / `delete_board_message` set
   `deleted_at`) ships as `op: 'delete'` with **no row**; a tombstone
   touched again is silent; the tombstone columns (`deleted_at`,

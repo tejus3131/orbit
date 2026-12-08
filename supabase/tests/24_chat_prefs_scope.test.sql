@@ -76,33 +76,37 @@ $$;
 -- (the board chat and card #1's comments); Vic subscribes to both at
 -- 'all'; Otto keeps one row of his own — for a board he cannot see,
 -- which is exactly what the audience gate must refuse to resolve.
-insert into public.chat_prefs (user_id, scope_type, scope_id, level) values
-  ('5eed0000-0000-4000-8000-000000000003', 'board', '5eed0000-0000-4000-8003-000000000001', 'none'),
+-- Otto was here once: a person team without a seat.
+select public.join_workspace('5eed0000-0000-4000-8001-00000000000a', '5eed0000-0000-4000-8000-000000000005', 'member');
+select public.end_membership('5eed0000-0000-4000-8001-00000000000a', '5eed0000-0000-4000-8000-000000000005');
+insert into public.channel_state (channel_id, team_id, level)
+select public.channel_of(v.scope, v.id), public.person_of('5eed0000-0000-4000-8001-00000000000a', v.account), v.level
+from (values
+  ('5eed0000-0000-4000-8000-000000000003'::uuid, 'board', '5eed0000-0000-4000-8003-000000000001'::uuid, 'none'),
   ('5eed0000-0000-4000-8000-000000000003', 'card', '5eed0000-0000-4000-8005-000000001001', 'none'),
   ('5eed0000-0000-4000-8000-000000000004', 'board', '5eed0000-0000-4000-8003-000000000001', 'all'),
   ('5eed0000-0000-4000-8000-000000000004', 'card', '5eed0000-0000-4000-8005-000000001001', 'all'),
-  ('5eed0000-0000-4000-8000-000000000005', 'board', '5eed0000-0000-4000-8003-000000000001', 'mentions_team');
+  ('5eed0000-0000-4000-8000-000000000005', 'board', '5eed0000-0000-4000-8003-000000000001', 'mentions_team')
+) as v(account, scope, id, level);
 
 -- ── the read scope: a user reads their own rows ──────────────────────────
 select pg_temp.act_as('5eed0000-0000-4000-8000-000000000003');
 set local role authenticated;
-select is((select count(*)::int from public.chat_prefs), 2,
+select is((select count(*)::int from public.channel_state), 2,
           'member: reads exactly their own two preference rows');
-select is((select count(*)::int from public.chat_prefs
-            where user_id = '5eed0000-0000-4000-8000-000000000004'),
+select is((select count(*)::int from public.channel_state
+            where level = 'all'),
           0, 'member: no one else''s preference rows are visible');
 reset role;
 
 select pg_temp.act_as('5eed0000-0000-4000-8000-000000000005');
 set local role authenticated;
-select is((select count(*)::int from public.chat_prefs), 1,
-          'a user outside the workspace reads exactly their own row');
-select is((select level from public.chat_prefs
-            where user_id = '5eed0000-0000-4000-8000-000000000005'),
-          'mentions_team', 'the own row''s level is readable');
-select is((select count(*)::int from public.chat_prefs
-            where user_id <> '5eed0000-0000-4000-8000-000000000005'),
-          0, 'a user outside the workspace reads no one else''s rows');
+select is((select count(*)::int from public.channel_state), 0,
+          'a user who left reads no rows, their own included');
+select is(public.get_chat_level('board', '5eed0000-0000-4000-8003-000000000001'), null,
+          'and no level for a board they cannot see');
+select is((select count(*)::int from public.channels), 0,
+          'a user outside the workspace sees no channels');
 reset role;
 
 -- ── the helper: levels for the audience, for callers who see the board ──

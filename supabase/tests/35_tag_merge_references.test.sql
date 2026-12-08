@@ -18,6 +18,15 @@ create extension if not exists pgtap with schema extensions;
 
 select plan(29);
 
+-- Chat and comments as two lists, to keep the assertions readable.
+create temp view board_messages with (security_invoker = true) as
+  select m.*, public.account_of(m.author) as user_id
+  from public.messages m where m.card_id is null;
+create temp view card_comments with (security_invoker = true) as
+  select m.*, public.account_of(m.author) as user_id
+  from public.messages m where m.card_id is not null;
+grant select, update, delete on board_messages, card_comments to anon, authenticated;
+
 -- The session's base role, restored after every impersonated call.
 create temp table base on commit drop as select current_user as role_name;
 
@@ -99,7 +108,7 @@ select ok((pg_temp.mcp('5eed0000-0000-4000-8000-000000000003', 'post_board_messa
    ->>'ok')::boolean, 'fixture: the doomed message is posted');
 select ok((pg_temp.mcp('5eed0000-0000-4000-8000-000000000003', 'delete_board_message',
     jsonb_build_object('message_id',
-      (select id from public.board_messages where body like 'doomed:%')))
+      (select id from pg_temp.board_messages where body like 'doomed:%')))
    ->>'ok')::boolean, 'fixture: the doomed message is tombstoned');
 
 -- A comment by the member citing the source, plus a doomed one.
@@ -113,7 +122,7 @@ select ok((pg_temp.mcp('5eed0000-0000-4000-8000-000000000003', 'add_comment',
    ->>'ok')::boolean, 'fixture: the doomed comment lands');
 select ok((pg_temp.mcp('5eed0000-0000-4000-8000-000000000003', 'delete_comment',
     jsonb_build_object('comment_id',
-      (select id from public.card_comments where body like 'doomed comment:%')))
+      (select id from pg_temp.card_comments where body like 'doomed comment:%')))
    ->>'ok')::boolean, 'fixture: the doomed comment is tombstoned');
 
 -- The card description cites the source AND the target.
@@ -150,7 +159,7 @@ select throws_ok($$
   $$, 'P0001', 'ORB_NOT_FOUND',
   'member: the merge is refused (the delete is owners/admins)');
 
-select is((select body from public.board_messages where body like 'spare:%'),
+select is((select body from pg_temp.board_messages where body like 'spare:%'),
           'spare: [#mspare](tag:5eed0000-0000-4000-8006-0000000000c4)',
           'the refused merge left the citing message untouched');
 
@@ -182,17 +191,17 @@ select is(array(select tag_id::text from public.card_tags
           'card_tags: the source link is now the target''s');
 
 -- Chat: href retargeted, LABEL untouched, the other chip untouched.
-select is((select body from public.board_messages where body like 'chat:%'),
+select is((select body from pg_temp.board_messages where body like 'chat:%'),
           'chat: [#msrc](tag:5eed0000-0000-4000-8006-0000000000c2) plus [#ops](tag:5eed0000-0000-4000-8006-0000000000c3)',
           'chat: the source href retargeted; label and sibling chip stayed as written');
 
 -- A message that already cited the target is byte-identical.
-select is((select body from public.board_messages where body like 'already:%'),
+select is((select body from pg_temp.board_messages where body like 'already:%'),
           'already: [#mtgt](tag:5eed0000-0000-4000-8006-0000000000c2)',
           'a chip already citing the target is untouched');
 
 -- Comment: href retargeted, label untouched.
-select is((select body from public.card_comments where body like 'comment:%'),
+select is((select body from pg_temp.card_comments where body like 'comment:%'),
           'comment: [#msrc](tag:5eed0000-0000-4000-8006-0000000000c2)',
           'comment: the source href retargeted, label kept');
 
@@ -214,10 +223,10 @@ select is((select description from public.cards
           'workspace B: a pasted source href is untouched (workspace-scoped UPDATEs)');
 
 -- Tombstones are skipped: write-time history stays write-time (0077).
-select ok((select body from public.board_messages where body like 'doomed:%')
+select ok((select body from pg_temp.board_messages where body like 'doomed:%')
             like '%(tag:5eed0000-0000-4000-8006-0000000000c1)',
           'the tombstoned message body was not rewritten');
-select ok((select body from public.card_comments where body like 'doomed comment:%')
+select ok((select body from pg_temp.card_comments where body like 'doomed comment:%')
             like '%(tag:5eed0000-0000-4000-8006-0000000000c1)',
           'the tombstoned comment body was not rewritten');
 

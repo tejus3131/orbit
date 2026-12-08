@@ -87,7 +87,7 @@ export const TOOLS: { name: string; args: string; returns: string; note?: string
   {
     name: 'list_board_messages',
     args: 'board_id, cursor?, limit?',
-    returns: '{ items, next_cursor } — board chat, oldest first',
+    returns: '{ items, next_cursor } — board chat, oldest first, author_id = person_id',
   },
   {
     name: 'create_board',
@@ -167,7 +167,7 @@ export const TOOLS: { name: string; args: string; returns: string; note?: string
   {
     name: 'list_comments',
     args: 'card_id, cursor?, limit?',
-    returns: "{ items, next_cursor } — the card's comments, oldest first",
+    returns: "{ items, next_cursor } — the card's comments, oldest first, author_id = person_id",
   },
   {
     name: 'get_card_events',

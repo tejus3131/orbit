@@ -50,8 +50,7 @@ date."
 
 ## Data
 
-Reads `cards`, `card_tags`, `card_assignees`, `boards`, `card_comments`,
-`board_messages`. There's no search index (no full-text search; `ilike`
+Reads `cards`, `card_tags`, `card_assignees`, `boards`, `messages`. There's no search index (no full-text search; `ilike`
 scans).
 
 ## Web surface

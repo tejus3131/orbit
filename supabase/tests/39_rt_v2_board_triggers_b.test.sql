@@ -37,6 +37,15 @@ create extension if not exists pgtap with schema extensions;
 
 select plan(65);
 
+-- Chat and comments as two lists, to keep the assertions readable.
+create temp view board_messages with (security_invoker = true) as
+  select m.*, public.account_of(m.author) as user_id
+  from public.messages m where m.card_id is null;
+create temp view card_comments with (security_invoker = true) as
+  select m.*, public.account_of(m.author) as user_id
+  from public.messages m where m.card_id is not null;
+grant select, update, delete on board_messages, card_comments to anon, authenticated;
+
 -- ── the probes ────────────────────────────────────────────────────────
 -- The session's base role, restored after every impersonated call.
 create temp table base on commit drop as select current_user as role_name;
@@ -341,7 +350,7 @@ select is((select (payload->>'rev')::bigint from realtime.messages
           'card_counters insert: rev equals board_revisions (the comment''s bump, committed first)');
 select pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_delete_comment',
                    jsonb_build_object('comment_id',
-                     (select id from public.card_comments where card_id = (select id from cardf)
+                     (select id from pg_temp.card_comments where card_id = (select id from cardf)
                       and deleted_at is null order by created_at desc limit 1)));
 select is(pg_temp.msgs(pg_temp.topic('board', (select web_id from twins)), 'update',
                        (select id from cardf), 'card_counter'),

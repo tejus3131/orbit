@@ -62,7 +62,7 @@ quiet, and each chat can be set to as loud or quiet as I like."
 
 `notifications` (`account_id`, `event_id`, `seen_at`, `created_at`);
 everything shown comes from the event (`events`: kind, board, card, actor,
-subject team, body and link in `detail`, `agent`). `push_subscriptions`, `chat_prefs`, `user_status`.
+subject team, body and link in `detail`, `agent`). `push_subscriptions`, `channel_state`, `user_status`.
 
 ## Web surface
 

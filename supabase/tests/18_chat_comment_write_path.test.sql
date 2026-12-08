@@ -15,6 +15,15 @@ create extension if not exists pgtap with schema extensions;
 
 select plan(51);
 
+-- Chat and comments as two lists, to keep the assertions readable.
+create temp view board_messages with (security_invoker = true) as
+  select m.*, public.account_of(m.author) as user_id
+  from public.messages m where m.card_id is null;
+create temp view card_comments with (security_invoker = true) as
+  select m.*, public.account_of(m.author) as user_id
+  from public.messages m where m.card_id is not null;
+grant select, update, delete on board_messages, card_comments to anon, authenticated;
+
 -- A notification with the event it points at, named as the assertions
 -- below read it.
 create temp view notices with (security_invoker = true) as
@@ -178,7 +187,7 @@ select is((select count(*)::int from public.events e
           1, 'mcp: the comment.created trail row is agent-stamped');
 
 -- The seq allocation rides the op: both twins got consecutive rows.
-select is((select count(distinct seq)::int from public.card_comments
+select is((select count(distinct seq)::int from pg_temp.card_comments
             where id in ((select (web_data->>'comment_id')::uuid from twins),
                          (select (mcp_data->>'comment_id')::uuid from twins))),
           2, 'each twin carries its own server-assigned seq');
@@ -273,8 +282,9 @@ select is((select count(*)::int from pg_temp.notices n
               and n.body like 'Follower comment%'),
           1, 'the assignee (a follower, default level all) gets the quiet chat row');
 -- Now she mutes the card: the saved pref wins over the follower default.
-insert into public.chat_prefs (user_id, scope_type, scope_id, level) values
-  ('5eed0000-0000-4000-8000-000000000003', 'card', '5eed0000-0000-4000-8005-000000001014', 'none');
+insert into public.channel_state (channel_id, team_id, level) values
+  (public.channel_of('card', '5eed0000-0000-4000-8005-000000001014'),
+   public.person_of('5eed0000-0000-4000-8001-00000000000a', '5eed0000-0000-4000-8000-000000000003'), 'none');
 select is((pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_add_comment',
              jsonb_build_object('card_id', '5eed0000-0000-4000-8005-000000001014'::uuid,
                                 'body', 'Muted follow-up — still no mentions'))
@@ -301,7 +311,7 @@ select is((pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_add_co
                                 'client_op', '5eed00ff-0000-4000-8000-000000000d02'::uuid))
            -> 'data' -> 'message' ->> 'id' is not null),
           true, 'the provisional card id resolves and the comment lands');
-select is((select count(*)::int from public.card_comments
+select is((select count(*)::int from pg_temp.card_comments
             where card_id = (select card_id from tempcard)
               and body = 'Provisional host comment'
               and client_op = '5eed00ff-0000-4000-8000-000000000d02'::uuid),
@@ -321,7 +331,7 @@ select is((select count(*)::int from public.events e
               and e.kind = 'mentioned'
               and e.detail->>'comment_id' = (select comment_id::text from citer)),
           1, 'a card cited in a comment gets the mentioned backlink row');
-select is((select count(*)::int from public.board_messages m
+select is((select count(*)::int from pg_temp.board_messages m
             where m.board_id = '5eed0000-0000-4000-8003-000000000002'::uuid
               and m.body like '%mentioned this board in a comment%'),
           1, 'a board cited in a comment gets the backlink chat message');
@@ -337,7 +347,7 @@ select is((pg_temp.web('5eed0000-0000-4000-8000-000000000003'::uuid, 'mcp_edit_c
                                 'body', 'Edit me'))
            -> 'data' ->> 'edited'),
           'false', 'an unchanged body is a no-op (no edit marker)');
-select is((select edited_at is null from public.card_comments
+select is((select edited_at is null from pg_temp.card_comments
             where id = (select comment_id from editee)),
           true, 'the unchanged save stamped nothing');
 select is((pg_temp.web('5eed0000-0000-4000-8000-000000000003'::uuid, 'mcp_edit_comment',
@@ -345,7 +355,7 @@ select is((pg_temp.web('5eed0000-0000-4000-8000-000000000003'::uuid, 'mcp_edit_c
                                 'body', 'Edited — citing [#fourteen](card:5eed0000-0000-4000-8005-000000001014)'))
            -> 'data' ->> 'edited'),
           'true', 'a changed body edits');
-select is((select edited_at is not null from public.card_comments
+select is((select edited_at is not null from pg_temp.card_comments
             where id = (select comment_id from editee)),
           true, 'the real edit stamps the (edited) marker');
 select is((select count(*)::int from public.events e
@@ -394,7 +404,7 @@ select is((pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_post_b
                                 'body', 'Quiet board chat', 'client_op', '5eed00ff-0000-4000-8000-000000000d03'::uuid)
              ) -> 'data' -> 'message' ->> 'author_name'),
           'Olivia Owner', 'the minted row carries the author identity for the web relay');
-select is((select count(*)::int from public.board_messages
+select is((select count(*)::int from pg_temp.board_messages
             where body = 'Quiet board chat'
               and client_op = '5eed00ff-0000-4000-8000-000000000d03'::uuid),
           1, 'the board message carries the client_op identity stamp');

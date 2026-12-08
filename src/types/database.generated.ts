@@ -121,44 +121,6 @@ isOneToOne: true
       referencedColumns: ["id"]
     }
                   ]
-                },"board_messages": {
-                  Row: {
-                    "agent": boolean,"board_id": string,"body": string,"client_op": string | null,"created_at": string,"deleted_as": string | null,"deleted_as_team_id": string | null,"deleted_at": string | null,"deleted_by": string | null,"edited_at": string | null,"id": string,"seq": number,"user_id": string,"workspace_id": string | null
-                  }
-                  ComputedFields: never
-                  Insert: {
-                    "agent"?: boolean,"board_id": string,"body": string,"client_op"?: string | null,"created_at"?: string,"deleted_as"?: string | null,"deleted_as_team_id"?: string | null,"deleted_at"?: string | null,"deleted_by"?: string | null,"edited_at"?: string | null,"id"?: string,"seq": number,"user_id": string,"workspace_id"?: string | null
-                  }
-                  Update: {
-                    "agent"?: boolean,"board_id"?: string,"body"?: string,"client_op"?: string | null,"created_at"?: string,"deleted_as"?: string | null,"deleted_as_team_id"?: string | null,"deleted_at"?: string | null,"deleted_by"?: string | null,"edited_at"?: string | null,"id"?: string,"seq"?: number,"user_id"?: string,"workspace_id"?: string | null
-                  }
-                  Relationships: [
-                    {
-      foreignKeyName: "board_messages_board_id_fkey"
-      columns: ["board_id"]
-isOneToOne: false
-      referencedRelation: "boards"
-      referencedColumns: ["id"]
-    },{
-      foreignKeyName: "board_messages_deleted_as_team_id_fkey"
-      columns: ["deleted_as_team_id"]
-isOneToOne: false
-      referencedRelation: "teams"
-      referencedColumns: ["id"]
-    },{
-      foreignKeyName: "board_messages_deleted_by_fkey"
-      columns: ["deleted_by"]
-isOneToOne: false
-      referencedRelation: "profiles"
-      referencedColumns: ["id"]
-    },{
-      foreignKeyName: "board_messages_user_id_fkey"
-      columns: ["user_id"]
-isOneToOne: false
-      referencedRelation: "profiles"
-      referencedColumns: ["id"]
-    }
-                  ]
                 },"board_revisions": {
                   Row: {
                     "board_id": string,"revision": number
@@ -283,44 +245,6 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
-                },"card_comments": {
-                  Row: {
-                    "agent": boolean,"board_id": string | null,"body": string,"card_id": string,"client_op": string | null,"created_at": string,"deleted_as": string | null,"deleted_as_team_id": string | null,"deleted_at": string | null,"deleted_by": string | null,"edited_at": string | null,"id": string,"seq": number,"user_id": string,"workspace_id": string | null
-                  }
-                  ComputedFields: never
-                  Insert: {
-                    "agent"?: boolean,"board_id"?: string | null,"body": string,"card_id": string,"client_op"?: string | null,"created_at"?: string,"deleted_as"?: string | null,"deleted_as_team_id"?: string | null,"deleted_at"?: string | null,"deleted_by"?: string | null,"edited_at"?: string | null,"id"?: string,"seq": number,"user_id": string,"workspace_id"?: string | null
-                  }
-                  Update: {
-                    "agent"?: boolean,"board_id"?: string | null,"body"?: string,"card_id"?: string,"client_op"?: string | null,"created_at"?: string,"deleted_as"?: string | null,"deleted_as_team_id"?: string | null,"deleted_at"?: string | null,"deleted_by"?: string | null,"edited_at"?: string | null,"id"?: string,"seq"?: number,"user_id"?: string,"workspace_id"?: string | null
-                  }
-                  Relationships: [
-                    {
-      foreignKeyName: "card_comments_card_id_fkey"
-      columns: ["card_id"]
-isOneToOne: false
-      referencedRelation: "cards"
-      referencedColumns: ["id"]
-    },{
-      foreignKeyName: "card_comments_deleted_as_team_id_fkey"
-      columns: ["deleted_as_team_id"]
-isOneToOne: false
-      referencedRelation: "teams"
-      referencedColumns: ["id"]
-    },{
-      foreignKeyName: "card_comments_deleted_by_fkey"
-      columns: ["deleted_by"]
-isOneToOne: false
-      referencedRelation: "profiles"
-      referencedColumns: ["id"]
-    },{
-      foreignKeyName: "card_comments_user_id_fkey"
-      columns: ["user_id"]
-isOneToOne: false
-      referencedRelation: "profiles"
-      referencedColumns: ["id"]
-    }
-                  ]
                 },"card_counters": {
                   Row: {
                     "board_id": string | null,"card_id": string,"comment_count": number,"last_comment_at": string | null
@@ -405,59 +329,89 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
-                },"chat_prefs": {
+                },"channel_access": {
                   Row: {
-                    "level": string,"scope_id": string,"scope_type": string,"updated_at": string,"user_id": string
+                    "access": string,"channel_id": string,"team_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "level"?: string,"scope_id": string,"scope_type": string,"updated_at"?: string,"user_id": string
+                    "access": string,"channel_id": string,"team_id": string
                   }
                   Update: {
-                    "level"?: string,"scope_id"?: string,"scope_type"?: string,"updated_at"?: string,"user_id"?: string
+                    "access"?: string,"channel_id"?: string,"team_id"?: string
                   }
                   Relationships: [
                     {
-      foreignKeyName: "chat_prefs_user_id_fkey"
-      columns: ["user_id"]
+      foreignKeyName: "channel_access_channel_id_fkey"
+      columns: ["channel_id"]
 isOneToOne: false
-      referencedRelation: "profiles"
+      referencedRelation: "channels"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "channel_access_team_id_fkey"
+      columns: ["team_id"]
+isOneToOne: false
+      referencedRelation: "teams"
       referencedColumns: ["id"]
     }
                   ]
-                },"chat_seen": {
+                },"channel_state": {
                   Row: {
-                    "scope_id": string,"scope_type": string,"seen_at": string,"user_id": string
+                    "channel_id": string,"last_read_seq": number,"level": string | null,"team_id": string,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "scope_id": string,"scope_type": string,"seen_at"?: string,"user_id": string
+                    "channel_id": string,"last_read_seq"?: number,"level"?: string | null,"team_id": string,"updated_at"?: string
                   }
                   Update: {
-                    "scope_id"?: string,"scope_type"?: string,"seen_at"?: string,"user_id"?: string
+                    "channel_id"?: string,"last_read_seq"?: number,"level"?: string | null,"team_id"?: string,"updated_at"?: string
                   }
                   Relationships: [
                     {
-      foreignKeyName: "chat_seen_user_id_fkey"
-      columns: ["user_id"]
+      foreignKeyName: "channel_state_channel_id_fkey"
+      columns: ["channel_id"]
 isOneToOne: false
-      referencedRelation: "profiles"
+      referencedRelation: "channels"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "channel_state_team_id_fkey"
+      columns: ["team_id"]
+isOneToOne: false
+      referencedRelation: "teams"
       referencedColumns: ["id"]
     }
                   ]
-                },"chat_seq": {
+                },"channels": {
                   Row: {
-                    "kind": string,"last": number,"scope": string
+                    "archived_at": string | null,"board_id": string | null,"card_id": string | null,"created_at": string,"dm_key": string | null,"id": string,"kind": string,"last_seq": number,"name": string | null,"workspace_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "kind": string,"last"?: number,"scope": string
+                    "archived_at"?: string | null,"board_id"?: string | null,"card_id"?: string | null,"created_at"?: string,"dm_key"?: string | null,"id"?: string,"kind": string,"last_seq"?: number,"name"?: string | null,"workspace_id": string
                   }
                   Update: {
-                    "kind"?: string,"last"?: number,"scope"?: string
+                    "archived_at"?: string | null,"board_id"?: string | null,"card_id"?: string | null,"created_at"?: string,"dm_key"?: string | null,"id"?: string,"kind"?: string,"last_seq"?: number,"name"?: string | null,"workspace_id"?: string
                   }
                   Relationships: [
-                    
+                    {
+      foreignKeyName: "channels_board_id_fkey"
+      columns: ["board_id"]
+isOneToOne: false
+      referencedRelation: "boards"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "channels_card_id_fkey"
+      columns: ["card_id"]
+isOneToOne: false
+      referencedRelation: "cards"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "channels_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: false
+      referencedRelation: "workspaces"
+      referencedColumns: ["id"]
+    }
                   ]
                 },"events": {
                   Row: {
@@ -566,6 +520,68 @@ isOneToOne: false
       columns: ["user_id"]
 isOneToOne: false
       referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"messages": {
+                  Row: {
+                    "agent": boolean,"author": string,"board_id": string | null,"body": string,"card_id": string | null,"channel_id": string,"client_op": string | null,"created_at": string,"deleted_as": string | null,"deleted_as_team_id": string | null,"deleted_at": string | null,"deleted_by": string | null,"edited_at": string | null,"id": string,"reply_to": string | null,"seq": number,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "agent"?: boolean,"author": string,"board_id"?: string | null,"body": string,"card_id"?: string | null,"channel_id": string,"client_op"?: string | null,"created_at"?: string,"deleted_as"?: string | null,"deleted_as_team_id"?: string | null,"deleted_at"?: string | null,"deleted_by"?: string | null,"edited_at"?: string | null,"id"?: string,"reply_to"?: string | null,"seq": number,"workspace_id": string
+                  }
+                  Update: {
+                    "agent"?: boolean,"author"?: string,"board_id"?: string | null,"body"?: string,"card_id"?: string | null,"channel_id"?: string,"client_op"?: string | null,"created_at"?: string,"deleted_as"?: string | null,"deleted_as_team_id"?: string | null,"deleted_at"?: string | null,"deleted_by"?: string | null,"edited_at"?: string | null,"id"?: string,"reply_to"?: string | null,"seq"?: number,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "messages_author_fkey"
+      columns: ["author"]
+isOneToOne: false
+      referencedRelation: "teams"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "messages_board_id_fkey"
+      columns: ["board_id"]
+isOneToOne: false
+      referencedRelation: "boards"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "messages_card_id_fkey"
+      columns: ["card_id"]
+isOneToOne: false
+      referencedRelation: "cards"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "messages_channel_id_fkey"
+      columns: ["channel_id"]
+isOneToOne: false
+      referencedRelation: "channels"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "messages_deleted_as_team_id_fkey"
+      columns: ["deleted_as_team_id"]
+isOneToOne: false
+      referencedRelation: "teams"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "messages_deleted_by_fkey"
+      columns: ["deleted_by"]
+isOneToOne: false
+      referencedRelation: "teams"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "messages_reply_to_fkey"
+      columns: ["reply_to"]
+isOneToOne: false
+      referencedRelation: "messages"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "messages_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: false
+      referencedRelation: "workspaces"
       referencedColumns: ["id"]
     }
                   ]
@@ -982,9 +998,6 @@ isOneToOne: false
 "allocate_card_position":
 { Args: { "p_list_id": string }; Returns: number
                            },
-"allocate_chat_seq":
-{ Args: { "p_kind": string,"p_scope": string }; Returns: number
-                           },
 "allocate_list_position":
 { Args: { "p_board_id": string }; Returns: number
                            },
@@ -993,6 +1006,12 @@ isOneToOne: false
                            },
 "changes_since_board":
 { Args: { "p_board_id": string,"p_limit"?: number,"p_since_rev": number }; Returns: Json
+                           },
+"channel_access_of":
+{ Args: { "p_account_id": string,"p_channel_id": string }; Returns: string
+                           },
+"channel_of":
+{ Args: { "p_scope_id": string,"p_scope_type": string }; Returns: string
                            },
 "chat_audience_level":
 { Args: { "p_board_id": string,"p_card_id": string,"p_user_id": string }; Returns: string
@@ -1006,8 +1025,14 @@ isOneToOne: false
 "delete_comment":
 { Args: { "p_id": string }; Returns: Json
                            },
+"delete_message":
+{ Args: { "p_entity": string,"p_id": string }; Returns: Json
+                           },
 "end_membership":
 { Args: { "p_account_id": string,"p_workspace_id": string }; Returns: undefined
+                           },
+"get_chat_level":
+{ Args: { "p_scope_id": string,"p_scope_type": string }; Returns: string
                            },
 "get_chat_seen":
 { Args: { "p_scope_id": string,"p_scope_type": string }; Returns: string
@@ -1291,6 +1316,9 @@ isOneToOne: false
 "mcp_write_error":
 { Args: { "p_board": string,"p_what": string }; Returns: string
                            },
+"next_message_seq":
+{ Args: { "p_channel_id": string }; Returns: number
+                           },
 "notify":
 { Args: { "p_rows": Json }; Returns: undefined
                            },
@@ -1332,6 +1360,9 @@ isOneToOne: false
 "person_of":
 { Args: { "p_account_id": string,"p_workspace_id": string }; Returns: string
                            },
+"post_message":
+{ Args: { "p_body": string,"p_channel_id": string,"p_client_op"?: string }; Returns: Json
+                           },
 "purge_board":
 { Args: { "p_board_id": string }; Returns: Json
                            },
@@ -1364,6 +1395,9 @@ isOneToOne: false
                            },
 "set_board_retired":
 { Args: { "p_board_id": string,"p_retired": boolean }; Returns: boolean
+                           },
+"set_chat_level":
+{ Args: { "p_level": string,"p_scope_id": string,"p_scope_type": string }; Returns: undefined
                            },
 "set_workspace_role":
 { Args: { "p_account_id": string,"p_role": string,"p_workspace_id": string }; Returns: undefined
@@ -1400,6 +1434,9 @@ isOneToOne: false
                            },
 "user_can_grant":
 { Args: { "p_board_id": string,"p_team_id": string }; Returns: boolean
+                           },
+"user_channel_access":
+{ Args: { "p_channel_id": string }; Returns: string
                            },
 "user_is_team_admin_on_board":
 { Args: { "p_board_id": string }; Returns: boolean

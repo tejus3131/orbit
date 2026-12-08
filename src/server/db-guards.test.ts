@@ -208,7 +208,7 @@ d('DB guards (local stack)', () => {
     // invented ids.
     const sourceId = '88888888-8888-8888-8888-888888888888';
     sql(
-      `insert into public.board_messages (id, board_id, user_id, body, seq) select '${sourceId}'::uuid, '${BOARD}', '${OWNER}', 'see [target](board:${targetBoard})', public.allocate_chat_seq('board_message', '${BOARD}')`,
+      `insert into public.messages (id, channel_id, author, body, seq) select '${sourceId}'::uuid, c.id, '${OWNER}', 'see [target](board:${targetBoard})', public.next_message_seq(c.id) from public.channels c where c.kind = 'board' and c.board_id = '${BOARD}'`,
     );
     const run = () =>
       sql(
@@ -224,7 +224,7 @@ d('DB guards (local stack)', () => {
     expect(Number(first)).toBe(1);
     expect(Number(retry)).toBe(0); // the deterministic client_op dedupes
     const rows = sql(
-      `select count(*) from public.board_messages where board_id = '${targetBoard}' and client_op is not null`,
+      `select count(*) from public.messages where board_id = '${targetBoard}' and card_id is null and client_op is not null`,
     ).trim();
     expect(rows).toBe('1');
   });
@@ -235,7 +235,7 @@ d('DB guards (local stack)', () => {
     ).trim();
     const sourceId = '77777777-7777-7777-7777-777777777777';
     sql(
-      `insert into public.board_messages (id, board_id, user_id, body, seq) select '${sourceId}'::uuid, '${BOARD}', '${OWNER}', 'see [Polish target](board:${targetBoard})', public.allocate_chat_seq('board_message', '${BOARD}')`,
+      `insert into public.messages (id, channel_id, author, body, seq) select '${sourceId}'::uuid, c.id, '${OWNER}', 'see [Polish target](board:${targetBoard})', public.next_message_seq(c.id) from public.channels c where c.kind = 'board' and c.board_id = '${BOARD}'`,
     );
     sql(
       "select set_config('role', 'authenticated', false)",
@@ -243,7 +243,7 @@ d('DB guards (local stack)', () => {
       `select public.log_board_mentions('see [Polish target](board:${targetBoard})', 'chat', '${BOARD}', null, '${sourceId}'::uuid)`,
     );
     const body = sql(
-      `select body from public.board_messages where board_id = '${targetBoard}' and client_op is not null`,
+      `select body from public.messages where board_id = '${targetBoard}' and card_id is null and client_op is not null`,
     ).trim();
     // The actor is named — a real mention chip, so renames follow the
     // profile like every other member chip.

@@ -144,7 +144,8 @@ const authorOf = (
  *  carries (0133 excludes them from every broadcast), keyed by row id.
  *  Names resolve at render time from the roster (tombstoneLine), so the
  *  read needs the stamps only. */
-const TOMBSTONE_COLUMNS = 'id, deleted_at, deleted_by, deleted_as, deleted_as_team_id';
+const TOMBSTONE_COLUMNS =
+  'id, deleted_at, deleted_as, deleted_as_team_id, deleter:teams!messages_deleted_by_fkey(account_id)';
 
 // ── the per-board topic ────────────────────────────────────────────────
 
@@ -239,7 +240,7 @@ export function createRtV2BoardTopic(boardId: string, deps: RtV2TopicDeps = {}):
     ...existing,
     body: '',
     deleted_at: (read.deleted_at as string | null) ?? new Date().toISOString(),
-    deleted_by: (read.deleted_by as string | null) ?? null,
+    deleted_by: (read.deleter as { account_id: string | null } | null)?.account_id ?? null,
     deleted_as: (read.deleted_as as BoardMessageRow['deleted_as']) ?? null,
     deleted_as_team_id: (read.deleted_as_team_id as string | null) ?? null,
   });
@@ -412,7 +413,7 @@ export function createRtV2BoardTopic(boardId: string, deps: RtV2TopicDeps = {}):
             chatPage = chatPage.filter((entry) => entry.id !== event.id);
             chatVersion += 1;
             changed = true;
-            void readRow('board_messages', TOMBSTONE_COLUMNS, event.id).then((read) => {
+            void readRow('messages', TOMBSTONE_COLUMNS, event.id).then((read) => {
               if (!read) return;
               upsertChat(tombstoneRow(existing, read) as BoardMessageRow);
               wake();
@@ -440,7 +441,7 @@ export function createRtV2BoardTopic(boardId: string, deps: RtV2TopicDeps = {}):
             touchPage(card);
             commentVersion += 1;
             changed = true;
-            void readRow('card_comments', TOMBSTONE_COLUMNS, event.id).then((read) => {
+            void readRow('messages', TOMBSTONE_COLUMNS, event.id).then((read) => {
               if (!read) return;
               upsertComment(card, tombstoneRow(existing, read) as CommentRow);
               wake();

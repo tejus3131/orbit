@@ -69,7 +69,7 @@ points at an id, and the label is resolved at render time:
 
 `notifications` and the events they point at (kinds `mention`,
 `access_request`, `access_provided`, `access_denied`, `access_granted`), `board_access`,
-`events` (`mentioned` backlinks), `board_messages` (board backlinks).
+`events` (`mentioned` backlinks), `messages` (board backlinks).
 Backlink writers: `log_card_mentions`, `log_board_mentions`
 (`SECURITY DEFINER`, so a viewer's mention of a card still logs).
 

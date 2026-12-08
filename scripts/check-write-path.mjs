@@ -47,10 +47,6 @@ const ALLOW = {
     // A per-user profile preference, no workspace data, no MCP tool.
     profiles: 'theme: per-user preference, no MCP surface',
   },
-  'chat-prefs.ts': {
-    // Per-user UI state (collapsed panels), not domain data.
-    chat_prefs: 'per-user UI state, no MCP surface',
-  },
   'mcp-auth.ts': {
     // The MCP browser-auth handshake ISSUER: single-use codes the
     // edge function consumes; the op twins here are the issuer itself.

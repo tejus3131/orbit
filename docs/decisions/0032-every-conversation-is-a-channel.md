@@ -1,6 +1,6 @@
 # ADR-0032: Every conversation is a channel
 
-**Status:** Accepted · **Date:** 2026-12-08 · **RFC:** [data model](../rfcs/2026-12-data-model.md#channels) · **Implementation:** not started
+**Status:** Accepted · **Date:** 2026-12-08 · **RFC:** [data model](../rfcs/2026-12-data-model.md#channels) · **Implementation:** in progress (board and card channels, stage 1 slice 5)
 
 **Type:** Decision · **Owner:** Tejus Gupta · **Describes:** target · **Last verified:** 2026-12-08
 

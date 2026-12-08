@@ -71,10 +71,12 @@ begin
     when 'tags'               then $q$select count(*) from public.tags where workspace_id = '5eed0000-0000-4000-8001-00000000000a'$q$
     when 'events'             then $q$select count(*) from public.events where workspace_id = '5eed0000-0000-4000-8001-00000000000a'$q$
     when 'notifications'      then $q$select count(*) from pg_temp.notices$q$
+    when 'board_messages'     then format('select count(*) from public.messages where card_id is null and board_id = any(%s)', a_boards)
+    when 'card_comments'      then format('select count(*) from public.messages where card_id is not null and board_id = any(%s)', a_boards)
     when 'api_tokens'         then $q$select count(*) from public.api_tokens$q$
     when 'boards'             then format('select count(*) from public.boards where id = any(%s)', a_boards)
     else format('select count(*) from public.%I t where %s = any(%s)', p_table,
-                case when p_table in ('card_tags', 'card_assignees', 'card_comments', 'card_counters', 'card_attachments')
+                case when p_table in ('card_tags', 'card_assignees', 'card_counters', 'card_attachments')
                        -- A-board cards: 8005-00000000[1-4]NNN
                        then $c$('5eed0000-0000-4000-8003-00000000000' || substr(t.card_id::text, 33, 1))::uuid$c$
                      else 't.board_id' end,
@@ -128,11 +130,11 @@ select throws_ok(
     values ('x', '5eed0000-0000-4000-8000-000000000003', 'c', 'http://localhost', 'x')$$,
   '42501', null, 'outsider: mcp_auth_codes insert for another user refused');
 select throws_ok(
-  $$insert into public.chat_prefs (user_id, scope_type, scope_id) values ('5eed0000-0000-4000-8000-000000000003', 'board', '5eed0000-0000-4000-8003-000000000001')$$,
-  '42501', null, 'outsider: chat_prefs insert for another user refused');
+  $$insert into public.channel_state (channel_id, team_id, level) values (gen_random_uuid(), gen_random_uuid(), 'all')$$,
+  '42501', null, 'outsider: channel_state is written by its functions only');
 select throws_ok(
-  $$insert into public.chat_seen (user_id, scope_type, scope_id) values ('5eed0000-0000-4000-8000-000000000003', 'board', '5eed0000-0000-4000-8003-000000000001')$$,
-  '42501', null, 'outsider: chat_seen insert for another user refused');
+  $$select public.set_chat_level('board', '5eed0000-0000-4000-8003-000000000001', 'all')$$,
+  'P0001', null, 'outsider: no level on a conversation they cannot read');
 select throws_ok(
   $$insert into public.push_subscriptions (user_id, endpoint, p256dh, auth) values ('5eed0000-0000-4000-8000-000000000003', 'https://push.example.test/x', 'k', 'a')$$,
   '42501', null, 'outsider: push_subscriptions insert for another user refused');
@@ -154,7 +156,7 @@ select is((select count(*)::int from public.workspaces), 2, 'member: both worksp
 select is((select count(*)::int from public.profiles), 5, 'member: self + peers from both workspaces (not the outsider)');
 select is(pg_temp.a_rows('api_tokens'), 3, 'member: their own three tokens');
 select is(pg_temp.a_rows('notifications'), 2, 'member: their own notifications');
-select is((select count(*)::int from public.chat_prefs), 0, 'member: chat_prefs readable, none seeded');
+select is((select count(*)::int from public.channel_state), 0, 'member: channel_state readable, none seeded');
 reset role;
 
 -- ── viewer: view-only means view-only ───────────────────────────────────
@@ -180,10 +182,10 @@ select throws_ok(
   $$insert into public.card_assignees (card_id, team_id) values ('5eed0000-0000-4000-8005-000000004001', public.person_of('5eed0000-0000-4000-8001-00000000000a', '5eed0000-0000-4000-8000-000000000004'))$$,
   '42501', null, 'viewer: card_assignees insert on a view-only board refused');
 select throws_ok(
-  $$insert into public.board_messages (board_id, user_id, body, seq) values ('5eed0000-0000-4000-8003-000000000004', '5eed0000-0000-4000-8000-000000000004', 'nope', 999)$$,
-  '42501', null, 'viewer: board chat on a view-only board refused');
+  $$select public.post_message(public.channel_of('board', '5eed0000-0000-4000-8003-000000000004'), 'nope')$$,
+  'P0001', null, 'viewer: board chat on a view-only board refused');
 select lives_ok(
-  $$insert into public.card_comments (card_id, user_id, body, seq) values ('5eed0000-0000-4000-8005-000000004001', '5eed0000-0000-4000-8000-000000000004', 'viewers may comment', 999)$$,
+  $$select public.post_message(public.channel_of('card', '5eed0000-0000-4000-8005-000000004001'), 'viewers may comment')$$,
   'viewer: card comments stay open on a view-only board');
 select is(pg_temp.affected($$update public.tags set name = 'hijacked' where workspace_id = '5eed0000-0000-4000-8001-00000000000a'$$), 0, 'viewer (plain member): tags update is admin-only');
 select is(pg_temp.affected($$update public.workspaces set name = 'hijacked'$$), 0,
@@ -205,7 +207,7 @@ values ('5eed0000-0000-4000-8000-000000000003', 'invite', 'spoof')
   '42501', null, 'anon: board-less notification insert refused');
 select throws_ok($$select count(*) from public.board_seq$$, '42501', null, 'anon: board_seq refused');
 select throws_ok($$select count(*) from public.list_seq$$, '42501', null, 'anon: list_seq refused');
-select throws_ok($$select count(*) from public.chat_seq$$, '42501', null, 'anon: chat_seq refused');
+select is((select count(*)::int from public.messages) + (select count(*)::int from public.channels), 0, 'anon: no channels or messages');
 reset role;
 
 -- ── allocators still work for the API roles (SECURITY DEFINER) ─────────
@@ -213,9 +215,8 @@ select pg_temp.act_as('member');
 set local role authenticated;
 select throws_ok($$select count(*) from public.list_seq$$, '42501', null, 'member: list_seq not readable directly');
 select cmp_ok(public.allocate_card_position('5eed0000-0000-4000-8004-000000000041')
-                + public.allocate_list_position('5eed0000-0000-4000-8003-000000000001')
-                + public.allocate_chat_seq('board_message', '5eed0000-0000-4000-8003-000000000001')::float8,
-              '>', 0::float8, 'member: the three allocators still run through RLS-closed counters');
+                + public.allocate_list_position('5eed0000-0000-4000-8003-000000000001'),
+              '>', 0::float8, 'member: the allocators still run through RLS-closed counters');
 reset role;
 
 -- ── push endpoints follow the browser's current account (0087) ─────────
@@ -252,7 +253,7 @@ select is(
           and (not c.relrowsecurity
                or has_table_privilege('anon', c.oid, 'select, insert, update, delete')
                or has_table_privilege('authenticated', c.oid, 'select, insert, update, delete'))
-          and c.relname in ('board_seq', 'list_seq', 'chat_seq')
+          and c.relname in ('board_seq', 'list_seq')
         order by 1),
   '{}'::text[], 'allocator tables are closed to the API roles');
 

@@ -30,8 +30,8 @@ board. I can let editors invite others themselves."
   creator's person team, and that team is kept as history. Owners and
   admins manage the boards of people who left.
 - **View access:** reads everything, and can comment on cards
-  (`comments_insert_member` needs any access, `0004`). Can't post in
-  board chat (`board_messages_insert` needs `edit`, `0023`) or change
+  (`user_channel_access`, `0144`). Can't post in
+  board chat (that needs `edit`) or change
   boards, lists, or cards (`boards_update_edit`, list and card policies).
   MCP writes on a view-only board return a read-only error
   (`mcp_write_error`, `0053`).

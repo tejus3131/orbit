@@ -194,6 +194,15 @@ $$;
 
 select plan(57);
 
+-- Chat and comments as two lists, to keep the assertions readable.
+create temp view board_messages with (security_invoker = true) as
+  select m.*, public.account_of(m.author) as user_id
+  from public.messages m where m.card_id is null;
+create temp view card_comments with (security_invoker = true) as
+  select m.*, public.account_of(m.author) as user_id
+  from public.messages m where m.card_id is not null;
+grant select, update, delete on board_messages, card_comments to anon, authenticated;
+
 -- ── 1. the config is closed to signed-in people ──────────────────────────
 select is(pg_temp.as_user((select olivia from ids),
           $$update public.rate_limits set max_count = 99$$),
@@ -430,32 +439,25 @@ select is(pg_temp.as_user((select mia from ids), format(
           (select roadmap from ids), (select backlog from ids), (select mia from ids))),
           'ok', 'a fresh minute window lets the same insert through');
 
--- ── 8. comments: 60 per minute (direct inserts; viewers comment too) ─────
+-- ── 8. comments: 60 per minute (the one sending function) ────────────────
 delete from public.rate_limit_counters;
--- seq is NOT NULL (0035) with no default: every direct insert allocates
--- it through the shared counter, exactly like the per-op writers do.
 select is(pg_temp.as_user((select mia from ids), format(
-          $s$insert into public.card_comments (card_id, user_id, body, seq)
-            select %L, %L, 'Direct comment ' || g,
-                   public.allocate_chat_seq('card_comment', %L)
+          $s$select public.post_message(public.channel_of('card', %L), 'Direct comment ' || g)
             from generate_series(1, 60) g$s$,
-          (select id from first_card), (select mia from ids), (select id from first_card))),
-          'ok', '60 direct comment inserts in the minute land');
+          (select id from first_card))),
+          'ok', '60 comments in the minute land');
 select is(pg_temp.user_verdict((select mia from ids), format(
-          $s$insert into public.card_comments (card_id, user_id, body, seq)
-            values (%L, %L, 'Direct comment 61', public.allocate_chat_seq('card_comment', %L))$s$,
-          (select id from first_card), (select mia from ids), (select id from first_card)), 'minute'),
+          $s$select public.post_message(public.channel_of('card', %L), 'Direct comment 61')$s$,
+          (select id from first_card)), 'minute'),
           'rate_limited',
           'the 61st comment in the minute: RATE_LIMITED');
 update public.rate_limit_counters
   set window_start = window_start - interval '1 minute'
   where limit_name = 'comment_create';
 select is(pg_temp.as_user((select mia from ids), format(
-          $s$insert into public.card_comments (card_id, user_id, body, seq)
-            values (%L, %L, 'Direct comment after',
-                    public.allocate_chat_seq('card_comment', %L))$s$,
-          (select id from first_card), (select mia from ids), (select id from first_card))),
-          'ok', 'a fresh minute window lets the same insert through');
+          $s$select public.post_message(public.channel_of('card', %L), 'Direct comment after')$s$,
+          (select id from first_card))),
+          'ok', 'a fresh minute window lets the same send through');
 
 -- ── 9. messages: 60 per minute, and mention backlinks are free ────────────
 delete from public.rate_limit_counters;
@@ -467,32 +469,27 @@ select lives_ok($w$
   $w$, 'a message mentioning another board lands');
 select is(pg_temp.hits('message_create', (select mia from ids)), 1::bigint,
           'the mention backlink did not spend message budget (orbit.rate_exempt)');
-select is((select count(*) from public.board_messages
+select is((select count(*) from pg_temp.board_messages
            where board_id = (select platform from ids)
              and body like '%mentioned this board%'),
           1::bigint, 'the exempt backlink message itself landed in the other board''s chat');
 select is(pg_temp.as_user((select mia from ids), format(
-          $s$insert into public.board_messages (board_id, user_id, body, seq)
-            select %L, %L, 'Direct message ' || g,
-                   public.allocate_chat_seq('board_message', %L)
+          $s$select public.post_message(public.channel_of('board', %L), 'Direct message ' || g)
             from generate_series(1, 59) g$s$,
-          (select roadmap from ids), (select mia from ids), (select roadmap from ids))),
-          'ok', '59 more direct message inserts reach exactly 60 in the minute');
+          (select roadmap from ids))),
+          'ok', '59 more messages reach exactly 60 in the minute');
 select is(pg_temp.user_verdict((select mia from ids), format(
-          $s$insert into public.board_messages (board_id, user_id, body, seq)
-            values (%L, %L, 'Direct message 61', public.allocate_chat_seq('board_message', %L))$s$,
-          (select roadmap from ids), (select mia from ids), (select roadmap from ids)), 'minute'),
+          $s$select public.post_message(public.channel_of('board', %L), 'Direct message 61')$s$,
+          (select roadmap from ids)), 'minute'),
           'rate_limited',
           'the 61st message in the minute: RATE_LIMITED');
 update public.rate_limit_counters
   set window_start = window_start - interval '1 minute'
   where limit_name = 'message_create';
 select is(pg_temp.as_user((select mia from ids), format(
-          $s$insert into public.board_messages (board_id, user_id, body, seq)
-            values (%L, %L, 'Direct message after',
-                    public.allocate_chat_seq('board_message', %L))$s$,
-          (select roadmap from ids), (select mia from ids), (select roadmap from ids))),
-          'ok', 'a fresh minute window lets the same insert through');
+          $s$select public.post_message(public.channel_of('board', %L), 'Direct message after')$s$,
+          (select roadmap from ids))),
+          'ok', 'a fresh minute window lets the same send through');
 
 -- ── 10. invites: 10 per minute per person, 50 per day per workspace ───────
 delete from public.rate_limit_counters;

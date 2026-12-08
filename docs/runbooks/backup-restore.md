@@ -108,7 +108,7 @@ backup that's never been restored isn't a backup.
 4. Check:
    - row counts for `workspaces`, `boards`, `cards`, `events`,
      `notifications`, `api_tokens` match the dump's counts
-   - `card_counters.comment_count` matches `count(*)` of `card_comments`
+   - `card_counters.comment_count` matches `count(*)` of `messages`
      per card (the trigger-maintained counters from
      `0074_card_counters.sql`; with triggers disabled during restore they
      only stay right if the dump was consistent)

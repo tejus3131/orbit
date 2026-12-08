@@ -201,7 +201,7 @@ select is(
   '{}'::text[], 'the agent stamp and mcp_exec use orbit.agent');
 select is(
   array(select t.tgrelid::regclass::text from pg_trigger t
-        where t.tgname in ('events_agent', 'board_messages_agent', 'card_comments_agent', 'notifications_agent')
+        where t.tgname in ('events_agent', 'messages_agent', 'notifications_agent')
           and t.tgfoid <> 'public.orbit_mark_agent_origin()'::regprocedure
         order by 1),
   '{}'::text[], 'every agent-provenance trigger runs orbit_mark_agent_origin');

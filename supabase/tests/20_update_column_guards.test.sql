@@ -68,7 +68,7 @@ begin
 end $$;
 
 -- Fixtures: a board in workspace B that Mia cannot see (she is a plain
--- member there), with a card; and Mia's own chat_seen row.
+-- member there), with a card; and Mia's own read position.
 insert into public.boards (id, workspace_id, name, created_by)
 values ('5eed0000-0000-4000-8003-0000000000c1',
         '5eed0000-0000-4000-8001-00000000000b', 'Probe C',
@@ -81,9 +81,9 @@ values ('5eed0000-0000-4000-8005-00000000c001',
         '5eed0000-0000-4000-8003-0000000000c1',
         '5eed0000-0000-4000-8004-0000000000c1', 'Probe C card',
         '5eed0000-0000-4000-8000-000000000006');
-insert into public.chat_seen (user_id, scope_type, scope_id, seen_at)
-values ('5eed0000-0000-4000-8000-000000000003', 'board',
-        '5eed0000-0000-4000-8003-000000000001', now());
+insert into public.channel_state (channel_id, team_id, last_read_seq)
+values (public.channel_of('board', '5eed0000-0000-4000-8003-000000000001'),
+        public.person_of('5eed0000-0000-4000-8001-00000000000a', '5eed0000-0000-4000-8000-000000000003'), 1);
 
 -- ── lists: a board editor cannot move a list to another board ──────────
 select pg_temp.act_as('member');
@@ -106,24 +106,24 @@ select is(pg_temp.affected(
       where id = (select v from ids where k = 'list1')$q$),
   1, 'the same editor can still rename the list');
 
--- ── board_messages: an author cannot move a message into another chat ──
+-- ── messages: an author edits the words and nothing else ────────────────
 select throws_ok(
-  $q$update public.board_messages set board_id = (select v from ids where k = 'announce')
+  $q$update public.messages set channel_id = public.channel_of('board', (select v from ids where k = 'announce'))
       where id = (select v from ids where k = 'msg3')$q$,
-  '42501', 'board_messages.board_id cannot change',
+  '42501', 'permission denied for table messages',
   'an author cannot move a message into a chat they may only view');
 select throws_ok(
-  $q$update public.board_messages set board_id = (select v from ids where k = 'beta')
+  $q$update public.messages set channel_id = public.channel_of('board', (select v from ids where k = 'beta'))
       where id = (select v from ids where k = 'msg3')$q$,
-  '42501', 'board_messages.board_id cannot change',
+  '42501', 'permission denied for table messages',
   'an author cannot move a message into a chat on a board they edit either');
 select throws_ok(
-  $q$update public.board_messages set user_id = (select v from ids where k = 'owner')
+  $q$update public.messages set author = public.person_of('5eed0000-0000-4000-8001-00000000000a', (select v from ids where k = 'owner'))
       where id = (select v from ids where k = 'msg3')$q$,
-  '42501', 'new row violates row-level security policy for table "board_messages"',
-  'an author cannot change a message''s author (the policy already refused the new row)');
+  '42501', 'permission denied for table messages',
+  'an author cannot change a message''s author');
 select is(pg_temp.affected(
-  $q$update public.board_messages set body = 'pgtap guard probe', edited_at = now()
+  $q$update public.messages set body = 'pgtap guard probe', edited_at = now()
       where id = (select v from ids where k = 'msg3')$q$),
   1, 'the same author can still edit the body');
 
@@ -191,22 +191,21 @@ select pg_temp.act_as('member');
 set local role authenticated;
 
 select throws_ok(
-  $q$update public.card_comments set card_id = '5eed0000-0000-4000-8005-00000000c001'
+  $q$update public.messages set card_id = '5eed0000-0000-4000-8005-00000000c001'
       where id = (select v from ids where k = 'comment2')$q$,
-  '42501', 'card_comments.card_id cannot change',
+  '42501', 'permission denied for table messages',
   'a comment author cannot retarget the comment at a card they cannot see');
 select throws_ok(
-  $q$update public.card_comments set card_id = '5eed0000-0000-4000-8005-00000000b001'
+  $q$update public.messages set channel_id = public.channel_of('card', '5eed0000-0000-4000-8005-00000000b001')
       where id = (select v from ids where k = 'comment2')$q$,
-  '42501', 'card_comments.card_id cannot change',
+  '42501', 'permission denied for table messages',
   'a comment author cannot move the comment to a card on a board they edit either');
 select throws_ok(
-  $q$update public.card_comments set user_id = (select v from ids where k = 'owner')
-      where id = (select v from ids where k = 'comment2')$q$,
-  '42501', 'new row violates row-level security policy for table "card_comments"',
-  'a comment author cannot change the comment''s author (the policy already refused the new row)');
+  $q$update public.messages set seq = 1 where id = (select v from ids where k = 'comment2')$q$,
+  '42501', 'permission denied for table messages',
+  'a comment author cannot reorder the conversation');
 select is(pg_temp.affected(
-  $q$update public.card_comments set body = 'pgtap guard probe', edited_at = now()
+  $q$update public.messages set body = 'pgtap guard probe', edited_at = now()
       where id = (select v from ids where k = 'comment2')$q$),
   1, 'the same author can still edit the comment');
 select throws_ok(
@@ -229,10 +228,9 @@ select throws_ok(
   '42501', 'new row violates row-level security policy for table "notifications"',
   'a notification stays its owner''s (the policy already refused the new row)');
 select throws_ok(
-  $q$update public.chat_seen set user_id = (select v from ids where k = 'owner')
-      where user_id = (select v from ids where k = 'member')$q$,
-  '42501', 'new row violates row-level security policy for table "chat_seen"',
-  'a seen marker stays its owner''s (the policy already refused the new row)');
+  $q$update public.channel_state set last_read_seq = 999$q$,
+  '42501', 'permission denied for table channel_state',
+  'read positions are written by their function only');
 
 -- ── the MCP path, called the way the edge function calls it ─────────────
 reset role;

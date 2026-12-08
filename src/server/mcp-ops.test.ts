@@ -148,7 +148,7 @@ d('mcp per-op functions (local stack)', () => {
       `select public.mcp_exec('${OWNER}', 'add_comment', jsonb_build_object('card_id', '${cardOut}', 'body', 'hello [member](team:${memberPerson})'))`,
     );
     const commentCount = sql(
-      `select count(*) from public.card_comments where card_id = '${cardOut}'`,
+      `select count(*) from public.messages where card_id = '${cardOut}'`,
     ).trim();
     expect(commentCount).toBe('1');
     const mentionCount = sql(
@@ -162,7 +162,7 @@ d('mcp per-op functions (local stack)', () => {
     ).trim();
     expect(agentFlags).toBe('t');
     const commentAgent = sql(
-      `select agent from public.card_comments where card_id = '${cardOut}'`,
+      `select agent from public.messages where card_id = '${cardOut}'`,
     ).trim();
     expect(commentAgent).toBe('t');
   });

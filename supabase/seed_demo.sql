@@ -182,12 +182,9 @@ from (values
 ) as a(board, team, access);
 
 -- ── conversations ───────────────────────────────────────────────────────
-insert into public.board_messages (board_id, user_id, body, seq, created_at)
-select ('de300000-0000-4000-8003-00000000000' || m.board)::uuid,
-       ('de300000-0000-4000-8000-00000000000' || m.author)::uuid, m.body,
-       public.allocate_chat_seq('board_message',
-                                ('de300000-0000-4000-8003-00000000000' || m.board)::uuid),
-       now() - make_interval(mins => m.ago)
+insert into public.messages (channel_id, author, body, seq, created_at)
+select ch.id, ('de300000-0000-4000-8000-00000000000' || m.author)::uuid, m.body,
+       public.next_message_seq(ch.id), now() - make_interval(mins => m.ago)
 from (values
   (1, 1, 'Roadmap is up to date for this quarter. Shout if something is missing.', 1500),
   (1, 3, 'Drawer designs are nearly there, showing them Thursday.', 240),
@@ -198,11 +195,13 @@ from (values
   (3, 2, 'Invite link bug is mine today.', 130),
   (3, 5, 'Notification count: I can reproduce it.', 45)
 ) as m(board, author, body, ago)
+join public.channels ch
+  on ch.kind = 'board' and ch.board_id = ('de300000-0000-4000-8003-00000000000' || m.board)::uuid
 order by m.ago desc;
 
-insert into public.card_comments (card_id, user_id, body, seq, created_at)
-select c.id, ('de300000-0000-4000-8000-00000000000' || m.author)::uuid, m.body,
-       public.allocate_chat_seq('card_comment', c.id), now() - make_interval(mins => m.ago)
+insert into public.messages (channel_id, author, body, seq, created_at)
+select ch.id, ('de300000-0000-4000-8000-00000000000' || m.author)::uuid, m.body,
+       public.next_message_seq(ch.id), now() - make_interval(mins => m.ago)
 from (values
   ('Redesign the card drawer', 3, 'First pass: comments move beside the description.', 400),
   ('Redesign the card drawer', 1, 'Like it. What happens on a phone?', 350),
@@ -213,6 +212,7 @@ from (values
   ('Interview five teams about handovers', 3, 'Three booked so far.', 600)
 ) as m(title, author, body, ago)
 join public.cards c on c.title = m.title and c.id::text like 'de300000-%'
+join public.channels ch on ch.kind = 'card' and ch.card_id = c.id
 order by m.ago desc;
 
 select public.notify((select jsonb_agg(to_jsonb(x)) from (

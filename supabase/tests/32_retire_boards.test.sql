@@ -17,6 +17,26 @@ create extension if not exists pgtap with schema extensions;
 
 select plan(58);
 
+-- Chat and comments as two lists, to keep the assertions readable.
+create temp view board_messages with (security_invoker = true) as
+  select m.*, public.account_of(m.author) as user_id
+  from public.messages m where m.card_id is null;
+create temp view card_comments with (security_invoker = true) as
+  select m.*, public.account_of(m.author) as user_id
+  from public.messages m where m.card_id is not null;
+grant select, update, delete on board_messages, card_comments to anon, authenticated;
+
+-- A stored message, as the seed writes one (no notifications or events).
+create function pg_temp.say(p_scope text, p_id uuid, p_account uuid, p_body text)
+returns uuid language sql as $say$
+  insert into public.messages (channel_id, author, body, seq)
+  select c.id, p_account, p_body, public.next_message_seq(c.id)
+  from public.channels c
+  where c.kind = p_scope
+    and case p_scope when 'board' then c.board_id else c.card_id end = p_id
+  returning id
+$say$;
+
 -- The session's base role, restored after every impersonated call.
 create temp table base on commit drop as select current_user as role_name;
 
@@ -143,9 +163,8 @@ insert into public.cards (id, board_id, list_id, title, description, position, p
   ('5eed0000-0000-4000-800c-0000000000c2'::uuid, '5eed0000-0000-4000-8003-0000000000c2'::uuid, '5eed0000-0000-4000-800b-0000000000c2'::uuid, 'Still open', '', public.allocate_card_position('5eed0000-0000-4000-800b-0000000000c2'::uuid), 'medium', '5eed0000-0000-4000-8000-000000000001'::uuid, null, null),
   ('5eed0000-0000-4000-800c-0000000000c5'::uuid, '5eed0000-0000-4000-8003-0000000000c5'::uuid, '5eed0000-0000-4000-800b-0000000000c5'::uuid, 'Done here too', '', public.allocate_card_position('5eed0000-0000-4000-800b-0000000000c5'::uuid), 'low', '5eed0000-0000-4000-8000-000000000003'::uuid, now(), '5eed0000-0000-4000-8000-000000000003'::uuid);
 
-insert into public.board_messages (id, board_id, user_id, body, seq) values
-  ('5eed0000-0000-4000-800d-0000000000c1'::uuid, '5eed0000-0000-4000-8003-0000000000c1'::uuid, '5eed0000-0000-4000-8000-000000000001'::uuid, 'the wrap-up thread', 1),
-  ('5eed0000-0000-4000-800d-0000000000c4'::uuid, '5eed0000-0000-4000-8003-0000000000c4'::uuid, '5eed0000-0000-4000-8000-000000000001'::uuid, 'the only work here is chat', 1);
+select pg_temp.say('board', '5eed0000-0000-4000-8003-0000000000c1', '5eed0000-0000-4000-8000-000000000001', 'the wrap-up thread'),
+       pg_temp.say('board', '5eed0000-0000-4000-8003-0000000000c4', '5eed0000-0000-4000-8000-000000000001', 'the only work here is chat');
 
 insert into public.tags (id, workspace_id, name, description) values
   ('5eed0000-0000-4000-800e-0000000000c1'::uuid, '5eed0000-0000-4000-8001-00000000000a'::uuid, 'fixture-attached', 'Delete-leg fixture tag'),
@@ -174,8 +193,7 @@ select public.join_workspace('5eed0000-0000-4000-8001-0000000000e1'::uuid, '5eed
 insert into public.boards (id, workspace_id, name, created_by, description) values
   ('5eed0000-0000-4000-8003-0000000000d1'::uuid, '5eed0000-0000-4000-8001-0000000000e1'::uuid, 'Quiet board', '5eed0000-0000-4000-8000-000000000001'::uuid, 'One message, no cards'),
   ('5eed0000-0000-4000-8003-0000000000d2'::uuid, '5eed0000-0000-4000-8001-0000000000e2'::uuid, 'Card board',  '5eed0000-0000-4000-8000-000000000001'::uuid, 'One card, no messages');
-insert into public.board_messages (id, board_id, user_id, body, seq) values
-  ('5eed0000-0000-4000-800d-0000000000d1'::uuid, '5eed0000-0000-4000-8003-0000000000d1'::uuid, '5eed0000-0000-4000-8000-000000000001'::uuid, 'the only work', 1);
+select pg_temp.say('board', '5eed0000-0000-4000-8003-0000000000d1', '5eed0000-0000-4000-8000-000000000001', 'the only work');
 insert into public.lists (id, board_id, name, position) values
   ('5eed0000-0000-4000-800b-0000000000d2'::uuid, '5eed0000-0000-4000-8003-0000000000d2'::uuid, 'To do', public.allocate_list_position('5eed0000-0000-4000-8003-0000000000d2'::uuid));
 insert into public.cards (id, board_id, list_id, title, description, position, priority, created_by) values
@@ -187,7 +205,7 @@ create temp table c_before on commit drop as
 select
   (select count(*)::int from public.cards where board_id = '5eed0000-0000-4000-8003-0000000000c1'::uuid) as cards,
   (select count(*)::int from public.lists where board_id = '5eed0000-0000-4000-8003-0000000000c1'::uuid) as lists,
-  (select count(*)::int from public.board_messages where board_id = '5eed0000-0000-4000-8003-0000000000c1'::uuid) as messages,
+  (select count(*)::int from pg_temp.board_messages where board_id = '5eed0000-0000-4000-8003-0000000000c1'::uuid) as messages,
   (select count(*)::int from public.events e
     where e.card_id in (select id from public.cards
                         where board_id = '5eed0000-0000-4000-8003-0000000000c1'::uuid)) as events,
@@ -364,7 +382,7 @@ select is(
   'every list is still there');
 
 select is(
-  (select count(*)::int from public.board_messages
+  (select count(*)::int from pg_temp.board_messages
     where board_id = '5eed0000-0000-4000-8003-0000000000c1'::uuid),
   (select messages from c_before),
   'the chat is still there');
@@ -416,9 +434,8 @@ select throws_ok(
   'lists: update refuses (a rename, and 0115 delete is an update)');
 
 select throws_ok(
-  $$insert into public.board_messages (board_id, user_id, body, seq)
-    values ('5eed0000-0000-4000-8003-0000000000c5'::uuid,
-            '5eed0000-0000-4000-8000-000000000001'::uuid, 'Nope', 1)$$,
+  $$select pg_temp.say('board', '5eed0000-0000-4000-8003-0000000000c5',
+                       '5eed0000-0000-4000-8000-000000000001', 'Nope')$$,
   'P0001', 'this board is retired — revive it first',
   'board_messages: insert refuses');
 
@@ -430,9 +447,8 @@ select throws_ok($q$
   'the MCP writer hits the same wall (the op does not restate retirement)');
 
 select throws_ok(
-  $$insert into public.card_comments (card_id, user_id, body, seq)
-    values ('5eed0000-0000-4000-800c-0000000000c5'::uuid,
-            '5eed0000-0000-4000-8000-000000000001'::uuid, 'Nope', 1)$$,
+  $$select pg_temp.say('card', '5eed0000-0000-4000-800c-0000000000c5',
+                       '5eed0000-0000-4000-8000-000000000001', 'Nope')$$,
   'P0001', 'this board is retired — revive it first',
   'card_comments: insert refuses');
 

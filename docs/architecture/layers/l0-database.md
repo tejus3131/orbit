@@ -78,8 +78,9 @@ projection of it.
     acting user keeps its write, because the rule is about who is acting
     and the pgTAP fixtures rely on that.
 11. **Columns that place a row do not change** (0105). `lists.board_id`,
-    `board_messages.board_id`, `card_comments.card_id` and
-    `tags.workspace_id` are fixed for every writer by triggers.
+    `messages.channel_id` and `tags.workspace_id` are fixed for every
+    writer by triggers; a message's `board_id`, `card_id` and
+    `workspace_id` are written from its channel (0144).
     Memberships and workspace roles have no client write path at all
     (0142): clients read them, and database functions change them after
     checking who is acting.
