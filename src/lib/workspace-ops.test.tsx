@@ -128,7 +128,6 @@ const memberDetail = (displayName: string): WorkspaceDetail => ({
       person_id: 'u2',
       role: 'member',
       display_name: displayName,
-      username: null,
       email: 'vic@example.test',
       avatar_url: null,
       created_at: '2026-01-01T00:00:00Z',

@@ -53,7 +53,6 @@ export function mirrorRosterToStore(
           user_id: payload.userId,
           role: payload.role,
           display_name: payload.displayName,
-          username: null,
           email: null,
           avatar_url: payload.avatarUrl,
           created_at: new Date().toISOString(),

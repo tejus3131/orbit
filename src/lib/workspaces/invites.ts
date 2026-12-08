@@ -112,7 +112,7 @@ export async function inviteMember(input: {
   // back null here, which silently skipped the invite notification.
   const admin = createSupabaseServiceClient();
   const { data: profile } = await admin
-    .from('profiles')
+    .from('accounts')
     .select('id')
     .eq('email', email)
     .maybeSingle();

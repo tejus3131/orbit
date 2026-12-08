@@ -56,5 +56,5 @@ export function AddList(props: { onAdd: (name: string) => void }) {
  * comments arrive by relay instantly and by echo durably, whoever wrote
  * them). Opening a card marks its comments seen.
  */
-/** The mentionable handle for a member: username, first name, or email
+/** The mentionable handle for a member: first name or email
  *  handle — the exact string @autocomplete inserts and chips validate. */

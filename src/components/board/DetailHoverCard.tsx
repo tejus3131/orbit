@@ -236,9 +236,6 @@ export function DetailHoverCard(props: {
                 <p class="truncate text-sm font-semibold">
                   {person().display_name ?? person().email}
                 </p>
-                <Show when={person().username}>
-                  <p class="truncate text-xs text-neutral-400">@{person().username}</p>
-                </Show>
                 <Show when={person().email}>
                   <p class="truncate text-xs text-neutral-400">{person().email}</p>
                 </Show>

@@ -95,11 +95,13 @@ export default function PrivacyPolicy() {
 
       <LegalSection n="5" title="How long we keep data">
         <p>
-          Account and content data are kept while your account exists. When you delete your account,
-          the account row and everything it owns (profile, memberships, boards, cards, chats) are
-          deleted immediately; residual copies in encrypted database backups age out within 30 days,
-          and erasure requests extend to those backups on the same schedule. Request logs are kept
-          at most 30 days.
+          Account and content data are kept while your account exists. When you request account
+          deletion, the request takes effect after a 30-day grace period — signing in during those
+          30 days cancels it and everything stays as it was. When the grace ends, the account row
+          and everything it owns (profile, memberships, boards, cards, chats) are deleted; residual
+          copies in encrypted database backups age out within 30 days of that deletion, and erasure
+          requests extend to those backups on the same schedule. Request logs are kept at most 30
+          days.
         </p>
       </LegalSection>
 
@@ -116,8 +118,9 @@ export default function PrivacyPolicy() {
             permissions.
           </li>
           <li>
-            <strong>Erasure</strong> — Profile → "Delete account" removes the account and its
-            content immediately (see the retention note above for backups).
+            <strong>Erasure</strong> — Profile → "Delete account" schedules the deletion: a 30-day
+            grace follows, signing in during it cancels the request, and the account and its content
+            are removed when it ends (see the retention note above for backups).
           </li>
         </ul>
         <p>

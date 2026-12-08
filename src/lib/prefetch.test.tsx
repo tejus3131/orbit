@@ -113,7 +113,7 @@ describe('prefetch by journey', () => {
         name: 'B',
         description: '',
         created_by: 'u1',
-        workspace_id: null,
+        workspace_id: '',
         created_at: '',
         updated_at: '',
         client_op: null,

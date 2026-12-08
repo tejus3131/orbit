@@ -124,7 +124,7 @@ const authorOf = (
       (async () => {
         try {
           const { data } = await client
-            .from('profiles')
+            .from('accounts')
             .select('display_name, avatar_url')
             .eq('id', userId)
             .maybeSingle();

@@ -143,15 +143,12 @@ a row here. A PR that fixes one removes its row.
 
 ## Schema awaiting a decision
 
-_Describes: current._ `card_attachments` (migration 0001, RLS re-cut in
-0004) and its private `card-attachments` storage bucket exist in the
-schema but no code uses them (audit A-53). Decision (card #164): **kept
-until the P8 files RFC decides between reuse and removal.** Dropping the
-table first would force that RFC to re-create the table, its policies
-and the bucket if it chooses reuse, so removal waits for the decision.
-In the meantime nothing builds on it, and it is not a Known violation —
-dead schema breaks no rule above; the RFC closes the question either
-way.
+_Describes: current (0145)._ `card_attachments` was the last entry here:
+the data-model RFC (card #340, migration 0145) decided reuse-or-removal
+by removing — the table and its empty `card-attachments` bucket are
+gone, along with the dead `board_counters` fallback and the unused
+`username` column. Nothing is awaiting a decision; this section stays
+empty until the next "kept until decided" schema appears.
 
 ## Worked example — adding a mutation (target: after Phase 5)
 

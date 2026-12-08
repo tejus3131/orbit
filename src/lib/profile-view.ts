@@ -35,27 +35,33 @@ export async function readUserProfile(userId: string): Promise<PublicProfile | n
   if (!user) return null;
   // RLS shows only peers (plus yourself) — a non-peer renders as null.
   const { data: profile } = await supabase
-    .from('profiles')
+    .from('accounts')
     .select('id, display_name, email, avatar_url')
     .eq('id', userId)
     .maybeSingle();
   if (!profile) return null;
   // Live status (expiry respected).
   let status: PublicProfile['status'] = null;
+  // Status lives on the person teams (0145): every team of the account
+  // wears the same one; the newest stamp wins.
   const { data: statusRow } = await supabase
-    .from('user_status')
-    .select('emoji, label, clear_at, dnd')
-    .eq('user_id', userId)
+    .from('teams')
+    .select('status_emoji, status_label, status_clear_at, status_dnd')
+    .eq('kind', 'person')
+    .eq('account_id', userId)
+    .order('status_updated_at', { ascending: false, nullsFirst: false })
+    .limit(1)
     .maybeSingle();
   if (
     statusRow &&
-    (statusRow.clear_at === null || new Date(statusRow.clear_at).getTime() > Date.now())
+    (statusRow.status_clear_at === null ||
+      new Date(statusRow.status_clear_at).getTime() > Date.now())
   ) {
     status = {
-      emoji: statusRow.emoji ?? null,
-      label: statusRow.label ?? null,
-      dnd: statusRow.dnd ?? false,
-      clearAt: statusRow.clear_at ?? null,
+      emoji: statusRow.status_emoji ?? null,
+      label: statusRow.status_label ?? null,
+      dnd: statusRow.status_dnd ?? false,
+      clearAt: statusRow.status_clear_at ?? null,
     };
   }
   // The teams we share: their team rows in MY workspaces.

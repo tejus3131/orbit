@@ -55,7 +55,7 @@ select is(
 
 select public.end_membership('48000000-0000-0000-0000-0000000000aa', '48000000-0000-0000-0000-000000000002');
 select set_config('request.jwt.claims', '', true);
-delete from public.profiles where id = '48000000-0000-0000-0000-000000000002';
+delete from public.accounts where id = '48000000-0000-0000-0000-000000000002';
 select is(
   (select name from public.teams where id = (select mia from people)),
   'Mia', 'the person team keeps the name after the account is gone');

@@ -127,7 +127,6 @@ const upsertMember = (d: WorkspaceDetail, row: Record<string, unknown>): boolean
       person_id: '',
       role,
       display_name: null,
-      username: null,
       email: null,
       avatar_url: null,
       created_at: typeof row.created_at === 'string' ? row.created_at : new Date().toISOString(),

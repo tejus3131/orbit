@@ -89,7 +89,7 @@ export async function saveTheme(theme: Theme): Promise<boolean> {
   const user = await requireUser(supabase);
   if (!user) throw new Error('Sign in to save your theme');
 
-  const { error } = await supabase.from('profiles').update({ theme: choice }).eq('id', user.id);
+  const { error } = await supabase.from('accounts').update({ theme: choice }).eq('id', user.id);
   if (error) throw new Error(error.message);
 
   const event = getRequestEvent();

@@ -131,7 +131,7 @@ export async function loadWorkspaceDetail(
       .maybeSingle(),
     supabase
       .from('workspace_members')
-      .select('user_id, role, created_at, profiles(display_name, username, email, avatar_url)')
+      .select('user_id, role, created_at, profiles:accounts(display_name, email, avatar_url)')
       .eq('workspace_id', workspaceId)
       .order('created_at'),
     // RLS hides pending invites from non-admins — that's fine, the UI
@@ -229,7 +229,6 @@ export async function loadWorkspaceDetail(
     members: (members ?? []).map((m) => {
       const joined = m.profiles as {
         display_name: string | null;
-        username: string | null;
         email: string | null;
         avatar_url: string | null;
       } | null;
@@ -238,7 +237,6 @@ export async function loadWorkspaceDetail(
         person_id: personOf.get(m.user_id) ?? '',
         role: m.role as WorkspaceRole,
         display_name: joined?.display_name ?? null,
-        username: joined?.username ?? null,
         email: joined?.email ?? null,
         avatar_url: joined?.avatar_url ?? null,
         created_at: m.created_at,
@@ -319,7 +317,7 @@ export async function myProfileForRelay(workspaceId: string): Promise<{
   const role = await myRoleIn(supabase, workspaceId);
   if (!role) return null;
   const { data: profile } = await supabase
-    .from('profiles')
+    .from('accounts')
     .select('display_name, avatar_url')
     .eq('id', user.id)
     .maybeSingle();

@@ -572,7 +572,7 @@ select is(
 -- ── H. account deletion hands a retired board over, mark intact ───────
 
 select lives_ok(
-  $$delete from public.profiles where id = '5eed0000-0000-4000-8000-000000000003'::uuid$$,
+  $$delete from public.accounts where id = '5eed0000-0000-4000-8000-000000000003'::uuid$$,
   'the account deletion completes (the guards let the cascade through)');
 
 select is(

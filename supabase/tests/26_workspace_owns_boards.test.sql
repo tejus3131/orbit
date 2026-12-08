@@ -186,7 +186,7 @@ select is((select count(*)::int from public.workspace_members
 -- ── account deletion keeps the boards ────────────────────────────────────
 
 select lives_ok(
-  $$delete from public.profiles where id = '5eed0000-0000-4000-8000-000000000004'$$,
+  $$delete from public.accounts where id = '5eed0000-0000-4000-8000-000000000004'$$,
   'the account delete completes');
 select is(
   (select created_by from public.boards where id = '5eed0000-0000-4000-8003-000000000008'),

@@ -28,7 +28,7 @@ select concat_ws(' ', 'team', id, name) from public.teams where id::text like ${
 union all
 select concat_ws(' ', 'tag', id, name) from public.tags where id::text like ${SEEDED}
 union all
-select concat_ws(' ', 'profile', id, display_name) from public.profiles where id::text like ${SEEDED}
+select concat_ws(' ', 'account', id, display_name) from public.accounts where id::text like ${SEEDED}
 order by 1`;
 
 export const readSeedState = (): string[] => stackQuery(STATE_SQL);

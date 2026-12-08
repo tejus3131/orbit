@@ -119,7 +119,6 @@ const memberRow = (display_name: string) => ({
   person_id: 'p2',
   role: 'member' as const,
   display_name,
-  username: null,
   email: 'robin@example.test',
   avatar_url: null,
   created_at: '2026-01-01T00:00:00Z',

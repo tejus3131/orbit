@@ -50,7 +50,7 @@ const snapshot = (lists: ListRow[], cards: CardView[]): BoardSnapshot => ({
     name: 'Board',
     description: '',
     created_by: 'u1',
-    workspace_id: null,
+    workspace_id: '',
     created_at: '',
     updated_at: '',
     client_op: null,

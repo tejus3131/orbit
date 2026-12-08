@@ -264,7 +264,7 @@ function seedUser(id: string, email: string, display: string): string {
    -- Upsert, not on-conflict-do-nothing: the auth.users insert trigger
    -- derives profiles.display_name from the email local-part, and the
    -- suite asserts the display names it seeds.
-   insert into public.profiles (id, email, display_name) values ('${id}', '${email}', '${display}')
+   insert into public.accounts (id, email, display_name) values ('${id}', '${email}', '${display}')
    on conflict (id) do update set display_name = excluded.display_name`;
 }
 

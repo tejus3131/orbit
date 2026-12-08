@@ -42,7 +42,7 @@ export type CommentRow = {
  *  rows of one table. The author and whoever deleted it are person teams;
  *  the screens speak in accounts. */
 export const MESSAGE_SELECT =
-  'id, body, created_at, edited_at, deleted_at, deleted_as, deleted_as_team_id, seq, client_op, agent, writer:teams!messages_author_fkey(name, account_id, account:profiles!teams_account_id_fkey(display_name, avatar_url)), deleter:teams!messages_deleted_by_fkey(account_id)';
+  'id, body, created_at, edited_at, deleted_at, deleted_as, deleted_as_team_id, seq, client_op, agent, writer:teams!messages_author_fkey(name, account_id, account:accounts!teams_account_id_fkey(display_name, avatar_url)), deleter:teams!messages_deleted_by_fkey(account_id)';
 
 export type MessageRaw = {
   id: string;

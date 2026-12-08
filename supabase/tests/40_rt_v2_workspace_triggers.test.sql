@@ -541,7 +541,7 @@ select pg_temp.mcp('5eed0000-0000-4000-8000-000000000003'::uuid, 'update_me',
 select is(pg_temp.wsmsgs('5eed0000-0000-4000-8001-00000000000a'::uuid, 'update', 'profile',
                          '5eed0000-0000-4000-8000-000000000003'::uuid),
           1::bigint, 'profiles fan-out: a same-value write is a no-op (display fields unchanged)');
-update public.profiles set theme = 'dark'
+update public.accounts set theme = 'dark'
 where id = '5eed0000-0000-4000-8000-000000000003';
 select is(pg_temp.wsmsgs('5eed0000-0000-4000-8001-00000000000a'::uuid, 'update', 'profile',
                          '5eed0000-0000-4000-8000-000000000003'::uuid)

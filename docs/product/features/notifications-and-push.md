@@ -31,7 +31,7 @@ quiet, and each chat can be set to as loud or quiet as I like."
     separate inbox section
   - level `none`: nothing
 - **Silencing:**
-  - **DND** (`user_status.dnd`, honouring `clear_at`) suppresses toasts
+  - **DND** (`teams.status_dnd` on person teams, honouring `status_clear_at`) suppresses toasts
     in the browser (`NotificationFeed.tsx` → `dndActive`) **and** push
     on the server (`src/server/push.ts` skips DND users). Rows still
     land in the bell (`0030`).
@@ -62,7 +62,7 @@ quiet, and each chat can be set to as loud or quiet as I like."
 
 `notifications` (`account_id`, `event_id`, `seen_at`, `created_at`);
 everything shown comes from the event (`events`: kind, board, card, actor,
-subject team, body and link in `detail`, `agent`). `push_subscriptions`, `channel_state`, `user_status`.
+subject team, body and link in `detail`, `agent`). `push_subscriptions`, `channel_state`, `teams` (person-status columns), `status_settings`.
 
 ## Web surface
 

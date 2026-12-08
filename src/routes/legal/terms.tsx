@@ -90,11 +90,12 @@ export default function Terms() {
 
       <LegalSection n="8" title="Termination and your data">
         <p>
-          You can delete your account at any time (Profile → Delete account); deletion removes your
-          account and its content immediately, subject to the backup retention described in the
-          privacy policy. We may suspend or terminate accounts for acceptable-use violations. On
-          termination, your right to use the service ends; the privacy policy governs what data we
-          retain and for how long.
+          You can request deletion of your account at any time (Profile → Delete account); the
+          deletion takes effect after a 30-day grace period, and signing in during it cancels the
+          request — the privacy policy describes the schedule and the backup retention that follows.
+          We may suspend or terminate accounts for acceptable-use violations. On termination, your
+          right to use the service ends; the privacy policy governs what data we retain and for how
+          long.
         </p>
       </LegalSection>
 

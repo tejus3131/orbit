@@ -362,7 +362,6 @@ describe('CardDrawer re-arm discipline (#244)', () => {
         person_id: 'p2',
         role: 'member',
         display_name: 'Robin',
-        username: null,
         email: 'robin@example.test',
         avatar_url: null,
         created_at: '',

@@ -109,10 +109,10 @@ async function contextFor(supabase: Client, row: NewNotification): Promise<Ctx> 
       ? supabase.from('cards').select('number, title').eq('id', cardId).maybeSingle()
       : Promise.resolve({ data: null }),
     actorId
-      ? supabase.from('profiles').select('display_name').eq('id', actorId).maybeSingle()
+      ? supabase.from('accounts').select('display_name').eq('id', actorId).maybeSingle()
       : Promise.resolve({ data: null }),
     subjectId
-      ? supabase.from('profiles').select('display_name').eq('id', subjectId).maybeSingle()
+      ? supabase.from('accounts').select('display_name').eq('id', subjectId).maybeSingle()
       : Promise.resolve({ data: null }),
     teamId
       ? supabase.from('teams').select('name').eq('id', teamId).maybeSingle()

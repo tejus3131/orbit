@@ -88,7 +88,7 @@ export async function checkMentionAccess(
   if (blocked.length === 0) return [];
   const { data: members } = await supabase
     .from('workspace_members')
-    .select('user_id, workspace_id, profiles(display_name, email)')
+    .select('user_id, workspace_id, profiles:accounts(display_name, email)')
     .in('user_id', blocked)
     .order('created_at');
   const names = new Map(

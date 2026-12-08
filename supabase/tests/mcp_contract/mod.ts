@@ -348,7 +348,7 @@ async function untrustedContentCases(): Promise<void> {
             'authenticated', 'authenticated', 'mcp-contract-outsider@orbit.local', 'x', now(), now(), now(),
             '{"provider":"email","providers":["email"]}', '{"display_name":"Contract Outsider"}', '', '', '', ''
      on conflict do nothing;
-     insert into public.profiles (id, email, display_name) values ('${OUTSIDER}', 'mcp-contract-outsider@orbit.local', 'Contract Outsider')
+     insert into public.accounts (id, email, display_name) values ('${OUTSIDER}', 'mcp-contract-outsider@orbit.local', 'Contract Outsider')
      on conflict (id) do update set display_name = excluded.display_name;
      select public.join_workspace('${world.ws2}', '${OUTSIDER}', 'member')`,
   );

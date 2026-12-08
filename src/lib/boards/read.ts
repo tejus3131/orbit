@@ -340,7 +340,7 @@ const EMPTY_BOARD: BoardSummary = {
   access_delegation: false,
   name: '',
   created_by: '',
-  workspace_id: null,
+  workspace_id: '',
   created_at: '',
   updated_at: '',
   client_op: null,

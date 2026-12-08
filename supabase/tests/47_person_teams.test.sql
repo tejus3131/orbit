@@ -95,7 +95,7 @@ select throws_ok(
      where id = (select id from public.teams where kind = 'group' limit 1)$q$,
   null, null, 'a group team cannot become a person team');
 
-update public.profiles set display_name = 'Mia R'
+update public.accounts set display_name = 'Mia R'
 where id = '47000000-0000-0000-0000-000000000002';
 select is((select name from public.teams where id = (select id from mia)), 'Mia R',
   'a rename follows while they are a member');
@@ -110,7 +110,7 @@ select is(
 select is(
   (select count(*)::int from public.teams where id = (select id from mia)),
   1, 'the person team stays');
-update public.profiles set display_name = 'Mia Later'
+update public.accounts set display_name = 'Mia Later'
 where id = '47000000-0000-0000-0000-000000000002';
 select is((select name from public.teams where id = (select id from mia)), 'Mia R',
   'a former member''s name stays as it was');

@@ -47,7 +47,7 @@ export const accountTools: ToolDef[] = [
   {
     name: 'get_user',
     description:
-      'Profile summary for one user (display name, username, email, avatar). Only users you share a workspace with resolve; anyone else is "user not found or not visible".',
+      'Profile summary for one user (display name, email, avatar). Only users you share a workspace with resolve; anyone else is "user not found or not visible".',
     inputSchema: {
       type: 'object',
       properties: { user_id: { type: 'string', format: 'uuid' } },

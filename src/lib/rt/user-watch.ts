@@ -4,7 +4,7 @@
 // consumed. Both ride the data topics the hub already owns:
 //   * `user:<uid>` (0134, 0139) — a member's OWN workspace_members change
 //     (id-only notice, entity `workspace_member`) and the own-profile
-//     notice (`user_profile`: theme, name, avatar, username changed).
+//     notice (`user_profile`: theme, name, avatar changed).
 //   * `workspace:<id>` — the full `workspace` row (rename, board-creation
 //     policy): the viewer's workspaces, held only when the consumer asks
 //     for them (`workspaceIds`).

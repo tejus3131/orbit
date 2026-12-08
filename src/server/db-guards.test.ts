@@ -93,7 +93,7 @@ d('DB guards (local stack)', () => {
       `insert into auth.identities (id, provider_id, user_id, identity_data, provider, created_at, updated_at)
        values ('${OWNER}', '${OWNER}', '${OWNER}', json_build_object('sub', '${OWNER}', 'email', 'probe@orbit.local', 'email_verified', true, 'phone_verified', false), 'email', now(), now())
        on conflict do nothing`,
-      `insert into public.profiles (id, email, display_name) values ('${OWNER}', 'probe@orbit.local', 'Probe User') on conflict do nothing`,
+      `insert into public.accounts (id, email, display_name) values ('${OWNER}', 'probe@orbit.local', 'Probe User') on conflict do nothing`,
     );
     WS = sql(
       `insert into public.workspaces (name, slug) values ('DB guards ${SLUG}', '${SLUG}') returning id`,
@@ -248,7 +248,7 @@ d('DB guards (local stack)', () => {
     // The actor is named — a real mention chip, so renames follow the
     // profile like every other member chip.
     const actorName = sql(
-      `select coalesce(nullif(display_name, ''), split_part(email, '@', 1)) from public.profiles where id = '${OWNER}'`,
+      `select coalesce(nullif(display_name, ''), split_part(email, '@', 1)) from public.accounts where id = '${OWNER}'`,
     ).trim();
     const actorPerson = sql(`select public.person_of('${WS}', '${OWNER}')`).trim();
     expect(

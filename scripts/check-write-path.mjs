@@ -45,7 +45,7 @@ const ALLOW = {
   },
   'theme.ts': {
     // A per-user profile preference, no workspace data, no MCP tool.
-    profiles: 'theme: per-user preference, no MCP surface',
+    accounts: 'theme: per-user preference, no MCP surface',
   },
   'mcp-auth.ts': {
     // The MCP browser-auth handshake ISSUER: single-use codes the

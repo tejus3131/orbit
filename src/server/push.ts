@@ -186,16 +186,21 @@ export async function pushToUsers(userIds: string[], payload: PushPayload): Prom
   try {
     const supabase = createSupabaseServiceClient();
     // Respect do-not-disturb: no pushes while a status with DND is in
-    // effect (an expired status no longer counts).
+    // effect (an expired status no longer counts). Status lives on the
+    // person teams (0145); every team of the account wears the same one.
     const { data: statuses } = await supabase
-      .from('user_status')
-      .select('user_id, clear_at')
-      .eq('dnd', true)
-      .in('user_id', unique);
+      .from('teams')
+      .select('account_id, status_clear_at')
+      .eq('kind', 'person')
+      .eq('status_dnd', true)
+      .in('account_id', unique);
     const silenced = new Set(
-      ((statuses ?? []) as { user_id: string; clear_at: string | null }[])
-        .filter((row) => row.clear_at === null || new Date(row.clear_at).getTime() > Date.now())
-        .map((row) => row.user_id),
+      ((statuses ?? []) as { account_id: string; status_clear_at: string | null }[])
+        .filter(
+          (row) =>
+            row.status_clear_at === null || new Date(row.status_clear_at).getTime() > Date.now(),
+        )
+        .map((row) => row.account_id),
     );
     const recipients = silenced.size > 0 ? unique.filter((id) => !silenced.has(id)) : unique;
     if (recipients.length === 0) return;

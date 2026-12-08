@@ -91,22 +91,24 @@ select is((pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_set_st
                                  'minutes', 30))
             -> 'data' ->> 'emoji'), '🚀',
           'web: setStatus lands through mcp_set_status');
-select is((select emoji from public.user_status
-            where user_id = '5eed0000-0000-4000-8000-000000000001'::uuid), '🚀',
+select is((select status_emoji from public.teams
+            where kind = 'person' and account_id = '5eed0000-0000-4000-8000-000000000001'::uuid
+            limit 1), '🚀',
           'web: the emoji row landed');
-select is((select dnd from public.user_status
-            where user_id = '5eed0000-0000-4000-8000-000000000001'::uuid), true,
+select is((select status_dnd from public.teams
+            where kind = 'person' and account_id = '5eed0000-0000-4000-8000-000000000001'::uuid
+            limit 1), true,
           'web: dnd landed');
-select ok((select clear_at > now() and clear_at < now() + interval '31 minutes'
-           from public.user_status
-           where user_id = '5eed0000-0000-4000-8000-000000000001'::uuid),
+select ok((select bool_and(status_clear_at > now() and status_clear_at < now() + interval '31 minutes')
+           from public.teams
+           where kind = 'person' and account_id = '5eed0000-0000-4000-8000-000000000001'::uuid),
           'web: minutes armed the self-clearing window');
 select is((pg_temp.mcp('5eed0000-0000-4000-8000-000000000002'::uuid, 'set_status',
               jsonb_build_object('emoji', '☕', 'label', 'focus'))
             -> 'data' ->> 'emoji'), '☕',
           'mcp: set_status lands through mcp_exec');
-select is((select clear_at is null from public.user_status
-            where user_id = '5eed0000-0000-4000-8000-000000000002'::uuid), true,
+select is((select bool_and(status_clear_at is null) from public.teams
+            where kind = 'person' and account_id = '5eed0000-0000-4000-8000-000000000002'::uuid), true,
           'mcp: no minutes key, no expiry');
 -- The full-write rule (0121): every set_status settles the window, the
 -- way the web's always-sent minutes key already did. An ABSENT key is a
@@ -115,8 +117,8 @@ select is((pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_set_st
               jsonb_build_object('emoji', '🚀', 'label', 'still shipping', 'dnd', true))
             -> 'data' ->> 'emoji'), '🚀',
           'web: a re-set without minutes is allowed');
-select is((select clear_at is null from public.user_status
-            where user_id = '5eed0000-0000-4000-8000-000000000001'::uuid), true,
+select is((select bool_and(status_clear_at is null) from public.teams
+            where kind = 'person' and account_id = '5eed0000-0000-4000-8000-000000000001'::uuid), true,
           'web: the absent minutes key settled the window (no limit)');
 -- minutes: null clears it too (the web's explicit "no limit" write).
 select is((pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_set_status',
@@ -124,38 +126,40 @@ select is((pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_set_st
                                  'minutes', null))
             -> 'data' ->> 'emoji'), '🚀',
           'web: a null minutes write is allowed');
-select is((select clear_at is null from public.user_status
-            where user_id = '5eed0000-0000-4000-8000-000000000001'::uuid), true,
+select is((select bool_and(status_clear_at is null) from public.teams
+            where kind = 'person' and account_id = '5eed0000-0000-4000-8000-000000000001'::uuid), true,
           'web: minutes null cleared the window');
 -- The agent surface now arms the same window the web picker arms.
 select is((pg_temp.mcp('5eed0000-0000-4000-8000-000000000002'::uuid, 'set_status',
               jsonb_build_object('emoji', '⏳', 'label', 'away', 'minutes', 30))
             -> 'data' ->> 'emoji'), '⏳',
           'mcp: set_status with minutes lands through mcp_exec');
-select ok((select clear_at > now() and clear_at < now() + interval '31 minutes'
-            from public.user_status
-            where user_id = '5eed0000-0000-4000-8000-000000000002'::uuid),
+select ok((select bool_and(status_clear_at > now() and status_clear_at < now() + interval '31 minutes')
+            from public.teams
+            where kind = 'person' and account_id = '5eed0000-0000-4000-8000-000000000002'::uuid),
           'mcp: minutes armed the self-clearing window');
 -- The #225 drift: an agent re-set after an EXPIRED window must revive
 -- the status, not leave it reading as expired. A stale agent call
 -- without minutes settles the window to "no limit".
-update public.user_status
-set clear_at = now() - interval '1 minute'
-where user_id = '5eed0000-0000-4000-8000-000000000002'::uuid;
+select set_config('orbit.seating', 'on', true);
+update public.teams
+set status_clear_at = now() - interval '1 minute'
+where kind = 'person' and account_id = '5eed0000-0000-4000-8000-000000000002'::uuid;
+select set_config('orbit.seating', '', true);
 select is((pg_temp.mcp('5eed0000-0000-4000-8000-000000000002'::uuid, 'set_status',
               jsonb_build_object('emoji', '☕', 'label', 'back'))
             -> 'data' ->> 'emoji'), '☕',
           'mcp: a re-set over an expired window lands');
-select is((select clear_at is null from public.user_status
-            where user_id = '5eed0000-0000-4000-8000-000000000002'::uuid), true,
+select is((select bool_and(status_clear_at is null) from public.teams
+            where kind = 'person' and account_id = '5eed0000-0000-4000-8000-000000000002'::uuid), true,
           'mcp: the re-set did not keep the expired window');
 -- ... and a re-set that arms a fresh window replaces the expired one.
 select is((pg_temp.mcp('5eed0000-0000-4000-8000-000000000002'::uuid, 'set_status',
               jsonb_build_object('emoji', '⏳', 'label', 'away again', 'minutes', 15))
             -> 'data' ->> 'emoji'), '⏳',
           'mcp: a timed re-set over an expired window lands');
-select ok((select clear_at > now() from public.user_status
-            where user_id = '5eed0000-0000-4000-8000-000000000002'::uuid),
+select ok((select bool_and(status_clear_at > now()) from public.teams
+            where kind = 'person' and account_id = '5eed0000-0000-4000-8000-000000000002'::uuid),
           'mcp: the timed re-set armed a fresh window');
 
 -- ── status presets: save / replace / cap / delete ─────────────────────────
@@ -172,15 +176,15 @@ select is((pg_temp.web('5eed0000-0000-4000-8000-000000000004'::uuid, 'mcp_save_s
               jsonb_build_object('emoji', '🏝️', 'label', 'vacation', 'dnd', false))
             ->> 'ok'), 'true',
           'web: re-saving an existing preset is allowed');
-select is((select jsonb_array_length(presets) from public.user_status
-            where user_id = '5eed0000-0000-4000-8000-000000000004'::uuid), 2,
+select is((select jsonb_array_length(presets) from public.status_settings
+            where account_id = '5eed0000-0000-4000-8000-000000000004'::uuid), 2,
           'web: re-saving replaced, not appended');
 select is((select presets @> '[{"emoji":"🏝️","label":"vacation","dnd":false}]'::jsonb
-           from public.user_status
-           where user_id = '5eed0000-0000-4000-8000-000000000004'::uuid), true,
+           from public.status_settings
+           where account_id = '5eed0000-0000-4000-8000-000000000004'::uuid), true,
           'web: the replacement carried the new dnd');
 -- The cap: nine distinct presets keep the first eight (the app's slice).
-insert into public.user_status (user_id, presets)
+insert into public.status_settings (account_id, presets)
 values ('5eed0000-0000-4000-8000-000000000005'::uuid,
         (select jsonb_agg(jsonb_build_object('emoji', 'e' || n, 'label', 'l' || n, 'dnd', false))
          from generate_series(1, 8) as n));
@@ -188,23 +192,23 @@ select is((pg_temp.web('5eed0000-0000-4000-8000-000000000005'::uuid, 'mcp_save_s
               jsonb_build_object('emoji', 'NEW', 'label', 'ninth', 'dnd', false))
             ->> 'ok'), 'true',
           'web: a ninth preset save is allowed');
-select is((select jsonb_array_length(presets) from public.user_status
-            where user_id = '5eed0000-0000-4000-8000-000000000005'::uuid), 8,
+select is((select jsonb_array_length(presets) from public.status_settings
+            where account_id = '5eed0000-0000-4000-8000-000000000005'::uuid), 8,
           'web: the list keeps its first eight (the app cap)');
 select is((select presets @> '[{"emoji":"e1","label":"l1","dnd":false}]'::jsonb
-           from public.user_status
-           where user_id = '5eed0000-0000-4000-8000-000000000005'::uuid), true,
+           from public.status_settings
+           where account_id = '5eed0000-0000-4000-8000-000000000005'::uuid), true,
           'web: the oldest presets survived the cap');
 -- Delete by zero-based index.
 select is((pg_temp.web('5eed0000-0000-4000-8000-000000000004'::uuid, 'mcp_delete_status_preset',
               jsonb_build_object('index', 0))
             ->> 'ok'), 'true',
           'web: deleteStatusPreset lands through the op');
-select is((select jsonb_array_length(presets) from public.user_status
-            where user_id = '5eed0000-0000-4000-8000-000000000004'::uuid), 1,
+select is((select jsonb_array_length(presets) from public.status_settings
+            where account_id = '5eed0000-0000-4000-8000-000000000004'::uuid), 1,
           'web: the preset at the index is gone');
-select is((select presets -> 0 ->> 'label' from public.user_status
-            where user_id = '5eed0000-0000-4000-8000-000000000004'::uuid), 'vacation',
+select is((select presets -> 0 ->> 'label' from public.status_settings
+            where account_id = '5eed0000-0000-4000-8000-000000000004'::uuid), 'vacation',
           'web: the surviving preset kept its order (a re-save moves to the end, like the app)');
 
 -- ── status: work hours ────────────────────────────────────────────────────
@@ -214,8 +218,8 @@ select is((pg_temp.web('5eed0000-0000-4000-8000-000000000004'::uuid, 'mcp_set_wo
             ->> 'ok'), 'true',
           'web: setWorkHours lands through the op');
 select is((select jsonb_build_object('work_start', work_start, 'work_end', work_end)
-           from public.user_status
-           where user_id = '5eed0000-0000-4000-8000-000000000004'::uuid),
+           from public.status_settings
+           where account_id = '5eed0000-0000-4000-8000-000000000004'::uuid),
           '{"work_start": "09:00", "work_end": "17:30"}'::jsonb,
           'web: the hours landed');
 -- No MCP tool calls this op yet, so the twin is the second web writer:
@@ -224,8 +228,8 @@ select is((pg_temp.web('5eed0000-0000-4000-8000-000000000003'::uuid, 'mcp_set_wo
               jsonb_build_object('start', '08:00', 'end', '16:00'))
             ->> 'ok'), 'true',
           'web: a second writer lands through the op');
-select is((select workdays = '{1,2,3,4,5}' from public.user_status
-            where user_id = '5eed0000-0000-4000-8000-000000000003'::uuid), true,
+select is((select workdays = '{1,2,3,4,5}' from public.status_settings
+            where account_id = '5eed0000-0000-4000-8000-000000000003'::uuid), true,
           'web: absent workdays kept the Mon–Fri default');
 
 -- ── profile: update_me (web clears; agents keep the refusal) ──────────────

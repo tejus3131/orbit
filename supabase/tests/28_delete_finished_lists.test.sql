@@ -646,7 +646,7 @@ select is(
   'true', 'the member''s list deletes (empty)');
 
 select lives_ok(
-  $$delete from public.profiles where id = '5eed0000-0000-4000-8000-000000000003'::uuid$$,
+  $$delete from public.accounts where id = '5eed0000-0000-4000-8000-000000000003'::uuid$$,
   'the account deletion completes (deleted lists do not hold it back)');
 
 select is(

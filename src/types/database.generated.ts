@@ -23,7 +23,41 @@ export type Database = {
           }
         },"public": {
           Tables: {
-            "api_token_events": {
+            "account_deletions": {
+                  Row: {
+                    "account_id": string,"requested_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "account_id": string,"requested_at"?: string
+                  }
+                  Update: {
+                    "account_id"?: string,"requested_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "account_deletions_account_id_fkey"
+      columns: ["account_id"]
+isOneToOne: true
+      referencedRelation: "accounts"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"accounts": {
+                  Row: {
+                    "avatar_url": string | null,"created_at": string,"display_name": string,"email": string,"has_passkey": boolean,"id": string,"theme": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "avatar_url"?: string | null,"created_at"?: string,"display_name"?: string,"email": string,"has_passkey"?: boolean,"id": string,"theme"?: string
+                  }
+                  Update: {
+                    "avatar_url"?: string | null,"created_at"?: string,"display_name"?: string,"email"?: string,"has_passkey"?: boolean,"id"?: string,"theme"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"api_token_events": {
                   Row: {
                     "created_at": string,"detail": NonNullable<Json>,"id": string,"kind": string,"token_id": string,"user_id": string,"workspace_id": string | null
                   }
@@ -45,7 +79,7 @@ isOneToOne: false
       foreignKeyName: "api_token_events_user_id_fkey"
       columns: ["user_id"]
 isOneToOne: false
-      referencedRelation: "profiles"
+      referencedRelation: "accounts"
       referencedColumns: ["id"]
     },{
       foreignKeyName: "api_token_events_workspace_id_fkey"
@@ -71,7 +105,7 @@ isOneToOne: false
       foreignKeyName: "api_tokens_user_id_fkey"
       columns: ["user_id"]
 isOneToOne: false
-      referencedRelation: "profiles"
+      referencedRelation: "accounts"
       referencedColumns: ["id"]
     }
                   ]
@@ -98,26 +132,6 @@ isOneToOne: false
       columns: ["team_id"]
 isOneToOne: false
       referencedRelation: "teams"
-      referencedColumns: ["id"]
-    }
-                  ]
-                },"board_counters": {
-                  Row: {
-                    "board_id": string,"next_number": number
-                  }
-                  ComputedFields: never
-                  Insert: {
-                    "board_id": string,"next_number": number
-                  }
-                  Update: {
-                    "board_id"?: string,"next_number"?: number
-                  }
-                  Relationships: [
-                    {
-      foreignKeyName: "board_counters_board_id_fkey"
-      columns: ["board_id"]
-isOneToOne: true
-      referencedRelation: "boards"
       referencedColumns: ["id"]
     }
                   ]
@@ -163,14 +177,14 @@ isOneToOne: true
                   ]
                 },"boards": {
                   Row: {
-                    "access_delegation": boolean,"client_op": string | null,"created_at": string,"created_by": string | null,"description": string,"id": string,"name": string,"retired_at": string | null,"retired_by": string | null,"updated_at": string,"workspace_id": string | null
+                    "access_delegation": boolean,"client_op": string | null,"created_at": string,"created_by": string | null,"description": string,"id": string,"name": string,"retired_at": string | null,"retired_by": string | null,"updated_at": string,"workspace_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "access_delegation"?: boolean,"client_op"?: string | null,"created_at"?: string,"created_by"?: string | null,"description"?: string,"id"?: string,"name": string,"retired_at"?: string | null,"retired_by"?: string | null,"updated_at"?: string,"workspace_id"?: string | null
+                    "access_delegation"?: boolean,"client_op"?: string | null,"created_at"?: string,"created_by"?: string | null,"description"?: string,"id"?: string,"name": string,"retired_at"?: string | null,"retired_by"?: string | null,"updated_at"?: string,"workspace_id": string
                   }
                   Update: {
-                    "access_delegation"?: boolean,"client_op"?: string | null,"created_at"?: string,"created_by"?: string | null,"description"?: string,"id"?: string,"name"?: string,"retired_at"?: string | null,"retired_by"?: string | null,"updated_at"?: string,"workspace_id"?: string | null
+                    "access_delegation"?: boolean,"client_op"?: string | null,"created_at"?: string,"created_by"?: string | null,"description"?: string,"id"?: string,"name"?: string,"retired_at"?: string | null,"retired_by"?: string | null,"updated_at"?: string,"workspace_id"?: string
                   }
                   Relationships: [
                     {
@@ -216,32 +230,6 @@ isOneToOne: false
       columns: ["team_id"]
 isOneToOne: false
       referencedRelation: "teams"
-      referencedColumns: ["id"]
-    }
-                  ]
-                },"card_attachments": {
-                  Row: {
-                    "card_id": string,"content_type": string | null,"created_at": string,"filename": string,"id": string,"size_bytes": number | null,"storage_path": string,"user_id": string
-                  }
-                  ComputedFields: never
-                  Insert: {
-                    "card_id": string,"content_type"?: string | null,"created_at"?: string,"filename": string,"id"?: string,"size_bytes"?: number | null,"storage_path": string,"user_id": string
-                  }
-                  Update: {
-                    "card_id"?: string,"content_type"?: string | null,"created_at"?: string,"filename"?: string,"id"?: string,"size_bytes"?: number | null,"storage_path"?: string,"user_id"?: string
-                  }
-                  Relationships: [
-                    {
-      foreignKeyName: "card_attachments_card_id_fkey"
-      columns: ["card_id"]
-isOneToOne: false
-      referencedRelation: "cards"
-      referencedColumns: ["id"]
-    },{
-      foreignKeyName: "card_attachments_user_id_fkey"
-      columns: ["user_id"]
-isOneToOne: false
-      referencedRelation: "profiles"
       referencedColumns: ["id"]
     }
                   ]
@@ -519,7 +507,7 @@ isOneToOne: false
       foreignKeyName: "mcp_auth_codes_user_id_fkey"
       columns: ["user_id"]
 isOneToOne: false
-      referencedRelation: "profiles"
+      referencedRelation: "accounts"
       referencedColumns: ["id"]
     }
                   ]
@@ -601,7 +589,7 @@ isOneToOne: false
       foreignKeyName: "notifications_account_id_fkey"
       columns: ["account_id"]
 isOneToOne: false
-      referencedRelation: "profiles"
+      referencedRelation: "accounts"
       referencedColumns: ["id"]
     },{
       foreignKeyName: "notifications_event_id_fkey"
@@ -616,20 +604,6 @@ isOneToOne: false
       referencedRelation: "rt_board_change_log"
       referencedColumns: ["change_id"]
     }
-                  ]
-                },"profiles": {
-                  Row: {
-                    "avatar_url": string | null,"created_at": string,"display_name": string,"email": string,"has_passkey": boolean,"id": string,"theme": string,"username": string | null
-                  }
-                  ComputedFields: never
-                  Insert: {
-                    "avatar_url"?: string | null,"created_at"?: string,"display_name"?: string,"email": string,"has_passkey"?: boolean,"id": string,"theme"?: string,"username"?: string | null
-                  }
-                  Update: {
-                    "avatar_url"?: string | null,"created_at"?: string,"display_name"?: string,"email"?: string,"has_passkey"?: boolean,"id"?: string,"theme"?: string,"username"?: string | null
-                  }
-                  Relationships: [
-                    
                   ]
                 },"push_subscriptions": {
                   Row: {
@@ -647,7 +621,7 @@ isOneToOne: false
       foreignKeyName: "push_subscriptions_user_id_fkey"
       columns: ["user_id"]
 isOneToOne: false
-      referencedRelation: "profiles"
+      referencedRelation: "accounts"
       referencedColumns: ["id"]
     }
                   ]
@@ -707,6 +681,26 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"status_settings": {
+                  Row: {
+                    "account_id": string,"presets": NonNullable<Json>,"updated_at": string,"work_end": string | null,"work_start": string | null,"workdays": (number)[]
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "account_id": string,"presets"?: NonNullable<Json>,"updated_at"?: string,"work_end"?: string | null,"work_start"?: string | null,"workdays"?: (number)[]
+                  }
+                  Update: {
+                    "account_id"?: string,"presets"?: NonNullable<Json>,"updated_at"?: string,"work_end"?: string | null,"work_start"?: string | null,"workdays"?: (number)[]
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "status_settings_account_id_fkey"
+      columns: ["account_id"]
+isOneToOne: true
+      referencedRelation: "accounts"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"tags": {
                   Row: {
                     "created_at": string,"description": string,"id": string,"name": string,"workspace_id": string
@@ -749,53 +743,33 @@ isOneToOne: false
       foreignKeyName: "team_members_user_id_fkey"
       columns: ["user_id"]
 isOneToOne: false
-      referencedRelation: "profiles"
+      referencedRelation: "accounts"
       referencedColumns: ["id"]
     }
                   ]
                 },"teams": {
                   Row: {
-                    "account_id": string | null,"created_at": string,"deactivated_at": string | null,"description": string,"id": string,"kind": string,"name": string,"photo": string | null,"workspace_id": string,"workspace_role": string | null
+                    "account_id": string | null,"created_at": string,"deactivated_at": string | null,"description": string,"id": string,"kind": string,"name": string,"photo": string | null,"status_clear_at": string | null,"status_dnd": boolean,"status_emoji": string | null,"status_label": string | null,"status_updated_at": string | null,"workspace_id": string,"workspace_role": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "account_id"?: string | null,"created_at"?: string,"deactivated_at"?: string | null,"description"?: string,"id"?: string,"kind"?: string,"name": string,"photo"?: string | null,"workspace_id": string,"workspace_role"?: string | null
+                    "account_id"?: string | null,"created_at"?: string,"deactivated_at"?: string | null,"description"?: string,"id"?: string,"kind"?: string,"name": string,"photo"?: string | null,"status_clear_at"?: string | null,"status_dnd"?: boolean,"status_emoji"?: string | null,"status_label"?: string | null,"status_updated_at"?: string | null,"workspace_id": string,"workspace_role"?: string | null
                   }
                   Update: {
-                    "account_id"?: string | null,"created_at"?: string,"deactivated_at"?: string | null,"description"?: string,"id"?: string,"kind"?: string,"name"?: string,"photo"?: string | null,"workspace_id"?: string,"workspace_role"?: string | null
+                    "account_id"?: string | null,"created_at"?: string,"deactivated_at"?: string | null,"description"?: string,"id"?: string,"kind"?: string,"name"?: string,"photo"?: string | null,"status_clear_at"?: string | null,"status_dnd"?: boolean,"status_emoji"?: string | null,"status_label"?: string | null,"status_updated_at"?: string | null,"workspace_id"?: string,"workspace_role"?: string | null
                   }
                   Relationships: [
                     {
       foreignKeyName: "teams_account_id_fkey"
       columns: ["account_id"]
 isOneToOne: false
-      referencedRelation: "profiles"
+      referencedRelation: "accounts"
       referencedColumns: ["id"]
     },{
       foreignKeyName: "teams_workspace_id_fkey"
       columns: ["workspace_id"]
 isOneToOne: false
       referencedRelation: "workspaces"
-      referencedColumns: ["id"]
-    }
-                  ]
-                },"user_status": {
-                  Row: {
-                    "clear_at": string | null,"dnd": boolean,"emoji": string | null,"label": string | null,"presets": NonNullable<Json>,"updated_at": string,"user_id": string,"work_end": string | null,"work_start": string | null,"workdays": (number)[]
-                  }
-                  ComputedFields: never
-                  Insert: {
-                    "clear_at"?: string | null,"dnd"?: boolean,"emoji"?: string | null,"label"?: string | null,"presets"?: NonNullable<Json>,"updated_at"?: string,"user_id": string,"work_end"?: string | null,"work_start"?: string | null,"workdays"?: (number)[]
-                  }
-                  Update: {
-                    "clear_at"?: string | null,"dnd"?: boolean,"emoji"?: string | null,"label"?: string | null,"presets"?: NonNullable<Json>,"updated_at"?: string,"user_id"?: string,"work_end"?: string | null,"work_start"?: string | null,"workdays"?: (number)[]
-                  }
-                  Relationships: [
-                    {
-      foreignKeyName: "user_status_user_id_fkey"
-      columns: ["user_id"]
-isOneToOne: true
-      referencedRelation: "profiles"
       referencedColumns: ["id"]
     }
                   ]
@@ -898,7 +872,7 @@ isOneToOne: false
       foreignKeyName: "teams_account_id_fkey"
       columns: ["user_id"]
 isOneToOne: false
-      referencedRelation: "profiles"
+      referencedRelation: "accounts"
       referencedColumns: ["id"]
     }
                   ]
@@ -952,7 +926,7 @@ isOneToOne: false
       foreignKeyName: "team_members_user_id_fkey"
       columns: ["user_id"]
 isOneToOne: false
-      referencedRelation: "profiles"
+      referencedRelation: "accounts"
       referencedColumns: ["id"]
     },{
       foreignKeyName: "teams_workspace_id_fkey"
@@ -1004,6 +978,9 @@ isOneToOne: false
 "auth_avatar_url":
 { Args: { "meta": Json }; Returns: string
                            },
+"cancel_account_deletion":
+{ Args: Record<PropertyKey, never>; Returns: undefined
+                           },
 "changes_since_board":
 { Args: { "p_board_id": string,"p_limit"?: number,"p_since_rev": number }; Returns: Json
                            },
@@ -1036,6 +1013,9 @@ isOneToOne: false
                            },
 "get_chat_seen":
 { Args: { "p_scope_id": string,"p_scope_type": string }; Returns: string
+                           },
+"get_my_status":
+{ Args: Record<PropertyKey, never>; Returns: Json
                            },
 "i_was_invited_by":
 { Args: { "p_team_id": string }; Returns: boolean
@@ -1366,6 +1346,9 @@ isOneToOne: false
 "purge_board":
 { Args: { "p_board_id": string }; Returns: Json
                            },
+"purge_deleted_accounts":
+{ Args: Record<PropertyKey, never>; Returns: undefined
+                           },
 "purge_workspace_boards":
 { Args: { "p_workspace_id": string }; Returns: Json
                            },
@@ -1380,6 +1363,9 @@ isOneToOne: false
                            },
 "realtime_topic_version_allows":
 { Args: { "p_topic": string }; Returns: boolean
+                           },
+"request_account_deletion":
+{ Args: Record<PropertyKey, never>; Returns: undefined
                            },
 "resolve_card":
 { Args: { "p_card_id": string }; Returns: Json
@@ -1398,6 +1384,9 @@ isOneToOne: false
                            },
 "set_chat_level":
 { Args: { "p_level": string,"p_scope_id": string,"p_scope_type": string }; Returns: undefined
+                           },
+"set_my_status":
+{ Args: { "p_arg": Json }; Returns: undefined
                            },
 "set_workspace_role":
 { Args: { "p_account_id": string,"p_role": string,"p_workspace_id": string }; Returns: undefined

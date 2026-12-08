@@ -208,7 +208,7 @@ const NOTICE_READS: Record<RtNoticeEntity, { table: string; columns: string; byB
     },
     // 0139's theme notice: the consumer re-reads its own profile (the
     // theme sync's onNotices path); this entry only satisfies the table.
-    user_profile: { table: 'profiles', columns: 'id, theme' },
+    user_profile: { table: 'accounts', columns: 'id, theme' },
     notification: {
       table: 'notifications',
       columns: 'id, account_id, event_id, created_at, seen_at',

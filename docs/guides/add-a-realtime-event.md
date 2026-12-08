@@ -87,7 +87,7 @@ adds D3's counter:
   before the `rt_*` broadcasts — in the same transaction as every change
   that broadcasts on the workspace topic (workspaces, memberships (entity `workspace_member`),
   teams, team_members, tags, workspace_invites, boards, board_access,
-  board_team_access, profiles). Every workspace-topic full-row envelope
+  board_team_access, accounts). Every workspace-topic full-row envelope
   carries `rev` = the committed value; the D2 notices stay exactly
   `{entity, id, op}`.
 - **Full row + rev on the workspace topic**: workspaces,
@@ -96,8 +96,8 @@ adds D3's counter:
 - **Id-only notices on the workspace topic** (D2): boards (the
   workspace-topic half of the board+workspace notice, insert/update
   only) and workspace_invites — never an email or a token.
-- **The profiles fan-out**: a display-field change (display_name,
-  avatar_url — never email/username/theme) emits ONE `{entity: 'profile',
+- **The accounts fan-out**: a display-field change (display_name,
+  avatar_url — never email/theme) emits ONE `{entity: 'profile',
 id, op, rev, row}` event per workspace the person belongs to, each on
   that workspace's topic.
 - **The feed-changed notice** (D6): the tags trigger also emits an
@@ -150,7 +150,7 @@ reference is compile-safe against its own rowtype):
   workspace topic only.
 - `0139_rt_v2_profile_theme_notice.sql` (card #296) adds the owner's own
   `user_profile` notice (entity `user_profile`, id = the profile id,
-  `op: 'update'`) when theme, display_name, avatar_url or username changes
+  `op: 'update'`) when theme, display_name, avatar_url changes
   — the replacement of the last browser `postgres_changes` binding. The
   client (`src/lib/rt/user-watch.ts`) answers it with one targeted read of
   its own profile row; no theme value rides the wire.

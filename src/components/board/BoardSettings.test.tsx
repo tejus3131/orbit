@@ -20,7 +20,6 @@ const member = (): Member => ({
   person_id: MEMBER_ID,
   role: 'member',
   display_name: 'Morgan Member',
-  username: null,
   email: 'morgan@orbit.test',
   avatar_url: null,
   created_at: '2026-01-01T00:00:00Z',

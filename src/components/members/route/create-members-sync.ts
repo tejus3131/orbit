@@ -128,7 +128,6 @@ export function createMembersSync(props: RouteProps<'/w/:workspaceId/members'>) 
             user_id: payload.userId,
             role: payload.role,
             display_name: payload.displayName,
-            username: null,
             email: null,
             avatar_url: payload.avatarUrl,
             created_at: now,

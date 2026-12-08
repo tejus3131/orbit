@@ -24,7 +24,6 @@ export type Member = {
   person_id: string;
   role: WorkspaceRole;
   display_name: string | null;
-  username: string | null;
   email: string | null;
   avatar_url: string | null;
   created_at: string;

@@ -12,13 +12,17 @@ move while someone drags it."
 
 ## Rules & limits
 
-- **Status** (`user_status`, `0030_user_status.sql`): `emoji`, `label`,
-  optional `clear_at` (expiry), `dnd`, saved `presets`, `work_start` /
-  `work_end` / `workdays` (default Mon–Fri).
-- **Visibility:** any signed-in user can read any status
-  (`user_status_select_auth`), so it shows in hover cards and on
-  profiles. Only you can write your own (`user_status_write_own` /
-  `_update_own`).
+- **Status** (0145): the current status (`emoji`, `label`, `clear_at`
+  expiry, `dnd`) lives on the **person team** — one row per workspace
+  you belong to, all wearing the same status; presets and work hours
+  (`work_start` / `work_end` / `workdays`, default Mon–Fri) stay with
+  the account in `status_settings`.
+- **Visibility:** any signed-in member can read the person teams of
+  their workspaces, so the status shows in hover cards and on profiles.
+  Settings are readable signed-in (`status_settings_select_auth`).
+  Only you can write: the status through `set_my_status` (the one
+  writer — the web op and the MCP tool both call it), settings through
+  your own-row policies.
 - **Expiry:** a status past `clear_at` is treated as cleared
   (`isActive`, `src/lib/status.ts`).
 - **DND** silences toasts, the chime, and push while it's active. Rows

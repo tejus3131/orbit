@@ -405,7 +405,6 @@ export function applyDetailOp(
           person_id: '',
           role: payload.role,
           display_name: payload.displayName,
-          username: null,
           email: null,
           avatar_url: payload.avatarUrl,
           created_at: now,

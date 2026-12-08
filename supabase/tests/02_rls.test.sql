@@ -4,7 +4,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(67);
+select plan(68);
 
 -- A notification with the event it points at, named as the assertions
 -- below read it.
@@ -117,11 +117,10 @@ select is(pg_temp.a_rows('card_comments'), 0, 'outsider: card_comments');
 select is(pg_temp.a_rows('card_counters'), 0, 'outsider: card_counters');
 select is(pg_temp.a_rows('notifications'), 0, 'outsider: notifications (none of their own)');
 select is(pg_temp.a_rows('api_tokens'), 0, 'outsider: api_tokens (none of their own)');
-select is((select count(*)::int from public.profiles), 1, 'outsider: profiles shows only themself');
+select is((select count(*)::int from public.accounts), 1, 'outsider: profiles shows only themself');
 select throws_ok(
-  $$insert into public.card_attachments (card_id, user_id, storage_path, filename)
-    values ('5eed0000-0000-4000-8005-000000001001', '5eed0000-0000-4000-8000-000000000005', 'x', 'x')$$,
-  '42501', null, 'outsider: card_attachments insert refused');
+  $$insert into public.account_deletions (account_id) values ('5eed0000-0000-4000-8000-000000000003')$$,
+  '42501', null, 'outsider: the pending-deletion table is definer-only');
 select throws_ok(
   $$insert into public.workspace_invites (workspace_id, email) values ('5eed0000-0000-4000-8001-00000000000a', 'x@example.test')$$,
   '42501', null, 'outsider: workspace_invites insert refused');
@@ -139,8 +138,8 @@ select throws_ok(
   $$insert into public.push_subscriptions (user_id, endpoint, p256dh, auth) values ('5eed0000-0000-4000-8000-000000000003', 'https://push.example.test/x', 'k', 'a')$$,
   '42501', null, 'outsider: push_subscriptions insert for another user refused');
 select throws_ok(
-  $$insert into public.user_status (user_id, label) values ('5eed0000-0000-4000-8000-000000000003', 'hijacked')$$,
-  '42501', null, 'outsider: user_status insert for another user refused');
+  $$insert into public.status_settings (account_id, presets) values ('5eed0000-0000-4000-8000-000000000003', '[]')$$,
+  '42501', null, 'outsider: status_settings insert for another user refused');
 reset role;
 
 -- ── member sees what they should ────────────────────────────────────────
@@ -153,7 +152,11 @@ select is((select count(*)::int from public.cards where board_id = (select v fro
 select is(pg_temp.a_rows('team_members'), 2, 'member: team_members of their team');
 select is(pg_temp.a_rows('board_team_grants'), 1, 'member: their team''s board grant');
 select is((select count(*)::int from public.workspaces), 2, 'member: both workspaces');
-select is((select count(*)::int from public.profiles), 5, 'member: self + peers from both workspaces (not the outsider)');
+select is((select count(*)::int from public.accounts), 5, 'member: self + peers from both workspaces (not the outsider)');
+select is((select status_dnd from public.teams
+            where kind = 'person' and account_id = '5eed0000-0000-4000-8000-000000000001'::uuid
+            limit 1), false,
+          'member: a direct status write to a peer''s person team does nothing (RLS, no policy)');
 select is(pg_temp.a_rows('api_tokens'), 3, 'member: their own three tokens');
 select is(pg_temp.a_rows('notifications'), 2, 'member: their own notifications');
 select is((select count(*)::int from public.channel_state), 0, 'member: channel_state readable, none seeded');
@@ -196,7 +199,7 @@ reset role;
 select set_config('request.jwt.claims', '{"role":"anon"}', true);
 set local role anon;
 select is((select count(*)::int from public.cards) + (select count(*)::int from public.boards)
-          + (select count(*)::int from public.profiles), 0, 'anon: no cards, boards or profiles');
+          + (select count(*)::int from public.accounts), 0, 'anon: no cards, boards or profiles');
 select is((select count(*)::int from pg_temp.notices), 0, 'anon: no notifications');
 select is((select count(*)::int from public.card_assignees), 0, 'anon: no card_assignees');
 select is((select count(*)::int from public.push_subscriptions), 0, 'anon: no push_subscriptions');

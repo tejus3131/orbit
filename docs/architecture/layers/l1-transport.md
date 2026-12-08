@@ -163,7 +163,7 @@ knows nothing about what the entities mean.
    workspace_members changes, and workspace_invites addressed to them
    (create, revoke, and accept-elsewhere — the invitee's email resolves
    to their profile), and — migration 0139, card #296 — the owner's own
-   `user_profile` notice (theme, name, avatar or username changed on any
+   `user_profile` notice (theme, name, avatar changed on any
    device; the owner's targeted read of their own row is the truth). The user scope is unversioned and its notices
    carry no `rev` (the targeted RLS-scoped read is the truth), so it is
    keyed by the user's own uid and **a workspace removal cannot revoke

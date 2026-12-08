@@ -24,7 +24,7 @@ export const GET: APIHandler = async (event: APIEvent) => {
 
   // Profile (own row — RLS).
   const { data: profile } = await supabase
-    .from('profiles')
+    .from('accounts')
     .select('*')
     .eq('id', user.id)
     .maybeSingle();

@@ -16,7 +16,6 @@ const member = (id: string, role: Member['role']): Member => ({
   person_id: id,
   role,
   display_name: id.toUpperCase(),
-  username: id,
   email: `${id}@x.dev`,
   avatar_url: null,
   created_at: '2026-01-01',

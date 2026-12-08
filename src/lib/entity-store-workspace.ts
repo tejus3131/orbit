@@ -78,7 +78,6 @@ export function createWorkspaceSlices(context: {
     a.role === b.role &&
     a.person_id === b.person_id &&
     a.display_name === b.display_name &&
-    a.username === b.username &&
     a.email === b.email &&
     a.avatar_url === b.avatar_url &&
     a.created_at === b.created_at;
@@ -114,7 +113,6 @@ export function createWorkspaceSlices(context: {
               person_id: row.person_id ?? '',
               role: row.role ?? 'member',
               display_name: row.display_name ?? null,
-              username: row.username ?? null,
               email: row.email ?? null,
               avatar_url: row.avatar_url ?? null,
               created_at: row.created_at ?? '',

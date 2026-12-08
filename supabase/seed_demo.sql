@@ -226,6 +226,14 @@ from (values
 join public.cards c on c.title = m.title and c.id::text like 'de300000-%'
 ) as x(user_id, kind, board_id, card_id, actor_id, body)));
 
-insert into public.user_status (user_id, emoji, label) values
-  ('de300000-0000-4000-8000-000000000002', '🎧', 'Focusing'),
-  ('de300000-0000-4000-8000-000000000003', '🎨', 'In design review');
+-- Status lives on the person teams now (0145); the seating flag lets
+-- the seed write the system-managed rows.
+select set_config('orbit.seating', 'on', true);
+update public.teams t
+   set status_emoji = s.emoji, status_label = s.label
+  from (values
+    ('de300000-0000-4000-8000-000000000002'::uuid, '🎧', 'Focusing'),
+    ('de300000-0000-4000-8000-000000000003'::uuid, '🎨', 'In design review')
+  ) as s(account_id, emoji, label)
+ where t.kind = 'person' and t.account_id = s.account_id;
+select set_config('orbit.seating', '', true);
