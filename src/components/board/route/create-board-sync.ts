@@ -110,11 +110,15 @@ export function createBoardSync(props: RouteProps<'/b/:boardId'>) {
   // keeps the v1 producer's SSR face), and the v2 arm reports the
   // transport's connection words (the same vocabulary the v1 status
   // speaks — engine-stream maps them onto the chip either way).
-  const [v2DrivesBoard, setV2DrivesBoard] = createSignal(false);
+  // Both are written from the stream source, which first runs inside the
+  // engine's computation: without ownedWrite, dev throws there and the
+  // board stays blank (production does not check).
+  const [v2DrivesBoard, setV2DrivesBoard] = createSignal(false, { ownedWrite: true });
   // Starts 'connecting' — engine-stream maps the unknown word onto its
   // connecting state until the transport's first SUBSCRIBED lands.
   const [v2Wire, setV2Wire] = createSignal<'connected' | 'reconnecting' | 'closed' | 'connecting'>(
     'connecting',
+    { ownedWrite: true },
   );
   // The device's own offline verdict outranks the wire word: a board
   // opened from cache while offline never connects a socket, so the v2
