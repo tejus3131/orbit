@@ -9,7 +9,7 @@
 //   pnpm local --reset    start again from migrations + seed
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { createServer } from 'node:net';
+import { connect } from 'node:net';
 import { pathToFileURL } from 'node:url';
 
 const PORT = 3000;
@@ -78,12 +78,16 @@ function works(command, args) {
   }
 }
 
-function portFree(port) {
+// Ask rather than bind: a server listening on one loopback address does
+// not stop a bind on another.
+function portInUse(port) {
   return new Promise((resolve) => {
-    const server = createServer();
-    server.once('error', () => resolve(false));
-    server.once('listening', () => server.close(() => resolve(true)));
-    server.listen(port);
+    const socket = connect({ port, host: 'localhost' });
+    socket.once('connect', () => {
+      socket.end();
+      resolve(true);
+    });
+    socket.once('error', () => resolve(false));
   });
 }
 
@@ -107,7 +111,7 @@ async function main() {
   if (!works('supabase', ['--version'])) {
     fail('Supabase CLI not found: brew install supabase/tap/supabase');
   }
-  if (!(await portFree(PORT))) {
+  if (await portInUse(PORT)) {
     fail(`Port ${PORT} is in use. Stop what is on it: sign-in links only work on that port.`);
   }
 
