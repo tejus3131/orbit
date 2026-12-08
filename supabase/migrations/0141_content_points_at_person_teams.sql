@@ -10,6 +10,9 @@
 -- Comments and chat keep their account author until the channel tables
 -- replace them; board grants and the board creator change with the one
 -- access table.
+--
+-- expand-contract: columns are renamed and repointed in one step, after
+-- their rows are converted; breaking steps are fine before the release.
 
 -- ---------------------------------------------------------------------
 -- Lookups. Invoker rights: row security answers only for workspaces the

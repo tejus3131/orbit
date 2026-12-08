@@ -6,6 +6,10 @@
 -- there is no second copy. `board_access` and `board_team_access` become
 -- one table that grants a team. A board's creator never moves, and a
 -- workspace has no owner pointer: owner is only a role.
+--
+-- expand-contract: roles and grants are copied to their new place before
+-- the old tables and columns are dropped or renamed; breaking steps are
+-- fine before the release.
 
 -- ---------------------------------------------------------------------
 -- Roles on person teams.
