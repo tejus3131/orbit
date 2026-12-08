@@ -42,7 +42,7 @@ decision as ADR-000N below.
 | [0013](./0013-preview-behind-cloudflare-access.md)         | Preview is private — Cloudflare Access                                                                       | Accepted                                       | done (dashboard config; not in code)       |
 | [0014](./0014-path-based-ordered-deploys.md)               | Path-based deploys, ordered                                                                                  | Accepted                                       | done (verified 2026-12-01)                 |
 | [0015](./0015-ci-credentials-policy.md)                    | CI credentials policy                                                                                        | Accepted                                       | partial                                    |
-| [0016](./0016-frozen-design-token-layer.md)                | Frozen design token layer                                                                                    | Accepted; prefix superseded by 0018            | partial                                    |
+| [0016](./0016-frozen-design-token-layer.md)                | Frozen design token layer                                                                                    | Superseded by 0035; prefix by 0018             | partial                                    |
 | [0017](./0017-typed-flag-boundary-and-playground.md)       | Typed flag boundary and server-gated developer playground                                                    | Accepted; playground access superseded by 0019 | done (verified 2026-12-01)                 |
 | [0018](./0018-orb-token-prefix.md)                         | Design token prefix `--fd-*` → `--orb-*`                                                                     | Accepted                                       | done (verified 2026-12-01)                 |
 | [0019](./0019-playground-access-env-gated.md)              | Developer playground access is environment-gated                                                             | Accepted                                       | done (verified 2026-12-01)                 |
@@ -60,6 +60,7 @@ decision as ADR-000N below.
 | [0032](./0032-every-conversation-is-a-channel.md)          | Every conversation is a channel                                                                              | Accepted                                       | not started                                |
 | [0033](./0033-retention-and-private-conversations.md)      | What is kept after people leave, and who may read private talk                                               | Accepted                                       | not started                                |
 | [0034](./0034-one-release-after-the-redesign.md)           | One production release after P0 to P9                                                                        | Accepted                                       | not started                                |
+| [0035](./0035-generated-workspace-theme.md)                | The theme is generated from one hue per workspace                                                            | Accepted                                       | partial                                    |
 
 ## Adding a decision
 

@@ -7,6 +7,7 @@
 import { Title } from '@solidjs/meta';
 import { Show, type ParentProps } from 'solid-js';
 
+import { ThemeControls } from '../../components/playground/ThemeControls';
 import { StatusPage } from '../../components/StatusPage';
 import { playgroundEnabled } from './guard';
 import { brand } from '../../lib/brand';
@@ -37,26 +38,29 @@ export function LifecycleTag(props: { status: keyof typeof LIFECYCLE }) {
 export function PlaygroundShell(props: ParentProps) {
   return (
     <Show when={playgroundEnabled()} fallback={<StatusPage variant="404" />}>
-      <main class="mx-auto max-w-5xl px-4 py-8">
-        <Title>Playground - {brand.name}</Title>
-        <header class="mb-6">
-          <p class="text-orb-xs font-semibold uppercase tracking-wider text-orb-text-3">
-            Developer playground — synthetic data only
-          </p>
-          <nav class="mt-1 flex gap-4 text-sm">
-            <a class="font-medium text-orb-accent hover:underline" href="/playground">
-              Gallery
-            </a>
-            <a class="text-orb-text-2 hover:underline" href="/playground/tokens">
-              Tokens
-            </a>
-            <a class="text-orb-text-2 hover:underline" href="/playground/components">
-              Components
-            </a>
-          </nav>
-        </header>
-        {props.children}
-      </main>
+      <div class="min-h-dvh bg-orb-bg font-orb text-orb-text">
+        <main class="mx-auto max-w-5xl px-4 py-8">
+          <Title>Playground - {brand.name}</Title>
+          <header class="mb-6">
+            <p class="text-orb-xs font-semibold uppercase tracking-wider text-orb-text-3">
+              Developer playground — synthetic data only
+            </p>
+            <nav class="mt-1 flex gap-4 text-sm">
+              <a class="font-medium text-orb-text underline" href="/playground">
+                Gallery
+              </a>
+              <a class="text-orb-text-2 hover:underline" href="/playground/tokens">
+                Tokens
+              </a>
+              <a class="text-orb-text-2 hover:underline" href="/playground/components">
+                Components
+              </a>
+            </nav>
+          </header>
+          <ThemeControls />
+          {props.children}
+        </main>
+      </div>
     </Show>
   );
 }
@@ -66,7 +70,7 @@ export function PlaygroundHeading(props: { title: string; note: string }) {
   return (
     <div class="mb-6">
       <h1 class="text-lg font-semibold">{props.title}</h1>
-      <p class="mt-1 text-orb-sm text-orb-text-2">{props.note}</p>
+      <p class="mt-1 text-orb-md text-orb-text-2">{props.note}</p>
     </div>
   );
 }

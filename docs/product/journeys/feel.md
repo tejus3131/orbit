@@ -70,17 +70,17 @@ shows "0 cards" when it fails.
 
 The more often something happens, the less it moves.
 
-| What                                           | Time            | Curve                                        |
-| ---------------------------------------------- | --------------- | -------------------------------------------- |
-| menus, hovers, palette, tab and board switches | none            |                                              |
-| cards making room, remote moves                | 200 ms          | cubic-bezier(.2,0,0,1)                       |
-| drop settling                                  | 330–550 ms      | by distance                                  |
-| right panel in, out                            | 300, 200 ms     | cubic-bezier(.32,.72,0,1)                    |
-| arrivals and toasts                            | 300, 200 ms     | cubic-bezier(.16,1,.3,1)                     |
-| finishing a card                               | 420 ms          | cubic-bezier(.45,1.45,.8,1), the only spring |
-| someone else's change                          | one glow, 1.8 s | ease-out                                     |
+| What                                    | Time            | Curve                                        |
+| --------------------------------------- | --------------- | -------------------------------------------- |
+| hovers, palette, tab and board switches | none            |                                              |
+| menus and popovers in, out              | 150, 100 ms     | cubic-bezier(.05,.7,.1,1)                    |
+| cards making room, remote moves         | 200 ms          | cubic-bezier(.2,0,0,1)                       |
+| drop settling                           | 330–550 ms      | by distance                                  |
+| right panel, dialogs and toasts in, out | 300, 200 ms     | cubic-bezier(.05,.7,.1,1), (.3,0,.8,.15)     |
+| finishing a card                        | 420 ms          | cubic-bezier(.45,1.45,.8,1), the only spring |
+| someone else's change                   | one glow, 1.8 s | ease-out                                     |
 
-Only position and opacity animate. Nothing blocks the next input. Reduced
+Only position, size and opacity animate. Nothing blocks the next input. Reduced
 motion turns all of it off.
 
 ## Sound

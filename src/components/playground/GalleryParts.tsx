@@ -30,8 +30,8 @@ export function Row(props: { label: string; children: JSX.Element }) {
 export function ThemePair(props: { children: () => JSX.Element }) {
   return (
     <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
-      <div class="rounded-orb-md bg-orb-bg p-4">{props.children()}</div>
-      <div class="dark rounded-orb-md bg-orb-bg p-4">{props.children()}</div>
+      <div class="light rounded-orb-md bg-orb-bg p-4 text-orb-text">{props.children()}</div>
+      <div class="dark rounded-orb-md bg-orb-bg p-4 text-orb-text">{props.children()}</div>
     </div>
   );
 }

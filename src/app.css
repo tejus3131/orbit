@@ -16,9 +16,10 @@
   size-adjust: 100%;
 }
 
-/* The frozen token layer (ADR-16) — raw --orb-* semantics; the @theme
+/* The token layer (ADR-0035) — raw --orb-* meanings; the @theme
    inline block below maps them into Tailwind utilities. */
 @import './styles/tokens.css';
+@import './styles/motion.css';
 
 /* Class-based dark mode: the theme lives in the database (profiles.theme),
    applied to <html> server-side from a mirror cookie plus an inline head
@@ -29,23 +30,39 @@
 /* Tailwind reads the SAME custom properties the components read (L5:
    tokens are CSS custom properties that Tailwind 4 reads via @theme).
    `inline` makes each utility emit the var() reference directly, so the
-   .dark and [data-gray] runtime overrides flow through every utility. */
+   .dark and per-hue runtime overrides flow through every utility. */
 @theme inline {
   --font-orb: var(--orb-font);
   --font-orb-mono: var(--orb-mono);
 
   --color-orb-bg: var(--orb-bg);
+  --color-orb-surface: var(--orb-surface);
+  --color-orb-surface-2: var(--orb-surface-2);
+  --color-orb-surface-3: var(--orb-surface-3);
   --color-orb-bg-1: var(--orb-bg-1);
   --color-orb-bg-2: var(--orb-bg-2);
+  --color-orb-sel: var(--orb-sel);
   --color-orb-line: var(--orb-line);
+  --color-orb-line-2: var(--orb-line-2);
   --color-orb-text: var(--orb-text);
   --color-orb-text-2: var(--orb-text-2);
   --color-orb-text-3: var(--orb-text-3);
   --color-orb-accent: var(--orb-accent);
   --color-orb-accent-hover: var(--orb-accent-hover);
-  --color-orb-accent-tint: var(--orb-accent-tint);
+  --color-orb-accent-pressed: var(--orb-accent-pressed);
+  --color-orb-on-accent: var(--orb-on-accent);
+  --color-orb-accent-strong: var(--orb-accent-strong);
+  --color-orb-accent-text: var(--orb-accent-text);
   --color-orb-danger: var(--orb-danger);
+  --color-orb-danger-tint: var(--orb-danger-tint);
+  --color-orb-danger-solid: var(--orb-danger-solid);
+  --color-orb-warning: var(--orb-warning);
+  --color-orb-warning-tint: var(--orb-warning-tint);
   --color-orb-success: var(--orb-success);
+  --color-orb-success-tint: var(--orb-success-tint);
+  --color-orb-info: var(--orb-info);
+  --color-orb-info-tint: var(--orb-info-tint);
+  --color-orb-on-solid: var(--orb-on-solid);
   --color-orb-tag-1: var(--orb-tag-1);
   --color-orb-tag-2: var(--orb-tag-2);
   --color-orb-tag-3: var(--orb-tag-3);
@@ -55,6 +72,7 @@
   --color-orb-tag-7: var(--orb-tag-7);
   --color-orb-tag-8: var(--orb-tag-8);
 
+  --radius-orb-xs: var(--orb-radius-xs);
   --radius-orb-sm: var(--orb-radius-sm);
   --radius-orb-md: var(--orb-radius-md);
   --radius-orb-lg: var(--orb-radius-lg);
@@ -62,9 +80,10 @@
 
   --shadow-orb-1: var(--orb-shadow-1);
   --shadow-orb-2: var(--orb-shadow-2);
+  --shadow-orb-3: var(--orb-shadow-3);
 
   --ease-orb-out: var(--orb-ease-out);
-  --ease-orb-panel: var(--orb-ease-panel);
+  --ease-orb-in: var(--orb-ease-in);
   --ease-orb-move: var(--orb-ease-move);
   --ease-orb-drop: var(--orb-ease-drop);
   --ease-orb-spring: var(--orb-ease-spring);
@@ -84,18 +103,23 @@
   --transition-duration-orb-1: var(--orb-dur-1);
   --transition-duration-orb-2: var(--orb-dur-2);
   --transition-duration-orb-3: var(--orb-dur-3);
+  --transition-duration-orb-4: var(--orb-dur-4);
 
   /* The type scale carries its line-heights (the frozen table) */
   --text-orb-xs: var(--orb-text-xs-size);
   --text-orb-xs--line-height: var(--orb-text-xs-lh);
   --text-orb-sm: var(--orb-text-sm-size);
   --text-orb-sm--line-height: var(--orb-text-sm-lh);
+  --text-orb-md: var(--orb-text-md-size);
+  --text-orb-md--line-height: var(--orb-text-md-lh);
   --text-orb-base: var(--orb-text-base-size);
   --text-orb-base--line-height: var(--orb-text-base-lh);
   --text-orb-lg: var(--orb-text-lg-size);
   --text-orb-lg--line-height: var(--orb-text-lg-lh);
   --text-orb-xl: var(--orb-text-xl-size);
   --text-orb-xl--line-height: var(--orb-text-xl-lh);
+  --text-orb-2xl: var(--orb-text-2xl-size);
+  --text-orb-2xl--line-height: var(--orb-text-2xl-lh);
 }
 
 /* Orbit design tokens & base. Native form controls and scrollbars match
@@ -117,9 +141,11 @@ body {
 }
 
 /* Inputs share a baseline so dark mode never renders invisible text. */
-input,
-textarea,
-select {
+/* `data-orb` controls (components/ui) style themselves; these unlayered
+   rules would beat their utilities. :where keeps the old specificity. */
+input:where(:not([data-orb])),
+textarea:where(:not([data-orb])),
+select:where(:not([data-orb])) {
   @apply text-neutral-900 dark:text-neutral-100;
 }
 
@@ -132,8 +158,8 @@ select {
   }
 }
 
-input,
-textarea {
+input:where(:not([data-orb])),
+textarea:where(:not([data-orb])) {
   @apply rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm outline-none
     placeholder:text-neutral-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20
     dark:border-neutral-700 dark:bg-neutral-900;
