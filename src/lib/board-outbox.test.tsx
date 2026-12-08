@@ -70,7 +70,7 @@ const snapshot = (cards: CardView[]): BoardSnapshot => ({
   board: {
     id: 'b1',
     name: 'Board',
-    owner_id: 'u1',
+    created_by: 'u1',
     workspace_id: null,
     created_at: '',
     updated_at: '',
@@ -91,7 +91,7 @@ const EMPTY: BoardSnapshot = {
   board: {
     id: '',
     name: '',
-    owner_id: '',
+    created_by: '',
     workspace_id: null,
     created_at: '',
     updated_at: '',

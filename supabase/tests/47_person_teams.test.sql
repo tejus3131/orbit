@@ -40,14 +40,10 @@ $$;
 insert into auth.users (id, email, raw_user_meta_data) values
   ('47000000-0000-0000-0000-000000000001', 't47-owner@example.test', '{"name":"Ola"}'),
   ('47000000-0000-0000-0000-000000000002', 't47-member@example.test', '{"name":"Mia"}');
-insert into public.workspaces (id, name, slug, owner_id) values
-  ('47000000-0000-0000-0000-0000000000aa', 'T47', 't47',
-   '47000000-0000-0000-0000-000000000001');
-insert into public.workspace_members (workspace_id, user_id, role) values
-  ('47000000-0000-0000-0000-0000000000aa', '47000000-0000-0000-0000-000000000001', 'owner')
-on conflict do nothing;
-insert into public.workspace_members (workspace_id, user_id, role) values
-  ('47000000-0000-0000-0000-0000000000aa', '47000000-0000-0000-0000-000000000002', 'member');
+insert into public.workspaces (id, name, slug) values
+  ('47000000-0000-0000-0000-0000000000aa', 'T47', 't47');
+select public.join_workspace('47000000-0000-0000-0000-0000000000aa', '47000000-0000-0000-0000-000000000001', 'owner');
+select public.join_workspace('47000000-0000-0000-0000-0000000000aa', '47000000-0000-0000-0000-000000000002', 'member');
 
 create temp table mia on commit drop as
 select id from public.teams
@@ -80,7 +76,7 @@ select is(
 select is(
   pg_temp.as_user('47000000-0000-0000-0000-000000000002',
     $q$select 1 from public.team_members where user_id = '47000000-0000-0000-0000-000000000002'$q$),
-  '0', 'nor the seats in them, their own included');
+  '2', 'and read the seats in them');
 select is(
   pg_temp.as_user('47000000-0000-0000-0000-000000000001',
     $q$update public.teams set name = 'x' where id = (select id from pg_temp.mia)$q$),
@@ -105,9 +101,7 @@ select is((select name from public.teams where id = (select id from mia)), 'Mia 
   'a rename follows while they are a member');
 
 -- Leaving.
-delete from public.workspace_members
-where workspace_id = '47000000-0000-0000-0000-0000000000aa'
-  and user_id = '47000000-0000-0000-0000-000000000002';
+select public.end_membership('47000000-0000-0000-0000-0000000000aa', '47000000-0000-0000-0000-000000000002');
 select is(
   (select count(*)::int from public.team_members
    where user_id = '47000000-0000-0000-0000-000000000002'
@@ -122,8 +116,7 @@ select is((select name from public.teams where id = (select id from mia)), 'Mia 
   'a former member''s name stays as it was');
 
 -- Returning.
-insert into public.workspace_members (workspace_id, user_id, role) values
-  ('47000000-0000-0000-0000-0000000000aa', '47000000-0000-0000-0000-000000000002', 'member');
+select public.join_workspace('47000000-0000-0000-0000-0000000000aa', '47000000-0000-0000-0000-000000000002', 'member');
 select is(
   (select id from public.teams
    where workspace_id = '47000000-0000-0000-0000-0000000000aa'

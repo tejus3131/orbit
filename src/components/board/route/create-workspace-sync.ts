@@ -302,9 +302,11 @@ export function createWorkspaceSync(props: RouteProps<'/b/:boardId'>, sync: Boar
             // (absent when this viewer never opened it — the role and
             // grant halves still decide).
             boardOwnerId:
-              payload.boardId === props.params.boardId
-                ? view().board.owner_id || null
-                : (entities.boardById(payload.boardId)?.owner_id ?? null),
+              entities.memberByPersonId(
+                (payload.boardId === props.params.boardId
+                  ? view().board.created_by
+                  : entities.boardById(payload.boardId)?.created_by) ?? '',
+              )?.user_id ?? null,
             myRole: wsEngine.view().myRole,
             myTeamIds: new Set(
               wsEngine

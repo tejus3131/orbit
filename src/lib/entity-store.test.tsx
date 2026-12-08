@@ -78,7 +78,7 @@ const boardSnapshot = (cards: CardView[]): BoardSnapshot => ({
   board: {
     id: 'b1',
     name: 'Board',
-    owner_id: 'u1',
+    created_by: 'u1',
     workspace_id: 'ws1',
     created_at: '',
     updated_at: '',
@@ -103,7 +103,7 @@ const deniedSnapshot = (): BoardSnapshot => ({
   board: {
     id: 'b1',
     name: '',
-    owner_id: '',
+    created_by: '',
     workspace_id: null,
     created_at: '',
     updated_at: '',
@@ -533,7 +533,7 @@ describe('entity store — cards and lists', () => {
     board: {
       id: 'b1',
       name: 'Board',
-      owner_id: 'u1',
+      created_by: 'u1',
       workspace_id: 'ws1',
       created_at: '',
       updated_at: '',
@@ -1054,7 +1054,7 @@ describe('entity store — boards', () => {
     id,
     name: `Board ${id}`,
     description: '',
-    owner_id: 'u1',
+    created_by: 'u1',
     workspace_id: workspaceId,
     created_at: '2026-01-01T00:00:00Z',
     updated_at: '2026-01-01T00:00:00Z',

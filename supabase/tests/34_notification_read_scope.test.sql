@@ -111,7 +111,7 @@ select is(pg_temp.count_as('5eed0000-0000-4000-8000-000000000003'::uuid,
 -- ── losing access mid-flight: "keep receiving" stops at the ladder ────────
 delete from public.board_access
  where board_id = '5eed0000-0000-4000-8003-000000000001'::uuid
-   and user_id = '5eed0000-0000-4000-8000-000000000004'::uuid;
+   and team_id in (select t.id from public.teams t where t.kind = 'person' and t.account_id = '5eed0000-0000-4000-8000-000000000004'::uuid);
 
 select is(pg_temp.count_as('5eed0000-0000-4000-8000-000000000004'::uuid,
            $q$select count(*) from public.notifications

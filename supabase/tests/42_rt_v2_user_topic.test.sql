@@ -109,9 +109,10 @@ begin
   -- notification (board-less self-note: the 0111 policy's own shape)
   insert into public.notifications (user_id, kind, actor_id)
     values (p_olivia, 'comment', p_olivia);
-  -- membership (the owner seats Otto — ws_members_manage_admin admits it)
-  insert into public.workspace_members (workspace_id, user_id, role)
-    values (p_ws, '5eed0000-0000-4000-8000-000000000005', 'member');
+  -- membership (only the database's own function writes it)
+  perform set_config('role', v_role, true);
+  perform public.join_workspace(p_ws, '5eed0000-0000-4000-8000-000000000005', 'member');
+  perform set_config('role', 'authenticated', true);
   -- invite (ws_invites_manage_admin admits the owner's insert)
   insert into public.workspace_invites (workspace_id, email, role, invited_by)
     values (p_ws, 'rt42.guard@example.test', 'member', p_olivia);
@@ -290,8 +291,7 @@ select is((select count(*) from realtime.messages
 -- ══ §4. workspace_members: my own rows, and the removal that lands ═══
 -- Seat Mia (direct SQL — the writer-agnostic shape; §6 exercises the
 -- RLS-admitted one).
-insert into public.workspace_members (workspace_id, user_id, role)
-values ((select ws from wsf), '5eed0000-0000-4000-8000-000000000003'::uuid, 'member');
+select public.join_workspace((select ws from wsf), '5eed0000-0000-4000-8000-000000000003'::uuid, 'member');
 
 select is(pg_temp.usermsgs('5eed0000-0000-4000-8000-000000000003'::uuid, 'insert',
                            'workspace_member', (select ws from wsf)),
@@ -301,9 +301,7 @@ select ok(pg_temp.keys_are(pg_temp.user_last('5eed0000-0000-4000-8000-0000000000
                            pg_temp.notice_keys()),
           'membership insert: keys are exactly {entity, id, op} — no row, no role');
 
-update public.workspace_members set role = 'admin'
-where workspace_id = (select ws from wsf)
-  and user_id = '5eed0000-0000-4000-8000-000000000003';
+select public.set_workspace_role((select ws from wsf), '5eed0000-0000-4000-8000-000000000003', 'admin');
 select is(pg_temp.usermsgs('5eed0000-0000-4000-8000-000000000003'::uuid, 'update',
                            'workspace_member', (select ws from wsf)),
           1::bigint, 'membership update (a role change): exactly ONE notice on her topic');
@@ -312,9 +310,7 @@ select is(pg_temp.usermsgs('5eed0000-0000-4000-8000-000000000003'::uuid, 'update
 -- that 0129 uses to rotate the workspace topic also fires the personal
 -- notice — user:<uid> is keyed by Mia's own uid and is not revoked by
 -- the removal.
-delete from public.workspace_members
-where workspace_id = (select ws from wsf)
-  and user_id = '5eed0000-0000-4000-8000-000000000003';
+select public.end_membership((select ws from wsf), '5eed0000-0000-4000-8000-000000000003');
 
 select is(pg_temp.usermsgs('5eed0000-0000-4000-8000-000000000003'::uuid, 'delete',
                            'workspace_member', (select ws from wsf)),
@@ -402,11 +398,11 @@ select is((select count(*) from realtime.messages
 -- swallow it and the mutation must commit with NO message. (A write as
 -- the superuser test role would bypass RLS and prove nothing.)
 alter function public.rt_user_broadcast_notification() security invoker;
-alter function public.rt_user_broadcast_membership() security invoker;
 alter function public.rt_user_broadcast_invite() security invoker;
 
 create temp table guard_before on commit drop as
-select (select count(*) from realtime.messages where topic like 'user:%') as all_user_msgs;
+select (select count(*) from realtime.messages
+        where topic like 'user:%' and payload->>'entity' <> 'workspace_member') as all_user_msgs;
 
 select pg_temp.guard_writes((select ws from wsf),
                             '5eed0000-0000-4000-8000-000000000001'::uuid);
@@ -424,12 +420,12 @@ select is((select count(*) from public.workspace_invites
            where workspace_id = (select ws from wsf)
              and email = 'rt42.guard@example.test'),
           1::bigint, 'A3: the invite commits when the send raises');
-select is((select count(*) from realtime.messages where topic like 'user:%')
+select is((select count(*) from realtime.messages
+           where topic like 'user:%' and payload->>'entity' <> 'workspace_member')
           - (select all_user_msgs from guard_before),
           0::bigint, 'A3: the failed sends delivered NOTHING on any user topic');
 
 alter function public.rt_user_broadcast_notification() security definer;
-alter function public.rt_user_broadcast_membership() security definer;
 alter function public.rt_user_broadcast_invite() security definer;
 
 -- ══ §7. the sweep: everything the topic carried in this run ══════════
@@ -453,8 +449,9 @@ select is((select count(*) from realtime.messages m
                  ('notification', 'workspace_member', 'workspace_invite')),
           0::bigint, 'sweep: only the three assigned entities ride the user topic');
 select is((select count(*) from realtime.messages
-           where topic = 'user:5eed0000-0000-4000-8000-000000000005'),
-          0::bigint, 'isolation: Otto''s topic (never addressed) received NOTHING all run');
+           where topic = 'user:5eed0000-0000-4000-8000-000000000005'
+             and payload->>'entity' <> 'workspace_member'),
+          0::bigint, 'isolation: Otto''s topic received nothing but his own membership');
 
 select finish();
 rollback;

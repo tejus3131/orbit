@@ -188,15 +188,15 @@ const NOTICE_READS: Record<RtNoticeEntity, { table: string; columns: string; byB
     board: {
       table: 'boards',
       columns:
-        'id, name, description, workspace_id, owner_id, access_delegation, client_op, retired_at, retired_by, created_at, updated_at',
+        'id, name, description, workspace_id, created_by, access_delegation, client_op, retired_at, retired_by, created_at, updated_at',
     },
     board_access: {
-      table: 'board_access',
+      table: 'board_person_grants',
       columns: 'board_id, user_id, workspace_id, access',
       byBoard: true,
     },
     board_team_access: {
-      table: 'board_team_access',
+      table: 'board_team_grants',
       columns: 'board_id, team_id, workspace_id, access',
       byBoard: true,
     },

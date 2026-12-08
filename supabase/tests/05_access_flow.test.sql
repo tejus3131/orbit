@@ -31,12 +31,12 @@ end $$;
 grant execute on function pg_temp.mcp(text, text, jsonb) to service_role, authenticated;
 
 create function pg_temp.vic_access() returns text language sql as $$
-  select ba.access from public.board_access ba
+  select ba.access from public.board_person_grants ba
   where ba.board_id = '5eed0000-0000-4000-8003-000000000003' and ba.user_id = '5eed0000-0000-4000-8000-000000000004'
 $$;
 create function pg_temp.reset_vic(p_delegation boolean) returns void language sql as $$
   delete from public.board_access
-   where board_id = '5eed0000-0000-4000-8003-000000000003' and user_id = '5eed0000-0000-4000-8000-000000000004';
+   where board_id = '5eed0000-0000-4000-8003-000000000003' and team_id in (select t.id from public.teams t where t.kind = 'person' and t.account_id = '5eed0000-0000-4000-8000-000000000004');
   update public.boards set access_delegation = p_delegation where id = '5eed0000-0000-4000-8003-000000000003';
 $$;
 

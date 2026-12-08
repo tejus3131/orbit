@@ -72,7 +72,7 @@ grant execute on function pg_temp.a_rows(text) to authenticated;
 -- Sanity first (as postgres): each of these tables HAS workspace-A rows.
 select is(
   array(select t from unnest(array['workspaces','workspace_members','workspace_counters','teams','team_members',
-        'tags','events','boards','board_access','board_team_access','board_revisions','board_messages','lists',
+        'tags','events','boards','board_access','board_team_grants','board_revisions','board_messages','lists',
         'cards','card_tags','card_assignees','card_comments','card_counters','notifications','api_tokens']) t
         where pg_temp.a_rows(t) = 0),
   '{}'::text[], 'the seed has workspace-A rows in every table under test');
@@ -88,7 +88,7 @@ select is(pg_temp.a_rows('tags'), 0, 'outsider: tags');
 select is(pg_temp.a_rows('events'), 0, 'outsider: events');
 select is(pg_temp.a_rows('boards'), 0, 'outsider: boards');
 select is(pg_temp.a_rows('board_access'), 0, 'outsider: board_access');
-select is(pg_temp.a_rows('board_team_access'), 0, 'outsider: board_team_access');
+select is(pg_temp.a_rows('board_team_grants'), 0, 'outsider: team grants');
 select is(pg_temp.a_rows('board_revisions'), 0, 'outsider: board_revisions');
 select is(pg_temp.a_rows('board_messages'), 0, 'outsider: board_messages');
 select is(pg_temp.a_rows('lists'), 0, 'outsider: lists');
@@ -133,7 +133,7 @@ select is((select count(*)::int from public.boards where workspace_id = (select 
 select is((select count(*)::int from public.cards where board_id = (select v from ids where k = 'roadmap')), 200,
           'member: the 200 Roadmap cards');
 select is(pg_temp.a_rows('team_members'), 2, 'member: team_members of their team');
-select is(pg_temp.a_rows('board_team_access'), 1, 'member: their team''s board grant');
+select is(pg_temp.a_rows('board_team_grants'), 1, 'member: their team''s board grant');
 select is((select count(*)::int from public.workspaces), 2, 'member: both workspaces');
 select is((select count(*)::int from public.profiles), 5, 'member: self + peers from both workspaces (not the outsider)');
 select is(pg_temp.a_rows('api_tokens'), 3, 'member: their own three tokens');

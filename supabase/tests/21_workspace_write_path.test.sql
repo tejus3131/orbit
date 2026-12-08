@@ -380,7 +380,7 @@ select is((pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_set_bo
                                  'access', null))
             -> 'notifications' -> 0 ->> 'kind'), 'access_revoked',
           'web: the clear carries the losing notifications');
-select is((select count(*)::int from public.board_team_access bta
+select is((select count(*)::int from public.board_access bta
             where bta.team_id = (select id from public.teams where name = 'Testflight')), 0,
           'web: the clear removed the grant');
 

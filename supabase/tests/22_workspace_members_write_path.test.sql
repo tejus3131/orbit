@@ -11,7 +11,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(75);
+select plan(74);
 
 -- The session's base role, restored after every impersonated call.
 create temp table base on commit drop as select current_user as role_name;
@@ -40,7 +40,7 @@ begin
 end $$;
 
 -- ── fixtures (supabase/seed.sql) ─────────────────────────────────────────
--- owner:    5eed0000-0000-4000-8000-000000000001 (ws A owner, holds its owner_id)
+-- owner:    5eed0000-0000-4000-8000-000000000001 (ws A owner)
 -- admin:    5eed0000-0000-4000-8000-000000000002 (ws A admin, Platform member)
 -- member:   5eed0000-0000-4000-8000-000000000003 (Mia: ws A member + ws B
 --           member, Platform team ADMIN; overrides Roadmap/Private/Announcements)
@@ -229,7 +229,7 @@ select is((pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_set_bo
                                   'access', 'view'))
              -> 'notifications'), '[]'::jsonb,
            'web: a re-grant notifies nobody (they could already see it)');
-select is((select access from public.board_access
+select is((select access from public.board_person_grants
             where board_id = '5eed0000-0000-4000-8003-000000000003'::uuid
               and user_id = '5eed0000-0000-4000-8000-000000000004'::uuid), 'view',
            'web: the re-grant updated the row');
@@ -248,7 +248,7 @@ select is((pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_set_bo
                                   'access', null))
              -> 'notifications'), '[]'::jsonb,
            'web: a clear under team coverage notifies nobody (not locked out)');
-select is((select count(*)::int from public.board_access
+select is((select count(*)::int from public.board_person_grants
             where board_id = '5eed0000-0000-4000-8003-000000000002'::uuid
               and user_id = '5eed0000-0000-4000-8000-000000000003'::uuid), 0,
            'web: the covered override cleared');
@@ -263,7 +263,7 @@ select is((select count(*)::int from public.notifications n
               and n.board_id = '5eed0000-0000-4000-8003-000000000003'::uuid
               and n.user_id = '5eed0000-0000-4000-8000-000000000004'::uuid), 1,
            'web: the access_revoked notification landed in the same transaction');
-select is((select count(*)::int from public.board_access
+select is((select count(*)::int from public.board_person_grants
             where board_id = '5eed0000-0000-4000-8003-000000000003'::uuid
               and user_id = '5eed0000-0000-4000-8000-000000000004'::uuid), 0,
            'web: the override row is gone');
@@ -335,7 +335,7 @@ select is((pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_update
                                   'role', 'admin'))
              -> 'notifications' -> 0 ->> 'kind'), 'role_changed',
            'web: the op result carries the row for the push fan-out');
-select is((select count(*)::int from public.board_access ba
+select is((select count(*)::int from public.board_person_grants ba
             join public.boards b on b.id = ba.board_id
             where b.workspace_id = '5eed0000-0000-4000-8001-00000000000a'::uuid
               and ba.user_id = '5eed0000-0000-4000-8000-000000000003'::uuid), 0,
@@ -362,9 +362,7 @@ select is((pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_update
                                   'role', 'member'))
              -> 'data' ->> 'role'), 'member',
            'web: the co-owner demotes cleanly (another owner remains)');
--- The handover: a demoted owner holding workspaces.owner_id passes it
--- to a remaining owner — here Mia (the acting owner) demotes the
--- founding owner, under her own JWT (0105's guard passes: she is one).
+-- Any owner may demote another, the founder included.
 select is((pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_update_member_role',
                jsonb_build_object('workspace_id', '5eed0000-0000-4000-8001-00000000000a'::uuid,
                                   'user_id', '5eed0000-0000-4000-8000-000000000003'::uuid,
@@ -377,9 +375,6 @@ select is((pg_temp.web('5eed0000-0000-4000-8000-000000000003'::uuid, 'mcp_update
                                   'role', 'member'))
              -> 'data' ->> 'role'), 'member',
            'web: another owner may demote the founding owner');
-select is((select owner_id from public.workspaces
-            where id = '5eed0000-0000-4000-8001-00000000000a'::uuid), '5eed0000-0000-4000-8000-000000000003',
-           'web: workspaces.owner_id moved to a remaining owner');
 select throws_like(
   $$select pg_temp.web('5eed0000-0000-4000-8000-000000000003'::uuid, 'mcp_update_member_role',
                jsonb_build_object('workspace_id', '5eed0000-0000-4000-8001-00000000000a'::uuid,
@@ -392,17 +387,8 @@ select throws_like(
 -- tests above leave Mia an owner and the founder a member — restore
 -- the seed's seat map before the sections that need the founder in
 -- charge.
-update public.workspaces
-  set owner_id = '5eed0000-0000-4000-8000-000000000001'::uuid
-  where id = '5eed0000-0000-4000-8001-00000000000a'::uuid;
-update public.workspace_members
-  set role = 'owner'
-  where workspace_id = '5eed0000-0000-4000-8001-00000000000a'::uuid
-    and user_id = '5eed0000-0000-4000-8000-000000000001'::uuid;
-update public.workspace_members
-  set role = 'member'
-  where workspace_id = '5eed0000-0000-4000-8001-00000000000a'::uuid
-    and user_id = '5eed0000-0000-4000-8000-000000000003'::uuid;
+select public.set_workspace_role('5eed0000-0000-4000-8001-00000000000a'::uuid, '5eed0000-0000-4000-8000-000000000001'::uuid, 'owner');
+select public.set_workspace_role('5eed0000-0000-4000-8001-00000000000a'::uuid, '5eed0000-0000-4000-8000-000000000003'::uuid, 'member');
 
 -- ── leave_workspace: self-service, the only-owner trap, the handover ─────
 select throws_like(
@@ -424,7 +410,7 @@ select is((select count(*)::int from public.workspace_members
             where workspace_id = '5eed0000-0000-4000-8001-00000000000b'::uuid
               and user_id = '5eed0000-0000-4000-8000-000000000003'::uuid), 0,
            'web: her B membership is gone');
-select is((select count(*)::int from public.board_access
+select is((select count(*)::int from public.board_person_grants
             where board_id = '5eed0000-0000-4000-8003-00000000000b'::uuid
               and user_id = '5eed0000-0000-4000-8000-000000000003'::uuid), 0,
            'web: her override went with the membership');
@@ -436,14 +422,12 @@ select is((select count(*)::int from public.team_members
             where team_id = '5eed0000-0000-4000-8002-000000000001'::uuid
               and user_id = '5eed0000-0000-4000-8000-000000000002'::uuid), 0,
            'web: the leaving member''s team seat went with the membership');
--- The owner handover on leave: a second owner exists, so the leaving
--- owner's workspaces.owner_id pointer moves to them.
+-- An owner may leave once a second owner exists.
 create temp table handoff on commit drop as
   select ((pg_temp.web('5eed0000-0000-4000-8000-000000000005'::uuid, 'mcp_create_workspace',
                       jsonb_build_object('name', 'Handoff'))
          ) -> 'data' ->> 'workspace_id')::uuid as id;
-insert into public.workspace_members (workspace_id, user_id, role)
-values ((select id from handoff), '5eed0000-0000-4000-8000-000000000003'::uuid, 'member');
+select public.join_workspace((select id from handoff), '5eed0000-0000-4000-8000-000000000003'::uuid, 'member');
 select is((pg_temp.web('5eed0000-0000-4000-8000-000000000005'::uuid, 'mcp_update_member_role',
                jsonb_build_object('workspace_id', (select id from handoff),
                                   'user_id', '5eed0000-0000-4000-8000-000000000003'::uuid,
@@ -454,9 +438,9 @@ select is((pg_temp.web('5eed0000-0000-4000-8000-000000000005'::uuid, 'mcp_leave_
                jsonb_build_object('workspace_id', (select id from handoff)))
              ->> 'ok'), 'true',
            'web: the owner leaves through the op');
-select is((select owner_id from public.workspaces where id = (select id from handoff)),
-          '5eed0000-0000-4000-8000-000000000003',
-           'web: owner_id handed to the remaining owner');
+select is((select role from public.workspace_members where workspace_id = (select id from handoff)
+            and user_id = '5eed0000-0000-4000-8000-000000000003'), 'owner',
+           'web: the remaining owner keeps the workspace');
 select is((select count(*)::int from public.workspace_members
             where workspace_id = (select id from handoff)), 1,
            'web: only the remaining owner is a member');

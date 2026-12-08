@@ -43,7 +43,7 @@ select is((select count(*)::int from public.team_members  where workspace_id is 
           'the INSERT trigger scoped every seeded team_members row');
 select is((select count(*)::int from public.board_access  where workspace_id is null), 0,
           'the INSERT trigger scoped every seeded board_access row');
-select is((select count(*)::int from public.board_team_access where workspace_id is null), 0,
+select is((select count(*)::int from public.board_access where workspace_id is null), 0,
           'the INSERT trigger scoped every seeded board_team_access row');
 select is((select count(*)::int from public.board_messages where workspace_id is null), 0,
           'the INSERT trigger scoped every seeded board_messages row');
@@ -71,33 +71,33 @@ select is((select count(*)::int from public.team_members tm
             and tm.workspace_id is not distinct from t.workspace_id), 1,
           'a new team_members row carries its team''s workspace');
 
-insert into public.board_access (board_id, user_id, access)
-select b.id, '5eed0000-0000-4000-8000-000000000005'::uuid, 'view'
-  from public.boards b
- where b.workspace_id is not null
- limit 1;
-select is((select count(*)::int from public.board_access ba
+insert into public.board_access (board_id, team_id, access)
+select '5eed0000-0000-4000-8003-000000000002',
+       public.person_of('5eed0000-0000-4000-8001-00000000000a',
+                        '5eed0000-0000-4000-8000-000000000004'), 'view';
+select is((select count(*)::int from public.board_person_grants ba
            join public.boards b on b.id = ba.board_id
-          where ba.user_id = '5eed0000-0000-4000-8000-000000000005'::uuid
+          where ba.user_id = '5eed0000-0000-4000-8000-000000000004'::uuid
+            and ba.board_id = '5eed0000-0000-4000-8003-000000000002'
             and ba.workspace_id is not distinct from b.workspace_id), 1,
           'a new board_access row carries its board''s workspace');
 
-insert into public.board_team_access (board_id, team_id, access)
+insert into public.board_access (board_id, team_id, access)
 select b.id, t.id, 'view'
   from public.boards b
   join public.teams t on t.workspace_id = b.workspace_id and t.kind = 'group'
  where b.workspace_id is not null
    and not exists (
-     select 1 from public.board_team_access x
+     select 1 from public.board_access x
      where x.board_id = b.id and x.team_id = t.id)
  limit 1;
-select is((select count(*)::int from public.board_team_access bta
+select is((select count(*)::int from public.board_access bta
            join public.boards b on b.id = bta.board_id
           where bta.workspace_id is distinct from b.workspace_id), 0,
           'board_team_access rows (seed and probe) match their board''s workspace');
 
 insert into public.board_messages (board_id, user_id, body, seq)
-select b.id, b.owner_id, 'pgtap scope probe message', 9999
+select b.id, public.account_of(b.created_by), 'pgtap scope probe message', 9999
   from public.boards b
  where b.workspace_id is not null
  limit 1;
@@ -187,11 +187,12 @@ set role authenticated;
 select is(pg_temp.affected(
   $q$update public.board_access set workspace_id = null
       where board_id = '5eed0000-0000-4000-8003-000000000001'
-        and user_id   = '5eed0000-0000-4000-8000-000000000003'$q$),
+        and team_id in (select t.id from public.teams t where t.kind = 'person' and t.account_id = '5eed0000-0000-4000-8000-000000000003')$q$),
   1, 'the admin''s board_access null-scope probe matched one row');
 select is(pg_temp.affected(
-  $q$update public.board_team_access set workspace_id = null
-      where board_id = '5eed0000-0000-4000-8003-000000000002'$q$),
+  $q$update public.board_access set workspace_id = null
+      where board_id = '5eed0000-0000-4000-8003-000000000002'
+        and team_id in (select t.id from public.teams t where t.kind = 'group')$q$),
   1, 'the admin''s board_team_access null-scope probe matched one row');
 select is(pg_temp.affected(
   $q$update public.team_members set workspace_id = null
@@ -199,13 +200,14 @@ select is(pg_temp.affected(
         and user_id = '5eed0000-0000-4000-8000-000000000002'$q$),
   1, 'the admin''s own team_members null-scope probe matched one row');
 reset role;
-select is((select ba.workspace_id from public.board_access ba
+select is((select ba.workspace_id from public.board_person_grants ba
           where ba.board_id = '5eed0000-0000-4000-8003-000000000001'
             and ba.user_id   = '5eed0000-0000-4000-8000-000000000003'),
           '5eed0000-0000-4000-8001-00000000000a',
           'nulling board_access.workspace_id does not stick (recomputed)');
-select is((select bta.workspace_id from public.board_team_access bta
-          where bta.board_id = '5eed0000-0000-4000-8003-000000000002'),
+select is((select bta.workspace_id from public.board_access bta
+          where bta.board_id = '5eed0000-0000-4000-8003-000000000002'
+            and bta.team_id in (select t.id from public.teams t where t.kind = 'group')),
           '5eed0000-0000-4000-8001-00000000000a',
           'nulling board_team_access.workspace_id does not stick (recomputed)');
 select is((select tm.workspace_id from public.team_members tm

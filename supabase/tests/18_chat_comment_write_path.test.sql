@@ -169,10 +169,8 @@ select is((select count(distinct seq)::int from public.card_comments
 
 -- ── withheld reporting: mentions that cannot be delivered ────────────────
 -- Otto is a former member here: their person team stays, their seat does not.
-insert into public.workspace_members (workspace_id, user_id, role)
-  values ('5eed0000-0000-4000-8001-00000000000a', '5eed0000-0000-4000-8000-000000000005', 'member');
-delete from public.workspace_members
-  where workspace_id = '5eed0000-0000-4000-8001-00000000000a' and user_id = '5eed0000-0000-4000-8000-000000000005';
+select public.join_workspace('5eed0000-0000-4000-8001-00000000000a', '5eed0000-0000-4000-8000-000000000005', 'member');
+select public.end_membership('5eed0000-0000-4000-8001-00000000000a', '5eed0000-0000-4000-8000-000000000005');
 select is((pg_temp.web('5eed0000-0000-4000-8000-000000000003'::uuid, 'mcp_add_comment',
              jsonb_build_object('card_id', '5eed0000-0000-4000-8005-000000001001'::uuid,
                                 'body', 'Withheld — [Otto](team:' || public.person_of('5eed0000-0000-4000-8001-00000000000a', '5eed0000-0000-4000-8000-000000000005') || ') [Beta](team:' || public.person_of('5eed0000-0000-4000-8001-00000000000b', '5eed0000-0000-4000-8000-000000000006') || ')'))

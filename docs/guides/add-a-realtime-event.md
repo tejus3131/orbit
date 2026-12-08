@@ -4,7 +4,7 @@
 **Status:** Active
 **Owner:** Tejus Gupta
 **Created:** 2026-12-01
-**Last verified:** 2026-12-07
+**Last verified:** 2026-12-08
 **Describes:** current
 **Purpose:** How a database change reaches every open screen (trigger-sent broadcasts on the v2 data topics, the transport and hub, client engines and relays) and how to add a new one without making the canonical test worse.
 
@@ -75,8 +75,9 @@ with no version row lives on topic `:1`). `0131_rt_v2_board_triggers_b.sql`
 extends the same pattern to **card_tags, card_assignees, card_counters,
 board_revisions** (full row + `rev` on the board topic; the composite
 PK's envelope `id` is `card_id`, and the `revision` entity is the bump
-itself), **board_access / board_team_access** (an id-only notice on the
-board topic AND the workspace topic, per D2), and **tags /
+itself), **board_access** (an id-only notice on the board topic AND the
+workspace topic, per D2; it is sent as `board_access` for a person's grant
+and `board_team_access` for a team's), and **tags /
 team_members** (full row on the workspace topic).
 `0132_rt_v2_workspace_triggers.sql` completes the workspace topic and
 adds D3's counter:
@@ -84,7 +85,7 @@ adds D3's counter:
 - **`workspace_revisions`** (D3, the 0032 shape): one row per workspace,
   bumped by `bump_workspace_revision_*` triggers — named so they sort
   before the `rt_*` broadcasts — in the same transaction as every change
-  that broadcasts on the workspace topic (workspaces, workspace_members,
+  that broadcasts on the workspace topic (workspaces, memberships (entity `workspace_member`),
   teams, team_members, tags, workspace_invites, boards, board_access,
   board_team_access, profiles). Every workspace-topic full-row envelope
   carries `rev` = the committed value; the D2 notices stay exactly

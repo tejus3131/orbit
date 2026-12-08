@@ -387,11 +387,11 @@ select is(pg_temp.msgs(pg_temp.topic('workspace', '5eed0000-0000-4000-8001-00000
                        'insert', (select id from accb), 'board_access'),
           1::bigint, 'board_access insert: exactly ONE notice on the workspace topic too');
 update public.board_access set access = 'edit'
-where board_id = (select id from accb) and user_id = '5eed0000-0000-4000-8000-000000000003';
+where board_id = (select id from accb) and team_id in (select t.id from public.teams t where t.kind = 'person' and t.account_id = '5eed0000-0000-4000-8000-000000000003');
 select is(pg_temp.msgs_any('board', (select id from accb), 'update', 'board_access'),
           1::bigint, 'board_access update (an escalation): exactly ONE update notice');
 delete from public.board_access
-where board_id = (select id from accb) and user_id = '5eed0000-0000-4000-8000-000000000003';
+where board_id = (select id from accb) and team_id in (select t.id from public.teams t where t.kind = 'person' and t.account_id = '5eed0000-0000-4000-8000-000000000003');
 select is(pg_temp.msgs_any('board', (select id from accb), 'delete', 'board_access'),
           1::bigint, 'board_access delete (a revocation): exactly ONE delete notice');
 select ok(pg_temp.keys_are(pg_temp.last_payload_any('board', (select id from accb),
@@ -417,7 +417,7 @@ select ok(pg_temp.keys_are(pg_temp.last_payload(pg_temp.topic('board', (select i
                                                 'board_team_access'),
                            pg_temp.notice_keys()),
           'board_team_access insert: keys are exactly {entity, id, op} — no row, no rev');
-delete from public.board_team_access
+delete from public.board_access
 where board_id = (select id from accb) and team_id = (select id from teamf);
 select is(pg_temp.msgs_any('board', (select id from accb), 'delete', 'board_team_access'),
           1::bigint, 'board_team_access delete: exactly ONE delete notice');

@@ -323,9 +323,11 @@ export function createDashboardSync() {
             revokeRemovesMyAccess(raw, {
               meId: me()?.id ?? null,
               boardOwnerId:
-                entities.boardById(raw.boardId)?.owner_id ??
-                engine.view().boards.find((board) => board.id === raw.boardId)?.owner_id ??
-                null,
+                entities.memberByPersonId(
+                  entities.boardById(raw.boardId)?.created_by ??
+                    engine.view().boards.find((board) => board.id === raw.boardId)?.created_by ??
+                    '',
+                )?.user_id ?? null,
               myRole: workspaces().find((workspace) => workspace.current)?.role ?? null,
               myTeamIds: new Set<string>(),
               teamGrants: [],
@@ -455,7 +457,12 @@ export function createDashboardSync() {
       kind: 'board-created',
       // The provisional row (#256): every column the fold needs, minted
       // here — the record and the replay reuse its ids.
-      board: provisionalBoard(name, description, me()?.id ?? '', currentWorkspaceId() ?? ''),
+      board: provisionalBoard(
+        name,
+        description,
+        entities.personIdOf(currentWorkspaceId() ?? '', me()?.id ?? '') ?? '',
+        currentWorkspaceId() ?? '',
+      ),
     };
     const opId = crypto.randomUUID();
     // #256 — the durable record: the team target rides the payload (it

@@ -48,7 +48,7 @@ const base = (): BoardSnapshot => ({
   board: {
     id: 'b1',
     name: 'Roadmap',
-    owner_id: 'u1',
+    created_by: 'u1',
     workspace_id: null,
     created_at: '',
     updated_at: '',
@@ -179,7 +179,7 @@ const WS_SAMPLES: Record<WorkspaceOpPayload['kind'], WorkspaceOpPayload> = {
     board: {
       id: 'b2',
       name: 'Design',
-      owner_id: 'u1',
+      created_by: 'u1',
       workspace_id: 'w1',
       created_at: '',
       updated_at: '',

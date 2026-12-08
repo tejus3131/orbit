@@ -399,7 +399,7 @@ select is((select count(*)::int from pg_indexes
           1, 'the partial unique index on boards.client_op exists');
 
 select is(pg_temp.as_user('5eed0000-0000-4000-8000-000000000001'::uuid, $sql$
-          insert into public.boards (name, workspace_id, owner_id, client_op)
+          insert into public.boards (name, workspace_id, created_by, client_op)
           values ('Dupe', '5eed0000-0000-4000-8001-00000000000a',
                   '5eed0000-0000-4000-8000-000000000001',
                   '5eed2570-0000-4000-8000-0000000000f1')

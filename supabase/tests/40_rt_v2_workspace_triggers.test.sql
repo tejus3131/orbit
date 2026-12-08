@@ -166,7 +166,7 @@ create function pg_temp.feed_keys() returns text[] language sql as $$
   select array['entity','id','op']
 $$;
 create function pg_temp.ws_row() returns text[] language sql as $$
-  select array['board_creation','created_at','id','invite_domains','name','owner_id','slug']
+  select array['board_creation','created_at','id','invite_domains','name','slug']
 $$;
 create function pg_temp.wsm_row() returns text[] language sql as $$
   select array['created_at','role','user_id','workspace_id']
@@ -209,7 +209,7 @@ select ok(pg_temp.keys_are(pg_temp.ws_last((select a2 from wsf), 'insert', 'work
           'workspaces insert: envelope keys are exactly {entity, id, op, rev, row}');
 select is(pg_temp.row_keys(pg_temp.ws_last((select a2 from wsf), 'insert', 'workspace')),
           pg_temp.ws_row(),
-          'workspaces insert: row carries exactly the pinned columns {id, name, slug, owner_id, invite_domains, board_creation, created_at}');
+          'workspaces insert: row carries exactly the pinned columns {id, name, slug, invite_domains, board_creation, created_at}');
 select is((select (payload->>'rev')::bigint
            from realtime.messages where topic like 'workspace:' || (select a2::text from wsf) || ':%'
              and payload->>'entity' = 'workspace' and event = 'insert'
@@ -256,8 +256,7 @@ select is((select payload->'row'->>'role'
            order by inserted_at desc limit 1),
           'owner', 'workspace_members insert: the owner seat carries role owner');
 
-insert into public.workspace_members (workspace_id, user_id, role)
-values ((select a2 from wsf), '5eed0000-0000-4000-8000-000000000003'::uuid, 'member');
+select public.join_workspace((select a2 from wsf), '5eed0000-0000-4000-8000-000000000003'::uuid, 'member');
 select is(pg_temp.wsmsgs_user((select a2 from wsf), 'insert',
                               '5eed0000-0000-4000-8000-000000000003'::uuid),
           1::bigint, 'workspace_members insert (Mia seated): exactly ONE event, id is the workspace id');
@@ -382,9 +381,7 @@ select ok(pg_temp.keys_are(pg_temp.ws_last((select a2 from wsf), 'delete', 'team
 
 -- ── 5. workspace_members: the delete (Mia's seat goes) ────────────────
 -- (After the team sections: the team ops need Mia seated in A2.)
-delete from public.workspace_members
-where workspace_id = (select a2 from wsf)
-  and user_id = '5eed0000-0000-4000-8000-000000000003';
+select public.end_membership((select a2 from wsf), '5eed0000-0000-4000-8000-000000000003');
 select is(pg_temp.wsmsgs((select a2 from wsf), 'delete', 'workspace_member'),
           1::bigint, 'workspace_members delete (Mia removed): exactly ONE delete event');
 select ok(pg_temp.keys_are(pg_temp.ws_last((select a2 from wsf), 'delete', 'workspace_member'),
@@ -504,8 +501,7 @@ select ok(pg_temp.keys_are(pg_temp.ws_last((select a2 from wsf), 'update', 'boar
 
 -- ── 8. profiles: the fan-out — one event per workspace, no email ──────
 -- Mia belongs to seed ws A and ws B; seat her in the scratch C2 too.
-insert into public.workspace_members (workspace_id, user_id, role)
-values ((select c2 from wsf), '5eed0000-0000-4000-8000-000000000003'::uuid, 'member');
+select public.join_workspace((select c2 from wsf), '5eed0000-0000-4000-8000-000000000003'::uuid, 'member');
 
 select pg_temp.mcp('5eed0000-0000-4000-8000-000000000003'::uuid, 'update_me',
                    jsonb_build_object('display_name', 'Mia Renamed'));

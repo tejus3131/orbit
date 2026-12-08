@@ -93,7 +93,7 @@ select is((select count(*)::int from public.notifications n
           2, 'and sends nothing new (the op''s dedupe, 0090)');
 
 -- ── no access is ever granted ──────────────────────────────────────────
-select is((select count(*)::int from public.board_access
+select is((select count(*)::int from public.board_person_grants
            where board_id = '5eed0000-0000-4000-8003-000000000003'
              and user_id = '5eed0000-0000-4000-8000-000000000004'),
           0, 'no board_access row appeared for the asker');

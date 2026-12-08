@@ -11,15 +11,11 @@ select plan(6);
 insert into auth.users (id, email, raw_user_meta_data) values
   ('48000000-0000-0000-0000-000000000001', 't48-owner@example.test', '{"name":"Ola"}'),
   ('48000000-0000-0000-0000-000000000002', 't48-member@example.test', '{"name":"Mia"}');
-insert into public.workspaces (id, name, slug, owner_id) values
-  ('48000000-0000-0000-0000-0000000000aa', 'T48', 't48',
-   '48000000-0000-0000-0000-000000000001');
-insert into public.workspace_members (workspace_id, user_id, role) values
-  ('48000000-0000-0000-0000-0000000000aa', '48000000-0000-0000-0000-000000000001', 'owner')
-on conflict do nothing;
-insert into public.workspace_members (workspace_id, user_id, role) values
-  ('48000000-0000-0000-0000-0000000000aa', '48000000-0000-0000-0000-000000000002', 'member');
-insert into public.boards (id, workspace_id, name, owner_id) values
+insert into public.workspaces (id, name, slug) values
+  ('48000000-0000-0000-0000-0000000000aa', 'T48', 't48');
+select public.join_workspace('48000000-0000-0000-0000-0000000000aa', '48000000-0000-0000-0000-000000000001', 'owner');
+select public.join_workspace('48000000-0000-0000-0000-0000000000aa', '48000000-0000-0000-0000-000000000002', 'member');
+insert into public.boards (id, workspace_id, name, created_by) values
   ('48000000-0000-0000-0000-0000000000b1', '48000000-0000-0000-0000-0000000000aa',
    'B48', '48000000-0000-0000-0000-000000000001');
 insert into public.lists (id, board_id, name, position) values
@@ -57,9 +53,7 @@ select is(
      '[x](user:48000000-0000-0000-0000-000000000002)')),
   0, 'user: is no longer a mention');
 
-delete from public.workspace_members
- where workspace_id = '48000000-0000-0000-0000-0000000000aa'
-   and user_id = '48000000-0000-0000-0000-000000000002';
+select public.end_membership('48000000-0000-0000-0000-0000000000aa', '48000000-0000-0000-0000-000000000002');
 select set_config('request.jwt.claims', '', true);
 delete from public.profiles where id = '48000000-0000-0000-0000-000000000002';
 select is(

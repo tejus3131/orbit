@@ -33,13 +33,11 @@ select u.id, u.id::text, u.id,
 from auth.users u
 where u.id::text like 'de300000-%';
 
-insert into public.workspaces (id, name, slug, owner_id) values
-  ('de300000-0000-4000-8001-000000000001', 'Lumen Studio', 'lumen-studio',
-   'de300000-0000-4000-8000-000000000001');
+insert into public.workspaces (id, name, slug) values
+  ('de300000-0000-4000-8001-000000000001', 'Lumen Studio', 'lumen-studio');
 
-insert into public.workspace_members (workspace_id, user_id, role)
-select 'de300000-0000-4000-8001-000000000001',
-       ('de300000-0000-4000-8000-00000000000' || m.n)::uuid, m.role
+select public.join_workspace('de300000-0000-4000-8001-000000000001',
+       ('de300000-0000-4000-8000-00000000000' || m.n)::uuid, m.role)
 from (values (1, 'owner'), (2, 'admin'), (3, 'member'), (4, 'member'), (5, 'member')) as m(n, role);
 
 -- ── teams ───────────────────────────────────────────────────────────────
@@ -99,7 +97,7 @@ begin
   loop
     v_board := ('de300000-0000-4000-8003-00000000000' || b.n)::uuid;
     v_actor := ('de300000-0000-4000-8000-00000000000' || b.owner)::uuid;
-    insert into public.boards (id, workspace_id, name, owner_id, description)
+    insert into public.boards (id, workspace_id, name, created_by, description)
     values (v_board, v_ws, b.name, v_actor, b.about);
     perform public.log_event(v_actor, 'board.created', 'board', v_board, v_board, null,
                              jsonb_build_object('name', b.name));
@@ -152,7 +150,7 @@ begin
     v_board := ('de300000-0000-4000-8003-00000000000' || c.board)::uuid;
     v_list := ('de300000-0000-4000-8004-0000000000' || c.board || c.list)::uuid;
     v_card := ('de300000-0000-4000-8005-' || lpad(n::text, 12, '0'))::uuid;
-    select owner_id into v_actor from public.boards where id = v_board;
+    select public.account_of(created_by) into v_actor from public.boards where id = v_board;
     v_who := case when c.assignee > 0
                   then ('de300000-0000-4000-8000-00000000000' || c.assignee)::uuid end;
     insert into public.cards (id, board_id, list_id, title, description, position, priority,
@@ -173,7 +171,7 @@ begin
   end loop;
 end $$;
 
-insert into public.board_team_access (board_id, team_id, access)
+insert into public.board_access (board_id, team_id, access)
 select ('de300000-0000-4000-8003-00000000000' || a.board)::uuid,
        ('de300000-0000-4000-8002-00000000000' || a.team)::uuid, a.access
 from (values

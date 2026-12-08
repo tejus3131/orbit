@@ -345,7 +345,7 @@ select pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_grant_boar
                             'card_id', (select card_id from arena_card),
                             'body', 'granting you access')) as result;
 
-select is((select access from public.board_access
+select is((select access from public.board_person_grants
             where board_id = ((select board_id from arena))::uuid
               and user_id = '5eed0000-0000-4000-8000-000000000004'::uuid),
           'edit', 'web: grantMentionAccess lands the board_access row');
@@ -452,7 +452,7 @@ select is((select count(*)::int from public.notifications
               and user_id = '5eed0000-0000-4000-8000-000000000003'::uuid
               and card_id = '5eed0000-0000-4000-8005-000000004001'::uuid),
           1, 'resolve: the asker''s provided row carries the card THEIR request was made on');
-select is((select access from public.board_access
+select is((select access from public.board_person_grants
             where board_id = '5eed0000-0000-4000-8003-000000000004'::uuid
               and user_id = '5eed0000-0000-4000-8000-000000000002'::uuid),
           'edit', 'resolve: the grant landed');
@@ -476,7 +476,7 @@ select is((select count(*)::int from public.notifications
               and user_id = '5eed0000-0000-4000-8000-000000000003'::uuid
               and card_id is null),
           1, 'deny: the asker is told, with no card (the app''s writer)');
-select is((select count(*)::int from public.board_team_access
+select is((select count(*)::int from public.board_team_grants
             where board_id = '5eed0000-0000-4000-8003-000000000004'::uuid),
           0, 'deny: the team got no access');
 -- Only workspace owners/admins resolve.

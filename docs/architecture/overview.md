@@ -165,7 +165,7 @@ no refetch:
 
 Tag, card and member rows arrive on the realtime topics and fold into the
 entity store in place. A full board re-snapshot remains for access changes
-(`board_access`, `board_team_access`), a deleted board, a revision gap the
+(`board_access`), a deleted board, a revision gap the
 replay (`changes_since_board`) cannot cover, and a failed card re-read
 inside a fold (`src/components/board/route/board-rt-v2-source.ts`). Other
 one-row changes are not each covered by a journey.

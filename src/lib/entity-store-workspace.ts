@@ -292,7 +292,7 @@ export function createWorkspaceSlices(context: {
   const sameBoard = (a: BoardEntity, b: BoardEntity) =>
     a.name === b.name &&
     a.description === b.description &&
-    a.owner_id === b.owner_id &&
+    a.created_by === b.created_by &&
     a.workspace_id === b.workspace_id &&
     a.created_at === b.created_at &&
     a.updated_at === b.updated_at &&

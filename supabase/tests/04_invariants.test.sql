@@ -75,7 +75,7 @@ select is((select c.relreplident from pg_class c
            where c.oid = 'public.board_access'::regclass),
           'f', 'board_access keeps replica identity full (workspace-filtered DELETEs)');
 select is((select c.relreplident from pg_class c
-           where c.oid = 'public.board_team_access'::regclass),
+           where c.oid = 'public.board_access'::regclass),
           'f', 'board_team_access keeps replica identity full (workspace-filtered DELETEs)');
 select is((select c.relreplident from pg_class c
            where c.oid = 'public.board_messages'::regclass),

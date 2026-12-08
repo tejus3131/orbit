@@ -57,8 +57,8 @@ export function MembersList(props: {
 
   /** Can this viewer change that member's role?
    * Admins manage members; OWNERS also manage other owners — transferring
-   * ownership is exactly that (the server keeps ≥1 owner and hands over
-   * workspaces.owner_id). Your own role is never changed from here. */
+   * ownership is exactly that (the server keeps ≥1 owner). Your own role is
+   * never changed from here. */
   const canChangeRole = (member: { user_id: string; role: WorkspaceRole }) =>
     member.user_id !== props.meId &&
     (props.isAdmin() || props.isOwner()) &&

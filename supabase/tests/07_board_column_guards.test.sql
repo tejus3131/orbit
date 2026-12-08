@@ -49,15 +49,15 @@ select pg_temp.act_as('member');
 set local role authenticated;
 
 select throws_ok(
-  $q$update public.boards set owner_id = '5eed0000-0000-4000-8000-000000000004'
+  $q$update public.boards set created_by = '5eed0000-0000-4000-8000-000000000004'
       where id = '5eed0000-0000-4000-8003-000000000001'$q$,
-  '42501', 'boards.owner_id cannot change',
+  '42501', 'boards.created_by cannot change',
   'a board editor cannot change the board''s owner');
 select throws_ok(
-  $q$update public.boards set owner_id = null
+  $q$update public.boards set created_by = null
       where id = '5eed0000-0000-4000-8003-000000000001'$q$,
-  '42501', 'boards.owner_id cannot change',
-  'a board editor cannot blank the owner either');
+  '42501', 'boards.created_by cannot change',
+  'a board editor cannot blank the creator either');
 select throws_ok(
   $q$update public.boards set access_delegation = true
       where id = '5eed0000-0000-4000-8003-000000000001'$q$,
@@ -91,18 +91,15 @@ select is(pg_temp.affected(
 select is((select access_delegation from public.boards where id = '5eed0000-0000-4000-8003-000000000001'),
   false, 'the delegation flag changed back');
 select throws_ok(
-  $q$update public.boards set owner_id = '5eed0000-0000-4000-8000-000000000002'
+  $q$update public.boards set created_by = '5eed0000-0000-4000-8000-000000000002'
       where id = '5eed0000-0000-4000-8003-000000000001'$q$,
-  '42501', 'boards.owner_id cannot change',
-  'the owner rule binds the workspace owner too');
+  '42501', 'boards.created_by cannot change',
+  'the creator rule binds the workspace owner too');
 
 -- ── an editor who is not in the workspace at all: under 0112 there is
 -- no such editor anymore — a non-member's override is inert, so the
 -- row is not theirs to write at all (the guard never sees them).
 reset role;
-insert into public.board_access (board_id, user_id, access)
-values ('5eed0000-0000-4000-8003-000000000001', '5eed0000-0000-4000-8000-000000000006', 'edit')
-on conflict (board_id, user_id) do update set access = 'edit';
 select set_config('request.jwt.claims',
   '{"sub":"5eed0000-0000-4000-8000-000000000006","role":"authenticated"}', true);
 set local role authenticated;
@@ -135,21 +132,21 @@ select is((select access_delegation from public.boards where id = '5eed0000-0000
 select is(pg_temp.mcp('member', 'update_board', '{"board_id":"5eed0000-0000-4000-8003-000000000001","name":"Roadmap"}')->'data'->>'name',
   'Roadmap', 'MCP: ordinary board edits by editors still work');
 
--- ── the owner rule binds every writer, not only API roles ──────────────
+-- ── the creator rule binds every writer, not only API roles ──────────────
 -- Drop the transaction-local claims first: the delegation guard below
 -- must see no acting user.
 reset role;
 select set_config('request.jwt.claims', '{"role":"authenticated"}', true);
 select throws_ok(
-  $q$update public.boards set owner_id = '5eed0000-0000-4000-8000-000000000002'
+  $q$update public.boards set created_by = '5eed0000-0000-4000-8000-000000000002'
       where id = '5eed0000-0000-4000-8003-000000000001'$q$,
-  '42501', 'boards.owner_id cannot change',
-  'a privileged writer cannot change the owner either');
+  '42501', 'boards.created_by cannot change',
+  'a privileged writer cannot change the creator either');
 select is(pg_temp.affected(
   $q$update public.boards set access_delegation = true
       where id = '5eed0000-0000-4000-8003-000000000001'$q$),
   1, 'a maintenance role with no acting user keeps the delegation write (the fixtures rely on it)');
-select is((select owner_id from public.boards where id = '5eed0000-0000-4000-8003-000000000001'),
+select is((select public.account_of(created_by) from public.boards where id = '5eed0000-0000-4000-8003-000000000001'),
   '5eed0000-0000-4000-8000-000000000001'::uuid, 'the board still has its owner');
 
 select * from finish();

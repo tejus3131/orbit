@@ -1,6 +1,6 @@
 # Feature: Boards and access
 
-**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-07 · **Describes:** current · **Cards:** #75→#111, #115, #118, #221, #250
+**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-08 · **Describes:** current · **Cards:** #75→#111, #115, #118, #221, #250
 **Purpose:** Boards, who can see and edit each one, view-only access, and access delegation.
 
 ## What it does (user's words)
@@ -12,27 +12,23 @@ board. I can let editors invite others themselves."
 
 ## Rules & limits
 
-- **Effective access** (`user_board_access`, latest in
-  `0112_workspace_owns_boards.sql`). Membership of the board's
-  workspace is the precondition (ADR-0024): a non-member gets **no
-  access** whatever the creator pointer, an override or a team seat
-  say. For a member, the first match wins:
-  1. a personal override (`board_access.access`: `edit` | `view`). This
-     wins even over an admin's role.
-  2. the creator pointer (`boards.owner_id`) → `edit`
+- **Effective access** (`user_board_access`, `0142_one_board_access.sql`;
+  [ADR-0031](../../decisions/0031-people-are-teams.md)). A person acts
+  through their person team's **seat**: no seat means **no access**,
+  whatever else says. For a member, the first match wins:
+  1. a grant to their person team (`edit` | `view`). This wins even over
+     an admin's role.
+  2. they created the board (`boards.created_by`) → `edit`
   3. workspace owner/admin → `edit`
-  4. a team grant (`board_team_access`). `edit` if any of the user's
-     teams has edit, otherwise `view`
+  4. the best grant among the other teams they sit in (`edit` beats
+     `view`)
   5. otherwise **no access**. A plain workspace member doesn't see
      boards they weren't granted.
-- **The workspace owns its boards** (ADR-0024, `0112`). When a
-  membership ends — leave, removal, account deletion — the boards the
-  person created pass to the workspace's owner, and their overrides
-  and team seats go with the membership (0108); re-joining starts
-  fresh, nothing comes back. Deleting a profile keeps the boards
-  (`boards.owner_id` is `ON DELETE SET NULL` off profiles, not
-  CASCADE), and the membership cascade hands them over in the same
-  statement.
+- **The workspace owns its boards** (ADR-0024). Leaving, removal and
+  account deletion delete the person's seats and grants; re-joining starts
+  fresh. The board keeps its creator, which never changes: it names the
+  creator's person team, and that team is kept as history. Owners and
+  admins manage the boards of people who left.
 - **View access:** reads everything, and can comment on cards
   (`comments_insert_member` needs any access, `0004`). Can't post in
   board chat (`board_messages_insert` needs `edit`, `0023`) or change
@@ -51,8 +47,7 @@ board. I can let editors invite others themselves."
   truncate).
 - **Retire** (`#268`, the end-of-life for boards): the same right as the
   old delete — a member creator or workspace owner/admin
-  (`boards_delete_admin`, latest in `0112`; the creator clause needs
-  the membership too) — and only when no card is still open
+  (`boards_delete_admin`; the creator clause needs the membership too) — and only when no card is still open
   (`set_board_retired`). A retired board leaves the dashboard, the
   pickers and the default search, and turns read-only for every writer
   (per-table triggers, `0119`); its cards, chat and history are kept,
@@ -74,11 +69,11 @@ board. I can let editors invite others themselves."
 
 ## Data
 
-`boards` (`name`, `description`, `owner_id`, `workspace_id`,
-`access_delegation`, `retired_at`, `retired_by`), `board_access`,
-`board_team_access`, `board_revisions`. Notifications `access_granted`,
-`access_revoked`. `boards.owner_id` is the creator pointer — provenance the
-workspace owns (nullable; only the departed-member handover moves it, `0112`).
+`boards` (`name`, `description`, `created_by`, `workspace_id`,
+`access_delegation`, `retired_at`, `retired_by`), `board_access` (one
+table, `board_id` + `team_id`, person teams and groups alike),
+`board_revisions`. The views `board_person_grants` and `board_team_grants`
+read it split by kind. Notifications `access_granted`, `access_revoked`.
 
 ## Web surface
 

@@ -96,13 +96,11 @@ d('DB guards (local stack)', () => {
       `insert into public.profiles (id, email, display_name) values ('${OWNER}', 'probe@orbit.local', 'Probe User') on conflict do nothing`,
     );
     WS = sql(
-      `insert into public.workspaces (name, slug, owner_id) values ('DB guards ${SLUG}', '${SLUG}', '${OWNER}') returning id`,
+      `insert into public.workspaces (name, slug) values ('DB guards ${SLUG}', '${SLUG}') returning id`,
     ).trim();
-    sql(
-      `insert into public.workspace_members (workspace_id, user_id, role) values ('${WS}', '${OWNER}', 'owner')`,
-    );
+    sql(`select public.join_workspace('${WS}', '${OWNER}', 'owner')`);
     BOARD = sql(
-      `insert into public.boards (workspace_id, name, owner_id) select '${WS}', 'Guard board', '${OWNER}' returning id`,
+      `insert into public.boards (workspace_id, name, created_by) select '${WS}', 'Guard board', '${OWNER}' returning id`,
     ).trim();
     LIST = sql(
       `insert into public.lists (board_id, name, position) values ('${BOARD}', 'L', 1) returning id`,
@@ -111,9 +109,7 @@ d('DB guards (local stack)', () => {
       `insert into auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at, raw_app_meta_data, raw_user_meta_data)
        values (gen_random_uuid(), null, 'authenticated', 'authenticated', '${SLUG}@db-guards.test', 'x', now(), now(), now(), '{}', '{}') returning id`,
     ).trim();
-    sql(
-      `insert into public.workspace_members (workspace_id, user_id, role) values ('${WS}', '${MEMBER}', 'member')`,
-    );
+    sql(`select public.join_workspace('${WS}', '${MEMBER}', 'member')`);
   });
 
   afterAll(() => {
@@ -170,9 +166,7 @@ d('DB guards (local stack)', () => {
     const memberRefusal = failSql(`delete from public.workspaces where id = '${WS}'`);
     expect(memberRefusal).toContain('other member');
     // Cards: move the member out of the way, then a card blocks.
-    sql(
-      `delete from public.workspace_members where workspace_id = '${WS}' and user_id = '${MEMBER}'`,
-    );
+    sql(`select public.end_membership('${WS}', '${MEMBER}')`);
     sql(
       `insert into public.cards (board_id, list_id, title, number, created_by) select '${BOARD}', '${LIST}', 'Blocker', 2, '${OWNER}'`,
     );
@@ -207,7 +201,7 @@ d('DB guards (local stack)', () => {
 
   it('log_board_mentions is idempotent per (source, target) — a retried call does not double-post (ON CONFLICT is the atomic guarantee)', () => {
     const targetBoard = sql(
-      `insert into public.boards (workspace_id, name, owner_id) select '${WS}', 'Backlink target', '${OWNER}' returning id`,
+      `insert into public.boards (workspace_id, name, created_by) select '${WS}', 'Backlink target', '${OWNER}' returning id`,
     ).trim();
     sql(`insert into public.lists (board_id, name, position) values ('${targetBoard}', 'L', 1)`);
     // A REAL source message — the anchor validation (0071) rejects
@@ -237,7 +231,7 @@ d('DB guards (local stack)', () => {
 
   it('log_board_mentions bodies name the actor, keep the board name out, and carry the ?m anchor (0073)', () => {
     const targetBoard = sql(
-      `insert into public.boards (workspace_id, name, owner_id) select '${WS}', 'Polish target', '${OWNER}' returning id`,
+      `insert into public.boards (workspace_id, name, created_by) select '${WS}', 'Polish target', '${OWNER}' returning id`,
     ).trim();
     const sourceId = '77777777-7777-7777-7777-777777777777';
     sql(
@@ -271,9 +265,7 @@ d('DB guards (local stack)', () => {
 
   it('purge_workspace_boards notifies the members it reaches', () => {
     // Re-add the throwaway member, purge, expect their notification row.
-    sql(
-      `insert into public.workspace_members (workspace_id, user_id, role) values ('${WS}', '${MEMBER}', 'member')`,
-    );
+    sql(`select public.join_workspace('${WS}', '${MEMBER}', 'member')`);
     sql(
       "select set_config('role', 'authenticated', false)",
       `select set_config('request.jwt.claims', json_build_object('sub', '${OWNER}', 'role', 'authenticated')::text, false)`,

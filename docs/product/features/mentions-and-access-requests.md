@@ -38,8 +38,8 @@ points at an id, and the label is resolved at render time:
   `src/lib/access.ts`):
   - **Grant** directly if the author is a workspace owner/admin, has
     `edit` on a board with access delegation on, or is a team admin on
-    the board. The grant is `edit` (`board_access` /
-    `board_team_access`). The withheld mention is then delivered, along
+    the board. The grant is `edit` (one `board_access` row
+    for the person's team or the group). The withheld mention is then delivered, along
     with `access_granted` (to the subject) and `access_provided` (to the
     author).
   - **Request** otherwise: an `access_request` notification goes to every
@@ -68,7 +68,7 @@ points at an id, and the label is resolved at render time:
 ## Data
 
 `notifications` (kinds `mention`, `access_request`, `access_provided`,
-`access_denied`, `access_granted`), `board_access`, `board_team_access`,
+`access_denied`, `access_granted`), `board_access`,
 `events` (`mentioned` backlinks), `board_messages` (board backlinks).
 Backlink writers: `log_card_mentions`, `log_board_mentions`
 (`SECURITY DEFINER`, so a viewer's mention of a card still logs).
@@ -124,9 +124,6 @@ itself is optimistic (see [board-chat](./board-chat.md)).
   tells the agent what actually could not be delivered.
 - **Assignment notifications skip the access filter** (see
   [assignees](./assignees.md)).
-- The MCP grant gate admits team admins on the board, while the
-  `board_access` insert policy (`0021`) is written for owners/admins and
-  delegated editors. Verify that team-admin grants succeed through RLS.
 
 ## Single write path (`0104`, card #131)
 

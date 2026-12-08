@@ -20,7 +20,7 @@ export const getBoards = query(async (): Promise<BoardSummary[]> => {
   const queryBuilder = supabase
     .from('boards')
     .select(
-      'id, name, description, owner_id, workspace_id, created_at, updated_at, client_op, access_delegation, retired_at, retired_by',
+      'id, name, description, created_by, workspace_id, created_at, updated_at, client_op, access_delegation, retired_at, retired_by',
     )
     // Retired boards leave the dashboard (#268): they stay readable (a
     // link or mention still opens them) but never headline the lists.
@@ -130,7 +130,7 @@ export async function boardsSnapshot(
     supabase
       .from('boards')
       .select(
-        'id, name, description, owner_id, workspace_id, created_at, updated_at, client_op, access_delegation, retired_at, retired_by',
+        'id, name, description, created_by, workspace_id, created_at, updated_at, client_op, access_delegation, retired_at, retired_by',
       )
       // The dashboard's live unit excludes retired boards (#268): the fold
       // re-snapshots on every boards change, so a retire (an UPDATE) drops
@@ -138,8 +138,8 @@ export async function boardsSnapshot(
       .is('retired_at', null)
       .order('updated_at', { ascending: false }),
     Promise.all([
-      supabase.from('board_access').select('board_id, user_id, access'),
-      supabase.from('board_team_access').select('board_id, team_id, access'),
+      supabase.from('board_person_grants').select('board_id, user_id, access'),
+      supabase.from('board_team_grants').select('board_id, team_id, access'),
       supabase.from('teams').select('id, name'),
     ]),
   ]);
@@ -339,7 +339,7 @@ const EMPTY_BOARD: BoardSummary = {
   id: '',
   access_delegation: false,
   name: '',
-  owner_id: '',
+  created_by: '',
   workspace_id: null,
   created_at: '',
   updated_at: '',

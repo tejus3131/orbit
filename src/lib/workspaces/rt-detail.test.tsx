@@ -285,7 +285,7 @@ describe('the D2 invite notice (email is never broadcast — only re-read under 
 
 describe('the composite access reads (one row event per row — grouped per burst)', () => {
   it('rebuilds the board access map from the burst full visibility set', async () => {
-    ctl.tables.set('board_access', [
+    ctl.tables.set('board_person_grants', [
       { board_id: BOARD, user_id: U2, workspace_id: WS, access: 'edit' },
       { board_id: BOARD, user_id: ME, workspace_id: WS, access: 'view' },
     ]);
@@ -305,7 +305,7 @@ describe('the composite access reads (one row event per row — grouped per burs
 describe('a grant that makes a board newly visible (#123)', () => {
   it("re-reads the snapshot once so the board joins the viewer's boards list", async () => {
     const { getWorkspaceSnapshot } = await import('./queries');
-    ctl.tables.set('board_access', [
+    ctl.tables.set('board_person_grants', [
       { board_id: BOARD, user_id: ME, workspace_id: WS, access: 'view' },
     ]);
     const { rt } = makeRt();

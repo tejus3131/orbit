@@ -275,7 +275,7 @@ export async function seedWorld(allOps: string[]): Promise<void> {
   await psql(
     'begin',
     "select set_config('orbit.purge', 'on', true)",
-    `delete from public.workspaces where owner_id = '${OWNER}'`,
+    `delete from public.workspaces w where exists (select 1 from public.workspace_members m where m.workspace_id = w.id and m.user_id = '${OWNER}' and m.role = 'owner')`,
     'commit',
   );
   await psql(`delete from public.api_tokens where name = 'mcp-contract-probe'`);
@@ -286,9 +286,7 @@ export async function seedWorld(allOps: string[]): Promise<void> {
   const ws2 = await exec('create_workspace', { name: 'Contract WS two' });
   world.ws1 = ws1.workspace_id as string;
   world.ws2 = ws2.workspace_id as string;
-  await psql(
-    `insert into public.workspace_members (workspace_id, user_id, role) values ('${world.ws1}', '${MEMBER}', 'member') on conflict do nothing`,
-  );
+  await psql(`select public.join_workspace('${world.ws1}', '${MEMBER}', 'member')`);
   world.memberPerson = await psql(`select public.person_of('${world.ws1}', '${MEMBER}')`);
 
   // The in-scope world (ws1)…
@@ -368,7 +366,7 @@ export async function teardownWorld(): Promise<void> {
     await psql(
       'begin',
       "select set_config('orbit.purge', 'on', true)",
-      `delete from public.workspaces where owner_id = '${OWNER}'`,
+      `delete from public.workspaces w where exists (select 1 from public.workspace_members m where m.workspace_id = w.id and m.user_id = '${OWNER}' and m.role = 'owner')`,
       'commit',
     );
   } catch {

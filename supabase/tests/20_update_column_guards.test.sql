@@ -6,7 +6,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(51);
+select plan(38);
 
 -- Rows a write touched: an RLS-filtered UPDATE fails silently.
 create function pg_temp.affected(p_sql text) returns int language plpgsql as $$
@@ -23,6 +23,7 @@ insert into ids values
   ('owner',   '5eed0000-0000-4000-8000-000000000001'),
   ('admin',   '5eed0000-0000-4000-8000-000000000002'),
   ('member',  '5eed0000-0000-4000-8000-000000000003'),
+  ('viewer',  '5eed0000-0000-4000-8000-000000000004'),
   ('ws',      '5eed0000-0000-4000-8001-00000000000a'),
   ('roadmap', '5eed0000-0000-4000-8003-000000000001'),
   ('announce','5eed0000-0000-4000-8003-000000000004'),
@@ -54,9 +55,21 @@ begin
 end $$;
 grant execute on function pg_temp.mcp(text, text, jsonb) to service_role, authenticated;
 
+-- The web calls the role op itself; it is not an agent op.
+create function pg_temp.role_op(p_who text, p_arg jsonb) returns jsonb
+language plpgsql as $$
+declare r jsonb;
+begin
+  perform pg_temp.act_as(p_who);
+  set local role authenticated;
+  select public.mcp_update_member_role((select v from ids where k = p_who), p_arg) into r;
+  reset role;
+  return r;
+end $$;
+
 -- Fixtures: a board in workspace B that Mia cannot see (she is a plain
 -- member there), with a card; and Mia's own chat_seen row.
-insert into public.boards (id, workspace_id, name, owner_id)
+insert into public.boards (id, workspace_id, name, created_by)
 values ('5eed0000-0000-4000-8003-0000000000c1',
         '5eed0000-0000-4000-8001-00000000000b', 'Probe C',
         '5eed0000-0000-4000-8000-000000000006');
@@ -114,117 +127,64 @@ select is(pg_temp.affected(
       where id = (select v from ids where k = 'msg3')$q$),
   1, 'the same author can still edit the body');
 
--- ── workspace_members: the owner tier is owner-managed ──────────────────
+-- ── workspace roles: clients write none of it, the ops hold the tiers ───
 reset role;
 select pg_temp.act_as('admin');
 set local role authenticated;
 
 select throws_ok(
-  $q$update public.workspace_members set role = 'owner'
-      where workspace_id = (select v from ids where k = 'ws')
-        and user_id = (select v from ids where k = 'admin')$q$,
-  '42501', 'workspace_members.role owner-tier changes are made by a workspace owner',
-  'an admin cannot promote themselves to owner');
+  $q$select public.set_workspace_role((select v from ids where k = 'ws'), (select v from ids where k = 'admin'), 'owner')$q$,
+  '42501', 'permission denied for function set_workspace_role',
+  'no client calls the role writer directly');
 select throws_ok(
-  $q$update public.workspace_members set role = 'member'
-      where workspace_id = (select v from ids where k = 'ws')
-        and user_id = (select v from ids where k = 'owner')$q$,
-  '42501', 'workspace_members.role owner-tier changes are made by a workspace owner',
-  'an admin cannot demote the workspace owner');
-select is(pg_temp.affected(
-  $q$update public.workspace_members set role = 'admin'
-      where workspace_id = (select v from ids where k = 'ws')
-        and user_id = (select v from ids where k = 'member')$q$),
-  1, 'an admin still manages the admin tier');
+  $q$update public.workspace_members set role = 'owner'
+      where workspace_id = (select v from ids where k = 'ws')$q$,
+  '55000', 'cannot update view "workspace_members"',
+  'the membership view is read-only');
+
+reset role;
+select throws_like(
+  $q$select pg_temp.role_op('admin',
+    jsonb_build_object('workspace_id', (select v from ids where k = 'ws'),
+      'user_id', (select v from ids where k = 'viewer'), 'role', 'owner'))$q$,
+  'ORB_FORBIDDEN', 'an admin cannot make an owner');
+select throws_like(
+  $q$select pg_temp.role_op('admin',
+    jsonb_build_object('workspace_id', (select v from ids where k = 'ws'),
+      'user_id', (select v from ids where k = 'owner'), 'role', 'member'))$q$,
+  'ORB_FORBIDDEN', 'an admin cannot demote the workspace owner');
+select is(pg_temp.role_op('admin',
+    jsonb_build_object('workspace_id', (select v from ids where k = 'ws'),
+      'user_id', (select v from ids where k = 'viewer'), 'role', 'admin')) ->> 'ok',
+  'true', 'an admin still manages the admin tier');
 select is((select role from public.workspace_members
            where workspace_id = (select v from ids where k = 'ws')
-             and user_id = (select v from ids where k = 'member')),
+             and user_id = (select v from ids where k = 'viewer')),
   'admin', 'the promotion landed');
-select is(pg_temp.affected(
-  $q$update public.workspace_members set role = 'member'
-      where workspace_id = (select v from ids where k = 'ws')
-        and user_id = (select v from ids where k = 'member')$q$),
-  1, 'an admin still demotes within their tiers');
+select is(pg_temp.role_op('admin',
+    jsonb_build_object('workspace_id', (select v from ids where k = 'ws'),
+      'user_id', (select v from ids where k = 'viewer'), 'role', 'member')) ->> 'ok',
+  'true', 'an admin still demotes within their tiers');
+select throws_like(
+  $q$select pg_temp.role_op('member',
+    jsonb_build_object('workspace_id', (select v from ids where k = 'ws'),
+      'user_id', (select v from ids where k = 'admin'), 'role', 'member'))$q$,
+  'ORB_FORBIDDEN', 'a plain member cannot change roles at all');
+select is(pg_temp.role_op('owner',
+    jsonb_build_object('workspace_id', (select v from ids where k = 'ws'),
+      'user_id', (select v from ids where k = 'viewer'), 'role', 'owner')) ->> 'ok',
+  'true', 'a workspace owner promotes a member to owner');
+select is(pg_temp.role_op('owner',
+    jsonb_build_object('workspace_id', (select v from ids where k = 'ws'),
+      'user_id', (select v from ids where k = 'viewer'), 'role', 'member')) ->> 'ok',
+  'true', 'a workspace owner demotes that owner again');
 
--- ── the web path: an owner manages the owner tier and the handover ─────
-reset role;
-select pg_temp.act_as('owner');
-set local role authenticated;
-
-select is(pg_temp.affected(
-  $q$update public.workspace_members set role = 'owner'
-      where workspace_id = (select v from ids where k = 'ws')
-        and user_id = (select v from ids where k = 'member')$q$),
-  1, 'a workspace owner promotes a member to owner');
-select is(pg_temp.affected(
-  $q$update public.workspace_members set role = 'member'
-      where workspace_id = (select v from ids where k = 'ws')
-        and user_id = (select v from ids where k = 'member')$q$),
-  1, 'a workspace owner demotes that owner again');
-
--- the ownership handover (updateMemberRole / leaveWorkspace): owner_id
--- moves to another owner, under the owner's own JWT.
-select is(pg_temp.affected(
-  $q$update public.workspace_members set role = 'owner'
-      where workspace_id = (select v from ids where k = 'ws')
-        and user_id = (select v from ids where k = 'admin')$q$),
-  1, 'the owner promotes the admin first');
-select is(pg_temp.affected(
-  $q$update public.workspaces set owner_id = (select v from ids where k = 'admin')
-      where id = (select v from ids where k = 'ws')$q$),
-  1, 'a workspace owner moves workspaces.owner_id to another owner');
-select is((select owner_id from public.workspaces where id = (select v from ids where k = 'ws')),
-  (select v from ids where k = 'admin'), 'the handover landed');
-
--- ── workspaces.owner_id: an admin cannot take the pointer ──────────────
-reset role;
-select pg_temp.act_as('owner');
-set local role authenticated;
-
-select is(pg_temp.affected(
-  $q$update public.workspace_members set role = 'admin'
-      where workspace_id = (select v from ids where k = 'ws')
-        and user_id = (select v from ids where k = 'admin')$q$),
-  1, 'the owner demotes the promoted admin back to admin');
-
-reset role;
 select pg_temp.act_as('admin');
 set local role authenticated;
-
-select throws_ok(
-  $q$update public.workspaces set owner_id = (select v from ids where k = 'owner')
-      where id = (select v from ids where k = 'ws')$q$,
-  '42501', 'workspaces.owner_id can only be changed by a workspace owner',
-  'an admin cannot move the workspaces.owner_id pointer');
 select is(pg_temp.affected(
   $q$update public.workspaces set invite_domains = '{example.test}'
       where id = (select v from ids where k = 'ws')$q$),
-  1, 'the same admin still edits workspace settings');
-
--- ── a plain member changes nothing here (the USING clause filters) ────
-reset role;
-select pg_temp.act_as('member');
-set local role authenticated;
-
-select is(pg_temp.affected(
-  $q$update public.workspace_members set role = 'owner'
-      where workspace_id = (select v from ids where k = 'ws')$q$),
-  0, 'a plain member cannot change roles at all');
-
--- ── the maintenance path keeps its write (the fixtures rely on it) ────
-reset role;
-select set_config('request.jwt.claims', '{"role":"authenticated"}', true);
-select is(pg_temp.affected(
-  $q$update public.workspace_members set role = 'member'
-      where workspace_id = (select v from ids where k = 'ws')
-        and user_id = (select v from ids where k = 'admin')$q$),
-  1, 'a maintenance role with no acting user keeps the tier write');
-select is(pg_temp.affected(
-  $q$update public.workspaces set owner_id = (select v from ids where k = 'owner')
-      where id = (select v from ids where k = 'ws')$q$),
-  1, 'and keeps the owner_id handover write too');
-select is((select owner_id from public.workspaces where id = (select v from ids where k = 'ws')),
-  (select v from ids where k = 'owner'), 'owner_id is back where it started');
+  1, 'an admin still edits workspace settings');
 
 -- ── shapes the schema already holds, pinned so they stay ────────────────
 select pg_temp.act_as('member');
@@ -294,9 +254,7 @@ select is((select name from public.lists where id = (select v from ids where k =
 -- maintainer would, so the USING expression would admit the new row
 -- in either workspace.
 reset role;
-insert into public.workspace_members (workspace_id, user_id, role)
-values ('5eed0000-0000-4000-8001-00000000000b',
-        (select v from ids where k = 'owner'), 'admin');
+select public.join_workspace('5eed0000-0000-4000-8001-00000000000b', (select v from ids where k = 'owner'), 'admin');
 select pg_temp.act_as('owner');
 set local role authenticated;
 
@@ -315,77 +273,25 @@ select is(pg_temp.mcp('owner', 'rename_tag',
   jsonb_build_object('tag_id', '5eed0000-0000-4000-8006-0000000000a3', 'name', 'mcptag'))->>'ok',
   'true', 'MCP: a workspace owner still renames a tag');
 
--- ── workspace_members: the owner tier on insert, update and delete ──────
--- Earlier cases left Adam a plain member; seat him as admin again.
+-- ── workspace creation and deletion ─────────────────────────────────────
 reset role;
 select pg_temp.act_as('owner');
 set local role authenticated;
-select is(pg_temp.affected(
-  $q$update public.workspace_members set role = 'admin'
-      where workspace_id = '5eed0000-0000-4000-8001-00000000000a'
-        and user_id = '5eed0000-0000-4000-8000-000000000002'$q$),
-  1, 'the owner seats an admin');
-
-reset role;
-select pg_temp.act_as('admin');
-set local role authenticated;
 
 select throws_ok(
-  $q$insert into public.workspace_members (workspace_id, user_id, role)
-      values ('5eed0000-0000-4000-8001-00000000000a',
-              '5eed0000-0000-4000-8000-000000000006', 'owner')$q$,
-  '42501', 'workspace_members.role owner-tier changes are made by a workspace owner',
-  'an admin cannot add an owner');
-select throws_ok(
-  $q$delete from public.workspace_members
-      where workspace_id = '5eed0000-0000-4000-8001-00000000000a'
-        and user_id = '5eed0000-0000-4000-8000-000000000001'$q$,
-  '42501', 'workspace_members.role owner-tier changes are made by a workspace owner',
-  'an admin cannot remove an owner');
-select throws_ok(
-  $q$update public.workspace_members
-        set user_id = '5eed0000-0000-4000-8000-000000000006'
-      where workspace_id = '5eed0000-0000-4000-8001-00000000000a'
-        and user_id = '5eed0000-0000-4000-8000-000000000001'$q$,
-  '42501', 'workspace_members.role owner-tier changes are made by a workspace owner',
-  'an admin cannot hand an owner seat to someone else');
-select is(pg_temp.affected(
-  $q$insert into public.workspace_members (workspace_id, user_id, role)
-      values ('5eed0000-0000-4000-8001-00000000000a',
-              '5eed0000-0000-4000-8000-000000000006', 'member')$q$),
-  1, 'an admin still adds a member');
-select is(pg_temp.affected(
-  $q$delete from public.workspace_members
-      where workspace_id = '5eed0000-0000-4000-8001-00000000000a'
-        and user_id = '5eed0000-0000-4000-8000-000000000006'$q$),
-  1, 'an admin still removes a member');
-
-reset role;
-select pg_temp.act_as('owner');
-set local role authenticated;
-select is(pg_temp.affected(
-  $q$insert into public.workspace_members (workspace_id, user_id, role)
-      values ('5eed0000-0000-4000-8001-00000000000a',
-              '5eed0000-0000-4000-8000-000000000006', 'owner')$q$),
-  1, 'an owner adds a co-owner');
-select is(pg_temp.affected(
-  $q$delete from public.workspace_members
-      where workspace_id = '5eed0000-0000-4000-8001-00000000000a'
-        and user_id = '5eed0000-0000-4000-8000-000000000006'$q$),
-  1, 'an owner removes a co-owner');
-
+  $q$select public.join_workspace('5eed0000-0000-4000-8001-00000000000a', '5eed0000-0000-4000-8000-000000000006', 'owner')$q$,
+  '42501', 'permission denied for function join_workspace',
+  'no client seats anyone directly');
 select lives_ok(
-  $q$insert into public.workspaces (id, name, slug, owner_id)
-      values ('5eed0000-0000-4000-8001-0000000000d1', 'Guard probe', 'guard-probe',
-              '5eed0000-0000-4000-8000-000000000001')$q$,
+  $q$select public.create_workspace('Guard probe', 'guard-probe')$q$,
   'creating a workspace still works');
+select is((select m.role from public.workspace_members m
+             join public.workspaces w on w.id = m.workspace_id
+            where w.slug = 'guard-probe'
+              and m.user_id = '5eed0000-0000-4000-8000-000000000001'),
+  'owner', 'its creator takes the first owner seat');
 select is(pg_temp.affected(
-  $q$insert into public.workspace_members (workspace_id, user_id, role)
-      values ('5eed0000-0000-4000-8001-0000000000d1',
-              '5eed0000-0000-4000-8000-000000000001', 'owner')$q$),
-  1, 'its creator takes the first owner seat');
-select is(pg_temp.affected(
-  $q$delete from public.workspaces where id = '5eed0000-0000-4000-8001-0000000000d1'$q$),
+  $q$delete from public.workspaces where slug = 'guard-probe'$q$),
   1, 'deleting a workspace still cascades through the owner seat');
 
 reset role;

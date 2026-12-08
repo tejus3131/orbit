@@ -1,6 +1,6 @@
 # Feature: Workspaces and roles
 
-**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-07 · **Describes:** current · **Cards:** #76, #222, #234, #235
+**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-08 · **Describes:** current · **Cards:** #76, #222, #234, #235
 **Purpose:** The tenancy unit: who belongs, with what role, how people join, and what owners control.
 
 ## What it does (user's words)
@@ -12,15 +12,16 @@ email domains can be invited."
 
 ## Rules & limits
 
-- **Roles** (`workspace_members.role`, `0004_workspaces.sql`): `owner` |
-  `admin` | `member`. Invites carry `admin` or `member`, never `owner`.
+- **Roles** `owner` | `admin` | `member`, held on the member's person team
+  (`teams.workspace_role`, `0142`). `workspace_members` is a read-only view
+  of it; only database functions change a membership. Invites carry
+  `admin` or `member`, never `owner`.
 - **A role alone doesn't grant board access to members.** Board access
-  is ownership or an explicit grant, resolved by `user_board_access`
-  (latest in `0112_workspace_owns_boards.sql`): for a workspace member,
-  the first match wins — a personal override (a `view` override beats an
-  admin's role), the creator pointer, the owner/admin role, then a team
-  grant. Everyone else, admins included, sees only what that ladder
-  gives them. See [boards-and-access](./boards-and-access.md).
+  is resolved by `user_board_access` (`0142`): for a workspace member, the
+  first match wins — a grant to the person (a `view` grant beats an
+  admin's role), having created the board, the owner/admin role, then a
+  grant to one of their teams. See
+  [boards-and-access](./boards-and-access.md).
 - **Signup creates no workspace** (`handle_new_user`, `0023`). New users
   join what they were invited to, or create one.
 - **Name:** 1–80 characters. **Slug:** `^[a-z0-9][a-z0-9-]{1,39}$`,
@@ -63,9 +64,9 @@ email domains can be invited."
   deletes only when its boards hold nothing a person made.
 - **Person and everyone teams** (`0140`,
   [ADR-0031](../../decisions/0031-people-are-teams.md)): every membership
-  has a team of one and a seat in the workspace's `everyone` team. The
-  database keeps both in step with `workspace_members`; they are hidden,
-  can't be edited, and nothing reads them yet.
+  is a seat in the person's own team of one, plus one in the workspace's
+  `everyone` team. Both teams are hidden from team lists and can't be
+  edited; content, access and history point at the person team.
 - **Teams** (`0023`, `0025`): name 1–60 characters. Team role `admin` |
   `member`. Workspace owners/admins create teams, and team admins manage
   membership. A team with members can't be deleted
@@ -75,7 +76,7 @@ email domains can be invited."
 ## Data
 
 `workspaces`, `workspace_members`, `workspace_invites`, `teams`,
-`team_members`, `board_team_access`, `workspace_counters` (card numbers).
+`team_members`, `board_access`, `workspace_counters` (card numbers).
 Notifications of kind `invite`, `role_changed`, `team_added`,
 `team_removed`, `workspace_purged` (kind check in `0071_review_backstops.sql`).
 
@@ -144,9 +145,8 @@ fact), and `days_since_invite` comes from the invite row server-side.
 ## Known gaps
 
 - **Ownership transfer has no single action.** There can be several
-  owners. Only an owner grants or removes `owner`, the last owner can't
-  be demoted, and demoting the owner on `workspaces.owner_id` moves that
-  pointer to another owner (`updateMemberRole`). A transfer is two
-  steps: promote, then have the new owner demote you.
+  owners. Only an owner grants or removes `owner` and the last owner can't
+  be demoted. A transfer is two steps: promote, then have the new owner
+  demote you.
 - **A workspace created via MCP is unusable by that connection** (#76):
   the token's scope doesn't grow to include it.

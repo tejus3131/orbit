@@ -152,17 +152,16 @@ export async function loadWorkspaceDetail(
       .select('id, name, description')
       .eq('workspace_id', workspaceId)
       .order('name'),
-    // Teams (workspace-scoped) and the two access tables, which the old
-    // shape fetched unfiltered and filtered here anyway — board_access
-    // per its boards, board_team_access per this workspace's boards.
+    // Teams (workspace-scoped) and the board grants, people's and teams',
+    // fetched unfiltered and filtered here by this workspace's boards.
     supabase
       .from('teams')
       .select('id, name, description, deactivated_at')
       .eq('workspace_id', workspaceId)
       .eq('kind', 'group')
       .order('name'),
-    supabase.from('board_access').select('board_id, user_id, access'),
-    supabase.from('board_team_access').select('board_id, team_id, access'),
+    supabase.from('board_person_grants').select('board_id, user_id, access'),
+    supabase.from('board_team_grants').select('board_id, team_id, access'),
     supabase
       .from('teams')
       .select('id, account_id')

@@ -4,7 +4,7 @@
 **Status:** Active  
 **Owner:** Tejus Gupta <hello@tejusgupta.dev>  
 **Created:** 2026-11-26  
-**Last verified:** 2026-12-05  
+**Last verified:** 2026-12-08  
 **Describes:** target (Owns, May not, Rules, worked example) + current (Known violations)  
 **Review trigger:** the L0 boundary or schema contract changes  
 **Purpose:** The L0 contract: Postgres as truth and security layer.
@@ -69,28 +69,20 @@ projection of it.
    refuse the update for every writer, because access under both is derived
    from `workspace_id`. Moving one needs its own migration with its own
    authorization.
-10. **A board's creator pointer moves only through the departed-member
-    handover, and `boards.access_delegation` is a workspace owner/admin
-    setting** (0093, latest in 0112). The `owner_id` trigger binds
-    every writer, like the workspace rule: no surface reassigns a
-    board. The one allowance is the handover (ADR-0024): when a
-    membership ends, `clear_departed_member_access` moves the boards
-    the person created to the workspace's owner — inside its flag
-    window, as the role that owns the handover function, so a
-    client-set flag opens nothing. The pointer is provenance
-    (`ON DELETE SET NULL` off profiles, 0112): account deletion keeps
-    the boards. The `access_delegation` trigger requires the
-    acting user (the JWT subject — web and MCP both carry one) to be a
-    workspace owner or admin; a maintenance role with no acting user
-    keeps its write, because the rule is about who is acting and the
-    pgTAP fixtures rely on that.
+10. **A board's creator never changes, and `boards.access_delegation` is a
+    workspace owner/admin setting** (0093, 0142). The `created_by` trigger
+    binds every writer, like the workspace rule. The creator is a person
+    team, which outlives the membership. The `access_delegation` trigger
+    requires the acting user (the JWT subject — web and MCP both carry
+    one) to be a workspace owner or admin; a maintenance role with no
+    acting user keeps its write, because the rule is about who is acting
+    and the pgTAP fixtures rely on that.
 11. **Columns that place a row do not change** (0105). `lists.board_id`,
     `board_messages.board_id`, `card_comments.card_id` and
-    `tags.workspace_id` are fixed for every writer by triggers. The
-    workspace owner tier (`workspace_members`) and `workspaces.owner_id`
-    are managed by a workspace owner: the creator takes the first owner
-    seat, anyone may leave, and a role with no acting user keeps its
-    write.
+    `tags.workspace_id` are fixed for every writer by triggers.
+    Memberships and workspace roles have no client write path at all
+    (0142): clients read them, and database functions change them after
+    checking who is acting.
 12. **Destructive changes are expand/contract and say so** (#158). A
     migration that drops or renames a table or column, changes a
     column's type, or truncates data is the **contract** half of an

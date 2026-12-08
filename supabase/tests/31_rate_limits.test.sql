@@ -546,7 +546,7 @@ select set_config('request.jwt.claims', '', true);
 select lives_ok($n$
     do $d$
     begin
-      insert into public.boards (name, workspace_id, owner_id)
+      insert into public.boards (name, workspace_id, created_by)
       values ('Maintenance board', (select ws_a from ids), (select olivia from ids));
       insert into public.lists (board_id, name, position)
       values ((select id from public.boards where name = 'Maintenance board'), 'Imported list', 1);

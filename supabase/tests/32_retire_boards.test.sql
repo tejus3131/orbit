@@ -121,7 +121,7 @@ end $$;
 --   c5 Member-made mia's (plain member), one resolved card — the creator right
 --   d1/d2          boards of the workspace-delete guard's two fixture workspaces
 
-insert into public.boards (id, workspace_id, name, owner_id, description) values
+insert into public.boards (id, workspace_id, name, created_by, description) values
   ('5eed0000-0000-4000-8003-0000000000c1'::uuid, '5eed0000-0000-4000-8001-00000000000a'::uuid, 'Finished',    '5eed0000-0000-4000-8000-000000000001'::uuid, 'One resolved card and one message'),
   ('5eed0000-0000-4000-8003-0000000000c2'::uuid, '5eed0000-0000-4000-8001-00000000000a'::uuid, 'Still going', '5eed0000-0000-4000-8000-000000000001'::uuid, 'One open card'),
   ('5eed0000-0000-4000-8003-0000000000c3'::uuid, '5eed0000-0000-4000-8001-00000000000a'::uuid, 'Blank',       '5eed0000-0000-4000-8000-000000000001'::uuid, 'Never had work'),
@@ -130,8 +130,8 @@ insert into public.boards (id, workspace_id, name, owner_id, description) values
 
 -- Vic can SEE the member-made board (view) so the right-refusal leg
 -- below exercises the retire right, not the visibility policy.
-insert into public.board_access (board_id, user_id, access) values
-  ('5eed0000-0000-4000-8003-0000000000c5'::uuid, '5eed0000-0000-4000-8000-000000000004'::uuid, 'view');
+insert into public.board_access (board_id, team_id, access)
+values ('5eed0000-0000-4000-8003-0000000000c5'::uuid, public.person_of((select workspace_id from public.boards where id = '5eed0000-0000-4000-8003-0000000000c5'::uuid), '5eed0000-0000-4000-8000-000000000004'::uuid), 'view');
 
 insert into public.lists (id, board_id, name, position) values
   ('5eed0000-0000-4000-800b-0000000000c1'::uuid, '5eed0000-0000-4000-8003-0000000000c1'::uuid, 'Done',   public.allocate_list_position('5eed0000-0000-4000-8003-0000000000c1'::uuid)),
@@ -166,13 +166,12 @@ select public.log_event('5eed0000-0000-4000-8000-000000000001'::uuid, 'created',
 
 -- The workspace-delete guard's two fixtures: one holds ONLY chat, one
 -- holds ONLY a card — the two halves of the #268 rule.
-insert into public.workspaces (id, name, slug, owner_id) values
-  ('5eed0000-0000-4000-8001-0000000000e1'::uuid, 'Quiet space', 'retire-test-quiet', '5eed0000-0000-4000-8000-000000000001'::uuid),
-  ('5eed0000-0000-4000-8001-0000000000e2'::uuid, 'Card space',  'retire-test-cards', '5eed0000-0000-4000-8000-000000000001'::uuid);
-insert into public.workspace_members (workspace_id, user_id, role) values
-  ('5eed0000-0000-4000-8001-0000000000e1'::uuid, '5eed0000-0000-4000-8000-000000000001'::uuid, 'owner'),
-  ('5eed0000-0000-4000-8001-0000000000e2'::uuid, '5eed0000-0000-4000-8000-000000000001'::uuid, 'owner');
-insert into public.boards (id, workspace_id, name, owner_id, description) values
+insert into public.workspaces (id, name, slug) values
+  ('5eed0000-0000-4000-8001-0000000000e1'::uuid, 'Quiet space', 'retire-test-quiet'),
+  ('5eed0000-0000-4000-8001-0000000000e2'::uuid, 'Card space', 'retire-test-cards');
+select public.join_workspace('5eed0000-0000-4000-8001-0000000000e1'::uuid, '5eed0000-0000-4000-8000-000000000001'::uuid, 'owner'),
+       public.join_workspace('5eed0000-0000-4000-8001-0000000000e2'::uuid, '5eed0000-0000-4000-8000-000000000001'::uuid, 'owner');
+insert into public.boards (id, workspace_id, name, created_by, description) values
   ('5eed0000-0000-4000-8003-0000000000d1'::uuid, '5eed0000-0000-4000-8001-0000000000e1'::uuid, 'Quiet board', '5eed0000-0000-4000-8000-000000000001'::uuid, 'One message, no cards'),
   ('5eed0000-0000-4000-8003-0000000000d2'::uuid, '5eed0000-0000-4000-8001-0000000000e2'::uuid, 'Card board',  '5eed0000-0000-4000-8000-000000000001'::uuid, 'One card, no messages');
 insert into public.board_messages (id, board_id, user_id, body, seq) values
@@ -501,7 +500,7 @@ select is(
   'the set-null kept the retirement; only the retirer was forgotten');
 
 select throws_ok(
-  $$insert into public.boards (id, workspace_id, name, owner_id, description, retired_at)
+  $$insert into public.boards (id, workspace_id, name, created_by, description, retired_at)
     values ('5eed0000-0000-4000-8003-0000000000c6'::uuid,
             '5eed0000-0000-4000-8001-00000000000a'::uuid, 'Born retired',
             '5eed0000-0000-4000-8000-000000000001'::uuid, '', now())$$,
@@ -558,13 +557,14 @@ select is(
 
 select lives_ok(
   $$delete from public.profiles where id = '5eed0000-0000-4000-8000-000000000003'::uuid$$,
-  'the account deletion completes (handover and set-null ride the guards)');
+  'the account deletion completes (the guards let the cascade through)');
 
 select is(
-  (select owner_id from public.boards b
+  (select (created_by is not null and public.account_of(created_by) is null)
+     from public.boards b
     where b.id = '5eed0000-0000-4000-8003-0000000000c5'::uuid),
-  '5eed0000-0000-4000-8000-000000000001'::uuid,
-  'ownership handed to the workspace owner (0112)');
+  true,
+  'the board stays by its creator''s person team, which has no account left');
 
 select is(
   (select (retired_at is not null and public.account_of(retired_by) is null

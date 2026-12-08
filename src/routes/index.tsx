@@ -5,6 +5,7 @@ import { BoardsMasonry } from '../components/dashboard/BoardsMasonry';
 import { CreateWorkspaceCard } from '../components/dashboard/CreateWorkspaceCard';
 import { NewBoardModal } from '../components/dashboard/NewBoardModal';
 import { WorkspacePickerCard } from '../components/dashboard/WorkspacePickerCard';
+import { useEntities } from '../lib/entity-store';
 import { createDashboardSync } from '../components/dashboard/dashboard-sync';
 import { MembershipWatch } from '../components/MembershipWatch';
 import { FailureToasts } from '../components/board/FailureToasts';
@@ -23,6 +24,7 @@ function BoardsDashboard(props: { profile: () => import('../lib/auth').MeProfile
   // queue, the roster) lives in dashboard-sync (card #137); this route
   // stays the wiring file that joins it to the panels below.
   const sync = createDashboardSync();
+  const entities = useEntities();
   const { engine, workspaces, currentWorkspaceId } = sync;
 
   const offline = useOffline();
@@ -172,7 +174,8 @@ function BoardsDashboard(props: { profile: () => import('../lib/auth').MeProfile
             members={sync.wsMembers}
             canRetire={(board) =>
               !offline() &&
-              (board.owner_id === (sync.me()?.id ?? '') ||
+              (board.created_by ===
+                entities.personIdOf(board.workspace_id ?? '', sync.me()?.id ?? '') ||
                 workspaces().find((w) => w.current)?.role === 'owner' ||
                 workspaces().find((w) => w.current)?.role === 'admin')
             }

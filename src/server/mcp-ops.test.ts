@@ -90,13 +90,13 @@ d('mcp per-op functions (local stack)', () => {
               '{"provider":"email","providers":["email"]}', '{}', '', '', '', ''
        on conflict do nothing`,
       `insert into public.profiles (id, email, display_name) values ('${MEMBER}', 'mcp-member@orbit.local', 'MCP Member Probe') on conflict do nothing`,
-      `insert into public.workspaces (name, slug, owner_id) values ('MCP ops world', 'mcp-ops-world', '${OWNER}') on conflict do nothing`,
+      `insert into public.workspaces (name, slug) values ('MCP ops world', 'mcp-ops-world') on conflict do nothing`,
       `select id from public.workspaces where slug = 'mcp-ops-world'`,
     );
     WS = sql(`select id from public.workspaces where slug = 'mcp-ops-world'`).trim();
     sql(
-      `insert into public.workspace_members (workspace_id, user_id, role) values ('${WS}', '${OWNER}', 'owner') on conflict do nothing`,
-      `insert into public.workspace_members (workspace_id, user_id, role) values ('${WS}', '${MEMBER}', 'member') on conflict do nothing`,
+      `select public.join_workspace('${WS}', '${OWNER}', 'owner')`,
+      `select public.join_workspace('${WS}', '${MEMBER}', 'member')`,
     );
   });
 
@@ -139,7 +139,7 @@ d('mcp per-op functions (local stack)', () => {
     // grant) — a mention on someone who cannot see the board is
     // deliberately withheld (check_mention_access's contract).
     sql(
-      `insert into public.board_access (board_id, user_id, access) values ('${BOARD}', '${MEMBER}', 'edit') on conflict do nothing`,
+      `insert into public.board_access (board_id, team_id, access) values ('${BOARD}', public.person_of('${WS}', '${MEMBER}'), 'edit') on conflict do nothing`,
     );
     const memberPerson = sql(
       `select public.person_of((select workspace_id from public.boards where id = '${BOARD}'), '${MEMBER}')`,

@@ -292,14 +292,19 @@ select is((select count(*)::int from public.notifications
            'grant: the granted person got their row');
 
 -- ── board access clear (SECURITY DEFINER: the recipient just lost access) ─
+insert into public.board_access (board_id, team_id, access)
+values ('5eed0000-0000-4000-8003-000000000003',
+        public.person_of('5eed0000-0000-4000-8001-00000000000a', '5eed0000-0000-4000-8000-000000000004'),
+        'view')
+on conflict (board_id, team_id) do nothing;
 select is((pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_set_board_access',
                jsonb_build_object('board_id', '5eed0000-0000-4000-8003-000000000003'::uuid,
-                                  'user_id', '5eed0000-0000-4000-8000-000000000005'::uuid,
+                                  'user_id', '5eed0000-0000-4000-8000-000000000004'::uuid,
                                   'access', null))
              -> 'notifications' -> 0 ->> 'kind'), 'access_revoked',
            'revoke: the lockout is reported');
 select is((select count(*)::int from public.notifications
-            where user_id = '5eed0000-0000-4000-8000-000000000005'::uuid
+            where user_id = '5eed0000-0000-4000-8000-000000000004'::uuid
               and kind = 'access_revoked'
               and board_id = '5eed0000-0000-4000-8003-000000000003'::uuid), 1,
            'revoke: the person who just lost the board got their row');

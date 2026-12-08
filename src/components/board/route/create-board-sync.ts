@@ -63,7 +63,7 @@ const EMPTY: BoardSnapshot = {
   board: {
     id: '',
     name: '',
-    owner_id: '',
+    created_by: '',
     workspace_id: null,
     created_at: '',
     updated_at: '',

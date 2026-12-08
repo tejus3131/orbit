@@ -45,7 +45,7 @@ const harness = (over: { isWsAdmin: boolean; accessDelegation: boolean }) => {
   const utils = render(() => (
     <BoardSettings
       boardId={BOARD_ID}
-      board={{ name: 'Roadmap', description: '', owner_id: 'owner-1' }}
+      board={{ name: 'Roadmap', description: '' }}
       canEdit={over.isWsAdmin}
       isWsAdmin={over.isWsAdmin}
       canRetire={over.isWsAdmin}

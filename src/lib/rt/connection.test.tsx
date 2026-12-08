@@ -680,7 +680,7 @@ describe('the empty re-read (card #306)', () => {
     transport.acquire({ kind: 'workspace', id: 'w1' });
     await vi.waitFor(() => expect(harness.channels.length).toBe(1));
     harness.channels[0]!.status?.('SUBSCRIBED');
-    harness.rows.set('board_access:b1', rows);
+    harness.rows.set('board_person_grants:b1', rows);
     broadcast(harness, 0, { entity: 'board_access', id: 'b1', op: 'update' });
     await vi.advanceTimersByTimeAsync(10);
     return { transport, catchUps, foldBatches, rowBatches };
@@ -697,7 +697,7 @@ describe('the empty re-read (card #306)', () => {
       expect(first.rowBatches.length).toBe(1);
       expect(first.catchUps).toEqual([]);
       // Now every row the viewer could see is gone: the re-read is empty.
-      harness.rows.set('board_access:b1', []);
+      harness.rows.set('board_person_grants:b1', []);
       broadcast(harness, 0, { entity: 'board_access', id: 'b1', op: 'delete' });
       await vi.advanceTimersByTimeAsync(10);
       // The empty read delivered nothing and resynced THE AFFECTED SCOPE
@@ -717,7 +717,7 @@ describe('the empty re-read (card #306)', () => {
       // The viewer never held rows for this board (the read starts empty
       // and stays empty — e.g. a roster the viewer cannot see at all).
       const { catchUps, foldBatches, rowBatches } = await seenWorkspace(harness, []);
-      harness.rows.set('board_access:b1', []);
+      harness.rows.set('board_person_grants:b1', []);
       broadcast(harness, 0, { entity: 'board_access', id: 'b1', op: 'update' });
       await vi.advanceTimersByTimeAsync(10);
       expect(catchUps).toEqual([]);
@@ -745,11 +745,13 @@ describe('the empty re-read (card #306)', () => {
       harness.channels[0]!.status?.('SUBSCRIBED');
       harness.channels[1]!.status?.('SUBSCRIBED');
       // Only w1's viewer ever saw rows for b1; only w1 loses them.
-      harness.rows.set('board_access:b1', [{ board_id: 'b1', user_id: 'u2', access: 'edit' }]);
+      harness.rows.set('board_person_grants:b1', [
+        { board_id: 'b1', user_id: 'u2', access: 'edit' },
+      ]);
       broadcast(harness, 0, { entity: 'board_access', id: 'b1', op: 'update' });
       await vi.advanceTimersByTimeAsync(10);
       expect(rowBatches.length).toBe(1);
-      harness.rows.set('board_access:b1', []);
+      harness.rows.set('board_person_grants:b1', []);
       broadcast(harness, 0, { entity: 'board_access', id: 'b1', op: 'delete' });
       await vi.advanceTimersByTimeAsync(10);
       expect(catchUps).toEqual([{ kind: 'workspace', id: 'w1' }]);
@@ -777,21 +779,25 @@ describe('the empty re-read (card #306)', () => {
       transport.acquire({ kind: 'workspace', id: 'w1' });
       await vi.waitFor(() => expect(harness.channels.length).toBe(1));
       harness.channels[0]!.status?.('SUBSCRIBED');
-      harness.rows.set('board_access:b1', [{ board_id: 'b1', user_id: 'u2', access: 'edit' }]);
+      harness.rows.set('board_person_grants:b1', [
+        { board_id: 'b1', user_id: 'u2', access: 'edit' },
+      ]);
       broadcast(harness, 0, { entity: 'board_access', id: 'b1', op: 'update' });
       await vi.advanceTimersByTimeAsync(10);
       // The loss: one scoped resync fires and stays in flight.
-      harness.rows.set('board_access:b1', []);
+      harness.rows.set('board_person_grants:b1', []);
       broadcast(harness, 0, { entity: 'board_access', id: 'b1', op: 'delete' });
       await vi.advanceTimersByTimeAsync(10);
       expect(catchUps).toEqual([{ kind: 'workspace', id: 'w1' }]);
       // Rows return and vanish again while the first resync is still in
       // flight — the second loss queues behind it, never stacks.
-      harness.rows.set('board_access:b1', [{ board_id: 'b1', user_id: 'u3', access: 'view' }]);
+      harness.rows.set('board_person_grants:b1', [
+        { board_id: 'b1', user_id: 'u3', access: 'view' },
+      ]);
       broadcast(harness, 0, { entity: 'board_access', id: 'b1', op: 'update' });
       await vi.advanceTimersByTimeAsync(10);
       expect(rowBatches.length).toBe(2);
-      harness.rows.set('board_access:b1', []);
+      harness.rows.set('board_person_grants:b1', []);
       broadcast(harness, 0, { entity: 'board_access', id: 'b1', op: 'delete' });
       await vi.advanceTimersByTimeAsync(10);
       expect(catchUps).toEqual([{ kind: 'workspace', id: 'w1' }]);
@@ -817,7 +823,7 @@ describe('the empty re-read (card #306)', () => {
       transport.acquire(board());
       await vi.waitFor(() => expect(harness.channels.length).toBe(1));
       harness.channels[0]!.status?.('SUBSCRIBED');
-      harness.rows.set('board_access:b1', []);
+      harness.rows.set('board_person_grants:b1', []);
       broadcast(harness, 0, { entity: 'board_access', id: 'b1', op: 'delete' });
       await vi.advanceTimersByTimeAsync(10);
       expect(foldBatches).toEqual([[{ kind: 'resync', trigger: 'access' }]]);
