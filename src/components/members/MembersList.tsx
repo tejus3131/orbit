@@ -1,17 +1,20 @@
-// Extracted from the members route (card #137): the member roster — role
-// management (owners manage the owner tier), removal with its confirm
-// step, and the owner-removal explainer. A panel is its own module so
-// the route stays a wiring file (L5 rule 6).
+// The member roster: who is here, their role and teams. Removal sits behind
+// the row's menu and a dialog that says what stays (journeys: Leaving X2).
 //
 // The roster reads the ENTITY STORE by workspace (#134 slice 3): a role
-// change is one store write and every surface reading the roster moves
-// in the frame it lands. The snapshot slice threaded as a prop is only
-// the fallback for the moment the store cannot have the rows yet — a
-// cold paint before the workspace detail has merged. Store first,
-// snapshot fallback — never the reverse.
+// change is one store write and every surface reading the roster moves in
+// that frame. The snapshot slice is only the cold-paint fallback.
 import { For, Show, createSignal } from 'solid-js';
 
-import { Avatar } from '../Avatar';
+import { Avatar } from '../ui/Avatar';
+import { Button } from '../ui/Button';
+import { Dialog } from '../ui/Dialog';
+import { EntityChip } from '../ui/EntityChip';
+import { Icon } from '../ui/Icon';
+import { Menu } from '../ui/Popover';
+import { Select } from '../ui/Select';
+import { Surface } from '../ui/Surface';
+import { FOCUS } from '../ui/styles';
 import {
   removeMember,
   updateMemberRole,
@@ -20,19 +23,20 @@ import {
 } from '../../lib/workspaces';
 import { useEntities } from '../../lib/entity-store';
 import { useOffline } from '../../lib/use-offline';
-import { OfflineNote } from '../OfflineNote';
+import { personPath, teamPath } from '../../lib/nav/addresses';
 import type { WorkspaceOpPayload } from '../../lib/workspace-ops';
 
-const ROLE_STYLE: Record<WorkspaceRole, string> = {
-  owner: 'bg-violet-100 text-violet-700 dark:bg-violet-950 dark:text-violet-300',
-  admin: 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300',
-  member: 'bg-neutral-100 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300',
+const ROLE_LABEL: Record<WorkspaceRole, string> = {
+  owner: 'Owner',
+  admin: 'Admin',
+  member: 'Member',
 };
-
 const ROLES: WorkspaceRole[] = ['owner', 'admin', 'member'];
+const TEAMS_SHOWN = 3;
 
 export function MembersList(props: {
   workspaceId: string;
+  workspaceName?: string;
   members: Member[];
   meId: string | null;
   isAdmin: () => boolean;
@@ -41,28 +45,28 @@ export function MembersList(props: {
   /** Enqueue a member op through the page's engine + relay. */
   onRunOp: (payload: WorkspaceOpPayload, send: () => Promise<unknown>) => void;
 }) {
-  const [confirming, setConfirming] = createSignal<string | null>(null);
-  // The owner-removal explainer modal ("demote first").
-  const [ownerModal, setOwnerModal] = createSignal<string | null>(null);
-  // Role changes and removals are relayed ops — offline there is no
-  // echo to retire them, so the controls say why, disabled.
+  const [removing, setRemoving] = createSignal<Member | null>(null);
+  // Role changes and removals are relayed ops — offline there is no echo to
+  // retire them, so the controls are disabled (the header says why).
   const offline = useOffline();
   const entities = useEntities();
-  // The store's roster (joined-at ascending, the merge's own order);
-  // the prop slice only when the store has no rows yet.
   const members = () => {
     const stored = entities.membersOfWorkspace(props.workspaceId);
     return stored.length > 0 ? stored : props.members;
   };
+  const teamsOf = (userId: string) =>
+    entities
+      .teamsOfWorkspace(props.workspaceId)
+      .filter((team) => entities.teamMembersOf(team.id).some((m) => m.user_id === userId));
 
-  /** Can this viewer change that member's role?
-   * Admins manage members; OWNERS also manage other owners — transferring
-   * ownership is exactly that (the server keeps ≥1 owner). Your own role is
-   * never changed from here. */
-  const canChangeRole = (member: { user_id: string; role: WorkspaceRole }) =>
+  /** Admins manage members; owners also manage other owners (that is how
+   *  ownership is handed on). Your own role is never changed from here. */
+  const canChangeRole = (member: Member) =>
     member.user_id !== props.meId &&
     (props.isAdmin() || props.isOwner()) &&
     (member.role !== 'owner' || props.isOwner());
+
+  const nameOf = (member: Member) => member.display_name || member.email || 'Someone';
 
   const changeRole = (userId: string, role: WorkspaceRole) => {
     props.onError(null);
@@ -73,137 +77,141 @@ export function MembersList(props: {
 
   const remove = (userId: string) => {
     props.onError(null);
-    props.onRunOp({ kind: 'member-removed', userId }, async () => {
-      await removeMember({ workspaceId: props.workspaceId, userId });
-      setConfirming(null);
-    });
+    setRemoving(null);
+    props.onRunOp({ kind: 'member-removed', userId }, () =>
+      removeMember({ workspaceId: props.workspaceId, userId }),
+    );
   };
 
   return (
     <>
-      {/* ── members ────────────────────────────────────────────── */}
-      <section class="mt-6">
-        <h2 class="mb-3 text-sm font-semibold uppercase tracking-wider text-neutral-400">
-          Members <OfflineNote />
-        </h2>
-        <p class="mb-3 text-xs text-neutral-400">
-          Roles live here. What each person can do on a specific board is granted in that board's
-          settings (⚙) — new members start with access to no boards.
-        </p>
-        <ul class="divide-y divide-neutral-200 rounded-2xl border border-neutral-200 bg-white dark:divide-neutral-800 dark:border-neutral-800 dark:bg-neutral-900">
+      <Surface>
+        <ul class="divide-y divide-orb-line">
           <For each={members()}>
-            {(member) => (
-              <li class="px-4 py-3">
-                <div class="flex flex-wrap items-center gap-3">
-                  <Avatar
-                    src={member.avatar_url}
-                    name={member.display_name}
-                    email={member.email}
-                    size="sm"
-                  />
-                  <span class="min-w-0 flex-1">
-                    <span class="block truncate text-sm font-medium">
-                      {member.display_name || member.email}
-                      {member.user_id === props.meId ? (
-                        <span class="ml-1 rounded-full bg-indigo-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
-                          You
-                        </span>
-                      ) : null}
-                    </span>
-                    <span class="block truncate text-xs text-neutral-400">{member.email}</span>
-                  </span>
-
-                  <Show
-                    when={canChangeRole(member)}
-                    fallback={
-                      <span
-                        class={`rounded-full px-2 py-0.5 text-xs font-medium capitalize ${ROLE_STYLE[member.role]}`}
+            {(member) => {
+              const teams = () => teamsOf(member.user_id);
+              return (
+                <li class="flex flex-wrap items-center gap-x-orb-3 gap-y-orb-2 px-orb-4 py-orb-3">
+                  <Avatar src={member.avatar_url ?? undefined} name={nameOf(member)} size={32} />
+                  <div class="min-w-0 flex-1 basis-40">
+                    <p class="flex items-center gap-orb-2">
+                      <a
+                        href={
+                          member.person_id
+                            ? personPath(member.person_id, props.workspaceId)
+                            : `/u/${member.user_id}`
+                        }
+                        class={['truncate text-orb-md font-medium hover:underline', FOCUS]}
                       >
-                        {member.role}
-                      </span>
-                    }
-                  >
-                    <select
-                      value={member.role}
-                      disabled={offline()}
-                      aria-label={`Role for ${member.display_name ?? member.email}`}
-                      class="w-28 text-xs"
-                      onChange={(e) =>
-                        void changeRole(member.user_id, e.currentTarget.value as WorkspaceRole)
+                        {nameOf(member)}
+                      </a>
+                      <Show when={member.user_id === props.meId}>
+                        <span class="text-orb-xs text-orb-text-3">You</span>
+                      </Show>
+                    </p>
+                    <p class="truncate text-orb-sm text-orb-text-2">{member.email}</p>
+                  </div>
+                  <Show when={teams().length > 0}>
+                    <div class="order-last flex w-full flex-wrap gap-orb-1 pl-11 sm:order-none sm:w-auto sm:pl-0">
+                      <For each={teams().slice(0, TEAMS_SHOWN)}>
+                        {(team) => (
+                          <EntityChip
+                            entity={{ kind: 'team', label: team.name }}
+                            href={teamPath(team.id, props.workspaceId)}
+                          />
+                        )}
+                      </For>
+                      <Show when={teams().length > TEAMS_SHOWN}>
+                        <span class="text-orb-xs text-orb-text-3">
+                          +{teams().length - TEAMS_SHOWN}
+                        </span>
+                      </Show>
+                    </div>
+                  </Show>
+                  <div class="flex w-28 justify-end">
+                    <Show
+                      when={canChangeRole(member)}
+                      fallback={
+                        <span class="px-orb-3 text-orb-sm text-orb-text-2">
+                          {ROLE_LABEL[member.role]}
+                        </span>
                       }
                     >
-                      <For each={props.isOwner() ? ROLES : ROLES.filter((r) => r !== 'owner')}>
-                        {(role) => <option value={role}>{role}</option>}
-                      </For>
-                    </select>
-                  </Show>
-
-                  <Show
-                    when={confirming() === member.user_id}
-                    fallback={
-                      <Show when={props.isAdmin() && member.user_id !== props.meId}>
-                        <button
-                          type="button"
-                          title="Remove member"
-                          disabled={offline()}
-                          class="rounded-lg px-2 py-1 text-xs font-medium text-red-500 hover:bg-red-50 disabled:opacity-50 dark:hover:bg-red-950"
-                          onClick={() => {
-                            if (member.role === 'owner') {
-                              setOwnerModal(member.display_name || member.email);
-                              return;
-                            }
-                            setConfirming(member.user_id);
-                          }}
-                        >
-                          Remove
-                        </button>
-                      </Show>
-                    }
-                  >
-                    <button
-                      type="button"
-                      disabled={offline()}
-                      class="rounded-lg bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-600 disabled:opacity-50 dark:bg-red-950 dark:text-red-400"
-                      onClick={() => void remove(member.user_id)}
-                    >
-                      Really remove?
-                    </button>
-                  </Show>
-                </div>
-              </li>
-            )}
+                      <Select
+                        value={member.role}
+                        disabled={offline()}
+                        aria-label={`Role for ${nameOf(member)}`}
+                        options={ROLES.filter((r) => props.isOwner() || r !== 'owner').map(
+                          (value) => ({ value, label: ROLE_LABEL[value] }),
+                        )}
+                        onChange={(role) => changeRole(member.user_id, role as WorkspaceRole)}
+                      />
+                    </Show>
+                  </div>
+                  <div class="flex w-8 justify-end pointer-coarse:w-11">
+                    <Show when={props.isAdmin() && member.user_id !== props.meId}>
+                      <Menu
+                        variant="ghost"
+                        label={`Actions for ${nameOf(member)}`}
+                        button={<Icon name="dots-three" />}
+                        items={[
+                          {
+                            label: 'Remove from workspace',
+                            icon: 'sign-out',
+                            danger: true,
+                            disabled: offline(),
+                            onSelect: () => setRemoving(member),
+                          },
+                        ]}
+                      />
+                    </Show>
+                  </div>
+                </li>
+              );
+            }}
           </For>
         </ul>
-      </section>
+      </Surface>
 
-      {/* The owner-removal explainer: an owner is demoted first. */}
-      <Show when={ownerModal()}>
-        {(name) => (
-          <div
-            class="fixed inset-0 z-50 flex items-center justify-center bg-neutral-950/40 p-4"
-            onClick={() => setOwnerModal(null)}
+      <Dialog
+        open={removing() !== null}
+        title={
+          removing()?.role === 'owner'
+            ? "You can't remove an owner"
+            : `Remove ${removing() ? nameOf(removing()!) : ''}?`
+        }
+        onClose={() => setRemoving(null)}
+        actions={
+          <Show
+            when={removing()?.role !== 'owner'}
+            fallback={<Button onClick={() => setRemoving(null)}>Got it</Button>}
           >
-            <div
-              class="w-full max-w-sm rounded-2xl border border-neutral-200 bg-white p-5 text-center shadow-2xl dark:border-neutral-800 dark:bg-neutral-900"
-              onClick={(event) => event.stopPropagation()}
+            <Button variant="ghost" onClick={() => setRemoving(null)}>
+              Cancel
+            </Button>
+            <Button
+              variant="danger"
+              disabled={offline()}
+              onClick={() => removing() && remove(removing()!.user_id)}
             >
-              <p class="text-2xl">🛡️</p>
-              <h3 class="mt-2 text-sm font-semibold">You can't remove an owner</h3>
-              <p class="mt-1 text-xs text-neutral-500 dark:text-neutral-400">
-                {name()} is an owner of this workspace. Make them an admin or a member first (their
-                role dropdown above), then remove them.
-              </p>
-              <button
-                type="button"
-                class="mt-4 rounded-lg bg-indigo-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500"
-                onClick={() => setOwnerModal(null)}
-              >
-                Got it
-              </button>
-            </div>
-          </div>
-        )}
-      </Show>
+              Remove
+            </Button>
+          </Show>
+        }
+      >
+        <Show
+          when={removing()?.role !== 'owner'}
+          fallback={<p>Make them an admin or a member first, then remove them.</p>}
+        >
+          <p>
+            They lose access to {props.workspaceName ?? 'this workspace'}: boards, teams and open
+            assignments.
+          </p>
+          <p class="mt-orb-2 text-orb-text-2">
+            Their cards, comments and messages stay, under their name.
+          </p>
+        </Show>
+      </Dialog>
     </>
   );
 }

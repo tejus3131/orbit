@@ -67,15 +67,14 @@ test('offline members page disables its controls with the reason, and re-enables
   await gotoHydrated(page, `/w/${WORKSPACE_ALPHA}/settings`);
   await expect(page.getByRole('button', { name: 'Delete this workspace…' })).toBeEnabled();
   await pane.getByRole('link', { name: 'People' }).click();
-  await expect(page.getByRole('heading', { name: 'Members' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'People' })).toBeVisible();
   await ctx.setOffline(true);
 
-  // Invites, roles, teams, allowlist, policy, danger zone — the whole
-  // roster keeps rendering (cached), the controls explain themselves.
-  await expect(page.getByPlaceholder('teammate@company.com')).toBeDisabled();
-  await expect(page.getByRole('button', { name: 'Invite', exact: true })).toBeDisabled();
-  await expect(page.getByLabel('Invite role')).toBeDisabled();
-  await expect(page.getByRole('button', { name: '+ New team' })).toBeDisabled();
+  // Invites, teams, allowlist, policy, danger zone — the roster keeps
+  // rendering (cached), the controls explain themselves.
+  await expect(page.getByRole('button', { name: 'Invite people' })).toBeDisabled();
+  await page.getByRole('tab', { name: /Teams/ }).click();
+  await expect(page.getByRole('button', { name: 'New team' })).toBeDisabled();
   await expect(page.getByText(NOTE).first()).toBeVisible();
   await pane.getByRole('link', { name: 'Settings' }).click();
   await expect(page.getByRole('button', { name: 'Delete this workspace…' })).toBeDisabled();
@@ -84,8 +83,7 @@ test('offline members page disables its controls with the reason, and re-enables
 
   // The frame the network returns, the controls return.
   await ctx.setOffline(false);
-  await expectReenabled(page.getByRole('button', { name: 'Invite', exact: true }));
-  await expectReenabled(page.getByPlaceholder('teammate@company.com'));
+  await expectReenabled(page.getByRole('button', { name: 'Invite people' }));
   await ctx.close();
 });
 
