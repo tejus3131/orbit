@@ -259,5 +259,9 @@ export async function readRecentBoards(visits: Visit[]): Promise<RecentBoard[]> 
   });
 }
 
+/** With nowhere visited yet there is nothing to ask, and no saved copy to
+ *  overwrite with nothing. */
 export const recentBoards = (visits: Visit[]) =>
-  offlineRead<RecentBoard[]>('recent-boards', () => readRecentBoards(visits), []);
+  visits.length === 0
+    ? Promise.resolve<RecentBoard[]>([])
+    : offlineRead<RecentBoard[]>('recent-boards', () => readRecentBoards(visits), []);
