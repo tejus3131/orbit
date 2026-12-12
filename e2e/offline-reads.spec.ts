@@ -173,10 +173,10 @@ test('offline reads: every cache-backed surface paints from the device, and noth
     // mark rows read server-side, and the read state rides the cached
     // row) — what this surface promises offline is the SAVED LIST
     // itself, unread and read rows alike.
+    // The panel opens on Unread; All holds the whole saved list.
+    await page.getByRole('button', { name: 'All', exact: true }).click();
     const list = page.getByRole('banner').locator('ul');
     await expect(list).toBeVisible({ timeout: 15_000 });
-    await expect(list.getByRole('listitem').first()).toBeVisible();
-    await page.getByRole('button', { name: 'Show read' }).click();
     await expect(list.getByRole('listitem').first()).toBeVisible();
     // The bell panel closes on its own Escape handler (the drawer and
     // the chat panel are already closed — no other surface claims it).

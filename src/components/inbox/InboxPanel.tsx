@@ -36,7 +36,7 @@ export default function InboxPanel(props: {
   let panel!: HTMLElement;
   const loud = () => props.rows.filter((row) => !isChatRow(row));
   const anyNew = () => loud().some((row) => !isRowSeen(row));
-  // An item you just expanded is read, but stays put until you close it.
+  // An item you just expanded or answered is read, but stays where it is.
   const inTab = (rows: NotificationRow[]) =>
     groupRows(rows.filter((row) => matchesFilter(row, props.view.filter))).filter(
       (group) =>

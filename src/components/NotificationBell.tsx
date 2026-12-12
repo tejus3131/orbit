@@ -244,7 +244,10 @@ export function NotificationBell() {
         for (const other of allRows()) if (inviteTokenOf(other) === token) next[other.id] = state;
         return next;
       });
-      readRows([row]);
+      // Only a decline is written: an accept shows on every device by itself
+      // (#140), and reading the row would take it off their Unread tab.
+      if (state === 'declined') void markNotificationSeen(row.id).catch(() => {});
+      markSeenOptimistic(row.id);
     },
   };
 
