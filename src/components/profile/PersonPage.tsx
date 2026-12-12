@@ -152,13 +152,16 @@ export function PersonPage(props: {
                             <li class="hover:bg-orb-bg-2">
                               <a
                                 href={`${boardPath(card.boardId, props.workspaceId)}?card=${card.id}`}
-                                class={['flex items-baseline gap-orb-2 px-orb-4 py-orb-3', FOCUS]}
+                                class={[
+                                  'grid grid-cols-[auto_1fr] items-baseline gap-x-orb-2 px-orb-4 py-orb-3 sm:grid-cols-[auto_1fr_auto]',
+                                  FOCUS,
+                                ]}
                               >
                                 <span class="text-orb-sm tabular-nums text-orb-text-3">
                                   {card.number ? `#${card.number}` : ''}
                                 </span>
-                                <span class="min-w-0 flex-1 truncate">{card.title}</span>
-                                <span class="shrink-0 text-orb-sm text-orb-text-2">
+                                <span class="truncate">{card.title}</span>
+                                <span class="col-start-2 text-orb-sm text-orb-text-2 sm:col-start-auto">
                                   {card.boardName}
                                 </span>
                               </a>

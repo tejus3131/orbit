@@ -77,7 +77,7 @@ export function TeamMembers(props: {
                   ok,
                 );
               return (
-                <li class="flex items-center gap-orb-3 px-orb-4 py-orb-3">
+                <li class="flex flex-wrap items-center gap-x-orb-3 px-orb-4 py-orb-3 sm:flex-nowrap">
                   <Avatar
                     src={person()?.avatar_url ?? undefined}
                     name={nameOf(person())}
@@ -96,7 +96,7 @@ export function TeamMembers(props: {
                     </a>
                     <p class="truncate text-orb-sm text-orb-text-2">{person()?.email}</p>
                   </div>
-                  <span class="text-orb-sm text-orb-text-2">
+                  <span class="order-1 w-full pl-11 text-orb-sm text-orb-text-2 sm:order-none sm:w-auto sm:pl-0">
                     {member.role === 'admin' ? 'Team admin' : 'Member'}
                   </span>
                   <Show when={props.canManage()}>
