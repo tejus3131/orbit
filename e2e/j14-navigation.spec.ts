@@ -121,6 +121,7 @@ test('the palette reaches cards, people and tags at their addresses, online and 
   await expect(page.getByRole('complementary')).toBeVisible();
 
   await open('#perf');
+  await expect(palette.getByRole('option', { name: 'perf' })).toBeVisible();
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(new RegExp(`/w/${WORKSPACE_ALPHA}/tags/`));
 
