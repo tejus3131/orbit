@@ -1,248 +1,234 @@
 import { Title } from '@solidjs/meta';
-import { Page } from '../components/frame/Page';
 import { useSearchParams } from '@solidjs/router';
-import { createEffect, createMemo, createSignal } from 'solid-js';
+import { Show, createEffect, createMemo, createSignal } from 'solid-js';
 
-import { SearchFilterBar, type SearchResolved } from '../components/search/SearchFilterBar';
+import { Page } from '../components/frame/Page';
+import { MembershipWatch } from '../components/MembershipWatch';
+import { PanelBoundary } from '../components/PanelBoundary';
+import { SearchFilterBar } from '../components/search/SearchFilterBar';
 import { SearchResults } from '../components/search/SearchResults';
 import { createDetailLive } from '../components/search/create-detail-live';
-import { MembershipWatch } from '../components/MembershipWatch';
+import { Button } from '../components/ui/Button';
+import { Input } from '../components/ui/Input';
+import { EmptyState, ErrorState } from '../components/ui/States';
+import { getMe } from '../lib/auth';
 import { searchCards, type SearchHit } from '../lib/boards';
 import { brand } from '../lib/brand';
-import { getMyWorkspaces, type WorkspaceDetail } from '../lib/workspaces';
+import { readSavedCards } from '../lib/commands/saved';
+import {
+  parseSearch,
+  resolveSearch,
+  searchSaved,
+  setFilter,
+  type SearchFilters,
+} from '../lib/search-syntax';
 import { useOffline } from '../lib/use-offline';
+import { getMyWorkspaces, type WorkspaceDetail } from '../lib/workspaces';
+
+const SEARCH_DELAY_MS = 200;
+/** The server's cap (searchCards). */
+const CAP = 200;
+
+// Back paints the last answer at once, so the scroll has somewhere to land.
+let last: { key: string; hits: SearchHit[] } | null = null;
 
 /**
- * Workspace-wide card search — the GitHub-issues view: any card on any
- * board the viewer can see, filtered by text (title, description, #number),
- * tags, priority, assignee, creator, or board. Clicking a hit deep-links
- * to the card's board with the drawer open. The filter bar and the
- * results list are render-only panels (src/components/search/); the
- * filter state, the deep links and the search itself stay here.
+ * Every card of the workspace the viewer can see (#175). The query string is
+ * the whole state: typed filters, the filter buttons and the address are one.
+ * Offline it searches the boards saved on this device.
  */
 export default function SearchPage() {
   const workspaces = createMemo(() => getMyWorkspaces());
   const workspaceId = () => workspaces().find((w) => w.current)?.id ?? '';
-  // #255 — search runs on the server: offline the input disables and
-  // says why; a pending search fires on reconnect.
+  const me = createMemo(() => getMe());
   const offline = useOffline();
 
-  // Members + tags for the filter bar — LIVE: access changes (grants,
-  // revokes, invites) reshape the filter options and the results without
-  // a refresh (the stream re-yields, the search re-runs). The rt v2
-  // branch lives with the subscription (create-detail-live.ts).
+  // LIVE: access and name changes reshape the filters and re-run the search.
   const [detail, setDetail] = createSignal<WorkspaceDetail | null>(null);
-  /** A person's cards include the ones assigned to their groups. */
-  const withGroups = (ids: string[]) => {
-    const accounts = new Set(
-      (detail()?.members ?? []).filter((m) => ids.includes(m.person_id)).map((m) => m.user_id),
-    );
-    const groups = (detail()?.teams ?? []).filter((team) =>
-      team.members.some((m) => accounts.has(m.user_id)),
-    );
-    return [...new Set([...ids, ...groups.map((team) => team.id)])];
-  };
-  const [dirty, setDirty] = createSignal(true);
-  createDetailLive({
-    workspaceId,
-    setDetail,
-    setDirty: () => setDirty(true),
-  });
+  const [changes, setChanges] = createSignal(0);
+  createDetailLive({ workspaceId, setDetail, setDirty: () => setChanges((n) => n + 1) });
 
-  const [searchParams, setSearchParams] = useSearchParams<{
-    tag?: string;
+  const [params, setParams] = useSearchParams<{
     q?: string;
+    tag?: string;
     priority?: string;
     resolved?: string;
     board?: string;
   }>();
   const [query, setQuery] = createSignal('');
-  const [selectedTags, setSelectedTags] = createSignal<string[]>([]);
-  const [priorities, setPriorities] = createSignal<string[]>([]);
-  const [assignees, setAssignees] = createSignal<string[]>([]);
-  const [creators, setCreators] = createSignal<string[]>([]);
-  const [untagged, setUntagged] = createSignal(false);
-  // The time capsule (0059): the default search view is unresolved cards;
-  // the resolved shelf (board settings) deep-links in with resolved ones.
-  const [resolved, setResolved] = createSignal<SearchResolved>('unresolved');
-  const [boards, setBoards] = createSignal<string[]>([]);
-  const [hits, setHits] = createSignal<SearchHit[]>([]);
-  const [busy, setBusy] = createSignal(false);
-
-  // Deep link: /search?tag=backend preselects that tag.
+  // What this page last put in the address, so its own write is not read back.
+  let written = '';
   createEffect(
-    () => (detail()?.tags.length ?? 0) > 0 && searchParams.tag,
-    (tag) => {
-      if (!tag) return;
-      const match = detail()?.tags.find((t) => t.name === tag);
-      if (match && !selectedTags().includes(match.id)) {
-        setSelectedTags([match.id]);
-        setDirty(true);
-      }
-    },
-  );
-  createEffect(
-    () => (detail()?.tags.length ?? 0) > 0 && searchParams.q,
+    () => params.q ?? '',
     (q) => {
-      if (q) setQuery(q);
+      if (q === written) return;
+      written = q;
+      setQuery(q);
     },
   );
-  // Deep link: /search?priority=high preselects that priority (the
-  // activity timeline's priority chips route here).
-  createEffect(
-    () => searchParams.priority,
-    (priority) => {
-      if (priority && !priorities().includes(priority)) {
-        setPriorities([priority]);
-        setDirty(true);
-      }
-    },
-  );
-  // Deep link: ?resolved=resolved|both (the board settings resolved
-  // shelf routes here).
-  createEffect(
-    () => searchParams.resolved,
-    (value) => {
-      if ((value === 'resolved' || value === 'both') && resolved() !== value) {
-        setResolved(value);
-        setDirty(true);
-      }
-    },
-  );
-  // Deep link: ?board=<id> preselects that board.
-  createEffect(
-    () => (detail()?.boards.length ?? 0) > 0 && searchParams.board,
-    (boardId) => {
-      if (
-        boardId &&
-        detail()?.boards.some((b) => b.id === boardId) &&
-        !boards().includes(boardId)
-      ) {
-        setBoards([boardId]);
-        setDirty(true);
-      }
-    },
-  );
-
-  // Run the search when filters change. The compute returns the filter
-  // bundle itself (a fresh object every change) — Solid 2 skips the apply
-  // when the computed value is identical, so a constant `true` would fire
-  // exactly once.
-  createEffect(
-    () => ({
-      q: query(),
-      tags: selectedTags(),
-      priorities: priorities(),
-      assignees: assignees(),
-      assigneeTeams: withGroups(assignees()),
-      creators: creators(),
-      untagged: untagged(),
-      resolved: resolved(),
-      boards: boards(),
-      ws: workspaceId(),
-      dirty: dirty(),
-    }),
-    (filters) => {
-      // dirty is only consumed once the workspace id is known — otherwise
-      // the very first search is swallowed while the query loads and never
-      // re-runs.
-      if (!filters.dirty || !filters.ws) return;
-      // #255 — search runs on the server; offline the input is disabled
-      // and a pending (still dirty) search fires on reconnect.
-      if (offline()) return;
-      setDirty(false);
-      setBusy(true);
-      // Only set keys cross the wire — undefined values make the server
-      // function codec reject the call before it ever leaves the page.
-      void searchCards(filters.ws, {
-        ...(filters.q.trim() ? { query: filters.q.trim() } : {}),
-        resolved: filters.resolved,
-        ...(filters.boards.length > 0 ? { boardIds: filters.boards } : {}),
-        ...(filters.tags.length > 0 ? { tagIds: filters.tags } : {}),
-        ...(filters.priorities.length > 0 ? { priorities: filters.priorities } : {}),
-        ...(filters.assignees.length > 0 ? { assigneeIds: filters.assigneeTeams } : {}),
-        ...(filters.creators.length > 0 ? { creatorIds: filters.creators } : {}),
-        ...(filters.untagged ? { untagged: true } : {}),
-      })
-        .then(setHits)
-        .catch(() => setHits([]))
-        .finally(() => setBusy(false));
-    },
-  );
-
-  const reset = () => {
-    setQuery('');
-    setSelectedTags([]);
-    setPriorities([]);
-    setAssignees([]);
-    setCreators([]);
-    setUntagged(false);
-    setSearchParams({ tag: '' }, { replace: true });
-    setDirty(true);
+  const change = (next: string) => {
+    written = next;
+    setQuery(next);
+    setParams({ q: next || undefined }, { replace: true });
   };
 
+  // Links sent before the query box (?tag=, ?priority=, ?resolved=, ?board=)
+  // become words of the query.
+  createEffect(
+    () => ({
+      tag: params.tag,
+      priority: params.priority,
+      resolved: params.resolved,
+      board: params.board,
+      boards: detail()?.boards,
+    }),
+    (old) => {
+      if (!old.tag && !old.priority && !old.resolved && !old.board) return;
+      // A board is named by the workspace's list: wait for it.
+      if (old.board && !old.boards?.length) return;
+      let next = params.q ?? '';
+      if (old.tag) next = setFilter(next, 'tag', [old.tag]);
+      if (old.priority) next = setFilter(next, 'priority', [old.priority]);
+      if (old.resolved === 'resolved') next = setFilter(next, 'is', ['finished']);
+      if (old.resolved === 'both') next = setFilter(next, 'is', ['any']);
+      if (old.board) {
+        const name = old.boards?.find((board) => board.id === old.board)?.name;
+        next = setFilter(next, 'board', [name ?? old.board]);
+      }
+      written = next;
+      setQuery(next);
+      setParams(
+        {
+          q: next || undefined,
+          tag: undefined,
+          priority: undefined,
+          resolved: undefined,
+          board: undefined,
+        },
+        { replace: true },
+      );
+    },
+  );
+
+  const resolved = createMemo(() => {
+    const current = detail();
+    if (!current) return null;
+    return resolveSearch(parseSearch(query()), {
+      boards: current.boards,
+      tags: current.tags,
+      members: current.members,
+      teams: current.teams,
+      meId: me()?.id ?? null,
+    });
+  });
+
+  const [answer, setAnswer] = createSignal<{ key: string; hits: SearchHit[] } | null>(last);
+  const [failed, setFailed] = createSignal(false);
+  const [retries, setRetries] = createSignal(0);
+
+  createEffect(
+    () => {
+      const found = resolved();
+      const ws = workspaceId();
+      if (!found || !ws) return null;
+      return {
+        ws,
+        off: offline(),
+        filters: found.filters,
+        none: found.unknown.length > 0,
+        boards: detail()!.boards,
+        key: JSON.stringify([ws, found.filters, found.unknown]),
+        again: changes() + retries(),
+      };
+    },
+    (run) => {
+      if (!run) return;
+      let stale = false;
+      const show = (hits: SearchHit[]) => {
+        if (stale) return;
+        last = { key: run.key, hits };
+        setAnswer(last);
+        setFailed(false);
+      };
+      const timer = setTimeout(() => {
+        if (run.none) show([]);
+        else if (run.off) void savedHits(run.boards, run.filters).then(show);
+        else {
+          searchCards(run.ws, run.filters)
+            .then(show)
+            .catch(() => !stale && setFailed(true));
+        }
+      }, SEARCH_DELAY_MS);
+      return () => {
+        stale = true;
+        clearTimeout(timer);
+      };
+    },
+  );
+
+  const hits = () => answer()?.hits ?? [];
+  const count = () =>
+    hits().length >= CAP
+      ? `First ${CAP} cards. Narrow the search to see the others.`
+      : `${hits().length} card${hits().length === 1 ? '' : 's'}`;
+
   return (
-    <Page width="4xl">
+    <Page width="3xl">
       <MembershipWatch />
       <Title>Search - {brand.name}</Title>
-      <div class="flex items-center justify-between">
-        <div>
-          <h1 class="text-2xl font-semibold tracking-tight">Search cards</h1>
-          <p class="mt-1 text-sm text-neutral-500 dark:text-neutral-400">
-            Every card across {workspaces().find((w) => w.current)?.name ?? 'your workspace'} —
-            text, tags, priority, assignee, or creator.
+      <div class="flex flex-col gap-orb-3">
+        <h1 class="text-orb-xl font-semibold text-orb-text">Search cards</h1>
+        <Input
+          type="search"
+          aria-label="Search cards"
+          placeholder="Words, #12, board:… tag:… assignee:me is:finished"
+          autofocus
+          autocomplete="off"
+          value={query()}
+          onInput={change}
+        />
+        <SearchFilterBar query={query()} onQuery={change} detail={detail()} />
+
+        <PanelBoundary name="search" route="search">
+          <p role="status" class="text-orb-sm text-orb-text-3">
+            <Show when={offline()}>Offline: searching the cards saved on this device. </Show>
+            <Show when={answer()} fallback={<Show when={!failed()}>Searching…</Show>}>
+              {count()}
+            </Show>
           </p>
-        </div>
-        <a href="/home" class="text-sm text-indigo-600 underline dark:text-indigo-400">
-          ← Boards
-        </a>
+          <Show when={failed()}>
+            <ErrorState
+              title="Search failed"
+              body="Nothing was changed. The results below may be old."
+              onRetry={() => setRetries((n) => n + 1)}
+            />
+          </Show>
+          <SearchResults hits={hits()} workspaceId={workspaceId()} detail={detail()} />
+          <Show when={answer() && hits().length === 0 && !failed()}>
+            <EmptyState
+              icon="magnifying-glass"
+              title={
+                resolved()?.unknown.length
+                  ? `Nothing here is called ${resolved()!.unknown.join(', ')}`
+                  : 'No cards match'
+              }
+              body="Try fewer words or filters."
+              action={
+                <Show when={query()}>
+                  <Button variant="secondary" onClick={() => change('')}>
+                    Clear all
+                  </Button>
+                </Show>
+              }
+            />
+          </Show>
+        </PanelBoundary>
       </div>
-
-      {/* ── filter bar ─────────────────────────────────────────────────── */}
-      <SearchFilterBar
-        offline={offline()}
-        query={query}
-        onQuery={(value) => {
-          setQuery(value);
-          setDirty(true);
-        }}
-        detail={detail}
-        selectedTags={selectedTags}
-        onTags={(next) => {
-          setSelectedTags(next);
-          setDirty(true);
-        }}
-        priorities={priorities}
-        onPriorities={(next) => {
-          setPriorities(next);
-          setDirty(true);
-        }}
-        resolved={resolved}
-        onResolved={(next) => {
-          setResolved(next);
-          setDirty(true);
-        }}
-        boards={boards}
-        onBoards={(next) => {
-          setBoards(next);
-          setDirty(true);
-        }}
-        assignees={assignees}
-        onAssignees={(next) => {
-          setAssignees(next);
-          setDirty(true);
-        }}
-        creators={creators}
-        onCreators={(next) => {
-          setCreators(next);
-          setDirty(true);
-        }}
-        untagged={untagged}
-        onReset={reset}
-      />
-
-      {/* ── results ────────────────────────────────────────────────────── */}
-      <SearchResults hits={hits} busy={busy} detail={detail} />
     </Page>
   );
 }
+
+const savedHits = async (
+  boards: readonly { id: string; name: string }[],
+  filters: SearchFilters,
+): Promise<SearchHit[]> => searchSaved(await readSavedCards(boards), filters).slice(0, CAP);

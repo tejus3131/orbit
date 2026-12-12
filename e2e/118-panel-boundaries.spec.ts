@@ -108,7 +108,7 @@ test('a fault in each full-page panel leaves the shell interactive', async ({ pa
     await gotoHydrated(page, '/search?fault=search');
     await expectPanelError(page, 'search results');
     await expect(page.getByRole('heading', { name: 'Search cards' })).toBeVisible();
-    const input = page.getByPlaceholder('Search title, description, or #number…');
+    const input = page.getByRole('searchbox', { name: 'Search cards' });
     await input.fill('seed');
     await expect(input).toHaveValue('seed');
   });

@@ -84,7 +84,7 @@ test('offline reads: every cache-backed surface paints from the device, and noth
   await page.getByTitle('All boards').click();
   await expect(page.getByPlaceholder('Search boards…')).toBeVisible();
   await openSearch(page);
-  await expect(page.getByPlaceholder('Search title, description, or #number…')).toBeEnabled();
+  await expect(page.getByRole('searchbox', { name: 'Search cards' })).toBeEnabled();
   await page
     .getByRole('navigation', { name: 'Main' })
     .getByRole('link', { name: 'People' })
@@ -118,16 +118,17 @@ test('offline reads: every cache-backed surface paints from the device, and noth
     await expectNoLeakage(page);
   });
 
-  await test.step('search: the saved filter data reads back, the input says why', async () => {
+  await test.step('search: the saved filter data reads back, the page says it is offline', async () => {
     await openSearch(page);
-    const input = page.getByPlaceholder('Search title, description, or #number…');
+    const input = page.getByRole('searchbox', { name: 'Search cards' });
     await expect(input).toBeVisible({ timeout: 15_000 });
-    await expect(input).toBeDisabled();
-    await expect(page.getByText('Search needs a connection')).toBeVisible();
-    // The filter bar's people/tags/boards come from the cached roster:
+    await expect(
+      page.getByText('Offline: searching the cards saved on this device.'),
+    ).toBeVisible();
+    // The filter buttons' people/tags/boards come from the cached roster:
     // the saved tag list answers offline.
-    await page.getByRole('button', { name: 'Tags' }).click();
-    await expect(page.getByText('#perf')).toBeVisible();
+    await page.getByRole('button', { name: 'Tag', exact: true }).click();
+    await expect(page.getByRole('checkbox', { name: 'perf' })).toBeVisible();
     await page.keyboard.press('Escape');
     await expectNoLeakage(page);
   });

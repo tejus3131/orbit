@@ -1,139 +1,143 @@
-// Extracted from the search route (card #137): the filter bar — the
-// search input and the tag/priority/status/board/assignee/creator
-// dropdowns with the Reset button. Render-only (props in, events out):
-// every filter's state lives in the route, beside the search effect
-// that consumes it; the panel hands each change up through on*.
-import { Show } from 'solid-js';
+// The filter buttons of the search page. They edit the query string: a button
+// and what was typed are one state.
+import { For, Show, createSignal } from 'solid-js';
 
-import { FilterDropdown } from '../FilterDropdown';
-import { OfflineNote } from '../OfflineNote';
+import { parseSearch, setFilter, type FilterKey } from '../../lib/search-syntax';
 import type { WorkspaceDetail } from '../../lib/workspaces';
+import { Button } from '../ui/Button';
+import { Checkbox } from '../ui/Choice';
+import { Popover } from '../ui/Popover';
+import { Select } from '../ui/Select';
 
-const PRIORITIES = ['', 'urgent', 'high', 'medium', 'low'];
+/** A long list gets its own filter box. */
+const SEARCHABLE_FROM = 9;
 
-export type SearchResolved = 'unresolved' | 'resolved' | 'both';
+const PRIORITY = [
+  { value: 'urgent', label: 'Urgent' },
+  { value: 'high', label: 'High' },
+  { value: 'medium', label: 'Medium' },
+  { value: 'low', label: 'Low' },
+  { value: 'none', label: 'No priority' },
+];
+
+type Option = { value: string; label: string };
+
+function FilterMenu(props: {
+  label: string;
+  options: Option[];
+  selected: string[];
+  onChange: (values: string[]) => void;
+}) {
+  const [find, setFind] = createSignal('');
+  const has = (value: string) =>
+    props.selected.some((v) => v.toLowerCase() === value.toLowerCase());
+  const shown = () =>
+    props.options.filter((o) => o.label.toLowerCase().includes(find().trim().toLowerCase()));
+  return (
+    <Popover
+      button={props.selected.length ? `${props.label} · ${props.selected.length}` : props.label}
+    >
+      <Show when={props.options.length >= SEARCHABLE_FROM}>
+        <input
+          data-orb
+          type="search"
+          aria-label={`Find a ${props.label.toLowerCase()}`}
+          placeholder="Find…"
+          class="mb-orb-2 w-full rounded-orb-sm border border-orb-line-2 bg-orb-surface px-orb-2 py-orb-1"
+          value={find()}
+          onInput={(event) => setFind(event.currentTarget.value)}
+        />
+      </Show>
+      <div class="flex max-h-64 flex-col items-start overflow-y-auto">
+        <For each={shown()} fallback={<p class="text-orb-text-3">Nothing to pick</p>}>
+          {(option) => (
+            <Checkbox
+              label={option.label}
+              checked={has(option.value)}
+              onChange={(checked) =>
+                props.onChange(
+                  checked
+                    ? [...props.selected, option.value]
+                    : props.selected.filter((v) => v.toLowerCase() !== option.value.toLowerCase()),
+                )
+              }
+            />
+          )}
+        </For>
+      </div>
+    </Popover>
+  );
+}
 
 export function SearchFilterBar(props: {
-  offline: boolean;
-  query: () => string;
-  onQuery: (value: string) => void;
-  /** The workspace roster — tags, boards and people for the dropdowns. */
-  detail: () => WorkspaceDetail | null;
-  selectedTags: () => string[];
-  onTags: (next: string[]) => void;
-  priorities: () => string[];
-  onPriorities: (next: string[]) => void;
-  resolved: () => SearchResolved;
-  onResolved: (next: SearchResolved) => void;
-  boards: () => string[];
-  onBoards: (next: string[]) => void;
-  assignees: () => string[];
-  onAssignees: (next: string[]) => void;
-  creators: () => string[];
-  onCreators: (next: string[]) => void;
-  /** Any filter deviates from the default — the Reset button shows. */
-  untagged: () => boolean;
-  onReset: () => void;
+  query: string;
+  onQuery: (query: string) => void;
+  detail: WorkspaceDetail | null;
 }) {
+  const parsed = () => parseSearch(props.query);
+  const set = (key: FilterKey | 'is') => (values: string[]) =>
+    props.onQuery(setFilter(props.query, key, values));
+  const named = (rows: readonly { name: string }[] | undefined): Option[] =>
+    (rows ?? []).map((row) => ({ value: row.name, label: row.name }));
+  const people = (): Option[] =>
+    (props.detail?.members ?? []).flatMap((m) =>
+      m.display_name ? [{ value: m.display_name, label: m.display_name }] : [],
+    );
+
   return (
-    <div class="mt-6 flex flex-col gap-3">
-      <div class="flex flex-col gap-1">
-        <input
-          type="search"
-          placeholder="Search title, description, or #number…"
-          disabled={props.offline}
-          class="w-full"
-          value={props.query()}
-          onInput={(event) => props.onQuery(event.currentTarget.value)}
-        />
-        <OfflineNote label="Search needs a connection" />
-      </div>
-      <div class="flex flex-wrap items-center gap-2">
-        <FilterDropdown
-          label="Tags"
-          items={(props.detail()?.tags ?? []).map((tag) => ({
-            value: tag.id,
-            label: `#${tag.name}`,
-          }))}
-          selected={props.selectedTags()}
-          onChange={props.onTags}
-          searchable
-        />
-        <FilterDropdown
-          label="Priority"
-          items={PRIORITIES.filter(Boolean).map((value) => ({ value, label: value }))}
-          leading={[{ value: '__none', label: 'No priority' }]}
-          selected={props.priorities()}
-          onChange={props.onPriorities}
-        />
-        <FilterDropdown
-          label="Status"
-          items={[
-            { value: 'unresolved', label: 'Unresolved' },
-            { value: 'resolved', label: 'Resolved' },
-            { value: 'both', label: 'Both' },
+    <div class="flex flex-wrap items-center gap-orb-2">
+      <div class="w-32">
+        <Select
+          aria-label="Status"
+          value={parsed().is}
+          options={[
+            { value: 'open', label: 'Open' },
+            { value: 'finished', label: 'Finished' },
+            { value: 'any', label: 'All cards' },
           ]}
-          leading={[]}
-          selected={[props.resolved()]}
-          onChange={(next) => props.onResolved((next[0] as SearchResolved) ?? 'unresolved')}
+          onChange={(value) => set('is')([value])}
         />
-        <FilterDropdown
-          label="Board"
-          items={(props.detail()?.boards ?? []).map((board) => ({
-            value: board.id,
-            label: board.name,
-          }))}
-          selected={props.boards()}
-          onChange={props.onBoards}
-          searchable
-        />
-        <FilterDropdown
-          label="Assignee"
-          items={[
-            ...(props.detail()?.members ?? []).map((member) => ({
-              value: member.person_id,
-              label: member.display_name ?? member.email ?? 'member',
-            })),
-            ...(props.detail()?.teams ?? []).map((team) => ({
-              value: team.id,
-              label: `${team.name} · team`,
-            })),
-          ]}
-          leading={[{ value: '__none', label: 'Unassigned' }]}
-          selected={props.assignees()}
-          onChange={props.onAssignees}
-          searchable
-        />
-        <FilterDropdown
-          label="Creator"
-          items={(props.detail()?.members ?? []).map((member) => ({
-            value: member.person_id,
-            label: member.display_name ?? member.email ?? 'member',
-          }))}
-          selected={props.creators()}
-          onChange={props.onCreators}
-          searchable
-        />
-        <Show
-          when={
-            props.untagged() ||
-            props.selectedTags().length > 0 ||
-            props.priorities().length > 0 ||
-            props.assignees().length > 0 ||
-            props.creators().length > 0 ||
-            props.boards().length > 0 ||
-            props.resolved() !== 'unresolved'
-          }
-        >
-          <button
-            type="button"
-            class="text-xs font-medium text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-300"
-            onClick={() => props.onReset()}
-          >
-            Reset
-          </button>
-        </Show>
       </div>
+      <FilterMenu
+        label="Board"
+        options={named(props.detail?.boards)}
+        selected={parsed().board}
+        onChange={set('board')}
+      />
+      <FilterMenu
+        label="Assignee"
+        options={[
+          { value: 'me', label: 'Me' },
+          { value: 'none', label: 'Nobody' },
+          ...people(),
+          ...named(props.detail?.teams),
+        ]}
+        selected={parsed().assignee}
+        onChange={set('assignee')}
+      />
+      <FilterMenu
+        label="Tag"
+        options={[{ value: 'none', label: 'No tags' }, ...named(props.detail?.tags)]}
+        selected={parsed().tag}
+        onChange={set('tag')}
+      />
+      <FilterMenu
+        label="Priority"
+        options={PRIORITY}
+        selected={parsed().priority}
+        onChange={set('priority')}
+      />
+      <FilterMenu
+        label="Creator"
+        options={[{ value: 'me', label: 'Me' }, ...people()]}
+        selected={parsed().creator}
+        onChange={set('creator')}
+      />
+      <Show when={props.query.trim()}>
+        <Button variant="ghost" onClick={() => props.onQuery('')}>
+          Clear all
+        </Button>
+      </Show>
     </div>
   );
 }

@@ -89,23 +89,27 @@ test('offline members page disables its controls with the reason, and re-enables
   await ctx.close();
 });
 
-// ── search: the input itself states its condition ─────────────────────────
+// ── search: offline it searches what is saved, and says so ────────────────
 
-test('offline search disables its input with a clear reason, and re-enables', async ({
-  browser,
-}) => {
+test('offline search finds saved cards and says so', async ({ browser }) => {
   const ctx = await context(browser, 'member');
   const page = await ctx.newPage();
+  // A visit saves the board; search then answers from it.
+  await gotoHydrated(page, `/w/${WORKSPACE_ALPHA}/b/${BOARDS.roadmap}`);
+  await expect(page.getByText('Seed card 1', { exact: true })).toBeVisible();
   await gotoHydrated(page, '/search');
-  await expect(page.getByPlaceholder('Search title, description, or #number…')).toBeEnabled();
+  const box = page.getByRole('searchbox', { name: 'Search cards' });
+  await expect(page.getByRole('list', { name: 'Results' })).toBeVisible();
   await ctx.setOffline(true);
 
-  await expect(page.getByPlaceholder('Search title, description, or #number…')).toBeDisabled();
-  await expect(page.getByText('Search needs a connection')).toBeVisible();
+  await expect(page.getByText('Offline: searching the cards saved on this device.')).toBeVisible();
+  await box.fill('board:Roadmap Seed card 1');
+  await expect(
+    page.getByRole('list', { name: 'Results' }).getByRole('link', { name: /Seed card 1 / }),
+  ).toBeVisible();
   await expectNoLeakage(page);
 
   await ctx.setOffline(false);
-  await expectReenabled(page.getByPlaceholder('Search title, description, or #number…'));
   await ctx.close();
 });
 
