@@ -223,6 +223,7 @@ test('tag page: chat, a comment and a tag attach refresh the capsule through the
     const drawerCard = card(olivia, 'Seed card 8');
     await scrollToCard(olivia, 'Seed card 8');
     await drawerCard.locator('p').first().click();
+    await olivia.getByRole('tab', { name: /Comments/ }).click();
     const composer = olivia.locator(
       '[data-placeholder="Write a comment… markdown, @ to mention, # to cite a card"]',
     );

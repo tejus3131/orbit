@@ -9,8 +9,9 @@
 // the engine's stream memo re-runs on any tracked read, so each re-arm
 // was a cold page fetch (getCardComments/getCardEvents) or a re-POST
 // (markCardNotificationsSeen) — the J6 journey's red.
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest';
 import { flush } from 'solid-js';
+import { useSearchParams } from '@solidjs/router';
 import { render } from '@solidjs/testing-library';
 
 // The shared board channel, hoisted so the mocked boards module can point
@@ -35,10 +36,20 @@ const topic = vi.hoisted(() => {
   };
 });
 
-vi.mock('@solidjs/router', () => ({
-  useNavigate: () => () => {},
-  useSearchParams: () => [{}, vi.fn()],
-}));
+// The card tab lives in the address: a one-value stand-in for it.
+vi.mock('@solidjs/router', async () => {
+  const { createSignal } = await import('solid-js');
+  const [tab, setTab] = createSignal<string | undefined>(undefined, { ownedWrite: true });
+  const params = {
+    get tab() {
+      return tab();
+    },
+  };
+  return {
+    useNavigate: () => () => {},
+    useSearchParams: () => [params, (next: { tab?: string }) => setTab(next.tab)],
+  };
+});
 
 // The topic arm (card #290; #296 removed its flag) picks the v2 hub in the
 // browser and the boardSeed handle only under the server render. This
@@ -155,6 +166,11 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
+beforeEach(() => {
+  useSearchParams()[1]({ tab: undefined });
+  flush();
+});
+
 describe('CardDrawer re-arm discipline (#244)', () => {
   it('a same-id identity churn re-arms nothing; real changes still land', async () => {
     vi.mocked(getCardComments).mockImplementation(async () => [comment('c1-old', 'first comment')]);
@@ -198,25 +214,29 @@ describe('CardDrawer re-arm discipline (#244)', () => {
           onHover={() => {}}
           panelWidth={{ width: () => null, dragging: () => false, startDrag: () => {} }}
           onOpenCrossCard={() => {}}
+          lists={[]}
+          onMove={() => {}}
           onOpenTag={() => {}}
         />
       </EntityContext>
     ));
     mounted.push(() => utils.unmount());
 
-    // Cold open: one comments page, one mark-seen POST. The chat tab is
-    // the default, so the timeline engine idles until Settings opens.
+    // Cold open: one comments page, one mark-seen POST. The details tab is
+    // the default, so the timeline engine idles until Activity opens.
     await settle();
     expect(getCardComments).toHaveBeenCalledTimes(1);
     expect(getCardComments).toHaveBeenCalledWith('c1', null);
     expect(markCardNotificationsSeen).toHaveBeenCalledTimes(1);
     expect(markCardNotificationsSeen).toHaveBeenCalledWith('c1');
     expect(getCardEvents).not.toHaveBeenCalled();
+    utils.getByRole('tab', { name: /Comments/ }).click();
+    await settle();
     expect(utils.getByText('first comment')).toBeInTheDocument();
 
-    // The timeline rides the settings tab: opening it is a REAL key
+    // The timeline rides the activity tab: opening it is a REAL key
     // change ('' → id), so it fetches its cold page once.
-    utils.getByRole('button', { name: '⚙ Settings' }).click();
+    utils.getByRole('tab', { name: 'Activity' }).click();
     await settle();
     expect(getCardEvents).toHaveBeenCalledTimes(1);
     expect(getCardEvents).toHaveBeenCalledWith('c1');
@@ -263,7 +283,7 @@ describe('CardDrawer re-arm discipline (#244)', () => {
     // The timeline row shows on the open settings tab…
     expect(utils.getByText('created this card')).toBeInTheDocument();
     // …and the new comment on the chat tab (still no re-fetch anywhere).
-    utils.getByRole('button', { name: /Chat/ }).click();
+    utils.getByRole('tab', { name: /Comments/ }).click();
     await settle();
     expect(utils.getByText('live one')).toBeInTheDocument();
     expect(utils.getByText('first comment')).toBeInTheDocument();
@@ -278,7 +298,7 @@ describe('CardDrawer re-arm discipline (#244)', () => {
     expect(getCardComments).toHaveBeenLastCalledWith('c2', null);
     expect(markCardNotificationsSeen).toHaveBeenLastCalledWith('c2');
     // The timeline re-arms too — when its tab rides along again.
-    utils.getByRole('button', { name: '⚙ Settings' }).click();
+    utils.getByRole('tab', { name: 'Activity' }).click();
     await settle();
     expect(getCardEvents).toHaveBeenCalledTimes(2);
     expect(getCardEvents).toHaveBeenLastCalledWith('c2');
@@ -333,11 +353,15 @@ describe('CardDrawer re-arm discipline (#244)', () => {
           onHover={() => {}}
           panelWidth={{ width: () => null, dragging: () => false, startDrag: () => {} }}
           onOpenCrossCard={() => {}}
+          lists={[]}
+          onMove={() => {}}
           onOpenTag={() => {}}
         />
       </EntityContext>
     ));
     mounted.push(() => utils.unmount());
+    await settle();
+    utils.getByRole('tab', { name: /Comments/ }).click();
     await settle();
     expect(utils.container.querySelector('[data-tag-id="t1"]')?.textContent).toContain('olddesign');
 
@@ -416,13 +440,15 @@ describe('CardDrawer re-arm discipline (#244)', () => {
           onHover={() => {}}
           panelWidth={{ width: () => null, dragging: () => false, startDrag: () => {} }}
           onOpenCrossCard={() => {}}
+          lists={[]}
+          onMove={() => {}}
           onOpenTag={() => {}}
         />
       </EntityContext>
     ));
     mounted.push(() => utils.unmount());
     await settle();
-    utils.getByRole('button', { name: '⚙ Settings' }).click();
+    utils.getByRole('tab', { name: 'Activity' }).click();
     await settle();
     expect(getCardEvents).toHaveBeenCalledTimes(1);
     expect(utils.container.querySelector('[data-tag-id="t1"]')?.textContent).toContain('oldtag');
@@ -517,6 +543,8 @@ describe('CardDrawer store-first card resolution (#134)', () => {
           onHover={() => {}}
           panelWidth={{ width: () => null, dragging: () => false, startDrag: () => {} }}
           onOpenCrossCard={() => {}}
+          lists={[]}
+          onMove={() => {}}
           onOpenTag={() => {}}
         />
       </EntityContext>

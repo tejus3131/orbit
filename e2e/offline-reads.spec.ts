@@ -68,8 +68,12 @@ test('offline reads: every cache-backed surface paints from the device, and noth
   const drawer = page.getByRole('complementary');
   await card(page, 'Seed card 1').click();
   await expect(drawer).toBeVisible();
+  await page
+    .getByRole('complementary')
+    .getByRole('tab', { name: /Comments/ })
+    .click();
   await expect(page.getByText('What is the scope here?')).toBeVisible();
-  await drawer.getByRole('button', { name: '⚙ Settings' }).click();
+  await drawer.getByRole('tab', { name: 'Activity' }).click();
   await expect(page.locator('ol.orb-timeline li').first()).toBeVisible();
   await page.keyboard.press('Escape');
 
@@ -148,9 +152,13 @@ test('offline reads: every cache-backed surface paints from the device, and noth
   await test.step('card drawer: title, comments and the timeline last page read back', async () => {
     await card(page, 'Seed card 1').click();
     await expect(page.getByText('Seed card 1').first()).toBeVisible();
+    await page
+      .getByRole('complementary')
+      .getByRole('tab', { name: /Comments/ })
+      .click();
     await expect(page.getByText('What is the scope here?')).toBeVisible({ timeout: 15_000 });
     await expect(page.getByText('Comments need a connection')).toBeHidden();
-    await drawer.getByRole('button', { name: '⚙ Settings' }).click();
+    await drawer.getByRole('tab', { name: 'Activity' }).click();
     await expect(page.locator('ol.orb-timeline li').first()).toBeVisible({ timeout: 15_000 });
     await expect(page.getByText('Activity needs a connection')).toBeHidden();
     await page.keyboard.press('Escape');

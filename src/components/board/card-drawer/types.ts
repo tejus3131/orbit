@@ -2,11 +2,17 @@
 // The route threads the board page's live state in; the drawer emits
 // intents out (L5 rule 1: selectors in, events out).
 import type { BoardOpPayload } from '../../../lib/board-ops';
-import { type CardView, type CrossCard } from '../../../lib/boards';
+import { type CardView, type CrossCard, type ListRow } from '../../../lib/boards';
 import { type Member, type TeamView } from '../../../lib/workspaces';
 import type { CommentBusEvent } from '../comment-bus';
 
+export const CARD_TABS = ['details', 'comments', 'activity'] as const;
+export type CardTab = (typeof CARD_TABS)[number];
+
 export type CardDrawerProps = {
+  /** The board's lists, and the move out of the card (W6). */
+  lists: ListRow[];
+  onMove: (cardId: string, listId: string) => void;
   cardId: string;
   /** The board's id — the TOPIC's key. The drawer's slices subscribe to
    *  the board stream by THIS id and filter per-card digests client-side;

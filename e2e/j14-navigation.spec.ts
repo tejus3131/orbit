@@ -40,7 +40,9 @@ test('the panel stays when you switch boards', async ({ page }) => {
     .locator(`a[href^="${board(BOARDS.announcements)}"]`)
     .click();
   await expect(page).toHaveURL(new RegExp(`${board(BOARDS.announcements)}\\?card=.*on=`));
-  await expect(page.getByRole('complementary').getByText('Seed card 1').first()).toBeVisible();
+  await expect(page.getByRole('complementary').getByRole('textbox', { name: 'Title' })).toHaveValue(
+    'Seed card 1',
+  );
 });
 
 test('with nothing behind, back goes one level up and stays in the app', async ({ page }) => {

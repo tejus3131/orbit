@@ -3,7 +3,7 @@
 // not the board in the middle.
 import { currentEntry } from './history';
 
-const PARAMS = ['card', 'chat', 'settings', 'on', 'comment', 'event'] as const;
+const PARAMS = ['card', 'tab', 'chat', 'settings', 'on', 'comment', 'event'] as const;
 
 export type Panel = {
   boardId: string;
@@ -46,6 +46,9 @@ export function withPanel(
 ): string {
   const [path = pathname, query = ''] = withoutPanel(pathname, search).split('?');
   const params = new URLSearchParams(query);
+  // The tab belongs to the card: it stays while the same card stays open.
+  const tab = new URLSearchParams(search).get('tab');
+  if (tab && open.card === new URLSearchParams(search).get('card')) params.set('tab', tab);
   if (open.card) params.set('card', open.card);
   if (open.chat) params.set('chat', open.chat);
   if (open.settings) params.set('settings', '1');
