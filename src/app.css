@@ -493,3 +493,16 @@ textarea:where(:not([data-orb])) {
 body:has(.orb-frame[data-left-over='true']) .orb-conn {
   left: calc(248px + 1rem);
 }
+
+/* A blog post is read as a page, not a card body: real headings, the accent
+   for links, and commands that wrap instead of scrolling on a phone. */
+.prose-post h2 {
+  @apply mb-orb-2 mt-8 text-orb-xl;
+}
+.prose-post a {
+  color: var(--orb-accent-text);
+}
+.prose-post pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

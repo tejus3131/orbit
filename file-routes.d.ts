@@ -104,6 +104,25 @@ declare module "virtual:file-routes" {
       $$route?: undefined;
     },
     {
+      path: "/blog/:slug";
+      page: true;
+      $component: FileRouteLazyRef<Pick<typeof import("./src/routes/blog/[slug]"), Extract<"default", keyof typeof import("./src/routes/blog/[slug]")>>>;
+      $$route?: undefined;
+    },
+    {
+      path: "/blog/";
+      page: true;
+      $component: FileRouteLazyRef<Pick<typeof import("./src/routes/blog/index"), Extract<"default", keyof typeof import("./src/routes/blog/index")>>>;
+      $$route?: undefined;
+    },
+    {
+      path: "/blog/rss.xml";
+      page: false;
+      $GET: FileRouteLazyRef<Pick<typeof import("./src/routes/blog/rss.xml"), Extract<"GET", keyof typeof import("./src/routes/blog/rss.xml")>>>;
+      $HEAD: FileRouteLazyRef<Pick<typeof import("./src/routes/blog/rss.xml"), Extract<"GET", keyof typeof import("./src/routes/blog/rss.xml")>>>;
+      $$route?: undefined;
+    },
+    {
       path: "/contact";
       page: true;
       $component: FileRouteLazyRef<Pick<typeof import("./src/routes/contact"), Extract<"default", keyof typeof import("./src/routes/contact")>>>;
@@ -330,6 +349,14 @@ declare module "virtual:file-routes" {
       children?: undefined;
     },
     {
+      path: "/blog/";
+      id: "/blog/";
+      page: true;
+      $component: FileRouteLazyRef<Pick<typeof import("./src/routes/blog/index"), Extract<"default", keyof typeof import("./src/routes/blog/index")>>>;
+      $$route?: undefined;
+      children?: undefined;
+    },
+    {
       path: "/home/";
       id: "/home/";
       page: true;
@@ -406,6 +433,14 @@ declare module "virtual:file-routes" {
       id: "/b/:boardId";
       page: true;
       $component: FileRouteLazyRef<Pick<typeof import("./src/routes/b/[boardId]"), Extract<"default", keyof typeof import("./src/routes/b/[boardId]")>>>;
+      $$route?: undefined;
+      children?: undefined;
+    },
+    {
+      path: "/blog/:slug";
+      id: "/blog/:slug";
+      page: true;
+      $component: FileRouteLazyRef<Pick<typeof import("./src/routes/blog/[slug]"), Extract<"default", keyof typeof import("./src/routes/blog/[slug]")>>>;
       $$route?: undefined;
       children?: undefined;
     },
