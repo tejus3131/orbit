@@ -207,7 +207,7 @@ export default function CommandPalette(props: {
           Cancel
         </button>
       </div>
-      <p role="status" class="px-orb-4 pt-orb-2 text-orb-sm text-orb-text-3 empty:hidden">
+      <p role="status" class="px-orb-4 pt-orb-2 text-orb-sm text-orb-text-3 empty:p-0">
         {status()}
       </p>
       <Show when={nothing()}>

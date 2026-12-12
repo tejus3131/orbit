@@ -103,13 +103,27 @@ export function paletteItems(raw: string, data: PaletteData): PaletteItem[] {
     .filter((command) => command.id !== 'palette')
     .sort((a, b) => onScreen(a) - onScreen(b));
   const found = matching(commands, text);
-  const goTo = found.filter((command) => command.group === 'Go to').map(commandItem);
+  // A place whose word starts as typed comes before things; a match inside a
+  // word comes after them.
+  const starts = (command: Command) => {
+    const words = command.title.toLowerCase().split(/\W+/);
+    return text
+      .toLowerCase()
+      .split(/\s+/)
+      .every((typed) => words.some((word) => word.startsWith(typed)));
+  };
+  const places = found.filter((command) => command.group === 'Go to');
+  const goTo = places.filter(starts).map(commandItem);
+  // Its own group, or it would be drawn back up beside the good matches.
+  const alsoGoTo = places
+    .filter((command) => !starts(command))
+    .map((command) => ({ ...commandItem(command), group: 'More places' }));
   const actions = found
     .filter((command) => command.group !== 'Go to')
     .sort((a, b) => ACTION_ORDER.indexOf(a.group) - ACTION_ORDER.indexOf(b.group))
     .map(commandItem);
 
-  if (only === 'actions') return [...actions, ...goTo];
+  if (only === 'actions') return [...actions, ...goTo, ...alsoGoTo];
 
   const limit = only ? PER_PREFIX : PER_GROUP;
   const people = (): PaletteItem[] => {
@@ -166,7 +180,7 @@ export function paletteItems(raw: string, data: PaletteData): PaletteItem[] {
         ? place.href.replace(`/b/${place.boardId}`, boardPath(place.boardId, ws))
         : place.href,
     }));
-    return [...recent, ...actions, ...goTo];
+    return [...recent, ...actions, ...goTo, ...alsoGoTo];
   }
 
   const boards = byName(data.boards, text, (board) => board.name)
@@ -199,5 +213,5 @@ export function paletteItems(raw: string, data: PaletteData): PaletteItem[] {
     parseCardNumberQuery(text) !== null
       ? [...cards, ...goTo, ...boards, ...people(), ...tags()]
       : [...goTo, ...boards, ...people(), ...cards, ...tags()];
-  return [...things, ...actions, all];
+  return [...things, ...alsoGoTo, ...actions, all];
 }

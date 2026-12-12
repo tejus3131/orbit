@@ -86,6 +86,12 @@ describe('the palette list', () => {
     expect(parsePaletteQuery('#12')).toEqual({ only: null, text: '#12' });
   });
 
+  it('keeps a match inside a word below the things that start with it', () => {
+    expect(rows('e').indexOf('More places:People')).toBeGreaterThan(
+      rows('e').indexOf('Boards:Design'),
+    );
+  });
+
   it('puts a card asked for by number first', () => {
     expect(rows('#1')[0]).toBe('Cards:#1 Design the colours');
   });
