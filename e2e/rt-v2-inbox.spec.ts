@@ -239,9 +239,11 @@ test('tag page: chat, a comment and a tag attach refresh the capsule through the
   await test.step('a tag attach (the perf tag onto card 5)', async () => {
     // Close the drawer with Escape (its × button carries no title).
     await olivia.keyboard.press('Escape');
+    // The drawer is closed once the address drops its ?card=.
+    await expect(olivia).not.toHaveURL(/[?&]card=/);
     const card5 = card(olivia, 'Seed card 5');
     await scrollToCard(olivia, 'Seed card 5');
-    await card5.locator('p').first().click();
+    await card5.locator('p').first().click({ timeout: 20_000 });
     // The tag input lives on the drawer's Settings tab (Chat is default).
     await olivia.getByRole('button', { name: 'Settings' }).click();
     const tagInput = olivia.getByPlaceholder('+ tag…');

@@ -3,6 +3,7 @@
 import { createSupabaseRequestClient } from '../../server/supabase';
 import type { BoardSnapshot } from '../boards';
 import { cacheGet } from '../cache';
+import { AuthRequiredError } from '../auth-required';
 import { offlineRead } from '../offline-query';
 import { requireUser } from '../require-user';
 import { readWorkspaceCookie } from '../workspaces/current';
@@ -14,7 +15,8 @@ const ID = /^[0-9a-f-]{36}$/i;
 export async function readTeamPlace(teamId: string): Promise<Place | null> {
   'use server';
   const supabase = createSupabaseRequestClient();
-  if (!ID.test(teamId) || !(await requireUser(supabase))) return null;
+  if (!ID.test(teamId)) return null;
+  if (!(await requireUser(supabase))) throw new AuthRequiredError();
   const { data, error } = await supabase
     .from('teams')
     .select('workspace_id, account_id')
@@ -32,7 +34,8 @@ export async function readTeamPlace(teamId: string): Promise<Place | null> {
 export async function readBoardPlace(boardId: string): Promise<Place | null> {
   'use server';
   const supabase = createSupabaseRequestClient();
-  if (!ID.test(boardId) || !(await requireUser(supabase))) return null;
+  if (!ID.test(boardId)) return null;
+  if (!(await requireUser(supabase))) throw new AuthRequiredError();
   const { data, error } = await supabase
     .from('boards')
     .select('workspace_id')
@@ -47,7 +50,8 @@ export async function readBoardPlace(boardId: string): Promise<Place | null> {
 export async function readPersonOf(userId: string): Promise<string | null> {
   'use server';
   const supabase = createSupabaseRequestClient();
-  if (!ID.test(userId) || !(await requireUser(supabase))) return null;
+  if (!ID.test(userId)) return null;
+  if (!(await requireUser(supabase))) throw new AuthRequiredError();
   const { data, error } = await supabase
     .from('teams')
     .select('id, workspace_id')

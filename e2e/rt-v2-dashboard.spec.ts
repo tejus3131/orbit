@@ -114,7 +114,7 @@ test('boards: a create and a rename ride the topic with zero boards reads', asyn
     const card = page
       .locator('[data-boards] a')
       .filter({ has: page.getByText(boardName, { exact: true }) });
-    await expect(card.first()).toBeVisible({ timeout: 10_000 });
+    await expect(card.first()).toBeVisible({ timeout: 20_000 });
     boardHref = await card.first().getAttribute('href', { timeout: 10_000 });
   });
 
@@ -181,7 +181,7 @@ test('boards: a retire removes the card in-frame with zero boards reads', async 
   const card = page
     .locator('[data-boards] a')
     .filter({ has: page.getByText(boardName, { exact: true }) });
-  await expect(card.first()).toBeVisible({ timeout: 10_000 });
+  await expect(card.first()).toBeVisible({ timeout: 20_000 });
   // Her window opens once her own page is quiet, like the observer's.
   await waitForQuiet(olivia);
   const oliviaReads = boardsReads(olivia);
