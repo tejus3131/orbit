@@ -151,7 +151,7 @@ export function TeamsList(props: {
                         {team.description ? ` · ${team.description}` : ''}
                       </span>
                     </span>
-                    <span class="hidden shrink-0 -space-x-1.5 sm:flex" aria-hidden="true">
+                    <span class="hidden shrink-0 -space-x-1 sm:flex" aria-hidden="true">
                       <For each={team.members.slice(0, 4)}>
                         {(member) => (
                           <span class="rounded-orb-full ring-2 ring-orb-surface">

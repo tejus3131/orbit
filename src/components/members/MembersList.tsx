@@ -93,7 +93,7 @@ export function MembersList(props: {
               return (
                 <li class="flex flex-wrap items-center gap-x-orb-3 gap-y-orb-2 px-orb-4 py-orb-3">
                   <Avatar src={member.avatar_url ?? undefined} name={nameOf(member)} size={32} />
-                  <div class="min-w-0 flex-1 basis-40">
+                  <div class="min-w-0 flex-1">
                     <p class="flex items-center gap-orb-2">
                       <a
                         href={
@@ -111,42 +111,45 @@ export function MembersList(props: {
                     </p>
                     <p class="truncate text-orb-sm text-orb-text-2">{member.email}</p>
                   </div>
-                  <Show when={teams().length > 0}>
-                    <div class="order-last flex w-full flex-wrap gap-orb-1 pl-11 sm:order-none sm:w-auto sm:pl-0">
-                      <For each={teams().slice(0, TEAMS_SHOWN)}>
-                        {(team) => (
-                          <EntityChip
-                            entity={{ kind: 'team', label: team.name }}
-                            href={teamPath(team.id, props.workspaceId)}
-                          />
-                        )}
-                      </For>
-                      <Show when={teams().length > TEAMS_SHOWN}>
-                        <span class="text-orb-xs text-orb-text-3">
-                          +{teams().length - TEAMS_SHOWN}
-                        </span>
+                  {/* A second line under the name on a phone; columns from `sm` up. */}
+                  <div class="order-1 flex w-full flex-wrap items-center gap-orb-2 pl-11 sm:order-none sm:w-auto sm:pl-0">
+                    <Show when={teams().length > 0}>
+                      <div class="flex flex-wrap gap-orb-1">
+                        <For each={teams().slice(0, TEAMS_SHOWN)}>
+                          {(team) => (
+                            <EntityChip
+                              entity={{ kind: 'team', label: team.name }}
+                              href={teamPath(team.id, props.workspaceId)}
+                            />
+                          )}
+                        </For>
+                        <Show when={teams().length > TEAMS_SHOWN}>
+                          <span class="text-orb-xs text-orb-text-3">
+                            +{teams().length - TEAMS_SHOWN}
+                          </span>
+                        </Show>
+                      </div>
+                    </Show>
+                    <div class="order-first flex sm:order-none sm:w-28 sm:justify-end">
+                      <Show
+                        when={canChangeRole(member)}
+                        fallback={
+                          <span class="text-orb-sm text-orb-text-2 sm:px-orb-3">
+                            {ROLE_LABEL[member.role]}
+                          </span>
+                        }
+                      >
+                        <Select
+                          value={member.role}
+                          disabled={offline()}
+                          aria-label={`Role for ${nameOf(member)}`}
+                          options={ROLES.filter((r) => props.isOwner() || r !== 'owner').map(
+                            (value) => ({ value, label: ROLE_LABEL[value] }),
+                          )}
+                          onChange={(role) => changeRole(member.user_id, role as WorkspaceRole)}
+                        />
                       </Show>
                     </div>
-                  </Show>
-                  <div class="flex w-28 justify-end">
-                    <Show
-                      when={canChangeRole(member)}
-                      fallback={
-                        <span class="px-orb-3 text-orb-sm text-orb-text-2">
-                          {ROLE_LABEL[member.role]}
-                        </span>
-                      }
-                    >
-                      <Select
-                        value={member.role}
-                        disabled={offline()}
-                        aria-label={`Role for ${nameOf(member)}`}
-                        options={ROLES.filter((r) => props.isOwner() || r !== 'owner').map(
-                          (value) => ({ value, label: ROLE_LABEL[value] }),
-                        )}
-                        onChange={(role) => changeRole(member.user_id, role as WorkspaceRole)}
-                      />
-                    </Show>
                   </div>
                   <div class="flex w-8 justify-end pointer-coarse:w-11">
                     <Show when={props.isAdmin() && member.user_id !== props.meId}>
