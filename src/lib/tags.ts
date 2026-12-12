@@ -159,3 +159,27 @@ export async function updateTag(
   }
   return { name: tag.name, description: tag.description ?? '' };
 }
+
+/** Merge one tag into another (owners/admins, RLS): its cards and mentions
+ *  move to the target and it disappears. The same per-op function as the MCP
+ *  merge_tags tool (ADR-5). */
+export async function mergeTags(
+  sourceId: string,
+  targetId: string,
+): Promise<{ cards: number; mentions: number }> {
+  'use server';
+  const supabase = createSupabaseRequestClient();
+  const user = await requireUser(supabase);
+  if (!user) throw friendlyError('Only owners and admins can merge tags');
+  const { data, error } = await supabase.rpc('mcp_merge_tags', {
+    p_user_id: user.id,
+    p_arg: {
+      source_tag_id: assertId(sourceId, 'tag id'),
+      target_tag_id: assertId(targetId, 'tag id'),
+    } as never,
+  });
+  if (error) throw orbitFromPostgrest(error) ?? new Error(error.message);
+  const moved = (data as { data?: { cards_moved?: number; references_rewritten?: number } } | null)
+    ?.data;
+  return { cards: moved?.cards_moved ?? 0, mentions: moved?.references_rewritten ?? 0 };
+}

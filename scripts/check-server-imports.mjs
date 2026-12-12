@@ -158,7 +158,7 @@ const ALLOW = {
   'src/components/profile/SecuritySection.tsx': ['signOutAllDevices'],
   'src/components/profile/WorkHoursSection.tsx': ['setWorkHours'],
   'src/components/PushSetup.tsx': ['getVapidPublicKey', 'savePushSubscription'],
-  'src/components/tags/tag-edit.ts': ['updateTag'],
+  'src/components/tags/tag-edit.ts': ['getTagCardCounts', 'mergeTags', 'updateTag'],
   'src/components/tags/tag-feed.ts': ['getTagEvents'],
   'src/components/team/TeamMembers.tsx': ['addTeamMember', 'removeTeamMember', 'setTeamMemberRole'],
   'src/components/ThemePicker.tsx': ['saveTheme'],
