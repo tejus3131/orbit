@@ -31,8 +31,9 @@ search (just left of it).
 
 Signed-in pages share one frame ([ADR-0036](../../decisions/0036-navigation-and-app-frame.md)):
 the left pane and the middle always, the right panel only when something is
-opened. Public pages (`/`, `/docs`, `/legal`, `/contact`, `/sign-in`,
-`/invite`, `/mcp/authorize`) have no panes.
+opened. Public pages (`/`, `/auth`, `/terms`, `/privacy`, `/contact`, later `/blog`,
+`/docs`, `/invite`, `/mcp/authorize`) have no panes. Every other address needs
+a session: signed out, it goes to `/auth` and comes back after sign-in.
 
 ```
 ┌ left ──────────┬ ← →                      [ Search or jump ⌘K ]  Bell ┐
@@ -75,22 +76,28 @@ otherwise the workspace of what is shown.
 
 ## The middle: one page at a time
 
-| Page               | Address                            | Before stage 3          |
-| ------------------ | ---------------------------------- | ----------------------- |
-| Home               | `/home`                            | none                    |
-| Your account       | `/home/:section`                   | `/profile`              |
-| One agent          | `/home/agents/:id`                 | `/connection/:id`       |
-| Workspace overview | `/w/:ws`                           | `/` (a list of boards)  |
-| People and teams   | `/w/:ws/people`                    | `/w/:ws/members`        |
-| Tags, one tag      | `/w/:ws/tags`, `…/tags/:tag`       | same                    |
-| Workspace settings | `/w/:ws/settings`                  | inside the members page |
-| Board              | `/b/:board`                        | same                    |
-| A card, expanded   | `/b/:board?card=:id&view=full`     | none (stage 4)          |
-| A person           | `/p/:person` (one workspace)       | `/u/:user`              |
-| One team           | `/t/:team`                         | `/w/:ws/t/:team`        |
-| All search results | `/search` until `?find=` (stage 4) | `/search`               |
+| Page               | Address                              | Before stage 3           |
+| ------------------ | ------------------------------------ | ------------------------ |
+| Home               | `/home`                              | none                     |
+| Your account       | `/home/:section`                     | `/profile`               |
+| One agent          | `/home/agents/:id`                   | `/connection/:id`        |
+| Workspace overview | `/w/:ws`                             | `/` (a list of boards)   |
+| People and teams   | `/w/:ws/people`                      | `/w/:ws/members`         |
+| Tags, one tag      | `/w/:ws/tags`, `…/tags/:tag`         | same                     |
+| Workspace settings | `/w/:ws/settings`                    | inside the members page  |
+| Board              | `/w/:ws/b/:board`                    | `/b/:board`              |
+| A card, expanded   | `/w/:ws/b/:board?card=:id&view=full` | none (stage 4)           |
+| A person           | `/w/:ws/p/:person`                   | `/p/:person`, `/u/:user` |
+| One team           | `/w/:ws/t/:team`                     | `/t/:team`               |
+| A channel          | `/w/:ws/c/:channel` (with channels)  | none                     |
+| All search results | `/search` until `?find=` (stage 4)   | `/search`                |
 
-Old addresses forward to the new ones, including links already sent.
+Old addresses forward to the new ones, including links already sent. The short
+forms `/b/:id`, `/t/:id`, `/p/:id` and `/u/:id` stay as **entry addresses**: a
+notification, a push, a chip or an old email names the thing without its
+workspace, so the app looks the workspace up and replaces the address with the
+canonical one. `/open` is where the installed app and the landing page's button
+start; `/s/:code` is a shared link.
 
 ## The right panel
 

@@ -103,7 +103,7 @@ test('offline reload of the dashboard paints saved data, not the offline page', 
   // saved content, never the offline page (that is the nothing-saved
   // face now) and never the hero's signed-out invitation.
   await expect(
-    page.locator(`a[href="/b/${BOARDS.roadmap}"]`).first(),
+    page.locator(`a[href$="/b/${BOARDS.roadmap}"]`).first(),
     'the saved boards list paints',
   ).toBeVisible({ timeout: 15_000 });
   await expect(page.getByText(OFFLINE, { exact: true })).toBeHidden();
@@ -121,7 +121,7 @@ test('offline click on a never-opened board stays put and says why', async ({ br
   // The live list must have painted first: hydration lands before the
   // list answers, and a device that drops before then has no list and
   // no link to click — the 60 s click timeout under CI load (#320).
-  const roadmap = page.locator(`a[href="/b/${BOARDS.roadmap}"]`).first();
+  const roadmap = page.locator(`a[href$="/b/${BOARDS.roadmap}"]`).first();
   await expect(roadmap).toBeVisible();
   await ctx.setOffline(true);
   await expect(page.getByText('Offline — read only until you reconnect')).toBeVisible();
@@ -165,12 +165,12 @@ test('offline board open (SW + warm session) paints the board from cache', async
   // Open the board while online — the entity store (and the route
   // chunk) must be warm; "boards you've already opened keep working"
   // is the offline contract this arm holds.
-  await page.locator(`a[href="/b/${BOARDS.roadmap}"]`).first().click();
+  await page.locator(`a[href$="/b/${BOARDS.roadmap}"]`).first().click();
   await page.locator('section[data-column]').first().waitFor({ state: 'visible', timeout: 15_000 });
   await page.getByRole('link', { name: '←' }).click();
   await expect(page.getByRole('button', { name: '+ New board' })).toBeVisible();
   await ctx.setOffline(true);
-  await page.locator(`a[href="/b/${BOARDS.roadmap}"]`).first().click();
+  await page.locator(`a[href$="/b/${BOARDS.roadmap}"]`).first().click();
 
   // The client-side hop needs no network: the chunk is cached and the
   // entity store rehydrates the board, the offline chip states the

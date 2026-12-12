@@ -39,6 +39,11 @@ async function run(path: string, init: { cookie?: string; method?: string } = {}
 const APP_PATHS = [
   '/b/board-1',
   '/b/board-1?card=c1&tab=chat',
+  '/w/ws-1/b/board-1?card=c1',
+  '/w/ws-1/t/team-1',
+  '/w/ws-1/p/person-1',
+  '/open',
+  '/s/AQBA',
   '/w/ws-1/people',
   '/w/ws-1',
   '/w/ws-1/settings',
@@ -56,14 +61,16 @@ const APP_PATHS = [
 
 const PUBLIC_PATHS = [
   '/',
-  '/sign-in',
-  '/sign-in?next=%2Fb%2F1',
+  '/auth',
+  '/auth?next=%2Fb%2F1',
   '/auth/confirm?code=abc',
   '/mcp/authorize?client_id=x&redirect_uri=http%3A%2F%2F127.0.0.1',
   '/docs/mcp',
-  '/legal/privacy',
-  '/legal/terms',
+  '/privacy',
+  '/terms',
   '/contact',
+  '/blog',
+  '/blog/a-post',
   '/invite/tok_1',
   '/api/mcp',
   '/api/account/export',
@@ -93,7 +100,7 @@ describe('authGuard — signed out', () => {
     expect(response.status).toBe(302);
     expect(response.headers.get('cache-control')).toContain('no-store');
     const location = response.headers.get('location')!;
-    expect(location).toBe(`/sign-in?next=${encodeURIComponent(path)}`);
+    expect(location).toBe(`/auth?next=${encodeURIComponent(path)}`);
     expect(new URL(location, 'https://orbit.test').searchParams.get('next')).toBe(path);
   });
 
@@ -185,23 +192,23 @@ describe('AuthRequiredError', () => {
   });
 });
 
-describe('authGuard — /sign-in with a session cookie', () => {
+describe('authGuard — /auth with a session cookie', () => {
   it('sends a signed-in visitor on, to Home or where they were going', async () => {
     session.user = { id: 'me' };
-    const bare = await run('/sign-in', { cookie: SESSION });
-    expect(bare.response.headers.get('location')).toBe('/home');
-    const deep = await run('/sign-in?next=%2Fb%2F1', { cookie: SESSION });
+    const bare = await run('/auth', { cookie: SESSION });
+    expect(bare.response.headers.get('location')).toBe('/open');
+    const deep = await run('/auth?next=%2Fb%2F1', { cookie: SESSION });
     expect(deep.response.headers.get('location')).toBe('/b/1');
     expect(deep.response.headers.get('cache-control')).toContain('no-store');
   });
 
   it('shows the page on a dead or unverifiable session, and on a failure', async () => {
     session.user = null;
-    expect((await run('/sign-in?next=%2Fb%2F1', { cookie: SESSION })).passed).toBe(true);
+    expect((await run('/auth?next=%2Fb%2F1', { cookie: SESSION })).passed).toBe(true);
     session.down = true;
-    expect((await run('/sign-in', { cookie: SESSION })).passed).toBe(true);
+    expect((await run('/auth', { cookie: SESSION })).passed).toBe(true);
     session.down = false;
     session.user = { id: 'me' };
-    expect((await run('/sign-in?error=link', { cookie: SESSION })).passed).toBe(true);
+    expect((await run('/auth?error=link', { cookie: SESSION })).passed).toBe(true);
   });
 });

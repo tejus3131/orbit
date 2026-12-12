@@ -9,13 +9,13 @@
 // card (maintainer decision on #161).
 //
 // Checked surfaces — every marker is a stable contract, not a snapshot:
-//   * /_shell, /sign-in, / and an unknown path — the Worker renders: SSR,
+//   * /_shell, /auth, / and an unknown path — the Worker renders: SSR,
 //     the router, the auth guard's signed-out routing, and the catch-all's
 //     404. Markers are the pages' <title> values (brand.name via SeoHead;
 //     the regex tolerates Solid's data-dh hydration attributes).
 //   * /sw.js and /manifest.webmanifest — the asset layer of THIS deploy
 //     (the service worker's SHELL_CACHE prefix `orbit-shell-`; the
-//     manifest's `start_url: "/home"`, hardcoded in vite-manifest-plugin.ts).
+//     manifest's `start_url: "/open"`, hardcoded in vite-manifest-plugin.ts).
 //   * /.well-known/oauth-authorization-server — the app's own RFC 8414
 //     document; its authorization/token/registration endpoints exist.
 //   * /.well-known/oauth-protected-resource (root and path-inserted form)
@@ -149,7 +149,7 @@ export const CHECKS = [
   {
     name: 'sign-in page renders',
     method: 'GET',
-    path: '/sign-in',
+    path: '/auth',
     expect: 200,
     access: true,
     verify: title('Sign in - Orbit'),
@@ -188,7 +188,7 @@ export const CHECKS = [
     expect: 200,
     access: true,
     verify: jsonMarker('the manifest', (doc) => {
-      if (doc.start_url !== '/home') return 'the manifest: start_url is not "/home"';
+      if (doc.start_url !== '/open') return 'the manifest: start_url is not "/open"';
       if (typeof doc.name !== 'string' || !doc.name) return 'the manifest: name is missing';
       return null;
     }),

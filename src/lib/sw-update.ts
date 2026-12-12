@@ -51,11 +51,13 @@ export function onSwUpdate(listener: Listener): () => void {
  *  registration.update() check; other paths don't need one. */
 const APP_ROUTE_PREFIXES = [
   '/home',
+  '/open',
   '/b/',
   '/w/',
   '/p/',
   '/t/',
   '/u/',
+  '/s/',
   '/search',
   '/profile',
   '/connection/',

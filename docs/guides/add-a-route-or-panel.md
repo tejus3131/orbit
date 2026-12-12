@@ -109,7 +109,7 @@ one of:
 - **app** (`isAppPath` in `src/lib/nav/addresses.ts`): a signed-out
   `GET`/`HEAD` gets a 302 to `signInHref(path + query)`, which comes back
   after sign-in.
-- **public** (`PUBLIC_EXACT` / `PUBLIC_PREFIXES`: `/`, `/sign-in`,
+- **public** (`PUBLIC_EXACT` / `PUBLIC_PREFIXES`: `/`, `/auth`,
   `/contact`, `/mcp/authorize`, `/auth/`, `/docs/`, `/legal/`,
   `/invite/`, `/api/`, `/.well-known/`, `/playground`): always passes.
   These pages handle the signed-out case themselves.
@@ -119,7 +119,7 @@ one of:
 
 Things the guard doesn't do:
 
-- It checks **cookie presence only** (no network), except on `/sign-in`,
+- It checks **cookie presence only** (no network), except on `/auth`,
   where it verifies the session before sending a signed-in visitor on. An expired or revoked
   session passes the guard, and your server fn then throws
   `AuthRequiredError` (`src/lib/auth-required.ts`, thrown by
@@ -172,7 +172,7 @@ The prefixes must equal `APP_PATH_PREFIXES` in `src/lib/nav/addresses.ts`
 (a test compares the three); `'/'` stays for installed copies. An authed
 page that should open offline needs adding to all three.
 `src/sw.ts`'s navigation handler also has a never-shell list
-(`/sign-in`, `/auth`, `/invite`, `/api/`, `/mcp`, `/connection`, `/docs`,
+(`/auth`, `/auth`, `/invite`, `/api/`, `/mcp`, `/connection`, `/docs`,
 `/playground`, `/legal`, `/contact`, `/.well-known`). Add public or
 protocol routes there.
 

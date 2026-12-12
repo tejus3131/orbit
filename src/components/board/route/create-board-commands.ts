@@ -12,7 +12,7 @@ import type { BoardSync } from './create-board-sync';
 import type { BoardUi } from './create-board-ui';
 
 export function createBoardCommands(
-  props: RouteProps<'/b/:boardId'>,
+  props: RouteProps<'/w/:workspaceId/b/:boardId'>,
   sync: BoardSync,
   ui: BoardUi,
   ops: BoardOps,

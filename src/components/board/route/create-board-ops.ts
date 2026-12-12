@@ -30,7 +30,7 @@ import { connectivity } from '../../../lib/offline-state';
 import { showToast } from '../../../lib/toasts';
 import type { BoardSync } from './create-board-sync';
 
-export function createBoardOps(props: RouteProps<'/b/:boardId'>, sync: BoardSync) {
+export function createBoardOps(props: RouteProps<'/w/:workspaceId/b/:boardId'>, sync: BoardSync) {
   const { view, me, engine, runOp } = sync;
   const entities = useEntities();
 

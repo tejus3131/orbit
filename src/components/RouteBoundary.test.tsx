@@ -141,6 +141,6 @@ describe('routeNameOf — the stable telemetry route names', () => {
     expect(routeNameOf('/search')).toBe('search');
     expect(routeNameOf('/home/security')).toBe('profile');
     expect(routeNameOf('/u/1f0e5c3a-0c76-4b8f-9f9e-1a2b3c4d5e6f')).toBe('profile-view');
-    expect(routeNameOf('/sign-in')).toBe('other');
+    expect(routeNameOf('/auth')).toBe('other');
   });
 });

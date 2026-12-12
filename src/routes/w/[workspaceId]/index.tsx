@@ -183,7 +183,7 @@ function Activity(props: { workspaceId: string }) {
                     <Show when={line.board_id} fallback={<span class={ROW}>{body()}</span>}>
                       <a
                         class={ROW}
-                        href={`${boardPath(line.board_id!)}${line.card_id ? `?card=${line.card_id}` : ''}`}
+                        href={`${boardPath(line.board_id!, props.workspaceId)}${line.card_id ? `?card=${line.card_id}` : ''}`}
                       >
                         {body()}
                       </a>

@@ -198,7 +198,7 @@ test('conversation history: viewed stays readable offline, unsaved says why, rec
   // ── offline, the NEVER-viewed surfaces: each says it needs a
   // connection instead of the untrue empty faces.
   await page.getByTitle('All boards').click();
-  await page.locator(`a[href="/b/${BOARDS.announcements}"]`).first().click();
+  await page.locator(`a[href$="/b/${BOARDS.announcements}"]`).first().click();
   await expect(card(page, 'Seed card 1')).toBeVisible({ timeout: 15_000 });
 
   await liveBoard(page).getByTitle('Board chat').click();

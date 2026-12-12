@@ -21,7 +21,7 @@ function Surfaces(props: { boardId: string }) {
     get params() {
       return { boardId: props.boardId };
     },
-  } as unknown as RouteProps<'/b/:boardId'>;
+  } as unknown as RouteProps<'/w/:workspaceId/b/:boardId'>;
   const base = createBoardSync(route);
   const sync = {
     ...base,

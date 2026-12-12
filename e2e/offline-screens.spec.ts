@@ -180,7 +180,7 @@ test('offline board settings are read only, access controls included', async ({ 
   const ctx = await context(browser, 'owner');
   const page = await ctx.newPage();
   await openHome(page);
-  await page.locator(`a[href="/b/${BOARDS.roadmap}"]`).first().click();
+  await page.locator(`a[href$="/b/${BOARDS.roadmap}"]`).first().click();
   await page.locator('section[data-column]').first().waitFor({ state: 'visible', timeout: 15_000 });
   await boardPanelsLoaded(page);
   await ctx.setOffline(true);
@@ -215,7 +215,7 @@ test('offline, clicking a board that was never opened says so and stays put', as
 }) => {
   const ctx = await context(browser, 'member');
   const page = await ctx.newPage();
-  const link = (id: string) => page.locator(`a[href="/b/${id}"]`).first();
+  const link = (id: string) => page.locator(`a[href$="/b/${id}"]`).first();
   // Roadmap is opened (saved on the device), Announcements only listed.
   await gotoHydrated(page, `/b/${BOARDS.roadmap}`);
   await expect(card(page, 'Seed card 1')).toBeVisible();

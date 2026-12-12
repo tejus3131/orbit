@@ -88,7 +88,7 @@ async function expectNoTransportLeakage(page: Page): Promise<void> {
 const avatarOf = (page: Page) => page.getByRole('navigation').first().getByTitle(ROLES.member.name);
 const signInLink = (page: Page) => page.getByRole('link', { name: 'Sign in', exact: true });
 const roadmapLink = (page: Page) =>
-  page.locator(`[data-boards] a[href="/b/${BOARDS.roadmap}"]`).first();
+  page.locator(`[data-boards] a[href="/w/${WORKSPACE_ALPHA}/b/${BOARDS.roadmap}"]`).first();
 
 // ── J1: reload offline → saved data; reconnect → refresh in place ────────
 

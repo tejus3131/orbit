@@ -38,5 +38,5 @@ export function safeNext(raw: unknown): string | null {
 /** The sign-in URL that returns to `path` (pathname + search) afterwards. */
 export function signInHref(path: string): string {
   const next = safeNext(path);
-  return next && next !== '/' ? `/sign-in?next=${encodeURIComponent(next)}` : '/sign-in';
+  return next && next !== '/' ? `/auth?next=${encodeURIComponent(next)}` : '/auth';
 }

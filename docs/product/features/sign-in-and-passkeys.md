@@ -15,7 +15,7 @@ labelled control in settings for signing out everywhere."
 
 ## Rules & limits
 
-- **Methods** (`src/routes/sign-in.tsx`, `src/lib/auth.ts`):
+- **Methods** (`src/routes/auth/index.tsx`, `src/lib/auth.ts`):
   - **Passkey:** Supabase Auth WebAuthn (`client.auth.signInWithPasskey`
     / `registerPasskey`, `src/lib/passkey.ts`). The ceremony is
     discoverable, so no email is needed. Raw WebAuthn errors are mapped
@@ -61,7 +61,7 @@ labelled control in settings for signing out everywhere."
 - **Signed-out deep links:** app routes (`isAppPath`,
   `src/lib/nav/addresses.ts`) 302 to sign-in and back
   (`src/server/auth-guard.ts`, #105). The guard checks cookie
-  **presence**; `/sign-in` alone verifies the session and sends a signed-in
+  **presence**; `/auth` alone verifies the session and sends a signed-in
   visitor on. Expired sessions fail in server fns with
   `AuthRequiredError` (`src/lib/auth-required.ts`).
 - **Session verification (#127):** every server-fn session check goes
@@ -152,7 +152,7 @@ Auth metadata since `0086`), `account_deletions` (pending requests).
 
 ## Web surface
 
-`/sign-in`, `/auth/confirm`, the passkey prompt after sign-in
+`/auth`, `/auth/confirm`, the passkey prompt after sign-in
 (`PasskeyPrompt.tsx`, dismissible), `/home/:section` (passkeys, avatar,
 name, agents, sign out of all devices, delete account).
 

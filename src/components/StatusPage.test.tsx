@@ -25,13 +25,10 @@ describe('the variant presets', () => {
 
   it('401 — the sign-in action is a link the wiring can point through `next`', () => {
     const { getByRole } = render(() => (
-      <StatusPage variant="401" primary={{ label: 'Sign in', href: '/sign-in?next=%2Fprofile' }} />
+      <StatusPage variant="401" primary={{ label: 'Sign in', href: '/auth?next=%2Fprofile' }} />
     ));
     expect(getByRole('heading', { level: 1 }).textContent).toBe('Sign in to continue');
-    expect(getByRole('link', { name: 'Sign in' })).toHaveAttribute(
-      'href',
-      '/sign-in?next=%2Fprofile',
-    );
+    expect(getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/auth?next=%2Fprofile');
   });
 
   it('403 — names the board problem and offers the way back', () => {

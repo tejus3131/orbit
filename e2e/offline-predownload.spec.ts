@@ -121,7 +121,7 @@ test('the predownload saves a never-opened board and a never-visited screen; bot
   // point. Only the predownload can put its cache key on the device.
   await openHome(page);
   await expect(avatarOf(page)).toBeVisible();
-  await expect(page.locator(`a[href="/b/${BOARDS.announcements}"]`).first()).toBeVisible();
+  await expect(page.locator(`a[href$="/b/${BOARDS.announcements}"]`).first()).toBeVisible();
 
   // The service worker first (its warm-up reloads the page, which would
   // interrupt a predownload mid-run), then the throttle wipe, then ONE

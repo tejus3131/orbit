@@ -87,13 +87,13 @@ your filters' history or your collapsed lists.
 
 ## Opening Orbit
 
-| How you arrive                                | You get                                    |
-| --------------------------------------------- | ------------------------------------------ |
-| a fresh open or after signing in              | **Home** (`/home`), with "Continue" on top |
-| the landing page, `/`                         | the landing page, signed in or not         |
-| refresh, restored tab, back from another site | exactly where you were                     |
-| a link, email or push                         | the target                                 |
-| the installed app, resumed                    | exactly where you were                     |
+| How you arrive                                | You get                                                |
+| --------------------------------------------- | ------------------------------------------------------ |
+| a fresh open or after signing in              | **the last page you were on** (`/open`), else **Home** |
+| the landing page, `/`                         | the landing page, signed in or not                     |
+| refresh, restored tab, back from another site | exactly where you were                                 |
+| a link, email or push                         | the target                                             |
+| the installed app, resumed                    | exactly where you were                                 |
 
 ## Phones and the installed app
 

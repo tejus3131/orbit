@@ -16,7 +16,7 @@ const BETA = { email: 'beta@example.test', name: 'Bea Beta' };
 const ADMIN = { email: 'admin@example.test', name: 'Adam Admin' };
 
 test('magic link signs in and lands on home', { tag: '@smoke' }, async ({ page }) => {
-  await page.goto('/sign-in');
+  await page.goto('/auth');
   await signInWithMagicLink(page, BETA.email);
 
   await expect(page).toHaveURL('/home');
@@ -31,7 +31,7 @@ test(
     const boardPath = `/b/${BOARDS.roadmap}`;
     await page.goto(boardPath);
 
-    await expect(page).toHaveURL(`/sign-in?next=${encodeURIComponent(boardPath)}`);
+    await expect(page).toHaveURL(`/auth?next=${encodeURIComponent(boardPath)}`);
     await signInWithMagicLink(page, ADMIN.email);
 
     await expect(page).toHaveURL(boardPath);

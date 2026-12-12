@@ -87,7 +87,7 @@ export function mirrorRosterToStore(
 }
 
 export function createWorkspaceSync(
-  props: RouteProps<'/b/:boardId'>,
+  props: RouteProps<'/w/:workspaceId/b/:boardId'>,
   sync: BoardSync,
   /** A panel beside another page leaves the active workspace alone. */
   options: { follow?: boolean } = {},

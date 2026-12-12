@@ -76,7 +76,7 @@ describe('DangerZone (#114 arming)', () => {
     expect(dbl.deleteAccount).toHaveBeenCalled();
     expect(dbl.armSignOut).toHaveBeenCalledWith('u1');
     expect(dbl.revalidate).toHaveBeenCalledWith('me');
-    expect(dbl.navigate).toHaveBeenCalledWith('/sign-in?deletion=scheduled');
+    expect(dbl.navigate).toHaveBeenCalledWith('/auth?deletion=scheduled');
   });
 
   it('a refused delete leaves no arm behind', async () => {

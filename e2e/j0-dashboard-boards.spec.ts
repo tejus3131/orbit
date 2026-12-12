@@ -3,7 +3,7 @@
 // they land there:
 //   * a signed-in reload — a full page load of `/`
 //   * the magic-link landing — a full load through /auth/confirm
-//   * the passkey ceremony — a client-side navigation from /sign-in
+//   * the passkey ceremony — a client-side navigation from /auth
 // The first two are full loads, which is where the #234 bug lived: the
 // sync engine's outbox effect was created client-only, so its hydration
 // id was never reserved server-side and every key after it shifted —
@@ -216,7 +216,7 @@ test('passkey sign-in lists the boards without a reload', async ({ browser }) =>
     await expect(page.getByRole('navigation').getByRole('link', { name: 'Sign in' })).toBeVisible();
     await choseWorkspace(page, WORKSPACE_ALPHA);
 
-    await gotoHydrated(page, '/sign-in');
+    await gotoHydrated(page, '/auth');
     await page.getByRole('button', { name: 'Sign in with a passkey' }).click();
     await expect(page).toHaveURL('/home');
     await openFromHome(page, 'Seed Alpha');

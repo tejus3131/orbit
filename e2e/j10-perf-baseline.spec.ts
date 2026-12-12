@@ -160,7 +160,7 @@ test('perf journey: dashboard → board → card → chat → back', async ({ pa
   // hook (lib/perf.ts); localStorage persists the flag for the context.
   // Polled, not instant: the hook installs with the client render, which
   // can land a beat after hydration flags done on a warm server.
-  await timed('boot-and-flag', () => gotoHydrated(page, '/legal/terms?perf=1'));
+  await timed('boot-and-flag', () => gotoHydrated(page, '/terms?perf=1'));
   await expect
     .poll(() =>
       page.evaluate(() => typeof (window as { __orbPerf?: unknown }).__orbPerf === 'function'),

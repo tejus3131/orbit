@@ -31,7 +31,7 @@ import type { BoardSync, CommentOp } from './create-board-sync';
 import type { WorkspaceSync } from './create-workspace-sync';
 
 export function createBoardActions(
-  props: RouteProps<'/b/:boardId'>,
+  props: RouteProps<'/w/:workspaceId/b/:boardId'>,
   sync: BoardSync,
   ws: WorkspaceSync,
 ) {

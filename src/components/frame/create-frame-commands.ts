@@ -18,6 +18,7 @@ import {
 } from '../../lib/nav/addresses';
 import { carryPanel, closePanel, panelOf } from '../../lib/nav/panel';
 import { places } from '../../lib/nav/places';
+import { canShare, copyShareLink } from '../../lib/nav/share-link';
 import type { Theme } from '../../lib/theme';
 import { connectivity } from '../../lib/offline-state';
 import { undoLast } from '../../lib/toasts';
@@ -65,6 +66,15 @@ export function createFrameCommands(frame: {
         run: frame.openPalette,
       },
       { id: 'search', group: 'Go to', title: 'Search cards', keys: '/', run: go('/search') },
+      {
+        id: 'share',
+        group: 'Do',
+        title: 'Copy a link to this page',
+        run: () => void copyShareLink(location.pathname, location.search),
+        disabled: canShare(location.pathname, location.search)
+          ? undefined
+          : 'This page cannot be shared',
+      },
       { id: 'go.home', group: 'Go to', title: 'Home', keys: 'g h', run: go(HOME) },
       {
         id: 'go.bell',

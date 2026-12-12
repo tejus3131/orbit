@@ -26,7 +26,7 @@ test('asking to delete signs you out; signing in again keeps the account', async
     await page.getByRole('textbox', { name: 'Type delete to confirm' }).fill('delete');
     await page.getByRole('button', { name: 'Schedule deletion' }).click();
 
-    await expect(page).toHaveURL('/sign-in?deletion=scheduled');
+    await expect(page).toHaveURL('/auth?deletion=scheduled');
     await expect(page.getByText('Your account will be deleted in 30 days.')).toBeVisible();
     expect(pending()).toBe('1');
 

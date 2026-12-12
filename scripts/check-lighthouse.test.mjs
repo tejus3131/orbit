@@ -93,7 +93,7 @@ describe('evaluate', () => {
   });
 
   it('fails each budgeted metric it exceeds, with the evidence', () => {
-    const { failures } = evaluate('/sign-in', { lcp_ms: 3_000, cls: 0.2, tbt_ms: 500 });
+    const { failures } = evaluate('/auth', { lcp_ms: 3_000, cls: 0.2, tbt_ms: 500 });
     expect(failures).toEqual([
       'lcp_ms: 3000 > budget 2400',
       'cls: 0.200 > budget 0.05',

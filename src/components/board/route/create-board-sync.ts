@@ -96,7 +96,7 @@ export type CommentBus = {
   on: (listener: (event: CommentBusEvent) => void) => () => boolean;
 };
 
-export function createBoardSync(props: RouteProps<'/b/:boardId'>) {
+export function createBoardSync(props: RouteProps<'/w/:workspaceId/b/:boardId'>) {
   const location = useLocation();
   // liveQuery: one shared channel per board, request-scoped on the server
   // (SSR renders the first value and closes), reconnecting on the client.
@@ -282,7 +282,7 @@ export function createBoardSync(props: RouteProps<'/b/:boardId'>) {
   // queue keeps any refused writes and the drain re-sends them once the
   // ceremony returns. A DOCUMENT load, not a client navigation: the
   // refused session leaves the router's query cache still answering
-  // getMe with the signed-in user, and a client navigation to /sign-in
+  // getMe with the signed-in user, and a client navigation to /auth
   // would bounce straight back here off its signed-in check — board and
   // sign-in would ping-pong while the cache is stale.
   createEffect(

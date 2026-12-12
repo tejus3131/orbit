@@ -54,7 +54,7 @@ test('dashboard, board and members each hold exactly one WebSocket, across clien
   await openWorkspace(page);
   await expectOneSocket(page, wire);
 
-  await page.locator(`[data-boards] a[href="/b/${BOARDS.roadmap}"]`).click();
+  await page.locator(`[data-boards] a[href$="/b/${BOARDS.roadmap}"]`).click();
   await expect(card(page, 'Seed card 1')).toBeVisible();
   await expectOneSocket(page, wire);
 

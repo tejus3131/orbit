@@ -83,7 +83,7 @@ const PRESETS: Record<
     code: '401',
     title: 'Sign in to continue',
     message: `This page needs your ${brand.name} session. Sign in and you'll land right back here.`,
-    primary: { label: 'Sign in', href: '/sign-in' },
+    primary: { label: 'Sign in', href: '/auth' },
   },
   '403': {
     code: '403',

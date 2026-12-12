@@ -1,22 +1,17 @@
-// `/p/:person`: a person in one workspace.
+// `/p/:person`: an entry address for a person (their team in one workspace).
+// It becomes `/w/:ws/p/:person`.
 import type { RouteProps } from '@solidjs/router';
-import { Show } from 'solid-js';
 
-import { ByTeamAddress } from '../../components/frame/ByAddress';
-import { PersonPage } from '../../components/profile/PersonPage';
-import { StatusPage } from '../../components/StatusPage';
+import { ByTeamAddress, ToCanonical } from '../../components/frame/ByAddress';
+import { personPath } from '../../lib/nav/addresses';
 
-export default function PersonRoute(props: RouteProps<'/p/:personId'>) {
+export default function PersonEntry(props: RouteProps<'/p/:personId'>) {
   return (
     <ByTeamAddress
       id={props.params.personId}
       missing="This person doesn't exist, or you don't share a workspace."
     >
-      {(place) => (
-        <Show when={place().userId} fallback={<StatusPage variant="404" />}>
-          {(userId) => <PersonPage userId={userId()} workspaceId={place().workspaceId} />}
-        </Show>
-      )}
+      {(place) => <ToCanonical to={personPath(props.params.personId, place().workspaceId)} />}
     </ByTeamAddress>
   );
 }

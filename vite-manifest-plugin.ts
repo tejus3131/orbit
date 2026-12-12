@@ -16,7 +16,7 @@ export function manifestFromBrand(): Record<string, unknown> {
     // `id` stays what installed copies already have (it defaulted to the
     // old start address), so they update instead of becoming a second app.
     id: '/',
-    start_url: '/home',
+    start_url: '/open',
     scope: '/',
     display: 'standalone',
     background_color: '#ffffff',

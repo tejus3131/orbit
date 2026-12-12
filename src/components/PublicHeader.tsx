@@ -4,7 +4,7 @@ import { Loading, Show } from 'solid-js';
 
 import type { MeProfile } from '../lib/auth';
 import { appName } from '../lib/brand';
-import { HOME } from '../lib/nav/addresses';
+import { AUTH, OPEN } from '../lib/nav/addresses';
 
 export function PublicHeader(props: { me: () => MeProfile | null }) {
   const button =
@@ -21,13 +21,13 @@ export function PublicHeader(props: { me: () => MeProfile | null }) {
         <Show
           when={props.me()}
           fallback={
-            <a href="/sign-in" class={button}>
+            <a href={AUTH} class={button}>
               Sign in
             </a>
           }
         >
-          <a href={HOME} class={button}>
-            Home
+          <a href={OPEN} class={button}>
+            Open {appName}
           </a>
         </Show>
       </Loading>

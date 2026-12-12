@@ -2,14 +2,14 @@ import { useNavigate, useSearchParams, useSubmissions } from '@solidjs/router';
 import { revalidate } from '@solidjs/router';
 import { For, Show, createEffect, createMemo, createSignal, onSettled } from 'solid-js';
 
-import { getMe, signIn, signInWithProvider } from '../lib/auth';
-import { brand } from '../lib/brand';
-import { HOME } from '../lib/nav/addresses';
-import { safeNext } from '../lib/next-path';
-import { SeoHead } from '../lib/seo';
-import { createPasskeyAutofillGate } from '../lib/passkey-autofill';
-import { passkeysSupported, signInWithPasskey } from '../lib/passkey';
-import { browserClient } from '../lib/supabase-client';
+import { getMe, signIn, signInWithProvider } from '../../lib/auth';
+import { brand } from '../../lib/brand';
+import { OPEN } from '../../lib/nav/addresses';
+import { safeNext } from '../../lib/next-path';
+import { SeoHead } from '../../lib/seo';
+import { createPasskeyAutofillGate } from '../../lib/passkey-autofill';
+import { passkeysSupported, signInWithPasskey } from '../../lib/passkey';
+import { browserClient } from '../../lib/supabase-client';
 
 /**
  * The sign-in screen: every visitor is offered the same two doors (#223).
@@ -60,7 +60,7 @@ export default function SignIn() {
   const me = createMemo(() => getMe());
   // The return path, validated once through the shared gate — the same
   // rule the server actions apply to their `next` form fields.
-  const nextPath = createMemo(() => safeNext(search.next) ?? HOME);
+  const nextPath = createMemo(() => safeNext(search.next) ?? OPEN);
   createEffect(
     () => me()?.id,
     (id) => {
@@ -139,7 +139,7 @@ export default function SignIn() {
       <SeoHead
         title={`Sign in - ${brand.name}`}
         description={`Sign in to ${brand.name} — ${brand.description}`}
-        path="/sign-in"
+        path="/auth"
       />
       <div class="rounded-2xl border border-neutral-200 bg-white p-6 shadow-sm dark:border-neutral-800 dark:bg-neutral-900">
         <h1 class="text-xl font-semibold tracking-tight">Welcome to {brand.name}</h1>
@@ -202,7 +202,7 @@ export default function SignIn() {
                 Cancelled — nothing was signed in. Try again, or use the email link.
               </p>
             </Show>
-            <Show when={nextPath() !== HOME}>
+            <Show when={nextPath() !== OPEN}>
               <input type="hidden" name="next" value={nextPath()} />
             </Show>
             {/* The form's own submit is the whole email-link flow — the
@@ -242,7 +242,7 @@ export default function SignIn() {
                 onSubmit={() => autofill.stop()}
               >
                 <input type="hidden" name="provider" value={provider.id} />
-                <Show when={nextPath() !== HOME}>
+                <Show when={nextPath() !== OPEN}>
                   <input type="hidden" name="next" value={nextPath()} />
                 </Show>
                 <button
@@ -259,14 +259,11 @@ export default function SignIn() {
       </div>
       <p class="mt-4 text-center text-xs text-neutral-500 dark:text-neutral-400">
         Sessions persist — you won't need a new link every visit. By continuing you accept the{' '}
-        <a href="/legal/terms" class="underline hover:text-neutral-600 dark:hover:text-neutral-300">
+        <a href="/terms" class="underline hover:text-neutral-600 dark:hover:text-neutral-300">
           Terms
         </a>{' '}
         and{' '}
-        <a
-          href="/legal/privacy"
-          class="underline hover:text-neutral-600 dark:hover:text-neutral-300"
-        >
+        <a href="/privacy" class="underline hover:text-neutral-600 dark:hover:text-neutral-300">
           Privacy Policy
         </a>
         .

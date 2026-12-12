@@ -12,6 +12,9 @@ export function parentOf(pathname: string, search: string, workspaceId: string |
   const [, kind, id, section, leaf] = pathname.split('/');
   if (kind === 'w' && id) {
     if (section === 'tags' && leaf) return tagsPath(id);
+    if ((section === 'b' || section === 'p' || section === 't') && leaf) {
+      return section === 'b' ? workspacePath(id) : peoplePath(id);
+    }
     return section ? workspacePath(id) : HOME;
   }
   if (kind === 'b') return workspace;

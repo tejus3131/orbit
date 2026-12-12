@@ -9,7 +9,9 @@ describe('old addresses', () => {
     ['/profile', '/home/profile'],
     ['/connection/abc', '/home/agents/abc'],
     ['/w/ws1/members', '/w/ws1/people'],
-    ['/w/ws1/t/team1', '/t/team1'],
+    ['/sign-in', '/auth'],
+    ['/legal/terms', '/terms'],
+    ['/legal/privacy', '/privacy'],
   ])('forwards %s to %s', (from, to) => {
     expect(forwardAddress(from)).toBe(to);
   });
@@ -19,7 +21,15 @@ describe('old addresses', () => {
   });
 
   it('leaves current addresses alone', () => {
-    for (const path of ['/', '/home', '/b/x', '/w/ws1', '/w/ws1/tags', '/search']) {
+    for (const path of [
+      '/',
+      '/home',
+      '/b/x',
+      '/w/ws1',
+      '/w/ws1/t/team1',
+      '/w/ws1/tags',
+      '/search',
+    ]) {
       expect(forwardAddress(path)).toBeNull();
     }
   });
@@ -27,10 +37,29 @@ describe('old addresses', () => {
 
 describe('which paths are the app', () => {
   it('covers the signed-in pages and nothing public', () => {
-    for (const path of ['/home', '/home/data', '/b/1', '/w/1/people', '/p/1', '/t/1']) {
+    for (const path of [
+      '/home',
+      '/open',
+      '/home/data',
+      '/b/1',
+      '/w/1/b/2',
+      '/w/1/people',
+      '/p/1',
+      '/t/1',
+      '/s/x',
+    ]) {
       expect(isAppPath(path)).toBe(true);
     }
-    for (const path of ['/', '/sign-in', '/docs/mcp', '/legal/terms', '/invite/x', '/homepage']) {
+    for (const path of [
+      '/',
+      '/auth',
+      '/terms',
+      '/privacy',
+      '/contact',
+      '/docs/mcp',
+      '/invite/x',
+      '/homepage',
+    ]) {
       expect(isAppPath(path)).toBe(false);
     }
   });

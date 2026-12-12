@@ -46,7 +46,7 @@ losing what I'm doing."
     offline navigation, and a response that arrives in time is used as
     is — server answers (404, 500, redirects) keep their own behaviour.
     The budget rides ONLY app routes: every network-only path
-    (`/sign-in`, `/auth` — magic-link confirm and OAuth callbacks —
+    (`/auth`, `/auth` — magic-link confirm and OAuth callbacks —
     `/invite`, `/api/`, `/mcp`, `/docs`, `/playground`,
     `/legal`, `/contact`, `/.well-known`) and any other non-app route
     never gets the timeout, because there a late server answer is still

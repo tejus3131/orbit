@@ -35,8 +35,8 @@ type SweptPage = {
  *  public (and the search engine) sees them. */
 const PUBLIC_PAGES: SweptPage[] = [
   {
-    key: '/sign-in',
-    route: '/sign-in',
+    key: '/auth',
+    route: '/auth',
     ready: async (page) => {
       await expect(page.getByLabel('Email')).toBeVisible();
     },
@@ -49,15 +49,15 @@ const PUBLIC_PAGES: SweptPage[] = [
     },
   },
   {
-    key: '/legal/terms',
-    route: '/legal/terms',
+    key: '/terms',
+    route: '/terms',
     ready: async (page) => {
       await expect(page.locator('h1')).toContainText('Terms of Service');
     },
   },
   {
-    key: '/legal/privacy',
-    route: '/legal/privacy',
+    key: '/privacy',
+    route: '/privacy',
     ready: async (page) => {
       await expect(page.locator('h1')).toContainText('Privacy');
     },
@@ -94,7 +94,10 @@ const APP_PAGES: SweptPage[] = [
     key: '/w/:workspaceId',
     route: `/w/${WORKSPACE_ALPHA}`,
     ready: async (page) => {
-      await expect(page.locator('main').getByRole('link', { name: 'Roadmap' })).toBeVisible();
+      // The boards list and the activity feed both name the board.
+      await expect(
+        page.locator('main').getByRole('link', { name: 'Roadmap' }).first(),
+      ).toBeVisible();
     },
   },
   {

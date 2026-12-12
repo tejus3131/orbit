@@ -16,7 +16,7 @@ setup('sign in the perf user', async ({ page }, testInfo) => {
   // env override and the local default back it up.
   const baseURL = testInfo.project.use.baseURL ?? process.env.BASE_URL ?? 'http://localhost:3000';
   await passCloudflareAccess(page.context(), baseURL);
-  await page.goto('/sign-in');
+  await page.goto('/auth');
   await signInWithAdminLink(page);
   await expect(page).not.toHaveURL(/\/sign-in/);
   // storageState carries the app session; the Access headers are added

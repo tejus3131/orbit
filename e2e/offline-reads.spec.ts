@@ -114,7 +114,7 @@ test('offline reads: every cache-backed surface paints from the device, and noth
   await test.step('dashboard: the saved board list reads back', async () => {
     await page.getByRole('link', { name: 'Overview' }).click();
     await expect(page.getByPlaceholder('Search boards…')).toBeVisible({ timeout: 15_000 });
-    await expect(page.locator(`a[href="/b/${BOARDS.roadmap}"]`).first()).toBeVisible();
+    await expect(page.locator(`a[href$="/b/${BOARDS.roadmap}"]`).first()).toBeVisible();
     await expectNoLeakage(page);
   });
 
@@ -135,7 +135,7 @@ test('offline reads: every cache-backed surface paints from the device, and noth
   await test.step('board: the saved snapshot paints, with its last-synced time', async () => {
     await page.getByRole('link', { name: 'Overview' }).click();
     await expect(page.getByPlaceholder('Search boards…')).toBeVisible({ timeout: 15_000 });
-    await page.locator(`a[href="/b/${BOARDS.roadmap}"]`).first().click();
+    await page.locator(`a[href$="/b/${BOARDS.roadmap}"]`).first().click();
     await expect(card(page, 'Seed card 1')).toBeVisible({ timeout: 15_000 });
     // "Last synced" shown offline (#149): the header chip stamps the
     // watermark this device saved on the warm visit. The stamp shares
@@ -173,7 +173,7 @@ test('offline reads: every cache-backed surface paints from the device, and noth
     // mark rows read server-side, and the read state rides the cached
     // row) — what this surface promises offline is the SAVED LIST
     // itself, unread and read rows alike.
-    const list = page.getByRole('banner').getByRole('list');
+    const list = page.getByRole('banner').locator('ul');
     await expect(list).toBeVisible({ timeout: 15_000 });
     await expect(list.getByRole('listitem').first()).toBeVisible();
     await page.getByRole('button', { name: 'Show read' }).click();

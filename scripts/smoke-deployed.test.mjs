@@ -43,7 +43,7 @@ describe('the probe list', () => {
     const paths = CHECKS.map((c) => c.path);
     expect(paths).toEqual([
       '/_shell',
-      '/sign-in',
+      '/auth',
       '/',
       '/_smoke-unknown',
       '/sw.js',
@@ -99,7 +99,7 @@ describe('verdictFor — matching probes', () => {
       reason: '',
     });
     expect(
-      verdictFor(byPath('/manifest.webmanifest'), 200, '{"name":"Orbit","start_url":"/home"}'),
+      verdictFor(byPath('/manifest.webmanifest'), 200, '{"name":"Orbit","start_url":"/open"}'),
     ).toEqual({
       ok: true,
       retry: false,
@@ -155,7 +155,7 @@ describe('verdictFor — deterministic mismatches (no retry)', () => {
   });
 
   it('names a redirect as the Access gate or a misroute', () => {
-    const v = verdictFor(byPath('/sign-in'), 302, '');
+    const v = verdictFor(byPath('/auth'), 302, '');
     expect(v.retry).toBe(false);
     expect(v.reason).toContain('redirect');
     expect(v.reason).toContain('302');
@@ -168,7 +168,7 @@ describe('verdictFor — deterministic mismatches (no retry)', () => {
   });
 
   it('fails a matching status whose marker is missing', () => {
-    const v = verdictFor(byPath('/sign-in'), 200, '<title>Orbit</title>');
+    const v = verdictFor(byPath('/auth'), 200, '<title>Orbit</title>');
     expect(v.ok).toBe(false);
     expect(v.retry).toBe(false);
     expect(v.reason).toContain('Sign in - Orbit');
@@ -203,6 +203,6 @@ describe('verdictFor — propagation-shaped failures (retry)', () => {
     const mcp = byPath('/api/mcp');
     expect(verdictFor(mcp, 404, '').retry).toBe(true);
     expect(verdictFor(mcp, 404, '').ok).toBe(false);
-    expect(verdictFor(byPath('/sign-in'), 404, '').retry).toBe(false);
+    expect(verdictFor(byPath('/auth'), 404, '').retry).toBe(false);
   });
 });

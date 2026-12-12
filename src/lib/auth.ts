@@ -100,7 +100,7 @@ export async function endServerSession(
 
 /**
  * Send a magic-link email. Works as a plain form post before hydration;
- * on success we land on /sign-in?sent=1 to show the "check your inbox"
+ * on success we land on /auth?sent=1 to show the "check your inbox"
  * state.
  */
 export const signIn = formAction(async (formData: FormData) => {
@@ -158,7 +158,7 @@ export const signIn = formAction(async (formData: FormData) => {
   });
   if (error) throw friendlyError(providerError(error));
 
-  throw redirect('/sign-in?sent=1');
+  throw redirect('/auth?sent=1');
 });
 
 /**

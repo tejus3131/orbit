@@ -5,7 +5,7 @@
 //
 // Every path falls into one of three buckets:
 //  * app     — needs a session; signed-out document requests 302 to
-//              /sign-in?next=<path+query>.
+//              /auth?next=<path+query>.
 //  * public  — the explicit allow-list below; always passes through.
 //  * unknown — anything else (typos, /_server RPC, build assets, files in
 //              public/) passes through too. Gating unknown paths would turn
@@ -18,14 +18,14 @@
 // The session check is cookie PRESENCE only — no network. A present but
 // expired or revoked session passes the gate and fails in the server
 // function with AuthRequiredError instead; verifying the JWT here
-// (getClaims) is a separate card. `/sign-in` is the one exception: sending
+// (getClaims) is a separate card. `/auth` is the one exception: sending
 // someone on from it on a dead cookie would bounce them between it and the
 // page that refused them, so there the session is checked with Auth, the
 // same gate the pages' profile read uses (a revoked one fails both).
 import type { StartMiddleware } from '@solidjs/vite-plugin';
 import { parseCookie } from 'cookie';
 
-import { HOME, isAppPath } from '../lib/nav/addresses';
+import { OPEN, isAppPath } from '../lib/nav/addresses';
 import { safeNext, signInHref } from '../lib/next-path';
 import { requireFreshUser } from '../lib/require-user';
 import { createSupabaseRequestClient } from './supabase';
@@ -34,11 +34,19 @@ import { createSupabaseRequestClient } from './supabase';
  *  signed-out case itself (the consent page's sign-in panel, the invite
  *  page's own redirect, the playground's server gate, API routes that
  *  answer with a 401 rather than an HTML redirect). */
-const PUBLIC_EXACT = ['/', '/sign-in', '/contact', '/mcp/authorize'] as const;
+const PUBLIC_EXACT = [
+  '/',
+  '/auth',
+  '/terms',
+  '/privacy',
+  '/contact',
+  '/blog',
+  '/mcp/authorize',
+] as const;
 const PUBLIC_PREFIXES = [
   '/auth/',
   '/docs/',
-  '/legal/',
+  '/blog/',
   '/invite/',
   '/api/',
   '/.well-known/',
@@ -79,12 +87,12 @@ export const authGuard: StartMiddleware = (event, next) => {
   const url = new URL(request.url);
   // Sign-in is for the signed out: a signed-in visitor is sent on before
   // anything renders. A failed link or provider (`error`) still shows.
-  if (url.pathname === '/sign-in') {
+  if (url.pathname === '/auth') {
     if (url.searchParams.has('error')) return next();
     if (!hasSessionCookie(request.headers.get('cookie'))) return next();
     return signedIn().then((yes) => {
       if (!yes) return next();
-      const response = redirectTo(safeNext(url.searchParams.get('next')) ?? HOME);
+      const response = redirectTo(safeNext(url.searchParams.get('next')) ?? OPEN);
       // The check may have rotated the session: the new cookies ride along.
       for (const cookie of event.response.headers.getSetCookie()) {
         response.headers.append('set-cookie', cookie);

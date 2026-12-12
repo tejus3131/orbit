@@ -16,8 +16,9 @@ import {
 
 import type { MeProfile } from '../../lib/auth';
 import { isAuthRequired } from '../../lib/auth-required';
-import { panelOf } from '../../lib/nav/panel';
+import { boardIn, panelOf } from '../../lib/nav/panel';
 import { loadPlaces } from '../../lib/nav/places';
+import { rememberPlace } from '../../lib/nav/resume';
 import { installViewMemory } from '../../lib/nav/view-memory';
 import { dismissToast, toast } from '../../lib/toasts';
 import { getMyWorkspaces, switchWorkspaceOrdered, type MyWorkspace } from '../../lib/workspaces';
@@ -52,6 +53,14 @@ export default function Frame(props: { me: () => MeProfile | null; children: JSX
   const shownWorkspace = () => {
     try {
       return workspaceId();
+    } catch {
+      return null;
+    }
+  };
+
+  const shownWorkspaceName = () => {
+    try {
+      return workspaces().find((w) => w.id === workspaceId())?.name ?? null;
     } catch {
       return null;
     }
@@ -135,18 +144,20 @@ export default function Frame(props: { me: () => MeProfile | null; children: JSX
       forget();
     };
   });
-  // Going somewhere closes the pane that was opened over the page.
+  // Going somewhere closes the pane that was opened over the page, and is
+  // where Orbit opens next time.
   createEffect(
     () => location.pathname + location.search,
     () => {
       setOver(false);
+      rememberPlace(location.pathname, location.search);
     },
   );
 
   /** The board of a panel that is not the page in the middle. */
   const foreign = () => {
     const panel = panelOf(location.pathname, location.search);
-    if (!panel || location.pathname === `/b/${panel.boardId}`) return null;
+    if (!panel || boardIn(location.pathname) === panel.boardId) return null;
     return panel.boardId;
   };
 
@@ -179,7 +190,12 @@ export default function Frame(props: { me: () => MeProfile | null; children: JSX
           </Errored>
         </Loading>
         <div class="flex min-w-0 flex-1 flex-col">
-          <TopBar me={props.me} workspaceId={shownWorkspace} onSearch={() => setPalette(true)} />
+          <TopBar
+            me={props.me}
+            workspaceId={shownWorkspace}
+            workspaceName={shownWorkspaceName}
+            onSearch={() => setPalette(true)}
+          />
           <div class="orb-content">
             {props.children}
             <Show when={mounted() && foreign()} keyed>

@@ -34,7 +34,7 @@ import type { BoardSync } from './create-board-sync';
 import type { WorkspaceSync } from './create-workspace-sync';
 
 export function createBoardUi(
-  props: RouteProps<'/b/:boardId'>,
+  props: RouteProps<'/w/:workspaceId/b/:boardId'>,
   sync: BoardSync,
   ws?: WorkspaceSync,
   /** A panel beside another page has not "opened" its board. */

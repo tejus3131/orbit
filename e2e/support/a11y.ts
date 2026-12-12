@@ -48,7 +48,7 @@ export const A11Y_ALLOWLIST: readonly A11yAllowEntry[] = [
   },
   {
     rule: 'color-contrast',
-    page: '/sign-in',
+    page: '/auth',
     reason: CONTRAST_DEBT,
   },
   {

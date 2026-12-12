@@ -1,7 +1,7 @@
 // The auth landing route's contract: a valid code (or token_hash) becomes
 // a session and a 302 to the intended page; every failure mode — expired,
 // reused, malformed, cancelled OAuth, provider errors — lands back on
-// /sign-in with an actionable message that never echoes provider text or
+// /auth with an actionable message that never echoes provider text or
 // reveals account state. The Supabase client is stubbed at the module
 // boundary; the test pins the SHAPE, not the database.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -37,7 +37,7 @@ describe('GET /auth/confirm', () => {
     exchangeCodeForSession.mockResolvedValue({ error: null });
     const response = (await GET(event('https://x.test/auth/confirm?code=abc123'))) as Response;
     expect(response.status).toBe(302);
-    expect(response.headers.get('location')).toBe('https://x.test/home');
+    expect(response.headers.get('location')).toBe('https://x.test/open');
     // The session cookies queued by the exchange ride the redirect.
     expect(exchangeCodeForSession).toHaveBeenCalledWith('abc123');
   });
@@ -66,7 +66,7 @@ describe('GET /auth/confirm', () => {
     const response = (await GET(
       event('https://x.test/auth/confirm?code=abc', 'ob_next=%2F%2Fevil.test'),
     )) as Response;
-    expect(response.headers.get('location')).toBe('https://x.test/home');
+    expect(response.headers.get('location')).toBe('https://x.test/open');
   });
 
   it('survives a malformed ob_next cookie (bad percent-encoding) and lands on Home', async () => {
@@ -77,7 +77,7 @@ describe('GET /auth/confirm', () => {
       event('https://x.test/auth/confirm?code=abc', 'ob_next=%E0%A4%A'),
     )) as Response;
     expect(response.status).toBe(302);
-    expect(response.headers.get('location')).toBe('https://x.test/home');
+    expect(response.headers.get('location')).toBe('https://x.test/open');
   });
 
   it('maps an expired link to an actionable message without leaking state', async () => {
@@ -87,7 +87,7 @@ describe('GET /auth/confirm', () => {
     const response = (await GET(event('https://x.test/auth/confirm?code=abc'))) as Response;
     expect(response.status).toBe(302);
     const location = response.headers.get('location') ?? '';
-    expect(location).toContain('/sign-in?error=');
+    expect(location).toContain('/auth?error=');
     expect(decodeURIComponent(location)).toContain('expired');
     expect(decodeURIComponent(location)).not.toContain('flow state');
   });

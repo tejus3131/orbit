@@ -37,7 +37,7 @@ export function NotificationBell() {
   // the personal topic (user:<uid>), each id-only notice driving the ONE
   // joined re-read — the only path since #296.
   // #241 — the shell owns this subscription for as long as it is signed
-  // in: sign-out unmounts the bell (a route change to /sign-in), and a
+  // in: sign-out unmounts the bell (a route change to /auth), and a
   // raw for-await parks on the quiet inbox channel forever — the cancel
   // releases the wire with the chrome instead of holding it to tab close.
   let owned: CancellableStream<NotificationRow[]> | null = null;

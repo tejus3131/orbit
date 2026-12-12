@@ -26,7 +26,7 @@ planned, **F** failures.
 | `/w/:ws/people`                             | P1, P2, P6, X4        |
 | `/w/:ws/settings`                           | P8, X4                |
 | `/w/:ws/tags`, `…/:tag`                     | P7, K9                |
-| `/sign-in`, `/auth/confirm`                 | B1, B2, B3            |
+| `/auth`, `/auth/confirm`                    | B1, B2, B3            |
 | `/invite/:token`                            | C1–C4                 |
 | `/b/:board`                                 | W1–W14, T2            |
 | `/search`                                   | K7, K8                |

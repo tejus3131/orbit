@@ -45,7 +45,7 @@ describe('shellRoute', () => {
   });
 
   it('passes other paths through without touching the file', async () => {
-    const { passed, next } = await run('/sign-in');
+    const { passed, next } = await run('/auth');
     expect(passed).toBe(true);
     expect(next).toHaveBeenCalledOnce();
     expect(readFile).not.toHaveBeenCalled();

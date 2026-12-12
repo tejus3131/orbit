@@ -1,6 +1,8 @@
-// The addresses that name a thing without its workspace (`/t/:team`,
-// `/p/:person`) look it up. RLS answers only for people who can see it.
+// The addresses that name a thing without its workspace (`/b/:board`,
+// `/t/:team`, `/p/:person`) look it up. RLS answers only for people who can see it.
 import { createSupabaseRequestClient } from '../../server/supabase';
+import type { BoardSnapshot } from '../boards';
+import { cacheGet } from '../cache';
 import { offlineRead } from '../offline-query';
 import { requireUser } from '../require-user';
 import { readWorkspaceCookie } from '../workspaces/current';
@@ -27,6 +29,19 @@ export async function readTeamPlace(teamId: string): Promise<Place | null> {
     : null;
 }
 
+export async function readBoardPlace(boardId: string): Promise<Place | null> {
+  'use server';
+  const supabase = createSupabaseRequestClient();
+  if (!ID.test(boardId) || !(await requireUser(supabase))) return null;
+  const { data, error } = await supabase
+    .from('boards')
+    .select('workspace_id')
+    .eq('id', boardId)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  return data ? { workspaceId: data.workspace_id as string, userId: null } : null;
+}
+
 /** The person team of an account: in the current workspace when it has one
  *  there, otherwise in any workspace the caller shares with it. */
 export async function readPersonOf(userId: string): Promise<string | null> {
@@ -45,6 +60,13 @@ export async function readPersonOf(userId: string): Promise<string | null> {
   return (here?.id as string | undefined) ?? null;
 }
 
+/** A board saved on this device names its workspace itself, so an entry
+ *  address opens offline without a lookup. */
+export async function boardPlace(boardId: string): Promise<Place | null> {
+  const saved = await cacheGet<BoardSnapshot>(`board:${boardId}`);
+  if (saved?.board.workspace_id) return { workspaceId: saved.board.workspace_id, userId: null };
+  return offlineRead(`board-place:${boardId}`, () => readBoardPlace(boardId), null);
+}
 export const teamPlace = (teamId: string) =>
   offlineRead(`team-place:${teamId}`, () => readTeamPlace(teamId), null);
 export const personOf = (userId: string) =>

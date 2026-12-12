@@ -21,7 +21,7 @@ const RUN = Date.now().toString(36);
  *  for them yet. */
 async function firstRunUser(page: Page): Promise<void> {
   const email = `first-ws-${RUN}-${Math.random().toString(36).slice(2, 8)}@example.test`;
-  await page.goto('/sign-in');
+  await page.goto('/auth');
   await signInWithMagicLink(page, email);
   // The magic-link landing is a full load of `/` — wait for hydration
   // before driving it (a click on a pre-hydration button is lost, the

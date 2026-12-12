@@ -8,12 +8,14 @@ import { BOARDS, WORKSPACE_ALPHA, authFile } from './support/seed';
 
 test.use({ storageState: authFile('member') });
 
+const board = (id: string) => `/w/${WORKSPACE_ALPHA}/b/${id}`;
+
 test('refresh keeps the card open; back closes it, then returns to the boards', async ({
   page,
 }) => {
   const drawer = page.getByRole('complementary');
   await openWorkspace(page);
-  await page.locator(`[data-boards] a[href="/b/${BOARDS.roadmap}"]`).click();
+  await page.locator(`[data-boards] a[href="${board(BOARDS.roadmap)}"]`).click();
   await card(page, 'Seed card 1').click();
   await expect(page).toHaveURL(/\?card=/);
   await expect(drawer).toBeVisible();
@@ -22,7 +24,7 @@ test('refresh keeps the card open; back closes it, then returns to the boards', 
   await expect(drawer).toBeVisible();
 
   await page.goBack();
-  await expect(page).toHaveURL(`/b/${BOARDS.roadmap}`);
+  await expect(page).toHaveURL(board(BOARDS.roadmap));
   await expect(drawer).toBeHidden();
 
   await page.getByRole('button', { name: 'Back', exact: true }).click();
@@ -30,19 +32,19 @@ test('refresh keeps the card open; back closes it, then returns to the boards', 
 });
 
 test('the panel stays when you switch boards', async ({ page }) => {
-  await gotoHydrated(page, `/b/${BOARDS.roadmap}`);
+  await gotoHydrated(page, board(BOARDS.roadmap));
   await card(page, 'Seed card 1').click();
   await expect(page).toHaveURL(/\?card=/);
   await page
     .getByRole('navigation', { name: 'Main' })
-    .locator(`a[href^="/b/${BOARDS.announcements}"]`)
+    .locator(`a[href^="${board(BOARDS.announcements)}"]`)
     .click();
-  await expect(page).toHaveURL(new RegExp(`/b/${BOARDS.announcements}\\?card=.*on=`));
+  await expect(page).toHaveURL(new RegExp(`${board(BOARDS.announcements)}\\?card=.*on=`));
   await expect(page.getByRole('complementary').getByText('Seed card 1').first()).toBeVisible();
 });
 
 test('with nothing behind, back goes one level up and stays in the app', async ({ page }) => {
-  await gotoHydrated(page, `/b/${BOARDS.roadmap}`);
+  await gotoHydrated(page, board(BOARDS.roadmap));
   await page.getByRole('button', { name: 'Back', exact: true }).click();
   await expect(page).toHaveURL(`/w/${WORKSPACE_ALPHA}`);
 });
@@ -52,8 +54,38 @@ test('old addresses forward and sign-in sends a signed-in visitor on', async ({ 
   await expect(page).toHaveURL('/home/profile');
   await page.goto(`/w/${WORKSPACE_ALPHA}/members`);
   await expect(page).toHaveURL(`/w/${WORKSPACE_ALPHA}/people`);
+  // The signed-in visitor is sent on to where Orbit opens: the last page.
   await page.goto('/sign-in');
-  await expect(page).toHaveURL('/home');
+  await expect(page).toHaveURL(`/w/${WORKSPACE_ALPHA}/people`);
+  await page.goto('/legal/terms');
+  await expect(page).toHaveURL('/terms');
+});
+
+test('a short address finds its workspace and keeps what was open', async ({ page }) => {
+  await page.goto(`/b/${BOARDS.roadmap}?chat=1`);
+  await expect(page).toHaveURL(`${board(BOARDS.roadmap)}?chat=1`);
+  await expect(page.getByRole('complementary')).toBeVisible();
+});
+
+test('a shared link opens the same place', async ({ page }) => {
+  await gotoHydrated(page, board(BOARDS.roadmap));
+  await card(page, 'Seed card 1').click();
+  await expect(page).toHaveURL(/\?card=/);
+  const opened = new URL(page.url());
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.getByRole('button', { name: 'Copy a link to this page' }).click();
+  const link = await page.evaluate(() => navigator.clipboard.readText());
+  expect(new URL(link).pathname).toMatch(/^\/s\/[\w-]+$/);
+  expect(link.length).toBeLessThan(opened.href.length);
+  await page.goto(link);
+  await expect(page).toHaveURL(`${opened.pathname}${opened.search}`);
+  await expect(page.getByRole('complementary')).toBeVisible();
+});
+
+test('Orbit opens on the last page you were on', async ({ page }) => {
+  await gotoHydrated(page, `/w/${WORKSPACE_ALPHA}/people`);
+  await page.goto('/open');
+  await expect(page).toHaveURL(`/w/${WORKSPACE_ALPHA}/people`);
 });
 
 test('the palette and the go keys', async ({ page }) => {

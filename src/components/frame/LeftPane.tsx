@@ -161,8 +161,8 @@ function WorkspacePane(props: {
               <For each={list()}>
                 {(board) => (
                   <NavItem
-                    href={carryPanel(boardPath(board.id), location.pathname, location.search)}
-                    match={boardPath(board.id)}
+                    href={carryPanel(boardPath(board.id, id()), location.pathname, location.search)}
+                    match={boardPath(board.id, id())}
                     icon="kanban"
                     label={board.name}
                   />
@@ -204,7 +204,7 @@ export function LeftPane(props: {
             when={props.me()}
             fallback={
               <ul>
-                <NavItem href="/sign-in" icon="user" label="Sign in" />
+                <NavItem href="/auth" icon="user" label="Sign in" />
               </ul>
             }
           >

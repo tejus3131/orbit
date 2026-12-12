@@ -58,11 +58,13 @@ const EXPECTED_CACHES = [SHELL_CACHE, IMAGE_CACHE];
  *  uses the same list for its update checks). */
 const APP_ROUTE_PREFIXES = [
   '/home',
+  '/open',
   '/b/',
   '/w/',
   '/p/',
   '/t/',
   '/u/',
+  '/s/',
   '/search',
   '/profile',
   '/connection/',
@@ -184,14 +186,15 @@ async function handleNavigation(request: Request): Promise<Response> {
   if (url.origin === self.location.origin) {
     const path = url.pathname;
     if (
-      path.startsWith('/sign-in') ||
       path.startsWith('/auth') ||
       path.startsWith('/invite') ||
       path.startsWith('/api/') ||
       path.startsWith('/mcp') ||
       path.startsWith('/docs') ||
       path.startsWith('/playground') ||
-      path.startsWith('/legal') ||
+      path.startsWith('/terms') ||
+      path.startsWith('/privacy') ||
+      path.startsWith('/blog') ||
       path.startsWith('/contact') ||
       path.startsWith('/.well-known')
     ) {

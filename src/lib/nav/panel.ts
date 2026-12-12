@@ -12,7 +12,9 @@ export type Panel = {
   settings: boolean;
 };
 
-const boardIn = (pathname: string) => pathname.match(/^\/b\/([^/]+)\/?$/)?.[1] ?? null;
+/** The board a page IS: `/w/:ws/b/:board`, or the entry `/b/:board`. */
+export const boardIn = (pathname: string) =>
+  pathname.match(/^\/(?:w\/[^/]+\/)?b\/([^/]+)\/?$/)?.[1] ?? null;
 
 export function panelOf(pathname: string, search: string): Panel | null {
   const params = new URLSearchParams(search);

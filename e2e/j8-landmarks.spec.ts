@@ -39,10 +39,10 @@ test('a full load of every route mounts exactly one <main>', async ({ page }) =>
     `/w/${WORKSPACE_ALPHA}/tags`,
     `/w/${WORKSPACE_ALPHA}/tags/${TAGS.perf.id}`,
     `/t/${TEAMS.platform}`,
-    '/sign-in',
+    '/auth',
     '/contact',
-    '/legal/terms',
-    '/legal/privacy',
+    '/terms',
+    '/privacy',
     '/docs/mcp',
     '/no-such-route',
   ];
