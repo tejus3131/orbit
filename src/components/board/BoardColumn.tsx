@@ -3,6 +3,9 @@
 import { For, Show, createEffect, createMemo, createSignal } from 'solid-js';
 
 import { CardFace } from './CardFace';
+import { QuickAdd } from './QuickAdd';
+import { Icon } from '../ui/Icon';
+import { FOCUS } from '../ui/styles';
 import { PendingBadge } from '../PendingBadge';
 import { type RemoteDrag } from '../../lib/presence';
 import { type CardView, type ListRow } from '../../lib/boards';
@@ -17,6 +20,17 @@ import {
 } from './windowed-cards';
 
 import { type Member } from '../../lib/workspaces';
+
+const CARD = 'rounded-orb-md border bg-orb-surface p-orb-3 text-orb-md shadow-orb-1';
+const GHOST = `pointer-events-none shrink-0 border-orb-line opacity-70 ${CARD}`;
+const PEER = `pointer-events-none relative shrink-0 border-2 border-orb-warning ${CARD}`;
+const SLOT = 'shrink-0 rounded-orb-md border-2 border-dashed border-orb-accent-strong bg-orb-sel';
+const PEER_SLOT =
+  'flex shrink-0 items-center justify-center rounded-orb-md border-2 border-dashed border-orb-warning bg-orb-warning-tint';
+const PEER_LABEL = 'truncate px-orb-2 text-orb-xs font-medium text-orb-text';
+const PEER_TAG =
+  'absolute -top-2 left-2 rounded-orb-full bg-orb-warning-tint px-1.5 py-0.5 text-orb-xs font-medium text-orb-text';
+const HEAD_BUTTON = `rounded-orb-sm p-1 hover:bg-orb-bg-2 hover:text-orb-text ${FOCUS}`;
 
 /** A card's full rendered content — everything a non-hovered card shows
  *  (title, meta row, description indicator, unseen badge). Shared by the
@@ -52,8 +66,7 @@ export function BoardColumn(props: {
   onHover: (index: number) => void;
   onAdd: () => void;
   onCancelAdd: () => void;
-  onSubmitAdd: (title: string) => void;
-  onAddAnother: () => void;
+  onSubmitAdd: (title: string, open: boolean) => void;
   onRemove: () => void;
   onRename: (name: string) => void;
   onOpenCard: (cardId: string, clientOp: string | null) => void;
@@ -65,7 +78,6 @@ export function BoardColumn(props: {
 }) {
   const [renaming, setRenaming] = createSignal(false);
   const [confirming, setConfirming] = createSignal(false);
-  const [keepOpen, setKeepOpen] = createSignal(false);
 
   // #267 rule 4 — the app already knows this delete will be refused (a
   // list with OPEN cards can't be deleted, #268): say why before the
@@ -229,8 +241,8 @@ export function BoardColumn(props: {
     <section
       data-column={props.list.id}
       class={[
-        'flex shrink-0 flex-col rounded-2xl border border-neutral-200/80 bg-neutral-100/60 dark:border-neutral-800 dark:bg-neutral-900/70',
-        props.collapsed ? 'w-56' : 'w-72',
+        'group/list flex shrink-0 snap-start flex-col rounded-orb-lg bg-orb-bg-1',
+        props.collapsed ? 'w-56' : 'w-[85vw] max-w-72',
         { 'animate-pulse': props.isTemp, 'flash-revert': props.wasReverted(props.list.id) },
       ]}
       onDragOver={(event) => {
@@ -243,7 +255,7 @@ export function BoardColumn(props: {
         props.onDrop(indexAt(event.clientY), props.dragging);
       }}
     >
-      <header class="flex items-center justify-between gap-2 px-3 pt-3">
+      <header class="flex items-center justify-between gap-orb-2 px-orb-2 pt-orb-2">
         <Show
           when={!renaming()}
           fallback={
@@ -258,47 +270,56 @@ export function BoardColumn(props: {
             >
               <input
                 name="name"
+                aria-label="List name"
                 value={props.list.name}
                 class="w-full px-2 py-0.5 text-sm font-semibold"
+                autofocus
                 onBlur={() => setRenaming(false)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Escape') setRenaming(false);
+                }}
               />
             </form>
           }
         >
-          <Show
-            when={props.canEdit}
-            fallback={
-              <span class="rounded-md px-1.5 py-0.5 text-sm font-semibold">{props.list.name}</span>
-            }
-          >
-            <button
-              type="button"
-              class="rounded-md px-1.5 py-0.5 text-sm font-semibold hover:bg-neutral-200/70 dark:hover:bg-neutral-800"
-              title="Rename list"
-              onClick={() => setRenaming(true)}
+          <div class="flex min-w-0 items-center gap-orb-1">
+            <Show
+              when={props.canEdit}
+              fallback={
+                <span class="truncate px-1.5 py-0.5 text-orb-md font-semibold text-orb-text">
+                  {props.list.name}
+                </span>
+              }
             >
-              {props.list.name}
-            </button>
-          </Show>
+              <button
+                type="button"
+                class={`truncate rounded-orb-sm px-1.5 py-0.5 text-orb-md font-semibold text-orb-text hover:bg-orb-bg-2 ${FOCUS}`}
+                title="Rename list"
+                onClick={() => setRenaming(true)}
+              >
+                {props.list.name}
+              </button>
+            </Show>
+            <span class="text-orb-xs tabular-nums text-orb-text-3">{props.cards.length}</span>
+          </div>
         </Show>
-        <div class="flex items-center gap-1.5 text-xs text-neutral-400">
+        <div class="flex shrink-0 items-center gap-orb-1 text-orb-text-3">
           <button
             type="button"
             title={props.collapsed ? 'Expand list' : 'Collapse list'}
-            class="rounded-md px-1 hover:text-neutral-700 dark:hover:text-neutral-200"
+            aria-label={props.collapsed ? 'Expand list' : 'Collapse list'}
+            aria-expanded={props.collapsed ? 'false' : 'true'}
+            class={HEAD_BUTTON}
             onClick={props.onToggleCollapse}
           >
-            {props.collapsed ? '▸' : '▾'}
+            <Icon name={props.collapsed ? 'caret-right' : 'caret-down'} />
           </button>
-          <span class="rounded-full bg-neutral-200/80 px-1.5 py-0.5 font-medium dark:bg-neutral-800">
-            {props.cards.length}
-          </span>
           <Show
             when={!confirming()}
             fallback={
               <button
                 type="button"
-                class="rounded-md bg-red-100 px-1.5 py-0.5 text-red-600 dark:bg-red-950 dark:text-red-400"
+                class="rounded-orb-sm bg-orb-danger-tint px-1.5 py-0.5 text-orb-xs font-medium text-orb-danger"
                 onClick={() => props.onRemove()}
               >
                 Sure?
@@ -314,15 +335,15 @@ export function BoardColumn(props: {
                     ? 'This list still has open cards — move or resolve them first'
                     : 'Delete list'
                 }
+                aria-label="Delete list"
                 class={[
-                  'rounded-md px-1 hover:text-red-500',
-                  {
-                    'pointer-events-none opacity-40': openBlocked(),
-                  },
+                  HEAD_BUTTON,
+                  'opacity-0 hover:text-orb-danger group-hover/list:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100',
+                  { 'pointer-events-none group-hover/list:opacity-40': openBlocked() },
                 ]}
                 onClick={() => setConfirming(true)}
               >
-                ×
+                <Icon name="x" />
               </button>
             </Show>
           </Show>
@@ -337,7 +358,7 @@ export function BoardColumn(props: {
           // windowed long column is a real scroll region — arrows and
           // PgUp/PgDn must move it without a pointer.
           tabindex="0"
-          class="flex flex-1 flex-col gap-2 overflow-y-auto p-2.5"
+          class="flex flex-1 flex-col gap-2 overflow-y-auto p-orb-2"
           onScroll={onCardsScroll}
         >
           {/* Windowed rendering (card #139): long columns render a window
@@ -369,7 +390,7 @@ export function BoardColumn(props: {
                     fallback={
                       <div
                         data-drop-placeholder
-                        class="shrink-0 rounded-xl border-2 border-dashed border-indigo-400/70 bg-indigo-50/60 dark:border-indigo-500/50 dark:bg-indigo-500/10"
+                        class={SLOT}
                         style={{ height: `${props.dragHeight ?? 72}px` }}
                       />
                     }
@@ -377,7 +398,7 @@ export function BoardColumn(props: {
                     {(card) => (
                       <div
                         data-drop-placeholder
-                        class="pointer-events-none shrink-0 rounded-xl border border-neutral-200/80 bg-white p-3 text-sm opacity-70 shadow-xs dark:border-neutral-700/80 dark:bg-neutral-900"
+                        class={GHOST}
                         style={{ height: `${props.dragHeight ?? 72}px` }}
                       >
                         <CardFace card={card()} members={props.members} />
@@ -398,24 +419,20 @@ export function BoardColumn(props: {
                     fallback={
                       <div
                         data-drop-placeholder
-                        class="flex shrink-0 items-center justify-center rounded-xl border-2 border-dashed border-amber-400/70 bg-amber-50/60 dark:border-amber-500/50 dark:bg-amber-500/10"
+                        class={PEER_SLOT}
                         style={{ height: `${props.remoteDrag?.height ?? 72}px` }}
                       >
-                        <span class="truncate px-2 text-[10px] font-semibold text-amber-700 dark:text-amber-300">
-                          {props.remoteDrag?.name} moving…
-                        </span>
+                        <span class={PEER_LABEL}>{props.remoteDrag?.name} moving…</span>
                       </div>
                     }
                   >
                     {(card) => (
                       <div
                         data-drop-placeholder
-                        class="pointer-events-none relative shrink-0 rounded-xl border-2 border-amber-400/80 bg-white p-3 text-sm shadow-xs dark:border-amber-500/70 dark:bg-neutral-900"
+                        class={PEER}
                         style={{ height: `${props.remoteDrag?.height ?? 72}px` }}
                       >
-                        <span class="absolute -top-2 left-2 rounded-full bg-amber-400 px-1.5 py-0.5 text-[10px] font-semibold text-amber-950">
-                          {props.remoteDrag?.name} moving…
-                        </span>
+                        <span class={PEER_TAG}>{props.remoteDrag?.name} moving…</span>
                         <CardFace card={card()} members={props.members} />
                       </div>
                     )}
@@ -442,8 +459,14 @@ export function BoardColumn(props: {
                   }}
                   onDragEnd={props.onDragEnd}
                   onClick={() => props.onOpenCard(card.id, card.client_op)}
+                  tabindex="0"
+                  onKeyDown={(event) => {
+                    if (event.key !== 'Enter' || event.target !== event.currentTarget) return;
+                    event.preventDefault();
+                    props.onOpenCard(card.id, card.client_op);
+                  }}
                   class={[
-                    'group relative cursor-pointer rounded-xl border border-neutral-200/80 bg-white p-3 text-sm shadow-xs transition hover:border-indigo-300 hover:shadow-sm active:cursor-grabbing dark:border-neutral-700/80 dark:bg-neutral-900 dark:hover:border-indigo-700',
+                    `group relative cursor-pointer border-orb-line transition-colors hover:border-orb-line-2 active:cursor-grabbing ${CARD} ${FOCUS}`,
                     // Trello model: while dragged, the source card leaves the
                     // list (display:none — zero space) so the ghost is its ONLY
                     // representation; hover the original spot and the ghost is
@@ -465,11 +488,7 @@ export function BoardColumn(props: {
                     },
                   ]}
                 >
-                  <CardFace
-                    card={card}
-                    members={props.members}
-                    onOpenDetails={() => props.onOpenCard(card.id, card.client_op)}
-                  />
+                  <CardFace card={card} members={props.members} />
                   {/* The pending badge (#146): this card has an outbox op in
                       flight — it resolves (disappears) on the ack. */}
                   <PendingBadge when={props.isSaving(card.id)} class="absolute -top-2 right-2" />
@@ -477,13 +496,14 @@ export function BoardColumn(props: {
                     <button
                       type="button"
                       title="Resolve card — hides it from the board, nothing is deleted"
-                      class="absolute right-2 top-2 hidden rounded px-1 text-neutral-300 hover:text-neutral-600 group-hover:block dark:text-neutral-600 dark:hover:text-neutral-300"
+                      aria-label="Finish card"
+                      class={`absolute right-2 top-2 hidden rounded-orb-sm bg-orb-surface p-0.5 text-orb-text-3 hover:text-orb-success group-focus-within:block group-hover:block ${FOCUS}`}
                       onClick={(event) => {
                         event.stopPropagation();
                         props.onResolveCard(card.id);
                       }}
                     >
-                      ✓
+                      <Icon name="check-circle" />
                     </button>
                   </Show>
                 </article>
@@ -503,7 +523,7 @@ export function BoardColumn(props: {
               fallback={
                 <div
                   data-drop-placeholder
-                  class="shrink-0 rounded-xl border-2 border-dashed border-indigo-400/70 bg-indigo-50/60 dark:border-indigo-500/50 dark:bg-indigo-500/10"
+                  class={SLOT}
                   style={{ height: `${props.dragHeight ?? 72}px` }}
                 />
               }
@@ -511,7 +531,7 @@ export function BoardColumn(props: {
               {(card) => (
                 <div
                   data-drop-placeholder
-                  class="pointer-events-none shrink-0 rounded-xl border border-neutral-200/80 bg-white p-3 text-sm opacity-70 shadow-xs dark:border-neutral-700/80 dark:bg-neutral-900"
+                  class={GHOST}
                   style={{ height: `${props.dragHeight ?? 72}px` }}
                 >
                   <CardFace card={card()} members={props.members} />
@@ -532,121 +552,64 @@ export function BoardColumn(props: {
               fallback={
                 <div
                   data-drop-placeholder
-                  class="flex shrink-0 items-center justify-center rounded-xl border-2 border-dashed border-amber-400/70 bg-amber-50/60 dark:border-amber-500/50 dark:bg-amber-500/10"
+                  class={PEER_SLOT}
                   style={{ height: `${props.remoteDrag?.height ?? 72}px` }}
                 >
-                  <span class="truncate px-2 text-[10px] font-semibold text-amber-700 dark:text-amber-300">
-                    {props.remoteDrag?.name} moving…
-                  </span>
+                  <span class={PEER_LABEL}>{props.remoteDrag?.name} moving…</span>
                 </div>
               }
             >
               {(card) => (
                 <div
                   data-drop-placeholder
-                  class="pointer-events-none relative shrink-0 rounded-xl border-2 border-amber-400/80 bg-white p-3 text-sm shadow-xs dark:border-amber-500/70 dark:bg-neutral-900"
+                  class={PEER}
                   style={{ height: `${props.remoteDrag?.height ?? 72}px` }}
                 >
-                  <span class="absolute -top-2 left-2 rounded-full bg-amber-400 px-1.5 py-0.5 text-[10px] font-semibold text-amber-950">
-                    {props.remoteDrag?.name} moving…
-                  </span>
+                  <span class={PEER_TAG}>{props.remoteDrag?.name} moving…</span>
                   <CardFace card={card()} members={props.members} />
                 </div>
               )}
             </Show>
           </Show>
         </div>
-        {/* Add-card (editors only): the input ALWAYS clears instantly on
-            submit (the card appears immediately via the engine) — optionally
-            stays open for the next card ("add another"), never blocked by
-            the server. Viewers see no editing surface at all. It lives in
-            the column FOOTER, outside the cards' scroll container: a
-            windowed column (#139) stands in spacer height for its
-            off-window cards, so an in-flow button would sit thousands of
-            pixels below the fold on a long board — pinned here it stays
-            reachable at any length. */}
+        {/* Add-card (editors only), in the column FOOTER, outside the cards'
+            scroll container: a windowed column (#139) stands in spacer
+            height for its off-window cards, so an in-flow button would sit
+            thousands of pixels below the fold. Viewers see no editing
+            surface at all. */}
         <Show when={props.canEdit}>
           <Show
-            when={props.adding || keepOpen()}
+            when={props.adding}
             fallback={
               <button
                 type="button"
-                class="rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-neutral-500 hover:bg-neutral-200/60 hover:text-neutral-700 dark:text-neutral-400 dark:hover:bg-neutral-800 dark:hover:text-neutral-200"
-                onClick={() => {
-                  setKeepOpen(true);
-                  props.onAdd();
-                }}
+                class={`flex items-center gap-orb-1 rounded-orb-sm px-orb-3 py-orb-2 text-left text-orb-md text-orb-text-3 hover:bg-orb-bg-2 hover:text-orb-text pointer-coarse:min-h-11 ${FOCUS}`}
+                onClick={() => props.onAdd()}
               >
-                + Add card
+                <span aria-hidden="true">+</span> Add card
               </button>
             }
           >
-            <form
-              class="flex flex-col gap-2"
-              onSubmit={(event) => {
-                event.preventDefault();
-                const form = event.currentTarget;
-                const title = String(new FormData(form).get('title') ?? '').trim();
-                if (title) {
-                  props.onSubmitAdd(title);
-                  // A local add lands at the column's END — on a windowed
-                  // long column (#139) that can sit below the rendered
-                  // window, so the user who just submitted would not see
-                  // their own card appear. Scroll the region to the new
-                  // card; onScroll recomputes the window over it. Peer
-                  // adds never scroll: only the writer follows their own
-                  // write. Two frames: the engine's optimistic row paints
-                  // first, then the scroll lands on it.
-                  requestAnimationFrame(() =>
-                    requestAnimationFrame(() => {
-                      const el = document.querySelector<HTMLElement>(
-                        `[data-column="${props.list.id}"] [data-cards-scroll]`,
-                      );
-                      if (el) el.scrollTop = el.scrollHeight;
-                    }),
-                  );
-                  if (keepOpen()) {
-                    form.reset();
-                    form.querySelector('textarea')?.focus();
-                  }
-                }
+            <QuickAdd
+              listId={props.list.id}
+              onClose={props.onCancelAdd}
+              onSubmit={(title, open) => {
+                props.onSubmitAdd(title, open);
+                // A local add lands at the column's END — on a windowed
+                // long column (#139) that can sit below the rendered
+                // window, so scroll to it. Peer adds never scroll: only
+                // the writer follows their own write. Two frames: the
+                // optimistic row paints first, then the scroll lands.
+                requestAnimationFrame(() =>
+                  requestAnimationFrame(() => {
+                    const el = document.querySelector<HTMLElement>(
+                      `[data-column="${props.list.id}"] [data-cards-scroll]`,
+                    );
+                    if (el) el.scrollTop = el.scrollHeight;
+                  }),
+                );
               }}
-            >
-              <textarea name="title" rows={2} placeholder="Card title…" autofocus />
-              <div class="flex items-center gap-2">
-                <button
-                  type="submit"
-                  class="rounded-md bg-indigo-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-indigo-500"
-                >
-                  Add
-                </button>
-                <Show
-                  when={keepOpen()}
-                  fallback={
-                    <button
-                      type="button"
-                      class="text-xs text-neutral-500 hover:text-neutral-700 dark:hover:text-neutral-300"
-                      title="Keep the form open to add several cards"
-                      onClick={() => setKeepOpen(true)}
-                    >
-                      Add another ↵
-                    </button>
-                  }
-                >
-                  <button
-                    type="button"
-                    class="text-xs font-medium text-indigo-600 dark:text-indigo-400"
-                    title="Close the form"
-                    onClick={() => {
-                      setKeepOpen(false);
-                      props.onCancelAdd();
-                    }}
-                  >
-                    Done
-                  </button>
-                </Show>
-              </div>
-            </form>
+            />
           </Show>
         </Show>
       </Show>

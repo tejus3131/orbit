@@ -117,7 +117,6 @@ const harness = (cards: CardView[], extra: { dropHint?: number | null } = {}) =>
         onAdd={vi.fn()}
         onCancelAdd={vi.fn()}
         onSubmitAdd={vi.fn()}
-        onAddAnother={vi.fn()}
         onRemove={vi.fn()}
         onRename={vi.fn()}
         onOpenCard={vi.fn()}
@@ -137,7 +136,7 @@ describe('BoardColumn windowing (#139)', () => {
     expect(painted).toBe(WINDOW_SIZE);
     expect(painted).toBeLessThan(long.length);
     // The scroll geometry stands in for the off-window cards.
-    expect(utils.container.querySelector('[aria-hidden="true"]')).not.toBeNull();
+    expect(utils.container.querySelector('div[aria-hidden="true"]')).not.toBeNull();
     utils.unmount();
   });
 
@@ -146,7 +145,7 @@ describe('BoardColumn windowing (#139)', () => {
     const utils = harness(short);
     flush();
     expect(utils.container.querySelectorAll('[data-card]').length).toBe(short.length);
-    expect(utils.container.querySelector('[aria-hidden="true"]')).toBeNull();
+    expect(utils.container.querySelector('div[aria-hidden="true"]')).toBeNull();
     utils.unmount();
   });
 

@@ -15,7 +15,14 @@ import {
   type Page,
 } from './support/test';
 
-import { card, gotoHydrated, openHome, boardPanelsLoaded, BOARDS_PATH } from './support/board';
+import {
+  BOARDS_PATH,
+  boardPanelsLoaded,
+  card,
+  gotoHydrated,
+  openHome,
+  workspaceCrumb,
+} from './support/board';
 import { authFile, BOARDS, WORKSPACE_ALPHA } from './support/seed';
 
 /** The shared "disabled, and why" note (src/components/OfflineNote). */
@@ -237,7 +244,7 @@ test('offline, clicking a board that was never opened says so and stays put', as
   await expect(page.getByText('Offline — read only until you reconnect')).toBeHidden({
     timeout: 20_000,
   });
-  await page.getByTitle('All boards').click();
+  await workspaceCrumb(page).click();
   await link(BOARDS.announcements).click();
   await expect(page.locator('section[data-column]').first()).toBeVisible();
   await ctx.close();

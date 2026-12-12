@@ -66,6 +66,22 @@ export function createBoardCommands(
         },
         { id: 'link.copy', group: 'Do', title: 'Copy link', run: copyLink },
       ];
+      const firstList = sync.view().lists[0];
+      if (firstList && ops.canEdit()) {
+        commands.push({
+          id: 'card.new',
+          group: 'Create',
+          title: 'New card',
+          keys: 'c',
+          // The list the pointer or focus is in, else the first one.
+          run: () => {
+            const at = document.querySelector<HTMLElement>(
+              '[data-column]:focus-within, [data-column]:hover',
+            );
+            ui.setAddingIn(at?.dataset.column ?? firstList.id);
+          },
+        });
+      }
       const card = openCard();
       if (card && ops.canEdit()) {
         const done = !!card.resolved_at;
