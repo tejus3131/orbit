@@ -380,7 +380,7 @@ test('session expired: a board deep link bounces to sign-in and back', async ({ 
     // SSR renders the 401 page (a mid-stream redirect would lie about
     // what shipped); the client boundary then signs the route out to
     // the sign-in page with the board as the return path.
-    await page.waitForURL(/\/sign-in\?next=/, { timeout: 15_000 });
+    await page.waitForURL(/\/auth\?next=/, { timeout: 15_000 });
     await signInWithMagicLink(page, ROLES.member.email);
 
     // The ceremony returns to the board, signed in as Mia.
@@ -466,7 +466,7 @@ test('session removed mid-use: the rename survives the sign-in round trip (#251)
     // document load answers to the auth-guard's sign-in carrying THIS
     // board — and the kept record waits untouched in the durable queue.
     await trayPanel(page).getByRole('button', { name: 'Sign in' }).click();
-    await page.waitForURL(/\/sign-in\?next=/, { timeout: 15_000 });
+    await page.waitForURL(/\/auth\?next=/, { timeout: 15_000 });
 
     // The same account signs back in and lands on the SAME board, where
     // the kept record re-sent after the ceremony: the new name is the
@@ -559,7 +559,7 @@ test('session removed: a kept record ACKed by another page shows on the returned
     });
 
     await traySignIn.click();
-    await page.waitForURL(/\/sign-in\?next=/, { timeout: 15_000 });
+    await page.waitForURL(/\/auth\?next=/, { timeout: 15_000 });
     const before = await messageIds(ROLES.member.email);
     await page.getByLabel('Email').fill(ROLES.member.email);
     await page.getByRole('button', { name: 'Email me a sign-in link' }).click();
@@ -650,7 +650,7 @@ test('session removed: an in-app trip to the dashboard ends at sign-in, never th
     // auth-guard 302): the overview's reads must refuse the dead session
     // and leave for sign-in — never an empty workspace.
     await page.getByRole('link', { name: 'Overview' }).click();
-    await page.waitForURL(/\/sign-in\?next=/, { timeout: 15_000 });
+    await page.waitForURL(/\/auth\?next=/, { timeout: 15_000 });
 
     // The ceremony returns to the workspace it left, boards and all.
     await signInWithMagicLink(page, ROLES.member.email);
