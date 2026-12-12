@@ -3,9 +3,10 @@ import { describe, expect, it } from 'vitest';
 import { forwardAddress } from './addresses';
 import { decodeShare, encodeShare, sharePath } from './share';
 
-const WS = '11111111-1111-4111-8111-111111111111';
-const BOARD = '22222222-2222-4222-8222-222222222222';
-const CARD = '33333333-3333-4333-8333-333333333333';
+// Bytes above 0x7f and below 0x10 are where a careless hex conversion breaks.
+const WS = '5eed0000-0000-4000-8001-00000000000a';
+const BOARD = '5eed0000-0000-4000-8003-000000000001';
+const CARD = 'ffee09f0-0a0b-4c0d-8e0f-0123456789ab';
 
 describe('shared links', () => {
   it('turns a card address into a short code and back', () => {

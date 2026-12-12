@@ -135,10 +135,10 @@ export function decodeShare(code: string): string | null {
   let at = 1;
   const readUuid = (): string | null => {
     if (at + 16 > bytes.length) return null;
-    const hex = bytes
-      .slice(at, at + 16)
-      .map((b) => b.toString(16).padStart(2, '0'))
-      .join('');
+    // Array.from, not Uint8Array#map: that would keep the bytes as numbers.
+    const hex = Array.from(bytes.slice(at, at + 16), (b) => b.toString(16).padStart(2, '0')).join(
+      '',
+    );
     at += 16;
     return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
   };
