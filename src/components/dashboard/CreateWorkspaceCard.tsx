@@ -5,6 +5,8 @@ import { Show, createSignal } from 'solid-js';
 
 import { revalidate } from '@solidjs/router';
 
+import { Button } from '../ui/Button';
+import { Input } from '../ui/Input';
 import { createWorkspace, enterWorkspaceOrdered } from '../../lib/workspaces';
 import { errorMessage } from '../../lib/error-message';
 
@@ -36,36 +38,34 @@ export function CreateWorkspaceCard(props: { onCreated?: (workspaceId: string) =
   };
 
   return (
-    <section class="mt-10 rounded-2xl border border-dashed border-neutral-300 bg-white p-8 text-center dark:border-neutral-700 dark:bg-neutral-900">
-      <p class="text-3xl">🗂️</p>
-      <h2 class="mt-3 text-lg font-semibold tracking-tight">Create your workspace</h2>
-      <p class="mx-auto mt-1 max-w-md text-sm text-neutral-500 dark:text-neutral-400">
-        A workspace holds your boards, teammates, and teams. If you were invited to one, accept the
-        invite from your email instead — you'll join exactly that.
+    <section class="mt-orb-5 flex flex-col items-center gap-orb-2 rounded-orb-lg border border-orb-line bg-orb-surface p-orb-5 text-center text-orb-text">
+      <h2 class="text-orb-lg font-semibold">Create your workspace</h2>
+      <p class="max-w-md text-orb-md text-orb-text-2">
+        A workspace holds your boards, teammates, and teams. Expecting an invite? Open it from your
+        email instead, and you'll join exactly that.
       </p>
       <form
-        class="mx-auto mt-5 flex max-w-sm gap-2"
+        class="mt-orb-2 flex w-full max-w-sm flex-col gap-orb-2 sm:flex-row"
         onSubmit={(event) => {
           event.preventDefault();
           void create();
         }}
       >
-        <input
-          class="flex-1"
+        <Input
+          aria-label="Workspace name"
+          maxlength="80"
           placeholder="e.g. Acme"
           value={name()}
-          onInput={(event) => setName(event.currentTarget.value)}
+          onInput={setName}
         />
-        <button
-          type="submit"
-          disabled={!name().trim() || busy()}
-          class="shrink-0 rounded-lg bg-indigo-600 px-4 py-1.5 text-sm font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
-        >
+        <Button type="submit" disabled={!name().trim() || busy()}>
           {busy() ? 'Creating…' : 'Create workspace'}
-        </button>
+        </Button>
       </form>
       <Show when={error()}>
-        <p class="mt-2 text-sm text-red-500">{error()}</p>
+        <p role="alert" class="text-orb-md text-orb-danger">
+          {error()}
+        </p>
       </Show>
     </section>
   );

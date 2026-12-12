@@ -11,6 +11,7 @@ import {
 } from '../lib/passkey';
 import { useOffline } from '../lib/use-offline';
 import { OfflineNote } from './OfflineNote';
+import { Button } from './ui/Button';
 
 /**
  * The "add a passkey" prompt, shown to signed-in users without one.
@@ -73,55 +74,44 @@ export function PasskeyPrompt(props: { profile: () => MeProfile }) {
       <Show
         when={supported()}
         fallback={
-          <div class="flex flex-col gap-1 rounded-2xl border border-neutral-200 bg-neutral-50 px-4 py-3 dark:border-neutral-800 dark:bg-neutral-900">
-            <p class="text-sm font-medium text-neutral-600 dark:text-neutral-300">
-              🔑 Passkeys aren't available in this browser
-            </p>
-            <p class="text-sm text-neutral-500 dark:text-neutral-400">
-              You can keep signing in with your one-time email link.
-            </p>
+          <div class="rounded-orb-md border border-orb-line bg-orb-bg-1 px-orb-4 py-orb-3 text-orb-md">
+            <p class="font-medium text-orb-text">Passkeys aren't available in this browser</p>
+            <p class="text-orb-text-2">You can keep signing in with your one-time email link.</p>
           </div>
         }
       >
-        <div class="flex flex-col gap-3 rounded-2xl border border-indigo-200 bg-indigo-50 px-4 py-4 sm:flex-row sm:items-center dark:border-indigo-800 dark:bg-indigo-950">
+        <div class="flex flex-col gap-orb-3 rounded-orb-md border border-orb-line bg-orb-surface px-orb-4 py-orb-3 text-orb-md sm:flex-row sm:items-center">
           <div class="flex-1">
-            <p class="text-sm font-semibold text-indigo-900 dark:text-indigo-100">
-              🔑 Sign in faster next time
-            </p>
-            <p class="mt-0.5 text-sm text-indigo-700 dark:text-indigo-300">
+            <p class="font-semibold text-orb-text">Sign in faster next time</p>
+            <p class="text-orb-text-2">
               Add a passkey for{' '}
               <span class="font-medium">{props.profile().email || 'your account'}</span> —
               Face&nbsp;ID, Touch&nbsp;ID, Windows&nbsp;Hello, or a security key. It signs in only
               this account, no email link needed.
             </p>
             <Show when={error()}>
-              <p role="alert" class="mt-1 text-sm text-red-600 dark:text-red-400">
+              <p role="alert" class="mt-orb-1 text-orb-danger">
                 {error()}
               </p>
             </Show>
             <Show when={cancelled()}>
-              <p class="mt-1 text-xs text-indigo-500 dark:text-indigo-400">
+              <p role="status" class="mt-orb-1 text-orb-sm text-orb-text-2">
                 Cancelled — the passkey wasn't added. Try again whenever you like.
               </p>
             </Show>
           </div>
-          <div class="flex items-center gap-2">
-            <button
-              type="button"
+          <div class="flex items-center gap-orb-2">
+            <Button
+              variant="secondary"
               disabled={busy() || offline()}
-              class="rounded-lg bg-indigo-600 px-3 py-2 text-sm font-semibold text-white hover:bg-indigo-500 disabled:opacity-60"
               onClick={() => void register()}
             >
               {busy() ? 'Waiting for your device…' : 'Add passkey'}
-            </button>
+            </Button>
             <OfflineNote />
-            <button
-              type="button"
-              class="rounded-lg px-3 py-2 text-sm font-medium text-indigo-700 hover:bg-indigo-100 dark:text-indigo-300 dark:hover:bg-indigo-900"
-              onClick={hide}
-            >
+            <Button variant="ghost" onClick={hide}>
               Maybe later
-            </button>
+            </Button>
           </div>
         </div>
       </Show>
