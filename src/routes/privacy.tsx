@@ -13,6 +13,17 @@ export default function PrivacyPolicy() {
       description={`How ${brand.name} handles your personal data: what we collect, why, the lawful bases, who receives it, how long we keep it, and your rights.`}
       path="/privacy"
       updated="November 28, 2026"
+      contents={[
+        'Who we are',
+        'What we collect and why',
+        'Who receives your data (subprocessors)',
+        'International transfers',
+        'How long we keep data',
+        'Your rights',
+        'Complaints',
+        'Cookies',
+        'Changes',
+      ]}
     >
       <p>
         This policy explains what personal data {brand.name} ({brand.legalName}, the data
@@ -24,14 +35,8 @@ export default function PrivacyPolicy() {
       <LegalSection n="1" title="Who we are">
         <p>
           The controller is {brand.legalName}. Contact:{' '}
-          <a
-            class="text-indigo-600 underline dark:text-indigo-400"
-            href={`mailto:${brand.contactEmail}`}
-          >
-            {brand.contactEmail}
-          </a>
-          . For privacy-specific requests, use the same address — it reaches the maintainer
-          directly.
+          <a href={`mailto:${brand.contactEmail}`}>{brand.contactEmail}</a>. For privacy-specific
+          requests, use the same address — it reaches the maintainer directly.
         </p>
       </LegalSection>
 
@@ -128,13 +133,8 @@ export default function PrivacyPolicy() {
         </ul>
         <p>
           For everything else — or if the self-service flows don't cover your case — email{' '}
-          <a
-            class="text-indigo-600 underline dark:text-indigo-400"
-            href={`mailto:${brand.contactEmail}`}
-          >
-            {brand.contactEmail}
-          </a>
-          . We answer within one month.
+          <a href={`mailto:${brand.contactEmail}`}>{brand.contactEmail}</a>. We answer within one
+          month.
         </p>
       </LegalSection>
 
@@ -143,7 +143,6 @@ export default function PrivacyPolicy() {
           You have the right to lodge a complaint with your local data-protection authority. In the
           EU, find yours at{' '}
           <a
-            class="text-indigo-600 underline dark:text-indigo-400"
             href="https://edpb.europa.eu/about-edpb/about-edpb/members_en"
             rel="noreferrer"
             target="_blank"
