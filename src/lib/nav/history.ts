@@ -35,6 +35,20 @@ export function installHistory(): void {
   history.pushState = (state: unknown, unused: string, url?: string | URL | null) => {
     for (const run of leaving) run();
     const from = currentEntry();
+    // Going on from a glance (nav/glance.ts) takes its place.
+    if ((history.state as Raw)?.orbGlance) {
+      replace(
+        {
+          ...(state as Raw),
+          orbEntry: newId(),
+          orbDepth: from?.orbDepth ?? 0,
+          orbPrev: from?.orbPrev ?? null,
+        },
+        unused,
+        url,
+      );
+      return;
+    }
     push(
       {
         ...(state as Raw),

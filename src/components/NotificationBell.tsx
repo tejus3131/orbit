@@ -1,36 +1,46 @@
-// The notification bell: a small button near the profile menu with a dot
-// when something's unread, opening the inbox as a side panel — searchable,
-// unread-only (checked rows disappear), one-click mark-read everywhere
-// (optimistic, instant), and Grant/Deny right on access requests.
-import { For, Show, createMemo, createSignal, onCleanup, onSettled } from 'solid-js';
-import { useNavigate } from '@solidjs/router';
+// The bell: the count, the live inbox behind it, and what each action in the
+// panel does. The panel itself is a lazy chunk (inbox/InboxPanel).
+import {
+  Loading,
+  Show,
+  createEffect,
+  createMemo,
+  createSignal,
+  lazy,
+  onCleanup,
+  onSettled,
+} from 'solid-js';
+import { useLocation, useNavigate } from '@solidjs/router';
 
-import { Avatar } from './Avatar';
 import {
   getMyInboxPage,
   markInboxSeen,
   markNotificationSeen,
   type NotificationRow,
 } from '../lib/notifications';
-import {
-  isChatRow,
-  hrefToPath,
-  notificationHref,
-  notificationLine,
-} from '../lib/notification-text';
-import { isRowSeen, markSeenOptimistic } from '../lib/inbox-seen';
+import { isChatRow, hrefToPath, notificationHref } from '../lib/notification-text';
+import { isRowSeen, markSeenOptimistic, markUnseenOptimistic } from '../lib/inbox-seen';
 import { stampBoardChatSeen } from '../lib/board-chat-seen';
 import { markSeen } from '../lib/seen';
 import { setInboxRows } from '../lib/inbox-rows';
+import type { InboxGroup } from '../lib/inbox-groups';
+import { inviteTokenOf } from '../lib/invite-link';
+import { openGlance, type Glance } from '../lib/nav/glance';
 import { cachedStream, type CancellableStream } from '../lib/cache';
 import { useOffline } from '../lib/use-offline';
 import { getMe } from '../lib/auth';
 import { captureNotificationClicked } from '../lib/telemetry';
 import { armNotifCardJourney } from '../lib/notif-journey';
-import { AccessRequestActions, InviteActions, inviteTokenOf } from './AccessRequestActions';
+import type { InboxActions } from './inbox/InboxItem';
+import type { InboxView } from './inbox/InboxPanel';
+import { Icon } from './ui/Icon';
+import { FOCUS } from './ui/styles';
+
+const InboxPanel = lazy(() => import('./inbox/InboxPanel'));
 
 export function NotificationBell() {
   const navigate = useNavigate();
+  const location = useLocation();
   const me = createMemo(() => getMe());
   // Card #293: the inbox's source lives in the dynamically-imported
   // notifications-rt module (the shell's budget carries no transport):
@@ -43,14 +53,20 @@ export function NotificationBell() {
   let owned: CancellableStream<NotificationRow[]> | null = null;
   let disposed = false;
   onCleanup(() => {
+    glance?.release();
     disposed = true;
     owned?.cancel();
   });
   const [rows, setRows] = createSignal<NotificationRow[]>([]);
   const [open, setOpen] = createSignal(false);
-  const [query, setQuery] = createSignal('');
-  const [showRead, setShowRead] = createSignal(false);
-  const [showChat, setShowChat] = createSignal(false);
+  const [view, setView] = createSignal<InboxView>({
+    all: false,
+    filter: 'all',
+    open: null,
+    chat: false,
+  });
+  const [ready, setReady] = createSignal(false);
+  const [failed, setFailed] = createSignal(false);
 
   // ── older pages (#225): the live inbox carries the newest 50 ─────────
   // Older pages load on demand into `older` (each page newest-first,
@@ -90,61 +106,64 @@ export function NotificationBell() {
   const [inviteAnswers, setInviteAnswers] = createSignal<Record<string, 'accepted' | 'declined'>>(
     {},
   );
-  let root: HTMLDivElement | undefined;
+  let button: HTMLButtonElement | undefined;
+  let glance: Glance | null = null;
+
+  const show = () => {
+    glance = openGlance(() => setOpen(false));
+    setOpen(true);
+  };
+  const close = () => {
+    glance?.close();
+    setOpen(false);
+    button?.focus();
+  };
+  // Going elsewhere by any route (a link, ⌘K, a key) puts the panel away.
+  createEffect(
+    () => location.pathname + location.search,
+    () => {
+      glance?.release();
+      setOpen(false);
+    },
+  );
+
+  const listen = async () => {
+    setFailed(false);
+    try {
+      // The saved-copy wrap (#259): the seed paints the last saved inbox at
+      // once, every live value refreshes the copy, and a transport failure
+      // leaves the saved rows standing. The source lives in the
+      // dynamically-imported module: the shell's budget does not carry it.
+      const stream = cachedStream('inbox', () =>
+        import('../lib/notifications-rt').then((m) => m.inboxSource(() => me()?.id ?? null)),
+      );
+      if (disposed) {
+        stream.cancel();
+        return;
+      }
+      owned?.cancel();
+      owned = stream;
+      for await (const next of stream) {
+        setRows(next);
+        setInboxRows(next);
+        setReady(true);
+      }
+    } catch {
+      setFailed(true);
+    }
+  };
 
   // The inbox is live; rows land here once (shared liveQuery channel).
   onSettled(() => {
-    void (async () => {
-      try {
-        // The saved-copy wrap (#259): the seed paints the last saved
-        // inbox at once, every live value refreshes the copy, and a
-        // transport failure leaves the saved rows standing — offline
-        // the bell opens on what the predownload saved. The stream
-        // adopts its source lazily and cancels it cleanly (#241's
-        // lifetime contract is built into the wrapper). The source
-        // lives in the dynamically-imported module — the shell's budget
-        // does not carry it.
-        const stream = cachedStream('inbox', () =>
-          import('../lib/notifications-rt').then((m) => m.inboxSource(() => me()?.id ?? null)),
-        );
-        if (disposed) {
-          stream.cancel();
-          return;
-        }
-        owned = stream;
-        for await (const next of stream) {
-          setRows(next);
-          setInboxRows(next);
-        }
-      } catch {
-        // best effort — the bell still opens with whatever it has
-      }
-    })();
-    const onPointerDown = (event: MouseEvent) => {
-      if (open() && root && !root.contains(event.target as Node)) setOpen(false);
-    };
-    document.addEventListener('mousedown', onPointerDown);
+    void listen();
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && open()) setOpen(false);
+      if (event.key === 'Escape' && open() && !event.defaultPrevented) close();
     };
     document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('mousedown', onPointerDown);
-      document.removeEventListener('keydown', onKey);
-    };
+    return () => document.removeEventListener('keydown', onKey);
   });
 
-  const nonChat = () => allRows().filter((row) => !isChatRow(row));
-  const unread = () => nonChat().filter((row) => !isRowSeen(row));
-  const shown = () => {
-    const q = query().trim().toLowerCase();
-    const list = (showRead() ? nonChat() : unread()).filter(
-      (row) => !q || JSON.stringify(row).toLowerCase().includes(q),
-    );
-    return list.slice(0, 40);
-  };
-  const chatRows = () => allRows().filter((row) => isChatRow(row) && !isRowSeen(row));
-  const chatCount = () => chatRows().length;
+  const unread = () => allRows().filter((row) => !isChatRow(row) && !isRowSeen(row));
 
   // The badge's exact visible text (it caps at "9+"). The accessible name
   // must contain it: with a count showing, the button's visible text is
@@ -162,19 +181,17 @@ export function NotificationBell() {
   const bellLabel = () =>
     unread().length > 0 ? `Notifications, ${badgeText()} unread` : 'Notifications';
 
-  const openRow = (row: NotificationRow) => {
-    // The notification_clicked behavior event — same shape as the toast
-    // click; both inbox surfaces (the main list and the chat section)
-    // route through here.
+  const goTo = (row: NotificationRow) => {
     captureNotificationClicked({ kind: row.kind, createdAt: row.created_at });
-    // The budgeted journey (card #139): the bell panel's rows open cards
-    // too — the mark arms here exactly as it does on a fresh toast.
+    // The budgeted journey (card #139): a card row's click to open is one
+    // perf mark, armed here exactly as on a toast.
     if (row.card_id) armNotifCardJourney(row.card_id);
-    markSeenOptimistic(row.id);
-    clearIndicators(row);
-    void markNotificationSeen(row.id).catch(() => {});
-    navigate(hrefToPath(notificationHref(row)));
+    const href = hrefToPath(notificationHref(row));
+    // Already there: there is nothing to go on to, only the panel to put away.
+    if (href === location.pathname + location.search) return close();
+    glance?.release();
     setOpen(false);
+    navigate(href);
   };
 
   /** Reading a chat/mention row clears its on-screen indicator too:
@@ -188,10 +205,11 @@ export function NotificationBell() {
     else if (row.board_id) stampBoardChatSeen(row.board_id, +new Date(row.created_at));
   };
 
-  const readOne = (row: NotificationRow) => {
-    markSeenOptimistic(row.id);
-    clearIndicators(row);
-    void markNotificationSeen(row.id).catch(() => {});
+  const readRows = (list: NotificationRow[]) => {
+    const fresh = list.filter((row) => !isRowSeen(row));
+    for (const row of fresh) clearIndicators(row);
+    markSeenOptimistic(...fresh.map((row) => row.id));
+    for (const row of fresh) void markNotificationSeen(row.id).catch(() => {});
   };
 
   const readAll = () => {
@@ -200,250 +218,77 @@ export function NotificationBell() {
     void markInboxSeen().catch(() => {});
   };
 
+  const actions: InboxActions = {
+    meId: () => me()?.id ?? null,
+    offline,
+    toggle: (group: InboxGroup) => {
+      const opening = view().open !== group.key;
+      setView((now) => ({ ...now, open: opening ? group.key : null }));
+      // Expanding reads it (decision O1); offline nothing is written.
+      if (opening && !offline()) readRows(group.rows);
+    },
+    read: (group) => readRows(group.rows),
+    unread: (group) => {
+      markUnseenOptimistic(...group.rows);
+      setView((now) => ({ ...now, open: null }));
+      for (const row of group.rows) void markNotificationSeen(row.id, false).catch(() => {});
+    },
+    goTo,
+    inviteAnswer: (row) => inviteAnswers()[row.id] ?? null,
+    answerInvite: (row, state) => {
+      // Lock every row carrying the same invite token: a re-invite made
+      // several notifications.
+      const token = inviteTokenOf(row);
+      setInviteAnswers((current) => {
+        const next = { ...current, [row.id]: state };
+        for (const other of allRows()) if (inviteTokenOf(other) === token) next[other.id] = state;
+        return next;
+      });
+      readRows([row]);
+    },
+  };
+
   return (
-    <div ref={root} class="relative">
+    <div class="relative">
       <button
+        ref={button}
         type="button"
         title="Notifications"
         aria-label={bellLabel()}
-        class="relative rounded-lg px-2 py-1 text-lg text-neutral-500 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800"
-        onClick={() => setOpen(!open())}
+        aria-expanded={open() ? 'true' : 'false'}
+        class={[
+          'relative inline-flex size-(--orb-control-md) items-center justify-center rounded-orb-sm text-orb-text-2 hover:bg-orb-bg-2 hover:text-orb-text pointer-coarse:size-11',
+          FOCUS,
+        ]}
+        onClick={() => (open() ? close() : show())}
       >
-        🔔
+        <Icon name="bell" size={20} />
         <Show when={unread().length > 0}>
-          <span class="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-indigo-600 px-1 text-[9px] font-bold text-white">
+          <span class="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-orb-full bg-orb-accent px-1 text-[9px] font-bold text-orb-on-accent">
             {badgeText()}
           </span>
         </Show>
       </button>
 
       <Show when={open()}>
-        <aside
-          class="fixed right-0 top-12 z-[60] flex h-[calc(100dvh-3rem)] w-full max-w-sm flex-col border-l border-neutral-200 bg-white shadow-2xl dark:border-neutral-800 dark:bg-neutral-900"
-          onClick={(event) => event.stopPropagation()}
-        >
-          <header class="flex items-center justify-between gap-2 border-b border-neutral-100 px-4 py-3 dark:border-neutral-800">
-            <h2 class="text-sm font-semibold tracking-tight">
-              Notifications
-              <Show when={unread().length > 0}>
-                <span class="ml-1.5 rounded-full bg-indigo-600 px-1.5 py-0.5 text-[10px] font-semibold text-white">
-                  {unread().length}
-                </span>
-              </Show>
-            </h2>
-            <div class="flex items-center gap-2 text-xs">
-              <Show when={unread().length > 0}>
-                <button
-                  type="button"
-                  class="font-medium text-indigo-600 hover:underline dark:text-indigo-400"
-                  onClick={readAll}
-                >
-                  Mark all read
-                </button>
-              </Show>
-              <button
-                type="button"
-                class={`font-medium ${
-                  showRead()
-                    ? 'text-indigo-600 dark:text-indigo-400'
-                    : 'text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-300'
-                }`}
-                onClick={() => setShowRead(!showRead())}
-              >
-                {showRead() ? 'Unread only' : 'Show read'}
-              </button>
-              <button
-                type="button"
-                title="Close"
-                class="rounded-md px-1 text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700 dark:hover:bg-neutral-800"
-                onClick={() => setOpen(false)}
-              >
-                ×
-              </button>
-            </div>
-          </header>
-
-          <div class="border-b border-neutral-100 px-4 py-2 dark:border-neutral-800">
-            <input
-              type="search"
-              placeholder="Search notifications…"
-              class="w-full text-sm"
-              value={query()}
-              onInput={(event) => setQuery(event.currentTarget.value)}
-            />
-          </div>
-
-          <div class="min-h-0 flex-1 overflow-y-auto">
-            <Show
-              when={shown().length > 0}
-              fallback={
-                <p class="px-4 py-10 text-center text-sm text-neutral-400">
-                  {unread().length === 0 && !showRead()
-                    ? 'All caught up 🎉'
-                    : 'Nothing matches that search.'}
-                </p>
-              }
-            >
-              <ul class="divide-y divide-neutral-100 dark:divide-neutral-800">
-                <For each={shown()}>
-                  {(row) => {
-                    const line = () => notificationLine(row, me()?.id ?? null);
-                    return (
-                      <li class="flex items-start gap-2.5 px-4 py-3">
-                        <Show
-                          when={row.actor_name}
-                          fallback={
-                            <span class="mt-0.5 h-7 w-7 shrink-0 rounded-full bg-neutral-200 dark:bg-neutral-700" />
-                          }
-                        >
-                          <Avatar name={row.actor_name} size="sm" />
-                        </Show>
-                        <button
-                          type="button"
-                          class="min-w-0 flex-1 text-left"
-                          onClick={() => openRow(row)}
-                        >
-                          <span class="block text-sm leading-snug">{line().text}</span>
-                          <Show when={line().detail}>
-                            <span class="block truncate text-xs text-neutral-400">
-                              {line().detail}
-                            </span>
-                          </Show>
-                          <span class="mt-0.5 block text-[11px] text-neutral-400">
-                            {new Date(row.created_at).toLocaleString(undefined, {
-                              month: 'short',
-                              day: 'numeric',
-                              hour: 'numeric',
-                              minute: '2-digit',
-                            })}
-                          </span>
-                        </button>
-                        <Show
-                          when={row.kind === 'access_request'}
-                          fallback={
-                            <Show when={row.kind === 'invite' && inviteTokenOf(row)}>
-                              <InviteActions
-                                row={row}
-                                done={inviteAnswers()[row.id] ?? null}
-                                onDone={(state) => {
-                                  // Lock THIS row and every sibling row
-                                  // carrying the same invite token (a
-                                  // re-invite made multiple notifications).
-                                  const token = inviteTokenOf(row);
-                                  setInviteAnswers((current) => {
-                                    const next = { ...current, [row.id]: state };
-                                    for (const other of allRows()) {
-                                      if (other.id !== row.id && inviteTokenOf(other) === token) {
-                                        next[other.id] = state;
-                                      }
-                                    }
-                                    return next;
-                                  });
-                                  // A decline shouldn't keep begging for
-                                  // attention — read it too.
-                                  if (state === 'declined')
-                                    void markNotificationSeen(row.id).catch(() => {});
-                                  markSeenOptimistic(row.id);
-                                }}
-                              />
-                            </Show>
-                          }
-                        >
-                          <AccessRequestActions row={row} />
-                        </Show>
-                        {/* No action buttons → the plain mark-read affordance
-                            (only while unread). */}
-                        <Show when={row.kind !== 'access_request' && row.kind !== 'invite'}>
-                          <Show when={!isRowSeen(row)}>
-                            <button
-                              type="button"
-                              title="Mark as read"
-                              class="shrink-0 rounded-md px-1.5 py-1 text-xs text-neutral-300 hover:bg-neutral-100 hover:text-indigo-600 dark:text-neutral-600 dark:hover:bg-neutral-800 dark:hover:text-indigo-400"
-                              onClick={() => readOne(row)}
-                            >
-                              ✓
-                            </button>
-                          </Show>
-                        </Show>
-                      </li>
-                    );
-                  }}
-                </For>
-              </ul>
-            </Show>
-
-            {/* The quiet chat section — hidden by default (Slack-style:
-                no sound, not in the badge), one toggle away. */}
-            <Show when={chatCount() > 0}>
-              <div class="border-t border-neutral-100 px-4 py-2 dark:border-neutral-800">
-                <button
-                  type="button"
-                  class="flex w-full items-center justify-between rounded-lg px-1 py-1 text-xs font-medium text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-300"
-                  onClick={() => setShowChat(!showChat())}
-                >
-                  <span>💬 Chat activity{chatCount() > 0 ? ` · ${chatCount()} new` : ''}</span>
-                  <span>{showChat() ? '▴' : '▾'}</span>
-                </button>
-                <Show when={showChat()}>
-                  <ul class="mt-1 divide-y divide-neutral-100 dark:divide-neutral-800">
-                    <For each={chatRows().slice(0, 20)}>
-                      {(row) => {
-                        const line = () => notificationLine(row, me()?.id ?? null);
-                        return (
-                          <li class="flex items-start gap-2 py-2">
-                            <Avatar name={row.actor_name} size="sm" />
-                            <button
-                              type="button"
-                              class="min-w-0 flex-1 text-left"
-                              onClick={() => openRow(row)}
-                            >
-                              <span class="block truncate text-xs text-neutral-500 dark:text-neutral-300">
-                                {line().text}
-                              </span>
-                              <Show when={line().detail}>
-                                <span class="block truncate text-[11px] text-neutral-400">
-                                  {line().detail}
-                                </span>
-                              </Show>
-                            </button>
-                            <button
-                              type="button"
-                              title="Mark as read"
-                              class="shrink-0 rounded-md px-1 text-[11px] text-neutral-300 hover:text-indigo-600 dark:text-neutral-600"
-                              onClick={() => readOne(row)}
-                            >
-                              ✓
-                            </button>
-                          </li>
-                        );
-                      }}
-                    </For>
-                  </ul>
-                </Show>
-              </div>
-            </Show>
-
-            {/* #225 — the live inbox carries the newest 50; older pages
-                load on demand. The affordance hides when the inbox ran
-                out (and offline, like the other surfaces' reads). */}
-            <Show when={!offline() && !noMore() && allRows().length > 0}>
-              <div class="flex justify-center border-t border-neutral-100 px-4 py-3 dark:border-neutral-800">
-                <Show
-                  when={!loadingMore()}
-                  fallback={<span class="text-xs text-neutral-400">Loading…</span>}
-                >
-                  <button
-                    type="button"
-                    class="text-xs font-medium text-indigo-600 hover:underline dark:text-indigo-400"
-                    onClick={() => void loadMore()}
-                  >
-                    ↓ Load older notifications
-                  </button>
-                </Show>
-              </div>
-            </Show>
-          </div>
-        </aside>
+        <Loading fallback={null}>
+          <InboxPanel
+            rows={allRows()}
+            ready={ready()}
+            failed={failed()}
+            onRetry={() => void listen()}
+            view={view()}
+            onView={(next) => setView((now) => ({ ...now, ...next }))}
+            actions={actions}
+            onReadAll={readAll}
+            onClose={close}
+            more={{
+              can: !noMore() && allRows().length > 0,
+              loading: loadingMore(),
+              load: () => void loadMore(),
+            }}
+          />
+        </Loading>
       </Show>
     </div>
   );
