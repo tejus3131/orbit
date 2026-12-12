@@ -247,8 +247,9 @@ test('tag page: chat, a comment and a tag attach refresh the capsule through the
     const card5 = card(olivia, 'Seed card 5');
     await scrollToCard(olivia, 'Seed card 5');
     await card5.locator('p').first().click({ timeout: 20_000 });
-    // The tag input lives on the drawer's Settings tab (Chat is default).
-    await olivia.getByRole('button', { name: '⚙ Settings' }).click();
+    // The tag input lives on the drawer's Details tab (the click above
+    // opened Comments for the composer).
+    await olivia.getByRole('tab', { name: 'Details' }).click();
     const tagInput = olivia.getByPlaceholder('+ tag…');
     await tagInput.fill('perf');
     await tagInput.press('Enter');
