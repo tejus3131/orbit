@@ -91,22 +91,28 @@ export function InboxItem(props: { group: InboxGroup; open: boolean; actions: In
 
       <Show when={props.open}>
         <div class="flex flex-col gap-orb-2 pt-orb-2 pl-8">
-          <ul class="flex flex-col gap-orb-2">
-            <For each={props.group.rows}>
-              {(row) => (
-                <li class="border-l-2 border-orb-line pl-orb-2 text-orb-sm">
-                  <span class="text-orb-text-2">
-                    {line(row).text} · {shortAge(row.created_at)}
-                  </span>
-                  <Show when={row.body && row.kind !== 'invite'}>
-                    <span class="block break-words whitespace-pre-wrap text-orb-text">
-                      {row.body}
-                    </span>
-                  </Show>
-                </li>
-              )}
-            </For>
-          </ul>
+          {/* One event with nothing to quote is already said by the title. */}
+          <Show when={props.group.rows.length > 1 || latest().body}>
+            <ul class="flex flex-col gap-orb-2">
+              <For each={props.group.rows} keyed={(row) => row.id}>
+                {(entry) => {
+                  const row = () => entry();
+                  return (
+                    <li class="border-l-2 border-orb-line pl-orb-2 text-orb-sm">
+                      <span class="text-orb-text-2">
+                        {line(row()).text} · {shortAge(row().created_at)}
+                      </span>
+                      <Show when={row().body && row().kind !== 'invite'}>
+                        <span class="block break-words whitespace-pre-wrap text-orb-text">
+                          {row().body}
+                        </span>
+                      </Show>
+                    </li>
+                  );
+                }}
+              </For>
+            </ul>
+          </Show>
           <div class="flex gap-orb-2">
             <Button variant="secondary" size="sm" onClick={() => props.actions.goTo(latest())}>
               Go to it

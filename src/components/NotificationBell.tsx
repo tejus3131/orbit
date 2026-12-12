@@ -286,7 +286,8 @@ export function NotificationBell() {
             onReadAll={readAll}
             onClose={close}
             more={{
-              can: !noMore() && allRows().length > 0,
+              // A first page that isn't full is the whole inbox.
+              can: !noMore() && allRows().length >= PAGE,
               loading: loadingMore(),
               load: () => void loadMore(),
             }}
