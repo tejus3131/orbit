@@ -252,7 +252,8 @@ textarea:where(:not([data-orb])) {
 /* ── Entities in text (#264) ──────────────────────────────────────────
    A person, card, board or tag looks the same in descriptions, comments,
    chat, the timeline and the composer, and like EntityChip on a card face.
-   The prefix (@, #, "Board ›") tells them apart, not colour. */
+   The prefix (@, #, "Board ›") tells them apart, not colour. The border
+   keeps a chip visible inside a tinted message bubble. */
 .prose-card
   :is(a[data-card-ref], .orb-mention, .orb-all-ref, .orb-board-ref, .orb-card-ref, .orb-tag-ref),
 .orb-timeline :is(.orb-mention, .orb-tag-ref, .orb-backlink),
@@ -260,7 +261,7 @@ textarea:where(:not([data-orb])) {
 .orb-chip-user,
 .orb-chip-card,
 .orb-chip-tag {
-  @apply rounded-orb-xs bg-orb-bg-2 px-1 py-0.5 font-medium text-orb-text no-underline hover:bg-orb-sel;
+  @apply rounded-orb-xs border border-orb-line-2 bg-orb-bg-2 px-1 font-medium text-orb-text no-underline hover:bg-orb-sel;
 }
 .prose-card
   :is(a[data-card-ref], .orb-mention, .orb-all-ref, .orb-board-ref, .orb-card-ref, .orb-tag-ref) {
@@ -338,7 +339,7 @@ textarea:where(:not([data-orb])) {
   pointer-events: none;
 }
 .orb-chip {
-  @apply inline-flex items-center rounded-md px-1.5 py-0.5 text-[0.9em] font-semibold;
+  @apply inline-flex items-center text-[0.9em];
   user-select: all; /* a click selects the whole chip */
 }
 
