@@ -17,6 +17,8 @@ import { GetStarted } from '../../../components/home/GetStarted';
 import { OfflineNote } from '../../../components/OfflineNote';
 import { refusedOffline } from '../../../components/OfflineToast';
 import { StatusPage } from '../../../components/StatusPage';
+import { Button } from '../../../components/ui/Button';
+import { Input } from '../../../components/ui/Input';
 import { getMe } from '../../../lib/auth';
 import { brand } from '../../../lib/brand';
 import { useEntities } from '../../../lib/entity-store';
@@ -92,24 +94,22 @@ function Boards(props: { sync: DashboardSync; workspaceId: string }) {
 
   return (
     <div class="mt-6 space-y-6">
-      <div class="flex gap-2">
-        <input
+      <div class="flex gap-orb-2">
+        <Input
           type="search"
+          aria-label="Search boards"
           placeholder="Search boards…"
-          class="flex-1"
           value={query()}
-          onInput={(event) => setQuery(event.currentTarget.value)}
+          onInput={setQuery}
         />
         <Show when={canCreate()}>
-          <button
-            type="button"
-            class="shrink-0 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-500 disabled:opacity-40"
+          <Button
             disabled={offline()}
             title={offline() ? 'You’re offline: a new board needs a connection' : undefined}
             onClick={() => setShowNewBoard(true)}
           >
             + New board
-          </button>
+          </Button>
         </Show>
       </div>
 
@@ -131,7 +131,8 @@ function Boards(props: { sync: DashboardSync; workspaceId: string }) {
       </Show>
 
       <BoardsMasonry
-        workspaceName={() => workspace()?.name ?? 'Workspace'}
+        filtered={() => !!query().trim()}
+        canCreate={canCreate}
         syncing={() =>
           engine.failed().length > 0 || engine.ops().some((op) => op.status === 'inFlight')
         }

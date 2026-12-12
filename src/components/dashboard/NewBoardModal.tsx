@@ -5,6 +5,11 @@
 // creating in someone else's workspace.
 import { For, Show } from 'solid-js';
 
+import { Button } from '../ui/Button';
+import { Dialog } from '../ui/Dialog';
+import { Field, Input, Textarea } from '../ui/Input';
+import { CONTROL } from '../ui/styles';
+
 export function NewBoardModal(props: {
   name: () => string;
   description: () => string;
@@ -20,74 +25,55 @@ export function NewBoardModal(props: {
   onSubmit: () => void;
 }) {
   return (
-    <div
-      class="fixed inset-0 z-50 flex items-center justify-center bg-neutral-950/40 p-4"
-      onClick={() => props.onClose()}
-    >
+    <Dialog open title="New board" onClose={() => props.onClose()}>
       <form
-        class="w-full max-w-md rounded-2xl border border-neutral-200 bg-white p-5 shadow-2xl dark:border-neutral-800 dark:bg-neutral-900"
-        onClick={(event) => event.stopPropagation()}
+        class="flex flex-col gap-orb-3"
         onSubmit={(event) => {
           event.preventDefault();
           props.onSubmit();
         }}
       >
-        <h3 class="text-lg font-semibold">New board</h3>
         <Show when={props.showTeamPicker}>
-          <label class="mt-4 block text-xs font-semibold uppercase tracking-wider text-neutral-400">
-            Team (its members get access)
-          </label>
-          <select
-            class="mt-1 w-full text-sm"
-            value={props.teamId()}
-            onChange={(event) => props.onTeamId(event.currentTarget.value)}
-          >
-            <option value="">Just me — no team</option>
-            <For each={props.myTeams()}>
-              {(team) => <option value={team.id}>@{team.name}</option>}
-            </For>
-          </select>
+          <Field label="Team (its members get access)">
+            <select
+              data-orb=""
+              class={[CONTROL, 'h-(--orb-control-md) border-orb-line-2']}
+              value={props.teamId()}
+              onChange={(event) => props.onTeamId(event.currentTarget.value)}
+            >
+              <option value="">Just me — no team</option>
+              <For each={props.myTeams()}>
+                {(team) => <option value={team.id}>@{team.name}</option>}
+              </For>
+            </select>
+          </Field>
         </Show>
-        <label class="mt-4 block text-xs font-semibold uppercase tracking-wider text-neutral-400">
-          Name
-        </label>
-        <input
-          class="mt-1 w-full"
-          maxlength="80"
-          placeholder="Q4 launch, Bug triage…"
-          value={props.name()}
-          onInput={(event) => props.onName(event.currentTarget.value)}
-          autofocus
-        />
-        <label class="mt-3 block text-xs font-semibold uppercase tracking-wider text-neutral-400">
-          Description{' '}
-          <span class="font-normal normal-case">(optional — what this board is for)</span>
-        </label>
-        <textarea
-          class="mt-1 w-full"
-          rows={3}
-          maxlength="4000"
-          placeholder="Scope, goals, links…"
-          value={props.description()}
-          onInput={(event) => props.onDescription(event.currentTarget.value)}
-        />
-        <div class="mt-4 flex justify-end gap-2">
-          <button
-            type="button"
-            class="rounded-lg px-3 py-1.5 text-sm font-medium text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800"
-            onClick={() => props.onClose()}
-          >
+        <Field label="Name">
+          <Input
+            maxlength="80"
+            placeholder="Q4 launch, Bug triage…"
+            value={props.name()}
+            onInput={props.onName}
+            autofocus
+          />
+        </Field>
+        <Field label="Description" hint="Optional: what this board is for">
+          <Textarea
+            maxlength="4000"
+            placeholder="Scope, goals, links…"
+            value={props.description()}
+            onInput={props.onDescription}
+          />
+        </Field>
+        <div class="flex justify-end gap-orb-2">
+          <Button variant="ghost" onClick={() => props.onClose()}>
             Cancel
-          </button>
-          <button
-            type="submit"
-            disabled={!props.name().trim()}
-            class="rounded-lg bg-indigo-600 px-4 py-1.5 text-sm font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
-          >
+          </Button>
+          <Button type="submit" disabled={!props.name().trim()}>
             Create board
-          </button>
+          </Button>
         </div>
       </form>
-    </div>
+    </Dialog>
   );
 }
