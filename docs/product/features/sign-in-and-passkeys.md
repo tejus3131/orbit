@@ -1,6 +1,6 @@
 # Feature: Sign-in and passkeys
 
-**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-05 · **Describes:** current · **Cards:** #104, #105, #110, #114, #223, #234, #238
+**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-13 · **Describes:** current · **Cards:** #104, #105, #110, #114, #223, #234, #238
 **Purpose:** How people get in (passwordless: passkeys, one-time email links, Google or GitHub), how they come back to where they were, how they leave (per-device or everywhere), and how an account is deleted or exported.
 
 ## What it does (user's words)
@@ -24,6 +24,10 @@ labelled control in settings for signing out everywhere."
     sign-in.
   - **OAuth:** `google` and `github` only (`PROVIDERS`;
     `src/server/auth-provider.ts` rejects anything else).
+- **Managing passkeys (#180):** `/home/security` lists them (added, last
+  used), adds one, and removes one after a confirm, all through Supabase
+  Auth with the person's own session. The email link still works after
+  the last one is removed.
 - **Both doors for everyone (#223):** the screen offers the passkey
   ceremony and the email link to every visitor — same buttons, same
   messages, same timing whatever address is typed, known or new. The

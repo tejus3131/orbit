@@ -71,18 +71,18 @@ export default function AccountPage(props: RouteProps<'/home/:section'>) {
               <Title>
                 {ACCOUNT_SECTION_LABELS[name()].label} - {brand.name}
               </Title>
-              <h1 class="text-2xl font-semibold tracking-tight">
+              <h1 class="text-orb-xl font-semibold text-orb-text">
                 {ACCOUNT_SECTION_LABELS[name()].label}
               </h1>
 
               {/* The page's one panel boundary (card #118): a failure in the
                   sections below keeps the header and the sign-out escape. */}
               <PanelBoundary name="profile" route="profile">
-                <div class="mt-6 space-y-5">
+                <div class="mt-orb-4 space-y-orb-4">
                   <Switch>
                     <Match when={name() === 'profile'}>
                       <PictureNameSection profile={profile} />
-                      <p class="text-xs text-neutral-500 dark:text-neutral-400">
+                      <p class="text-orb-sm text-orb-text-3">
                         Signed in as {profile().email} · member since{' '}
                         {new Date(profile().created_at).toLocaleDateString(undefined, {
                           month: 'long',
@@ -95,7 +95,7 @@ export default function AccountPage(props: RouteProps<'/home/:section'>) {
                     </Match>
                     <Match when={name() === 'appearance'}>
                       <Section title="Theme">
-                        <p class="-mt-1 mb-3 text-sm text-neutral-500 dark:text-neutral-400">
+                        <p class="mb-orb-3 text-orb-text-2">
                           Defaults to your system, follows you across devices, and switches
                           everywhere instantly.
                         </p>
@@ -130,7 +130,7 @@ export default function AccountPage(props: RouteProps<'/home/:section'>) {
                     <Match when={name() === 'data'}>
                       <YourDataSection />
                       <DangerZone />
-                      <p class="text-xs text-neutral-500 dark:text-neutral-400">
+                      <p class="text-orb-sm text-orb-text-3">
                         {brand.name} v{APP_VERSION} ({COMMIT_SHA})
                       </p>
                     </Match>
