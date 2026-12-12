@@ -11,7 +11,7 @@
 // leave the throttle engaged over a half-empty cache.
 import { expect, test, type Browser, type BrowserContext, type Page } from './support/test';
 
-import { column, gotoHydrated, openHome } from './support/board';
+import { column, gotoHydrated, openHome, BOARDS_PATH } from './support/board';
 import { authFile, BOARDS, ROLES, WORKSPACE_ALPHA } from './support/seed';
 
 /** The device's workspace choice (j0's pattern): the ob_ws cookie makes
@@ -121,14 +121,14 @@ test('the predownload saves a never-opened board and a never-visited screen; bot
   // point. Only the predownload can put its cache key on the device.
   await openHome(page);
   await expect(avatarOf(page)).toBeVisible();
-  await expect(page.locator(`a[href="/b/${BOARDS.announcements}"]`).first()).toBeVisible();
+  await expect(page.locator(`a[href$="/b/${BOARDS.announcements}"]`).first()).toBeVisible();
 
   // The service worker first (its warm-up reloads the page, which would
   // interrupt a predownload mid-run), then the throttle wipe, then ONE
   // load whose predownload runs to completion.
   await warmServiceWorker(page);
   await clearThrottleMarker(page);
-  await gotoHydrated(page, '/');
+  await gotoHydrated(page, BOARDS_PATH);
 
   // The predownload's own keys: the never-opened board's snapshot (the
   // run's exclusive write — nothing else touches an unopened board) and
@@ -151,7 +151,9 @@ test('the predownload saves a never-opened board and a never-visited screen; bot
   await ctx.setOffline(true);
   await gotoHydrated(page, `/b/${BOARDS.announcements}`).catch(() => {});
 
-  await expect(page.getByText('Announcements', { exact: true })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole('main').getByText('Announcements', { exact: true })).toBeVisible({
+    timeout: 15_000,
+  });
   await expect(column(page, 'To do')).toBeVisible();
   await expect(avatarOf(page)).toBeVisible();
   // Saved data painted — not #255's "isn't saved" gate and not the
@@ -163,7 +165,7 @@ test('the predownload saves a never-opened board and a never-visited screen; bot
   // Offline: a FULL load of the members screen the journey never
   // visited online — the roster seeds from the predownloaded
   // `ws-detail` bundle, the viewer herself in it.
-  await gotoHydrated(page, `/w/${WORKSPACE_ALPHA}/members`).catch(() => {});
+  await gotoHydrated(page, `/w/${WORKSPACE_ALPHA}/people`).catch(() => {});
 
   await expect(page.getByRole('heading', { name: 'Members' })).toBeVisible({ timeout: 15_000 });
   await expect(page.getByText(ROLES.member.email, { exact: true })).toBeVisible();

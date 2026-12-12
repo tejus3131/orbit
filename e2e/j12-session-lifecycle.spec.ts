@@ -80,7 +80,7 @@ test.describe('the sibling tabs (signed in as the owner)', () => {
     // the sign-out POST keeps a connection slot beside the tabs' four.
     const tabA = await context.newPage();
     await signInWithMagicLink(tabA, ROLES.owner.email);
-    await gotoHydrated(tabA, '/profile');
+    await gotoHydrated(tabA, '/home/profile');
     await expect(tabA.getByRole('button', { name: ROLES.owner.name })).toBeVisible();
 
     // Tab B — the live board: the full signed-in surface, stream included.
@@ -116,7 +116,7 @@ test.describe('the sibling tabs (signed in as the owner)', () => {
     // …and lands where the signing-out tab lands: the signed-out home, its
     // stale signed-in surfaces gone with the entity store's clear.
     await expect(tabB).toHaveURL('/');
-    await expect(tabB.getByRole('heading', { name: 'Your workspaces' })).toBeHidden();
+    await expect(tabB.getByRole('heading', { name: 'Home', exact: true })).toBeHidden();
 
     // Nothing of the session survives on the device: the sign-out purge
     // (tab A's submit, tab B's broadcast handler) emptied the user's

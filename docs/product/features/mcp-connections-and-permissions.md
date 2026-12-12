@@ -71,7 +71,7 @@ any time."
   is added to THAT connection's `workspace_ops` with all workspace
   permissions (the user is its owner — the grant is exactly what they
   could grant themselves on the connection page). The result names the
-  connection, links to `/connection/<id>` where the user can restrict
+  connection, links to `/home/agents/<id>` where the user can restrict
   it, and says the connection now has full access to the new
   workspace. Only the creating connection gains it; the scope change
   is recorded in `api_token_events`. Nothing else softens: connections
@@ -101,14 +101,14 @@ workspace snapshot in `detail`).
   org → entity → action picker (`PermissionPicker.tsx`). A signed-out
   visitor gets a sign-in link that returns with the OAuth request intact
   (`signInHref`, #104 / #111).
-- `/connection/[tokenId]`: rename, change permissions (same picker),
+- `/home/agents/[tokenId]`: rename, change permissions (same picker),
   revoke. Every successful mutation revalidates the router queries that
   cache it — `my-tokens` on rename and revoke, `connection` on all
   three — so the profile list and the detail page reflect the change on
   their next read, with no reload (#228). Revoke shows its in-flight
   state ("Revoking…") and is disabled while offline, with the reason
   on the page (it can't be queued).
-- `/profile`: the list of connections.
+- `/home/agents`: the list of connections.
 - `/docs/mcp`: public setup docs and the tool list
   (`src/routes/docs/mcp.tsx`).
 
@@ -147,7 +147,7 @@ skipped when `POSTHOG_*` isn't set.
   workspace permissions; the result carries the connection-page link.
 - **Cross-tab staleness:** `api_tokens` has no realtime channel, so a
   connection minted or revoked in one tab doesn't appear or disappear
-  in another tab's open `/profile` until that tab revalidates. In-tab
+  in another tab's open `/home/agents` until that tab revalidates. In-tab
   mutations revalidate (#228); a token minted by the OAuth exchange
   lands outside the browser entirely, so the list only catches it on
   the next read.

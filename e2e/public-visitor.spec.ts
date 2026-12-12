@@ -21,10 +21,10 @@ import { holdFor } from './support/quiet';
  *  page, and the invite page's own signed-out handling. */
 const PUBLIC_PATHS = [
   '/',
-  '/sign-in',
+  '/auth',
   '/contact',
   '/docs/mcp',
-  '/legal/privacy',
+  '/privacy',
   '/invite/not-a-real-token',
 ] as const;
 
@@ -80,7 +80,7 @@ test('a no-cookie visitor keeps every public page, unredirected and unerrored (#
       if (isInvite) {
         // The DESIGNED contract: sign-in, with this invite as the
         // return path — never a bare bounce, never the 401 face.
-        if (landed.pathname !== '/sign-in' || landed.searchParams.get('next') !== path)
+        if (landed.pathname !== '/auth' || landed.searchParams.get('next') !== path)
           problems.push(
             `${path}: landed on ${landed.pathname}${landed.search}, expected sign-in carrying the invite`,
           );

@@ -14,7 +14,7 @@ import { boardSurfaceSource } from './create-board-rt-source';
 import { noteEngagementEdit } from '../../InstallCard';
 import { useEntities } from '../../../lib/entity-store';
 import {
-  retireRtV2BoardTopics,
+  holdRtV2Board,
   rtV2RowDispatch,
   rtV2GapArm,
   setRtV2AuthorFaceResolver,
@@ -96,7 +96,7 @@ export type CommentBus = {
   on: (listener: (event: CommentBusEvent) => void) => () => boolean;
 };
 
-export function createBoardSync(props: RouteProps<'/b/:boardId'>) {
+export function createBoardSync(props: RouteProps<'/w/:workspaceId/b/:boardId'>) {
   const location = useLocation();
   // liveQuery: one shared channel per board, request-scoped on the server
   // (SSR renders the first value and closes), reconnecting on the client.
@@ -152,11 +152,10 @@ export function createBoardSync(props: RouteProps<'/b/:boardId'>) {
     () => props.params.boardId,
     (boardId) => {
       void entities.hydrateBoardFromCache(boardId);
-      // The v2 hub's cached pages are per-board (card #290): a param
-      // change retires every OTHER board's pages — the route component
-      // is reused, the previous board's chat/comments/events must not
-      // leak into the next board's first paint.
-      retireRtV2BoardTopics(boardId);
+      // The v2 hub's cached pages are per-board (card #290), held while the
+      // board is on screen: the route component is reused, so a param change
+      // releases the previous board's chat/comments/events.
+      return holdRtV2Board(boardId);
     },
   );
   // The v2 hub's author faces resolve from the roster FIRST (one fold,
@@ -169,7 +168,6 @@ export function createBoardSync(props: RouteProps<'/b/:boardId'>) {
       ? { display_name: member.display_name, avatar_url: member.avatar_url }
       : undefined;
   });
-  onCleanup(() => retireRtV2BoardTopics());
   // The rt v2 seam (card #289, the only browser path since #296 removed
   // the rt_v2_board flag): in the browser the engine consumes the v2
   // transport source through the SAME cachedStream wrapper — the initial
@@ -284,7 +282,7 @@ export function createBoardSync(props: RouteProps<'/b/:boardId'>) {
   // queue keeps any refused writes and the drain re-sends them once the
   // ceremony returns. A DOCUMENT load, not a client navigation: the
   // refused session leaves the router's query cache still answering
-  // getMe with the signed-in user, and a client navigation to /sign-in
+  // getMe with the signed-in user, and a client navigation to /auth
   // would bounce straight back here off its signed-in check — board and
   // sign-in would ping-pong while the cache is stale.
   createEffect(

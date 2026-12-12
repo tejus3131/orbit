@@ -164,7 +164,7 @@ export function TeamsSection(props: {
                 const admins = () => team.members.filter((m) => m.role === 'admin');
                 return (
                   <li class="group flex items-center gap-3 rounded-2xl border border-neutral-200 bg-white px-4 py-3 transition hover:border-indigo-300 dark:border-neutral-800 dark:bg-neutral-900 dark:hover:border-indigo-700">
-                    <a href={`/w/${props.workspaceId}/t/${team.id}`} class="min-w-0 flex-1">
+                    <a href={`/t/${team.id}`} class="min-w-0 flex-1">
                       <p class="truncate text-sm font-semibold">
                         @{team.name}
                         <Show when={team.description}>

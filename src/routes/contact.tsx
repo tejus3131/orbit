@@ -1,6 +1,6 @@
 // The contact page — a real reachable contact; every legal page links
 // here (docs/research/brand-and-legal.md, the "must have" set).
-import { LegalPage, LegalSection } from './legal/shell';
+import { LegalPage, LegalSection } from '../components/legal/LegalPage';
 import { brand } from '../lib/brand';
 
 export default function Contact() {
@@ -32,7 +32,7 @@ export default function Contact() {
         <p>
           The same address ({brand.contactEmail}) handles privacy requests — access, correction,
           deletion beyond the self-service flows, or a question about this data. See the{' '}
-          <a class="text-indigo-600 underline dark:text-indigo-400" href="/legal/privacy">
+          <a class="text-indigo-600 underline dark:text-indigo-400" href="/privacy">
             privacy policy
           </a>{' '}
           for what's self-service.

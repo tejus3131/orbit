@@ -31,6 +31,15 @@ that is kept.
 A shared link carries only the first row. It never carries your scroll,
 your filters' history or your collapsed lists.
 
+## What the address holds
+
+| Parameter         | Opens in the right panel                                   |
+| ----------------- | ---------------------------------------------------------- |
+| `card=<id>`       | that card                                                  |
+| `chat=1` or an id | the board's chat, at that message                          |
+| `settings=1`      | the board's settings                                       |
+| `on=<board>`      | the panel belongs to that board, not the one in the middle |
+
 ## What adds a step
 
 | You do                                                       | History                                                                 |
@@ -78,12 +87,13 @@ your filters' history or your collapsed lists.
 
 ## Opening Orbit
 
-| How you arrive                                | You get                                          |
-| --------------------------------------------- | ------------------------------------------------ |
-| a fresh open or after signing in              | **Home**, with "Continue: #12 on Roadmap" on top |
-| refresh, restored tab, back from another site | exactly where you were                           |
-| a link, email or push                         | the target                                       |
-| the installed app, resumed                    | exactly where you were                           |
+| How you arrive                                | You get                                                |
+| --------------------------------------------- | ------------------------------------------------------ |
+| a fresh open or after signing in              | **the last page you were on** (`/open`), else **Home** |
+| the landing page, `/`                         | the landing page, signed in or not                     |
+| refresh, restored tab, back from another site | exactly where you were                                 |
+| a link, email or push                         | the target                                             |
+| the installed app, resumed                    | exactly where you were                                 |
 
 ## Phones and the installed app
 

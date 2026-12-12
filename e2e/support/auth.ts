@@ -31,11 +31,11 @@ export async function magicLinkFrom(id: string): Promise<string> {
 /**
  * Sign `email` in. Starts from the current page when it is already the
  * sign-in page (so a `?next=` the app put there is kept), otherwise
- * from /sign-in.
+ * from /auth.
  */
 export async function signInWithMagicLink(page: Page, email: string): Promise<void> {
-  if (!new URL(page.url(), 'http://x').pathname.startsWith('/sign-in')) {
-    await page.goto('/sign-in');
+  if (!new URL(page.url(), 'http://x').pathname.startsWith('/auth')) {
+    await page.goto('/auth');
   }
   // Mail already in the inbox for this address is ignored by id, not by
   // timestamp — the Mailpit container's clock is not ours.

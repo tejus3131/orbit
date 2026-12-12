@@ -17,7 +17,7 @@ export function FlagSync(props: { me: () => MeProfile | null }) {
   // The same request-scoped query WorkspaceSwitcher reads — no extra
   // fetch, and the workspace list is already serialized for hydration.
   // #251 — this is PUBLIC CHROME, mounted for the no-cookie visitor on
-  // /sign-in and every public page, and the query refuses that visitor
+  // /auth and every public page, and the query refuses that visitor
   // positively now. The flag context for an anonymous visitor is
   // honestly "no workspace" (the switcher renders its empty face the
   // same way), so the anonymous visitor never reads the query HERE —

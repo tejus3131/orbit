@@ -115,14 +115,14 @@ test('consent → code → token exchange → the minted PAT drives the MCP serv
   });
 
   await test.step('revoke kills the PAT server-side and the connection leaves the profile list without a reload', async () => {
-    await gotoHydrated(page, '/profile');
+    await gotoHydrated(page, '/home/agents');
     const row = page.getByRole('link', { name: new RegExp(`${connectionName}.*Manage`) });
     await expect(row).toBeVisible();
     await row.click();
     await expect(page.getByRole('heading', { name: connectionName })).toBeVisible();
     await page.getByRole('button', { name: 'Revoke this connection' }).click();
     await page.getByRole('button', { name: 'Yes, revoke it' }).click();
-    await expect(page).toHaveURL('/profile');
+    await expect(page).toHaveURL('/home/agents');
 
     // The durable proof is server-side: the PAT is dead the moment the
     // revoke lands (401 invalid_token, RFC 6750).

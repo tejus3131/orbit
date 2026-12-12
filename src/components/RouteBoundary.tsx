@@ -67,7 +67,7 @@ function RouteError(props: { variant: StatusVariant; error: () => unknown; reset
     // a lie about what shipped.) A DOCUMENT load on the client, not a
     // client navigation (#251): the refused session leaves the
     // router's query cache still answering getMe with the signed-in
-    // user, and a client navigation to /sign-in would bounce straight
+    // user, and a client navigation to /auth would bounce straight
     // back off its signed-in check — route and sign-in ping-ponging
     // while the cache is stale.
     if (isAuthRequired(props.error()) && !import.meta.env.SSR) {

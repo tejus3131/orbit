@@ -26,7 +26,15 @@ import {
   type Page,
 } from './support/test';
 
-import { card, column, gotoHydrated, liveBoard, scrollToCard } from './support/board';
+import {
+  card,
+  column,
+  gotoHydrated,
+  liveBoard,
+  scrollToCard,
+  BOARDS_PATH,
+  openFromHome,
+} from './support/board';
 import { magicLinkFrom, messageIds, signInWithMagicLink } from './support/auth';
 import {
   dropMidSend,
@@ -37,7 +45,7 @@ import {
   slow3G,
 } from './support/network';
 import { waitForQuiet } from './support/quiet';
-import { authFile, BOARDS, ROLES } from './support/seed';
+import { authFile, BOARDS, ROLES, WORKSPACE_ALPHA } from './support/seed';
 
 /** A fresh signed-in context — the journey owns its network condition. */
 async function memberContext(browser: Browser): Promise<BrowserContext> {
@@ -208,7 +216,7 @@ test('slow 3G: navigate, write and move still complete', async ({ browser }, tes
     // already current) are both valid landings — same dance as
     // openWorkspace, inlined because a second full load of `/` is
     // another slow-hop round trip this journey doesn't need.
-    await page.goto('/', { timeout: 90_000 });
+    await page.goto(BOARDS_PATH, { timeout: 90_000 });
     await page.waitForFunction(
       () => (globalThis as { _$HY?: { done?: boolean } })._$HY?.done === true,
     );
@@ -372,7 +380,7 @@ test('session expired: a board deep link bounces to sign-in and back', async ({ 
     // SSR renders the 401 page (a mid-stream redirect would lie about
     // what shipped); the client boundary then signs the route out to
     // the sign-in page with the board as the return path.
-    await page.waitForURL(/\/sign-in\?next=/, { timeout: 15_000 });
+    await page.waitForURL(/\/auth\?next=/, { timeout: 15_000 });
     await signInWithMagicLink(page, ROLES.member.email);
 
     // The ceremony returns to the board, signed in as Mia.
@@ -458,7 +466,7 @@ test('session removed mid-use: the rename survives the sign-in round trip (#251)
     // document load answers to the auth-guard's sign-in carrying THIS
     // board — and the kept record waits untouched in the durable queue.
     await trayPanel(page).getByRole('button', { name: 'Sign in' }).click();
-    await page.waitForURL(/\/sign-in\?next=/, { timeout: 15_000 });
+    await page.waitForURL(/\/auth\?next=/, { timeout: 15_000 });
 
     // The same account signs back in and lands on the SAME board, where
     // the kept record re-sent after the ceremony: the new name is the
@@ -551,7 +559,7 @@ test('session removed: a kept record ACKed by another page shows on the returned
     });
 
     await traySignIn.click();
-    await page.waitForURL(/\/sign-in\?next=/, { timeout: 15_000 });
+    await page.waitForURL(/\/auth\?next=/, { timeout: 15_000 });
     const before = await messageIds(ROLES.member.email);
     await page.getByLabel('Email').fill(ROLES.member.email);
     await page.getByRole('button', { name: 'Email me a sign-in link' }).click();
@@ -638,21 +646,19 @@ test('session removed: an in-app trip to the dashboard ends at sign-in, never th
     // The cookie jar is emptied while the tab stays open.
     await removeSession(context);
 
-    // The nav logo is an in-app navigation (no document load, no
-    // auth-guard 302): the dashboard's reads must refuse the dead
-    // session and leave for sign-in — the zero-workspace card can
-    // never paint. (The href carries no `next`: the return path IS
-    // the root, which signInHref leaves bare by design.)
-    await page.locator('nav a[href="/"]').click();
-    await page.waitForURL(/\/sign-in/, { timeout: 15_000 });
+    // The left pane is an in-app navigation (no document load, no
+    // auth-guard 302): the overview's reads must refuse the dead session
+    // and leave for sign-in — never an empty workspace.
+    await page.getByRole('link', { name: 'Overview' }).click();
+    await page.waitForURL(/\/auth\?next=/, { timeout: 15_000 });
 
-    // The ceremony returns to the dashboard (the root is the magic
-    // link's default landing), and the honest state is back: the device
-    // kept its workspace choice, so the boards are there. The FAKE was
-    // the zero-workspace CTA over a dead read.
+    // The ceremony returns to the workspace it left, boards and all.
     await signInWithMagicLink(page, ROLES.member.email);
-    await expect(page).toHaveURL(/\/$/, { timeout: 30_000 });
-    await expect(page.getByRole('link', { name: 'Roadmap' })).toBeVisible({ timeout: 25_000 });
+    await expect(page).toHaveURL(new RegExp(`/(w/${WORKSPACE_ALPHA}|home)$`), { timeout: 30_000 });
+    if (page.url().endsWith('/home')) await openFromHome(page, 'Seed Alpha');
+    await expect(page.locator('[data-boards]').getByRole('link', { name: 'Roadmap' })).toBeVisible({
+      timeout: 25_000,
+    });
   } finally {
     await context.close();
   }

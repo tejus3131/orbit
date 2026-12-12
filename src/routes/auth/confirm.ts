@@ -12,6 +12,7 @@ import type { RequestEvent, ResponseStub } from '@solidjs/web';
 import type { VerifyOtpParams } from '@supabase/supabase-js';
 import { stringifySetCookie } from 'cookie';
 
+import { OPEN } from '../../lib/nav/addresses';
 import { safeNext } from '../../lib/next-path';
 import { createSupabaseRequestClient } from '../../server/supabase';
 
@@ -74,13 +75,13 @@ export const GET: APIHandler = async (event) => {
       oauthError === 'access_denied'
         ? 'Sign-in was cancelled — nothing was shared.'
         : 'The sign-in provider reported a problem — try again.';
-    return redirectTo(e, `/sign-in?error=${encodeURIComponent(message)}`);
+    return redirectTo(e, `/auth?error=${encodeURIComponent(message)}`);
   }
 
   if (!code && !(tokenHash && type)) {
     return redirectTo(
       e,
-      `/sign-in?error=${encodeURIComponent('That sign-in link is incomplete — request a new one.')}`,
+      `/auth?error=${encodeURIComponent('That sign-in link is incomplete — request a new one.')}`,
     );
   }
 
@@ -97,7 +98,7 @@ export const GET: APIHandler = async (event) => {
   }
   if (error) {
     const message = confirmError(error.code ?? null, error.message);
-    return redirectTo(e, `/sign-in?error=${encodeURIComponent(message)}`);
+    return redirectTo(e, `/auth?error=${encodeURIComponent(message)}`);
   }
   // One-hop landing from the sign-in cookie (invite flow): same-origin
   // paths only, consumed on use. The cookie value is URL-encoded
@@ -112,8 +113,8 @@ export const GET: APIHandler = async (event) => {
       decodedNext = null;
     }
   }
-  const safeNextPath = safeNext(decodedNext) ?? '/';
-  if (safeNextPath !== '/') {
+  const safeNextPath = safeNext(decodedNext) ?? OPEN;
+  if (decodedNext) {
     e.response.headers.append(
       'set-cookie',
       stringifySetCookie({ name: 'ob_next', value: '', path: '/', sameSite: 'lax', maxAge: 0 }),

@@ -5,7 +5,7 @@
 //
 // Every path falls into one of three buckets:
 //  * app     — needs a session; signed-out document requests 302 to
-//              /sign-in?next=<path+query>.
+//              /auth?next=<path+query>.
 //  * public  — the explicit allow-list below; always passes through.
 //  * unknown — anything else (typos, /_server RPC, build assets, files in
 //              public/) passes through too. Gating unknown paths would turn
@@ -18,25 +18,35 @@
 // The session check is cookie PRESENCE only — no network. A present but
 // expired or revoked session passes the gate and fails in the server
 // function with AuthRequiredError instead; verifying the JWT here
-// (getClaims) is a separate card.
+// (getClaims) is a separate card. `/auth` is the one exception: sending
+// someone on from it on a dead cookie would bounce them between it and the
+// page that refused them, so there the session is checked with Auth, the
+// same gate the pages' profile read uses (a revoked one fails both).
 import type { StartMiddleware } from '@solidjs/vite-plugin';
 import { parseCookie } from 'cookie';
 
-import { signInHref } from '../lib/next-path';
-
-/** Route families that render user data and need a session. */
-const APP_PREFIXES = ['/b/', '/w/', '/u/', '/connection/'] as const;
-const APP_EXACT = ['/profile', '/search'] as const;
+import { OPEN, isAppPath } from '../lib/nav/addresses';
+import { safeNext, signInHref } from '../lib/next-path';
+import { requireFreshUser } from '../lib/require-user';
+import { createSupabaseRequestClient } from './supabase';
 
 /** Public surfaces: each one either needs no session or handles the
  *  signed-out case itself (the consent page's sign-in panel, the invite
  *  page's own redirect, the playground's server gate, API routes that
  *  answer with a 401 rather than an HTML redirect). */
-const PUBLIC_EXACT = ['/', '/sign-in', '/contact', '/mcp/authorize'] as const;
+const PUBLIC_EXACT = [
+  '/',
+  '/auth',
+  '/terms',
+  '/privacy',
+  '/contact',
+  '/blog',
+  '/mcp/authorize',
+] as const;
 const PUBLIC_PREFIXES = [
   '/auth/',
   '/docs/',
-  '/legal/',
+  '/blog/',
   '/invite/',
   '/api/',
   '/.well-known/',
@@ -54,7 +64,7 @@ function matches(path: string, exact: readonly string[], prefixes: readonly stri
 export function routeAccess(pathname: string): RouteAccess {
   // The public list wins: it is the explicit allow-list.
   if (matches(pathname, PUBLIC_EXACT, PUBLIC_PREFIXES)) return 'public';
-  if (matches(pathname, APP_EXACT, APP_PREFIXES)) return 'app';
+  if (isAppPath(pathname)) return 'app';
   return 'unknown';
 }
 
@@ -75,15 +85,40 @@ export const authGuard: StartMiddleware = (event, next) => {
   // server function answers for itself.
   if (request.method !== 'GET' && request.method !== 'HEAD') return next();
   const url = new URL(request.url);
+  // Sign-in is for the signed out: a signed-in visitor is sent on before
+  // anything renders. A failed link or provider (`error`) still shows.
+  if (url.pathname === '/auth') {
+    if (url.searchParams.has('error')) return next();
+    if (!hasSessionCookie(request.headers.get('cookie'))) return next();
+    return signedIn().then((yes) => {
+      if (!yes) return next();
+      const response = redirectTo(safeNext(url.searchParams.get('next')) ?? OPEN);
+      // The check may have rotated the session: the new cookies ride along.
+      for (const cookie of event.response.headers.getSetCookie()) {
+        response.headers.append('set-cookie', cookie);
+      }
+      return response;
+    });
+  }
   if (routeAccess(url.pathname) !== 'app') return next();
   if (hasSessionCookie(request.headers.get('cookie'))) return next();
+  return redirectTo(signInHref(url.pathname + url.search));
+};
+
+/** Unverifiable (Auth unreachable) is not signed in: show the page. */
+async function signedIn(): Promise<boolean> {
+  try {
+    return (await requireFreshUser(createSupabaseRequestClient())) !== null;
+  } catch {
+    return false;
+  }
+}
+
+function redirectTo(location: string): Response {
   return new Response(null, {
     status: 302,
-    headers: {
-      Location: signInHref(url.pathname + url.search),
-      // Session-dependent: a shared cache must never replay it to a
-      // signed-in visitor.
-      'Cache-Control': 'private, no-store',
-    },
+    // Session-dependent: a shared cache must never replay it to the other
+    // kind of visitor.
+    headers: { Location: location, 'Cache-Control': 'private, no-store' },
   });
-};
+}

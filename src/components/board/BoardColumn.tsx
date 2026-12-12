@@ -332,6 +332,7 @@ export function BoardColumn(props: {
       <Show when={!props.collapsed}>
         <div
           data-cards-scroll
+          data-scroll-area={`list:${props.list.id}`}
           // Keyboard-reachable (#181/axe scrollable-region-focusable): a
           // windowed long column is a real scroll region — arrows and
           // PgUp/PgDn must move it without a pointer.
@@ -423,6 +424,7 @@ export function BoardColumn(props: {
                 <article
                   data-card
                   data-card-id={card.id}
+                  data-scroll-item={card.id}
                   draggable={props.canEdit ? 'true' : undefined}
                   // The pointer journey (card #139): the drawer's two
                   // streams warm while the card is under the cursor —

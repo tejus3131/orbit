@@ -3,7 +3,7 @@
 // it. Every name carries a run id so reruns never collide.
 import { expect, test } from './support/test';
 
-import { card, column, gotoHydrated, openWorkspace } from './support/board';
+import { card, column, gotoHydrated, openWorkspace, openFromHome } from './support/board';
 import { waitForQuiet } from './support/quiet';
 import { authFile } from './support/seed';
 
@@ -20,11 +20,11 @@ test(
     const renamed = `${title} (renamed)`;
 
     await test.step('create the board from home', async () => {
-      await openWorkspace(page, 'Seed Alpha');
+      await openWorkspace(page);
       await page.getByRole('button', { name: '+ New board' }).click();
       await page.getByPlaceholder('Q4 launch, Bug triage…').fill(boardName);
       await page.getByRole('button', { name: 'Create board' }).click();
-      await page.getByRole('link', { name: boardName }).click();
+      await page.locator('[data-boards]').getByRole('link', { name: boardName }).click();
       await expect(page).toHaveURL(/\/b\/[0-9a-f-]{36}$/);
       // New boards start with the default lists.
       await expect(column(page, 'To do')).toBeVisible();
@@ -107,7 +107,7 @@ test(
 // after it shifted by one and the dashboard hydrated detached: dead
 // buttons, frozen list. j0's journeys hold the whole family.
 test('home is interactive on a full page load', async ({ page }) => {
-  await gotoHydrated(page, '/');
-  await page.getByRole('button', { name: /^Seed Alpha .*Open/ }).click();
+  await gotoHydrated(page, '/home');
+  await openFromHome(page, 'Seed Alpha');
   await expect(page.getByPlaceholder('Search boards…')).toBeVisible({ timeout: 5_000 });
 });

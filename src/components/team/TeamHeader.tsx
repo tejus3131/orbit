@@ -120,7 +120,7 @@ export function TeamHeader(props: {
           </Show>
         </div>
         <a
-          href={`/w/${props.workspaceId}/members`}
+          href={`/w/${props.workspaceId}/people`}
           class="shrink-0 rounded-lg border border-neutral-300 px-3 py-1.5 text-sm font-medium hover:bg-neutral-50 dark:border-neutral-700 dark:hover:bg-neutral-800"
         >
           ← Members

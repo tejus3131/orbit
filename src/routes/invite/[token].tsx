@@ -14,6 +14,7 @@ import { captureInviteAccepted } from '../../lib/telemetry';
 import { errorMessage } from '../../lib/error-message';
 import { errorCodeOf, type ErrorCode } from '../../lib/errors/catalogue';
 import { brand } from '../../lib/brand';
+import { workspacePath } from '../../lib/nav/addresses';
 
 export default function AcceptInvite(props: RouteProps<'/invite/:token'>) {
   const navigate = useNavigate();
@@ -46,7 +47,7 @@ export default function AcceptInvite(props: RouteProps<'/invite/:token'>) {
           // is mounted on this page too). Leave quietly instead of
           // stranding the page in "Joining…" with no terminal state —
           // navigating home writes nothing, so the newer choice stands.
-          navigate('/');
+          navigate('/home');
           return;
         }
         if (result?.workspaceId) {
@@ -55,12 +56,12 @@ export default function AcceptInvite(props: RouteProps<'/invite/:token'>) {
           captureInviteAccepted({ daysSinceInvite: result.daysSinceInvite ?? null });
           // Joined + this device's workspace cookie switched. Refresh the
           // workspace list (the "current" flag reads the cookie) and land
-          // on the dashboard.
+          // in the workspace.
           revalidate('workspaces');
           // Tell everyone already viewing the workspace: the member list
           // gains this row NOW (provisional until the echo retires it).
           void broadcastMemberJoinedFor(result.workspaceId);
-          navigate('/');
+          navigate(workspacePath(result.workspaceId));
         }
       } catch (err) {
         // Genuine failures only — redirects resolved above.
@@ -101,7 +102,7 @@ export default function AcceptInvite(props: RouteProps<'/invite/:token'>) {
                 </p>
               </Show>
               <a
-                href="/"
+                href="/home"
                 class="mt-5 inline-block rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-500"
               >
                 Go to {brand.name}

@@ -134,7 +134,7 @@ describe('POST /api/csp-report', () => {
       blocked: 'inline',
     });
     expect(lines[1]).toMatchObject({
-      route: 'dashboard',
+      route: 'landing',
       directive: 'style-src', // violatedDirective, when effective is absent
       blocked: 'https://fonts.example',
     });

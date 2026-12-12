@@ -99,7 +99,11 @@ async function contextFor(supabase: Client, row: NewNotification): Promise<Ctx> 
   const actorId = row.actorId ?? null;
   const subjectId = row.subjectId ?? null;
   // Board-scope rows (chat + its mentions) land with the chat panel open.
-  const url = boardId ? (cardId ? `/b/${boardId}?card=${cardId}` : `/b/${boardId}?chat=1`) : '/';
+  const url = boardId
+    ? cardId
+      ? `/b/${boardId}?card=${cardId}`
+      : `/b/${boardId}?chat=1`
+    : '/home';
   const teamId = row.subjectTeamId ?? null;
   const [board, card, actor, subject, team] = await Promise.all([
     boardId
@@ -166,7 +170,7 @@ function payloadFor(row: NewNotification, ctx: Ctx, recipient: string): PushPayl
       return {
         title: `${ctx.actorName} asked you to grant ${ctx.subjectName} access to ${ctx.boardName}`,
         body: fallbackBody,
-        url: row.boardId ? `/b/${row.boardId}` : '/',
+        url: row.boardId ? `/b/${row.boardId}` : '/home',
         tag: `${row.boardId}:${row.subjectId}:${row.subjectTeamId ?? ''}`,
       };
     case 'access_provided':
@@ -183,7 +187,7 @@ function payloadFor(row: NewNotification, ctx: Ctx, recipient: string): PushPayl
       return {
         title: `${ctx.actorName} denied ${ctx.subjectName}'s access request`,
         body: `for ${ctx.boardName}`,
-        url: '/',
+        url: '/home',
         tag: `${row.boardId}:${row.subjectId}:${row.subjectTeamId ?? ''}:denied`,
       };
     case 'access_granted':
@@ -197,14 +201,14 @@ function payloadFor(row: NewNotification, ctx: Ctx, recipient: string): PushPayl
       return {
         title: `${ctx.actorName} removed your access to ${ctx.boardName}`,
         body: '',
-        url: '/',
+        url: '/home',
         tag: row.boardId ?? row.kind,
       };
     case 'role_changed':
       return {
         title: `${ctx.actorName} made you ${row.body ?? 'a member'}`,
         body: '',
-        url: '/',
+        url: '/home',
         tag: 'role',
       };
     case 'chat':
@@ -219,14 +223,14 @@ function payloadFor(row: NewNotification, ctx: Ctx, recipient: string): PushPayl
       return {
         title: `${ctx.actorName} added you to @${ctx.teamName}`,
         body: '',
-        url: '/',
+        url: '/home',
         tag: row.subjectTeamId ?? 'team',
       };
     case 'team_removed':
       return {
         title: `${ctx.actorName} removed you from @${ctx.teamName}`,
         body: '',
-        url: '/',
+        url: '/home',
         tag: row.subjectTeamId ?? 'team',
       };
     case 'workspace_purged':
@@ -235,14 +239,14 @@ function payloadFor(row: NewNotification, ctx: Ctx, recipient: string): PushPayl
       return {
         title: `${ctx.actorName} purged every board in this workspace`,
         body: row.body ?? '',
-        url: '/',
+        url: '/home',
         tag: 'workspace_purged',
       };
     case 'invite':
       return {
         title: `${ctx.actorName} invited you to ${row.body ?? 'a workspace'}`,
         body: 'Tap to accept',
-        url: row.href ?? '/',
+        url: row.href ?? '/home',
         tag: 'invite',
       };
   }

@@ -26,11 +26,12 @@ import {
 } from '../../../lib/workspace-ops';
 import { applyBoardOp, echoBoardOp, guardsFor, tempIdsFor } from '../../../lib/board-ops';
 import { setBoardAccess, type Member } from '../../../lib/workspaces';
+import { showToast } from '../../../lib/toasts';
 import type { BoardSync, CommentOp } from './create-board-sync';
 import type { WorkspaceSync } from './create-workspace-sync';
 
 export function createBoardActions(
-  props: RouteProps<'/b/:boardId'>,
+  props: RouteProps<'/w/:workspaceId/b/:boardId'>,
   sync: BoardSync,
   ws: WorkspaceSync,
 ) {
@@ -53,7 +54,7 @@ export function createBoardActions(
       if (!hadRoleHere) return; // still loading — nothing lost yet
       revalidate('workspaces');
       revalidate('boards');
-      navigate('/');
+      navigate('/home');
     },
   );
   const myRole = () => detail().myRole;
@@ -315,7 +316,8 @@ export function createBoardActions(
           name: view().board.name,
         },
       });
-      navigate('/');
+      showToast({ message: `Retired “${view().board.name}”. Settings can bring it back.` });
+      navigate('/home');
     } catch (error) {
       setDeleting(false);
       setSettingsError(errorMessage(error, 'Could not retire the board'));

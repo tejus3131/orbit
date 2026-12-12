@@ -20,8 +20,8 @@ Public pages have no panes, load without signing in, and share one header
 **Wants:** to know what this is and whether to try it.
 **Today:** the name, a line and a sign-in link.
 **Proposed (#186):** one sentence, a live demo board, how people and agents
-share it, why to trust it, questions, **Start free**. Signed in, `/` sends
-you to Home (#185).
+share it, why to trust it, questions, **Start free**. Signed in, the page is the
+same; its nav button reads **Home** instead of **Sign in** (#185).
 
 ### A2 · Privacy, terms, contact
 

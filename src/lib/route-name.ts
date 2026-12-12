@@ -6,16 +6,20 @@
 
 /** Map a pathname to its stable route name — never the raw path. */
 export function routeNameOf(pathname: string): string {
-  if (pathname === '/' || pathname === '') return 'dashboard';
+  if (pathname === '/' || pathname === '') return 'landing';
+  if (pathname === '/home') return 'home';
+  if (pathname.startsWith('/home/agents/')) return 'connection';
+  if (pathname.startsWith('/home/')) return 'profile';
   if (pathname === '/search') return 'search';
-  if (pathname === '/profile') return 'profile';
-  if (pathname.startsWith('/b/')) return 'board';
-  if (pathname.startsWith('/w/') && pathname.endsWith('/members')) return 'members';
-  if (pathname.startsWith('/w/') && pathname.includes('/tags/')) return 'tags';
-  if (pathname.startsWith('/w/') && pathname.includes('/t/')) return 'team';
-  if (pathname.startsWith('/w/')) return 'ws-detail';
-  if (pathname.startsWith('/u/')) return 'profile-view';
-  if (pathname.startsWith('/connection/')) return 'connection';
+  if (pathname.startsWith('/b/') || /^\/w\/[^/]+\/b\//.test(pathname)) return 'board';
+  if (/^\/w\/[^/]+\/t\//.test(pathname)) return 'team';
+  if (/^\/w\/[^/]+\/p\//.test(pathname)) return 'profile-view';
+  if (pathname.startsWith('/w/') && pathname.endsWith('/people')) return 'members';
+  if (pathname.startsWith('/w/') && pathname.endsWith('/settings')) return 'ws-settings';
+  if (pathname.startsWith('/w/') && pathname.includes('/tags')) return 'tags';
+  if (pathname.startsWith('/w/')) return 'dashboard';
+  if (pathname.startsWith('/t/')) return 'team';
+  if (pathname.startsWith('/p/') || pathname.startsWith('/u/')) return 'profile-view';
   if (pathname.startsWith('/invite/')) return 'invite';
   return 'other';
 }

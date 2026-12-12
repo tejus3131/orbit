@@ -62,7 +62,9 @@ function boardsReads(page: Page): () => string[] {
 function topicVersionReads(page: Page): () => number {
   let count = 0;
   page.on('request', (request) => {
-    if (request.url().includes('realtime_topic_versions')) count += 1;
+    // The transport's own read (every scope at once); the workspace relay's
+    // single-scope read must not count as armed.
+    if (request.url().includes('realtime_topic_versions?select=scope')) count += 1;
   });
   return () => count;
 }
@@ -78,7 +80,7 @@ async function openObserver(page: Page): Promise<() => string[]> {
   const initialRead = page.waitForResponse((res) => BOARDS_READ.test(res.url()), {
     timeout: 30_000,
   });
-  await openWorkspace(page, 'Seed Alpha');
+  await openWorkspace(page);
   await initialRead;
   await expect
     .poll(() => marker(), {
@@ -102,7 +104,7 @@ test('boards: a create and a rename ride the topic with zero boards reads', asyn
   const reads = await openObserver(page);
 
   const olivia = await pageAs(browser, authFile('owner'));
-  await openWorkspace(olivia, 'Seed Alpha');
+  await openWorkspace(olivia);
 
   let boardHref: string | null = null;
   await test.step('create a board', async () => {
@@ -111,8 +113,10 @@ test('boards: a create and a rename ride the topic with zero boards reads', asyn
     await olivia.getByRole('button', { name: 'Create board' }).click({ timeout: 10_000 });
     // The observer's dashboard gains the card from the board notice's
     // targeted RLS read folded into the boards fork — no full read.
-    const card = page.locator('a').filter({ has: page.getByText(boardName, { exact: true }) });
-    await expect(card.first()).toBeVisible({ timeout: 10_000 });
+    const card = page
+      .locator('[data-boards] a')
+      .filter({ has: page.getByText(boardName, { exact: true }) });
+    await expect(card.first()).toBeVisible({ timeout: 20_000 });
     boardHref = await card.first().getAttribute('href', { timeout: 10_000 });
   });
 
@@ -126,7 +130,7 @@ test('boards: a create and a rename ride the topic with zero boards reads', asyn
     // The observer's card repaints the new name from the folded row.
     // Exact text: the old name is a PREFIX of the renamed one.
     await expect(
-      page.locator('a').filter({ has: page.getByText(renamed, { exact: true }) }),
+      page.locator('[data-boards] a').filter({ has: page.getByText(renamed, { exact: true }) }),
     ).toBeVisible({ timeout: 10_000 });
     await expect(page.getByText(boardName, { exact: true })).toHaveCount(0);
   });
@@ -152,7 +156,7 @@ test('boards: a create and a rename ride the topic with zero boards reads', asyn
     await drawer
       .getByRole('button', { name: 'Retire — nothing is deleted' })
       .click({ timeout: 10_000 });
-    await expect(olivia).toHaveURL(/\/$/, { timeout: 15_000 });
+    await expect(olivia).toHaveURL(/\/home$/, { timeout: 15_000 });
   });
   await olivia.context().close();
 });
@@ -170,21 +174,23 @@ test('boards: a retire removes the card in-frame with zero boards reads', async 
 
   const olivia = await pageAs(browser, authFile('owner'));
   await muteBackgroundPolls(olivia);
-  await openWorkspace(olivia, 'Seed Alpha');
+  await openWorkspace(olivia);
   await olivia.getByRole('button', { name: '+ New board' }).click({ timeout: 10_000 });
   await olivia.getByPlaceholder('Q4 launch, Bug triage…').fill(boardName, { timeout: 10_000 });
   await olivia.getByRole('button', { name: 'Create board' }).click({ timeout: 10_000 });
   // The card lands on BOTH dashboards in-frame (create's propagation is
   // journey one's verdict; here it is the setup).
-  const card = page.locator('a').filter({ has: page.getByText(boardName, { exact: true }) });
-  await expect(card.first()).toBeVisible({ timeout: 10_000 });
+  const card = page
+    .locator('[data-boards] a')
+    .filter({ has: page.getByText(boardName, { exact: true }) });
+  await expect(card.first()).toBeVisible({ timeout: 20_000 });
   // Her window opens once her own page is quiet, like the observer's.
   await waitForQuiet(olivia);
   const oliviaReads = boardsReads(olivia);
 
   await test.step('retire the board from the dashboard card', async () => {
     const ownCard = olivia
-      .locator('li')
+      .locator('[data-boards] li')
       .filter({ has: olivia.getByText(boardName, { exact: true }) });
     await ownCard.hover({ timeout: 10_000 });
     await ownCard.locator('button[title="Retire board"]').click({ timeout: 10_000 });

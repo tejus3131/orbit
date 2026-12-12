@@ -16,5 +16,5 @@ export const membershipChangedJourney = async (navigate?: Navigator): Promise<vo
   // after a role change or a policy change.
   revalidate('my-ws-choices');
   const list = await getMyWorkspaces();
-  if (navigate && !list.some((ws) => ws.current)) navigate('/');
+  if (navigate && !list.some((ws) => ws.current)) navigate('/home');
 };

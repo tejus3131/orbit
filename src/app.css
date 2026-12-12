@@ -386,3 +386,110 @@ textarea:where(:not([data-orb])) {
 .flash-revert {
   animation: orb-flash-revert 1.2s ease-out 2;
 }
+
+/* ── the app frame (ADR-0036) ───────────────────────────────────────────── */
+.orb-frame {
+  display: flex;
+  height: 100dvh;
+  overflow: hidden;
+}
+.orb-content {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+}
+/* The middle is what you work in: it takes the room and scrolls itself. */
+.orb-content > main {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+}
+/* The right panel sits beside the middle and never dims or blocks it. */
+.orb-panel {
+  position: relative;
+  width: 440px;
+  max-width: 60%;
+  flex-shrink: 0;
+  min-height: 0;
+}
+.orb-left {
+  display: flex;
+  flex-direction: column;
+  width: 248px;
+  flex-shrink: 0;
+  min-height: 0;
+}
+.orb-rail {
+  display: none;
+}
+.orb-frame[data-left='hidden'] .orb-left {
+  display: none;
+}
+.orb-frame[data-left='hidden'] .orb-rail {
+  display: flex;
+}
+/* Narrower windows show a rail; the pane opens over the middle. */
+@media (max-width: 839px) {
+  .orb-left,
+  .orb-frame[data-left='hidden'] .orb-left {
+    display: none;
+  }
+  .orb-rail {
+    display: flex;
+  }
+  .orb-frame[data-left-over='true'] .orb-left {
+    display: flex;
+    position: fixed;
+    inset-block: 0;
+    left: 0;
+    z-index: 45;
+    box-shadow: var(--orb-shadow-3);
+  }
+}
+@media (min-width: 840px) and (max-width: 1199px) {
+  .orb-frame:has(.orb-panel):not([data-left-over='true']) .orb-left {
+    display: none;
+  }
+  .orb-frame:has(.orb-panel) .orb-rail {
+    display: flex;
+  }
+  .orb-frame[data-left-over='true']:has(.orb-panel) .orb-left {
+    display: flex;
+    position: fixed;
+    inset-block: 0;
+    left: 0;
+    z-index: 45;
+    box-shadow: var(--orb-shadow-3);
+  }
+}
+@media (max-width: 839px) {
+  .orb-panel {
+    position: fixed;
+    top: 3rem;
+    bottom: 0;
+    right: 0;
+    z-index: 40;
+    max-width: 100%;
+    box-shadow: var(--orb-shadow-2);
+  }
+}
+@media (max-width: 599px) {
+  .orb-panel {
+    width: 100% !important;
+  }
+}
+
+/* The connection pill sits in the bottom left corner, clear of the left pane:
+   its account row and menu live there. */
+.orb-conn {
+  left: 1rem;
+}
+@media (min-width: 840px) {
+  body:has(.orb-frame[data-left='open']) .orb-conn {
+    left: calc(248px + 1rem);
+  }
+}
+body:has(.orb-frame[data-left-over='true']) .orb-conn {
+  left: calc(248px + 1rem);
+}

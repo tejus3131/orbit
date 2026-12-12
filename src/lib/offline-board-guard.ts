@@ -3,6 +3,7 @@
 // always. Reaching an unsaved board by URL still lands on the board
 // route's own offline page.
 import { cacheGet } from './cache';
+import { boardIn } from './nav/panel';
 import { connectivity } from './offline-state';
 
 /**
@@ -22,7 +23,7 @@ export function installOfflineBoardGuard(
     if (!(anchor instanceof HTMLAnchorElement) || anchor.target) return;
     const url = new URL(anchor.href);
     if (url.origin !== location.origin) return;
-    const boardId = /^\/b\/([^/]+)$/.exec(url.pathname)?.[1];
+    const boardId = boardIn(url.pathname);
     if (!boardId) return;
     event.preventDefault();
     void cacheGet(`board:${boardId}`).then((saved) => {

@@ -149,11 +149,9 @@ test('chat, comments and timeline ride the board topic with zero boardStream rea
     const body = `RT29 comment ${run}`;
     const edited = `${body} (edited)`;
     // The drawer stacks on the same right side as the chat panel — close
-    // it on both pages first (one panel, one owner). The open panel's
-    // own backdrop is the close gesture (it sits above the header
-    // toggle); clicking its left edge lands on the overlay.
-    await page.locator('div.fixed.inset-0.z-40').click({ position: { x: 10, y: 300 } });
-    await olivia.locator('div.fixed.inset-0.z-40').click({ position: { x: 10, y: 300 } });
+    // it on both pages first (one panel, one owner).
+    await page.getByRole('complementary').getByTitle('Close').click();
+    await olivia.getByRole('complementary').getByTitle('Close').click();
     await scrollToCard(page, 'Seed card 1');
     await card(page, 'Seed card 1').click();
     const miaDrawer = page.getByRole('complementary');

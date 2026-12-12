@@ -26,9 +26,11 @@ import {
   captureTagApplied,
 } from '../../../lib/telemetry';
 import { useOffline } from '../../../lib/use-offline';
+import { connectivity } from '../../../lib/offline-state';
+import { showToast } from '../../../lib/toasts';
 import type { BoardSync } from './create-board-sync';
 
-export function createBoardOps(props: RouteProps<'/b/:boardId'>, sync: BoardSync) {
+export function createBoardOps(props: RouteProps<'/w/:workspaceId/b/:boardId'>, sync: BoardSync) {
   const { view, me, engine, runOp } = sync;
   const entities = useEntities();
 
@@ -100,6 +102,14 @@ export function createBoardOps(props: RouteProps<'/b/:boardId'>, sync: BoardSync
   const toggleResolve = (cardId: string, resolved: boolean) => {
     // Same capture rule as addCard above — the closure fires untracked.
     const boardId = props.params.boardId;
+    // The card leaves the board: say what went, with the way back.
+    if (resolved && connectivity() !== 'offline') {
+      const number = view().cards.find((card) => card.id === cardId)?.number;
+      showToast({
+        message: number ? `Finished #${number}` : 'Card finished',
+        action: { label: 'Undo', run: () => toggleResolve(cardId, false) },
+      });
+    }
     runOp(
       {
         kind: 'resolve-card',

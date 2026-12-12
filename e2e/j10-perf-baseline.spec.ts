@@ -160,7 +160,7 @@ test('perf journey: dashboard → board → card → chat → back', async ({ pa
   // hook (lib/perf.ts); localStorage persists the flag for the context.
   // Polled, not instant: the hook installs with the client render, which
   // can land a beat after hydration flags done on a warm server.
-  await timed('boot-and-flag', () => gotoHydrated(page, '/legal/terms?perf=1'));
+  await timed('boot-and-flag', () => gotoHydrated(page, '/terms?perf=1'));
   await expect
     .poll(() =>
       page.evaluate(() => typeof (window as { __orbPerf?: unknown }).__orbPerf === 'function'),
@@ -262,24 +262,22 @@ test('perf journey: dashboard → board → card → chat → back', async ({ pa
     db.close();
   });
 
-  // 1. Dashboard — enter home via the header logo (the #154 full-load
-  //    hydration workaround, support/board.ts openHome), then open the
-  //    first workspace when none is current yet (the same shape
-  //    openWorkspace uses in J3, target-agnostic: whatever workspace the
-  //    perf account owns — Seed Alpha locally, its own on preview).
+  // 1. Boards — a full load of Home (the boards source mounts with the
+  //    app frame), then into the first workspace in the left pane: whatever
+  //    the perf account is in (Seed Alpha locally, its own on preview).
   await timed('dashboard', async () => {
-    await page.getByRole('navigation').getByRole('link', { name: /Orbit/ }).click();
-    const pick = page.getByRole('button', { name: /Open →$/ }).first();
-    const boardsSearch = page.getByPlaceholder('Search boards…');
+    await gotoHydrated(page, '/home');
+    const workspace = page
+      .getByRole('navigation', { name: 'Main' })
+      .locator('a[href^="/w/"]')
+      .first();
     const createWorkspace = page.getByRole('heading', { name: 'Create your workspace' });
-    await expect(pick.or(boardsSearch).or(createWorkspace).first()).toBeVisible();
-    // The workspace picker offers creation too, so the pick wins; the
-    // creation card alone means the account is in no workspace.
-    if (await pick.isVisible()) await pick.click();
-    else if (await createWorkspace.isVisible()) {
+    await expect(workspace.or(createWorkspace).first()).toBeVisible();
+    if (!(await workspace.isVisible())) {
       throw new Error(`perf journey: no workspace — ${NEEDS_DATA}`);
     }
-    await expect(boardsSearch).toBeVisible();
+    await workspace.click();
+    await expect(page.getByPlaceholder('Search boards…')).toBeVisible();
   });
 
   // The dashboard's own open mark (dashboard-open, Part A's review): a
@@ -370,15 +368,11 @@ test('perf journey: dashboard → board → card → chat → back', async ({ pa
   //    dashboard.
   await timed('back-to-dashboard', async () => {
     await page.getByRole('complementary').getByTitle('Close').click();
-    await page.getByRole('navigation').getByRole('link', { name: /Orbit/ }).click();
+    await page.getByRole('link', { name: 'Overview' }).click();
     await expect(page.getByPlaceholder('Search boards…')).toBeVisible();
   });
-  // The return's dashboard-open is the WARM half of the pair: the boards
-  // cache was seeded by step 1's cold open, so this open paints from the
-  // seed (the ≤ 100 ms budget — the same contract the warm board reopen
-  // below shows). Polled: the mark lands with the first cached seed,
-  // which the boards-search render can outrun by a beat.
-  await expect.poll(async () => (await lastMark(page, 'dashboard-open'))?.warm).toBe(true);
+  // The frame kept the boards source, so this return opens nothing: the warm
+  // half of the dashboard pair is measured on the full load in step 6.
   // One buffer holds everything since the boot load (the router
   // intercepts same-origin anchors, so only step 6's goto is a full
   // load) — capture it now so the artifact carries the whole journey.
@@ -398,6 +392,7 @@ test('perf journey: dashboard → board → card → chat → back', async ({ pa
     await gotoHydrated(page, boardUrl);
     await expect(page.locator('article[data-card]').first()).toBeVisible();
   });
+  await expect.poll(async () => (await lastMark(page, 'dashboard-open'))?.warm).toBe(true);
   const warmBoard = await lastMark(page, 'board-open');
   expect(warmBoard, 'board-open recorded on the warm revisit').toBeDefined();
   expect(warmBoard!.warm).toBe(true);

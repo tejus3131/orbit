@@ -7,8 +7,8 @@
 // deep-link effects (they call switchPanel), so they stayed here.
 // Called synchronously from the route's setup, so every signal/effect/
 // memo keeps its owner and creation order.
-import { useSearchParams, type RouteProps } from '@solidjs/router';
-import { createEffect, createSignal, onCleanup, onSettled } from 'solid-js';
+import { useLocation, useNavigate, type RouteProps } from '@solidjs/router';
+import { createEffect, createSignal, onCleanup, onSettled, untrack } from 'solid-js';
 
 import {
   boardChatStamp,
@@ -28,66 +28,45 @@ import { markBoardNotificationsSeen } from '../../../lib/notifications';
 import { settleNotifCardJourney } from '../../../lib/notif-journey';
 import { openBoardChat } from '../../../lib/open-scopes';
 import { createPanelWidth } from '../../../lib/panel-width';
+import { closePanel, panelOf, withPanel } from '../../../lib/nav/panel';
 import { grantGrowsBoardContext } from '../../../lib/workspace-ops';
 import type { BoardSync } from './create-board-sync';
 import type { WorkspaceSync } from './create-workspace-sync';
 
 export function createBoardUi(
-  props: RouteProps<'/b/:boardId'>,
+  props: RouteProps<'/w/:workspaceId/b/:boardId'>,
   sync: BoardSync,
   ws?: WorkspaceSync,
+  /** A panel beside another page has not "opened" its board. */
+  options: { embedded?: boolean } = {},
 ) {
   const { boardLive, view, me, presence } = sync;
 
-  // Route param change (navigating board → board) keeps this component
-  // mounted — close the old board's drawer + hover so they don't leak
-  // onto the new board.
-  createEffect(
-    () => props.params.boardId,
-    (boardId, prev) => {
-      if (prev !== undefined && boardId !== prev) {
-        setOpenCardId(null);
-        setOpenCardOp(null);
-        setHover(null);
-      }
-    },
-  );
-
-  // Deep links: ?card=<id> opens the drawer, ?chat=1 opens the chat tab,
-  // ?chat=<message-id> opens the chat ON that exact message (mention
-  // backlinks in card trails click through to the citing message).
-  const [searchParams, setSearchParams] = useSearchParams<{ card?: string; chat?: string }>();
-  const [chatAnchor, setChatAnchor] = createSignal<string | null>(null);
-  createEffect(
-    () => (view().board.id ? searchParams.card : null),
-    (cardId) => {
-      if (cardId && view().cards.some((c) => c.id === cardId)) {
-        openCard(cardId, view().cards.find((c) => c.id === cardId)?.client_op ?? null);
-        setSearchParams({ card: '' }, { replace: true });
-      }
-    },
-  );
-  createEffect(
-    () => (view().board.id ? searchParams.chat : null),
-    (chat) => {
-      if (chat) {
-        // A UUID names the message to land on; anything else just opens
-        // the tab.
-        if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(chat)) {
-          setChatAnchor(chat);
-        }
-        switchPanel('chat');
-        setSearchParams({ chat: '' }, { replace: true });
-      }
-    },
-  );
+  // What the right panel holds lives in the address (ADR-0036): this board
+  // reads its own share of it, and opening or closing is a navigation.
+  const location = useLocation();
+  const navigate = useNavigate();
+  const mine = () => {
+    const open = panelOf(location.pathname, location.search);
+    return open?.boardId === props.params.boardId ? open : null;
+  };
+  const show = (open: { card?: string; chat?: string; settings?: boolean }, replace = false) => {
+    const target = withPanel(location.pathname, location.search, props.params.boardId, open);
+    if (target !== location.pathname + location.search) navigate(target, { replace });
+  };
+  const close = () => closePanel(location.pathname, location.search, (to) => navigate(to));
+  // A UUID names the message to land on; anything else just opens the chat.
+  const chatAnchor = () => {
+    const chat = mine()?.chat ?? null;
+    return chat && /^[0-9a-f-]{36}$/i.test(chat) ? chat : null;
+  };
 
   // Opening the board = seeing its board-level rows (access notes): they
   // auto-mark read the moment the page renders.
   createEffect(
     () => view().board.id,
     (id) => {
-      if (id) void markBoardNotificationsSeen(id).catch(() => {});
+      if (id && !options.embedded) void markBoardNotificationsSeen(id).catch(() => {});
     },
   );
 
@@ -199,7 +178,6 @@ export function createBoardUi(
     },
   );
 
-  const [openCardId, setOpenCardId] = createSignal<string | null>(null);
   // Detail hover cards over @mentions and #citations.
   const [hover, setHover] = createSignal<{
     kind: 'user' | 'card' | 'tag' | 'team';
@@ -344,18 +322,37 @@ export function createBoardUi(
   );
   // The clicked card's client_op: the drawer re-resolves the card when the
   // provisional row (temp id) swaps for the durable echo (different id).
-  const [openCardOp, setOpenCardOp] = createSignal<string | null>(null);
-  const openCard = (id: string, clientOp: string | null) => {
-    // The notification journey's settle (card #139): the drawer opening
-    // for the armed card ends the notif-card-open mark — the click's
-    // navigate → board paint → ?card= deep link lands HERE.
-    settleNotifCardJourney(id);
-    // One panel, one owner: opening the card drawer closes the board panel
-    // (they share the same right side — never stacked).
-    switchPanel(null);
-    setOpenCardId(id);
-    setOpenCardOp(clientOp);
+  const [opened, setOpened] = createSignal<{ id: string; op: string | null } | null>(null);
+  // The address may name a card that has not loaded, or never will: the
+  // drawer opens once the card is on the board, and then stays even if the
+  // card leaves it (finished, or its temp row swapped).
+  const [known, setKnown] = createSignal<string | null>(null);
+  createEffect(
+    () => {
+      const wanted = mine()?.card ?? null;
+      const card = wanted ? view().cards.find((c) => c.id === wanted) : undefined;
+      return { wanted, op: card ? (card.client_op ?? null) : undefined };
+    },
+    ({ wanted, op }) => {
+      if (!wanted) return void setKnown(null);
+      if (op === undefined) return;
+      setOpened((current) => (current?.id === wanted ? current : { id: wanted, op }));
+      setKnown(wanted);
+      // The notification journey's settle (card #139): the drawer opening
+      // for the armed card ends the notif-card-open mark.
+      settleNotifCardJourney(wanted);
+    },
+  );
+  const openCardId = () => {
+    const wanted = mine()?.card ?? null;
+    return wanted && known() === wanted ? wanted : null;
   };
+  const openCardOp = () => (opened()?.id === openCardId() ? opened()!.op : null);
+  const openCard = (id: string, clientOp: string | null) => {
+    setOpened({ id, op: clientOp });
+    show({ card: id });
+  };
+  const setOpenCardId = (id: string | null) => (id ? show({ card: id }) : close());
   /** The open card's CURRENT id — provisional rows swap for their durable
    *  echo (different id, same client_op); this survives the swap. */
   const openCardResolvedId = (): string => {
@@ -407,33 +404,31 @@ export function createBoardUi(
 
   // ── board settings: who's in, who can do what ─────────────────────────
   // One side panel, two tabs (chat + settings) — full height either way.
-  const [panel, setPanel] = createSignal<'chat' | 'settings' | null>(null);
+  // Switching tabs updates the step; opening adds one.
+  const panel = (): 'chat' | 'settings' | null =>
+    mine()?.card ? null : mine()?.chat ? 'chat' : mine()?.settings ? 'settings' : null;
+  const switchPanel = (tab: 'chat' | 'settings' | null) => {
+    if (!tab) return close();
+    setHover(null);
+    show(tab === 'chat' ? { chat: '1' } : { settings: true }, panel() !== null);
+  };
+  const setPanel = switchPanel;
+  const openPanel = (tab: 'chat' | 'settings') => switchPanel(panel() === tab ? null : tab);
   // While the chat tab is open, this board is "on screen": its fresh
   // mention/chat rows are quietly read instead of toasting.
-  let releaseChatScope: (() => void) | undefined;
-  const switchPanel = (tab: 'chat' | 'settings' | null) => {
-    // One panel, one owner: opening the board panel closes the card
-    // drawer — they'd otherwise stack on the same right side.
-    if (tab) {
-      setOpenCardId(null);
-      setHover(null);
-    }
-    if (panel() === 'chat' && tab !== 'chat') {
-      releaseChatScope?.();
-      releaseChatScope = undefined;
-    }
-    if (tab === 'chat' && panel() !== 'chat') {
-      releaseChatScope = openBoardChat(props.params.boardId);
+  createEffect(
+    () => (panel() === 'chat' ? props.params.boardId : null),
+    (boardId) => {
+      if (!boardId) return;
+      const release = openBoardChat(boardId);
       // Stamp the latest message the channel has DELIVERED (server
       // clock) — never the client's wall clock, which could run fast
       // and permanently swallow future messages into "seen".
-      stampChatSeen(latestChatInstant());
+      stampChatSeen(untrack(latestChatInstant));
       setChatUnread(0);
-    }
-    setPanel(tab);
-  };
-  onCleanup(() => releaseChatScope?.());
-  const openPanel = (tab: 'chat' | 'settings') => switchPanel(panel() === tab ? null : tab);
+      return release;
+    },
+  );
 
   // ── board chat unread: a dot on the 💬 button while the panel is shut.
   // The panel + this counter share ONE live query channel. The stamp is

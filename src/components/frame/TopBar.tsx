@@ -1,0 +1,120 @@
+// The top bar: about where you are right now. Back and forward on the left,
+// search just left of the bell, which is far right (journeys: Where things
+// live).
+import { useLocation, useNavigate } from '@solidjs/router';
+import { For, Loading, Show, createEffect, createSignal } from 'solid-js';
+
+import type { MeProfile } from '../../lib/auth';
+import { isMac, keyLabel } from '../../lib/commands/shortcuts';
+import { crumbsOf } from '../../lib/nav/crumbs';
+import { canGoBack } from '../../lib/nav/history';
+import { boardIn } from '../../lib/nav/panel';
+import { canShare, copyShareLink } from '../../lib/nav/share-link';
+import { parentOf } from '../../lib/nav/up';
+import { NotificationBell } from '../NotificationBell';
+import { useBoards } from './boards-context';
+import { OpFailuresTray } from '../OpFailuresTray';
+import { IconButton } from '../ui/Button';
+import { Icon } from '../ui/Icon';
+
+export function TopBar(props: {
+  me: () => MeProfile | null;
+  workspaceId: () => string | null;
+  workspaceName: () => string | null;
+  onSearch: () => void;
+}) {
+  const location = useLocation();
+  const navigate = useNavigate();
+  // History is the browser's, not the server's: filled in after mount.
+  const [behind, setBehind] = createSignal(false);
+  const [hint, setHint] = createSignal('');
+  createEffect(
+    () => location.pathname + location.search,
+    () => {
+      setBehind(canGoBack());
+      setHint(keyLabel('mod+k', isMac()));
+    },
+  );
+  const boards = useBoards();
+  const crumbs = () => {
+    const board = boardIn(location.pathname);
+    return crumbsOf(location.pathname, {
+      workspace: props.workspaceName(),
+      board:
+        boards()
+          ?.allBoards()
+          .find((entry) => entry.id === board)?.name ?? null,
+    });
+  };
+  const parent = () => parentOf(location.pathname, location.search, props.workspaceId());
+  const back = () => {
+    if (canGoBack()) window.history.back();
+    else navigate(parent() ?? '/home');
+  };
+
+  return (
+    <header class="flex h-12 shrink-0 items-center gap-orb-1 border-b border-orb-line bg-orb-bg px-orb-2">
+      <Show when={behind() || parent()}>
+        <IconButton icon="caret-left" label="Back" onClick={back} />
+      </Show>
+      <span class="hidden min-[600px]:contents">
+        <IconButton icon="caret-right" label="Forward" onClick={() => window.history.forward()} />
+      </span>
+      <nav aria-label="You are here" class="min-w-0 flex-1">
+        <ol class="flex items-center gap-orb-1 text-orb-md text-orb-text-3">
+          <For each={crumbs()}>
+            {(crumb, index) => (
+              <li
+                class={[
+                  'flex min-w-0 items-center gap-orb-1',
+                  { 'max-[599px]:hidden': index() < crumbs().length - 1 },
+                ]}
+              >
+                <Show when={index() > 0}>
+                  <span aria-hidden="true">/</span>
+                </Show>
+                <Show
+                  when={crumb.href}
+                  fallback={
+                    <span aria-current="page" class="truncate font-medium text-orb-text">
+                      {crumb.label}
+                    </span>
+                  }
+                >
+                  {(href) => (
+                    <a href={href()} class="truncate hover:text-orb-text">
+                      {crumb.label}
+                    </a>
+                  )}
+                </Show>
+              </li>
+            )}
+          </For>
+        </ol>
+      </nav>
+      <Show when={canShare(location.pathname, location.search)}>
+        <IconButton
+          icon="link"
+          label="Copy a link to this page"
+          title="Copy a link to this page"
+          onClick={() => void copyShareLink(location.pathname, location.search)}
+        />
+      </Show>
+      <button
+        type="button"
+        class="flex min-h-8 items-center gap-orb-2 rounded-orb-sm border border-orb-line-2 bg-orb-surface px-orb-2 text-orb-md text-orb-text-3 hover:text-orb-text min-[600px]:w-64 pointer-coarse:min-h-11"
+        onClick={() => props.onSearch()}
+      >
+        <Icon name="magnifying-glass" />
+        <span class="flex-1 text-left max-[599px]:sr-only">Search or jump…</span>
+        <kbd class="text-orb-xs pointer-coarse:hidden max-[599px]:hidden">{hint()}</kbd>
+      </button>
+      <Loading fallback={<span />}>
+        <Show when={props.me()}>
+          <OpFailuresTray />
+          <NotificationBell />
+        </Show>
+      </Loading>
+    </header>
+  );
+}

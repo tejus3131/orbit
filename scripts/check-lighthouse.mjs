@@ -32,13 +32,13 @@ const READY_TIMEOUT_MS = 60_000;
 /** The public pages measured (e2e/public-visitor.spec.ts's
  *  PUBLIC_PATHS, minus the invite page whose signed-out contract is a
  *  redirect). One row each — the app's anonymous face. */
-export const PUBLIC_PAGES = ['/', '/sign-in', '/contact', '/docs/mcp', '/legal/privacy'];
+export const PUBLIC_PAGES = ['/', '/auth', '/contact', '/docs/mcp', '/privacy'];
 
 /** Budget ceilings per page — LCP ms, CLS score, TBT ms (the INP lab
  *  proxy). #159 measured the baseline on the built Worker (wrangler dev
  *  --local, Chrome for Testing headless): LCP 912–928 ms, CLS ≤ 0.025,
  *  TBT ≤ 8 ms on a dev machine — but a shared CI runner measures very
- *  differently (first CI run: /sign-in TBT 223 ms, every page's LCP
+ *  differently (first CI run: /auth TBT 223 ms, every page's LCP
  *  ~900 ms, CLS up to 0.025). The ceilings are calibrated against the
  *  CI RUNNER's own numbers with headroom for its noise, not at the
  *  local baseline: a regression toward "needs improvement" fails;
@@ -46,10 +46,10 @@ export const PUBLIC_PAGES = ['/', '/sign-in', '/contact', '/docs/mcp', '/legal/p
  *  lands the smaller number in the same PR. */
 export const BUDGETS = {
   '/': { lcp_ms: 2400, cls: 0.05, tbt_ms: 300 },
-  '/sign-in': { lcp_ms: 2400, cls: 0.05, tbt_ms: 300 },
+  '/auth': { lcp_ms: 2400, cls: 0.05, tbt_ms: 300 },
   '/contact': { lcp_ms: 2400, cls: 0.05, tbt_ms: 300 },
   '/docs/mcp': { lcp_ms: 2400, cls: 0.05, tbt_ms: 300 },
-  '/legal/privacy': { lcp_ms: 2400, cls: 0.05, tbt_ms: 300 },
+  '/privacy': { lcp_ms: 2400, cls: 0.05, tbt_ms: 300 },
 };
 
 /** Lighthouse category scores are 0–1; every measured page must score
@@ -156,7 +156,7 @@ function waitForReady(deadline = Date.now() + READY_TIMEOUT_MS) {
     const tick = async () => {
       if (Date.now() > deadline) return reject(new Error('wrangler dev never became ready'));
       try {
-        const res = await fetch(`${BASE}/sign-in`);
+        const res = await fetch(`${BASE}/auth`);
         if (res.ok) return resolve();
       } catch {
         // not up yet

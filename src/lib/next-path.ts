@@ -2,7 +2,7 @@
 // OAuth, passkey): a `next` value may only ever be a same-origin PATH.
 // Anything else — protocol-relative hosts, absolute URLs, schemes, control
 // characters — is an open-redirect attempt and collapses to null (the
-// caller then lands on `/`).
+// caller then lands on `/home`).
 //
 // The cap must fit a real MCP consent URL (/mcp/authorize with client_id,
 // redirect_uri, PKCE challenge, state, scope, resource — all URL-encoded,
@@ -38,5 +38,5 @@ export function safeNext(raw: unknown): string | null {
 /** The sign-in URL that returns to `path` (pathname + search) afterwards. */
 export function signInHref(path: string): string {
   const next = safeNext(path);
-  return next && next !== '/' ? `/sign-in?next=${encodeURIComponent(next)}` : '/sign-in';
+  return next && next !== '/' ? `/auth?next=${encodeURIComponent(next)}` : '/auth';
 }

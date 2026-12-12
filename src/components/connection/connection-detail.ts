@@ -63,7 +63,7 @@ export function createConnectionDetail(options: {
             listMyWorkspaceChoices(),
           ]);
           if (!detail) {
-            options.navigate('/profile', { replace: true });
+            options.navigate('/home/agents', { replace: true });
             return;
           }
           setConnection(detail);

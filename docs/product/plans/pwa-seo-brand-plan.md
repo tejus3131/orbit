@@ -138,7 +138,7 @@ make the data survive.
    cache `cache-control: no-store` responses.
 2. **Navigation handling** — network-first for navigations with cached-shell
    fallback, allowlisted to app routes only (`/b/*`, `/w/*`, `/u/*`,
-   `/profile`, `/search`); network-only for `/sign-in`, `/auth`,
+   `/profile`, `/search`); network-only for `/auth`, `/auth`,
    `/invite`, `/api/*`, `/mcp/*`; `offline.html` as the last-resort
    document fallback. Skip navigation preload. **Verify the allowlist
    against the full route tree** (`src/routes/`) — a missed app route
