@@ -1,0 +1,55 @@
+import { describe, expect, test } from 'vitest';
+
+import type { ActivityLine } from '../../lib/activity';
+import { feedSentence, groupFeed } from './feed';
+
+let id = 100;
+const line = (over: Partial<ActivityLine>): ActivityLine => ({
+  id: id--,
+  kind: 'created',
+  actorId: 'a',
+  actor: 'Asha',
+  agent: false,
+  mine: false,
+  at: '2026-12-10T12:00:00Z',
+  board_id: 'b',
+  board_name: 'Roadmap',
+  card_id: 'c1',
+  card_number: 1,
+  card_title: 'Ship',
+  to: null,
+  subject: null,
+  ...over,
+});
+
+describe('groupFeed', () => {
+  test('cards added together are one item', () => {
+    const items = groupFeed([line({}), line({ card_id: 'c2', card_number: 2 })]);
+    expect(items).toHaveLength(1);
+    expect(feedSentence(items[0]!)).toBe('added 2 cards');
+  });
+
+  test('several edits of one card are one "updated"', () => {
+    const items = groupFeed([line({ kind: 'renamed' }), line({ kind: 'priority' })]);
+    expect(items).toHaveLength(1);
+    expect(feedSentence(items[0]!)).toBe('updated #1 Ship');
+  });
+
+  test('another person, an agent or a long gap starts a new item', () => {
+    const items = groupFeed([
+      line({}),
+      line({ actorId: 'b' }),
+      line({ agent: true }),
+      line({ at: '2026-12-10T08:00:00Z' }),
+    ]);
+    expect(items).toHaveLength(4);
+  });
+
+  test('moves to different lists stay apart', () => {
+    const items = groupFeed([
+      line({ kind: 'moved', to: 'Done' }),
+      line({ kind: 'moved', to: 'Review', card_id: 'c2' }),
+    ]);
+    expect(items.map(feedSentence)).toEqual(['moved #1 Ship to Done', 'moved #1 Ship to Review']);
+  });
+});
