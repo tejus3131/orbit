@@ -586,7 +586,7 @@ export function BoardColumn(props: {
                 class={`flex items-center gap-orb-1 rounded-orb-sm px-orb-3 py-orb-2 text-left text-orb-md text-orb-text-3 hover:bg-orb-bg-2 hover:text-orb-text pointer-coarse:min-h-11 ${FOCUS}`}
                 onClick={() => props.onAdd()}
               >
-                <span aria-hidden="true">+</span> Add card
+                + Add card
               </button>
             }
           >

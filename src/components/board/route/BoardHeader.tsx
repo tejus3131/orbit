@@ -93,7 +93,11 @@ export function BoardHeader(props: {
       <button
         type="button"
         title="Board chat"
-        aria-label="Board chat"
+        aria-label={
+          props.chatUnread() > 0
+            ? `Board chat, ${props.chatUnread() > 9 ? '9+' : props.chatUnread()} unread`
+            : 'Board chat'
+        }
         aria-pressed={props.panel() === 'chat' ? 'true' : 'false'}
         class={[HEADER_BUTTON, 'ml-auto', { 'bg-orb-sel text-orb-text': props.panel() === 'chat' }]}
         onClick={() => {
