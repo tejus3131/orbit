@@ -11,6 +11,7 @@
 // order, and reactivity stay exactly what they were when the page was
 // one file — the pieces beside it are hooks (filters + feed, editing)
 // and render-only panels it composes.
+import { Page } from '../../../../components/frame/Page';
 import { Title } from '@solidjs/meta';
 import { type RouteProps } from '@solidjs/router';
 import { Show, createMemo, createSignal, onCleanup } from 'solid-js';
@@ -183,7 +184,7 @@ export default function TagPage(props: RouteProps<'/w/:workspaceId/tags/:tagId'>
   });
 
   return (
-    <main class="mx-auto max-w-3xl px-4 py-10">
+    <Page width="3xl">
       <Title>{tag() ? `#${tag()?.name} - ${brand.name}` : `Tag - ${brand.name}`}</Title>
       <Show when={detail()} fallback={<p class="mt-8 text-sm text-neutral-400">Loading…</p>}>
         {(data) => (
@@ -228,6 +229,6 @@ export default function TagPage(props: RouteProps<'/w/:workspaceId/tags/:tagId'>
           </>
         )}
       </Show>
-    </main>
+    </Page>
   );
 }

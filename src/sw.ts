@@ -56,7 +56,19 @@ const EXPECTED_CACHES = [SHELL_CACHE, IMAGE_CACHE];
  *  so the shell answers better than the static offline page.
  *  Keep in step with src/lib/sw-update.ts's isAppRoute (the page half
  *  uses the same list for its update checks). */
-const APP_ROUTE_PREFIXES = ['/b/', '/w/', '/u/', '/profile', '/connection', '/search'];
+const APP_ROUTE_PREFIXES = [
+  '/home',
+  '/open',
+  '/b/',
+  '/w/',
+  '/p/',
+  '/t/',
+  '/u/',
+  '/s/',
+  '/search',
+  '/profile',
+  '/connection/',
+];
 const APP_ROUTE_EXACT = ['/'];
 
 /** The offline last resort — a static document in the precache. */
@@ -174,14 +186,15 @@ async function handleNavigation(request: Request): Promise<Response> {
   if (url.origin === self.location.origin) {
     const path = url.pathname;
     if (
-      path.startsWith('/sign-in') ||
       path.startsWith('/auth') ||
       path.startsWith('/invite') ||
       path.startsWith('/api/') ||
       path.startsWith('/mcp') ||
       path.startsWith('/docs') ||
       path.startsWith('/playground') ||
-      path.startsWith('/legal') ||
+      path.startsWith('/terms') ||
+      path.startsWith('/privacy') ||
+      path.startsWith('/blog') ||
       path.startsWith('/contact') ||
       path.startsWith('/.well-known')
     ) {
@@ -380,14 +393,14 @@ self.addEventListener('push', (event) => {
       tag: payload.tag || 'orbit',
       icon: '/icons/icon-192.png',
       badge: '/icons/icon-192.png',
-      data: { url: payload.url || '/' },
+      data: { url: payload.url || '/home' },
     }),
   );
 });
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const url = (event.notification.data && event.notification.data.url) || '/';
+  const url = (event.notification.data && event.notification.data.url) || '/home';
   event.waitUntil(
     (async () => {
       const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });

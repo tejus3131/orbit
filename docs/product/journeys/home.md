@@ -9,20 +9,30 @@
 **Review trigger:** the Home page, feed items or their sources change  
 **Purpose:** Design the first screen after signing in: what is waiting on you, your work, and what happened.
 
-Home is **new**. Today `/` is a list of the workspace's boards.
+There are two first screens, and each answers one question
+([ADR-0036](../../decisions/0036-navigation-and-app-frame.md)).
 
-**Wants:** "Does anything need me? Where was I? What changed?" in one
-screen, without reading walls of text.
+| Address  | Answers                  | Holds                                              |
+| -------- | ------------------------ | -------------------------------------------------- |
+| `/home`  | what needs me, anywhere? | Continue, Needs you, Your cards, Recent boards     |
+| `/w/:ws` | what is happening here?  | the workspace's boards and its activity (the feed) |
+
+**Wants:** "Does anything need me? Where was I? What changed?" without
+reading walls of text.
 
 ## Layout, top to bottom
 
-| Block            | Shows                                                           | You can                        |
-| ---------------- | --------------------------------------------------------------- | ------------------------------ |
-| **Continue**     | the last place you were: "#12 on Roadmap"                       | one click back                 |
-| **Needs you**    | unread bell items as cards, newest first, at most five          | reply, give access, join, open |
-| **Your cards**   | open cards assigned to you (later, to your teams), urgent first | finish, move, open             |
-| **Jump back in** | boards you used lately, each with what changed since you looked | open; pin a board              |
-| **Around you**   | a feed of what happened on things you can see                   | open, filter, scroll back      |
+On `/home`, across all workspaces:
+
+| Block             | Shows                                                           | You can                        |
+| ----------------- | --------------------------------------------------------------- | ------------------------------ |
+| **Continue**      | the last place you were: "#12 on Roadmap"                       | one click back                 |
+| **Needs you**     | unread bell items as cards, newest first, at most five          | reply, give access, join, open |
+| **Your cards**    | open cards assigned to you (later, to your teams), urgent first | finish, move, open             |
+| **Recent boards** | boards you used lately, each with what changed since you looked | open; pin a board              |
+
+On `/w/:ws`: the boards, then **Around you**, a feed of what happened on
+things you can see.
 
 Each block hides itself when empty, except Needs you, which says "You're
 caught up".

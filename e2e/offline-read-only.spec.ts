@@ -80,7 +80,7 @@ test('offline: the board, its cards and chat read, and nothing can be changed', 
     await liveBoard(page).getByTitle('Board chat').click();
     await expect(page.getByText(/chatting is back when you reconnect/)).toBeVisible();
     await expect(page.getByRole('button', { name: 'Send', exact: true })).toHaveCount(0);
-    await page.mouse.click(200, 400); // the backdrop closes the panel
+    await page.getByRole('complementary').getByTitle('Close').click();
     await expect(page.getByText(/chatting is back when you reconnect/)).toHaveCount(0);
   });
 
@@ -103,7 +103,7 @@ test('offline dashboard: boards read, none can be created or deleted', async ({ 
   });
   const page = await context.newPage();
   page.setDefaultTimeout(20_000);
-  await openWorkspace(page, 'Seed Alpha');
+  await openWorkspace(page);
   const create = page.getByRole('button', { name: '+ New board' });
   await expect(create).toBeEnabled();
 

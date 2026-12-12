@@ -8,6 +8,7 @@ import { For, Show } from 'solid-js';
 
 import { Avatar } from '../Avatar';
 import type { BoardAccessInfo, BoardSummary } from '../../lib/boards';
+import { boardPath } from '../../lib/nav/addresses';
 import { warmBoard } from '../../lib/prefetch';
 
 export function BoardCard(props: {
@@ -46,7 +47,7 @@ export function BoardCard(props: {
         fallback={<p class="font-medium text-neutral-400">{props.board.name}</p>}
       >
         <a
-          href={`/b/${props.board.id}`}
+          href={boardPath(props.board.id, props.board.workspace_id)}
           class="block"
           // The dashboard→board journey, extended to any tile the cursor
           // touches (card #139): the snapshot — the big cold cost — warms

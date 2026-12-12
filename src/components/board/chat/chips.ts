@@ -76,7 +76,7 @@ export function createChatChips(props: BoardChatProps) {
     const chip = target?.closest?.('[data-team-id]');
     if (chip && props.workspaceId) {
       event.preventDefault();
-      navigate(`/w/${props.workspaceId}/t/${chip.getAttribute('data-team-id') ?? ''}`);
+      navigate(`/t/${chip.getAttribute('data-team-id') ?? ''}`);
       return;
     }
     const tag = target?.closest?.('[data-tag-id]');

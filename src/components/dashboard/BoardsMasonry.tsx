@@ -56,7 +56,7 @@ export function BoardsMasonry(props: {
           }
         >
           {/* Masonry: cards flow into columns, each as tall as its content. */}
-          <ul class="columns-1 gap-3 sm:columns-2 lg:columns-3">
+          <ul data-boards class="columns-1 gap-3 sm:columns-2 lg:columns-3">
             <For each={props.boards()}>
               {(board) => (
                 <BoardCard

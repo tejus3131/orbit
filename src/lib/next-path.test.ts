@@ -101,12 +101,12 @@ describe('signInHref', () => {
   it('carries the encoded return path', () => {
     const path = authorizePath(16);
     const href = signInHref(path);
-    expect(href.startsWith('/sign-in?next=')).toBe(true);
+    expect(href.startsWith('/auth?next=')).toBe(true);
     expect(new URL(href, 'https://o.test').searchParams.get('next')).toBe(path);
   });
 
   it('drops a home or unsafe return path', () => {
-    expect(signInHref('/')).toBe('/sign-in');
-    expect(signInHref('//evil.test')).toBe('/sign-in');
+    expect(signInHref('/')).toBe('/auth');
+    expect(signInHref('//evil.test')).toBe('/auth');
   });
 });

@@ -1,6 +1,7 @@
 // The tags hub — one page per workspace: the vocabulary at a glance.
 // Listing, counting, and creating (any member — the composer's # menu
 // does the same); every kind of EDITING lives on the per-tag page.
+import { Page } from '../../../../components/frame/Page';
 import { Title } from '@solidjs/meta';
 import { type RouteProps } from '@solidjs/router';
 import { For, Show, createEffect, createMemo, createSignal, onCleanup } from 'solid-js';
@@ -168,7 +169,7 @@ export default function TagsPage(props: RouteProps<'/w/:workspaceId/tags'>) {
   };
 
   return (
-    <main class="mx-auto max-w-3xl px-4 py-10">
+    <Page width="3xl">
       <Title>Tags - {brand.name}</Title>
       <Show when={detail()} fallback={<p class="mt-8 text-sm text-neutral-400">Loading…</p>}>
         {(data) => (
@@ -181,7 +182,7 @@ export default function TagsPage(props: RouteProps<'/w/:workspaceId/tags'>) {
                 </p>
               </div>
               <a
-                href={`/w/${props.params.workspaceId}/members`}
+                href={`/w/${props.params.workspaceId}/people`}
                 class="text-sm font-medium text-indigo-600 hover:underline dark:text-indigo-400"
               >
                 Members →
@@ -263,6 +264,6 @@ export default function TagsPage(props: RouteProps<'/w/:workspaceId/tags'>) {
           </>
         )}
       </Show>
-    </main>
+    </Page>
   );
 }

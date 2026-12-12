@@ -60,7 +60,7 @@
 // observers, and J6's rename reaches this file's board topic).
 import { expect, test, type Browser, type Page } from './support/test';
 
-import { card, gotoHydrated, openWorkspace } from './support/board';
+import { card, gotoHydrated, openWorkspace, openFromHome, BOARDS_PATH } from './support/board';
 import { signInWithMagicLink } from './support/auth';
 import { holdFor, muteBackgroundPolls, waitForQuiet } from './support/quiet';
 import { BEA, BOARDS, TEAMS, WORKSPACE_ALPHA, WORKSPACE_BETA, authFile } from './support/seed';
@@ -152,7 +152,7 @@ async function createBoard(page: Page, boardName: string): Promise<void> {
   await page.getByRole('button', { name: '+ New board' }).click();
   await page.getByPlaceholder('Q4 launch, Bug triage…').fill(boardName);
   await page.getByRole('button', { name: 'Create board' }).click();
-  await expect(page.getByRole('link', { name: boardName })).toBeVisible();
+  await expect(page.locator('[data-boards]').getByRole('link', { name: boardName })).toBeVisible();
 }
 
 /** Retire a board card from the dashboard (owner × → Retire?). The ×
@@ -161,11 +161,11 @@ async function createBoard(page: Page, boardName: string): Promise<void> {
  *  button itself: hover the card first. #268 — retire replaced delete;
  *  a journey's fresh board holds no cards, so the precondition holds. */
 async function retireBoardCard(page: Page, boardName: string): Promise<void> {
-  const boardCard = page.locator('li').filter({ hasText: boardName });
+  const boardCard = page.locator('[data-boards] li').filter({ hasText: boardName });
   await boardCard.hover();
   await boardCard.getByTitle('Retire board').click();
   await boardCard.getByRole('button', { name: 'Retire?' }).click();
-  await expect(page.getByRole('link', { name: boardName })).toHaveCount(0);
+  await expect(page.locator('[data-boards]').getByRole('link', { name: boardName })).toHaveCount(0);
 }
 
 /** The journeys mutate the seed (a team role, a board, a card's
@@ -193,7 +193,7 @@ async function restoreSeed(
     // silently skipped the demote and left the seed with Adam promoted
     // (the leak the r126 snapshot journey hung on).
     if (options.team) {
-      await gotoHydrated(page, `/w/${WORKSPACE_ALPHA}/t/${TEAMS.platform}`);
+      await gotoHydrated(page, `/t/${TEAMS.platform}`);
       const adamRow = page.locator('li').filter({ hasText: 'Adam Admin' });
       const demote = adamRow.getByTitle('Make a normal member');
       const promote = adamRow.getByTitle('Make a team admin');
@@ -208,8 +208,8 @@ async function restoreSeed(
     // boards leave the dashboard). (The × is hover-only — reveal it
     // before asking whether it's there.)
     if (options.boardName) {
-      await openWorkspace(page, 'Seed Alpha');
-      const boardCard = page.locator('li').filter({ hasText: options.boardName });
+      await openWorkspace(page);
+      const boardCard = page.locator('[data-boards] li').filter({ hasText: options.boardName });
       if ((await boardCard.count()) > 0) {
         await boardCard.hover();
         const retireBoard = boardCard.getByTitle('Retire board');
@@ -218,7 +218,9 @@ async function restoreSeed(
           await boardCard.getByRole('button', { name: 'Retire?' }).click();
         }
       }
-      await expect(page.getByRole('link', { name: options.boardName })).toHaveCount(0);
+      await expect(
+        page.locator('[data-boards]').getByRole('link', { name: options.boardName }),
+      ).toHaveCount(0);
     }
     // Seed card 5 (untagged and unassigned in the seed): journey 3's own
     // removals restore it on success; a failure between assign and
@@ -265,8 +267,11 @@ test('workspace A noise never reaches a workspace B viewer', async ({ browser })
   await muteBackgroundPolls(page);
   await choseWorkspace(page, WORKSPACE_BETA);
   await signInWithMagicLink(page, BEA.email);
-  await expect(page).toHaveURL('/');
-  await expect(page.getByRole('link', { name: 'Beta board' })).toBeVisible();
+  await expect(page).toHaveURL('/home');
+  await openFromHome(page, 'Seed Beta');
+  await expect(
+    page.locator('[data-boards]').getByRole('link', { name: 'Beta board' }),
+  ).toBeVisible();
   // Let the opened topics settle — initial activity included — so
   // the baselines below start on a quiet page and nothing is excused by
   // load-time activity (the J6 settle).
@@ -285,7 +290,7 @@ test('workspace A noise never reaches a workspace B viewer', async ({ browser })
   let failed = false;
   try {
     await test.step('a team_members write in A', async () => {
-      await gotoHydrated(olivia, `/w/${WORKSPACE_ALPHA}/t/${TEAMS.platform}`);
+      await gotoHydrated(olivia, `/t/${TEAMS.platform}`);
       const adamRow = olivia.locator('li').filter({ hasText: 'Adam Admin' });
       await expect(adamRow).toBeVisible();
       await adamRow.getByTitle('Make a team admin').click();
@@ -296,7 +301,7 @@ test('workspace A noise never reaches a workspace B viewer', async ({ browser })
     });
 
     await test.step('a board create and delete in A', async () => {
-      await openWorkspace(olivia, 'Seed Alpha');
+      await openWorkspace(olivia);
       await createBoard(olivia, boardName);
       await retireBoardCard(olivia, boardName);
     });
@@ -311,7 +316,9 @@ test('workspace A noise never reaches a workspace B viewer', async ({ browser })
       `workspace B viewer refetched during workspace A noise: ${refetches.join(' | ')}`,
     ).toEqual([]);
     // Her own workspace stayed live and correct throughout.
-    await expect(page.getByRole('link', { name: 'Beta board' })).toBeVisible();
+    await expect(
+      page.locator('[data-boards]').getByRole('link', { name: 'Beta board' }),
+    ).toBeVisible();
     await expect(page.locator('main')).toHaveCount(1);
   } catch (error) {
     failed = true;
@@ -347,8 +354,11 @@ test('a team change in workspace A causes 0 snapshots for a workspace B viewer',
   await muteBackgroundPolls(page);
   await choseWorkspace(page, WORKSPACE_BETA);
   await signInWithMagicLink(page, BEA.email);
-  await expect(page).toHaveURL('/');
-  await expect(page.getByRole('link', { name: 'Beta board' })).toBeVisible();
+  await expect(page).toHaveURL('/home');
+  await openFromHome(page, 'Seed Beta');
+  await expect(
+    page.locator('[data-boards]').getByRole('link', { name: 'Beta board' }),
+  ).toBeVisible();
   // The J6 settle: the baseline below must start on a quiet page.
   await waitForQuiet(page);
   const baseline = envelopes();
@@ -358,7 +368,7 @@ test('a team change in workspace A causes 0 snapshots for a workspace B viewer',
     serviceWorkers: 'block',
   });
   const olivia = await actorCtx.newPage();
-  await gotoHydrated(olivia, `/w/${WORKSPACE_ALPHA}/t/${TEAMS.platform}`);
+  await gotoHydrated(olivia, `/t/${TEAMS.platform}`);
 
   const snapshots = collectSnapshots(page);
 
@@ -374,7 +384,7 @@ test('a team change in workspace A causes 0 snapshots for a workspace B viewer',
     });
 
     await test.step('the board create and delete in A', async () => {
-      await openWorkspace(olivia, 'Seed Alpha');
+      await openWorkspace(olivia);
       await createBoard(olivia, boardName);
       await retireBoardCard(olivia, boardName);
     });
@@ -390,7 +400,9 @@ test('a team change in workspace A causes 0 snapshots for a workspace B viewer',
     const delivered = envelopes() - baseline;
     expect(delivered, 'envelopes delivered during workspace A noise').toBe(0);
     // Her own workspace stayed live and correct throughout.
-    await expect(page.getByRole('link', { name: 'Beta board' })).toBeVisible();
+    await expect(
+      page.locator('[data-boards]').getByRole('link', { name: 'Beta board' }),
+    ).toBeVisible();
   } catch (error) {
     failed = true;
     throw error;
@@ -415,8 +427,8 @@ test('a teammate’s board change reaches the dashboard live, exactly once', asy
   const envelopes = watchEnvelopes(page);
   await muteBackgroundPolls(page);
   await choseWorkspace(page, WORKSPACE_ALPHA);
-  await gotoHydrated(page, '/');
-  await expect(page.getByRole('link', { name: 'Roadmap' })).toBeVisible();
+  await gotoHydrated(page, BOARDS_PATH);
+  await expect(page.locator('[data-boards]').getByRole('link', { name: 'Roadmap' })).toBeVisible();
   await waitForQuiet(page);
   const baseline = envelopes();
 
@@ -431,14 +443,16 @@ test('a teammate’s board change reaches the dashboard live, exactly once', asy
     await test.step('a board created by a teammate appears live', async () => {
       const fetched = collectRefetches(page);
       const urlBefore = page.url();
-      await openWorkspace(olivia, 'Seed Alpha');
+      await openWorkspace(olivia);
       await olivia.getByRole('button', { name: '+ New board' }).click();
       await olivia.getByPlaceholder('Q4 launch, Bug triage…').fill(boardName);
       await olivia.getByRole('button', { name: 'Create board' }).click();
       // The appearance is the delivery: board-created is deliberately
       // NOT applied from the relay — only the durable, RLS-filtered
       // stream can put it on Adam's list.
-      await expect(page.getByRole('link', { name: boardName })).toBeVisible();
+      await expect(
+        page.locator('[data-boards]').getByRole('link', { name: boardName }),
+      ).toBeVisible();
       expect(page.url(), 'no navigation — the list moved in place').toBe(urlBefore);
       // Let any late envelope land inside the window before judging. A
       // board row rides as an id-only notice (ADR-0030 D2): one envelope,
@@ -454,7 +468,9 @@ test('a teammate’s board change reaches the dashboard live, exactly once', asy
       const baseAfterCreate = envelopes('board');
       const fetched = collectRefetches(page);
       await retireBoardCard(olivia, boardName);
-      await expect(page.getByRole('link', { name: boardName })).toHaveCount(0);
+      await expect(
+        page.locator('[data-boards]').getByRole('link', { name: boardName }),
+      ).toHaveCount(0);
       await holdFor(page, 1_500);
       // The retire must reach the workspace topic as its own envelope —
       // the relay would still drop the row locally, so the ENVELOPE is

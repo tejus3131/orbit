@@ -151,7 +151,10 @@ export function NotificationFeed() {
     if (typeof navigator !== 'undefined' && navigator.serviceWorker) {
       const onMessage = (event: MessageEvent) => {
         const data = event.data as { type?: string; url?: string };
-        if (data?.type === 'orbit-navigate' && data.url) navigate(hrefToPath(data.url));
+        // Pushes sent before the app moved point at `/`.
+        if (data?.type === 'orbit-navigate' && data.url) {
+          navigate(data.url === '/' ? '/home' : hrefToPath(data.url));
+        }
       };
       navigator.serviceWorker.addEventListener('message', onMessage);
       // onCleanup is forbidden inside onSettled — the return value is the

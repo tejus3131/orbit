@@ -15,7 +15,7 @@ labelled control in settings for signing out everywhere."
 
 ## Rules & limits
 
-- **Methods** (`src/routes/sign-in.tsx`, `src/lib/auth.ts`):
+- **Methods** (`src/routes/auth/index.tsx`, `src/lib/auth.ts`):
   - **Passkey:** Supabase Auth WebAuthn (`client.auth.signInWithPasskey`
     / `registerPasskey`, `src/lib/passkey.ts`). The ceremony is
     discoverable, so no email is needed. Raw WebAuthn errors are mapped
@@ -58,10 +58,11 @@ labelled control in settings for signing out everywhere."
   and ≤ 3,072 once cookie-encoded. It rides the `ob_next` cookie through
   OAuth. Build it with `signInHref` (#111). The MCP consent page returns
   to itself with the OAuth request intact (#104).
-- **Signed-out deep links:** app routes (`/b/`, `/w/`, `/u/`,
-  `/connection/`, `/profile`, `/search`) 302 to sign-in and back
+- **Signed-out deep links:** app routes (`isAppPath`,
+  `src/lib/nav/addresses.ts`) 302 to sign-in and back
   (`src/server/auth-guard.ts`, #105). The guard checks cookie
-  **presence**. Expired sessions fail in server fns with
+  **presence**; `/auth` alone verifies the session and sends a signed-in
+  visitor on. Expired sessions fail in server fns with
   `AuthRequiredError` (`src/lib/auth-required.ts`).
 - **Session verification (#127):** every server-fn session check goes
   through the two gates in `src/lib/require-user.ts`. Everyday actions
@@ -88,10 +89,10 @@ labelled control in settings for signing out everywhere."
   revoke every session for the account from one device; local is now the
   deliberate default everywhere. **Sign out of all devices**
   (`signOutAllDevices`, `scope: 'global'`) is the deliberate extra: it
-  lives in `/profile` → Security behind a confirmation whose copy says
+  lives in `/home/security` behind a confirmation whose copy says
   what it does. Neither action revokes MCP connections — they are
   `api_tokens` rows, not auth sessions, and stay connected until revoked
-  from `/profile` (held by the J1 sign-out journey with a real minted
+  from `/home/security` (held by the J1 sign-out journey with a real minted
   connection). Per-user local caches are still cleared on both paths:
   `cacheClear()` on submit, and the entity store drops with the user-id
   change (`App.tsx`).
@@ -151,9 +152,9 @@ Auth metadata since `0086`), `account_deletions` (pending requests).
 
 ## Web surface
 
-`/sign-in`, `/auth/confirm`, the passkey prompt after sign-in
-(`PasskeyPrompt.tsx`, dismissible), `/profile` (passkeys, avatar, name,
-API connections, Security → sign out of all devices, delete account).
+`/auth`, `/auth/confirm`, the passkey prompt after sign-in
+(`PasskeyPrompt.tsx`, dismissible), `/home/:section` (passkeys, avatar,
+name, agents, sign out of all devices, delete account).
 
 ## MCP surface
 

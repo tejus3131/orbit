@@ -49,7 +49,19 @@ export function onSwUpdate(listener: Listener): () => void {
 /** The app-route allowlist — the same list the SW's navigation fallback
  *  uses (src/sw.ts). Client-side navigations to these routes trigger a
  *  registration.update() check; other paths don't need one. */
-const APP_ROUTE_PREFIXES = ['/b/', '/w/', '/u/', '/profile', '/connection', '/search'];
+const APP_ROUTE_PREFIXES = [
+  '/home',
+  '/open',
+  '/b/',
+  '/w/',
+  '/p/',
+  '/t/',
+  '/u/',
+  '/s/',
+  '/search',
+  '/profile',
+  '/connection/',
+];
 const APP_ROUTE_EXACT = ['/'];
 
 export function isAppRoute(path: string): boolean {

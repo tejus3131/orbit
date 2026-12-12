@@ -56,7 +56,7 @@ stays held by review; a regression there is a card, not a sweep.
 
 `e2e/j11-a11y-axe.spec.ts` runs axe-core (`@axe-core/playwright`) over
 every page the journeys reach — the public pages signed out
-(`/sign-in`, `/contact`, `/legal/terms`, `/legal/privacy`, `/docs/mcp`,
+(`/auth`, `/contact`, `/terms`, `/privacy`, `/docs/mcp`,
 the 404 shell), the app pages signed in (`/`, the board, `/profile`,
 `/search`, `/u/:userId`, the members, tags and team pages), the invite
 route's error card, the MCP consent page, and the connection manage

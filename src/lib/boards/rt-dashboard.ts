@@ -322,10 +322,17 @@ export function createDashboardWire(options: {
     // workspace plus the personal topic, ref-counted in the source. The
     // first sync runs here (rt is set); the effect tracks the workspaces
     // and the session for every change after it.
-    rt.syncScopes(
-      options.workspaces().map((w) => w.id),
-      options.me()?.id ?? null,
-    );
+    // The frame builds this before the workspaces list has answered: that
+    // read is pending now, so it must not end the decision — the effect
+    // below runs the sync again once the list lands.
+    try {
+      rt.syncScopes(
+        options.workspaces().map((w) => w.id),
+        options.me()?.id ?? null,
+      );
+    } catch {
+      // pending: the effect syncs
+    }
     runWithOwner(options.owner, () =>
       createEffect(
         () => [options.workspaces().map((w) => w.id), options.me()?.id ?? null] as const,

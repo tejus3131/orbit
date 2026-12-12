@@ -103,13 +103,13 @@ const PAGES = [
     chips: ['Contact'],
   },
   {
-    path: '/legal/privacy',
+    path: '/privacy',
     title: 'Privacy policy',
     description: 'What Orbit collects and why, in plain language.',
     chips: ['Legal'],
   },
   {
-    path: '/legal/terms',
+    path: '/terms',
     title: 'Terms of service',
     description: 'The agreement between you and Orbit.',
     chips: ['Legal'],

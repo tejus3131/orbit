@@ -142,7 +142,7 @@ export function hrefToPath(href: string): string {
     try {
       return new URL(href).pathname + new URL(href).search;
     } catch {
-      return '/';
+      return '/home';
     }
   }
   return href.startsWith('/') ? href : `/${href}`;
@@ -153,18 +153,18 @@ export function notificationHref(row: NotificationRow): string {
   if (row.href) return row.href;
   switch (row.kind) {
     case 'access_request':
-      return row.board_id ? `/b/${row.board_id}` : '/';
+      return row.board_id ? `/b/${row.board_id}` : '/home';
     case 'access_denied':
     case 'team_added':
     case 'team_removed':
     case 'role_changed':
     case 'access_revoked':
-      return '/';
+      return '/home';
     default:
       if (row.card_id) return `/b/${row.board_id}?card=${row.card_id}`;
       // Board-scope rows (chat + its mentions) land with the chat open.
       if (row.board_id) return `/b/${row.board_id}?chat=1`;
-      return '/';
+      return '/home';
   }
 }
 

@@ -38,7 +38,7 @@ export function StatusPagesGallery() {
           <div class="rounded-orb-md border border-orb-line">
             <StatusPage
               variant="401"
-              primary={{ label: 'Sign in', href: '/sign-in?next=%2Fplayground' }}
+              primary={{ label: 'Sign in', href: '/auth?next=%2Fplayground' }}
               message="The wired 401 carries `next` (lib/next-path.ts) so sign-in returns to the page that asked."
             />
           </div>
