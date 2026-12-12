@@ -22,6 +22,7 @@ export const AUTH = '/auth';
 export const TERMS = '/terms';
 export const PRIVACY = '/privacy';
 export const CONTACT = '/contact';
+export const MCP_DOCS = '/docs/mcp';
 
 export const ACCOUNT_SECTIONS = [
   'profile',

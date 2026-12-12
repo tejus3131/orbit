@@ -23,6 +23,15 @@ Public pages have no panes, load without signing in, and share one header
 share it, why to trust it, questions, **Start free**. Signed in, the page is the
 same; its nav button reads **Home** instead of **Sign in** (#185).
 
+**Built (#186), the page from the top:** header (logo, **Docs**, **Sign in**
+or **Open Orbit**), tagline and headline, **Sign in or create an account** (or
+**Open Orbit**) beside **Connect an agent**, an example board drawn with the
+app's tokens, what it does, three steps to start, how agent access is limited,
+four questions, the two buttons again, footer. The board is markup, not an
+image, so it follows light and dark; on a phone it shows one list. Nothing
+on the page waits for the session: the signed-out buttons are the loading
+state. No tracking events and no FAQ structured data yet.
+
 ### A2 · Privacy, terms, contact
 
 **Wants:** to check before trusting, or reach a person. Readable pages with
