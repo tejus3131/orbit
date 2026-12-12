@@ -2,6 +2,12 @@ import { useNavigate, useSearchParams, useSubmissions } from '@solidjs/router';
 import { revalidate } from '@solidjs/router';
 import { For, Show, createEffect, createMemo, createSignal, onSettled } from 'solid-js';
 
+import { Alert, InboxPanel, readSentTo, writeSentTo } from '../../components/auth/InboxPanel';
+import { OfflineNote } from '../../components/OfflineNote';
+import { Button } from '../../components/ui/Button';
+import { Icon } from '../../components/ui/Icon';
+import { Surface } from '../../components/ui/Surface';
+import { CONTROL } from '../../components/ui/styles';
 import { getMe, signIn, signInWithProvider } from '../../lib/auth';
 import { brand } from '../../lib/brand';
 import { OPEN } from '../../lib/nav/addresses';
@@ -10,6 +16,7 @@ import { SeoHead } from '../../lib/seo';
 import { createPasskeyAutofillGate } from '../../lib/passkey-autofill';
 import { passkeysSupported, signInWithPasskey } from '../../lib/passkey';
 import { browserClient } from '../../lib/supabase-client';
+import { useOffline } from '../../lib/use-offline';
 
 /**
  * The sign-in screen: every visitor is offered the same two doors (#223).
@@ -74,6 +81,7 @@ export default function SignIn() {
   // here when it settles; a success never lands — the action's redirect
   // swaps the form for the inbox panel — so the latest submission, when
   // there is one, is always a refusal to show.
+  const offline = useOffline();
   const linkSubmissions = useSubmissions(signIn);
   const linkError = createMemo(() => {
     const last = linkSubmissions[linkSubmissions.length - 1];
@@ -81,6 +89,13 @@ export default function SignIn() {
     if (!error) return null;
     return error instanceof Error ? error.message : String(error);
   });
+
+  // A return visit in the same tab (an expired link, "Change address")
+  // starts with the address already typed.
+  const prefill = (input: HTMLInputElement) => {
+    const stored = readSentTo();
+    if (stored && !input.value) input.value = stored.email;
+  };
 
   const usePasskey = async () => {
     autofill.stop();
@@ -135,135 +150,140 @@ export default function SignIn() {
   });
 
   return (
-    <main class="mx-auto flex min-h-[80vh] max-w-sm flex-col justify-center px-4">
+    <main class="mx-auto flex min-h-[80vh] w-full max-w-sm flex-col justify-center px-4 py-orb-6 text-orb-text">
       <SeoHead
         title={`Sign in - ${brand.name}`}
         description={`Sign in to ${brand.name} — ${brand.description}`}
         path="/auth"
       />
-      <div class="rounded-2xl border border-neutral-200 bg-white p-6 shadow-sm dark:border-neutral-800 dark:bg-neutral-900">
-        <h1 class="text-xl font-semibold tracking-tight">Welcome to {brand.name}</h1>
+      <Surface radius="lg">
+        <div class="p-orb-5">
+          <h1 class="text-orb-xl font-semibold">Welcome to {brand.name}</h1>
 
-        <Show
-          when={!search.sent}
-          fallback={
-            <div class="mt-6 rounded-lg bg-indigo-50 px-3 py-3 text-sm text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
-              <p class="font-medium">Check your inbox</p>
-              <p class="mt-1">We sent a sign-in link. It's valid for one hour.</p>
-              <p class="mt-2 text-xs text-indigo-500 dark:text-indigo-400">
-                Opened it on another device? The link signs in wherever it's opened.
-              </p>
-            </div>
-          }
-        >
-          <p class="mt-1 text-sm text-neutral-500 dark:text-neutral-400">
-            Passwordless: a one-time email link, or a passkey your device remembers.
-          </p>
+          <Show when={search.deletion}>
+            <p role="status" class="mt-orb-3 rounded-orb-sm bg-orb-bg-1 p-orb-3 text-orb-md">
+              Your account will be deleted in 30 days. Sign in before then to keep it.
+            </p>
+          </Show>
 
-          <form
-            action={signIn}
-            method="post"
-            class="group mt-6 flex flex-col gap-3 aria-busy:opacity-70"
-            onSubmit={() => autofill.stop()}
+          <Show
+            when={!search.sent}
+            fallback={<InboxPanel action={signIn} error={linkError()} offline={offline()} />}
           >
-            <label class="text-sm font-medium" for="email">
-              Email
-            </label>
-            <input
-              // The `webauthn` hint token is what lets the browser attach
-              // passkeys to this field's autofill (card #110): the
-              // conditional request below runs while the person types,
-              // and browsers without Conditional UI offer nothing here —
-              // the passkey door stays the button below for them.
-              autocomplete="username webauthn"
-              id="email"
-              name="email"
-              type="email"
-              required
-              placeholder="you@example.com"
-              onFocus={autofill.markFieldEngaged}
-              onInput={autofill.markFieldEngaged}
-            />
-            <Show when={search.deletion}>
-              <p role="status" class="text-sm text-neutral-600 dark:text-neutral-300">
-                Your account will be deleted in 30 days. Sign in before then to keep it.
-              </p>
-            </Show>
-            <Show when={search.error || notice() || linkError()}>
-              <p
-                class="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600 dark:bg-red-950 dark:text-red-400"
-                role="alert"
-              >
-                {search.error || notice() || linkError()}
-              </p>
-            </Show>
-            <Show when={cancelled()}>
-              <p class="text-xs text-neutral-500 dark:text-neutral-400">
-                Cancelled — nothing was signed in. Try again, or use the email link.
-              </p>
-            </Show>
-            <Show when={nextPath() !== OPEN}>
-              <input type="hidden" name="next" value={nextPath()} />
-            </Show>
-            {/* The form's own submit is the whole email-link flow — the
-                same request with or without JavaScript. While it is in
-                flight the router's `aria-busy` dims the form and this
-                stops further clicks. */}
-            <button
-              type="submit"
-              disabled={busy() !== false}
-              class="mt-1 rounded-lg bg-indigo-600 px-3 py-2 text-sm font-semibold text-white hover:bg-indigo-500 disabled:opacity-60 group-aria-busy:pointer-events-none"
+            <p class="mt-orb-1 text-orb-md text-orb-text-2">
+              Sign in or create an account. There is no password.
+            </p>
+
+            <form
+              action={signIn}
+              method="post"
+              class="mt-orb-4 flex flex-col gap-orb-2 aria-busy:pointer-events-none aria-busy:opacity-70"
+              onSubmit={(event) => {
+                autofill.stop();
+                const data = new FormData(event.currentTarget);
+                writeSentTo({
+                  email: String(data.get('email') ?? '').trim(),
+                  next: nextPath() === OPEN ? null : nextPath(),
+                });
+              }}
             >
-              Email me a sign-in link
-            </button>
-          </form>
+              <label class="text-orb-md font-medium" for="email">
+                Email
+              </label>
+              <input
+                // The `webauthn` hint token is what lets the browser attach
+                // passkeys to this field's autofill (card #110): the
+                // conditional request below runs while the person types,
+                // and browsers without Conditional UI offer nothing here —
+                // the passkey door stays the button below for them.
+                autocomplete="username webauthn"
+                data-orb=""
+                ref={prefill}
+                id="email"
+                name="email"
+                type="email"
+                required
+                placeholder="you@example.com"
+                class={[CONTROL, 'h-(--orb-control-lg) border-orb-line-2']}
+                onFocus={autofill.markFieldEngaged}
+                onInput={autofill.markFieldEngaged}
+              />
+              <Show when={search.error || notice() || linkError()}>
+                <Alert text={search.error || notice() || linkError()!} />
+              </Show>
+              <Show when={nextPath() !== OPEN}>
+                <input type="hidden" name="next" value={nextPath()} />
+              </Show>
+              {/* The form's own submit is the whole email-link flow — the
+                  same request with or without JavaScript. While it is in
+                  flight the router's `aria-busy` dims the form and stops
+                  further clicks. */}
+              <Button type="submit" size="lg" disabled={busy() !== false || offline()}>
+                Email me a sign-in link
+              </Button>
+            </form>
 
-          <div class="mt-4 flex items-center gap-3">
-            <span class="h-px flex-1 bg-neutral-200 dark:bg-neutral-800" />
-            <span class="text-xs text-neutral-500 dark:text-neutral-400">or</span>
-            <span class="h-px flex-1 bg-neutral-200 dark:bg-neutral-800" />
-          </div>
+            <div class="my-orb-3 flex items-center gap-orb-3">
+              <span class="h-px flex-1 bg-orb-line" />
+              <span class="text-orb-sm text-orb-text-3">or</span>
+              <span class="h-px flex-1 bg-orb-line" />
+            </div>
 
-          <button
-            type="button"
-            disabled={busy() !== false}
-            class="mt-4 w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm font-semibold hover:bg-neutral-50 disabled:opacity-60 dark:border-neutral-700 dark:hover:bg-neutral-800"
-            onClick={() => void usePasskey()}
-          >
-            {busy() === 'passkey' ? 'Waiting for your passkey…' : '🔑 Sign in with a passkey'}
-          </button>
-
-          <For each={[...PROVIDERS]}>
-            {(provider) => (
-              <form
-                action={signInWithProvider}
-                method="post"
-                class="mt-2"
-                onSubmit={() => autofill.stop()}
+            <div class="flex flex-col gap-orb-2">
+              <Button
+                variant="secondary"
+                size="lg"
+                disabled={busy() !== false || offline()}
+                onClick={() => void usePasskey()}
               >
-                <input type="hidden" name="provider" value={provider.id} />
-                <Show when={nextPath() !== OPEN}>
-                  <input type="hidden" name="next" value={nextPath()} />
+                <Show when={busy() !== 'passkey'} fallback="Waiting for your passkey…">
+                  <Icon name="lock" />
+                  Sign in with a passkey
                 </Show>
-                <button
-                  type="submit"
-                  disabled={busy() !== false}
-                  class="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm font-semibold hover:bg-neutral-50 disabled:opacity-60 dark:border-neutral-700 dark:hover:bg-neutral-800"
-                >
-                  {provider.label}
-                </button>
-              </form>
-            )}
-          </For>
-        </Show>
-      </div>
-      <p class="mt-4 text-center text-xs text-neutral-500 dark:text-neutral-400">
-        Sessions persist — you won't need a new link every visit. By continuing you accept the{' '}
-        <a href="/terms" class="underline hover:text-neutral-600 dark:hover:text-neutral-300">
+              </Button>
+              <Show when={cancelled()}>
+                <p role="status" class="text-orb-sm text-orb-text-2">
+                  Cancelled — nothing was signed in. Try again, or use the email link.
+                </p>
+              </Show>
+
+              <For each={[...PROVIDERS]}>
+                {(provider) => (
+                  <form
+                    action={signInWithProvider}
+                    method="post"
+                    class="flex flex-col"
+                    onSubmit={() => autofill.stop()}
+                  >
+                    <input type="hidden" name="provider" value={provider.id} />
+                    <Show when={nextPath() !== OPEN}>
+                      <input type="hidden" name="next" value={nextPath()} />
+                    </Show>
+                    <Button
+                      type="submit"
+                      variant="secondary"
+                      size="lg"
+                      disabled={busy() !== false || offline()}
+                    >
+                      {provider.label}
+                    </Button>
+                  </form>
+                )}
+              </For>
+            </div>
+          </Show>
+          <div class="mt-orb-2 empty:hidden">
+            <OfflineNote label="You’re offline. Signing in needs a connection." />
+          </div>
+        </div>
+      </Surface>
+      <p class="mt-orb-4 text-center text-orb-sm text-orb-text-3">
+        You stay signed in on this device. By continuing you accept the{' '}
+        <a href="/terms" class="underline hover:text-orb-text">
           Terms
         </a>{' '}
         and{' '}
-        <a href="/privacy" class="underline hover:text-neutral-600 dark:hover:text-neutral-300">
+        <a href="/privacy" class="underline hover:text-orb-text">
           Privacy Policy
         </a>
         .

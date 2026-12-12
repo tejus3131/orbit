@@ -420,3 +420,58 @@ describe('the sign-in screen', () => {
     });
   });
 });
+
+describe('an autofill failure the person did not cause', () => {
+  it('stays silent when the field was never touched', async () => {
+    stubs.autofillSupported = true;
+    stubs.autofill.mockResolvedValue({ ok: false, cancelled: false, error: 'Unavailable.' });
+    const screen = renderSignIn();
+    await waitFor(() => expect(stubs.autofill).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+});
+
+describe('the inbox panel', () => {
+  afterEach(() => {
+    sessionStorage.clear();
+    vi.useRealTimers();
+  });
+
+  it('names the address, and sends again once a minute has passed', async () => {
+    vi.useFakeTimers();
+    sessionStorage.setItem(
+      'ob_signin_sent',
+      JSON.stringify({ email: 'ada@example.test', next: '/b/roadmap-9' }),
+    );
+    at('/auth?sent=1');
+    const screen = renderSignIn();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(screen.getByText('ada@example.test')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Send again in 60s' })).toBeDisabled();
+
+    await vi.advanceTimersByTimeAsync(60_000);
+    const resend = screen.getByRole('button', { name: 'Send again' }) as HTMLButtonElement;
+    fireEvent.submit(resend.form!);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(stubs.signIn).toHaveBeenCalledTimes(1);
+    expect(stubs.signIn.mock.calls[0]![0].get('email')).toBe('ada@example.test');
+    expect(stubs.signIn.mock.calls[0]![0].get('next')).toBe('/b/roadmap-9');
+    expect(screen.getByText(/Sent again/)).toBeInTheDocument();
+  });
+
+  it('keeps the return path when starting over', async () => {
+    sessionStorage.setItem(
+      'ob_signin_sent',
+      JSON.stringify({ email: 'ada@example.test', next: '/b/roadmap-9' }),
+    );
+    at('/auth?sent=1');
+    const screen = renderSignIn();
+    await waitFor(() =>
+      expect(screen.getByRole('link', { name: /different address/ })).toHaveAttribute(
+        'href',
+        '/auth?next=%2Fb%2Froadmap-9',
+      ),
+    );
+  });
+});
