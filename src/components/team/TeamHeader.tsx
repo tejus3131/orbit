@@ -1,131 +1,142 @@
-// Extracted from the team route (card #137): the page header — the @name
-// with inline rename, the description with inline editing, and the
-// ← Members link. Render-only: the rename/description drafts and the
-// save ops stay with the route (props in, events out).
-import { Show } from 'solid-js';
+// The team page header: name, description, and (for those who may) one Edit
+// dialog and a menu holding deactivate, which says what access goes first.
+import { Show, createSignal } from 'solid-js';
 
+import { EntityHeader } from '../members/EntityHeader';
 import { PanelBoundary } from '../PanelBoundary';
+import { OfflineNote } from '../OfflineNote';
+import { Button } from '../ui/Button';
+import { Dialog } from '../ui/Dialog';
+import { Icon } from '../ui/Icon';
+import { Field, Input, Textarea } from '../ui/Input';
+import { Menu } from '../ui/Popover';
 import { useOffline } from '../../lib/use-offline';
 
 export function TeamHeader(props: {
-  workspaceId: string;
-  /** The displayed name — the team's, or a decommissioned team's. */
+  /** The team's name, or a deactivated team's. */
   name: string | undefined;
   description: string | undefined;
-  /** Rename/description controls need manage rights on a live team. */
+  /** Edit needs manage rights on a live team. */
   canEdit: boolean;
-  renaming: boolean;
-  nameDraft: string;
-  describing: boolean;
-  descriptionDraft: string;
-  onStartRename: () => void;
-  onNameInput: (value: string) => void;
-  onSaveName: () => void;
-  onStartDescribe: () => void;
-  onDescriptionInput: (value: string) => void;
-  onSaveDescription: () => void;
+  canDeactivate: boolean;
+  /** Boards the team gives access to, named before deactivating. */
+  boardNames: string[];
+  onSave: (changes: { name?: string; description?: string }) => void;
+  onDeactivate: () => void;
 }) {
-  // Offline the inline editors say why, disabled (the ops are direct
-  // server calls, no outbox).
   const offline = useOffline();
-  // L5 rule 7 (card #118): the header sits in its own panel boundary —
-  // a render failure here collapses the header, never the page.
+  const [editing, setEditing] = createSignal(false);
+  const [retiring, setRetiring] = createSignal(false);
+  const [name, setName] = createSignal('');
+  const [description, setDescription] = createSignal('');
+
+  const save = (event: SubmitEvent) => {
+    event.preventDefault();
+    const next = name().trim();
+    const about = description().trim();
+    setEditing(false);
+    const changes = {
+      ...(next && next !== props.name ? { name: next } : {}),
+      ...(about !== (props.description ?? '') ? { description: about } : {}),
+    };
+    if (Object.keys(changes).length > 0) props.onSave(changes);
+  };
+
   return (
+    // L5 rule 7 (card #118): a render failure here collapses only the header.
     <PanelBoundary name="team" route="team">
-      <div class="flex items-start justify-between gap-3">
-        <div class="min-w-0">
-          <Show
-            when={!props.renaming}
-            fallback={
-              <form
-                class="flex items-center gap-2"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  props.onSaveName();
+      <EntityHeader
+        picture={
+          <span class="flex size-12 shrink-0 items-center justify-center rounded-orb-md bg-orb-bg-2 text-orb-text-2">
+            <Icon name="users" size={20} />
+          </span>
+        }
+        title={`@${props.name ?? ''}`}
+        actions={
+          <>
+            <Show when={props.canEdit}>
+              <Button
+                variant="secondary"
+                disabled={offline()}
+                onClick={() => {
+                  setName(props.name ?? '');
+                  setDescription(props.description ?? '');
+                  setEditing(true);
                 }}
               >
-                <input
-                  class="text-2xl font-semibold tracking-tight"
-                  value={props.nameDraft}
-                  disabled={offline()}
-                  onInput={(event) => props.onNameInput(event.currentTarget.value)}
-                  autofocus
-                />
-                <button
-                  type="submit"
-                  disabled={offline()}
-                  class="text-xs font-semibold text-indigo-600 disabled:opacity-50 dark:text-indigo-400"
-                >
-                  Save
-                </button>
-              </form>
-            }
-          >
-            <h1 class="flex items-center gap-2 text-2xl font-semibold tracking-tight">
-              @{props.name}
-              <Show when={props.canEdit}>
-                <button
-                  type="button"
-                  title="Rename team"
-                  disabled={offline()}
-                  class="rounded-md px-1.5 py-0.5 text-sm text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700 disabled:opacity-50 dark:hover:bg-neutral-800 dark:hover:text-neutral-200"
-                  onClick={() => props.onStartRename()}
-                >
-                  ✎
-                </button>
-              </Show>
-            </h1>
-          </Show>
-          <Show
-            when={!props.describing}
-            fallback={
-              <form
-                class="mt-2 flex items-start gap-2"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  props.onSaveDescription();
-                }}
-              >
-                <textarea
-                  class="mt-0 w-full max-w-md text-sm"
-                  rows={2}
-                  value={props.descriptionDraft}
-                  disabled={offline()}
-                  onInput={(event) => props.onDescriptionInput(event.currentTarget.value)}
-                />
-                <button
-                  type="submit"
-                  disabled={offline()}
-                  class="shrink-0 text-xs font-semibold text-indigo-600 disabled:opacity-50 dark:text-indigo-400"
-                >
-                  Save
-                </button>
-              </form>
-            }
-          >
-            <p class="mt-1 flex items-center gap-2 text-sm text-neutral-500 dark:text-neutral-400">
-              {props.description || 'No description yet.'}
-              <Show when={props.canEdit}>
-                <button
-                  type="button"
-                  title="Edit description"
-                  disabled={offline()}
-                  class="text-xs text-neutral-400 hover:text-indigo-600 disabled:opacity-50 dark:hover:text-indigo-400"
-                  onClick={() => props.onStartDescribe()}
-                >
-                  ✎
-                </button>
-              </Show>
-            </p>
-          </Show>
-        </div>
-        <a
-          href={`/w/${props.workspaceId}/people`}
-          class="shrink-0 rounded-lg border border-neutral-300 px-3 py-1.5 text-sm font-medium hover:bg-neutral-50 dark:border-neutral-700 dark:hover:bg-neutral-800"
-        >
-          ← Members
-        </a>
-      </div>
+                Edit team
+              </Button>
+            </Show>
+            <Show when={props.canDeactivate}>
+              <Menu
+                variant="ghost"
+                label="Team actions"
+                button={<Icon name="dots-three" />}
+                items={[
+                  {
+                    label: 'Deactivate team…',
+                    icon: 'trash',
+                    danger: true,
+                    disabled: offline(),
+                    onSelect: () => setRetiring(true),
+                  },
+                ]}
+              />
+            </Show>
+          </>
+        }
+      >
+        <Show when={props.description}>
+          <p>{props.description}</p>
+        </Show>
+        <OfflineNote />
+      </EntityHeader>
+
+      <Dialog open={editing()} title="Edit team" onClose={() => setEditing(false)}>
+        <form class="flex flex-col gap-orb-3" onSubmit={save}>
+          <Field label="Name">
+            <Input maxlength="60" required value={name()} onInput={setName} />
+          </Field>
+          <Field label="Description (optional)">
+            <Textarea rows={2} maxlength="500" value={description()} onInput={setDescription} />
+          </Field>
+          <div class="flex justify-end">
+            <Button type="submit" disabled={offline()}>
+              Save
+            </Button>
+          </div>
+        </form>
+      </Dialog>
+
+      <Dialog
+        open={retiring()}
+        title={`Deactivate @${props.name ?? ''}?`}
+        onClose={() => setRetiring(false)}
+        actions={
+          <>
+            <Button variant="ghost" onClick={() => setRetiring(false)}>
+              Cancel
+            </Button>
+            <Button
+              variant="danger"
+              disabled={offline()}
+              onClick={() => {
+                setRetiring(false);
+                props.onDeactivate();
+              }}
+            >
+              Deactivate
+            </Button>
+          </>
+        }
+      >
+        <p>
+          {props.boardNames.length === 0
+            ? 'It gives access to no boards. Its members leave the team.'
+            : `Its members lose the access it gives to: ${props.boardNames.join(', ')}.`}
+        </p>
+        <p class="mt-orb-2 text-orb-text-2">You can reinstate it later.</p>
+      </Dialog>
     </PanelBoundary>
   );
 }
