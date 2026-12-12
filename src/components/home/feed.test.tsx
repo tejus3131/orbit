@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 
-import type { ActivityLine } from '../../lib/activity';
+import { FEED_KINDS, type ActivityLine } from '../../lib/activity';
 import { feedSentence, groupFeed } from './feed';
 
 let id = 100;
@@ -43,6 +43,25 @@ describe('groupFeed', () => {
       line({ at: '2026-12-10T08:00:00Z' }),
     ]);
     expect(items).toHaveLength(4);
+  });
+
+  test('two people joining are two items', () => {
+    const joined = { kind: 'member_joined', board_id: null, card_id: null };
+    const items = groupFeed([
+      line({ ...joined, subject: 'Bob' }),
+      line({ ...joined, subject: 'Cara' }),
+    ]);
+    expect(items).toHaveLength(2);
+  });
+
+  test('every kind the read asks for has its own words', () => {
+    for (const kind of FEED_KINDS) {
+      const [item] = groupFeed([line({ kind, card_id: null, card_title: null })]);
+      const text = feedSentence(item!);
+      expect(text.includes('lists'), kind).toBe(kind.startsWith('list.'));
+    }
+    const [retired] = groupFeed([line({ kind: 'board.retired', card_id: null })]);
+    expect(feedSentence(retired!)).toBe('retired the board Roadmap');
   });
 
   test('moves to different lists stay apart', () => {

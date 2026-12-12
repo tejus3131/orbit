@@ -36,6 +36,30 @@ export type ActivityLine = {
 
 const LIMIT = 30;
 export const ACTIVITY_PAGE = 60;
+
+/** The kinds "Around you" can put into words (components/home/feed.ts).
+ *  Anything else, mentions and role notices included, stays out. */
+export const FEED_KINDS = [
+  'created',
+  'moved',
+  'renamed',
+  'priority',
+  'tags',
+  'assignees',
+  'description',
+  'resolved',
+  'unresolved',
+  'board.created',
+  'board.renamed',
+  'board.retired',
+  'board.revived',
+  'list.created',
+  'list.deleted',
+  'comment.created',
+  'chat.message',
+  'member_joined',
+  'member_left',
+];
 export async function readMyCards(): Promise<MyCard[]> {
   'use server';
   const supabase = createSupabaseRequestClient();
@@ -98,7 +122,7 @@ export async function readWorkspaceActivity(
     .eq('workspace_id', workspaceId)
     // What happened, not what each person was told about it.
     .in('audience', ['board', 'workspace'])
-    .not('kind', 'in', '(mention,mentioned,tag-mention)')
+    .in('kind', FEED_KINDS)
     .order('id', { ascending: false })
     .limit(ACTIVITY_PAGE);
   // You know what you did; you did not see what your agent did.
@@ -152,13 +176,37 @@ export async function readWorkspaceActivity(
 }
 
 export const myCards = () => offlineRead<MyCard[]>('my-cards', () => readMyCards(), []);
-export const workspaceActivity = (workspaceId: string) =>
+/** `onLive` runs when the server answered, not for the saved copy. */
+export const workspaceActivity = (workspaceId: string, onLive?: () => void) =>
   offlineRead<ActivityLine[]>(
     // A new key: saved copies of the old shape are not read.
     `feed:${workspaceId}`,
-    () => readWorkspaceActivity(workspaceId),
+    () =>
+      readWorkspaceActivity(workspaceId).then((lines) => {
+        onLive?.();
+        return lines;
+      }),
     [],
   );
+
+/** Whether anyone has added a card yet: the first steps go once one has. */
+export async function readHasCards(workspaceId: string): Promise<boolean> {
+  'use server';
+  const supabase = createSupabaseRequestClient();
+  if (!/^[0-9a-f-]{36}$/i.test(workspaceId)) return true;
+  if (!(await requireUser(supabase))) throw new AuthRequiredError();
+  const { data, error } = await supabase
+    .from('events')
+    .select('id')
+    .eq('workspace_id', workspaceId)
+    .eq('kind', 'created')
+    .limit(1);
+  if (error) throw new Error(error.message);
+  return (data ?? []).length > 0;
+}
+
+export const hasCards = (workspaceId: string) =>
+  offlineRead<boolean>(`has-cards:${workspaceId}`, () => readHasCards(workspaceId), true);
 
 /** The pages further back: online only, so nothing is saved. */
 export const olderActivity = (workspaceId: string, before: number) =>

@@ -13,6 +13,7 @@ const BULK = ['created', 'resolved', 'unresolved'];
 
 function bucket(line: ActivityLine): string {
   const { kind, board_id: board, card_id: card } = line;
+  if (kind.startsWith('member_')) return `${kind}:${line.subject}`;
   if (kind === 'comment.created') return `comment:${card}`;
   if (card && BULK.includes(kind)) return `${kind}:${board}`;
   if (card && kind === 'moved') return `moved:${board}:${line.to}`;
@@ -74,6 +75,12 @@ export function feedSentence(item: FeedItem): string {
       return 'left the workspace';
     case 'board.created':
       return `created the board ${board}`;
+    case 'board.renamed':
+      return `renamed the board ${board}`;
+    case 'board.retired':
+      return `retired the board ${board}`;
+    case 'board.revived':
+      return `brought back the board ${board}`;
     case 'chat.message':
       return `wrote ${count('a message', 'messages')} in ${board}`;
     case 'comment.created':
@@ -83,7 +90,7 @@ export function feedSentence(item: FeedItem): string {
     case 'moved':
       return `moved ${thing}${head.to ? ` to ${head.to}` : ''}`;
   }
-  if (!head.card_id) return `changed the lists of ${board}`;
+  if (head.kind.startsWith('list.')) return `changed the lists of ${board}`;
   const same = lines.every((line) => line.kind === head.kind);
   return `${(same && ONE[head.kind]) || 'updated'} ${thing}`;
 }

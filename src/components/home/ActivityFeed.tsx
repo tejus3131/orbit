@@ -1,6 +1,6 @@
 // "Around you" on a workspace's home (journeys: Home): what happened on the
 // things you can see, as cards rather than log lines.
-import { For, Show, createEffect, createSignal } from 'solid-js';
+import { For, Show, createMemo, createSignal } from 'solid-js';
 
 import {
   ACTIVITY_PAGE,
@@ -95,54 +95,86 @@ function Item(props: { item: FeedItem; workspaceId: string }) {
   );
 }
 
-export function ActivityFeed(props: { workspaceId: string }) {
-  const first = createBlockRead(() => props.workspaceId, workspaceActivity);
-  const [older, setOlder] = createSignal<ActivityLine[]>([]);
-  const [ended, setEnded] = createSignal(false);
-  const [loading, setLoading] = createSignal(false);
-  const [filter, setFilter] = createSignal<Filter>('all');
-  // Where you were: read once per visit, then moved on to now. Kept on the
-  // device, so a second device starts its own line.
+/** The older pages, and the id they were asked before. Kept here so Back
+ *  finds them again. */
+type Older = { anchor: number; rows: ActivityLine[]; ended: boolean };
+const olderPages = new Map<string, Older>();
+
+export function ActivityFeed(props: { workspaceId: string; meId: string }) {
+  // Where you were: read once per visit, moved on to now only once the
+  // server has answered. Kept on the device, so a second device starts its
+  // own line.
   const [since, setSince] = createSignal<number | null>(null);
-  createEffect(
+  let visit: { id: string; previous: Promise<number | null> } | null = null;
+  const first = createBlockRead(
     () => props.workspaceId,
     (id) => {
-      setOlder([]);
-      setEnded(false);
-      setSince(null);
       const key = `seen:ws:${id}`;
-      void cacheGet<number>(key).then((at) => {
-        setSince(at);
-        cachePut(key, Date.now());
-      });
+      if (visit?.id !== id) {
+        setSince(null);
+        const previous = cacheGet<number>(key);
+        visit = { id, previous };
+        void previous.then((at) => {
+          if (visit?.id === id) setSince(at);
+        });
+      }
+      const { previous } = visit;
+      return workspaceActivity(id, () => void previous.then(() => cachePut(key, Date.now())));
     },
   );
+  const [loading, setLoading] = createSignal(false);
+  const [failed, setFailed] = createSignal(false);
+  const [filter, setFilter] = createSignal<Filter>('all');
+  const [stored, setStored] = createSignal<{ key: string; pages: Older } | null>(null);
+  const key = () => `${props.meId}:${props.workspaceId}`;
+  /** The older pages that still join the newest one: after enough news they
+   *  would leave a gap, so they are asked for again. */
+  const older = (): Older | null => {
+    const state = stored();
+    const pages = state?.key === key() ? state.pages : olderPages.get(key());
+    const oldest = first.data()?.at(-1);
+    return pages && oldest && oldest.id <= pages.anchor ? pages : null;
+  };
 
-  const lines = () => [...(first.data() ?? []), ...older()];
-  const items = () =>
+  const lines = createMemo(() => {
+    const newest = first.data() ?? [];
+    const floor = newest.at(-1)?.id ?? 0;
+    return [...newest, ...(older()?.rows.filter((line) => line.id < floor) ?? [])];
+  });
+  const items = createMemo(() =>
     groupFeed(lines()).filter(
       (item) => filter() === 'all' || item.head.agent === (filter() === 'agents'),
-    );
+    ),
+  );
   /** The first item you had already seen: the line goes above it. */
-  const seenFrom = () => {
+  const seenFrom = createMemo(() => {
     const at = since();
     if (at === null) return -1;
     const index = items().findIndex((item) => Date.parse(item.head.at) <= at);
     return index > 0 ? index : -1;
-  };
-  const more = () => !ended() && (first.data()?.length ?? 0) === ACTIVITY_PAGE;
+  });
+  const more = () => !older()?.ended && (first.data()?.length ?? 0) === ACTIVITY_PAGE;
 
   const showOlder = async () => {
     if (loading() || refusedOffline()) return;
     setLoading(true);
+    setFailed(false);
     const id = props.workspaceId;
+    const at = key();
+    const held = older();
+    const rows = held?.rows ?? [];
+    const before = lines().at(-1)!.id;
     try {
-      const page = await olderActivity(id, lines().at(-1)!.id);
-      if (id !== props.workspaceId) return;
-      setOlder((list) => [...list, ...page]);
-      setEnded(page.length < ACTIVITY_PAGE);
+      const page = await olderActivity(id, before);
+      const pages = {
+        anchor: held?.anchor ?? before,
+        rows: [...rows, ...page],
+        ended: page.length < ACTIVITY_PAGE,
+      };
+      olderPages.set(at, pages);
+      setStored({ key: at, pages });
     } catch {
-      // The button stays for another try.
+      setFailed(true);
     } finally {
       setLoading(false);
     }
@@ -180,7 +212,7 @@ export function ActivityFeed(props: { workspaceId: string }) {
               fallback={<p class="text-orb-md text-orb-text-2">Nothing here for this filter.</p>}
             >
               <ol class={LIST}>
-                <For each={items()}>
+                <For each={items()} keyed={(item) => item.head.id}>
                   {(item, index) => (
                     <>
                       <Show when={index() === seenFrom()}>
@@ -191,21 +223,26 @@ export function ActivityFeed(props: { workspaceId: string }) {
                       <Show
                         when={
                           index() === 0 ||
-                          dayOf(items()[index() - 1]!.head.at) !== dayOf(item.head.at)
+                          dayOf(items()[index() - 1]!.head.at) !== dayOf(item().head.at)
                         }
                       >
                         <li class="bg-orb-bg-1 px-orb-3 py-orb-1 text-orb-xs font-medium text-orb-text-2">
-                          {dayLabel(item.head.at)}
+                          {dayLabel(item().head.at)}
                         </li>
                       </Show>
-                      <Item item={item} workspaceId={props.workspaceId} />
+                      <Item item={item()} workspaceId={props.workspaceId} />
                     </>
                   )}
                 </For>
               </ol>
             </Show>
             <Show when={more()}>
-              <div class="mt-orb-3 flex justify-center">
+              <div class="mt-orb-3 flex flex-col items-center gap-orb-1">
+                <Show when={failed()}>
+                  <p class="text-orb-sm text-orb-danger" role="alert">
+                    Couldn’t load older activity. Try again.
+                  </p>
+                </Show>
                 <Button variant="ghost" disabled={loading()} onClick={() => void showOlder()}>
                   {loading() ? 'Loading…' : 'Show older'}
                 </Button>

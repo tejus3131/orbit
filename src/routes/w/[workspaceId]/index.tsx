@@ -189,9 +189,16 @@ function Overview(props: { workspaceId: string }) {
             >
               <Boards sync={ready()} workspaceId={props.workspaceId} />
               <Show when={ready().wsMembers().length === 1}>
-                <GetStarted workspaceId={props.workspaceId} />
+                <GetStarted
+                  workspaceId={props.workspaceId}
+                  boardId={
+                    ready()
+                      .allBoards()
+                      .find((board) => board.workspace_id === props.workspaceId)?.id
+                  }
+                />
               </Show>
-              <ActivityFeed workspaceId={props.workspaceId} />
+              <ActivityFeed workspaceId={props.workspaceId} meId={ready().me()?.id ?? ''} />
             </Show>
           )}
         </Show>
