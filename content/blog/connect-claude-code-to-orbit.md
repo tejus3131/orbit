@@ -40,7 +40,7 @@ workspaces you picked. This changes nothing.
 
 - It acts as you. It never sees or changes more than your account can.
 - It is held to the actions you ticked on the consent page.
-- What it changes is marked as done via an agent.
+- Card history, card comments and board chat show when it was done via an agent.
 
 ## Change or revoke access
 
