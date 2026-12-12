@@ -238,7 +238,7 @@ export async function readRecentBoards(visits: Visit[]): Promise<RecentBoard[]> 
       .select('board_id, actor_id, agent, created_at')
       .in('board_id', ids)
       .eq('audience', 'board')
-      .not('kind', 'in', '(mention,mentioned,tag-mention)')
+      .in('kind', FEED_KINDS)
       .gt('created_at', since)
       .order('id', { ascending: false })
       .limit(CHANGES_READ),
