@@ -44,6 +44,21 @@ export async function scrollToCard(scope: Page, title: string): Promise<void> {
       await new Promise((r) => requestAnimationFrame(() => r(null)));
     });
   }
+  if (await target.isVisible().catch(() => false)) return;
+  // Not below the fold: a column left scrolled down by an earlier step
+  // hides a card near its start, so walk back up a page at a time.
+  await scope.evaluate(() => {
+    for (const el of document.querySelectorAll<HTMLElement>('[data-cards-scroll]'))
+      el.scrollTop = 0;
+  });
+  for (let i = 0; i < 60 && !(await target.isVisible().catch(() => false)); i++) {
+    await scope.evaluate(async () => {
+      for (const el of document.querySelectorAll<HTMLElement>('[data-cards-scroll]')) {
+        el.scrollTop += el.clientHeight;
+      }
+      await new Promise((r) => requestAnimationFrame(() => r(null)));
+    });
+  }
   await target.scrollIntoViewIfNeeded().catch(() => {});
 }
 

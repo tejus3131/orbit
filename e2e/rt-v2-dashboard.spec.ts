@@ -62,7 +62,9 @@ function boardsReads(page: Page): () => string[] {
 function topicVersionReads(page: Page): () => number {
   let count = 0;
   page.on('request', (request) => {
-    if (request.url().includes('realtime_topic_versions')) count += 1;
+    // The transport's own read (every scope at once); the workspace relay's
+    // single-scope read must not count as armed.
+    if (request.url().includes('realtime_topic_versions?select=scope')) count += 1;
   });
   return () => count;
 }
