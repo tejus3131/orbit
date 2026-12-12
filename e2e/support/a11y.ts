@@ -26,7 +26,6 @@ const CONTRAST_DEBT =
 
 export const A11Y_ALLOWLIST: readonly A11yAllowEntry[] = [
   { rule: 'color-contrast', page: '/', reason: CONTRAST_DEBT },
-  { rule: 'color-contrast', page: '/w/:workspaceId', reason: CONTRAST_DEBT },
   {
     rule: 'color-contrast',
     page: '/b/:boardId',
