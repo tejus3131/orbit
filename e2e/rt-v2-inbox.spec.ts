@@ -119,6 +119,7 @@ test('invite: an accept-elsewhere flips the badge in the other context', async (
   // two sockets, one personal topic, the same session.
   const olivia = await pageAs(browser, authFile('owner'));
   await gotoHydrated(olivia, `/w/${WORKSPACE_ALPHA}/people`);
+  await olivia.getByRole('button', { name: 'Invite people' }).click();
   await olivia.getByPlaceholder('teammate@company.com').fill(BEA.email);
   await olivia.getByRole('button', { name: 'Invite', exact: true }).click();
 
