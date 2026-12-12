@@ -105,7 +105,10 @@ test('offline search finds saved cards and says so', async ({ browser }) => {
   await expect(page.getByText('Offline: searching the cards saved on this device.')).toBeVisible();
   await box.fill('board:Roadmap Seed card 1');
   await expect(
-    page.getByRole('list', { name: 'Results' }).getByRole('link', { name: /Seed card 1 / }),
+    page
+      .getByRole('list', { name: 'Results' })
+      .getByRole('link', { name: /Seed card 1 / })
+      .first(),
   ).toBeVisible();
   await expectNoLeakage(page);
 
