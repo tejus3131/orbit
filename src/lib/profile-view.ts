@@ -13,6 +13,14 @@ export type SharedTeam = {
   role: 'admin' | 'member';
 };
 
+export type OpenCard = {
+  id: string;
+  number: number | null;
+  title: string;
+  boardId: string;
+  boardName: string;
+};
+
 export type PublicProfile = {
   id: string;
   display_name: string | null;
@@ -25,12 +33,20 @@ export type PublicProfile = {
     clearAt: string | null;
   } | null;
   teams: SharedTeam[];
+  /** Unfinished cards assigned to them on boards I can open. Only read for a
+   *  person in one workspace. */
+  openCards: OpenCard[];
 };
 
-export async function readUserProfile(userId: string): Promise<PublicProfile | null> {
+const UUID = /^[0-9a-f-]{36}$/i;
+
+export async function readUserProfile(
+  userId: string,
+  personId?: string,
+): Promise<PublicProfile | null> {
   'use server';
   const supabase = createSupabaseRequestClient();
-  if (!/^[0-9a-f-]{36}$/i.test(userId)) return null;
+  if (!UUID.test(userId)) return null;
   const user = await requireUser(supabase);
   if (!user) return null;
   // RLS shows only peers (plus yourself) — a non-peer renders as null.
@@ -112,6 +128,32 @@ export async function readUserProfile(userId: string): Promise<PublicProfile | n
   } catch {
     // teams are decoration on the profile — never fatal
   }
+  // RLS keeps this to boards I can open; a person team is per workspace.
+  let openCards: OpenCard[] = [];
+  if (personId && UUID.test(personId)) {
+    const { data: assigned } = await supabase
+      .from('card_assignees')
+      .select('cards!inner(id, number, title, boards!inner(id, name, retired_at))')
+      .eq('team_id', personId)
+      .is('cards.resolved_at', null)
+      .is('cards.boards.retired_at', null)
+      .limit(50);
+    openCards = (assigned ?? []).map((row) => {
+      const card = row.cards as unknown as {
+        id: string;
+        number: number | null;
+        title: string;
+        boards: { id: string; name: string };
+      };
+      return {
+        id: card.id,
+        number: card.number,
+        title: card.title,
+        boardId: card.boards.id,
+        boardName: card.boards.name,
+      };
+    });
+  }
   return {
     id: profile.id,
     display_name: profile.display_name ?? null,
@@ -119,6 +161,7 @@ export async function readUserProfile(userId: string): Promise<PublicProfile | n
     avatar_url: profile.avatar_url ?? null,
     status,
     teams: teams.sort((a, b) => a.teamName.localeCompare(b.teamName)),
+    openCards,
   };
 }
 
@@ -129,6 +172,10 @@ export async function readUserProfile(userId: string): Promise<PublicProfile | n
  *  connection for "you don't share a workspace". Not a router query:
  *  the route reads it directly, so the plain `offlineRead` is the
  *  documented wrapper for reads the router does not own. */
-export function userProfile(userId: string): Promise<PublicProfile | null> {
-  return offlineRead(`user-profile:${userId}`, () => readUserProfile(userId), null);
+export function userProfile(userId: string, personId?: string): Promise<PublicProfile | null> {
+  return offlineRead(
+    `user-profile:${userId}${personId ? `:${personId}` : ''}`,
+    () => readUserProfile(userId, personId),
+    null,
+  );
 }
