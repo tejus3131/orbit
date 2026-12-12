@@ -25,8 +25,11 @@ export function PublicHeader(props: { me: () => MeProfile | null }) {
         <a href={MCP_DOCS} class={buttonClass('ghost', 'md')}>
           Docs
         </a>
-        {/* The signed-out button is also the wait: most visitors never see it change. */}
-        <Loading fallback={signIn()}>
+        {/* The wait holds the button's place but shows nothing: the offline shell
+          is saved with it, for people who are signed in too. */}
+        <Loading
+          fallback={<span class={[buttonClass('secondary', 'md'), 'invisible']}>Sign in</span>}
+        >
           <Show when={props.me()} fallback={signIn()}>
             <a href={OPEN} class={buttonClass('primary', 'md')}>
               Open {appName}

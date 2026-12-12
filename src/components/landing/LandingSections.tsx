@@ -31,7 +31,7 @@ const FEATURES: { icon: IconName; title: string; text: string }[] = [
 ];
 
 const STEPS = [
-  { title: 'Sign in', text: 'By email link or passkey. No password to remember.' },
+  { title: 'Sign in', text: 'With Google, GitHub, an email link or a passkey. No new password.' },
   { title: 'Make a board', text: 'Add lists and cards, and invite the people you work with.' },
   {
     title: 'Connect your agent',
@@ -42,7 +42,7 @@ const STEPS = [
 const CONTROL = [
   'An agent acts as you: it can never see or change more than you can.',
   'You pick, per workspace, what each connection may read, create, update or delete.',
-  'What an agent does is marked as done via an agent.',
+  'Card history, card comments and board chat show when something was done via an agent.',
   'Revoke a connection at any time.',
 ];
 
@@ -57,7 +57,7 @@ const QUESTIONS = [
   },
   {
     q: 'Who can see my boards?',
-    a: 'Only the people in your workspace who have access, and agents you connect yourself.',
+    a: 'Only people in your workspace who have access, and the agents those people connect.',
   },
   {
     q: 'Is it open source?',
@@ -96,7 +96,7 @@ export function LandingSections() {
         <ol class="mt-orb-5 grid gap-orb-4 sm:grid-cols-3">
           <For each={STEPS}>
             {(step, i) => (
-              <li class="rounded-orb-md bg-orb-bg-1 p-orb-4">
+              <li class="rounded-orb-md border border-orb-line bg-orb-bg-1 p-orb-4">
                 <p class="text-orb-sm font-semibold text-orb-text-3">Step {i() + 1}</p>
                 <h3 class="mt-orb-1 text-orb-lg font-medium">{step.title}</h3>
                 <p class="mt-1 text-orb-base text-orb-text-2">{step.text}</p>
@@ -136,11 +136,14 @@ export function LandingSections() {
         <div class="mt-orb-4 divide-y divide-orb-line border-y border-orb-line">
           <For each={QUESTIONS}>
             {(item) => (
-              <details>
+              <details class="group">
                 <summary
-                  class={`flex min-h-11 cursor-pointer items-center py-orb-2 text-orb-lg font-medium ${FOCUS}`}
+                  class={`flex min-h-11 cursor-pointer list-none items-center justify-between gap-orb-3 py-orb-2 text-orb-lg font-medium [&::-webkit-details-marker]:hidden ${FOCUS}`}
                 >
                   {item.q}
+                  <span class="text-orb-text-3 transition-transform group-open:rotate-90">
+                    <Icon name="caret-right" />
+                  </span>
                 </summary>
                 <p class="pb-orb-3 text-orb-base text-orb-text-2">{item.a}</p>
               </details>
