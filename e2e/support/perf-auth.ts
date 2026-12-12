@@ -163,7 +163,7 @@ export async function signInWithAdminLink(page: Page): Promise<void> {
     throw new Error('perf auth: the /auth/confirm navigation failed (token_hash redacted)');
   }
   // confirm verifies, sets the session cookies and 302s to `/`; a used or
-  // expired token lands on /sign-in?error=… instead.
+  // expired token lands on /auth?error=… instead.
   try {
     await page.waitForURL((url) => !url.pathname.startsWith('/auth/'));
   } catch {

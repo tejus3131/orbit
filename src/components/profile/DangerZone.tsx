@@ -42,7 +42,7 @@ export function DangerZone() {
       // The server ended every session; make sure no cached view of the
       // account lingers, then land signed-out with the date to act by.
       revalidate('me');
-      navigate('/sign-in?deletion=scheduled');
+      navigate('/auth?deletion=scheduled');
     } catch (err) {
       setDeleteError(errorMessage(err, 'Could not schedule the deletion'));
       setDeleting(false);

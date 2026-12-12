@@ -84,7 +84,7 @@ async function restoreViewerName(browser: Browser): Promise<void> {
   });
   const restore = await restoreCtx.newPage();
   try {
-    await gotoHydrated(restore, '/profile');
+    await gotoHydrated(restore, '/home/profile');
     const name = restore.getByLabel('Display name');
     await expect(name).toHaveValue(/./);
     // Idempotent: a second restore after an already-clean seed must not
@@ -100,7 +100,7 @@ async function restoreViewerName(browser: Browser): Promise<void> {
     }
     // A fresh load makes this guard pass only when the database holds
     // the seed name.
-    await gotoHydrated(restore, '/profile');
+    await gotoHydrated(restore, '/home/profile');
     await expect(restore.getByLabel('Display name')).toHaveValue(SEED_NAME);
   } finally {
     await restoreCtx.close();
@@ -115,7 +115,7 @@ test('a member rename reaches the roster and the mention chip in one frame, with
 
   // ── the observer's setup (writes BEFORE the measure window) ──────────
   await muteBackgroundPolls(page);
-  await gotoHydrated(page, `/w/${WORKSPACE_ALPHA}/members`);
+  await gotoHydrated(page, `/w/${WORKSPACE_ALPHA}/people`);
   const rosterRow = page.locator('li').filter({ hasText: VIC_EMAIL });
   await expect(rosterRow).toBeVisible();
   await expect(rosterRow.getByText(SEED_NAME, { exact: true })).toBeVisible();
@@ -151,7 +151,7 @@ test('a member rename reaches the roster and the mention chip in one frame, with
   // panel: one page cannot hold both panels (the board's panel system
   // is one-owner), and the mention chip resolves from the same store
   // row either way.
-  await gotoHydrated(page, `/w/${WORKSPACE_ALPHA}/members`);
+  await gotoHydrated(page, `/w/${WORKSPACE_ALPHA}/people`);
   await expect(rosterRow.getByText(SEED_NAME, { exact: true })).toBeVisible();
   await waitForQuiet(page);
 
@@ -187,7 +187,7 @@ test('a member rename reaches the roster and the mention chip in one frame, with
     });
     const vic = await actorCtx.newPage();
     try {
-      await gotoHydrated(vic, '/profile');
+      await gotoHydrated(vic, '/home/profile');
       const name = vic.getByLabel('Display name');
       await expect(name).toHaveValue(SEED_NAME);
       // The propagation window starts at the rename's send: a request
@@ -211,7 +211,7 @@ test('a member rename reaches the roster and the mention chip in one frame, with
       await expect(rosterRow.getByText(renamed, { exact: true })).toBeVisible();
       await expect(rosterRow.getByText(SEED_NAME, { exact: true })).toHaveCount(0);
       await expect(chatChip).toHaveText(`@${renamed}`);
-      expect(page.url()).toContain('/members');
+      expect(page.url()).toContain('/people');
       // Let any late fetch land inside the window before judging.
       await holdFor(page, 2_000);
 

@@ -27,7 +27,10 @@ export function ConsentCard(props: {
         This agent will be able to act <strong>as you</strong> in {brand.name}: read and edit your
         boards, cards, comments and chats, manage your teams and notifications — everything you can
         do, under the same permissions. You can revoke it any time on your{' '}
-        <a href="/profile" class="font-medium text-indigo-600 hover:underline dark:text-indigo-400">
+        <a
+          href="/home/agents"
+          class="font-medium text-indigo-600 hover:underline dark:text-indigo-400"
+        >
           Profile → MCP connections
         </a>{' '}
         page.

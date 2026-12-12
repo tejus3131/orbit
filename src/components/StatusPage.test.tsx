@@ -19,19 +19,16 @@ describe('the variant presets', () => {
   it('404 — back to the boards as the primary, Search as the secondary', () => {
     const { getByRole } = render(() => <StatusPage variant="404" />);
     expect(getByRole('heading', { level: 1 }).textContent).toBe('Page not found');
-    expect(getByRole('link', { name: 'Back to your boards' })).toHaveAttribute('href', '/');
+    expect(getByRole('link', { name: 'Back to Home' })).toHaveAttribute('href', '/home');
     expect(getByRole('link', { name: 'Search' })).toHaveAttribute('href', '/search');
   });
 
   it('401 — the sign-in action is a link the wiring can point through `next`', () => {
     const { getByRole } = render(() => (
-      <StatusPage variant="401" primary={{ label: 'Sign in', href: '/sign-in?next=%2Fprofile' }} />
+      <StatusPage variant="401" primary={{ label: 'Sign in', href: '/auth?next=%2Fprofile' }} />
     ));
     expect(getByRole('heading', { level: 1 }).textContent).toBe('Sign in to continue');
-    expect(getByRole('link', { name: 'Sign in' })).toHaveAttribute(
-      'href',
-      '/sign-in?next=%2Fprofile',
-    );
+    expect(getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/auth?next=%2Fprofile');
   });
 
   it('403 — names the board problem and offers the way back', () => {
@@ -39,7 +36,7 @@ describe('the variant presets', () => {
     expect(getByRole('heading', { level: 1 }).textContent).toBe(
       "You don't have access to this board",
     );
-    expect(getByRole('link', { name: 'Back to your boards' })).toBeInTheDocument();
+    expect(getByRole('link', { name: 'Back to Home' })).toBeInTheDocument();
     // No fabricated "Request access" without a live flow behind it.
     expect(queryByRole('button', { name: 'Request access' })).not.toBeInTheDocument();
   });
@@ -51,7 +48,7 @@ describe('the variant presets', () => {
     ));
     fireEvent.click(getByRole('button', { name: 'Request access' }));
     expect(onRequestAccess).toHaveBeenCalledTimes(1);
-    expect(getByRole('link', { name: 'Back to your boards' })).toBeInTheDocument();
+    expect(getByRole('link', { name: 'Back to Home' })).toBeInTheDocument();
     await waitFor(() => expect(getByRole('button', { name: 'Request sent ✓' })).toBeDisabled());
   });
 

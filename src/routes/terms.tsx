@@ -1,15 +1,15 @@
 // The terms of service — the standard SaaS set with the acceptable-use
 // policy folded in (docs/research/legal-compliance.md). NOT legal advice
 // — the maintainer reviews the text before it ships.
-import { LegalPage, LegalSection } from './shell';
-import { brand } from '../../lib/brand';
+import { LegalPage, LegalSection } from '../components/legal/LegalPage';
+import { brand } from '../lib/brand';
 
 export default function Terms() {
   return (
     <LegalPage
       title={`Terms of Service — ${brand.name}`}
       description={`The terms governing your use of ${brand.name}: accounts, acceptable use, content ownership, liability, and termination.`}
-      path="/legal/terms"
+      path="/terms"
       updated="November 28, 2026"
     >
       <p>

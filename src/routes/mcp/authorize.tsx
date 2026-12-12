@@ -106,7 +106,7 @@ export default function McpAuthorizePage() {
       if (window.history.length > 1 && document.referrer.startsWith(window.location.origin)) {
         window.history.back();
       } else {
-        window.location.href = '/';
+        window.location.href = '/home';
       }
     }, 1200);
   };

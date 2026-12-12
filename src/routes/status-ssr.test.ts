@@ -27,9 +27,9 @@ describe('SSR status codes of the wired status pages', () => {
     expect(event.response.status).toBe(404);
   });
 
-  it('a signed-out /profile sets 401 — the 401 page rides a real 401', async () => {
-    const { route } = await import('./profile');
-    const event = createRequestEvent(new Request('https://orbit.test/profile'));
+  it('a signed-out account page sets 401 — the 401 page rides a real 401', async () => {
+    const { route } = await import('./home/[section]');
+    const event = createRequestEvent(new Request('https://orbit.test/home/profile'));
     await requestScope.run(event, () => route.preload());
     expect(event.response.status).toBe(401);
   });

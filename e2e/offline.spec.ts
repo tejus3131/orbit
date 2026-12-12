@@ -17,7 +17,7 @@
 // addAll fails and the app runs with no service worker.
 import { expect, test, type Browser, type BrowserContext, type Page } from './support/test';
 
-import { boardListSaved, openHome } from './support/board';
+import { boardListSaved, openHome, BOARDS_PATH } from './support/board';
 import { authFile, BOARDS, WORKSPACE_ALPHA } from './support/seed';
 
 /** The shared verdict every surface must show — the offline page's
@@ -93,7 +93,7 @@ test('offline reload of the dashboard paints saved data, not the offline page', 
   await warmServiceWorker(page);
   await boardListSaved(page);
   await ctx.setOffline(true);
-  await page.goto('/').catch(() => {
+  await page.goto(BOARDS_PATH).catch(() => {
     // A controlled page answers from the SW; a throw here means the
     // shell fallback failed and the assertions below must fail.
   });
@@ -103,7 +103,7 @@ test('offline reload of the dashboard paints saved data, not the offline page', 
   // saved content, never the offline page (that is the nothing-saved
   // face now) and never the hero's signed-out invitation.
   await expect(
-    page.locator(`a[href="/b/${BOARDS.roadmap}"]`).first(),
+    page.locator(`a[href$="/b/${BOARDS.roadmap}"]`).first(),
     'the saved boards list paints',
   ).toBeVisible({ timeout: 15_000 });
   await expect(page.getByText(OFFLINE, { exact: true })).toBeHidden();
@@ -121,7 +121,7 @@ test('offline click on a never-opened board stays put and says why', async ({ br
   // The live list must have painted first: hydration lands before the
   // list answers, and a device that drops before then has no list and
   // no link to click — the 60 s click timeout under CI load (#320).
-  const roadmap = page.locator(`a[href="/b/${BOARDS.roadmap}"]`).first();
+  const roadmap = page.locator(`a[href$="/b/${BOARDS.roadmap}"]`).first();
   await expect(roadmap).toBeVisible();
   await ctx.setOffline(true);
   await expect(page.getByText('Offline — read only until you reconnect')).toBeVisible();
@@ -129,7 +129,7 @@ test('offline click on a never-opened board stays put and says why', async ({ br
 
   // #255 — nothing of this board is saved, so it does not open.
   await expect(page.getByText("You're offline — can't open this board")).toBeVisible();
-  expect(new URL(page.url()).pathname).toBe('/');
+  expect(new URL(page.url()).pathname).toBe(BOARDS_PATH);
   await expect(page.getByText(GENERIC_500)).toBeHidden();
   await expectNoTransportLeakage(page);
   await ctx.close();
@@ -151,7 +151,7 @@ test('offline board open (full load, SW shell) stays signed-in and names the con
 
   expect(page.url(), 'the SW answered, not the browser error page').toContain('localhost:3000');
   await expect(page.getByText(OFFLINE, { exact: true })).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByRole('link', { name: 'Back to your boards' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Back to Home' })).toBeVisible();
   await expect(page.getByRole('navigation').first().getByTitle('Mia Member')).toBeVisible();
   await expectNoTransportLeakage(page);
   await ctx.close();
@@ -165,12 +165,12 @@ test('offline board open (SW + warm session) paints the board from cache', async
   // Open the board while online — the entity store (and the route
   // chunk) must be warm; "boards you've already opened keep working"
   // is the offline contract this arm holds.
-  await page.locator(`a[href="/b/${BOARDS.roadmap}"]`).first().click();
+  await page.locator(`a[href$="/b/${BOARDS.roadmap}"]`).first().click();
   await page.locator('section[data-column]').first().waitFor({ state: 'visible', timeout: 15_000 });
   await page.getByRole('link', { name: '←' }).click();
   await expect(page.getByRole('button', { name: '+ New board' })).toBeVisible();
   await ctx.setOffline(true);
-  await page.locator(`a[href="/b/${BOARDS.roadmap}"]`).first().click();
+  await page.locator(`a[href$="/b/${BOARDS.roadmap}"]`).first().click();
 
   // The client-side hop needs no network: the chunk is cached and the
   // entity store rehydrates the board, the offline chip states the
@@ -189,11 +189,11 @@ test('offline reload of the profile paints the saved profile, not a failure', as
   const ctx = await context(browser, 'member', true);
   const page = await ctx.newPage();
   // Warm the route and the worker while online.
-  await page.goto('/profile');
+  await page.goto('/home/profile');
   await expect(page.getByRole('heading', { name: 'Profile' })).toBeVisible();
   await warmServiceWorker(page);
   await ctx.setOffline(true);
-  await page.goto('/profile').catch(() => {});
+  await page.goto('/home/profile').catch(() => {});
 
   // #254: the identity and tokens reads answer from the saved copies —
   // the profile paints signed-in, not as the offline page.
@@ -235,8 +235,8 @@ test('offline members setting is disabled with the reason, never a failed click'
 }) => {
   const ctx = await context(browser, 'owner', false);
   const page = await ctx.newPage();
-  await page.goto(`/w/${WORKSPACE_ALPHA}/members`);
-  await expect(page.getByRole('heading', { name: 'Members' })).toBeVisible();
+  await page.goto(`/w/${WORKSPACE_ALPHA}/settings`);
+  await expect(page.getByText(/^Workspace settings · you are/)).toBeVisible();
   await ctx.setOffline(true);
   // #255 — the board-creation policy (an owners-only setting whose save
   // can never queue, ADR-0022) now states its condition BEFORE the

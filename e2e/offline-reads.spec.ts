@@ -40,6 +40,12 @@ async function expectNoLeakage(page: Page): Promise<void> {
   expect(body, 'no raw transport or crash text').not.toMatch(LEAKAGE);
 }
 
+/** Search from anywhere: its key, which works offline like the page. */
+async function openSearch(page: Page): Promise<void> {
+  await page.keyboard.press('/');
+  await expect(page).toHaveURL(/\/search/);
+}
+
 test('offline reads: every cache-backed surface paints from the device, and nothing lies about it', async ({
   browser,
 }) => {
@@ -77,10 +83,12 @@ test('offline reads: every cache-backed surface paints from the device, and noth
   // are loaded by the end of this chain.
   await page.getByTitle('All boards').click();
   await expect(page.getByPlaceholder('Search boards…')).toBeVisible();
-  await page.getByRole('link', { name: '🔍 Search cards' }).click();
+  await openSearch(page);
   await expect(page.getByPlaceholder('Search title, description, or #number…')).toBeEnabled();
-  await page.getByTitle('Switch workspace').click();
-  await page.getByRole('menuitem', { name: 'View members' }).click();
+  await page
+    .getByRole('navigation', { name: 'Main' })
+    .getByRole('link', { name: 'People' })
+    .click();
   await expect(page.getByRole('heading', { name: 'Members' })).toBeVisible();
   await expect(page.getByText('Olivia Owner')).toBeVisible();
 
@@ -104,14 +112,14 @@ test('offline reads: every cache-backed surface paints from the device, and noth
   });
 
   await test.step('dashboard: the saved board list reads back', async () => {
-    await page.locator('nav a').first().click();
+    await page.getByRole('link', { name: 'Overview' }).click();
     await expect(page.getByPlaceholder('Search boards…')).toBeVisible({ timeout: 15_000 });
-    await expect(page.locator(`a[href="/b/${BOARDS.roadmap}"]`).first()).toBeVisible();
+    await expect(page.locator(`a[href$="/b/${BOARDS.roadmap}"]`).first()).toBeVisible();
     await expectNoLeakage(page);
   });
 
   await test.step('search: the saved filter data reads back, the input says why', async () => {
-    await page.getByRole('link', { name: '🔍 Search cards' }).click();
+    await openSearch(page);
     const input = page.getByPlaceholder('Search title, description, or #number…');
     await expect(input).toBeVisible({ timeout: 15_000 });
     await expect(input).toBeDisabled();
@@ -125,9 +133,9 @@ test('offline reads: every cache-backed surface paints from the device, and noth
   });
 
   await test.step('board: the saved snapshot paints, with its last-synced time', async () => {
-    await page.locator('nav a').first().click();
+    await page.getByRole('link', { name: 'Overview' }).click();
     await expect(page.getByPlaceholder('Search boards…')).toBeVisible({ timeout: 15_000 });
-    await page.locator(`a[href="/b/${BOARDS.roadmap}"]`).first().click();
+    await page.locator(`a[href$="/b/${BOARDS.roadmap}"]`).first().click();
     await expect(card(page, 'Seed card 1')).toBeVisible({ timeout: 15_000 });
     // "Last synced" shown offline (#149): the header chip stamps the
     // watermark this device saved on the warm visit. The stamp shares
@@ -165,7 +173,7 @@ test('offline reads: every cache-backed surface paints from the device, and noth
     // mark rows read server-side, and the read state rides the cached
     // row) — what this surface promises offline is the SAVED LIST
     // itself, unread and read rows alike.
-    const list = page.getByRole('list');
+    const list = page.getByRole('banner').locator('ul');
     await expect(list).toBeVisible({ timeout: 15_000 });
     await expect(list.getByRole('listitem').first()).toBeVisible();
     await page.getByRole('button', { name: 'Show read' }).click();

@@ -16,7 +16,7 @@ export function OpFailuresTray() {
   // #251 — the way out of a session refusal: sign in and come back to
   // this exact place. A DOCUMENT load, not a client navigation — the
   // refused session leaves the router's query cache answering getMe
-  // with the signed-in user, and a client navigation to /sign-in would
+  // with the signed-in user, and a client navigation to /auth would
   // bounce straight back. The document load also preserves every
   // durably queued record: the drain re-sends the kept writes once the
   // ceremony returns.

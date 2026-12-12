@@ -3,15 +3,15 @@
 // identity, purposes with lawful bases, recipients, transfers, retention,
 // rights, complaint right. Linked at signup. NOT legal advice — the
 // maintainer reviews the text before it ships.
-import { LegalPage, LegalSection } from './shell';
-import { brand } from '../../lib/brand';
+import { LegalPage, LegalSection } from '../components/legal/LegalPage';
+import { brand } from '../lib/brand';
 
 export default function PrivacyPolicy() {
   return (
     <LegalPage
       title={`Privacy Policy — ${brand.name}`}
       description={`How ${brand.name} handles your personal data: what we collect, why, the lawful bases, who receives it, how long we keep it, and your rights.`}
-      path="/legal/privacy"
+      path="/privacy"
       updated="November 28, 2026"
     >
       <p>

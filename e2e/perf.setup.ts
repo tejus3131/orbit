@@ -16,9 +16,9 @@ setup('sign in the perf user', async ({ page }, testInfo) => {
   // env override and the local default back it up.
   const baseURL = testInfo.project.use.baseURL ?? process.env.BASE_URL ?? 'http://localhost:3000';
   await passCloudflareAccess(page.context(), baseURL);
-  await page.goto('/sign-in');
+  await page.goto('/auth');
   await signInWithAdminLink(page);
-  await expect(page).not.toHaveURL(/\/sign-in/);
+  await expect(page).not.toHaveURL(/\/auth/);
   // storageState carries the app session; the Access headers are added
   // per request, so the journey installs them again for its own context.
   await page.context().storageState({ path: 'e2e/.auth/perf.json' });

@@ -182,7 +182,7 @@ this catalogue lives in `src/lib/errors/status-variant.ts`:
 - `VARIANT_HTTP_STATUS` — the SSR status each variant carries (offline
   is client-only: the service worker serves it without a server).
 
-Wired: the 404 catch-all route (SSR 404), signed-out `/profile` (SSR
+Wired: the 404 catch-all route (SSR 404), signed-out `/home/profile` (SSR
 401, sign-in carries `next` via `src/lib/next-path.ts`), the denied
 board (403 — with its live "Request access" action:
 `requestSelfBoardAccess`, `src/lib/access.ts`, over the neutral

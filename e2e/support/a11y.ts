@@ -26,20 +26,21 @@ const CONTRAST_DEBT =
 
 export const A11Y_ALLOWLIST: readonly A11yAllowEntry[] = [
   { rule: 'color-contrast', page: '/', reason: CONTRAST_DEBT },
+  { rule: 'color-contrast', page: '/w/:workspaceId', reason: CONTRAST_DEBT },
   {
     rule: 'color-contrast',
     page: '/b/:boardId',
     reason: CONTRAST_DEBT,
   },
   // Only CI reaches this page: it needs the MCP edge function serving.
-  { rule: 'color-contrast', page: '/connection/:tokenId', reason: CONTRAST_DEBT },
+  { rule: 'color-contrast', page: '/home/agents/:tokenId', reason: CONTRAST_DEBT },
   { rule: 'color-contrast', page: '/docs/mcp', reason: CONTRAST_DEBT },
   {
     rule: 'color-contrast',
     page: '/mcp/authorize',
     reason: CONTRAST_DEBT,
   },
-  { rule: 'color-contrast', page: '/profile', reason: CONTRAST_DEBT },
+  { rule: 'color-contrast', page: '/home/profile', reason: CONTRAST_DEBT },
   {
     rule: 'color-contrast',
     page: '/search',
@@ -47,7 +48,7 @@ export const A11Y_ALLOWLIST: readonly A11yAllowEntry[] = [
   },
   {
     rule: 'color-contrast',
-    page: '/sign-in',
+    page: '/auth',
     reason: CONTRAST_DEBT,
   },
   {
@@ -57,12 +58,12 @@ export const A11Y_ALLOWLIST: readonly A11yAllowEntry[] = [
   },
   {
     rule: 'color-contrast',
-    page: '/w/:workspaceId/members',
+    page: '/w/:workspaceId/people',
     reason: CONTRAST_DEBT,
   },
   {
     rule: 'color-contrast',
-    page: '/w/:workspaceId/t/:teamId',
+    page: '/t/:teamId',
     reason: CONTRAST_DEBT,
   },
   {

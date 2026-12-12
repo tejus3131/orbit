@@ -4,7 +4,7 @@
 **Status:** Active
 **Owner:** Tejus Gupta
 **Created:** 2026-12-01
-**Last verified:** 2026-12-07
+**Last verified:** 2026-12-08
 **Describes:** current
 **Purpose:** How to add a page or a side panel today: file routes, data wiring, sign-in handling, the service worker's route lists, crawler rules, and the panel conventions on the board page.
 
@@ -22,13 +22,13 @@ Routes are file-based. `src/router.ts` builds the router from
 `preloadLinks: intentPreload()`, so hovering or focusing a link warms its
 code.
 
-| You want                   | Create                                        | Example                                  |
-| -------------------------- | --------------------------------------------- | ---------------------------------------- |
-| a page                     | `src/routes/<name>.tsx`                       | `src/routes/search.tsx`                  |
-| a param page               | `src/routes/<seg>/[param].tsx`                | `src/routes/b/[boardId].tsx`             |
-| a nested workspace page    | `src/routes/w/[workspaceId]/<name>.tsx`       | `src/routes/w/[workspaceId]/members.tsx` |
-| an API endpoint (GET/POST) | `src/routes/api/<name>.ts` exporting handlers | `src/routes/api/account/export.ts`       |
-| a catch-all                | `[...name].tsx`                               | `src/routes/[...404].tsx`                |
+| You want                   | Create                                        | Example                                 |
+| -------------------------- | --------------------------------------------- | --------------------------------------- |
+| a page                     | `src/routes/<name>.tsx`                       | `src/routes/search.tsx`                 |
+| a param page               | `src/routes/<seg>/[param].tsx`                | `src/routes/b/[boardId].tsx`            |
+| a nested workspace page    | `src/routes/w/[workspaceId]/<name>.tsx`       | `src/routes/w/[workspaceId]/people.tsx` |
+| an API endpoint (GET/POST) | `src/routes/api/<name>.ts` exporting handlers | `src/routes/api/account/export.ts`      |
+| a catch-all                | `[...name].tsx`                               | `src/routes/[...404].tsx`               |
 
 The default export is the page component, typed with
 `RouteProps<'/b/:boardId'>` (`@solidjs/router`). Read params as
@@ -39,16 +39,22 @@ rule 1). Build links with the typed `paths` helper from `src/router.ts`
 API routes are served by `createAPIHandler(routes)` in
 `src/middleware.ts`, before the page render.
 
-**Size rule:** L5 caps a route at 300 lines. Today the board route is
-1,699 lines and several others are over the cap (audit A-03). Put new
-panels and sections in `src/components/<area>/`, not in the route file.
+**Size rule:** L5 caps a route at 300 lines (`scripts/check-file-sizes.mjs`).
+Put panels and sections in `src/components/<area>/`, not in the route file.
+
+**Addresses:** signed-in addresses are built and forwarded in
+`src/lib/nav/addresses.ts` ([ADR-0036](../decisions/0036-navigation-and-app-frame.md)).
+Add a builder there, and a forward if the page moves, so old links still land.
 
 ## 2. The shell around you
 
 `src/App.tsx` wraps every route in a `<Router>` with:
 
-- the nav bar, `NotificationFeed`/`PushSetup` (signed in only),
-  `SwUpdateChip`, `ConnectionBanner`, `InstallCard`
+- for app paths, the frame (`src/components/frame/Frame.tsx`): left pane,
+  top bar, middle and right panel; it never remounts between pages. Public
+  pages get `PublicHeader` instead
+- `NotificationFeed`/`PushSetup` (signed in only), `SwUpdateChip`,
+  `ConnectionBanner`, `InstallCard`
 - `<EntityContext value={entities}>`, so `useEntities()` works in any
   route
 - **one** `<Loading>` around `props.children`
@@ -82,6 +88,14 @@ person back). In dev and in the Playwright build, `?fault=<panel>` makes
 that one panel throw on its next settle, so a test can prove the others
 stay interactive; the seam is statically off in deployed builds.
 
+Inside the frame a page renders `<Page>` (`src/components/frame/Page.tsx`),
+which is the `<main>` and its scroll area. Any other scroller that should
+come back on back or refresh declares `data-scroll-area="name"` (and
+`data-scroll-item` on its rows). Never call the History API; the navigation
+module owns it. A screen adds palette commands and keys with
+`provideCommands` (`src/lib/commands/registry.ts`) and reports what can be
+undone with `showToast` (`src/lib/toasts.ts`).
+
 To wire a new page: wrap its main region (and each panel) in
 `<PanelBoundary name="…" route="…">`. Don't add a second
 route- or app-level boundary — those two exist exactly once.
@@ -92,10 +106,10 @@ route- or app-level boundary — those two exist exactly once.
 (#105) runs in the middleware chain (`src/middleware.ts`). Every path is
 one of:
 
-- **app** (`APP_PREFIXES` `/b/`, `/w/`, `/u/`, `/connection/`;
-  `APP_EXACT` `/profile`, `/search`): a signed-out `GET`/`HEAD` gets a
-  302 to `signInHref(path + query)`, which comes back after sign-in.
-- **public** (`PUBLIC_EXACT` / `PUBLIC_PREFIXES`: `/`, `/sign-in`,
+- **app** (`isAppPath` in `src/lib/nav/addresses.ts`): a signed-out
+  `GET`/`HEAD` gets a 302 to `signInHref(path + query)`, which comes back
+  after sign-in.
+- **public** (`PUBLIC_EXACT` / `PUBLIC_PREFIXES`: `/`, `/auth`,
   `/contact`, `/mcp/authorize`, `/auth/`, `/docs/`, `/legal/`,
   `/invite/`, `/api/`, `/.well-known/`, `/playground`): always passes.
   These pages handle the signed-out case themselves.
@@ -105,7 +119,8 @@ one of:
 
 Things the guard doesn't do:
 
-- It checks **cookie presence only** (no network). An expired or revoked
+- It checks **cookie presence only** (no network), except on `/auth`,
+  where it verifies the session before sending a signed-in visitor on. An expired or revoked
   session passes the guard, and your server fn then throws
   `AuthRequiredError` (`src/lib/auth-required.ts`, thrown by
   `requireUser` in `src/lib/boards/helpers.ts`). Client code can recognise it
@@ -153,18 +168,19 @@ match:
 - `src/lib/sw-update.ts`: same names. Client-side navigations to these
   routes trigger `registration.update()`.
 
-Today: `['/b/', '/w/', '/u/', '/profile', '/search']` plus `'/'`. An
-authed page that should open offline needs adding to both.
+The prefixes must equal `APP_PATH_PREFIXES` in `src/lib/nav/addresses.ts`
+(a test compares the three); `'/'` stays for installed copies. An authed
+page that should open offline needs adding to all three.
 `src/sw.ts`'s navigation handler also has a never-shell list
-(`/sign-in`, `/auth`, `/invite`, `/api/`, `/mcp`, `/connection`, `/docs`,
+(`/auth`, `/auth`, `/invite`, `/api/`, `/mcp`, `/connection`, `/docs`,
 `/playground`, `/legal`, `/contact`, `/.well-known`). Add public or
 protocol routes there.
 
 ## 6. Crawlers and SEO
 
-- **App (authed) routes:** add the prefix to `NOINDEX_PREFIXES` in
-  `src/middleware.ts`. It adds `X-Robots-Tag: noindex, nofollow`, so
-  board and workspace titles don't leak into search results.
+- **App (authed) routes:** covered by `isAppPath`; `src/middleware.ts`
+  adds `X-Robots-Tag: noindex, nofollow`, so board and workspace titles
+  don't leak into search results.
 - **Public routes:** mount `<SeoHead title description path />` from
   `src/lib/seo.tsx` (see `src/routes/docs/mcp.tsx`) and add the URL to
   `public/sitemap.xml` (static, no `lastmod` — audit A-60). Copy follows
@@ -182,37 +198,23 @@ protocol routes there.
   Preview access setup). A new **protocol** endpoint needs a bypass app
   in the Cloudflare dashboard (maintainer step). A new UI route doesn't.
 
-## 7. Panels on the board page
+## 7. The right panel
 
-The board route (`src/routes/b/[boardId].tsx`) owns **one right-side
-panel slot**, with three things that can fill it:
+The frame has **one right-side panel**, and the address says what is in it:
+`?card=<id>`, `?chat=1` or `?settings=1`, plus `on=<board>` when that board
+is not the page in the middle (`src/lib/nav/panel.ts`). Open and close it
+through those helpers, never with a signal of your own, so back and refresh
+work. A new kind of panel should:
 
-- the board panel: `panel()` signal, `'chat' | 'settings' | null`,
-  changed through `switchPanel(tab)` / `openPanel(tab)`
-- the card drawer: `openCard(id, clientOp)`, `CardDrawer.tsx`
-
-"One panel, one owner": opening the card drawer calls `switchPanel(null)`
-and opening a board panel closes the drawer, so they never stack. A new
-panel should:
-
-1. Become a new tab value in the `panel()` union, not a third signal.
-2. Use the shared width: `createPanelWidth()` (`src/lib/panel-width.ts`,
-   per-device `localStorage`, 384–768 px, full width under 768 px) and
-   the route's `panelStyle()`.
-3. If it shows a conversation, register as open while visible
-   (`openBoardChat(boardId)` / `openCardScope(cardId)` in
-   `src/lib/open-scopes.ts`, which return a disposer). That stops the
-   notification engine from toasting or pushing for messages the user is
-   already looking at.
-4. Support a deep link if it's shareable. The route reads
-   `?card=<id>` / `?chat=1` through `useSearchParams`. The URL carries
-   only shareable open-state (ui-data.md → URL state).
-5. Live in `src/components/board/<Panel>.tsx` and read the board engine's
-   `view()` and the entity store. Don't start its own producer. Board
-   chat and comment pages already ride the board topic (`chat`,
-   `commentPages` in `BoardTopicSnapshot`, `src/lib/rt/board-topic.ts`).
-6. Sit inside its own `PanelBoundary` (section 2) — a panel that renders
-   outside one fails the review checklist.
+1. Become a new parameter in `src/lib/nav/panel.ts`.
+2. Render from `src/components/board/route/BoardPanels.tsx`, which the
+   board page and the frame's panel for another board both use.
+3. Use the shared width: `createPanelWidth()` (`src/lib/panel-width.ts`).
+4. If it shows a conversation, register as open while visible
+   (`openBoardChat` / `openCardScope` in `src/lib/open-scopes.ts`).
+5. Read the board engine's `view()` and the entity store. Don't start its
+   own producer.
+6. Sit inside its own `PanelBoundary` (section 2).
 
 ## 8. Prove it
 
@@ -228,11 +230,11 @@ panel should:
 - [ ] File under `src/routes/`; props read, not destructured; links via `paths`
 - [ ] Route file stays under ~300 lines; panels/sections in `src/components/`
 - [ ] `<PanelBoundary name="…" route="…">` around the page region and each panel — every new panel gets a boundary (#118)
-- [ ] Route classified in `src/server/auth-guard.ts` (app or public); `auth-guard.test.ts` green
+- [ ] Address in `src/lib/nav/addresses.ts` (app) or the public list in `src/server/auth-guard.ts`; `auth-guard.test.ts` green
 - [ ] New third-party origins added to the CSP in `src/server/security-headers.ts`
 - [ ] Reads via server fns + `liveQuery`; writes via an engine + op registry; no fetch in components
 - [ ] `cachedStream` + `perfFirstValue` for a warm open
 - [ ] App route added to **both** `src/sw.ts` and `src/lib/sw-update.ts` lists (or to the never-shell list)
-- [ ] `NOINDEX_PREFIXES` (app) or `SeoHead` + sitemap (public)
-- [ ] Panel: a `panel()` tab, shared width, open-scope registration, deep link
+- [ ] Public: `SeoHead` + sitemap
+- [ ] Panel: an address parameter, shared width, open-scope registration; `<Page>` and scroll areas
 - [ ] Light + dark evidence; `pnpm preflight` green

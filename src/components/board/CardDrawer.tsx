@@ -288,7 +288,7 @@ export function CardDrawer(props: CardDrawerProps) {
       event.preventDefault();
       props.onHover(null);
       if (props.workspaceId) {
-        navigate(`/w/${props.workspaceId}/t/${teamChip.getAttribute('data-team-id') ?? ''}`);
+        navigate(`/t/${teamChip.getAttribute('data-team-id') ?? ''}`);
       }
       return;
     }
@@ -342,208 +342,202 @@ export function CardDrawer(props: CardDrawerProps) {
   };
 
   return (
-    <div
-      class="fixed inset-0 z-50 flex justify-end bg-neutral-950/30 backdrop-blur-[1px]"
-      onClick={props.onClose}
+    <aside
+      class="orb-panel flex flex-col border-l border-neutral-200 bg-white dark:border-neutral-800 dark:bg-neutral-900"
+      style={props.panelWidth.width() === null ? {} : { width: `${props.panelWidth.width()}px` }}
     >
-      <aside
-        class="relative flex h-full w-[26rem] max-w-full flex-col border-l border-neutral-200 bg-white shadow-2xl dark:border-neutral-800 dark:bg-neutral-900"
-        style={props.panelWidth.width() === null ? {} : { width: `${props.panelWidth.width()}px` }}
-        onClick={(event) => event.stopPropagation()}
-      >
-        <div
-          class={`absolute -left-1 top-0 z-10 hidden h-full w-2 cursor-col-resize md:block ${props.panelWidth.dragging() ? 'bg-indigo-500/40' : 'hover:bg-indigo-500/20'}`}
-          title="Drag to resize"
-          onMouseDown={props.panelWidth.startDrag}
-        />
-        {/* ── header (fixed) ─────────────────────────────────────────── */}
-        <div class="flex shrink-0 items-start justify-between gap-2 border-b border-neutral-100 px-5 pb-3 pt-4 dark:border-neutral-800">
-          <div class="flex min-w-0 flex-1 items-baseline gap-2">
-            <Show when={card()?.number}>
-              {(num) => (
-                <span class="rounded-md bg-neutral-100 px-1.5 py-0.5 font-mono text-xs font-semibold text-neutral-500 dark:bg-neutral-800 dark:text-neutral-400">
-                  #{num()}
-                </span>
-              )}
-            </Show>
-            {/* The title is a plain label here — editing lives in the
+      <div
+        class={`absolute -left-1 top-0 z-10 hidden h-full w-2 cursor-col-resize md:block ${props.panelWidth.dragging() ? 'bg-indigo-500/40' : 'hover:bg-indigo-500/20'}`}
+        title="Drag to resize"
+        onMouseDown={props.panelWidth.startDrag}
+      />
+      {/* ── header (fixed) ─────────────────────────────────────────── */}
+      <div class="flex shrink-0 items-start justify-between gap-2 border-b border-neutral-100 px-5 pb-3 pt-4 dark:border-neutral-800">
+        <div class="flex min-w-0 flex-1 items-baseline gap-2">
+          <Show when={card()?.number}>
+            {(num) => (
+              <span class="rounded-md bg-neutral-100 px-1.5 py-0.5 font-mono text-xs font-semibold text-neutral-500 dark:bg-neutral-800 dark:text-neutral-400">
+                #{num()}
+              </span>
+            )}
+          </Show>
+          {/* The title is a plain label here — editing lives in the
                 Settings tab. Reads the live store, so a rename by anyone
                 (this device included) shows up instantly. The container
                 must be allowed to shrink (min-w-0) or a long title pushes
                 the close button out of the panel instead of truncating. */}
+          <span
+            class="min-w-0 flex-1 truncate text-lg font-semibold text-neutral-900 dark:text-white"
+            title={card()?.title ?? ''}
+          >
+            {card()?.title ?? '…'}
+          </span>
+          <Show when={card()?.resolved_at}>
             <span
-              class="min-w-0 flex-1 truncate text-lg font-semibold text-neutral-900 dark:text-white"
-              title={card()?.title ?? ''}
+              class="shrink-0 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"
+              title="Hidden from the board — unresolve to bring it back"
             >
-              {card()?.title ?? '…'}
+              Resolved
             </span>
-            <Show when={card()?.resolved_at}>
-              <span
-                class="shrink-0 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"
-                title="Hidden from the board — unresolve to bring it back"
-              >
-                Resolved
-              </span>
-            </Show>
-          </div>
+          </Show>
+        </div>
+        <button
+          type="button"
+          class="shrink-0 rounded-md px-2 py-0.5 text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700 dark:hover:bg-neutral-800 dark:hover:text-neutral-200"
+          onClick={props.onClose}
+        >
+          ×
+        </button>
+      </div>
+
+      {/* ── tabs: chat + settings, one at a time, full height ────────── */}
+      <div class="flex shrink-0 items-center justify-between border-b border-neutral-100 px-5 py-1.5 dark:border-neutral-800">
+        <div class="flex rounded-lg border border-neutral-200 p-0.5 dark:border-neutral-700">
           <button
             type="button"
-            class="shrink-0 rounded-md px-2 py-0.5 text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700 dark:hover:bg-neutral-800 dark:hover:text-neutral-200"
-            onClick={props.onClose}
+            class={`rounded-md px-3 py-1 text-xs font-semibold ${
+              tab() === 'chat'
+                ? 'bg-indigo-600 text-white'
+                : 'text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800'
+            }`}
+            onClick={() => setTab('chat')}
           >
-            ×
+            💬 Chat · {chat.comments().length}
+          </button>
+          <button
+            type="button"
+            class={`rounded-md px-3 py-1 text-xs font-semibold ${
+              tab() === 'settings'
+                ? 'bg-indigo-600 text-white'
+                : 'text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800'
+            }`}
+            onClick={() => {
+              // The Settings tab is the title's edit surface — seed the
+              // draft from the live title on every entry (no stale draft
+              // after someone else renamed the card).
+              setTitleDraft(card()?.title ?? '');
+              setTab('settings');
+            }}
+          >
+            ⚙ Settings
           </button>
         </div>
-
-        {/* ── tabs: chat + settings, one at a time, full height ────────── */}
-        <div class="flex shrink-0 items-center justify-between border-b border-neutral-100 px-5 py-1.5 dark:border-neutral-800">
-          <div class="flex rounded-lg border border-neutral-200 p-0.5 dark:border-neutral-700">
-            <button
-              type="button"
-              class={`rounded-md px-3 py-1 text-xs font-semibold ${
-                tab() === 'chat'
-                  ? 'bg-indigo-600 text-white'
-                  : 'text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800'
-              }`}
-              onClick={() => setTab('chat')}
-            >
-              💬 Chat · {chat.comments().length}
-            </button>
-            <button
-              type="button"
-              class={`rounded-md px-3 py-1 text-xs font-semibold ${
-                tab() === 'settings'
-                  ? 'bg-indigo-600 text-white'
-                  : 'text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800'
-              }`}
-              onClick={() => {
-                // The Settings tab is the title's edit surface — seed the
-                // draft from the live title on every entry (no stale draft
-                // after someone else renamed the card).
-                setTitleDraft(card()?.title ?? '');
-                setTab('settings');
-              }}
-            >
-              ⚙ Settings
-            </button>
-          </div>
-          <Show when={tab() === 'chat'}>
-            <ChatPrefMenu scopeType="card" scopeId={cardIdNow()} />
-          </Show>
-          <Show when={tab() === 'settings'}>
-            <OfflineNote label="Offline · read only" />
-          </Show>
-          <Show when={props.canEdit}>
-            <button
-              type="button"
-              class={[
-                'rounded-lg px-2.5 py-1 text-xs font-semibold',
-                card()?.resolved_at
-                  ? 'text-emerald-600 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-950'
-                  : 'text-neutral-400 hover:bg-neutral-100 hover:text-neutral-600 dark:hover:bg-neutral-800 dark:hover:text-neutral-200',
-              ]}
-              title={
-                card()?.resolved_at
-                  ? 'Bring this card back to the board'
-                  : 'Hide this card from the board — nothing is deleted'
-              }
-              onClick={() => props.onResolve(cardIdNow(), !card()?.resolved_at)}
-            >
-              {card()?.resolved_at ? '↩ Unresolve' : '✓ Resolve'}
-            </button>
-          </Show>
-        </div>
-
-        {/* ── settings tab ─────────────────────────────────────────────── */}
-        <Show when={tab() === 'settings'}>
-          <SettingsPanel
-            card={card()}
-            canEdit={props.canEdit}
-            members={props.members}
-            teams={props.teams}
-            cards={props.cards}
-            crossCards={props.crossCards}
-            workspaceBoards={props.workspaceBoards}
-            boardName={props.boardName}
-            workspaceId={props.workspaceId}
-            workspaceTags={props.workspaceTags}
-            titleDraft={titleDraft()}
-            setTitleDraft={setTitleDraft}
-            saveTitle={saveTitle}
-            pickerOpen={pickerOpen()}
-            setPickerOpen={setPickerOpen}
-            editingBody={editingBody()}
-            setEditingBody={setEditingBody}
-            startEditing={startEditing}
-            saveBody={saveBody}
-            bodyDraft={bodyDraft()}
-            setBodyDraft={setBodyDraft}
-            onUpdate={props.onUpdate}
-            events={events()}
-            timelineRows={timelineRows()}
-            loadingEarlier={loadingEarlier()}
-            noMoreEarlier={noMoreEarlier()}
-            loadEarlier={loadEarlier}
-            activityNeedsConnection={activityNeedsConnection()}
-            markdownContext={markdownContext}
-            onBodyClick={onBodyClick}
-            onBodyHover={onBodyHover}
-          />
-        </Show>
-
-        {/* ── chat tab ──────────────────────────────────────────────────── */}
         <Show when={tab() === 'chat'}>
-          <ChatPanel
-            card={card()}
-            canEdit={props.canEdit}
-            members={props.members}
-            teams={props.teams}
-            cards={props.cards}
-            crossCards={props.crossCards}
-            workspaceBoards={props.workspaceBoards}
-            boardName={props.boardName}
-            workspaceTags={props.workspaceTags}
-            workspaceId={props.workspaceId}
-            myId={props.myId}
-            comments={chat.comments()}
-            loadingEarlier={chat.loadingEarlier()}
-            noMoreEarlier={chat.noMoreEarlier()}
-            loadEarlier={chat.loadEarlier}
-            scrollerRef={(el) => {
-              commentsScroll = el;
-            }}
-            commentsEngine={chat.commentsEngine}
-            commentDraft={chat.commentDraft()}
-            setCommentDraft={chat.setCommentDraft}
-            post={chat.post}
-            canEditComment={chat.canEditComment}
-            canDeleteComment={chat.canDeleteComment}
-            startCommentEdit={chat.startCommentEdit}
-            saveCommentEdit={chat.saveCommentEdit}
-            askDeleteComment={chat.askDeleteComment}
-            confirmCommentId={chat.confirmCommentId()}
-            commentEditKey={chat.commentEditKey()}
-            setEditingCommentId={chat.setEditingCommentId}
-            setCommentEditKey={chat.setCommentEditKey}
-            commentEditDraft={chat.commentEditDraft()}
-            setCommentEditDraft={chat.setCommentEditDraft}
-            blocked={access.blocked()}
-            blockedTeams={access.blockedTeams()}
-            accessNote={access.accessNote()}
-            setAccessNote={access.setAccessNote}
-            accessBusy={access.accessBusy()}
-            askAdmins={access.askAdmins}
-            grantAccess={access.grantAccess}
-            setBlocked={access.setBlocked}
-            setBlockedTeams={access.setBlockedTeams}
-            accessDelegation={props.accessDelegation}
-            isWsAdmin={props.isWsAdmin}
-            markdownContext={markdownContext}
-            onBodyClick={onBodyClick}
-            onBodyHover={onBodyHover}
-          />
+          <ChatPrefMenu scopeType="card" scopeId={cardIdNow()} />
         </Show>
-      </aside>
-    </div>
+        <Show when={tab() === 'settings'}>
+          <OfflineNote label="Offline · read only" />
+        </Show>
+        <Show when={props.canEdit}>
+          <button
+            type="button"
+            class={[
+              'rounded-lg px-2.5 py-1 text-xs font-semibold',
+              card()?.resolved_at
+                ? 'text-emerald-600 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-950'
+                : 'text-neutral-400 hover:bg-neutral-100 hover:text-neutral-600 dark:hover:bg-neutral-800 dark:hover:text-neutral-200',
+            ]}
+            title={
+              card()?.resolved_at
+                ? 'Bring this card back to the board'
+                : 'Hide this card from the board — nothing is deleted'
+            }
+            onClick={() => props.onResolve(cardIdNow(), !card()?.resolved_at)}
+          >
+            {card()?.resolved_at ? '↩ Unresolve' : '✓ Resolve'}
+          </button>
+        </Show>
+      </div>
+
+      {/* ── settings tab ─────────────────────────────────────────────── */}
+      <Show when={tab() === 'settings'}>
+        <SettingsPanel
+          card={card()}
+          canEdit={props.canEdit}
+          members={props.members}
+          teams={props.teams}
+          cards={props.cards}
+          crossCards={props.crossCards}
+          workspaceBoards={props.workspaceBoards}
+          boardName={props.boardName}
+          workspaceId={props.workspaceId}
+          workspaceTags={props.workspaceTags}
+          titleDraft={titleDraft()}
+          setTitleDraft={setTitleDraft}
+          saveTitle={saveTitle}
+          pickerOpen={pickerOpen()}
+          setPickerOpen={setPickerOpen}
+          editingBody={editingBody()}
+          setEditingBody={setEditingBody}
+          startEditing={startEditing}
+          saveBody={saveBody}
+          bodyDraft={bodyDraft()}
+          setBodyDraft={setBodyDraft}
+          onUpdate={props.onUpdate}
+          events={events()}
+          timelineRows={timelineRows()}
+          loadingEarlier={loadingEarlier()}
+          noMoreEarlier={noMoreEarlier()}
+          loadEarlier={loadEarlier}
+          activityNeedsConnection={activityNeedsConnection()}
+          markdownContext={markdownContext}
+          onBodyClick={onBodyClick}
+          onBodyHover={onBodyHover}
+        />
+      </Show>
+
+      {/* ── chat tab ──────────────────────────────────────────────────── */}
+      <Show when={tab() === 'chat'}>
+        <ChatPanel
+          card={card()}
+          canEdit={props.canEdit}
+          members={props.members}
+          teams={props.teams}
+          cards={props.cards}
+          crossCards={props.crossCards}
+          workspaceBoards={props.workspaceBoards}
+          boardName={props.boardName}
+          workspaceTags={props.workspaceTags}
+          workspaceId={props.workspaceId}
+          myId={props.myId}
+          comments={chat.comments()}
+          loadingEarlier={chat.loadingEarlier()}
+          noMoreEarlier={chat.noMoreEarlier()}
+          loadEarlier={chat.loadEarlier}
+          scrollerRef={(el) => {
+            commentsScroll = el;
+          }}
+          commentsEngine={chat.commentsEngine}
+          commentDraft={chat.commentDraft()}
+          setCommentDraft={chat.setCommentDraft}
+          post={chat.post}
+          canEditComment={chat.canEditComment}
+          canDeleteComment={chat.canDeleteComment}
+          startCommentEdit={chat.startCommentEdit}
+          saveCommentEdit={chat.saveCommentEdit}
+          askDeleteComment={chat.askDeleteComment}
+          confirmCommentId={chat.confirmCommentId()}
+          commentEditKey={chat.commentEditKey()}
+          setEditingCommentId={chat.setEditingCommentId}
+          setCommentEditKey={chat.setCommentEditKey}
+          commentEditDraft={chat.commentEditDraft()}
+          setCommentEditDraft={chat.setCommentEditDraft}
+          blocked={access.blocked()}
+          blockedTeams={access.blockedTeams()}
+          accessNote={access.accessNote()}
+          setAccessNote={access.setAccessNote}
+          accessBusy={access.accessBusy()}
+          askAdmins={access.askAdmins}
+          grantAccess={access.grantAccess}
+          setBlocked={access.setBlocked}
+          setBlockedTeams={access.setBlockedTeams}
+          accessDelegation={props.accessDelegation}
+          isWsAdmin={props.isWsAdmin}
+          markdownContext={markdownContext}
+          onBodyClick={onBodyClick}
+          onBodyHover={onBodyHover}
+        />
+      </Show>
+    </aside>
   );
 }

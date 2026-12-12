@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, waitFor } from '@solidjs/testing-library';
 import { createRouter } from '@solidjs/router';
 
-import SignIn from './sign-in';
+import SignIn from './index';
 
 const stubs = vi.hoisted(() => ({
   me: null as { id: string } | null,
@@ -23,7 +23,7 @@ const stubs = vi.hoisted(() => ({
   autofillAvailable: vi.fn(),
 }));
 
-vi.mock('../lib/auth', async () => {
+vi.mock('../../lib/auth', async () => {
   const { formAction } = await import('@solidjs/router');
   return {
     getMe: stubs.getMe,
@@ -32,7 +32,7 @@ vi.mock('../lib/auth', async () => {
   };
 });
 
-vi.mock('../lib/passkey', () => ({
+vi.mock('../../lib/passkey', () => ({
   passkeysSupported: () => stubs.passkeysSupported,
   signInWithPasskey: () => stubs.passkey(),
   passkeyAutofillSupported: () => stubs.autofillSupported,
@@ -40,7 +40,7 @@ vi.mock('../lib/passkey', () => ({
   signInWithPasskeyAutofill: (...args: unknown[]) => stubs.autofill(...args),
 }));
 
-vi.mock('../lib/supabase-client', () => ({
+vi.mock('../../lib/supabase-client', () => ({
   browserClient: () => ({}),
 }));
 
@@ -81,7 +81,7 @@ beforeEach(() => {
   // the screen's other tests; the autofill tests below opt in.
   stubs.autofillSupported = false;
   releaseLink = () => {};
-  at('/sign-in');
+  at('/auth');
 });
 
 afterEach(() => {
@@ -124,7 +124,7 @@ describe('the sign-in screen', () => {
   });
 
   it('carries the return path on the link request (?next=)', async () => {
-    at('/sign-in?next=%2Fb%2Froadmap-9');
+    at('/auth?next=%2Fb%2Froadmap-9');
     const screen = renderSignIn();
     const hidden = screen.container.querySelector('input[name="next"]') as HTMLInputElement;
     expect(hidden.value).toBe('/b/roadmap-9');
@@ -136,7 +136,7 @@ describe('the sign-in screen', () => {
   });
 
   it('shows the "check your inbox" panel once the link is requested (?sent=1)', () => {
-    at('/sign-in?sent=1');
+    at('/auth?sent=1');
     const screen = renderSignIn();
     expect(screen.getByText('Check your inbox')).toBeInTheDocument();
     expect(screen.queryByLabelText('Email')).toBeNull();
@@ -162,7 +162,7 @@ describe('the sign-in screen', () => {
     expect(stubs.passkey).toHaveBeenCalledWith();
     // The link form stays untouched — the doors are independent.
     expect(stubs.signIn).not.toHaveBeenCalled();
-    await waitFor(() => expect(window.location.pathname).toBe('/'));
+    await waitFor(() => expect(window.location.pathname).toBe('/open'));
   });
 
   it('treats a dismissed passkey ceremony as a quiet non-event', async () => {
@@ -201,7 +201,7 @@ describe('the sign-in screen', () => {
   });
 
   it('sends an already-signed-in visitor back where they came from', async () => {
-    at('/sign-in?next=%2Fb%2Froadmap-9');
+    at('/auth?next=%2Fb%2Froadmap-9');
     stubs.me = { id: '5eed0000-0000-4000-8000-000000000001' };
     renderSignIn();
     await waitFor(() => expect(window.location.pathname).toBe('/b/roadmap-9'));
@@ -262,7 +262,7 @@ describe('the sign-in screen', () => {
     });
 
     it('signs in through the same landing when a passkey is picked from autofill', async () => {
-      at('/sign-in?next=%2Fb%2Froadmap-9');
+      at('/auth?next=%2Fb%2Froadmap-9');
       stubs.autofillSupported = true;
       // Hold the conditional request open: the pick happens while it is
       // live, exactly as the browser runs it.
@@ -298,7 +298,7 @@ describe('the sign-in screen', () => {
       await new Promise((resolve) => setTimeout(resolve, 100));
 
       // The screen stays put, quietly: no navigation, no error copy.
-      expect(window.location.pathname).toBe('/sign-in');
+      expect(window.location.pathname).toBe('/auth');
       expect(screen.queryByRole('alert')).toBeNull();
       // The conditional door latched shut, but every explicit door
       // remains — the journey (or a person) can still sign in.
@@ -310,7 +310,7 @@ describe('the sign-in screen', () => {
       // The production crash: the pick's landing (revalidate + navigate,
       // DOM inserts) resolved as a microtask INSIDE the flush of the
       // email form's redirect, interleaved inserts with the route swap,
-      // and the route boundary turned /sign-in into a 500 instead of
+      // and the route boundary turned /auth into a 500 instead of
       // "Check your inbox". So the gate parks the outcome and delivers
       // it off the ceremony's tick — and the form's stop (synchronous in
       // onSubmit) wins any race with a delivery not yet made.
@@ -341,7 +341,7 @@ describe('the sign-in screen', () => {
 
       // The pick never landed: the submit owns the screen, the
       // conditional resolution is dropped whole.
-      expect(window.location.pathname).toBe('/sign-in');
+      expect(window.location.pathname).toBe('/auth');
       expect(screen.queryByRole('alert')).toBeNull();
     });
 
@@ -367,11 +367,11 @@ describe('the sign-in screen', () => {
       await Promise.resolve();
       await Promise.resolve();
       await Promise.resolve();
-      expect(window.location.pathname).toBe('/sign-in');
+      expect(window.location.pathname).toBe('/auth');
 
       // The parked delivery, one macrotask later: the landing lands.
       await new Promise((resolve) => setTimeout(resolve, 50));
-      await waitFor(() => expect(window.location.pathname).toBe('/'));
+      await waitFor(() => expect(window.location.pathname).toBe('/open'));
     });
 
     // The stop must hold even when it lands while the screen is still
