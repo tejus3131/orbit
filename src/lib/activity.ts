@@ -211,3 +211,53 @@ export const hasCards = (workspaceId: string) =>
 /** The pages further back: online only, so nothing is saved. */
 export const olderActivity = (workspaceId: string, before: number) =>
   readWorkspaceActivity(workspaceId, before);
+
+export type RecentBoard = { id: string; name: string; changes: number };
+export type Visit = { boardId: string; at: number };
+
+const CHANGES_READ = 500;
+
+/** The boards you were on, in that order, each with what happened there
+ *  since. A board you lost or that retired drops out (RLS and the filter). */
+export async function readRecentBoards(visits: Visit[]): Promise<RecentBoard[]> {
+  'use server';
+  const supabase = createSupabaseRequestClient();
+  const asked = (Array.isArray(visits) ? visits : [])
+    .filter((v) => /^[0-9a-f-]{36}$/i.test(v?.boardId) && Number.isFinite(v.at))
+    .slice(0, 6);
+  if (asked.length === 0) return [];
+  const user = await requireUser(supabase);
+  if (!user) throw new AuthRequiredError();
+  const ids = asked.map((v) => v.boardId);
+  const since = new Date(Math.min(...asked.map((v) => v.at))).toISOString();
+  const [boards, people, events] = await Promise.all([
+    supabase.from('boards').select('id, name').in('id', ids).is('retired_at', null),
+    supabase.from('teams').select('id').eq('kind', 'person').eq('account_id', user.id),
+    supabase
+      .from('events')
+      .select('board_id, actor_id, agent, created_at')
+      .in('board_id', ids)
+      .eq('audience', 'board')
+      .not('kind', 'in', '(mention,mentioned,tag-mention)')
+      .gt('created_at', since)
+      .order('id', { ascending: false })
+      .limit(CHANGES_READ),
+  ]);
+  if (boards.error) throw new Error(boards.error.message);
+  const mine = new Set((people.data ?? []).map((team) => team.id as string));
+  const names = new Map((boards.data ?? []).map((b) => [b.id as string, b.name as string]));
+  return asked.flatMap(({ boardId, at }) => {
+    const name = names.get(boardId);
+    if (name === undefined) return [];
+    const changes = (events.data ?? []).filter(
+      (e) =>
+        e.board_id === boardId &&
+        Date.parse(e.created_at as string) > at &&
+        (e.agent || !mine.has(e.actor_id as string)),
+    ).length;
+    return [{ id: boardId, name, changes }];
+  });
+}
+
+export const recentBoards = (visits: Visit[]) =>
+  offlineRead<RecentBoard[]>('recent-boards', () => readRecentBoards(visits), []);

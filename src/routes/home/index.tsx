@@ -1,5 +1,5 @@
 // `/home`: what needs me, anywhere (journeys: Home) — Continue, Needs you,
-// your cards and recent boards, across every workspace.
+// your cards, recent boards and workspaces, across the account.
 import { Title } from '@solidjs/meta';
 import { For, Show, createMemo, onSettled } from 'solid-js';
 import { useNavigate } from '@solidjs/router';
@@ -11,21 +11,13 @@ import { SignedInOnly } from '../../components/home/SignedInOnly';
 import { PasskeyPrompt } from '../../components/PasskeyPrompt';
 import { OfflineNote } from '../../components/OfflineNote';
 import { CreateWorkspaceCard } from '../../components/dashboard/CreateWorkspaceCard';
-import { EmptyState } from '../../components/ui/States';
-import { myCards } from '../../lib/activity';
+import { NeedsYou } from '../../components/home/NeedsYou';
+import { WorkspaceList } from '../../components/home/WorkspaceList';
+import { myCards, recentBoards, type Visit } from '../../lib/activity';
 import { getMe, type MeProfile } from '../../lib/auth';
 import { brand } from '../../lib/brand';
-import { inboxRows } from '../../lib/inbox-rows';
-import { isRowSeen } from '../../lib/inbox-seen';
 import { boardPath, workspacePath } from '../../lib/nav/addresses';
 import { loadPlaces, places } from '../../lib/nav/places';
-import {
-  hrefToPath,
-  isChatRow,
-  notificationHref,
-  notificationLine,
-} from '../../lib/notification-text';
-
 export default function HomePage() {
   const me = createMemo(() => getMe());
   return (
@@ -48,16 +40,18 @@ function Home(props: { me: () => MeProfile | null }) {
   });
 
   const last = () => places()[0];
-  const needsMe = () =>
-    inboxRows()
-      .filter((row) => !isRowSeen(row) && !isChatRow(row))
-      .slice(0, 5);
-  /** Boards used lately, newest first, with their live names. */
-  const recent = () => {
-    const all = boards()?.allBoards() ?? [];
-    const ids = [...new Set(places().map((place) => place.boardId))];
-    return ids.flatMap((id) => all.find((board) => board.id === id) ?? []).slice(0, 6);
+  /** Boards used lately, newest first, with your last visit to each. */
+  const visits = (): Visit[] => {
+    const at = new Map<string, number>();
+    for (const place of places()) {
+      if (!at.has(place.boardId)) at.set(place.boardId, place.at);
+    }
+    return [...at].slice(0, 6).map(([boardId, when]) => ({ boardId, at: when }));
   };
+  const recent = createBlockRead(
+    () => JSON.stringify(visits()),
+    (key) => recentBoards(JSON.parse(key) as Visit[]),
+  );
   const noWorkspace = () => boards() !== null && boards()!.workspaces().length === 0;
 
   return (
@@ -84,24 +78,7 @@ function Home(props: { me: () => MeProfile | null }) {
         )}
       </Show>
 
-      <Block title="Needs you">
-        <Show
-          when={needsMe().length > 0}
-          fallback={<EmptyState icon="check-circle" title="You're caught up" />}
-        >
-          <ul class={LIST}>
-            <For each={needsMe()}>
-              {(row) => (
-                <li>
-                  <a href={hrefToPath(notificationHref(row))} class={ROW}>
-                    <span class="truncate">{notificationLine(row, me()?.id ?? null).text}</span>
-                  </a>
-                </li>
-              )}
-            </For>
-          </ul>
-        </Show>
-      </Block>
+      <NeedsYou meId={me()?.id ?? null} />
 
       <BlockFailure when={cards.failed()} what="your cards" onRetry={cards.retry} />
       <Show when={(cards.data()?.length ?? 0) > 0}>
@@ -125,14 +102,20 @@ function Home(props: { me: () => MeProfile | null }) {
         </Block>
       </Show>
 
-      <Show when={recent().length > 0}>
+      <BlockFailure when={recent.failed()} what="your recent boards" onRetry={recent.retry} />
+      <Show when={(recent.data()?.length ?? 0) > 0}>
         <Block title="Recent boards">
           <ul class={LIST}>
-            <For each={recent()}>
+            <For each={recent.data() ?? []}>
               {(board) => (
                 <li>
                   <a href={boardPath(board.id)} class={ROW}>
-                    <span class="truncate">{board.name}</span>
+                    <span class="min-w-0 flex-1 truncate">{board.name}</span>
+                    <Show when={board.changes > 0}>
+                      <span class="shrink-0 text-orb-sm text-orb-text-2 tabular-nums">
+                        {board.changes > 99 ? '99+' : board.changes} new
+                      </span>
+                    </Show>
                   </a>
                 </li>
               )}
@@ -140,6 +123,8 @@ function Home(props: { me: () => MeProfile | null }) {
           </ul>
         </Block>
       </Show>
+
+      <WorkspaceList workspaces={boards()?.workspaces() ?? []} />
     </Page>
   );
 }
