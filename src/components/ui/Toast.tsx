@@ -4,14 +4,11 @@
 import type { JSX } from '@solidjs/web';
 import { Show, createEffect, createSignal } from 'solid-js';
 
+import type { ToastData } from '../../lib/toasts';
 import { Button, IconButton } from './Button';
 import { Icon } from './Icon';
 
-export type ToastData = {
-  message: string;
-  tone?: 'plain' | 'danger';
-  action?: { label: string; run: () => void };
-};
+export type { ToastData };
 
 export const TOAST_MS = 6000;
 

@@ -38,15 +38,15 @@ losing what I'm doing."
     never-signed-in device must already have the worker when the
     network drops, or its offline reloads can never be served.
     `PushSetup.tsx` (session-gated) remains the push-facing registrar.
-  - **Navigations** to app routes (`/`, `/b/`, `/w/`, `/u/`, `/profile`,
-    `/connection`, `/search`) are network-first and fall back to the precached app
+  - **Navigations** to app routes (`/`, `/home`, `/b/`, `/w/`, `/t/`, `/p/`,
+    `/search`) are network-first and fall back to the precached app
     shell (`/_shell`) when offline. **A hanging network gets the shell
     too (#148):** an app-route navigation whose network response has
     not started within 3 s is answered with the shell, exactly as an
     offline navigation, and a response that arrives in time is used as
     is — server answers (404, 500, redirects) keep their own behaviour.
     The budget rides ONLY app routes: every network-only path
-    (`/sign-in`, `/auth` — magic-link confirm and OAuth callbacks —
+    (`/auth`, `/auth` — magic-link confirm and OAuth callbacks —
     `/invite`, `/api/`, `/mcp`, `/docs`, `/playground`,
     `/legal`, `/contact`, `/.well-known`) and any other non-app route
     never gets the timeout, because there a late server answer is still
@@ -291,27 +291,27 @@ network failure never surfaces as the sign-in face, a crash, a generic
 
 What each action does with no connection.
 
-| Action                                                         | Offline                                                                                                                               |
-| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| Open a previously opened board                                 | Local-only (cached)                                                                                                                   |
-| Read cards, comments, board chat and activity saved here       | Local-only (cached, #260)                                                                                                             |
-| Edit a card's title, description, priority, tags or assignees  | Disabled, with the reason                                                                                                             |
-| Create or rename a card, list or board                         | Disabled, with the reason                                                                                                             |
-| Move, resolve or unresolve a card                              | Disabled, with the reason                                                                                                             |
-| Comment on a card, post in board chat                          | Disabled, with the reason                                                                                                             |
-| Delete a list; create or delete a board (dashboard)            | Disabled, with the reason                                                                                                             |
-| Delete a card                                                  | Never — cards are undeletable (0059); resolve instead                                                                                 |
-| Search                                                         | Local-only (warmed data); today: disabled with the reason (**shipped**, #255)                                                         |
-| Card timeline                                                  | Disabled, with the reason                                                                                                             |
-| Invites, roles, members, teams, access policy                  | Disabled, with the reason (**shipped**, #255)                                                                                         |
-| Create or revoke an MCP connection                             | Disabled, with the reason (**shipped**, #255)                                                                                         |
-| Profile, passkeys, account export/delete, push settings        | Disabled, with the reason (**shipped**, #255)                                                                                         |
-| Open your profile (`/profile`)                                 | Saved data paints — predownloaded, so also on a device that never visited it; changes disabled with the reason (**shipped**, #261)    |
-| Open a teammate's profile (`/u/<id>`)                          | Saved data paints, or says it needs a connection — never "you don't share a workspace" (**shipped**, #261)                            |
-| New workspace                                                  | Disabled with the reason (**shipped**, #261)                                                                                          |
-| Sign in, accept an invite                                      | Online only                                                                                                                           |
-| Reload the app (`/`, `/b/`, `/profile`, `/u/`, `/connection/`) | Saved data paints (**shipped**, #254/#261); offline page only when nothing is saved                                                   |
-| Sign out                                                       | Works (**shipped**, #254): device-local at once, with a warning when queued edits would be lost; the server session ends on reconnect |
+| Action                                                        | Offline                                                                                                                               |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Open a previously opened board                                | Local-only (cached)                                                                                                                   |
+| Read cards, comments, board chat and activity saved here      | Local-only (cached, #260)                                                                                                             |
+| Edit a card's title, description, priority, tags or assignees | Disabled, with the reason                                                                                                             |
+| Create or rename a card, list or board                        | Disabled, with the reason                                                                                                             |
+| Move, resolve or unresolve a card                             | Disabled, with the reason                                                                                                             |
+| Comment on a card, post in board chat                         | Disabled, with the reason                                                                                                             |
+| Delete a list; create or delete a board (dashboard)           | Disabled, with the reason                                                                                                             |
+| Delete a card                                                 | Never — cards are undeletable (0059); resolve instead                                                                                 |
+| Search                                                        | Local-only (warmed data); today: disabled with the reason (**shipped**, #255)                                                         |
+| Card timeline                                                 | Disabled, with the reason                                                                                                             |
+| Invites, roles, members, teams, access policy                 | Disabled, with the reason (**shipped**, #255)                                                                                         |
+| Create or revoke an MCP connection                            | Disabled, with the reason (**shipped**, #255)                                                                                         |
+| Profile, passkeys, account export/delete, push settings       | Disabled, with the reason (**shipped**, #255)                                                                                         |
+| Open your profile (`/home/profile`)                           | Saved data paints — predownloaded, so also on a device that never visited it; changes disabled with the reason (**shipped**, #261)    |
+| Open a teammate's profile (`/u/<id>`)                         | Saved data paints, or says it needs a connection — never "you don't share a workspace" (**shipped**, #261)                            |
+| New workspace                                                 | Disabled with the reason (**shipped**, #261)                                                                                          |
+| Sign in, accept an invite                                     | Online only                                                                                                                           |
+| Reload the app (`/home`, `/b/`, `/w/`, `/p/`, `/t/`)          | Saved data paints (**shipped**, #254/#261); offline page only when nothing is saved                                                   |
+| Sign out                                                      | Works (**shipped**, #254): device-local at once, with a warning when queued edits would be lost; the server session ends on reconnect |
 
 A new feature adds its actions here with one of these classes.
 

@@ -21,6 +21,7 @@ import {
 import { isRowSeen, markSeenOptimistic } from '../lib/inbox-seen';
 import { stampBoardChatSeen } from '../lib/board-chat-seen';
 import { markSeen } from '../lib/seen';
+import { setInboxRows } from '../lib/inbox-rows';
 import { cachedStream, type CancellableStream } from '../lib/cache';
 import { useOffline } from '../lib/use-offline';
 import { getMe } from '../lib/auth';
@@ -36,7 +37,7 @@ export function NotificationBell() {
   // the personal topic (user:<uid>), each id-only notice driving the ONE
   // joined re-read — the only path since #296.
   // #241 — the shell owns this subscription for as long as it is signed
-  // in: sign-out unmounts the bell (a route change to /sign-in), and a
+  // in: sign-out unmounts the bell (a route change to /auth), and a
   // raw for-await parks on the quiet inbox channel forever — the cancel
   // releases the wire with the chrome instead of holding it to tab close.
   let owned: CancellableStream<NotificationRow[]> | null = null;
@@ -113,6 +114,7 @@ export function NotificationBell() {
         owned = stream;
         for await (const next of stream) {
           setRows(next);
+          setInboxRows(next);
         }
       } catch {
         // best effort — the bell still opens with whatever it has
@@ -217,7 +219,7 @@ export function NotificationBell() {
 
       <Show when={open()}>
         <aside
-          class="fixed right-0 top-12 z-[60] flex h-[calc(100vh-3rem)] w-full max-w-sm flex-col border-l border-neutral-200 bg-white shadow-2xl dark:border-neutral-800 dark:bg-neutral-900"
+          class="fixed right-0 top-12 z-[60] flex h-[calc(100dvh-3rem)] w-full max-w-sm flex-col border-l border-neutral-200 bg-white shadow-2xl dark:border-neutral-800 dark:bg-neutral-900"
           onClick={(event) => event.stopPropagation()}
         >
           <header class="flex items-center justify-between gap-2 border-b border-neutral-100 px-4 py-3 dark:border-neutral-800">

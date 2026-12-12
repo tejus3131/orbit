@@ -51,10 +51,10 @@ test('dashboard, board and members each hold exactly one WebSocket, across clien
 }) => {
   const wire = wireTracker(page);
 
-  await openWorkspace(page, 'Seed Alpha');
+  await openWorkspace(page);
   await expectOneSocket(page, wire);
 
-  await page.locator(`a[href="/b/${BOARDS.roadmap}"]`).click();
+  await page.locator(`[data-boards] a[href$="/b/${BOARDS.roadmap}"]`).click();
   await expect(card(page, 'Seed card 1')).toBeVisible();
   await expectOneSocket(page, wire);
 
@@ -67,7 +67,7 @@ test('dashboard, board and members each hold exactly one WebSocket, across clien
 
 for (const [name, path] of [
   ['board', `/b/${BOARDS.roadmap}`],
-  ['members', `/w/${WORKSPACE_ALPHA}/members`],
+  ['members', `/w/${WORKSPACE_ALPHA}/people`],
   ['dashboard', '/'],
 ] as const) {
   test(`a full load of the ${name} page holds exactly one WebSocket`, async ({ page }) => {
@@ -81,10 +81,10 @@ for (const [name, path] of [
 // The own-profile watch end to end (0139): a theme saved on one device
 // applies on another without a reload.
 test('a theme change on one device reaches an open page on another', async ({ page, browser }) => {
-  await page.goto('/profile');
+  await page.goto('/home/appearance');
   const other = await browser.newContext({ storageState: authFile('admin') });
   const device = await other.newPage();
-  await device.goto('/profile');
+  await device.goto('/home/appearance');
   const dark = () => device.evaluate(() => document.documentElement.classList.contains('dark'));
   try {
     await page.getByRole('radio', { name: /Light/ }).click();

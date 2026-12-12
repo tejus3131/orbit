@@ -44,7 +44,7 @@ move while someone drags it."
 
 Status editor and presets in the user menu (`UserMenu.tsx`: "🔕
 notifications silenced" while DND is on). The status shows on
-`/u/[userId]` (`src/lib/profile-view.ts`), hover cards
+`/p/[personId]` (`src/lib/profile-view.ts`), hover cards
 (`DetailHoverCard.tsx`), and mention chips. Viewer avatars and drag
 ghosts on the board.
 

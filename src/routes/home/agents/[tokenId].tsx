@@ -6,24 +6,25 @@
 // picker, save-status and revoke sections are render-only panels. The
 // route keeps the shared permission selection, the revoke op and the
 // offline gate.
+import { Page } from '../../../components/frame/Page';
 import { Title } from '@solidjs/meta';
 import { revalidate, useNavigate, type RouteProps } from '@solidjs/router';
 import { Show, createEffect, createSignal } from 'solid-js';
 
-import { StatusPage } from '../../components/StatusPage';
-import { showOfflineToast } from '../../components/OfflineToast';
-import { createConnectionDetail } from '../../components/connection/connection-detail';
-import { createConnectionAutosave } from '../../components/connection/connection-autosave';
-import { ConnectionHeader } from '../../components/connection/ConnectionHeader';
-import { ConnectionPermissions } from '../../components/connection/ConnectionPermissions';
-import { ConnectionSaveStatus } from '../../components/connection/ConnectionSaveStatus';
-import { ConnectionRevoke } from '../../components/connection/ConnectionRevoke';
-import type { PermissionSelection } from '../../lib/mcp-permissions';
-import { useOffline } from '../../lib/use-offline';
-import { brand } from '../../lib/brand';
-import { revokeApiToken } from '../../lib/tokens';
+import { StatusPage } from '../../../components/StatusPage';
+import { showOfflineToast } from '../../../components/OfflineToast';
+import { createConnectionDetail } from '../../../components/connection/connection-detail';
+import { createConnectionAutosave } from '../../../components/connection/connection-autosave';
+import { ConnectionHeader } from '../../../components/connection/ConnectionHeader';
+import { ConnectionPermissions } from '../../../components/connection/ConnectionPermissions';
+import { ConnectionSaveStatus } from '../../../components/connection/ConnectionSaveStatus';
+import { ConnectionRevoke } from '../../../components/connection/ConnectionRevoke';
+import type { PermissionSelection } from '../../../lib/mcp-permissions';
+import { useOffline } from '../../../lib/use-offline';
+import { brand } from '../../../lib/brand';
+import { revokeApiToken } from '../../../lib/tokens';
 
-export default function ConnectionPage(props: RouteProps<'/connection/:tokenId'>) {
+export default function ConnectionPage(props: RouteProps<'/home/agents/:tokenId'>) {
   const navigate = useNavigate();
   // #255 — nothing on this page queues offline (rename, permissions and
   // revoke all hit api_tokens directly), so every control reads the
@@ -64,7 +65,7 @@ export default function ConnectionPage(props: RouteProps<'/connection/:tokenId'>
       // button resurrected a ghost detail page.
       revalidate('my-tokens');
       revalidate('connection');
-      navigate('/profile');
+      navigate('/home/agents');
     } catch (err) {
       save.setError(err instanceof Error ? err.message : 'Something went wrong');
       setBusy(false);
@@ -92,11 +93,11 @@ export default function ConnectionPage(props: RouteProps<'/connection/:tokenId'>
         <StatusPage
           variant="offline"
           message="This connection's details aren't saved on this device, so they can't open offline. Your connections are safe — nothing about them changes while you're away."
-          secondary={{ label: 'Back to your profile', href: '/profile' }}
+          secondary={{ label: 'Back to your agents', href: '/home/agents' }}
         />
       }
     >
-      <main class="mx-auto max-w-2xl px-4 py-10">
+      <Page width="2xl">
         <Title>Connection — {brand.name}</Title>
         <ConnectionHeader
           name={save.name()}
@@ -118,7 +119,7 @@ export default function ConnectionPage(props: RouteProps<'/connection/:tokenId'>
           />
           <ConnectionRevoke busy={busy()} offline={offline()} onRevoke={() => void revoke()} />
         </Show>
-      </main>
+      </Page>
     </Show>
   );
 }

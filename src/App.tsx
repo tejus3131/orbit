@@ -12,7 +12,11 @@ import {
   onSettled,
 } from 'solid-js';
 import type { StatusVariant } from './lib/errors/status-variant';
-import { paths, Router } from './router';
+import { Router } from './router';
+import { forwardAddress, isAppPath } from './lib/nav/addresses';
+import { installHistory } from './lib/nav/history';
+import { forgetPlaces } from './lib/nav/places';
+import { PublicHeader } from './components/PublicHeader';
 import { endServerSession, getMe } from './lib/auth';
 import { isAuthRequired } from './lib/auth-required';
 import { signInHref } from './lib/next-path';
@@ -34,10 +38,7 @@ import { reportClientError } from './lib/errors/report';
 import { routeNameOf } from './lib/route-name';
 import { ThemeSync } from './components/ThemeSync';
 import { FlagSync } from './components/FlagSync';
-import { UserMenu } from './components/UserMenu';
-import { WorkspaceSwitcher } from './components/WorkspaceSwitcher';
 import { NotificationFeed } from './components/NotificationFeed';
-import { NotificationBell } from './components/NotificationBell';
 import { PushSetup } from './components/PushSetup';
 import { OfflinePredownload } from './components/OfflinePredownload';
 import { SwUpdateChip } from './components/SwUpdateChip';
@@ -58,13 +59,18 @@ import { installUnloadGuard } from './lib/unload-guard';
 import { appName } from './lib/brand';
 import { EntityContext, createEntityStore } from './lib/entity-store';
 import { OpFailuresProvider, createOpFailures } from './lib/op-failures';
-import { OpFailuresTray } from './components/OpFailuresTray';
 // The frozen type token's face (docs/standards/design-system.md — one family).
 // The self-hosted @font-face in app.css serves the latin subset from
 // /fonts (preloaded in Document.tsx); the fontsource import keeps the
 // other subsets (cyrillic, greek) available for non-latin content.
 import '@fontsource-variable/inter';
 import './app.css';
+
+// Before the router writes its first entry (ADR-0036).
+installHistory();
+
+// The frame is its own chunk: public pages do not pay for it.
+const Frame = lazy(() => import('./components/frame/Frame'));
 
 /** The app boundary's fallback face (card #118 tier 3, reported since
  * #122): the matching status page with the SAME error ID the boundary's $exception
@@ -151,6 +157,13 @@ export default function App() {
         // localStorage); Show reads it below so the panel reacts to the
         // URL param and its own Close button.
         const perfOn = perfActive();
+        // The server never knows the flag or whether an install card applies,
+        // so those lazy pieces wait for the page to mount: mounting one while
+        // the page hydrates breaks the frame's hydration.
+        const [mounted, setMounted] = createSignal(false);
+        onSettled(() => {
+          setMounted(true);
+        });
         // Ask the browser not to evict the cache under storage pressure
         // (best-effort, client-only — see lib/cache.ts).
         onSettled(() => {
@@ -232,6 +245,7 @@ export default function App() {
             // previous end armed has long since happened.
             if (id) homeLandingSettled();
             cacheSetUser(id);
+            forgetPlaces();
           },
         );
         // #114 — a sibling tab ended this user's session: this tab
@@ -269,6 +283,27 @@ export default function App() {
             swNavigated(path);
           },
         );
+        // Signed-in pages live in the frame; the offline shell holds no
+        // route, so it only decides once it has hydrated.
+        const framed = () => routeReady() && isAppPath(location.pathname);
+        // Old addresses forward (the server does it for page loads).
+        const moved = () => forwardAddress(location.pathname, location.search);
+        createEffect(
+          () => moved(),
+          (to) => {
+            if (to) navigate(to, { replace: true });
+          },
+        );
+        const page = () => (
+          <Loading fallback={<RouteLoading />}>
+            <Show when={routeReady() && !moved()} fallback={<RouteLoading />}>
+              {/* The route boundary (card #118's tier 2): a route error
+                renders the branded page with Retry / Go back / Copy error
+                ID, the frame around it stays interactive. */}
+              <RouteBoundary>{props.children}</RouteBoundary>
+            </Show>
+          </Loading>
+        );
         return (
           <EntityContext value={entities}>
             <OpFailuresProvider api={failures}>
@@ -305,81 +340,21 @@ export default function App() {
                   workspace override lifecycle, and snapshot refresh on
                   context changes (ADR-17). */}
                 <FlagSync me={me} />
-                <nav class="sticky top-0 z-40 flex h-12 items-center justify-between border-b border-neutral-200 bg-white/80 px-4 backdrop-blur dark:border-neutral-800 dark:bg-neutral-950/80">
-                  <a href={paths()} class="flex items-center gap-2">
-                    <span class="flex h-5 w-5 items-center justify-center rounded bg-indigo-600 text-[11px] font-bold text-white">
-                      F
-                    </span>
-                    <span class="text-sm font-semibold tracking-tight">{appName}</span>
-                  </a>
-                  {/* The switcher reads the workspaces query — a pending
-                    read, so it sits in its own hold like the auth area
-                    beside it (#254: the offline shell's build render
-                    streams a neutral placeholder here, and a normal
-                    request resolves it before the boundary shows).
-                    #251: the read refuses a dead session positively
-                    now; the switcher gates itself on me() so the
-                    anonymous visitor never reads it (public pages
-                    serialize a clean payload), and this Errored
-                    boundary is the quiet surface for a mid-use
-                    refusal — Solid 2's boundaries are async-aware,
-                    so the read's later rejection lands here as the
-                    refusal itself (the empty switcher is the honest
-                    face while the dashboard's own read carries the
-                    user to sign-in). Any other error — a transient
-                    network failure — escapes upward to the app
-                    boundary as before. */}
-                  <Loading fallback={<span />}>
-                    <Errored
-                      fallback={(err) => {
-                        if (!isAuthRequired(err())) throw err();
-                        return <span />;
-                      }}
-                    >
-                      <WorkspaceSwitcher me={me} />
-                    </Errored>
+                {/* A loading state is app chrome, not page content: no <main>
+                  of its own beside the route's (#229). */}
+                <Show
+                  when={framed()}
+                  fallback={
+                    <>
+                      <PublicHeader me={me} />
+                      {page()}
+                    </>
+                  }
+                >
+                  <Loading fallback={<RouteLoading />}>
+                    <Frame me={me}>{page()}</Frame>
                   </Loading>
-                  {/* The auth area reads getMe() — a pending read — so it sits
-                  inside its own hold rather than the page-level one. */}
-                  <Loading fallback={<span />}>
-                    <Show
-                      when={me()}
-                      fallback={
-                        <a
-                          href={paths['sign-in']()}
-                          class="rounded-lg px-3 py-1.5 text-sm font-medium text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900 dark:text-neutral-400 dark:hover:bg-neutral-800 dark:hover:text-white"
-                        >
-                          Sign in
-                        </a>
-                      }
-                    >
-                      {(profile) => (
-                        <span class="flex items-center gap-2">
-                          {/* The failures tray's badge (#121): unresolved
-                            failed writes, app-wide. */}
-                          <OpFailuresTray />
-                          <NotificationBell />
-                          <UserMenu profile={profile} />
-                        </span>
-                      )}
-                    </Show>
-                  </Loading>
-                </nav>
-                {/* A loading state is app chrome, not page content. A <main>
-                  here sits beside the mounted route's own <main> whenever
-                  both are on screen (a streamed SSR shell, a slow client
-                  navigation, a hydration-detached copy) — two landmarks,
-                  #229. A plain div with role="status" announces the wait
-                  without claiming one (docs/standards/accessibility.md). */}
-                <Loading fallback={<RouteLoading />}>
-                  <Show when={routeReady()} fallback={<RouteLoading />}>
-                    {/* The route boundary (card #118's tier 2): a route
-                      error renders the branded page with Retry / Go back /
-                      Copy error ID, the nav header above stays
-                      interactive. */}
-                    <RouteBoundary>{props.children}</RouteBoundary>
-                  </Show>
-                </Loading>
+                </Show>
                 {/* Session-gated mounts: me() is a pending read and this
                   sits outside the route hold — its own boundary keeps a
                   normal request identical and lets the offline shell's
@@ -411,11 +386,11 @@ export default function App() {
                 {/* The install affordance — its lazy chunk loads only when
                   the gate can actually show something (an armed prompt,
                   or iOS instructions), never on a cold public-page visit. */}
-                <Show when={installCard()}>
+                <Show when={mounted() && installCard()}>
                   <InstallCard />
                 </Show>
                 {/* The perf debug panel (?perf=1) — a devtool, mounted app-wide. */}
-                <Show when={perfOn()}>
+                <Show when={mounted() && perfOn()}>
                   <PerfPanel />
                 </Show>
               </Errored>

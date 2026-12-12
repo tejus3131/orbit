@@ -39,7 +39,7 @@ import { authFile, WORKSPACE_ALPHA } from './support/seed';
 test.use({ storageState: authFile('admin') });
 test.use({ viewport: { width: 1440, height: 900 } });
 
-const membersPath = `/w/${WORKSPACE_ALPHA}/members`;
+const membersPath = `/w/${WORKSPACE_ALPHA}/people`;
 const tagsPath = `/w/${WORKSPACE_ALPHA}/tags`;
 
 /** A page in its own context (its own socket, its own flags evaluation). */

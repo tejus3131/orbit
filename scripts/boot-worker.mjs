@@ -44,7 +44,7 @@ const PLACEHOLDER_VARS = [
 // turns into a 500), and a route nothing serves (the catch-all's 404).
 const PROBES = [
   { pathname: '/_shell', expect: 200 },
-  { pathname: '/sign-in', expect: 200 },
+  { pathname: '/auth', expect: 200 },
   { pathname: '/_boot-check-unknown', expect: 404 },
 ];
 

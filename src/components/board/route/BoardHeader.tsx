@@ -8,6 +8,7 @@ import { For, Show } from 'solid-js';
 
 import { watermarkSeam } from '../../../lib/board-watermarks';
 import { presenceColor } from '../../../lib/presence';
+import { HOME, workspacePath } from '../../../lib/nav/addresses';
 import { useOffline } from '../../../lib/use-offline';
 import { SyncStatusChip } from '../../SyncStatusChip';
 import type { BoardSync } from './create-board-sync';
@@ -28,10 +29,14 @@ export function BoardHeader(props: {
   renameBoard: (name: string) => void;
 }) {
   const offline = useOffline();
+  const backToBoards = () => {
+    const workspaceId = props.view().board.workspace_id;
+    return workspaceId ? workspacePath(workspaceId) : HOME;
+  };
   return (
     <header class="flex items-center gap-3 border-b border-neutral-200 px-4 py-2.5 dark:border-neutral-800">
       <a
-        href="/"
+        href={backToBoards()}
         class="rounded-md px-2 py-1 text-sm text-neutral-500 hover:bg-neutral-100 hover:text-neutral-900 dark:text-neutral-400 dark:hover:bg-neutral-800 dark:hover:text-white"
         title="All boards"
       >
