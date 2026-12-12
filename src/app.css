@@ -249,43 +249,31 @@ textarea:where(:not([data-orb])) {
 .prose-card iframe {
   @apply my-2 max-w-full rounded-lg;
 }
-/* #number citations to other cards — chip-like, distinct from links. */
-.prose-card a[data-card-ref] {
-  @apply inline-flex items-center rounded-full bg-indigo-50 px-1.5 py-0.5 font-mono text-[0.8em] font-semibold text-indigo-700 no-underline hover:bg-indigo-100 dark:bg-indigo-500/15 dark:text-indigo-300 dark:hover:bg-indigo-500/25;
+/* ── Entities in text (#264) ──────────────────────────────────────────
+   A person, card, board or tag looks the same in descriptions, comments,
+   chat, the timeline and the composer, and like EntityChip on a card face.
+   The prefix (@, #, "Board ›") tells them apart, not colour. */
+.prose-card
+  :is(a[data-card-ref], .orb-mention, .orb-all-ref, .orb-board-ref, .orb-card-ref, .orb-tag-ref),
+.orb-timeline :is(.orb-mention, .orb-tag-ref, .orb-backlink),
+.orb-chip-all,
+.orb-chip-user,
+.orb-chip-card,
+.orb-chip-tag {
+  @apply rounded-orb-xs bg-orb-bg-2 px-1 py-0.5 font-medium text-orb-text no-underline hover:bg-orb-sel;
 }
-/* @mentions — team tags read as tags. */
-.prose-card .orb-mention {
-  @apply inline-flex items-center rounded-full bg-amber-50 px-1.5 py-0.5 text-[0.85em] font-semibold text-amber-700 dark:bg-amber-500/15 dark:text-amber-300;
+.prose-card
+  :is(a[data-card-ref], .orb-mention, .orb-all-ref, .orb-board-ref, .orb-card-ref, .orb-tag-ref) {
+  @apply inline-flex items-center text-[0.9em];
 }
-/* @all — the broadcast chip reads louder than a normal mention. */
-.prose-card .orb-all-ref {
-  @apply inline-flex items-center rounded-full bg-violet-50 px-1.5 py-0.5 text-[0.85em] font-semibold text-violet-700 dark:bg-violet-500/15 dark:text-violet-300;
-}
-/* The composer's @all chip. */
-.orb-chip-all {
-  @apply rounded-md bg-violet-100 px-1 py-0.5 text-violet-800 dark:bg-violet-500/20 dark:text-violet-200;
-}
-/* A board-only reference (# menu → the board itself). */
-.prose-card .orb-board-ref {
-  @apply inline-flex items-center rounded-md bg-indigo-100 px-1.5 py-0.5 text-[0.85em] font-semibold text-indigo-700 no-underline hover:bg-indigo-200 dark:bg-indigo-500/20 dark:text-indigo-300;
+.orb-timeline :is(.orb-mention, .orb-tag-ref, .orb-backlink) {
+  @apply cursor-pointer;
 }
 /* ── The card timeline's chips (people, tags, priority) ─────────────
    Same visual language as the markdown chips, tuned for the trail's
    small text: hover raises the detail card, click routes. */
-.orb-timeline .orb-mention {
-  @apply inline cursor-pointer rounded-md bg-amber-100 px-1 py-0.5 font-semibold text-amber-800 hover:bg-amber-200 dark:bg-amber-500/20 dark:text-amber-200 dark:hover:bg-amber-500/30;
-}
-.orb-timeline .orb-tag-ref {
-  @apply inline cursor-pointer rounded-md bg-sky-100 px-1 py-0.5 font-semibold text-sky-700 hover:bg-sky-200 dark:bg-sky-500/20 dark:text-sky-300 dark:hover:bg-sky-500/30;
-}
 .orb-timeline .orb-prio-ref {
   @apply inline cursor-pointer rounded-md bg-neutral-100 px-1 py-0.5 font-semibold uppercase tracking-wide text-neutral-500 hover:bg-neutral-200 dark:bg-neutral-800 dark:text-neutral-400 dark:hover:bg-neutral-700;
-}
-/* A mention backlink ("mentioned this in the #Board chat") — the trail's
-   click-through to the citing message or comment. The message's text
-   rides along as the hover tooltip. */
-.orb-timeline .orb-backlink {
-  @apply inline cursor-pointer rounded-md bg-indigo-100 px-1 py-0.5 font-semibold text-indigo-700 no-underline hover:bg-indigo-200 dark:bg-indigo-500/20 dark:text-indigo-300 dark:hover:bg-indigo-500/30;
 }
 /* The deep-linked chat message (?chat=<message-id>) flashes briefly so
    the click-through lands on something visible. */
@@ -332,13 +320,6 @@ textarea:where(:not([data-orb])) {
 .prose-card a[data-card-ref] {
   @apply cursor-help;
 }
-/* Cross-board card + tag chips (rendered markdown). */
-.prose-card .orb-card-ref {
-  @apply inline-flex items-center rounded-md bg-indigo-100 px-1.5 py-0.5 text-[0.85em] font-semibold text-indigo-700 no-underline hover:bg-indigo-200 dark:bg-indigo-500/20 dark:text-indigo-300;
-}
-.prose-card .orb-tag-ref {
-  @apply inline-flex items-center rounded-md bg-sky-100 px-1.5 py-0.5 text-[0.85em] font-semibold text-sky-700 no-underline hover:bg-sky-200 dark:bg-sky-500/20 dark:text-sky-300;
-}
 /* A reference the viewer can't reach — board name and number stay hidden. */
 .prose-card .orb-locked-ref {
   @apply inline-flex items-center rounded-md bg-neutral-100 px-1.5 py-0.5 text-[0.85em] font-medium text-neutral-400 dark:bg-neutral-800 dark:text-neutral-500;
@@ -359,15 +340,6 @@ textarea:where(:not([data-orb])) {
 .orb-chip {
   @apply inline-flex items-center rounded-md px-1.5 py-0.5 text-[0.9em] font-semibold;
   user-select: all; /* a click selects the whole chip */
-}
-.orb-chip-user {
-  @apply bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-200;
-}
-.orb-chip-card {
-  @apply bg-indigo-100 text-indigo-800 dark:bg-indigo-500/20 dark:text-indigo-200;
-}
-.orb-chip-tag {
-  @apply bg-sky-100 text-sky-800 dark:bg-sky-500/20 dark:text-sky-200;
 }
 
 /* ── Reverted-write flash (#121) ─────────────────────────────────────
