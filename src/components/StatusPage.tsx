@@ -286,7 +286,7 @@ export function StatusPage(props: StatusPageProps) {
     return props.secondary ?? preset().secondary;
   };
   return (
-    <main class="flex min-h-[calc(100dvh-3rem)] flex-col items-center justify-center gap-orb-2 px-4 py-8 text-center">
+    <main class="flex min-h-[calc(100dvh-3.5rem-1px)] flex-col items-center justify-center gap-orb-2 px-4 py-8 text-center">
       <Title>
         {title()} - {brand.name}
       </Title>
