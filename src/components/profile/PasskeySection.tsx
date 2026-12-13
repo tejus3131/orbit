@@ -89,7 +89,7 @@ export function PasskeySection(props: { profile: () => MeProfile }) {
           <For each={passkeys()!}>
             {(passkey) => (
               <li class="flex flex-wrap items-center gap-orb-2 px-orb-3 py-orb-2">
-                <div class="min-w-0 flex-1">
+                <div class="min-w-0 grow basis-40">
                   <p class="truncate font-medium">{passkey.friendly_name || 'Passkey'}</p>
                   <p class="text-orb-sm text-orb-text-3">
                     Added {day(passkey.created_at)}
