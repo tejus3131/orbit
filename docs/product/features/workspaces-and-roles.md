@@ -47,6 +47,11 @@ email domains can be invited."
   email), status `pending` → `accepted` | `revoked`, with a 32-hex token.
   An email goes out through Resend if configured, otherwise the UI shows
   a copyable accept link.
+- **The invite page asks first** (#176): `/invite/<token>` names the
+  inviter, workspace, role and signed-in address, and joins only on
+  **Join workspace**. `previewInvite` returns those names only to the
+  invited address on a live invite; otherwise the accept call explains
+  the refusal.
 - **Acceptance is bound and expires** (`0099`): only the invited address
   may accept — the signed-in email must match the invite's
   (case-insensitive; a mismatch shows the invited address masked, never

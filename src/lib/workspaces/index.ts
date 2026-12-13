@@ -40,6 +40,7 @@ export {
   deleteWorkspace,
 } from './settings';
 
-export { inviteMember, revokeInvite, acceptInvite } from './invites';
+export { inviteMember, revokeInvite, acceptInvite, previewInvite } from './invites';
+export type { InvitePreview } from './invites';
 
 export { updateMemberRole, leaveWorkspace, removeMember, setBoardAccess } from './members';

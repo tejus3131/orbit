@@ -50,6 +50,9 @@ test('invite → the accept page joins the workspace → the roster updates live
     const otto = await ottoCtx.newPage();
     await test.step('Otto accepts and lands in the workspace', async () => {
       await gotoHydrated(otto, acceptUrl);
+      // Opening the link only offers the invite; joining takes the click.
+      await expect(otto.getByRole('heading', { name: 'Seed Alpha' })).toBeVisible();
+      await otto.getByRole('button', { name: 'Join workspace' }).click();
       await expect(otto).toHaveURL(`/w/${WORKSPACE_ALPHA}`);
       // His current workspace is the one he just joined.
       await expect(otto.getByTitle('Switch workspace')).toHaveText(/Seed Alpha/);
