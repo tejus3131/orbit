@@ -19,8 +19,11 @@ export default function TagDialogs(props: {
   merging: boolean;
   onClose: () => void;
 }) {
-  const [name, setName] = createSignal(props.tag?.name ?? '');
-  const [description, setDescription] = createSignal(props.tag?.description ?? '');
+  // What the fields showed at open: only a field changed here is saved, so an
+  // untouched one can't overwrite a teammate's edit.
+  const opened = { name: props.tag?.name ?? '', description: props.tag?.description ?? '' };
+  const [name, setName] = createSignal(opened.name);
+  const [description, setDescription] = createSignal(opened.description);
   const [target, setTarget] = createSignal('');
   const targetName = () => props.others.find((tag) => tag.id === target())?.name;
 
@@ -28,8 +31,8 @@ export default function TagDialogs(props: {
     event.preventDefault();
     if (!name().trim()) return;
     const changes = {
-      ...(name().trim().toLowerCase() !== props.tag?.name ? { name: name() } : {}),
-      ...(description().trim() !== props.tag?.description ? { description: description() } : {}),
+      ...(name().trim().toLowerCase() !== opened.name ? { name: name() } : {}),
+      ...(description().trim() !== opened.description ? { description: description() } : {}),
     };
     if (Object.keys(changes).length === 0 || (await props.edit.save(changes))) props.onClose();
   };
