@@ -2,7 +2,7 @@
 // it on close and handles Esc. A dialog decides something; a sheet holds
 // more, from the right.
 import type { JSX } from '@solidjs/web';
-import { Show, createEffect, createUniqueId } from 'solid-js';
+import { Show, createEffect, createUniqueId, onCleanup } from 'solid-js';
 
 import { IconButton } from './Button';
 
@@ -17,12 +17,24 @@ type ModalProps = {
 function Modal(props: ModalProps & { class: string }) {
   const titleId = createUniqueId();
   let dialog!: HTMLDialogElement;
+  let opener: HTMLElement | null = null;
+  // A dialog wrapped in <Show> goes away while still open: the browser only
+  // gives focus back on close, so close it and hand focus back ourselves.
+  onCleanup(() => {
+    if (!dialog?.hasAttribute('open')) return;
+    const back = opener;
+    dialog.close?.();
+    queueMicrotask(() => {
+      if (back?.isConnected) back.focus();
+    });
+  });
   createEffect(
     () => props.open,
     (open) => {
       if (open === dialog.hasAttribute('open')) return;
       // jsdom has no modal dialog; the attribute is what the tests read.
       if (open) {
+        opener = document.activeElement as HTMLElement | null;
         if (dialog.showModal) dialog.showModal();
         else dialog.setAttribute('open', '');
       } else if (dialog.close) dialog.close();
@@ -48,7 +60,8 @@ function Modal(props: ModalProps & { class: string }) {
       <h2 id={titleId} class="pr-orb-6 text-orb-lg font-semibold">
         {props.title}
       </h2>
-      <div class="min-h-0 flex-1 overflow-y-auto text-orb-md">{props.children}</div>
+      {/* The inset keeps focus rings from being clipped by the scroll box. */}
+      <div class="-m-1 min-h-0 flex-1 overflow-y-auto p-1 text-orb-md">{props.children}</div>
       <Show when={props.actions}>
         <div class="flex justify-end gap-orb-2">{props.actions}</div>
       </Show>
