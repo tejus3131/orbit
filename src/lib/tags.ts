@@ -6,7 +6,7 @@
 // would dangle; a rename keeps every link alive).
 import { createSupabaseRequestClient } from '../server/supabase';
 import { friendlyError } from '../server/friendly';
-import { requireUser } from './require-user';
+import { requireFreshUser, requireUser } from './require-user';
 import { orbitFromPostgrest } from './errors/catalogue';
 
 function assertId(id: string, what: string): string {
@@ -158,4 +158,35 @@ export async function updateTag(
     throw friendlyError('Tag not found or you cannot edit it (owners and admins only)');
   }
   return { name: tag.name, description: tag.description ?? '' };
+}
+
+/** Merge one tag into another (owners/admins, RLS): its cards and mentions
+ *  move to the target and it disappears. The same per-op function as the MCP
+ *  merge_tags tool (ADR-5). */
+export async function mergeTags(
+  sourceId: string,
+  targetId: string,
+): Promise<{ cards: number; mentions: number }> {
+  'use server';
+  const supabase = createSupabaseRequestClient();
+  // Irreversible: verified against Supabase Auth, so a revoked session is
+  // refused at once (card #127).
+  const user = await requireFreshUser(supabase);
+  if (!user) throw friendlyError('Only owners and admins can merge tags');
+  const { data, error } = await supabase.rpc('mcp_merge_tags', {
+    p_user_id: user.id,
+    p_arg: {
+      source_tag_id: assertId(sourceId, 'tag id'),
+      target_tag_id: assertId(targetId, 'tag id'),
+    } as never,
+  });
+  // The whole merge rolls back when a tagged card sits on a board set to
+  // view-only for this admin.
+  if (error?.code === '42501') {
+    throw friendlyError('You have view-only access to a board that uses this tag');
+  }
+  if (error) throw orbitFromPostgrest(error) ?? new Error(error.message);
+  const moved = (data as { data?: { cards_moved?: number; references_rewritten?: number } } | null)
+    ?.data;
+  return { cards: moved?.cards_moved ?? 0, mentions: moved?.references_rewritten ?? 0 };
 }

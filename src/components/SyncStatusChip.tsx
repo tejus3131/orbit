@@ -164,7 +164,7 @@ export function SyncStatusChip(props: {
           stamp-less "Synced" face stays. */}
       <Show when={stampVisible()}>
         <span
-          class="text-neutral-400 dark:text-neutral-500"
+          class="text-neutral-400 max-sm:hidden dark:text-neutral-500"
           title={syncedAt() ? 'Last synced with the server' : 'Everything is synced'}
         >
           {stamp()}

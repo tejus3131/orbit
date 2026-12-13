@@ -10,6 +10,7 @@ import { resolveAccessRequest } from '../lib/access';
 import type { NotificationRow } from '../lib/notifications';
 import { inviteTokenOf } from '../lib/invite-link';
 import { errorMessage } from '../lib/error-message';
+import { Button } from './ui/Button';
 import { refusedOffline } from './OfflineToast';
 
 // The token parser lives in lib (the inbox snapshot reads invite
@@ -60,7 +61,7 @@ export function InviteActions(props: {
   };
 
   const decline = () => {
-    if (busy()) return;
+    if (busy() || refusedOffline()) return;
     props.onDone('declined');
   };
 
@@ -69,35 +70,24 @@ export function InviteActions(props: {
       when={!done()}
       fallback={
         <span
-          class={`shrink-0 rounded-md px-2 py-1 text-[11px] font-semibold ${
-            done() === 'accepted'
-              ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300'
-              : 'bg-neutral-100 text-neutral-400 dark:bg-neutral-800 dark:text-neutral-500'
-          }`}
+          class={[
+            'shrink-0 rounded-orb-xs bg-orb-bg-2 px-2 py-1 text-orb-sm font-medium',
+            done() === 'accepted' ? 'text-orb-success' : 'text-orb-text-3',
+          ]}
         >
           {done() === 'accepted' ? 'Accepted ✓' : 'Declined'}
         </span>
       }
     >
-      <span class="flex shrink-0 items-center gap-1.5">
-        <button
-          type="button"
-          disabled={busy()}
-          class="rounded-md bg-indigo-600 px-2 py-1 text-[11px] font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
-          onClick={() => void accept()}
-        >
+      <span class="flex flex-wrap items-center gap-orb-2">
+        <Button size="sm" disabled={busy()} onClick={() => void accept()}>
           {busy() ? '…' : 'Accept'}
-        </button>
-        <button
-          type="button"
-          disabled={busy()}
-          class="rounded-md border border-neutral-200 px-2 py-1 text-[11px] font-medium text-neutral-500 hover:bg-neutral-100 disabled:opacity-50 dark:border-neutral-700 dark:hover:bg-neutral-800 dark:text-neutral-300"
-          onClick={decline}
-        >
+        </Button>
+        <Button variant="secondary" size="sm" disabled={busy()} onClick={decline}>
           Deny
-        </button>
+        </Button>
         <Show when={error()}>
-          <span class="max-w-32 truncate text-[11px] text-red-500" title={error() ?? ''}>
+          <span role="alert" class="text-orb-sm text-orb-danger">
             {error()}
           </span>
         </Show>
@@ -131,25 +121,17 @@ export function AccessRequestActions(props: { row: NotificationRow }) {
   };
 
   return (
-    <span class="flex shrink-0 items-center gap-1.5">
-      <button
-        type="button"
-        disabled={busy()}
-        class="rounded-md bg-indigo-600 px-2 py-1 text-[11px] font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
-        onClick={() => void act(true)}
-      >
+    <span class="flex flex-wrap items-center gap-orb-2">
+      <Button size="sm" disabled={busy()} onClick={() => void act(true)}>
         {busy() ? '…' : 'Grant'}
-      </button>
-      <button
-        type="button"
-        disabled={busy()}
-        class="rounded-md border border-neutral-200 px-2 py-1 text-[11px] font-medium text-neutral-500 hover:bg-neutral-100 disabled:opacity-50 dark:border-neutral-700 dark:hover:bg-neutral-800 dark:text-neutral-300"
-        onClick={() => void act(false)}
-      >
+      </Button>
+      <Button variant="secondary" size="sm" disabled={busy()} onClick={() => void act(false)}>
         Deny
-      </button>
+      </Button>
       <Show when={error()}>
-        <span class="text-[11px] text-red-500">{error()}</span>
+        <span role="alert" class="text-orb-sm text-orb-danger">
+          {error()}
+        </span>
       </Show>
     </span>
   );
