@@ -116,7 +116,7 @@ export function CardDrawer(props: CardDrawerProps) {
 
   // Escape closes (the same affordance the settings drawer has).
   const onDrawerKey = (event: KeyboardEvent) => {
-    if (event.key === 'Escape') props.onClose();
+    if (event.key === 'Escape' && !event.defaultPrevented) props.onClose();
   };
   document.addEventListener('keydown', onDrawerKey);
   onCleanup(() => document.removeEventListener('keydown', onDrawerKey));

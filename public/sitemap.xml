@@ -4,7 +4,7 @@
     <loc>https://orbit.tejusgupta.dev/</loc>
   </url>
   <url>
-    <loc>https://orbit.tejusgupta.dev/sign-in</loc>
+    <loc>https://orbit.tejusgupta.dev/auth</loc>
   </url>
   <url>
     <loc>https://orbit.tejusgupta.dev/docs/mcp</loc>
@@ -17,5 +17,12 @@
   </url>
   <url>
     <loc>https://orbit.tejusgupta.dev/contact</loc>
+  </url>
+  <url>
+    <loc>https://orbit.tejusgupta.dev/blog</loc>
+  </url>
+  <url>
+    <loc>https://orbit.tejusgupta.dev/blog/connect-claude-code-to-orbit</loc>
+    <lastmod>2026-12-13</lastmod>
   </url>
 </urlset>

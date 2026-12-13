@@ -79,6 +79,11 @@ the thing, and one action.
 | one part fails          | that block says so with Retry; the rest works                   |
 | something arrives       | it slides in only if you are at the top, otherwise "3 new ↑"    |
 
+**Today** (#165): "Around you" groups by thing and two hours, with day
+dividers, the "You were last here" line (kept on the device), an
+Everything · People · Agents filter and "Show older". Not yet: previews,
+inline actions, "My boards", and live arrival of new items.
+
 ## What it needs
 
 - A history that covers the whole workspace ([entities](./entities.md)).

@@ -19,6 +19,8 @@ import { StatusPage } from '../../../../components/StatusPage';
 import { BoardColumns } from '../../../../components/board/route/BoardColumns';
 import { BoardHeader } from '../../../../components/board/route/BoardHeader';
 import { BoardPanels } from '../../../../components/board/route/BoardPanels';
+import { FilterChips } from '../../../../components/board/route/BoardFilterBar';
+import { createBoardFilters } from '../../../../components/board/route/create-board-filters';
 import { createBoardCommands } from '../../../../components/board/route/create-board-commands';
 import { createBoardActions } from '../../../../components/board/route/create-board-actions';
 import { createBoardOps } from '../../../../components/board/route/create-board-ops';
@@ -90,6 +92,7 @@ function BoardPage(props: RouteProps<'/w/:workspaceId/b/:boardId'> & { onSeeded:
   const ops = createBoardOps(props, sync);
   const actions = createBoardActions(props, sync, ws);
   createBoardCommands(props, sync, ui, ops);
+  const filters = createBoardFilters(sync, actions.detail);
 
   // The engine painted a real snapshot: this board is on this device
   // now (memory and cache) — the offline gate (#255) must never block
@@ -157,7 +160,10 @@ function BoardPage(props: RouteProps<'/w/:workspaceId/b/:boardId'> & { onSeeded:
             renamingBoard={ui.renamingBoard}
             setRenamingBoard={ui.setRenamingBoard}
             renameBoard={ops.renameBoard}
+            filters={filters}
+            detail={actions.detail}
           />
+          <FilterChips state={filters} detail={actions.detail} />
 
           <BoardColumns
             view={sync.view}
@@ -183,6 +189,7 @@ function BoardPage(props: RouteProps<'/w/:workspaceId/b/:boardId'> & { onSeeded:
             onDragStart={ui.onDragStart}
             onDragEnd={ui.onDragEnd}
             finishDrag={ui.finishDrag}
+            filters={filters}
           />
         </main>
       </Show>

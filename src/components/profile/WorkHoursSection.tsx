@@ -7,6 +7,8 @@ import { For, Show, createEffect, createSignal } from 'solid-js';
 import { getMyStatus, setWorkHours } from '../../lib/status';
 import { useOffline } from '../../lib/use-offline';
 import { OfflineNote } from '../OfflineNote';
+import { Button } from '../ui/Button';
+import { CONTROL, FOCUS } from '../ui/styles';
 import { Section } from './Section';
 
 export function WorkHoursSection() {
@@ -74,40 +76,45 @@ export function WorkHoursSection() {
 
   return (
     <Section title="Work hours">
-      <p class="text-sm text-neutral-500 dark:text-neutral-400">
+      <p class="text-orb-text-2">
         During work hours you get all notifications; outside them only direct mentions toast
         (everything still lands in the bell). Leave empty for notifications around the clock.
       </p>
       <Show when={loaded()}>
-        <div class="mt-3 flex flex-wrap items-center gap-2">
+        <div class="mt-orb-3 flex flex-wrap items-center gap-orb-2">
           <input
             type="time"
             aria-label="Work hours start"
             disabled={offline()}
-            class="rounded-lg border border-neutral-200 bg-transparent px-2 py-1 text-sm disabled:opacity-50 dark:border-neutral-700"
+            data-orb=""
+            class={[CONTROL, 'h-(--orb-control-md) w-auto border-orb-line-2']}
             value={start()}
             onInput={(event) => setStart(event.currentTarget.value)}
           />
-          <span class="text-xs text-neutral-400">to</span>
+          <span class="text-orb-text-3">to</span>
           <input
             type="time"
             aria-label="Work hours end"
             disabled={offline()}
-            class="rounded-lg border border-neutral-200 bg-transparent px-2 py-1 text-sm disabled:opacity-50 dark:border-neutral-700"
+            data-orb=""
+            class={[CONTROL, 'h-(--orb-control-md) w-auto border-orb-line-2']}
             value={end()}
             onInput={(event) => setEnd(event.currentTarget.value)}
           />
-          <span class="ml-1 flex flex-wrap gap-1">
+          <span role="group" aria-label="Work days" class="flex flex-wrap gap-orb-1">
             <For each={DAYS}>
               {(day) => (
                 <button
                   type="button"
                   disabled={offline()}
-                  class={`rounded-lg px-2 py-1 text-[11px] font-medium disabled:opacity-50 ${
+                  aria-pressed={days().includes(day.value) ? 'true' : 'false'}
+                  class={[
+                    'h-(--orb-control-md) rounded-orb-sm border px-orb-2 text-orb-sm font-medium disabled:opacity-50 pointer-coarse:min-h-11',
+                    FOCUS,
                     days().includes(day.value)
-                      ? 'bg-indigo-600 text-white'
-                      : 'bg-neutral-100 text-neutral-500 hover:bg-neutral-200 dark:bg-neutral-800 dark:text-neutral-400 dark:hover:bg-neutral-700'
-                  }`}
+                      ? 'border-orb-accent-strong bg-orb-sel text-orb-text'
+                      : 'border-orb-line-2 text-orb-text-2 hover:bg-orb-bg-2',
+                  ]}
                   onClick={() => toggleDay(day.value)}
                 >
                   {day.label}
@@ -115,18 +122,17 @@ export function WorkHoursSection() {
               )}
             </For>
           </span>
-          <button
-            type="button"
-            disabled={busy() || offline()}
-            class="ml-auto rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
-            onClick={() => void save()}
-          >
-            {busy() ? 'Saving…' : 'Save hours'}
-          </button>
+          <span class="ml-auto">
+            <Button disabled={busy() || offline()} onClick={() => void save()}>
+              {busy() ? 'Saving…' : 'Save hours'}
+            </Button>
+          </span>
           <OfflineNote />
         </div>
         <Show when={saved()}>
-          <p class="mt-2 text-xs font-medium text-emerald-600 dark:text-emerald-400">Saved ✓</p>
+          <p role="status" class="mt-orb-2 text-orb-success">
+            Saved
+          </p>
         </Show>
       </Show>
     </Section>

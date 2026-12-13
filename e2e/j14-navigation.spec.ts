@@ -102,3 +102,35 @@ test('the palette and the go keys', async ({ page }) => {
   await page.keyboard.press('h');
   await expect(page).toHaveURL('/home');
 });
+
+test('the palette reaches cards, people and tags at their addresses, online and offline', async ({
+  page,
+  context,
+}) => {
+  await openWorkspace(page);
+  const palette = page.getByRole('dialog', { name: 'Search or jump' });
+  const input = palette.getByPlaceholder('Search or jump…');
+  const open = async (query: string) => {
+    await page.keyboard.press('ControlOrMeta+k');
+    await input.fill(query);
+  };
+
+  await open('#1');
+  await palette.getByRole('option', { name: /Seed card 1 .*Roadmap/ }).click();
+  await expect(page).toHaveURL(new RegExp(`${board(BOARDS.roadmap)}\\?card=`));
+  await expect(page.getByRole('complementary')).toBeVisible();
+
+  await open('#perf');
+  await expect(palette.getByRole('option', { name: 'perf' })).toBeVisible();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(new RegExp(`/w/${WORKSPACE_ALPHA}/tags/`));
+
+  // Offline: the saved boards still answer, and the palette says so.
+  await context.setOffline(true);
+  await open('Roadmap');
+  await expect(palette.getByRole('status')).toContainText('Offline');
+  await expect(palette.getByRole('option', { name: 'Roadmap', exact: true })).toBeVisible();
+  await page.keyboard.press('ControlOrMeta+k');
+  await expect(palette).toBeHidden();
+  await context.setOffline(false);
+});

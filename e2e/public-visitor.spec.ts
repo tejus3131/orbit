@@ -22,6 +22,7 @@ import { holdFor } from './support/quiet';
 const PUBLIC_PATHS = [
   '/',
   '/auth',
+  '/blog',
   '/contact',
   '/docs/mcp',
   '/privacy',

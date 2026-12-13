@@ -8,10 +8,16 @@ import { For, Show } from 'solid-js';
 
 import { watermarkSeam } from '../../../lib/board-watermarks';
 import { presenceColor } from '../../../lib/presence';
-import { HOME, workspacePath } from '../../../lib/nav/addresses';
 import { useOffline } from '../../../lib/use-offline';
 import { SyncStatusChip } from '../../SyncStatusChip';
+import { Icon } from '../../ui/Icon';
+import { FOCUS } from '../../ui/styles';
+import { FilterButtons } from './BoardFilterBar';
+import type { BoardActions } from './create-board-actions';
+import type { BoardFilterState } from './create-board-filters';
 import type { BoardSync } from './create-board-sync';
+
+const HEADER_BUTTON = `relative inline-flex size-8 shrink-0 items-center justify-center rounded-orb-sm text-orb-text-3 hover:bg-orb-bg-2 hover:text-orb-text pointer-coarse:size-11 ${FOCUS}`;
 
 export function BoardHeader(props: {
   boardId: string;
@@ -27,22 +33,12 @@ export function BoardHeader(props: {
   renamingBoard: () => boolean;
   setRenamingBoard: (value: boolean) => void;
   renameBoard: (name: string) => void;
+  filters: BoardFilterState;
+  detail: BoardActions['detail'];
 }) {
   const offline = useOffline();
-  const backToBoards = () => {
-    const workspaceId = props.view().board.workspace_id;
-    return workspaceId ? workspacePath(workspaceId) : HOME;
-  };
   return (
-    <header class="flex items-center gap-3 border-b border-neutral-200 px-4 py-2.5 dark:border-neutral-800">
-      <a
-        href={backToBoards()}
-        class="rounded-md px-2 py-1 text-sm text-neutral-500 hover:bg-neutral-100 hover:text-neutral-900 dark:text-neutral-400 dark:hover:bg-neutral-800 dark:hover:text-white"
-        title="All boards"
-      >
-        ←
-      </a>
-
+    <header class="flex items-center gap-orb-2 border-b border-orb-line px-orb-3 py-orb-2">
       <Show
         when={!props.renamingBoard()}
         fallback={
@@ -58,6 +54,7 @@ export function BoardHeader(props: {
             <input
               name="name"
               value={props.view().board.name}
+              aria-label="Board name"
               class="max-w-64 py-1 text-base font-semibold"
               autofocus
               onBlur={() => props.setRenamingBoard(false)}
@@ -68,14 +65,14 @@ export function BoardHeader(props: {
         <Show
           when={props.canEdit()}
           fallback={
-            <span class="rounded-md px-2 py-1 text-base font-semibold tracking-tight">
+            <h1 class="truncate px-orb-2 py-orb-1 text-orb-lg font-semibold text-orb-text">
               {props.view().board.name || '…'}
-            </span>
+            </h1>
           }
         >
           <button
             type="button"
-            class="rounded-md px-2 py-1 text-base font-semibold tracking-tight hover:bg-neutral-100 dark:hover:bg-neutral-800"
+            class={`min-w-0 truncate rounded-orb-sm px-orb-2 py-orb-1 text-orb-lg font-semibold text-orb-text hover:bg-orb-bg-2 ${FOCUS}`}
             title="Rename board"
             onClick={() => props.setRenamingBoard(true)}
           >
@@ -86,31 +83,39 @@ export function BoardHeader(props: {
 
       <Show when={!props.canEdit()}>
         <span
-          class="rounded-full bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-500 dark:bg-neutral-800 dark:text-neutral-300"
+          class="inline-flex shrink-0 items-center gap-orb-1 rounded-orb-full bg-orb-bg-2 px-orb-2 py-0.5 text-orb-xs font-medium text-orb-text-2"
           title={
             offline()
               ? 'You’re offline: editing is back when you reconnect'
               : 'An admin limited your access on this board'
           }
         >
-          {offline() ? '👁 Offline · read only' : '👁 View only'}
+          <Icon name="lock" />
+          <span class="max-sm:sr-only">{offline() ? 'Offline · read only' : 'View only'}</span>
         </span>
       </Show>
 
+      <div class="ml-auto flex shrink-0 items-center gap-orb-1">
+        <FilterButtons state={props.filters} detail={props.detail} />
+      </div>
       <button
         type="button"
         title="Board chat"
-        class={`relative rounded-md px-2 py-1 text-sm hover:bg-neutral-100 hover:text-neutral-900 dark:hover:bg-neutral-800 dark:hover:text-white ${
-          props.panel() === 'chat' ? 'text-indigo-600 dark:text-indigo-400' : 'text-neutral-400'
-        }`}
+        aria-label={
+          props.chatUnread() > 0
+            ? `Board chat, ${props.chatUnread() > 9 ? '9+' : props.chatUnread()} unread`
+            : 'Board chat'
+        }
+        aria-pressed={props.panel() === 'chat' ? 'true' : 'false'}
+        class={[HEADER_BUTTON, { 'bg-orb-sel text-orb-text': props.panel() === 'chat' }]}
         onClick={() => {
           props.openPanel('chat');
           props.setChatUnread(0);
         }}
       >
-        💬
+        <Icon name="chat-circle" size={20} />
         <Show when={props.chatUnread() > 0}>
-          <span class="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-indigo-600 px-1 text-[9px] font-bold text-white">
+          <span class="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-orb-full bg-orb-accent px-1 text-[9px] font-semibold text-orb-on-accent">
             {props.chatUnread() > 9 ? '9+' : props.chatUnread()}
           </span>
         </Show>
@@ -118,15 +123,15 @@ export function BoardHeader(props: {
       <button
         type="button"
         title="Board settings — name, description, member access"
-        class={`rounded-md px-2 py-1 text-sm hover:bg-neutral-100 hover:text-neutral-900 dark:hover:bg-neutral-800 dark:hover:text-white ${
-          props.panel() === 'settings' ? 'text-indigo-600 dark:text-indigo-400' : 'text-neutral-400'
-        }`}
+        aria-label="Board settings"
+        aria-pressed={props.panel() === 'settings' ? 'true' : 'false'}
+        class={[HEADER_BUTTON, { 'bg-orb-sel text-orb-text': props.panel() === 'settings' }]}
         onClick={() => props.openPanel('settings')}
       >
-        ⚙
+        <Icon name="gear" size={20} />
       </button>
 
-      <span class="ml-auto flex items-center gap-2 text-xs text-neutral-400">
+      <span class="flex items-center gap-orb-2 text-orb-xs text-orb-text-3">
         <Show when={props.presence.others().length > 0}>
           <span class="flex -space-x-2">
             <For each={props.presence.others()}>
@@ -178,7 +183,7 @@ export function BoardHeader(props: {
           watermark={watermarkSeam(props.boardId)}
         />
         <Show when={props.view().lists.length > 0 || props.view().cards.length > 0}>
-          <span>
+          <span class="max-md:hidden">
             {props.view().lists.length} lists ·{' '}
             {props.view().cards.filter((c) => !c.resolved_at).length} cards
           </span>

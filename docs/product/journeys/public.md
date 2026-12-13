@@ -23,6 +23,15 @@ Public pages have no panes, load without signing in, and share one header
 share it, why to trust it, questions, **Start free**. Signed in, the page is the
 same; its nav button reads **Home** instead of **Sign in** (#185).
 
+**Built (#186), the page from the top:** header (logo, **Docs**, **Sign in**
+or **Open Orbit**), tagline and headline, **Sign in or create an account** (or
+**Open Orbit**) beside **Connect an agent**, an example board drawn with the
+app's tokens, what it does, three steps to start, how agent access is limited,
+four questions, the two buttons again, footer. The board is markup, not an
+image, so it follows light and dark; on a phone it shows one list. Nothing
+on the page waits for the session: the signed-out buttons are the loading
+state. No tracking events and no FAQ structured data yet.
+
 ### A2 · Privacy, terms, contact
 
 **Wants:** to check before trusting, or reach a person. Readable pages with
@@ -40,6 +49,13 @@ notice is not built.
 **Wants:** to learn, or see it is alive (#187, #189, #269). Fast static
 pages, search inside docs, copy buttons, back returns to the same place.
 The blog link appears only once posts exist.
+
+**Built (#187), blog only:** `/blog`, `/blog/<slug>` and `/blog/rss.xml`.
+A post is one Markdown file in `content/blog` with `title`, `description`,
+`date` and `author`; it is turned into HTML at build time. Publishing also
+needs its sitemap line and its social card (`node scripts/generate-assets.mjs`,
+commit only the new card); a test fails without them. Tags, search, a contents
+list and related posts wait until there are posts that need them.
 
 ### A4 · A broken or private link
 

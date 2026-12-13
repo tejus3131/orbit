@@ -256,14 +256,21 @@ export function createMembersSync(props: { params: { workspaceId: string } }) {
         guards: guardsForDetailOp(payload, me()?.id ?? null),
         tempIds: tempIdsForDetailOp(payload),
         apply: (draft) => {
-          if (draft.invites.some((i) => i.id === result.id)) return;
-          draft.invites = [...draft.invites, inviteRow(result, email, role)];
+          // A resend keeps the id and renews the link and window.
+          const row = inviteRow(result, email, role);
+          draft.invites = draft.invites.some((i) => i.id === row.id)
+            ? draft.invites.map((i) => (i.id === row.id ? row : i))
+            : [...draft.invites, row];
         },
-        echo: (durable) => echoDetailOp(durable, payload, me()?.id ?? null),
+        echo: (durable) =>
+          durable.invites.some(
+            (i) => i.id === result.id && Date.parse(i.expires_at) >= Date.parse(result.expiresAt),
+          ),
       },
       opId,
     );
     relay.broadcastOp({ opId, payload });
+    void engine.refresh();
   };
 
   return { engine, detail, me, isAdmin, isOwner, isWsAdmin, runOp, relayTeamOp, relayInvite };
