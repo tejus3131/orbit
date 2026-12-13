@@ -133,7 +133,7 @@ export async function readUserProfile(
   if (personId && UUID.test(personId)) {
     const { data: assigned, error } = await supabase
       .from('card_assignees')
-      .select('cards!inner(id, number, title, boards!inner(id, name, retired_at))')
+      .select('cards!inner(id, number, title, updated_at, boards!inner(id, name, retired_at))')
       .eq('team_id', personId)
       .is('cards.resolved_at', null)
       .is('cards.boards.retired_at', null)
