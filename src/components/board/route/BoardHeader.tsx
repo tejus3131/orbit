@@ -12,6 +12,9 @@ import { useOffline } from '../../../lib/use-offline';
 import { SyncStatusChip } from '../../SyncStatusChip';
 import { Icon } from '../../ui/Icon';
 import { FOCUS } from '../../ui/styles';
+import { FilterButtons } from './BoardFilterBar';
+import type { BoardActions } from './create-board-actions';
+import type { BoardFilterState } from './create-board-filters';
 import type { BoardSync } from './create-board-sync';
 
 const HEADER_BUTTON = `relative inline-flex size-8 shrink-0 items-center justify-center rounded-orb-sm text-orb-text-3 hover:bg-orb-bg-2 hover:text-orb-text pointer-coarse:size-11 ${FOCUS}`;
@@ -30,6 +33,8 @@ export function BoardHeader(props: {
   renamingBoard: () => boolean;
   setRenamingBoard: (value: boolean) => void;
   renameBoard: (name: string) => void;
+  filters: BoardFilterState;
+  detail: BoardActions['detail'];
 }) {
   const offline = useOffline();
   return (
@@ -86,10 +91,13 @@ export function BoardHeader(props: {
           }
         >
           <Icon name="lock" />
-          {offline() ? 'Offline · read only' : 'View only'}
+          <span class="max-sm:sr-only">{offline() ? 'Offline · read only' : 'View only'}</span>
         </span>
       </Show>
 
+      <div class="ml-auto flex shrink-0 items-center gap-orb-1">
+        <FilterButtons state={props.filters} detail={props.detail} />
+      </div>
       <button
         type="button"
         title="Board chat"
@@ -99,7 +107,7 @@ export function BoardHeader(props: {
             : 'Board chat'
         }
         aria-pressed={props.panel() === 'chat' ? 'true' : 'false'}
-        class={[HEADER_BUTTON, 'ml-auto', { 'bg-orb-sel text-orb-text': props.panel() === 'chat' }]}
+        class={[HEADER_BUTTON, { 'bg-orb-sel text-orb-text': props.panel() === 'chat' }]}
         onClick={() => {
           props.openPanel('chat');
           props.setChatUnread(0);
