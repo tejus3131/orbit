@@ -72,6 +72,7 @@ import { createSignal } from 'solid-js';
 import { createStore } from 'solid-js';
 
 import { CardDrawer } from './CardDrawer';
+import { loadDraft, saveDraft } from '../../lib/draft-store';
 import { EntityContext, createEntityStore } from '../../lib/entity-store';
 import { getCardComments, getCardEvents } from '../../lib/boards';
 import { markCardNotificationsSeen } from '../../lib/notifications';
@@ -558,5 +559,52 @@ describe('CardDrawer store-first card resolution (#134)', () => {
     );
     await settle();
     expect(utils.getByText('Provisional')).toBeInTheDocument();
+  });
+});
+
+describe('CardDrawer comment draft', () => {
+  it('is still there when the card is opened again', async () => {
+    saveDraft('comment:c1', 'half a thought');
+    const utils = render(() => (
+      <EntityContext value={createEntityStore()}>
+        <CardDrawer
+          cardId="c1"
+          boardId="b1"
+          clientOp={null}
+          cards={[card('c1')]}
+          members={[]}
+          workspaceId="ws1"
+          workspaceTags={[]}
+          crossCards={[]}
+          canEdit={true}
+          boardName="Board"
+          accessDelegation={false}
+          isWsAdmin={false}
+          myWsRole={null}
+          myTeamAdmin={null}
+          onAccessGranted={() => {}}
+          onTeamAccessGranted={() => {}}
+          myId="u1"
+          myAvatar={null}
+          teams={[]}
+          myName="Me"
+          onClose={() => {}}
+          onResolve={() => {}}
+          onUpdate={() => {}}
+          onPostComment={() => {}}
+          onCommentFail={() => {}}
+          onCommentArrived={() => () => {}}
+          onOpenCardRef={() => {}}
+          onHover={() => {}}
+          panelWidth={{ width: () => null, dragging: () => false, startDrag: () => {} }}
+          onOpenCrossCard={() => {}}
+          onOpenTag={() => {}}
+        />
+      </EntityContext>
+    ));
+    mounted.push(() => utils.unmount());
+    await settle();
+    expect(loadDraft('comment:c1')).toBe('half a thought');
+    expect(utils.container.textContent).toContain('half a thought');
   });
 });

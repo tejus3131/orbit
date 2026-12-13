@@ -176,14 +176,14 @@ export async function readWorkspaceActivity(
 }
 
 export const myCards = () => offlineRead<MyCard[]>('my-cards', () => readMyCards(), []);
-/** `onLive` runs when the server answered, not for the saved copy. */
-export const workspaceActivity = (workspaceId: string, onLive?: () => void) =>
+/** `onLive` gets the server's answer when it comes, late or not. */
+export const workspaceActivity = (workspaceId: string, onLive?: (lines: ActivityLine[]) => void) =>
   offlineRead<ActivityLine[]>(
     // A new key: saved copies of the old shape are not read.
     `feed:${workspaceId}`,
     () =>
       readWorkspaceActivity(workspaceId).then((lines) => {
-        onLive?.();
+        onLive?.(lines);
         return lines;
       }),
     [],

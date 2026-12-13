@@ -24,8 +24,12 @@ export function createBlockRead<T>(key: () => string, read: (key: string) => Pro
   const offline = useOffline();
   const [value, setValue] = createSignal<{ data: T } | 'failed' | null>(null);
   let latest = 0;
+  let shownKey: string | null = null;
   const load = (current: string) => {
     const turn = ++latest;
+    // Another key's answer must not stand in for this one while it loads.
+    if (shownKey !== current) setValue(null);
+    shownKey = current;
     void read(current)
       .then((data) => {
         if (turn === latest) setValue(() => ({ data }));
