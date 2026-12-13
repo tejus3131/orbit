@@ -9,35 +9,66 @@ export type FeedItem = {
 };
 
 const WINDOW_MS = 2 * 60 * 60 * 1000;
-const BULK = ['created', 'resolved', 'unresolved'];
 
 function bucket(line: ActivityLine): string {
   const { kind, board_id: board, card_id: card } = line;
   if (kind.startsWith('member_')) return `${kind}:${line.subject}`;
   if (kind === 'comment.created') return `comment:${card}`;
-  if (card && BULK.includes(kind)) return `${kind}:${board}`;
-  if (card && kind === 'moved') return `moved:${board}:${line.to}`;
   return card ? `card:${card}` : `${kind}:${board}`;
 }
 
+/** What a group of card lines amounts to: finishing outweighs adding, which
+ *  outweighs moving. */
+function verb({ head, lines }: FeedItem): string {
+  if (!head.card_id || head.kind === 'comment.created') return head.kind;
+  const done = lines.find((l) => l.kind === 'resolved' || l.kind === 'unresolved');
+  if (done) return done.kind;
+  if (lines.some((l) => l.kind === 'created')) return 'created';
+  if (lines.some((l) => l.kind === 'moved')) return 'moved';
+  return lines.every((l) => l.kind === head.kind) ? head.kind : 'updated';
+}
+
+/** Where the card ended up: the newest move. */
+const movedTo = (item: FeedItem) => item.lines.find((l) => l.kind === 'moved')?.to ?? null;
+
+/** Cards that had the same thing done to them read as one item. */
+const BULK = ['created', 'resolved', 'unresolved', 'moved'];
+
 export const dayOf = (iso: string) => new Date(iso).toDateString();
 
-/** `lines` newest first, as the read returns them. */
-export function groupFeed(lines: readonly ActivityLine[]): FeedItem[] {
-  const items: FeedItem[] = [];
+/** One pass of folding: a line or item joins the open group of its key when
+ *  it is within the window of that group's newest line. */
+function fold(items: readonly FeedItem[], keyOf: (item: FeedItem) => string | null): FeedItem[] {
+  const out: FeedItem[] = [];
   const open = new Map<string, FeedItem>();
-  for (const line of lines) {
-    const key = `${line.actorId}:${line.agent}:${dayOf(line.at)}:${bucket(line)}`;
-    const group = open.get(key);
-    if (group && Date.parse(group.head.at) - Date.parse(line.at) <= WINDOW_MS) {
-      group.lines.push(line);
+  for (const item of items) {
+    const key = keyOf(item);
+    const { actorId, agent, at } = item.head;
+    const full = key === null ? null : `${actorId}:${agent}:${dayOf(at)}:${key}`;
+    const group = full === null ? undefined : open.get(full);
+    if (group && Date.parse(group.head.at) - Date.parse(at) <= WINDOW_MS) {
+      group.lines.push(...item.lines);
       continue;
     }
-    const item = { head: line, lines: [line] };
-    open.set(key, item);
-    items.push(item);
+    const next = { head: item.head, lines: [...item.lines] };
+    if (full !== null) open.set(full, next);
+    out.push(next);
   }
-  return items;
+  return out;
+}
+
+/** `lines` newest first, as the read returns them. First one row per card,
+ *  then cards that share what happened. */
+export function groupFeed(lines: readonly ActivityLine[]): FeedItem[] {
+  const perThing = fold(
+    lines.map((line) => ({ head: line, lines: [line] })),
+    (item) => bucket(item.head),
+  );
+  return fold(perThing, (item) => {
+    const what = verb(item);
+    if (!item.head.card_id || !BULK.includes(what)) return null;
+    return `${what}:${item.head.board_id}:${what === 'moved' ? movedTo(item) : ''}`;
+  });
 }
 
 const cardName = (line: ActivityLine) =>
@@ -68,7 +99,8 @@ export function feedSentence(item: FeedItem): string {
   const thing = cards.length > 1 ? `${cards.length} cards` : cardName(head);
   const board = head.board_name ?? 'a board';
   const count = (one: string, many: string) => (lines.length > 1 ? `${lines.length} ${many}` : one);
-  switch (head.kind) {
+  const what = verb(item);
+  switch (what) {
     case 'member_joined':
       return 'joined the workspace';
     case 'member_left':
@@ -87,10 +119,11 @@ export function feedSentence(item: FeedItem): string {
       return lines.length > 1
         ? `left ${lines.length} comments on ${thing}`
         : `commented on ${thing}`;
-    case 'moved':
-      return `moved ${thing}${head.to ? ` to ${head.to}` : ''}`;
+    case 'moved': {
+      const to = movedTo(item);
+      return `moved ${thing}${to ? ` to ${to}` : ''}`;
+    }
   }
-  if (head.kind.startsWith('list.')) return `changed the lists of ${board}`;
-  const same = lines.every((line) => line.kind === head.kind);
-  return `${(same && ONE[head.kind]) || 'updated'} ${thing}`;
+  if (what.startsWith('list.')) return `changed the lists of ${board}`;
+  return `${ONE[what] ?? 'updated'} ${thing}`;
 }
