@@ -15,7 +15,14 @@ import {
   type Page,
 } from './support/test';
 
-import { card, gotoHydrated, openHome, boardPanelsLoaded, BOARDS_PATH } from './support/board';
+import {
+  BOARDS_PATH,
+  boardPanelsLoaded,
+  card,
+  gotoHydrated,
+  openHome,
+  workspaceCrumb,
+} from './support/board';
 import { authFile, BOARDS, WORKSPACE_ALPHA } from './support/seed';
 
 /** The shared "disabled, and why" note (src/components/OfflineNote). */
@@ -67,15 +74,14 @@ test('offline members page disables its controls with the reason, and re-enables
   await gotoHydrated(page, `/w/${WORKSPACE_ALPHA}/settings`);
   await expect(page.getByRole('button', { name: 'Delete this workspace…' })).toBeEnabled();
   await pane.getByRole('link', { name: 'People' }).click();
-  await expect(page.getByRole('heading', { name: 'Members' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'People' })).toBeVisible();
   await ctx.setOffline(true);
 
-  // Invites, roles, teams, allowlist, policy, danger zone — the whole
-  // roster keeps rendering (cached), the controls explain themselves.
-  await expect(page.getByPlaceholder('teammate@company.com')).toBeDisabled();
-  await expect(page.getByRole('button', { name: 'Invite', exact: true })).toBeDisabled();
-  await expect(page.getByLabel('Invite role')).toBeDisabled();
-  await expect(page.getByRole('button', { name: '+ New team' })).toBeDisabled();
+  // Invites, teams, allowlist, policy, danger zone — the roster keeps
+  // rendering (cached), the controls explain themselves.
+  await expect(page.getByRole('button', { name: 'Invite people' })).toBeDisabled();
+  await page.getByRole('tab', { name: /Teams/ }).click();
+  await expect(page.getByRole('button', { name: 'New team' })).toBeDisabled();
   await expect(page.getByText(NOTE).first()).toBeVisible();
   await pane.getByRole('link', { name: 'Settings' }).click();
   await expect(page.getByRole('button', { name: 'Delete this workspace…' })).toBeDisabled();
@@ -84,8 +90,7 @@ test('offline members page disables its controls with the reason, and re-enables
 
   // The frame the network returns, the controls return.
   await ctx.setOffline(false);
-  await expectReenabled(page.getByRole('button', { name: 'Invite', exact: true }));
-  await expectReenabled(page.getByPlaceholder('teammate@company.com'));
+  await expectReenabled(page.getByRole('button', { name: 'Invite people' }));
   await ctx.close();
 });
 
@@ -237,7 +242,7 @@ test('offline, clicking a board that was never opened says so and stays put', as
   await expect(page.getByText('Offline — read only until you reconnect')).toBeHidden({
     timeout: 20_000,
   });
-  await page.getByTitle('All boards').click();
+  await workspaceCrumb(page).click();
   await link(BOARDS.announcements).click();
   await expect(page.locator('section[data-column]').first()).toBeVisible();
   await ctx.close();
@@ -255,7 +260,7 @@ test('offline tags page hides card counts it cannot know, and loads them on reco
   await gotoHydrated(page, `/w/${WORKSPACE_ALPHA}/tags`);
   await expect(counts.first()).toBeVisible();
   await page.getByRole('link', { name: 'Members →' }).click();
-  await expect(page.getByRole('heading', { name: 'Members' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'People' })).toBeVisible();
 
   await ctx.setOffline(true);
   await page.goBack();

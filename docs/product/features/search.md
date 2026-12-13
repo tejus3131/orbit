@@ -3,6 +3,46 @@
 **Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-01 · **Describes:** current · **Cards:** n/a
 **Purpose:** Finding cards on the web and, through MCP, cards, comments, messages, and boards, always limited to what the person can see.
 
+## The palette (`⌘K`)
+
+Search or jump from any signed-in page. Card #175.
+
+**Layout.** Phone (< 600px): the whole screen, with a Cancel button (there is
+no `Esc`). Tablet and desktop: a 560px box near the top over the page. No
+motion. Key hints show only with a fine pointer.
+
+**Finds**, in this order: places to go, boards, people, teams, cards, tags,
+then actions. A number (`12`, `#12`) puts that card first, finished or not.
+Each result opens its canonical address (`/w/:ws/b/:id`, `?card=`,
+`/w/:ws/p/:person`, `/w/:ws/t/:team`, `/w/:ws/tags/:tag`). Scope is the
+current workspace; other workspaces are a "Workspace: …" row away.
+
+| Prefix | Lists            |
+| ------ | ---------------- |
+| `>`    | actions          |
+| `@`    | people and teams |
+| `#`    | tags             |
+
+**Keys.** `⌘K` / `Ctrl K` opens and closes, `↑` `↓` move, `↵` goes or does,
+`⌘↵` shows every card result, `Esc` closes and leaves the screen untouched.
+
+**States.**
+
+| State    | Shows                                                                         |
+| -------- | ----------------------------------------------------------------------------- |
+| empty    | the last five places, then what this screen can do, then the rest             |
+| typing   | saved matches at once; the server's cards replace them without moving the row |
+| no match | what was typed, and the row that searches all cards                           |
+| offline  | says so; finds saved boards' cards, people, teams and tags; writes disabled   |
+| failed   | says so, and shows the saved cards                                            |
+
+**Data.** Boards come from the frame's boards engine; people, teams and tags
+from the workspace detail (saved copy first); offline cards from the saved
+board snapshots.
+
+**Not yet:** channels (they do not exist), messages and comments (agent-only),
+back closing the palette, and pinned results in the right panel.
+
 ## What it does (user's words)
 
 "Search is like GitHub issues: I type text or `#42`, then filter by tag,

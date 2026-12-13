@@ -146,3 +146,8 @@ export async function boardPanelsLoaded(page: Page): Promise<void> {
     );
   });
 }
+
+/** The workspace link in the top bar's trail: the way back to its boards. */
+export function workspaceCrumb(page: Page): Locator {
+  return page.getByRole('navigation', { name: 'You are here' }).getByRole('link').first();
+}
