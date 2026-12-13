@@ -354,7 +354,8 @@ test('perf journey: dashboard → board → card → chat → back', async ({ pa
   //    so close it first (its × button), then open the chat panel.
   await timed('board-chat', async () => {
     const drawer = page.getByRole('complementary');
-    if (await drawer.isVisible()) await drawer.getByRole('button', { name: '×' }).click();
+    if (await drawer.isVisible())
+      await drawer.getByRole('button', { name: 'Close', exact: true }).click();
     await expect(drawer).toBeHidden();
     await liveBoard(page).getByTitle('Board chat').click();
     await expect(
@@ -402,7 +403,7 @@ test('perf journey: dashboard → board → card → chat → back', async ({ pa
   //    journey, click → card drawer open. The perf account's seeded
   //    mention (supabase/seed.sql locally; on preview the account needs
   //    one notification naming a card on the card-bearing board) sits
-  //    in the bell — read or unread, "Show read" lists it, and past
+  //    in the bell — read or unread, the All tab lists it, and past
   //    #225's first page the "Load older notifications" affordance
   //    reaches it (the live inbox is the newest 50 rows; a nightly
   //    account's inbox grows, the seed is old). The click arms
@@ -418,17 +419,10 @@ test('perf journey: dashboard → board → card → chat → back', async ({ pa
     // The row's accessible name is its human line (notification-text),
     // not the row's body — "Mia Member mentioned you on #1 · Seed card
     // 1 · Roadmap".
-    const row = page.getByRole('button', { name: /mentioned you/ }).first();
+    const row = page.getByRole('button', { name: /mentioned you|more on #1\b/ }).first();
     if (!(await row.isVisible())) {
-      await page.getByRole('button', { name: 'Show read' }).click();
+      await page.getByRole('button', { name: 'All', exact: true }).click();
     }
-    // Narrow the pool first: the bell renders only the first 40 pool
-    // rows (shown()'s slice), so an inbox with 40+ non-chat rows newer
-    // than the seed hides it even with every page loaded — the search
-    // box filters the whole loaded pool BEFORE the slice, and 'mention'
-    // matches the row's kind (NotificationRow.kind) whatever the target.
-    const search = page.getByPlaceholder('Search notifications…');
-    if (await search.isVisible()) await search.fill('mention');
     // Older pages (#225): the bell's live pool carries the newest 50;
     // walk the affordance (bounded — five pages) before declaring the
     // seed missing. Each click appends one 50-row page to the pool; the

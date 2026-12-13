@@ -1,6 +1,6 @@
 # Feature: Tags
 
-**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-01 · **Describes:** current · **Cards:** n/a
+**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-13 · **Describes:** current · **Cards:** n/a
 **Purpose:** The workspace's shared vocabulary: create, apply, rename, describe, merge. Tags are never deleted.
 
 ## What it does (user's words)
@@ -28,7 +28,7 @@ works like a topic."
 - **Undeletable** (`0067_tags_undeletable.sql`; `guard_tag_delete`,
   latest in `0085`). Deletes are refused with "rename the tag or clear
   its description instead". The MCP `delete_tag` op was removed.
-- **Merge** (MCP only, admins): moves every card from the source to the
+- **Merge** (web and MCP, admins): moves every card from the source to the
   target, retargets every `[label](tag:<uuid>)` chip href citing the
   source to the target in chat, comments and descriptions (labels stay
   as written; tombstoned rows are left as history; `0127`), then deletes
@@ -49,10 +49,12 @@ markdown links `[name](tag:<uuid>)` in chat, comments, and descriptions
 ## Web surface
 
 - Tag input on a card (`TagInput.tsx`), chips everywhere (`TagChip.tsx`).
-- `/w/[workspaceId]/tags`: the tag hub (counts via `getTagCardCounts`).
-- `/w/[workspaceId]/tags/[tagId]`: one tag's capsule (tagged cards and
-  every mention, paged by `getTagEvents`). Admins edit name and
-  description there.
+- `/w/[workspaceId]/tags`: the tag hub (counts via `getTagCardCounts`);
+  any member creates a tag here.
+- `/w/[workspaceId]/tags/[tagId]`: one tag's page (every mention, paged by
+  `getTagEvents`, and a link to its cards). Admins edit name and description
+  in one dialog, and merge the tag into another from its menu: the dialog
+  says how many cards move and that it can't be undone.
 - Tags are the **only** entity in the L2 store today
   (`src/lib/entity-store.ts`). A rename updates every chip in one frame.
 
@@ -72,7 +74,7 @@ part of the optimistic `update-card` op.
 
 > **Offline ([ADR-0026](../../decisions/0026-offline-is-read-only.md)):**
 > Applying tags to a card is unavailable (it is part of the card edit).
-> Merging tags is an MCP-only action, so it is online-only.
+> Creating, editing and merging tags are disabled.
 
 ## Telemetry
 
@@ -83,11 +85,5 @@ report `entity_type: tag` (`cache_hit` / `cache_miss`).
 
 ## Known gaps
 
-- **Merge leaves dangling links.** Merging deletes the source tag, but
-  `[name](tag:<source-uuid>)` links in chat, comments, and descriptions
-  aren't rewritten, which is exactly what undeletable tags exist to
-  prevent. Verify how chips render an unknown tag id before relying on
-  merge.
-- **No web UI for merging.** It's MCP-only today.
 - Applying tags on the web is delete-then-insert (not atomic, audit
   A-34).

@@ -6,6 +6,7 @@ import { createEffect } from 'solid-js';
 import { useSearchParams } from '@solidjs/router';
 
 import type { CardEventRow, CardView, CommentRow } from '../../../lib/boards';
+import type { CardTab } from './types';
 
 export function applyBacklinkAnchors({
   tab,
@@ -14,25 +15,25 @@ export function applyBacklinkAnchors({
   events,
   card,
 }: {
-  tab: () => 'chat' | 'settings';
-  setTab: (tab: 'chat' | 'settings') => void;
+  tab: () => CardTab;
+  setTab: (tab: CardTab) => void;
   comments: () => CommentRow[];
   events: () => CardEventRow[];
   card: () => CardView | undefined;
 }) {
   // The trail's links land somewhere concrete: a cited comment scrolls
   // to + flashes that comment; the description backlink lands on the
-  // SETTINGS tab at the card's latest description event (the diff that
+  // ACTIVITY tab at the card's latest description event (the diff that
   // shows WHERE the citation lives — not the description body itself).
   const [drawerParams, setDrawerParams] = useSearchParams<{ comment?: string; event?: string }>();
   // The comment anchor arrives in two steps: the param switches the
-  // drawer to the CHAT tab (the comment lives there), and the flash
+  // drawer to the COMMENTS tab (the comment lives there), and the flash
   // effect scrolls + highlights once the row exists. Splitting them
   // keeps each effect's inputs free of its own writes.
   createEffect(
     () => drawerParams.comment ?? null,
     (commentId) => {
-      if (commentId && tab() !== 'chat') setTab('chat');
+      if (commentId && tab() !== 'comments') setTab('comments');
     },
   );
   let anchoredComment: string | null = null;
@@ -58,14 +59,14 @@ export function applyBacklinkAnchors({
     },
   );
   // The description anchor follows the same two-step split as the comment
-  // one: the param switches the drawer to the SETTINGS tab (where the
+  // one: the param switches the drawer to the ACTIVITY tab (where the
   // trail lives), and the flash effect scrolls + highlights the card's
   // LATEST description event — re-queried after the switch, so it can
   // never hold a node the tab change detached.
   createEffect(
     () => drawerParams.event ?? null,
     (event) => {
-      if (event === 'description' && tab() !== 'settings') setTab('settings');
+      if (event === 'description' && tab() !== 'activity') setTab('activity');
     },
   );
   // The flash must survive the timeline RE-RENDERING: the first row it
@@ -84,7 +85,7 @@ export function applyBacklinkAnchors({
   );
   createEffect(
     // Same card-id keying as the comment anchor; the tab rides along so
-    // the flash retries when the settings tab mounts its rows.
+    // the flash retries when the activity tab mounts its rows.
     () => [drawerParams.event ?? null, events().length, card()?.id, tab()] as const,
     ([event]) => {
       if (event !== 'description') return;

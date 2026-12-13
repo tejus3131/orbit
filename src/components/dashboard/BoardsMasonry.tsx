@@ -6,13 +6,15 @@
 import { For, Show } from 'solid-js';
 
 import { BoardsSkeleton } from '../BoardsSkeleton';
+import { EmptyState } from '../ui/States';
 import { BoardCard } from './BoardCard';
 import type { BoardAccessInfo, BoardSummary } from '../../lib/boards';
 import type { DashboardMember } from './dashboard-sync';
 
 export function BoardsMasonry(props: {
-  /** The current workspace's name (the header's "Boards · X"). */
-  workspaceName: () => string;
+  /** A search is on, so an empty list means no match. */
+  filtered: () => boolean;
+  canCreate: () => boolean;
   /** Unresolved failures or in-flight ops — the "Syncing" chip. */
   syncing: () => boolean;
   /** The boards stream has answered (live, or a cache-seeded warm open). */
@@ -29,12 +31,10 @@ export function BoardsMasonry(props: {
   return (
     <section>
       <div class="mb-3 flex items-center justify-between">
-        <h2 class="text-xs font-semibold uppercase tracking-wider text-neutral-400">
-          Boards · {props.workspaceName()}
-        </h2>
+        <h2 class="text-orb-lg font-semibold text-orb-text">Boards</h2>
         <Show when={props.syncing()}>
-          <span class="flex items-center gap-1.5 text-xs text-neutral-400">
-            <span class="h-1.5 w-1.5 animate-pulse rounded-full bg-indigo-500" />
+          <span class="flex items-center gap-orb-1 text-orb-sm text-orb-text-3">
+            <span class="size-1.5 animate-pulse rounded-orb-full bg-orb-accent" />
             Syncing
           </span>
         </Show>
@@ -50,13 +50,20 @@ export function BoardsMasonry(props: {
         <Show
           when={props.boards().length > 0}
           fallback={
-            <p class="text-sm text-neutral-400">
-              No boards in this workspace yet — create your first one above.
-            </p>
+            <EmptyState
+              icon="kanban"
+              title={props.filtered() ? 'No boards match' : 'No boards in this workspace yet'}
+              body={
+                props.filtered()
+                  ? 'Try another name.'
+                  : props.canCreate()
+                    ? 'Create your first one above.'
+                    : 'Nothing is shared with you here. Ask a workspace owner or admin.'
+              }
+            />
           }
         >
-          {/* Masonry: cards flow into columns, each as tall as its content. */}
-          <ul data-boards class="columns-1 gap-3 sm:columns-2 lg:columns-3">
+          <ul data-boards class="grid gap-orb-3 sm:grid-cols-2 lg:grid-cols-3">
             <For each={props.boards()}>
               {(board) => (
                 <BoardCard

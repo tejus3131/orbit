@@ -161,7 +161,11 @@ export function notificationHref(row: NotificationRow): string {
     case 'access_revoked':
       return '/home';
     default:
-      if (row.card_id) return `/b/${row.board_id}?card=${row.card_id}`;
+      if (row.card_id) {
+        // Comments and mentions open on the conversation.
+        const tab = ['comment', 'mention', 'chat'].includes(row.kind) ? '&tab=comments' : '';
+        return `/b/${row.board_id}?card=${row.card_id}${tab}`;
+      }
       // Board-scope rows (chat + its mentions) land with the chat open.
       if (row.board_id) return `/b/${row.board_id}?chat=1`;
       return '/home';

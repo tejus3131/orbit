@@ -236,13 +236,13 @@ test('offline members setting is disabled with the reason, never a failed click'
   const ctx = await context(browser, 'owner', false);
   const page = await ctx.newPage();
   await page.goto(`/w/${WORKSPACE_ALPHA}/settings`);
-  await expect(page.getByText(/^Workspace settings · you are/)).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible();
   await ctx.setOffline(true);
   // #255 — the board-creation policy (an owners-only setting whose save
   // can never queue, ADR-0022) now states its condition BEFORE the
   // click: disabled, with the shared reason beside it — instead of
   // failing after a click it could never serve.
-  await expect(page.getByRole('button', { name: '+ Team admins' })).toBeDisabled();
+  await expect(page.getByRole('radio', { name: 'Everyone' })).toBeDisabled();
   await expect(page.getByText('Offline — needs a connection').first()).toBeVisible();
   await expectNoTransportLeakage(page);
   await ctx.close();

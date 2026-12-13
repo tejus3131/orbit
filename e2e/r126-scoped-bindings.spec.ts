@@ -195,12 +195,11 @@ async function restoreSeed(
     if (options.team) {
       await gotoHydrated(page, `/t/${TEAMS.platform}`);
       const adamRow = page.locator('li').filter({ hasText: 'Adam Admin' });
-      const demote = adamRow.getByTitle('Make a normal member');
-      const promote = adamRow.getByTitle('Make a team admin');
-      await expect(promote.or(demote).first()).toBeVisible();
-      if (await demote.isVisible()) {
-        await demote.click();
-        await expect(demote).toHaveCount(0);
+      await expect(adamRow).toBeVisible();
+      if (await adamRow.getByText('Team admin', { exact: true }).isVisible()) {
+        await adamRow.getByRole('button', { name: 'Actions for Adam Admin' }).click();
+        await adamRow.getByRole('menuitem', { name: 'Make a normal member' }).click();
+        await expect(adamRow.getByText('Team admin', { exact: true })).toHaveCount(0);
       }
     }
     // The noise board: retire it if a journey died between create and
@@ -230,7 +229,7 @@ async function restoreSeed(
       await gotoHydrated(page, `/b/${BOARDS.roadmap}`);
       await card(page, 'Seed card 5').click();
       const drawer = page.getByRole('complementary');
-      await drawer.getByRole('button', { name: '⚙ Settings' }).click();
+      await drawer.getByRole('tab', { name: 'Details' }).click();
       const unassign = drawer.getByTitle('Unassign Mia Member');
       if (await unassign.isVisible()) await unassign.click();
       const removeTag = drawer.getByTitle('Remove #bug');
@@ -293,11 +292,12 @@ test('workspace A noise never reaches a workspace B viewer', async ({ browser })
       await gotoHydrated(olivia, `/t/${TEAMS.platform}`);
       const adamRow = olivia.locator('li').filter({ hasText: 'Adam Admin' });
       await expect(adamRow).toBeVisible();
-      await adamRow.getByTitle('Make a team admin').click();
-      // The team page rides the ws-detail engine: the demote button
+      await adamRow.getByRole('button', { name: 'Actions for Adam Admin' }).click();
+      await adamRow.getByRole('menuitem', { name: 'Make a team admin' }).click();
+      // The team page rides the ws-detail engine: the role text
       // appearing IS the scoped workspaceStream push landing (0095's
       // team_members.workspace_id delivered this).
-      await expect(adamRow.getByTitle('Make a normal member')).toBeVisible();
+      await expect(adamRow.getByText('Team admin', { exact: true })).toBeVisible();
     });
 
     await test.step('a board create and delete in A', async () => {
@@ -377,10 +377,11 @@ test('a team change in workspace A causes 0 snapshots for a workspace B viewer',
     await test.step('the team_members write in A', async () => {
       const adamRow = olivia.locator('li').filter({ hasText: 'Adam Admin' });
       await expect(adamRow).toBeVisible();
-      await adamRow.getByTitle('Make a team admin').click();
-      // The demote button appearing is the write's arrival on the
+      await adamRow.getByRole('button', { name: 'Actions for Adam Admin' }).click();
+      await adamRow.getByRole('menuitem', { name: 'Make a team admin' }).click();
+      // The role text appearing is the write's arrival on the
       // ACTOR's side — the noise itself, not something the viewer sees.
-      await expect(adamRow.getByTitle('Make a normal member')).toBeVisible();
+      await expect(adamRow.getByText('Team admin', { exact: true })).toBeVisible();
     });
 
     await test.step('the board create and delete in A', async () => {
@@ -532,7 +533,7 @@ test('a teammate’s untag and unassign land live on the open board', async ({ p
     await gotoHydrated(olivia, `/b/${BOARDS.roadmap}`);
     await card(olivia, 'Seed card 5').click();
     const actorDrawer = olivia.getByRole('complementary');
-    await actorDrawer.getByRole('button', { name: '⚙ Settings' }).click();
+    await actorDrawer.getByRole('tab', { name: 'Details' }).click();
 
     await test.step('the assign lands live (card_assignees, board_id filter)', async () => {
       const fetched = collectRefetches(page);

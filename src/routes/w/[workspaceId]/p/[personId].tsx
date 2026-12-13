@@ -20,7 +20,11 @@ export default function PersonRoute(props: RouteProps<'/w/:workspaceId/p/:person
           fallback={<StatusPage variant="404" />}
         >
           {(userId) => (
-            <PersonPage userId={userId() as string} workspaceId={props.params.workspaceId} />
+            <PersonPage
+              userId={userId() as string}
+              workspaceId={props.params.workspaceId}
+              personId={props.params.personId}
+            />
           )}
         </Show>
       )}

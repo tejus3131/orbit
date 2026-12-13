@@ -12,7 +12,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(59);
+select plan(60);
 
 -- A notification with the event it points at, named as the assertions
 -- below read it.
@@ -221,6 +221,11 @@ select is((select count(*)::int from pg_temp.notices
               and actor_id = '5eed0000-0000-4000-8000-000000000001'::uuid
               and body = 'see [mia](team:' || public.person_of('5eed0000-0000-4000-8001-00000000000a', '5eed0000-0000-4000-8000-000000000003') || ')'), 1,
            'description mention: the loud row landed');
+select is((select count(*)::int from public.events e
+            where e.kind = 'mention'
+              and e.card_id = '5eed0000-0000-4000-8005-000000001001'::uuid
+              and e.detail->>'href' like '/b/%?card=5eed0000-0000-4000-8005-000000001001'), 1,
+           'description mention: it names the card itself, not its comments');
 select throws_like(
   $q$select pg_temp.as_user('5eed0000-0000-4000-8000-000000000004'::uuid,
     $i$select public.notify_card_description_mentions(

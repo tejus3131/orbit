@@ -266,7 +266,10 @@ test('offline tags page hides card counts it cannot know, and loads them on reco
   // Online first: the counts show, and both route chunks are loaded.
   await gotoHydrated(page, `/w/${WORKSPACE_ALPHA}/tags`);
   await expect(counts.first()).toBeVisible();
-  await page.getByRole('link', { name: 'Members →' }).click();
+  await page
+    .getByRole('navigation', { name: 'Main' })
+    .getByRole('link', { name: 'People' })
+    .click();
   await expect(page.getByRole('heading', { name: 'People' })).toBeVisible();
 
   await ctx.setOffline(true);

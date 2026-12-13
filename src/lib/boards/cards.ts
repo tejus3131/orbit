@@ -111,6 +111,7 @@ export async function updateCard(
     board_id: string | null;
     actor_id: string | null;
     body: string | null;
+    href?: string | null;
   }[];
   await pushNotifications(
     rows.map((row) => ({
@@ -120,6 +121,7 @@ export async function updateCard(
       boardId: row.board_id,
       actorId: row.actor_id,
       body: row.body,
+      href: row.href,
     })),
   );
 }

@@ -75,11 +75,11 @@ async function openBoard(page: Page, durable?: { title: string }): Promise<void>
 async function renameCard(page: Page, from: string, to: string): Promise<void> {
   await card(page, from).click();
   const drawer = page.getByRole('complementary');
-  await drawer.getByRole('button', { name: '⚙ Settings' }).click();
-  const titleInput = drawer.getByText('Title', { exact: true }).locator('..').getByRole('textbox');
+  await drawer.getByRole('tab', { name: 'Details' }).click();
+  const titleInput = drawer.getByRole('textbox', { name: 'Title' });
   await titleInput.fill(to);
   await titleInput.press('Enter');
-  await drawer.getByRole('button', { name: '×' }).click();
+  await drawer.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(drawer).toBeHidden();
 }
 

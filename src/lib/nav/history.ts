@@ -35,10 +35,26 @@ export function installHistory(): void {
   history.pushState = (state: unknown, unused: string, url?: string | URL | null) => {
     for (const run of leaving) run();
     const from = currentEntry();
+    // Going on from a glance (nav/glance.ts) takes its place.
+    if ((history.state as Raw)?.orbGlance) {
+      replace(
+        {
+          ...(state as Raw),
+          orbEntry: newId(),
+          orbDepth: from?.orbDepth ?? 0,
+          orbPrev: from?.orbPrev ?? null,
+        },
+        unused,
+        url,
+      );
+      return;
+    }
     push(
       {
         ...(state as Raw),
-        orbEntry: newId(),
+        // A glance is the same view, so it keeps the entry view memory is
+        // under: closing it never puts an older scroll back.
+        orbEntry: (state as Raw)?.orbGlance && from ? from.orbEntry : newId(),
         orbDepth: (from?.orbDepth ?? 0) + 1,
         orbPrev: here(),
       },

@@ -31,16 +31,16 @@ export function createBoardCommands(
     },
     ({ boardId, name, card }) => {
       if (!name) return;
-      void visit(
-        card
-          ? {
-              href: `${boardPath(boardId)}?card=${card.id}`,
-              title: `${card.number ? `#${card.number} ` : ''}${card.title}`,
-              context: name,
-              boardId,
-            }
-          : { href: boardPath(boardId), title: name, context: '', boardId },
-      );
+      const place = card
+        ? {
+            href: `${boardPath(boardId)}?card=${card.id}`,
+            title: `${card.number ? `#${card.number} ` : ''}${card.title}`,
+            context: name,
+            boardId,
+          }
+        : { href: boardPath(boardId), title: name, context: '', boardId };
+      void visit(place);
+      return () => void visit(place, true);
     },
   );
 

@@ -103,7 +103,7 @@ test('a create whose reply is lost is sent again and lands once', async ({ brows
       // it into the rendered range before opening the drawer.
       await scrollToCard(page, cardTitle);
       await card(page, cardTitle).click();
-      await drawer.getByRole('button', { name: /Chat ·/ }).click();
+      await drawer.getByRole('tab', { name: /Comments/ }).click();
       const composer = drawer.locator(
         '[data-placeholder="Write a comment… markdown, @ to mention, # to cite a card"]',
       );
@@ -136,11 +136,12 @@ test('a create whose reply is lost is sent again and lands once', async ({ brows
     // The created card sits at the windowed column's end (#139).
     await scrollToCard(other, cardTitle);
     await card(other, cardTitle).click();
+    await drawer.getByRole('tab', { name: /Comments/ }).click();
     await expect(drawer.locator('[data-comment-id]').filter({ hasText: commentBody })).toHaveCount(
       1,
       { timeout: 15_000 },
     );
-    await drawer.getByRole('button', { name: '×' }).click();
+    await drawer.getByRole('button', { name: 'Close', exact: true }).click();
     await liveBoard(other).getByTitle('Board chat').click();
     await expect(other.locator('[data-msg-id]').filter({ hasText: chatBody })).toHaveCount(1, {
       timeout: 15_000,

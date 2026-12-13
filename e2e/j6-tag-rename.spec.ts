@@ -107,7 +107,7 @@ async function restorePerfTag(browser: Browser): Promise<void> {
   try {
     await gotoHydrated(restore, `/w/${WORKSPACE_ALPHA}/tags/${TAGS.perf.id}`);
     await restore.getByTitle('Rename tag').click();
-    await restore.getByRole('textbox').first().fill(TAGS.perf.name);
+    await restore.getByRole('dialog').getByRole('textbox').first().fill(TAGS.perf.name);
     await restore.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(restore.getByText(`#${TAGS.perf.name}`)).toBeVisible({ timeout: 10_000 });
     // A same-page assertion can see only the optimistic write. A fresh
@@ -144,7 +144,7 @@ test('a tag rename reaches the board chips with zero refetches', async ({ page, 
   // The drawer's tag chips live on its Settings tab (the chat tab is
   // comments) — and the editor's chip carries its remove button
   // inside, so the chip's text is "#perf×" (substring matching).
-  await drawer.getByRole('button', { name: '⚙ Settings' }).click();
+  await drawer.getByRole('tab', { name: 'Details' }).click();
   const drawerChip = drawer.getByText('#perf');
   await expect(drawerChip).toBeVisible();
   // Let the opened streams settle — the ws-detail stream re-keys from
@@ -171,7 +171,7 @@ test('a tag rename reaches the board chips with zero refetches', async ({ page, 
     const baselinePushes = await wsPushes(page);
     const fetched = collectRefetches(page);
     await olivia.getByTitle('Rename tag').click();
-    await olivia.getByRole('textbox').first().fill(renamed);
+    await olivia.getByRole('dialog').getByRole('textbox').first().fill(renamed);
     await olivia.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(olivia.getByText(`#${renamed}`)).toBeVisible();
 
@@ -247,7 +247,7 @@ test('a tag rename reaches the tags hub with zero refetches', async ({ page, bro
     await gotoHydrated(olivia, `/w/${WORKSPACE_ALPHA}/tags/${TAGS.perf.id}`);
     await expect(olivia.getByTitle('Rename tag')).toBeVisible();
     await olivia.getByTitle('Rename tag').click();
-    await olivia.getByRole('textbox').first().fill(renamed);
+    await olivia.getByRole('dialog').getByRole('textbox').first().fill(renamed);
     await olivia.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(olivia.getByText(`#${renamed}`)).toBeVisible();
 

@@ -41,6 +41,8 @@ export function BoardColumn(props: {
   list: ListRow;
   cards: CardView[];
   members: Member[];
+  /** Open cards in the list, when `cards` is a filtered part of them. */
+  total?: number;
   dragging: string | null;
   remoteDrag: RemoteDrag | null;
   dropHint: number | null;
@@ -84,7 +86,8 @@ export function BoardColumn(props: {
   // list with OPEN cards can't be deleted, #268): say why before the
   // click instead of failing after it. The resolved pile never blocks
   // (those cards stay, with their history).
-  const openBlocked = () => props.cards.length > 0;
+  const total = () => props.total ?? props.cards.length;
+  const openBlocked = () => total() > 0;
 
   // The glide: when the ghost placeholder opens, moves or closes, the
   // cards around it shift — FLIP-animating them makes the space open
@@ -301,7 +304,9 @@ export function BoardColumn(props: {
                 {props.list.name}
               </button>
             </Show>
-            <span class="text-orb-xs tabular-nums text-orb-text-3">{props.cards.length}</span>
+            <span class="text-orb-xs tabular-nums text-orb-text-3">
+              {props.cards.length === total() ? total() : `${props.cards.length} of ${total()}`}
+            </span>
           </div>
         </Show>
         <div class="flex shrink-0 items-center gap-orb-1 text-orb-text-3">

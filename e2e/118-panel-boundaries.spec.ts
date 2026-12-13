@@ -55,7 +55,7 @@ test('a fault in each board panel leaves the rest interactive', async ({ page })
     const drawer = page.getByRole('complementary');
     await expect(drawer).toBeVisible();
     await expect(page.getByRole('alert')).toHaveCount(0);
-    await drawer.getByRole('button', { name: '×' }).click();
+    await drawer.getByRole('button', { name: 'Close', exact: true }).click();
   });
 
   await test.step('fault=settings — the settings tab collapses, the panel header still switches to a healthy chat', async () => {

@@ -31,6 +31,7 @@ export function CardDrawerLayer(props: {
   me: BoardSync['me'];
   setHover: BoardUi['setHover'];
   toggleResolve: BoardOps['toggleResolve'];
+  moveCard: BoardOps['moveCard'];
   updateCard: BoardOps['updateCard'];
   postComment: BoardActions['postComment'];
   commentFailed: BoardActions['commentFailed'];
@@ -73,9 +74,13 @@ export function CardDrawerLayer(props: {
               props.setHover(null);
             }}
             onResolve={(cardIdNow, resolved) => props.toggleResolve(cardIdNow, resolved)}
-            onUpdate={(patch) =>
-              props.updateCard(props.openCardResolvedId(), patch, props.openCardOp())
-            }
+            lists={props.view().lists}
+            onMove={(cardIdNow, listId) => {
+              // Out of the card, a move lands at the end of the list (W6).
+              const end = props.view().cards.filter((c) => c.list_id === listId).length;
+              props.moveCard(cardIdNow, listId, end);
+            }}
+            onUpdate={(cardId, patch, clientOp) => props.updateCard(cardId, patch, clientOp)}
             onPostComment={props.postComment}
             onCommentFail={props.commentFailed}
             onCommentArrived={props.commentBus.on}
