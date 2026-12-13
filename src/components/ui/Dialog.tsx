@@ -52,9 +52,13 @@ function Modal(props: ModalProps & { class: string }) {
       onClose={() => {
         if (props.open) props.onClose();
       }}
-      // The backdrop is the dialog element itself; its content is not.
+      // The backdrop and the dialog's own padding both target the dialog;
+      // only a click outside its box is the backdrop.
       onClick={(event) => {
-        if (event.target === dialog) props.onClose();
+        if (event.target !== dialog) return;
+        const box = dialog.getBoundingClientRect();
+        const { clientX: x, clientY: y } = event;
+        if (x < box.left || x > box.right || y < box.top || y > box.bottom) props.onClose();
       }}
     >
       <h2 id={titleId} class="pr-orb-6 text-orb-lg font-semibold">
