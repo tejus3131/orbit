@@ -67,8 +67,17 @@ describe('groupFeed', () => {
   test('moves to different lists stay apart', () => {
     const items = groupFeed([
       line({ kind: 'moved', to: 'Done' }),
-      line({ kind: 'moved', to: 'Review', card_id: 'c2' }),
+      line({ kind: 'moved', to: 'Review', card_id: 'c2', card_number: 2 }),
     ]);
-    expect(items.map(feedSentence)).toEqual(['moved #1 Ship to Done', 'moved #1 Ship to Review']);
+    expect(items.map(feedSentence)).toEqual(['moved #1 Ship to Done', 'moved #2 Ship to Review']);
+  });
+
+  test('one person on one card is one row', () => {
+    const items = groupFeed([
+      line({ kind: 'resolved' }),
+      line({ kind: 'moved', to: 'Done' }),
+      line({}),
+    ]);
+    expect(items.map(feedSentence)).toEqual(['finished #1 Ship']);
   });
 });

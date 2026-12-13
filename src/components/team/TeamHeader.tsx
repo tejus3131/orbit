@@ -36,13 +36,17 @@ export function TeamHeader(props: {
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal<string | null>(null);
 
+  // What the fields showed at open: only a field changed here is saved, so an
+  // untouched one can't overwrite a teammate's edit.
+  let opened = { name: '', description: '' };
+
   const save = async (event: SubmitEvent) => {
     event.preventDefault();
     const next = name().trim();
     const about = description().trim();
     const changes = {
-      ...(next && next !== props.name ? { name: next } : {}),
-      ...(about !== (props.description ?? '') ? { description: about } : {}),
+      ...(next && next !== opened.name ? { name: next } : {}),
+      ...(about !== opened.description ? { description: about } : {}),
     };
     if (Object.keys(changes).length === 0) return setEditing(false);
     setBusy(true);
@@ -76,8 +80,9 @@ export function TeamHeader(props: {
                 variant="secondary"
                 disabled={offline()}
                 onClick={() => {
-                  setName(props.name ?? '');
-                  setDescription(props.description ?? '');
+                  opened = { name: props.name ?? '', description: props.description ?? '' };
+                  setName(opened.name);
+                  setDescription(opened.description);
                   setError(null);
                   setEditing(true);
                 }}

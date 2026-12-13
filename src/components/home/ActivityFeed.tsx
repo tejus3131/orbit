@@ -99,6 +99,7 @@ function Item(props: { item: FeedItem; workspaceId: string }) {
  *  finds them again. */
 type Older = { anchor: number; rows: ActivityLine[]; ended: boolean };
 const olderPages = new Map<string, Older>();
+const filters = new Map<string, Filter>();
 
 export function ActivityFeed(props: { workspaceId: string; meId: string }) {
   // Where you were: read once per visit, moved on to now only once the
@@ -119,14 +120,29 @@ export function ActivityFeed(props: { workspaceId: string; meId: string }) {
         });
       }
       const { previous } = visit;
-      return workspaceActivity(id, () => void previous.then(() => cachePut(key, Date.now())));
+      // Move on only when what is painted came from the server: not the saved
+      // copy, even if the server answers after it was shown.
+      let live: ActivityLine[] | undefined;
+      return workspaceActivity(id, (lines) => (live = lines)).then((shown) => {
+        if (shown === live) void previous.then(() => cachePut(key, Date.now()));
+        return shown;
+      });
     },
   );
   const [loading, setLoading] = createSignal(false);
   const [failed, setFailed] = createSignal(false);
-  const [filter, setFilter] = createSignal<Filter>('all');
   const [stored, setStored] = createSignal<{ key: string; pages: Older } | null>(null);
   const key = () => `${props.meId}:${props.workspaceId}`;
+  // Kept outside the component, so Back finds the same filter.
+  const [picked, setPicked] = createSignal<{ key: string; filter: Filter } | null>(null);
+  const filter = (): Filter => {
+    const state = picked();
+    return state?.key === key() ? state.filter : (filters.get(key()) ?? 'all');
+  };
+  const setFilter = (next: Filter) => {
+    filters.set(key(), next);
+    setPicked({ key: key(), filter: next });
+  };
   /** The older pages that still join the newest one: after enough news they
    *  would leave a gap, so they are asked for again. */
   const older = (): Older | null => {
