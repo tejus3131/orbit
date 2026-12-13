@@ -136,3 +136,19 @@ test('the palette reaches cards, people and tags at their addresses, online and 
   await expect(palette).toBeHidden();
   await context.setOffline(false);
 });
+
+test('search takes focus when opened from the palette, and asks for a workspace without one', async ({
+  page,
+  context,
+}) => {
+  await openWorkspace(page);
+  await page.keyboard.press('ControlOrMeta+k');
+  await page.getByPlaceholder('Search or jump…').fill('Seed');
+  await page.keyboard.press('ControlOrMeta+Enter');
+  await expect(page).toHaveURL(/\/search\?q=Seed/);
+  await expect(page.getByRole('searchbox', { name: 'Search cards' })).toBeFocused();
+
+  await context.clearCookies({ name: 'ob_ws' });
+  await page.goto('/search?q=Seed');
+  await expect(page.getByText('Pick a workspace to search')).toBeVisible();
+});

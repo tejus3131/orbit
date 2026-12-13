@@ -16,6 +16,10 @@ export function createDetailLive(options: {
   /** Flag the filter-derived search as stale (a workspace switch or a
    *  stream re-yield both reshape the option lists). */
   setDirty: () => void;
+  /** The workspace never arrived: nothing saved, and the read failed. */
+  onFail: () => void;
+  /** Changes to ask for the subscription again. */
+  attempt: Accessor<number>;
 }) {
   const me = createMemo(() => getMe());
   // The rt v2 workspace source (card #291): the topic folds into the
@@ -35,10 +39,10 @@ export function createDetailLive(options: {
     owned?.cancel();
   });
   createEffect(
-    () => options.workspaceId(),
-    (id, prev) => {
+    () => ({ id: options.workspaceId(), attempt: options.attempt() }),
+    ({ id }, prev) => {
       if (!id) return;
-      if (id !== prev) {
+      if (id !== prev?.id) {
         options.setDetail(null);
         options.setDirty();
       }
@@ -48,14 +52,19 @@ export function createDetailLive(options: {
         // the topic.
         const stream = rt.streamSource(id);
         owned = stream;
+        let arrived = false;
         try {
           for await (const next of stream) {
+            arrived = true;
             options.setDetail(next);
             options.setDirty();
           }
         } catch {
           // the live feed is a nice-to-have; the snapshot stands alone
         }
+        // A failed read ends the stream without a word; a replaced one is
+        // not a failure.
+        if (!arrived && owned === stream) options.onFail();
       })();
     },
   );
