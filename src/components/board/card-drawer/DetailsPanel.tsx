@@ -246,7 +246,9 @@ export function DetailsPanel(props: {
       <div
         class="flex flex-col gap-1.5"
         onFocusOut={(event) => {
-          if (!props.editingBody) return;
+          // Opening the editor removes the focused Edit button, which also
+          // fires focusout; that is not leaving the editor.
+          if (!props.editingBody || (event.target as HTMLElement).dataset.startEdit) return;
           const next = event.relatedTarget as Node | null;
           if (!next || !event.currentTarget.contains(next)) props.saveBody();
         }}
@@ -283,6 +285,7 @@ export function DetailsPanel(props: {
               <button
                 type="button"
                 class="rounded-md px-2 py-0.5 font-medium text-neutral-400 hover:bg-neutral-100 hover:text-neutral-600 dark:hover:bg-neutral-800 dark:hover:text-neutral-200"
+                data-start-edit="true"
                 onClick={props.startEditing}
               >
                 {props.card?.description ? 'Edit' : 'Add description'}
