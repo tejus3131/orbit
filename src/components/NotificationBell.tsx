@@ -37,6 +37,8 @@ import { Icon } from './ui/Icon';
 import { FOCUS } from './ui/styles';
 
 const InboxPanel = lazy(() => import('./inbox/InboxPanel'));
+/** Fetched once the page is idle, so the bell opens offline too. */
+const warmPanel = () => void import('./inbox/InboxPanel').catch(() => {});
 
 export function NotificationBell() {
   const navigate = useNavigate();
@@ -156,6 +158,8 @@ export function NotificationBell() {
   // The inbox is live; rows land here once (shared liveQuery channel).
   onSettled(() => {
     void listen();
+    if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(warmPanel);
+    else window.setTimeout(warmPanel, 2000);
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && open() && !event.defaultPrevented) close();
     };
