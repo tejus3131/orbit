@@ -119,8 +119,9 @@ export function getMyStatus(): Promise<MyStatus> {
   return offlineRead('my-status', () => readMyStatus(), EMPTY);
 }
 
-/** Set (or clear) the status. `minutes` null = until removed. */
-export async function setStatus(input: {
+// The server functions write and re-read; the wrappers below put the answer
+// in this browser's cache (a signal set on the server never gets there, #335).
+async function writeStatus(input: {
   emoji?: string | null;
   label?: string | null;
   /** Minutes until it clears itself; null/undefined = no limit. */
@@ -148,13 +149,10 @@ export async function setStatus(input: {
   if (error) {
     throw orbitFromPostgrest(error) ?? new Error(error.message);
   }
-  const next = await getMyStatus();
-  setMyStatus(next);
-  return next;
+  return getMyStatus();
 }
 
-/** Save the current status as a one-click preset. */
-export async function saveStatusPreset(preset: StatusPreset): Promise<MyStatus> {
+async function writeStatusPreset(preset: StatusPreset): Promise<MyStatus> {
   'use server';
   const supabase = createSupabaseRequestClient();
   const user = await requireUser(supabase);
@@ -173,12 +171,10 @@ export async function saveStatusPreset(preset: StatusPreset): Promise<MyStatus> 
   if (error) {
     throw orbitFromPostgrest(error) ?? new Error(error.message);
   }
-  const next = await getMyStatus();
-  setMyStatus(next);
-  return next;
+  return getMyStatus();
 }
 
-export async function deleteStatusPreset(index: number): Promise<MyStatus> {
+async function removeStatusPreset(index: number): Promise<MyStatus> {
   'use server';
   const supabase = createSupabaseRequestClient();
   const user = await requireUser(supabase);
@@ -192,13 +188,10 @@ export async function deleteStatusPreset(index: number): Promise<MyStatus> {
   if (error) {
     throw orbitFromPostgrest(error) ?? new Error(error.message);
   }
-  const next = await getMyStatus();
-  setMyStatus(next);
-  return next;
+  return getMyStatus();
 }
 
-/** Work hours ('09:00'–'17:30', Monday=1..Sunday=7); null clears them. */
-export async function setWorkHours(input: {
+async function writeWorkHours(input: {
   start?: string | null;
   end?: string | null;
   workdays?: number[];
@@ -221,10 +214,26 @@ export async function setWorkHours(input: {
   if (error) {
     throw orbitFromPostgrest(error) ?? new Error(error.message);
   }
-  const next = await getMyStatus();
-  setMyStatus(next);
-  return next;
+  return getMyStatus();
 }
+
+const cached = async (next: Promise<MyStatus>) => {
+  const status = await next;
+  setMyStatus(status);
+  return status;
+};
+
+/** Set (or clear) the status. `minutes` null = until removed. */
+export const setStatus = (input: Parameters<typeof writeStatus>[0]) => cached(writeStatus(input));
+
+/** Save the current status as a one-click preset. */
+export const saveStatusPreset = (preset: StatusPreset) => cached(writeStatusPreset(preset));
+
+export const deleteStatusPreset = (index: number) => cached(removeStatusPreset(index));
+
+/** Work hours ('09:00'–'17:30', Monday=1..Sunday=7); null clears them. */
+export const setWorkHours = (input: Parameters<typeof writeWorkHours>[0]) =>
+  cached(writeWorkHours(input));
 
 /** Another user's live status (hover cards, profile pages). */
 export async function statusOf(userId: string): Promise<PublicStatus | null> {
