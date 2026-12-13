@@ -116,7 +116,7 @@ select is(
       and seen_at is not null),
   1, 'only the reader''s row');
 
--- Opening the board reads its notes, never a request still to be answered.
+-- Opening the board or card reads its notes, never a request still to be answered.
 reset role;
 select public.notify(jsonb_build_array(
   jsonb_build_object('id', '5eed0000-0000-4000-800a-0000000049c1',
@@ -127,16 +127,24 @@ select public.notify(jsonb_build_array(
   jsonb_build_object('id', '5eed0000-0000-4000-800a-0000000049c2',
     'user_id', '5eed0000-0000-4000-8000-000000000004', 'kind', 'access_granted',
     'board_id', '5eed0000-0000-4000-8003-000000000001',
-    'actor_id', '5eed0000-0000-4000-8000-000000000001')));
+    'actor_id', '5eed0000-0000-4000-8000-000000000001'),
+  jsonb_build_object('id', '5eed0000-0000-4000-800a-0000000049c3',
+    'user_id', '5eed0000-0000-4000-8000-000000000004', 'kind', 'access_request',
+    'board_id', '5eed0000-0000-4000-8003-000000000001',
+    'card_id', '5eed0000-0000-4000-8005-000000001001',
+    'actor_id', '5eed0000-0000-4000-8000-000000000001',
+    'subject_id', '5eed0000-0000-4000-8000-000000000001')));
 select pg_temp.as_user('5eed0000-0000-4000-8000-000000000004');
+select public.mark_notifications_seen(p_card_id => '5eed0000-0000-4000-8005-000000001001');
 select public.mark_notifications_seen(p_board_id => '5eed0000-0000-4000-8003-000000000001');
 reset role;
 select results_eq(
   $$select seen_at is null from public.notifications
-     where id in ('5eed0000-0000-4000-800a-0000000049c1', '5eed0000-0000-4000-800a-0000000049c2')
+     where id in ('5eed0000-0000-4000-800a-0000000049c1', '5eed0000-0000-4000-800a-0000000049c2',
+                  '5eed0000-0000-4000-800a-0000000049c3')
      order by id$$,
-  $$values (true), (false)$$,
-  'opening a board reads its notes but not an access request');
+  $$values (true), (false), (true)$$,
+  'opening a board or card never reads an access request');
 
 select * from finish();
 rollback;

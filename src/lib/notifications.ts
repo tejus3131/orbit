@@ -214,7 +214,8 @@ export async function markNotificationSeen(id: string, seen = true): Promise<voi
     .eq('id', id);
 }
 
-/** Opening a card = seeing everything about it: auto-mark-read. */
+/** Opening a card = seeing everything about it: auto-mark-read, except
+ *  access requests, which wait for an answer. */
 export async function markCardNotificationsSeen(cardId: string): Promise<void> {
   'use server';
   const supabase = createSupabaseRequestClient();
