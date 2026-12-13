@@ -68,7 +68,7 @@ test('offline: the board, its cards and chat read, and nothing can be changed', 
   });
 
   await test.step('the board: no add, rename, resolve or drag', async () => {
-    await expect(page.getByText('👁 Offline · read only')).toBeVisible();
+    await expect(page.getByText('Offline · read only')).toBeVisible();
     await expect(page.getByRole('button', { name: '+ Add card' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: '+ Add list' })).toHaveCount(0);
     await expect(page.getByTitle(/Resolve card/)).toHaveCount(0);

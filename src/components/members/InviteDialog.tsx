@@ -30,6 +30,10 @@ export const parseEmails = (text: string) => [
   ),
 ];
 
+/** The first entry that isn't an address at all. */
+export const malformedEmail = (emails: string[]) =>
+  emails.find((email) => !/^[^@]+@[^@]+\.[^@]+$/.test(email));
+
 /** The first address the workspace's allowlist would refuse. */
 export const blockedEmail = (emails: string[], domains: string[]) =>
   domains.length === 0
@@ -72,8 +76,14 @@ export function InviteDialog(props: {
   const submit = async (event: SubmitEvent) => {
     event.preventDefault();
     const emails = parseEmails(text());
-    const blocked = blockedEmail(emails, props.inviteDomains);
     if (emails.length === 0) return;
+    // Check them all before sending any.
+    const malformed = malformedEmail(emails);
+    if (malformed) {
+      setError(`${malformed} isn't an email address. Nothing was sent.`);
+      return;
+    }
+    const blocked = blockedEmail(emails, props.inviteDomains);
     if (blocked) {
       setError(`${blocked} is outside the allowed domains: ${props.inviteDomains.join(', ')}`);
       return;
@@ -98,7 +108,7 @@ export function InviteDialog(props: {
     } catch (cause) {
       // The ones that went through stay sent; keep the rest to retry.
       setText(emails.slice(done).join(', '));
-      setError(errorMessage(cause, 'Could not send the invitation'));
+      setError(`${emails[done]}: ${errorMessage(cause, 'Could not send the invitation')}`);
     } finally {
       setBusy(false);
     }

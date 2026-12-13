@@ -1,13 +1,14 @@
 // The footer of the public pages: the other public pages and nothing from the
-// app (ADR-0036). A blog link joins when the blog does.
+// app (ADR-0036).
 import { For } from 'solid-js';
 
+import { BLOG, CONTACT, MCP_DOCS, PRIVACY, TERMS } from '../lib/nav/addresses';
 import { brand } from '../lib/brand';
-import { CONTACT, MCP_DOCS, PRIVACY, TERMS } from '../lib/nav/addresses';
 import { FOCUS } from './ui/styles';
 
 const LINKS = [
   { href: MCP_DOCS, label: 'Docs' },
+  { href: BLOG, label: 'Blog' },
   { href: TERMS, label: 'Terms' },
   { href: PRIVACY, label: 'Privacy' },
   { href: CONTACT, label: 'Contact' },

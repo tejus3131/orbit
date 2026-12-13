@@ -143,6 +143,34 @@ export async function addPasskey(): Promise<{ ok: boolean; error?: string; cance
   return { ok: true };
 }
 
+export type Passkey = {
+  id: string;
+  friendly_name?: string;
+  created_at: string;
+  last_used_at?: string;
+};
+
+/** The signed-in account's passkeys, or null when they can't be read. */
+export async function listPasskeys(): Promise<Passkey[] | null> {
+  try {
+    const result = await browserClient()?.auth.passkey.list();
+    return result && !result.error ? result.data : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Remove one of the account's passkeys; resolves to a message on failure. */
+export async function removePasskey(passkeyId: string): Promise<string | null> {
+  try {
+    const result = await browserClient()?.auth.passkey.delete({ passkeyId });
+    if (result && !result.error) return null;
+  } catch (cause) {
+    logError('passkey', 'remove_failed', cause);
+  }
+  return "Couldn't remove the passkey — try again in a moment.";
+}
+
 /**
  * Run the passkey sign-in ceremony. The ceremony is DISCOVERABLE: the
  * browser shows only passkeys enrolled for this site (rp.id), so the

@@ -15,7 +15,14 @@ import {
   type Page,
 } from './support/test';
 
-import { card, gotoHydrated, openHome, boardPanelsLoaded, BOARDS_PATH } from './support/board';
+import {
+  BOARDS_PATH,
+  boardPanelsLoaded,
+  card,
+  gotoHydrated,
+  openHome,
+  workspaceCrumb,
+} from './support/board';
 import { authFile, BOARDS, WORKSPACE_ALPHA } from './support/seed';
 
 /** The shared "disabled, and why" note (src/components/OfflineNote). */
@@ -235,7 +242,7 @@ test('offline, clicking a board that was never opened says so and stays put', as
   await expect(page.getByText('Offline — read only until you reconnect')).toBeHidden({
     timeout: 20_000,
   });
-  await page.getByTitle('All boards').click();
+  await workspaceCrumb(page).click();
   await link(BOARDS.announcements).click();
   await expect(page.locator('section[data-column]').first()).toBeVisible();
   await ctx.close();
@@ -252,7 +259,10 @@ test('offline tags page hides card counts it cannot know, and loads them on reco
   // Online first: the counts show, and both route chunks are loaded.
   await gotoHydrated(page, `/w/${WORKSPACE_ALPHA}/tags`);
   await expect(counts.first()).toBeVisible();
-  await page.getByRole('link', { name: 'Members →' }).click();
+  await page
+    .getByRole('navigation', { name: 'Main' })
+    .getByRole('link', { name: 'People' })
+    .click();
   await expect(page.getByRole('heading', { name: 'People' })).toBeVisible();
 
   await ctx.setOffline(true);

@@ -25,6 +25,10 @@ export function McpClientSetup() {
         <pre class="mt-1 overflow-x-auto rounded-xl bg-neutral-950 p-4 text-xs leading-relaxed text-neutral-100">
           <code>{`claude mcp add --transport http ${brand.name.toLowerCase()} ${MCP_URL}`}</code>
         </pre>
+        <p class="mt-1 text-sm text-neutral-600 dark:text-neutral-300">
+          Then, in Claude Code, type <code>/mcp</code>, choose {brand.name.toLowerCase()} and sign
+          in.
+        </p>
         <p class="mt-3 text-xs font-medium text-neutral-500 dark:text-neutral-400">
           VS Code — .vscode/mcp.json (OAuth)
         </p>

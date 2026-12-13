@@ -20,7 +20,7 @@
 // Node ≥ 23.6 (type-stripping on by default; on 22.x pass
 // --experimental-strip-types) — the script imports src/lib/brand.ts
 // directly so the brand strings stay single-source.
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { readFileSync, readdirSync, writeFileSync, mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
@@ -33,6 +33,7 @@ const LOGO = path.join(ROOT, 'brand', 'orbit-logo.svg');
 const FONT_DIR = path.join(ROOT, 'node_modules', '@fontsource', 'inter', 'files');
 
 import { brand } from '../src/lib/brand.ts';
+import { parsePost } from '../vite-blog-plugin.ts';
 
 // ── palette: the product's own dark tokens ─────────────────────────────
 // Read from src/styles/tokens.css (the `.dark` block) so a token change
@@ -67,10 +68,14 @@ function oklchToHex(css) {
   );
 }
 
-const tokensCss = readFileSync(path.join(ROOT, 'src', 'styles', 'tokens.css'), 'utf8');
+const tokensCss = readFileSync(path.join(ROOT, 'src', 'styles', 'tokens.css'), 'utf8')
+  // The neutrals are tinted by the hue variable; 95 is the default.
+  .replaceAll('var(--orb-hue)', '95');
 const darkBlock = tokensCss.slice(tokensCss.indexOf('.dark {'));
 const token = (name) => {
-  const m = darkBlock.match(new RegExp(`--orb-${name}:\\s*(oklch\\([^)]+\\))`));
+  const pattern = new RegExp(`--orb-${name}:\\s*(oklch\\([^)]+\\))`);
+  // The accent is the same in both modes and lives in :root.
+  const m = darkBlock.match(pattern) ?? tokensCss.match(pattern);
   if (!m) throw new Error(`token --orb-${name} not found in the .dark block of tokens.css`);
   return oklchToHex(m[1]);
 };
@@ -81,7 +86,6 @@ const CARD = {
   text: token('text'),
   text2: token('text-2'),
   accent: token('accent'),
-  tint: token('accent-tint'),
 };
 
 // ── the public pages (path → card text). New public page = one entry
@@ -122,6 +126,18 @@ const PAGES = [
     chips: ['Docs', 'MCP server'],
   },
 ];
+
+// One card per blog post, from its frontmatter.
+for (const file of readdirSync(path.join(ROOT, 'content', 'blog'))) {
+  if (!file.endsWith('.md')) continue;
+  const { meta } = parsePost(readFileSync(path.join(ROOT, 'content', 'blog', file), 'utf8'), file);
+  PAGES.push({
+    path: `/blog/${file.slice(0, -'.md'.length)}`,
+    title: meta.title,
+    description: meta.description,
+    chips: ['Blog'],
+  });
+}
 
 // ── primitives ──────────────────────────────────────────────────────────
 
@@ -206,7 +222,7 @@ function backdrop(w, h, emblemCx, glowR) {
       <defs>
         <linearGradient id="wash" x1="0" y1="0" x2="1" y2="1">
           <stop offset="0" stop-color="${CARD.bg}"/>
-          <stop offset="1" stop-color="${CARD.tint}"/>
+          <stop offset="1" stop-color="${CARD.bg2}"/>
         </linearGradient>
         <radialGradient id="glow" cx="${emblemCx}" cy="${h / 2}" r="${glowR}" gradientUnits="userSpaceOnUse">
           <stop offset="0" stop-color="${CARD.accent}" stop-opacity="0.32"/>
