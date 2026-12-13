@@ -11,6 +11,7 @@ import { Icon } from '../ui/Icon';
 import { Field, Input, Textarea } from '../ui/Input';
 import { Menu } from '../ui/Popover';
 import { errorMessage } from '../../lib/error-message';
+import { showToast } from '../../lib/toasts';
 import { useOffline } from '../../lib/use-offline';
 
 export function TeamHeader(props: {
@@ -50,7 +51,10 @@ export function TeamHeader(props: {
       await props.onSave(changes);
       setEditing(false);
     } catch (cause) {
-      setError(errorMessage(cause, 'Could not save the team'));
+      const message = errorMessage(cause, 'Could not save the team');
+      // Dismissed while saving: say it where it can still be seen.
+      if (editing()) setError(message);
+      else showToast({ message, tone: 'danger' });
     }
     setBusy(false);
   };
