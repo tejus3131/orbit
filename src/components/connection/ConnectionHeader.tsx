@@ -9,6 +9,7 @@ import { Show } from 'solid-js';
 
 import { PanelBoundary } from '../PanelBoundary';
 import { OfflineNote } from '../OfflineNote';
+import { CONTROL } from '../ui/styles';
 import type { Connection } from './connection-detail';
 
 export function ConnectionHeader(props: {
@@ -22,20 +23,20 @@ export function ConnectionHeader(props: {
   return (
     <PanelBoundary name="connection" route="connection">
       <>
-        <p class="text-xs font-semibold uppercase tracking-wider text-indigo-500">MCP connection</p>
-        <h1 class="mt-1 text-2xl font-bold tracking-tight">{props.name || 'Connection'}</h1>
+        <p class="text-orb-sm text-orb-text-3">Agent connection</p>
+        <h1 class="text-orb-xl font-semibold break-words">{props.name || 'Connection'}</h1>
         <Show when={props.connection} keyed>
           {(row) => (
             <>
-              <p class="mt-1 text-xs text-neutral-400">
+              <p class="mt-orb-1 text-orb-sm text-orb-text-3">
                 Created {new Date(row.created_at).toLocaleDateString()} ·{' '}
                 <Show when={row.last_used_at} fallback="never used">
                   {(lastUsed) => `last used ${new Date(lastUsed()).toLocaleString()}`}
                 </Show>
               </p>
 
-              <label class="mt-6 block">
-                <span class="mb-1 block text-sm font-medium">Connection name</span>
+              <label class="mt-orb-4 block">
+                <span class="mb-1 block text-orb-md font-medium">Connection name</span>
                 <div class="flex items-center gap-2">
                   <input
                     type="text"
@@ -43,7 +44,8 @@ export function ConnectionHeader(props: {
                     maxlength="80"
                     disabled={props.offline}
                     onInput={(event) => props.onNameInput(event.currentTarget.value)}
-                    class="w-full rounded-xl border border-neutral-300 bg-white px-3 py-2 text-sm disabled:opacity-60 dark:border-neutral-700 dark:bg-neutral-900"
+                    data-orb=""
+                    class={[CONTROL, 'h-(--orb-control-md) border-orb-line-2']}
                   />
                 </div>
                 <OfflineNote />
