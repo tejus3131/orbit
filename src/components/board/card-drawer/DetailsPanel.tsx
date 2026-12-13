@@ -252,6 +252,8 @@ export function DetailsPanel(props: {
           // Opening the editor removes the focused Edit button, which also
           // fires focusout; that is not leaving the editor.
           if (!props.editingBody || (event.target as HTMLElement).dataset.startEdit) return;
+          // Switching apps fires focusout but the editor keeps the focus.
+          if (document.activeElement === event.target) return;
           const next = event.relatedTarget as Node | null;
           if (!next || !event.currentTarget.contains(next)) props.saveBody();
         }}

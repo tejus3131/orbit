@@ -1,6 +1,6 @@
 // The card's head: its number, its title (edited in place, saved on leaving
 // or Enter), a quiet "Saved", Finish and Close.
-import { Show, createEffect, createSignal } from 'solid-js';
+import { Show } from 'solid-js';
 
 import { Button, IconButton } from '../../ui/Button';
 import { FOCUS } from '../../ui/styles';
@@ -10,36 +10,16 @@ export function CardHeader(props: {
   card: CardView | undefined;
   canEdit: boolean;
   saved: boolean;
-  /** False when the rename could not be sent. */
-  onRename: (title: string) => boolean;
-  onTitleDraft: (title: string | null) => void;
+  /** What is typed and not yet saved; null follows the live title. */
+  draft: string | null;
+  /** The draft was not sent (offline, or a teammate renamed the card). */
+  held: boolean;
+  onType: (title: string) => void;
+  onSave: (explicit: boolean) => void;
+  onDiscard: () => void;
   onResolve: (resolved: boolean) => void;
   onClose: () => void;
 }) {
-  // Follows the live title, so a rename by anyone shows at once; typing
-  // holds its own text until it is saved. (The drawer is keyed by card.)
-  const [draft, setDraft] = createSignal<string | null>(null);
-  let field: HTMLTextAreaElement | undefined;
-  const type = (title: string | null) => {
-    setDraft(title);
-    props.onTitleDraft(title);
-  };
-  const save = (value: string) => {
-    // Offline the field turns read only under the caret: keep what was typed.
-    if (!props.canEdit) return;
-    // A title is one line, whatever was pasted.
-    const title = value.replace(/\s*[\r\n]+\s*/g, ' ').trim();
-    if (title && title !== props.card?.title && !props.onRename(title)) return;
-    type(null);
-  };
-  // …and send it once editing is back.
-  createEffect(
-    () => props.canEdit,
-    (canEdit) => {
-      const pending = draft();
-      if (canEdit && pending !== null && document.activeElement !== field) save(pending);
-    },
-  );
   return (
     <div class="flex shrink-0 flex-col gap-orb-2 px-orb-4 pt-orb-3">
       <div class="flex items-center gap-orb-2 text-orb-xs text-orb-text-3">
@@ -88,22 +68,40 @@ export function CardHeader(props: {
         }
       >
         <textarea
-          ref={(el) => {
-            field = el;
-          }}
           data-orb=""
           aria-label="Title"
           rows={1}
-          value={draft() ?? props.card?.title ?? ''}
+          value={props.draft ?? props.card?.title ?? ''}
           class={`-mx-1.5 field-sizing-content resize-none rounded-orb-sm border border-transparent bg-transparent px-1.5 text-orb-lg font-semibold text-orb-text hover:border-orb-line ${FOCUS}`}
-          onInput={(event) => type(event.currentTarget.value)}
-          onBlur={(event) => save(event.currentTarget.value)}
+          onInput={(event) => props.onType(event.currentTarget.value)}
+          onBlur={() => props.onSave(false)}
           onKeyDown={(event) => {
             if (event.key !== 'Enter' || event.isComposing) return;
             event.preventDefault();
+            props.onSave(true);
             event.currentTarget.blur();
           }}
         />
+      </Show>
+      <Show when={props.held}>
+        <div
+          role="alert"
+          class="rounded-orb-sm bg-orb-warning-tint p-orb-2 text-orb-sm text-orb-text"
+        >
+          <p>
+            Your title “{props.draft}” isn’t saved. The card is now “{props.card?.title}”.
+          </p>
+          <Show when={props.canEdit}>
+            <div class="flex gap-orb-2 pt-orb-1">
+              <Button variant="secondary" size="sm" onClick={() => props.onSave(true)}>
+                Use mine
+              </Button>
+              <Button variant="ghost" size="sm" onClick={() => props.onDiscard()}>
+                Discard
+              </Button>
+            </div>
+          </Show>
+        </div>
       </Show>
     </div>
   );

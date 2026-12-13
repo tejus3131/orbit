@@ -7,7 +7,7 @@ import { useNavigate, useSearchParams } from '@solidjs/router';
 import { Show, createEffect, createMemo, createSignal, onCleanup, onSettled } from 'solid-js';
 
 import { ChatPrefMenu } from './ChatPrefMenu';
-import { markSeen } from '../../lib/seen';
+import { markSeen, unseenCount } from '../../lib/seen';
 import { openCardScope } from '../../lib/open-scopes';
 import { useEntities } from '../../lib/entity-store';
 import { useOffline } from '../../lib/use-offline';
@@ -216,10 +216,16 @@ export function CardDrawer(props: CardDrawerProps) {
   onSettled(() => {
     markSeen(props.cardId, 0, props.clientOp);
   });
-  // Opening a card = seeing its mentions/comments/assignments: the
-  // server-side inbox rows auto-mark read too (id-swap safe).
+  // Seeing a card's mentions/comments/assignments marks its inbox rows read
+  // (id-swap safe). With unread comments that is when Comments is showing,
+  // not merely when the card opens on Details.
+  const seenNow = createMemo(() => {
+    const current = card();
+    const unread = current ? unseenCount(current) : 0;
+    return tab() === 'comments' || unread === 0 ? cardIdNow() : null;
+  });
   createEffect(
-    () => cardIdNow(),
+    () => seenNow(),
     (id) => {
       if (id) void markCardNotificationsSeen(id).catch(() => {});
     },
@@ -352,8 +358,11 @@ export function CardDrawer(props: CardDrawerProps) {
         card={card()}
         canEdit={props.canEdit}
         saved={saved()}
-        onRename={drafts.rename}
-        onTitleDraft={drafts.setTitle}
+        draft={drafts.titleDraft()}
+        held={drafts.titleHeld()}
+        onType={drafts.typeTitle}
+        onSave={drafts.saveTitle}
+        onDiscard={drafts.dropTitle}
         onResolve={(resolved) => props.onResolve(cardIdNow(), resolved)}
         onClose={props.onClose}
       />
@@ -363,7 +372,11 @@ export function CardDrawer(props: CardDrawerProps) {
         fill
         tabs={[
           { id: 'details', label: 'Details' },
-          { id: 'comments', label: 'Comments', count: chat.comments().length },
+          {
+            id: 'comments',
+            label: 'Comments',
+            count: card()?.comment_count ?? chat.comments().length,
+          },
           { id: 'activity', label: 'Activity' },
         ]}
         value={tab()}

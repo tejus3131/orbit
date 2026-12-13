@@ -640,6 +640,8 @@ describe('CardDrawer comment draft', () => {
 });
 
 describe('CardDrawer editing', () => {
+  beforeEach(() => localStorage.clear());
+
   const open = (onUpdate: (...args: unknown[]) => void, onClose = () => {}) => {
     const [cards, setCards] = createStore<{ list: CardView[] }>({
       list: [card('c1', { description: 'first' })],
@@ -720,6 +722,49 @@ describe('CardDrawer editing', () => {
     });
     utils.unmount();
     expect(onUpdate).toHaveBeenCalledWith('c1', { title: 'two lines' }, null);
+  });
+
+  it('keeps the editor open when the app loses focus', async () => {
+    const onUpdate = vi.fn();
+    const utils = open(onUpdate);
+    await settle();
+    utils.getByRole('button', { name: 'Edit' }).click();
+    await settle();
+    editor(utils).textContent = 'half';
+    fireEvent.input(editor(utils));
+    fireEvent.focusOut(editor(utils)); // focus stays on the editor
+    await settle();
+    expect(onUpdate).not.toHaveBeenCalled();
+    expect(editor(utils)).toBeInTheDocument();
+    utils.getByRole('button', { name: 'Cancel' }).click();
+    await settle();
+    utils.unmount();
+  });
+
+  it('shows unsent text again, and calls only a real change a conflict', async () => {
+    saveDraft('edit:description:c1', JSON.stringify({ base: 'first', draft: 'unsent' }));
+    const utils = open(vi.fn());
+    await settle();
+    expect(editor(utils)).toHaveTextContent('unsent');
+    expect(utils.queryByRole('alert')).toBeNull();
+    utils.getByRole('button', { name: 'Cancel' }).click();
+    await settle();
+    expect(loadDraft('edit:description:c1')).toBe('');
+    utils.unmount();
+  });
+
+  it('never sends a held title over a rename by itself', async () => {
+    saveDraft('edit:title:c1', JSON.stringify({ base: 'Old name', draft: 'Mine' }));
+    const onUpdate = vi.fn();
+    const utils = open(onUpdate);
+    await settle();
+    fireEvent.blur(utils.getByRole('textbox', { name: 'Title' }));
+    await settle();
+    expect(onUpdate).not.toHaveBeenCalled();
+    utils.getByRole('button', { name: 'Use mine' }).click();
+    await settle();
+    expect(onUpdate).toHaveBeenCalledWith('c1', { title: 'Mine' }, null);
+    utils.unmount();
   });
 
   it('Escape in the description editor leaves the editor, not the drawer', async () => {
