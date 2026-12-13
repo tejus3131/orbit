@@ -80,6 +80,7 @@ export function BoardPanels(props: {
         me={sync.me}
         setHover={ui.setHover}
         toggleResolve={ops.toggleResolve}
+        moveCard={ops.moveCard}
         updateCard={ops.updateCard}
         postComment={actions.postComment}
         commentFailed={actions.commentFailed}

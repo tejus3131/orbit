@@ -46,6 +46,7 @@ test('offline: the board, its cards and chat read, and nothing can be changed', 
 
   // Open the card once so its comments are saved, with a draft typed.
   await card(page, 'Seed card 1').click();
+  await drawer.getByRole('tab', { name: /Comments/ }).click();
   await composer.click();
   await composer.fill('half-typed before the drop');
 
@@ -56,7 +57,7 @@ test('offline: the board, its cards and chat read, and nothing can be changed', 
   await test.step('the drawer: no composer, no resolve, and it says why', async () => {
     await expect(drawer.getByText(/You’re offline\. You can read/)).toBeVisible();
     await expect(composer).toHaveCount(0);
-    await expect(drawer.getByRole('button', { name: '✓ Resolve' })).toHaveCount(0);
+    await expect(drawer.getByRole('button', { name: 'Finish', exact: true })).toHaveCount(0);
   });
 
   await test.step('the connection returns with the drawer open: the draft is there', async () => {
@@ -64,7 +65,7 @@ test('offline: the board, its cards and chat read, and nothing can be changed', 
     await expect(composer).toContainText('half-typed before the drop', { timeout: 20_000 });
     await context.setOffline(true);
     await expect(composer).toHaveCount(0);
-    await drawer.getByRole('button', { name: '×' }).click();
+    await drawer.getByRole('button', { name: 'Close', exact: true }).click();
   });
 
   await test.step('the board: no add, rename, resolve or drag', async () => {

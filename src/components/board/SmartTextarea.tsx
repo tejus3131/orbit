@@ -57,6 +57,8 @@ export function SmartTextarea(props: {
   /** Enter posts (comments); descriptions keep Enter as newline. */
   sendOnEnter?: boolean;
   onSend?: () => void;
+  /** Take the caret (at the end) when the box appears. */
+  autofocus?: boolean;
 }) {
   type Menu = { kind: 'at' | 'hash'; query: string; textNode: Text; offset: number };
   const [menu, setMenu] = createSignal<Menu | null>(null);
@@ -177,6 +179,11 @@ export function SmartTextarea(props: {
   );
   onSettled(() => {
     if (root && !root.textContent && props.value) renderValue(props.value);
+    if (root && props.autofocus) {
+      root.focus();
+      window.getSelection()?.selectAllChildren(root);
+      window.getSelection()?.collapseToEnd();
+    }
   });
 
   // ── the @ / # menu ─────────────────────────────────────────────────

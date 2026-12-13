@@ -166,8 +166,12 @@ test('conversation history: viewed stays readable offline, unsaved says why, rec
   const drawer = page.getByRole('complementary');
   await card(page, 'Seed card 1').click();
   await expect(drawer).toBeVisible();
+  await page
+    .getByRole('complementary')
+    .getByRole('tab', { name: /Comments/ })
+    .click();
   await expect(page.getByText('What is the scope here?')).toBeVisible();
-  await drawer.getByRole('button', { name: '⚙ Settings' }).click();
+  await drawer.getByRole('tab', { name: 'Activity' }).click();
   await expect(page.locator('ol.orb-timeline li').first()).toBeVisible();
   await page.keyboard.press('Escape');
 
@@ -188,6 +192,10 @@ test('conversation history: viewed stays readable offline, unsaved says why, rec
   await closeSidePanel(page);
 
   await card(page, 'Seed card 1').click();
+  await page
+    .getByRole('complementary')
+    .getByRole('tab', { name: /Comments/ })
+    .click();
   await expect(page.getByText('What is the scope here?')).toBeVisible({ timeout: 15_000 });
   await expect(page.getByText(COMMENTS_OFFLINE)).toBeHidden();
   // No composer offline: the note says why.
@@ -197,7 +205,7 @@ test('conversation history: viewed stays readable offline, unsaved says why, rec
   await expect(page.getByRole('button', { name: '↑ Load earlier' })).toBeHidden();
   await expect(page.getByTitle('Edit comment')).toHaveCount(0);
   await expect(page.getByTitle('Delete comment')).toHaveCount(0);
-  await drawer.getByRole('button', { name: '⚙ Settings' }).click();
+  await drawer.getByRole('tab', { name: 'Activity' }).click();
   await expect(page.locator('ol.orb-timeline li').first()).toBeVisible({ timeout: 15_000 });
   await expect(page.getByText(ACTIVITY_OFFLINE)).toBeHidden();
   await page.keyboard.press('Escape');
@@ -214,10 +222,14 @@ test('conversation history: viewed stays readable offline, unsaved says why, rec
   await closeSidePanel(page);
 
   await card(page, 'Seed card 1').click();
+  await page
+    .getByRole('complementary')
+    .getByRole('tab', { name: /Comments/ })
+    .click();
   await expect(page.getByText(COMMENTS_OFFLINE)).toBeVisible({ timeout: 15_000 });
   await expect(page.getByText(NO_COMMENTS)).toBeHidden();
   await expectNoLeakage(page);
-  await drawer.getByRole('button', { name: '⚙ Settings' }).click();
+  await drawer.getByRole('tab', { name: 'Activity' }).click();
   await expect(page.getByText(ACTIVITY_OFFLINE)).toBeVisible({ timeout: 15_000 });
   await expectNoLeakage(page);
 
@@ -229,7 +241,7 @@ test('conversation history: viewed stays readable offline, unsaved says why, rec
   await ctx.setOffline(false);
   await expect(page.locator('ol.orb-timeline li').first()).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText(ACTIVITY_OFFLINE)).toBeHidden();
-  await drawer.getByRole('button', { name: /💬 Chat/ }).click();
+  await drawer.getByRole('tab', { name: /Comments/ }).click();
   await expect(page.getByText('Read and acknowledged.')).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText(COMMENTS_OFFLINE)).toBeHidden();
   await expectNoLeakage(page);

@@ -229,7 +229,7 @@ async function restoreSeed(
       await gotoHydrated(page, `/b/${BOARDS.roadmap}`);
       await card(page, 'Seed card 5').click();
       const drawer = page.getByRole('complementary');
-      await drawer.getByRole('button', { name: '⚙ Settings' }).click();
+      await drawer.getByRole('tab', { name: 'Details' }).click();
       const unassign = drawer.getByTitle('Unassign Mia Member');
       if (await unassign.isVisible()) await unassign.click();
       const removeTag = drawer.getByTitle('Remove #bug');
@@ -533,7 +533,7 @@ test('a teammate’s untag and unassign land live on the open board', async ({ p
     await gotoHydrated(olivia, `/b/${BOARDS.roadmap}`);
     await card(olivia, 'Seed card 5').click();
     const actorDrawer = olivia.getByRole('complementary');
-    await actorDrawer.getByRole('button', { name: '⚙ Settings' }).click();
+    await actorDrawer.getByRole('tab', { name: 'Details' }).click();
 
     await test.step('the assign lands live (card_assignees, board_id filter)', async () => {
       const fetched = collectRefetches(page);

@@ -54,11 +54,8 @@ test(
 
     await test.step('edit title and description in the drawer', async () => {
       await card(page, title).click();
-      await drawer.getByRole('button', { name: '⚙ Settings' }).click();
-      const titleInput = drawer
-        .getByText('Title', { exact: true })
-        .locator('..')
-        .getByRole('textbox');
+      await drawer.getByRole('tab', { name: 'Details' }).click();
+      const titleInput = drawer.getByRole('textbox', { name: 'Title' });
       await titleInput.fill(renamed);
       await titleInput.press('Enter');
       await expect(card(page, renamed)).toBeVisible();
@@ -67,7 +64,7 @@ test(
       await drawer.getByRole('textbox').last().fill(`Steps for ${run}`);
       await drawer.getByRole('button', { name: 'Save', exact: true }).click();
       await expect(drawer.getByText(`Steps for ${run}`)).toBeVisible();
-      await drawer.getByRole('button', { name: '×' }).click();
+      await drawer.getByRole('button', { name: 'Close', exact: true }).click();
       await expect(drawer).toBeHidden();
     });
 
@@ -94,8 +91,8 @@ test(
 
     await test.step('resolve the card', async () => {
       await card(page, renamed).click();
-      await drawer.getByRole('button', { name: '✓ Resolve' }).click();
-      await expect(drawer.getByRole('button', { name: '↩ Unresolve' })).toBeVisible();
+      await drawer.getByRole('button', { name: 'Finish', exact: true }).click();
+      await expect(drawer.getByRole('button', { name: 'Reopen', exact: true })).toBeVisible();
       await expect(card(page, renamed)).toHaveCount(0);
     });
   },

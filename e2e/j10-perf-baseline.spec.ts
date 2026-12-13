@@ -354,7 +354,8 @@ test('perf journey: dashboard → board → card → chat → back', async ({ pa
   //    so close it first (its × button), then open the chat panel.
   await timed('board-chat', async () => {
     const drawer = page.getByRole('complementary');
-    if (await drawer.isVisible()) await drawer.getByRole('button', { name: '×' }).click();
+    if (await drawer.isVisible())
+      await drawer.getByRole('button', { name: 'Close', exact: true }).click();
     await expect(drawer).toBeHidden();
     await liveBoard(page).getByTitle('Board chat').click();
     await expect(

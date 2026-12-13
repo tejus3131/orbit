@@ -58,17 +58,14 @@ test('unsent edits park, survive a reload, and drain exactly once', async ({ pag
     const todo = column(page, 'To do');
     const drawer = page.getByRole('complementary');
     await card(page, title).click();
-    await drawer.getByRole('button', { name: '⚙ Settings' }).click();
-    const titleInput = drawer
-      .getByText('Title', { exact: true })
-      .locator('..')
-      .getByRole('textbox');
+    await drawer.getByRole('tab', { name: 'Details' }).click();
+    const titleInput = drawer.getByRole('textbox', { name: 'Title' });
     await titleInput.fill(renamed);
     await titleInput.press('Enter');
     // Applied locally, parked (no failure toast, still pending).
     await expect(card(page, renamed)).toBeVisible();
     await expect(card(page, renamed).getByText('Syncing')).toBeVisible();
-    await drawer.getByRole('button', { name: '×' }).click();
+    await drawer.getByRole('button', { name: 'Close', exact: true }).click();
 
     await todo.getByRole('button', { name: '+ Add card' }).click();
     await todo.getByPlaceholder('Card title…').fill(offlineCard);

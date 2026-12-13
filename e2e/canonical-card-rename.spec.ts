@@ -91,7 +91,7 @@ async function restoreCardTitle(browser: Browser): Promise<void> {
     await gotoHydrated(restore, `/b/${BOARDS.roadmap}?card=${CARD_ID}`);
     const drawer = restore.getByRole('complementary');
     await expect(drawer).toBeVisible();
-    await drawer.getByRole('button', { name: '⚙ Settings' }).click();
+    await drawer.getByRole('tab', { name: 'Details' }).click();
     const title = drawer.getByRole('textbox').first();
     await expect(title).toHaveValue(/./);
     // Idempotent: a second restore after an already-clean seed must not
@@ -158,8 +158,8 @@ test('a card rename reaches the face, the drawer and the citation chip in one fr
   await card(page, CARD_TITLE).click();
   const drawer = page.getByRole('complementary');
   await expect(drawer).toBeVisible();
-  const headerTitle = drawer.locator('span.truncate');
-  await expect(headerTitle).toHaveText(CARD_TITLE);
+  const headerTitle = drawer.getByRole('textbox', { name: 'Title' });
+  await expect(headerTitle).toHaveValue(CARD_TITLE);
   await waitForQuiet(page);
 
   // Observer 2: a second page of the SAME member, holding the chat panel
@@ -196,7 +196,7 @@ test('a card rename reaches the face, the drawer and the citation chip in one fr
       await gotoHydrated(olivia, `/b/${BOARDS.roadmap}?card=${CARD_ID}`);
       const actorDrawer = olivia.getByRole('complementary');
       await expect(actorDrawer).toBeVisible();
-      await actorDrawer.getByRole('button', { name: '⚙ Settings' }).click();
+      await actorDrawer.getByRole('tab', { name: 'Details' }).click();
       const actorTitle = actorDrawer.getByRole('textbox').first();
       await expect(actorTitle).toHaveValue(CARD_TITLE);
       // The propagation window starts at the rename's send: a request
@@ -211,7 +211,7 @@ test('a card rename reaches the face, the drawer and the citation chip in one fr
       await actorTitle.fill(renamed);
       await actorTitle.press('Enter');
       await renamePost;
-      await expect(actorDrawer.locator('span.truncate')).toHaveText(renamed);
+      await expect(actorDrawer.getByRole('textbox', { name: 'Title' })).toHaveValue(renamed);
 
       // Every observer surface moved in place — no reload, no navigation:
       // the face behind the drawer, the open drawer's header label
@@ -220,7 +220,7 @@ test('a card rename reaches the face, the drawer and the citation chip in one fr
       // title is gone from all of them.
       await expect(card(page, renamed)).toBeVisible();
       await expect(card(page, CARD_TITLE)).toHaveCount(0);
-      await expect(headerTitle).toHaveText(renamed);
+      await expect(headerTitle).toHaveValue(renamed);
       await expect(card(chatPage, renamed)).toBeVisible();
       await expect(card(chatPage, CARD_TITLE)).toHaveCount(0);
       await expect(chatChip).toHaveText(`Roadmap › ${renamed}`);

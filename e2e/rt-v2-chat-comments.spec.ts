@@ -155,10 +155,10 @@ test('chat, comments and timeline ride the board topic with zero boardStream rea
     await scrollToCard(page, 'Seed card 1');
     await card(page, 'Seed card 1').click();
     const miaDrawer = page.getByRole('complementary');
-    await expect(miaDrawer.getByText(/^💬 Chat · /)).toBeVisible();
+    await miaDrawer.getByRole('tab', { name: /Comments/ }).click();
 
     await card(olivia, 'Seed card 1').click();
-    await expect(drawer.getByText(/^💬 Chat · /)).toBeVisible();
+    await drawer.getByRole('tab', { name: /Comments/ }).click();
     const composer = drawer.locator(
       '[data-placeholder="Write a comment… markdown, @ to mention, # to cite a card"]',
     );
@@ -205,7 +205,7 @@ test('chat, comments and timeline ride the board topic with zero boardStream rea
 
   await test.step('the timeline shows the teammate change', async () => {
     const miaDrawer = page.getByRole('complementary');
-    await miaDrawer.getByRole('button', { name: '⚙ Settings' }).click();
+    await miaDrawer.getByRole('tab', { name: 'Activity' }).click();
 
     // Olivia assigns Mia on the same card — an event row on the board
     // topic, the hub's buffer folds it into the open timeline.
@@ -213,7 +213,7 @@ test('chat, comments and timeline ride the board topic with zero boardStream rea
     // topic, the hub's buffer folds it into the open timeline. A
     // previous run may have died before its restore: clear the seat
     // first, so this run's event is the fresh one.
-    await drawer.getByRole('button', { name: '⚙ Settings' }).click();
+    await drawer.getByRole('tab', { name: 'Details' }).click();
     const unassign = drawer.getByTitle('Unassign Mia Member');
     if (await unassign.isVisible()) {
       await unassign.click();
