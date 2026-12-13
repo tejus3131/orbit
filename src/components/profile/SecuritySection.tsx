@@ -11,6 +11,7 @@ import { currentPushEndpoint, releaseLocalPushSubscription } from '../../lib/pus
 import { armSignOut } from '../../lib/session-events';
 import { useOffline } from '../../lib/use-offline';
 import { OfflineNote } from '../OfflineNote';
+import { Button } from '../ui/Button';
 import { Section } from './Section';
 
 export function SecuritySection() {
@@ -26,28 +27,28 @@ export function SecuritySection() {
   const [pushEndpoint, setPushEndpoint] = createSignal('');
 
   return (
-    <Section title="Security">
-      <p class="text-sm font-medium">Sign out of all devices</p>
-      <p class="mt-0.5 text-sm text-neutral-500 dark:text-neutral-400">
+    <Section title="Sessions">
+      <p class="font-medium">Sign out of all devices</p>
+      <p class="text-orb-text-2">
         The menu's Sign out ends only the device you're on. This ends every session for your
         account, on every browser and device — for when a shared or lost device stays signed in.
       </p>
       <Show
         when={confirmSignOutEverywhere() === 'idle'}
         fallback={
-          <div class="mt-3 flex flex-col gap-3">
+          <div class="mt-orb-3 flex flex-col gap-orb-3">
             <div>
-              <p class="text-sm text-neutral-600 dark:text-neutral-300">
+              <p>
                 Sign out on every device — this browser included. You can sign back in anytime with
                 a passkey or an email link.
               </p>
-              <p class="mt-1 text-xs text-neutral-500 dark:text-neutral-400">
+              <p class="mt-orb-1 text-orb-sm text-orb-text-2">
                 AI agent (MCP) connections are NOT revoked — they stay connected until you remove
-                them from MCP connections above.
+                them under Agents.
               </p>
             </div>
             <form
-              class="flex items-center gap-2"
+              class="flex items-center gap-orb-2"
               action={signOutAllDevices}
               method="post"
               // Same rule as the menu's sign-out: no cached data
@@ -73,36 +74,29 @@ export function SecuritySection() {
               }}
             >
               <input type="hidden" name="push_endpoint" value={pushEndpoint()} />
-              <button
-                type="submit"
-                disabled={signingOutEverywhere() || offline()}
-                class="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-500 disabled:opacity-60"
-              >
+              <Button type="submit" variant="danger" disabled={signingOutEverywhere() || offline()}>
                 {signingOutEverywhere() ? 'Signing out…' : 'Sign out everywhere'}
-              </button>
-              <button
-                type="button"
-                class="rounded-lg px-3 py-2 text-sm font-medium text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800"
-                onClick={() => setConfirmSignOutEverywhere('idle')}
-              >
+              </Button>
+              <Button variant="ghost" onClick={() => setConfirmSignOutEverywhere('idle')}>
                 Cancel
-              </button>
+              </Button>
             </form>
           </div>
         }
       >
-        <button
-          type="button"
-          disabled={offline()}
-          class="mt-3 w-fit rounded-lg border border-neutral-300 px-4 py-2 text-sm font-semibold hover:bg-neutral-50 disabled:opacity-60 dark:border-neutral-700 dark:hover:bg-neutral-800"
-          onClick={() => {
-            setConfirmSignOutEverywhere('confirm');
-            // #273 — name the subscription while the confirm step opens.
-            void currentPushEndpoint().then(setPushEndpoint);
-          }}
-        >
-          Sign out of all devices…
-        </button>
+        <div class="mt-orb-3">
+          <Button
+            variant="secondary"
+            disabled={offline()}
+            onClick={() => {
+              setConfirmSignOutEverywhere('confirm');
+              // #273 — name the subscription while the confirm step opens.
+              void currentPushEndpoint().then(setPushEndpoint);
+            }}
+          >
+            Sign out of all devices…
+          </Button>
+        </div>
         <Show when={offline()}>
           <p class="mt-1">
             <OfflineNote />

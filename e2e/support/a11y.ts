@@ -32,15 +32,12 @@ export const A11Y_ALLOWLIST: readonly A11yAllowEntry[] = [
     page: '/b/:boardId',
     reason: CONTRAST_DEBT,
   },
-  // Only CI reaches this page: it needs the MCP edge function serving.
-  { rule: 'color-contrast', page: '/home/agents/:tokenId', reason: CONTRAST_DEBT },
   { rule: 'color-contrast', page: '/docs/mcp', reason: CONTRAST_DEBT },
   {
     rule: 'color-contrast',
     page: '/mcp/authorize',
     reason: CONTRAST_DEBT,
   },
-  { rule: 'color-contrast', page: '/home/profile', reason: CONTRAST_DEBT },
   {
     rule: 'color-contrast',
     page: '/search',

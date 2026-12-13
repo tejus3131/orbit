@@ -21,6 +21,7 @@ export function SeoHead(props: {
   description: string;
   path: string;
   image?: string;
+  type?: 'website' | 'article';
 }) {
   const canonical = () => absolute(props.path);
   const image = () => absolute(props.image ?? brand.ogImage);
@@ -30,7 +31,7 @@ export function SeoHead(props: {
       <Meta name="description" content={props.description} />
       <Meta property="og:title" content={props.title} />
       <Meta property="og:description" content={props.description} />
-      <Meta property="og:type" content="website" />
+      <Meta property="og:type" content={props.type ?? 'website'} />
       <Meta property="og:url" content={canonical()} />
       <Meta property="og:site_name" content={brand.name} />
       <Meta property="og:image" content={image()} />

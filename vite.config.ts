@@ -8,6 +8,7 @@ import solid from '@solidjs/vite-plugin';
 import tailwindcss from '@tailwindcss/vite';
 import { cloudflare } from '@cloudflare/vite-plugin';
 
+import { blogPlugin } from './vite-blog-plugin';
 import { manifestPlugin } from './vite-manifest-plugin';
 
 // The version identity baked into the app (card #218): the semver from
@@ -57,6 +58,8 @@ export default defineConfig({
     // The PWA manifest is emitted at build time from src/lib/brand.ts —
     // one source, no public/ copy to drift.
     manifestPlugin(),
+    // content/blog/*.md → { meta, html } modules.
+    blogPlugin(),
     // Cloudflare's plugin adopts Solid's `ssr` environment before solid()
     // claims it: dev runs the server build in workerd, and `vite build`
     // emits the Worker + assets wrangler deploys. No adapter layer.
