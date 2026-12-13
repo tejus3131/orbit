@@ -56,6 +56,7 @@ export function BoardCreationPolicy(props: {
               <label class="flex min-h-6 items-center gap-orb-2 text-orb-md">
                 <input
                   type="radio"
+                  class="accent-(--orb-accent-strong)"
                   data-orb=""
                   name="board-creation"
                   checked={props.boardCreation === policy.value}
