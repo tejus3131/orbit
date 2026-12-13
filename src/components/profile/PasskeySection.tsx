@@ -16,7 +16,10 @@ const day = (iso: string) =>
 
 export function PasskeySection(props: { profile: () => MeProfile }) {
   const offline = useOffline();
-  const [busy, setBusy] = createSignal(false);
+  // Separate flags: "Add a passkey" must stay enabled during a removal, because
+  // focus moves to it (a disabled button cannot take focus).
+  const [adding, setAdding] = createSignal(false);
+  const [removing, setRemoving] = createSignal(false);
   const [error, setError] = createSignal<string | null>(null);
   const [passkeys, setPasskeys] = createSignal<Passkey[] | null>(null);
   const [confirming, setConfirming] = createSignal<string | null>(null);
@@ -45,10 +48,10 @@ export function PasskeySection(props: { profile: () => MeProfile }) {
   );
 
   const add = async () => {
-    setBusy(true);
+    setAdding(true);
     setError(null);
     const result = await addPasskey();
-    setBusy(false);
+    setAdding(false);
     // A dismissal is not an error: stay quiet, try again later.
     if (!result.ok) {
       if (result.cancelled) return;
@@ -60,11 +63,11 @@ export function PasskeySection(props: { profile: () => MeProfile }) {
   };
 
   const remove = async (row: Element, id: string) => {
-    setBusy(true);
+    setRemoving(true);
     setError(null);
     setRemoved(false);
     const failure = await removePasskey(id);
-    setBusy(false);
+    setRemoving(false);
     if (failure) {
       setError(failure);
       swap(row, null);
@@ -74,7 +77,6 @@ export function PasskeySection(props: { profile: () => MeProfile }) {
     await load();
     setConfirming(null);
     setRemoved(true);
-    flush();
     addRow?.querySelector('button')?.focus();
   };
 
@@ -103,7 +105,7 @@ export function PasskeySection(props: { profile: () => MeProfile }) {
                       variant="ghost"
                       size="sm"
                       data-focus=""
-                      disabled={busy() || offline()}
+                      disabled={adding() || removing() || offline()}
                       onClick={(event) => swap(event.currentTarget.closest('li')!, passkey.id)}
                     >
                       Remove…
@@ -113,7 +115,7 @@ export function PasskeySection(props: { profile: () => MeProfile }) {
                   <Button
                     variant="danger"
                     size="sm"
-                    disabled={busy() || offline()}
+                    disabled={adding() || removing() || offline()}
                     onClick={(event) => void remove(event.currentTarget.closest('li')!, passkey.id)}
                   >
                     Remove passkey
@@ -143,8 +145,8 @@ export function PasskeySection(props: { profile: () => MeProfile }) {
         {removed() ? 'Passkey removed.' : ''}
       </p>
       <div ref={addRow} class="mt-orb-3 flex items-center gap-orb-2">
-        <Button variant="secondary" disabled={busy() || offline()} onClick={() => void add()}>
-          {busy() ? 'Working…' : 'Add a passkey'}
+        <Button variant="secondary" disabled={adding() || offline()} onClick={() => void add()}>
+          {adding() ? 'Working…' : 'Add a passkey'}
         </Button>
         <OfflineNote />
       </div>
