@@ -7,6 +7,7 @@ import { provideCommands, type Command } from '../../../lib/commands/registry';
 import { boardPath } from '../../../lib/nav/addresses';
 import { visit } from '../../../lib/nav/places';
 import { showToast } from '../../../lib/toasts';
+import { focusQuickAdd } from '../QuickAdd';
 import type { BoardOps } from './create-board-ops';
 import type { BoardSync } from './create-board-sync';
 import type { BoardUi } from './create-board-ui';
@@ -78,7 +79,9 @@ export function createBoardCommands(
             const at = document.querySelector<HTMLElement>(
               '[data-column]:focus-within, [data-column]:hover',
             );
-            ui.setAddingIn(at?.dataset.column ?? firstList.id);
+            const listId = at?.dataset.column ?? firstList.id;
+            if (ui.collapsedLists().has(listId)) ui.toggleListCollapse(listId);
+            if (!focusQuickAdd(listId)) ui.setAddingIn(listId);
           },
         });
       }

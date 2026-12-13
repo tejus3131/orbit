@@ -1,6 +1,6 @@
 // Extracted from the board route (phase 6): a panel is its own module
 // so the route stays a wiring file (L5 rule 6).
-import { For, Show, createEffect, createMemo, createSignal } from 'solid-js';
+import { For, Show, createEffect, createMemo, createSignal, flush } from 'solid-js';
 
 import { CardFace } from './CardFace';
 import { QuickAdd } from './QuickAdd';
@@ -78,6 +78,7 @@ export function BoardColumn(props: {
 }) {
   const [renaming, setRenaming] = createSignal(false);
   const [confirming, setConfirming] = createSignal(false);
+  let addButton: HTMLButtonElement | undefined;
 
   // #267 rule 4 — the app already knows this delete will be refused (a
   // list with OPEN cards can't be deleted, #268): say why before the
@@ -338,8 +339,10 @@ export function BoardColumn(props: {
                 aria-label="Delete list"
                 class={[
                   HEAD_BUTTON,
-                  'opacity-0 hover:text-orb-danger group-hover/list:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100',
-                  { 'pointer-events-none group-hover/list:opacity-40': openBlocked() },
+                  'opacity-0 hover:text-orb-danger group-hover/list:opacity-100 focus-visible:opacity-100',
+                  openBlocked()
+                    ? 'pointer-events-none group-hover/list:opacity-40 pointer-coarse:opacity-40'
+                    : 'pointer-coarse:opacity-100',
                 ]}
                 onClick={() => setConfirming(true)}
               >
@@ -582,6 +585,9 @@ export function BoardColumn(props: {
             when={props.adding}
             fallback={
               <button
+                ref={(el) => {
+                  addButton = el;
+                }}
                 type="button"
                 class={`flex items-center gap-orb-1 rounded-orb-sm px-orb-3 py-orb-2 text-left text-orb-md text-orb-text-3 hover:bg-orb-bg-2 hover:text-orb-text pointer-coarse:min-h-11 ${FOCUS}`}
                 onClick={() => props.onAdd()}
@@ -592,7 +598,12 @@ export function BoardColumn(props: {
           >
             <QuickAdd
               listId={props.list.id}
-              onClose={props.onCancelAdd}
+              onClose={() => {
+                props.onCancelAdd();
+                // The button is back once the box is gone; focus returns to it.
+                flush();
+                addButton?.focus();
+              }}
               onSubmit={(title, open) => {
                 props.onSubmitAdd(title, open);
                 // A local add lands at the column's END — on a windowed

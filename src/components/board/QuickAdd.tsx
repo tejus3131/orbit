@@ -2,7 +2,7 @@
 // next one, Ctrl/⌘+Enter creates and opens it, Esc leaves. Unfinished text
 // is kept per list for this tab, so closing, going offline or refreshing
 // loses nothing.
-import { createSignal } from 'solid-js';
+import { createSignal, onSettled } from 'solid-js';
 
 import { Button, IconButton } from '../ui/Button';
 import { Textarea } from '../ui/Input';
@@ -26,6 +26,15 @@ function keepDraft(listId: string, text: string): void {
   }
 }
 
+/** Put the caret back in a list's open box. False when it has none. */
+export function focusQuickAdd(listId: string): boolean {
+  const field = document.querySelector<HTMLTextAreaElement>(
+    `[data-quick-add="${listId}"] textarea`,
+  );
+  field?.focus();
+  return !!field;
+}
+
 export function QuickAdd(props: {
   listId: string;
   onSubmit: (title: string, open: boolean) => void;
@@ -47,8 +56,11 @@ export function QuickAdd(props: {
     props.onSubmit(text, open);
     if (!open) field.focus();
   };
+  // From code: the autofocus attribute only works once per page load.
+  onSettled(() => void box?.querySelector('textarea')?.focus());
   return (
     <form
+      data-quick-add={props.listId}
       ref={(el) => {
         box = el;
       }}
@@ -63,7 +75,6 @@ export function QuickAdd(props: {
         rows={2}
         aria-label="Card title"
         placeholder="Card title…"
-        autofocus
         value={title()}
         onInput={write}
         onKeyDown={(event) => {
