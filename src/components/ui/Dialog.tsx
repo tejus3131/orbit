@@ -2,7 +2,7 @@
 // it on close and handles Esc. A dialog decides something; a sheet holds
 // more, from the right.
 import type { JSX } from '@solidjs/web';
-import { Show, createEffect, createUniqueId } from 'solid-js';
+import { Show, createEffect, createUniqueId, onCleanup } from 'solid-js';
 
 import { IconButton } from './Button';
 
@@ -17,12 +17,24 @@ type ModalProps = {
 function Modal(props: ModalProps & { class: string }) {
   const titleId = createUniqueId();
   let dialog!: HTMLDialogElement;
+  let opener: HTMLElement | null = null;
+  // A dialog wrapped in <Show> goes away while still open: the browser only
+  // gives focus back on close, so close it and hand focus back ourselves.
+  onCleanup(() => {
+    if (!dialog?.hasAttribute('open')) return;
+    const back = opener;
+    dialog.close?.();
+    queueMicrotask(() => {
+      if (back?.isConnected) back.focus();
+    });
+  });
   createEffect(
     () => props.open,
     (open) => {
       if (open === dialog.hasAttribute('open')) return;
       // jsdom has no modal dialog; the attribute is what the tests read.
       if (open) {
+        opener = document.activeElement as HTMLElement | null;
         if (dialog.showModal) dialog.showModal();
         else dialog.setAttribute('open', '');
       } else if (dialog.close) dialog.close();
