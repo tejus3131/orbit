@@ -20,24 +20,12 @@ import { browserClient } from '../../lib/supabase-client';
 import { useOffline } from '../../lib/use-offline';
 
 /**
- * The sign-in screen: every visitor is offered the same two doors (#223).
- *   - "Email me a sign-in link" submits the form. The account is created
- *     on first sign-in, and the app then prompts to add a passkey.
- *   - "Sign in with a passkey" runs the DISCOVERABLE ceremony: the
- *     browser offers only passkeys enrolled for THIS site and the
- *     account resolves from the credential — no email is involved.
- * Both paths run the same way for every address; nothing about the
- * typed email changes what the screen offers, says, or how long it
- * takes. Google / GitHub continue through Supabase OAuth and land on
- * /auth/confirm, the same session-establishing hop the email link uses.
- *
- * The form carries the magic-link server action — that is the no-JS
- * path, and with JavaScript the router runs the same request itself.
- * While it is in flight the router marks the form `aria-busy` (its own
- * indicator, set synchronously) and the form dims and stops taking
- * clicks; a success redirects to ?sent=1, which swaps the form for the
- * "check your inbox" panel. A refused request is recorded as a
- * submission for the action and surfaces in the error area below.
+ * The sign-in screen: every visitor is offered the same two doors (#223),
+ * the emailed link (a form posting the server action, so it works without
+ * JavaScript) and the discoverable passkey ceremony, plus Google and
+ * GitHub. Nothing about the typed email changes what the screen offers,
+ * says or how long it takes. A success redirects to ?sent=1 (the inbox
+ * panel); a refusal shows in the form.
  */
 
 const PROVIDERS = [
