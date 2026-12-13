@@ -29,8 +29,10 @@ const SEARCH_DELAY_MS = 200;
 /** The server's cap (searchCards). */
 const CAP = 200;
 
+type Answer = { ws: string; key: string; hits: SearchHit[] };
+
 // Back paints the last answer at once, so the scroll has somewhere to land.
-let last: { key: string; hits: SearchHit[] } | null = null;
+let last: Answer | null = null;
 
 /**
  * Every card of the workspace the viewer can see (#175). The query string is
@@ -46,7 +48,19 @@ export default function SearchPage() {
   // LIVE: access and name changes reshape the filters and re-run the search.
   const [detail, setDetail] = createSignal<WorkspaceDetail | null>(null);
   const [changes, setChanges] = createSignal(0);
-  createDetailLive({ workspaceId, setDetail, setDirty: () => setChanges((n) => n + 1) });
+  const [retries, setRetries] = createSignal(0);
+  // No workspace names and nothing saved: the search cannot start.
+  const [unreadable, setUnreadable] = createSignal(false);
+  createDetailLive({
+    workspaceId,
+    setDetail,
+    setDirty: () => {
+      setUnreadable(false);
+      setChanges((n) => n + 1);
+    },
+    onFail: () => setUnreadable(true),
+    attempt: retries,
+  });
 
   const [params, setParams] = useSearchParams<{
     q?: string;
@@ -112,7 +126,8 @@ export default function SearchPage() {
 
   const resolved = createMemo(() => {
     const current = detail();
-    if (!current) return null;
+    // Just after a switch the old workspace's names may still be held.
+    if (!current || current.workspace.id !== workspaceId()) return null;
     return resolveSearch(parseSearch(query()), {
       boards: current.boards,
       tags: current.tags,
@@ -122,9 +137,12 @@ export default function SearchPage() {
     });
   });
 
-  const [answer, setAnswer] = createSignal<{ key: string; hits: SearchHit[] } | null>(last);
+  const key = createMemo(() => {
+    const found = resolved();
+    return found ? JSON.stringify([workspaceId(), found.filters, found.unknown]) : null;
+  });
+  const [answer, setAnswer] = createSignal<Answer | null>(null);
   const [failed, setFailed] = createSignal(false);
-  const [retries, setRetries] = createSignal(0);
 
   createEffect(
     () => {
@@ -137,7 +155,7 @@ export default function SearchPage() {
         filters: found.filters,
         none: found.unknown.length > 0,
         boards: detail()!.boards,
-        key: JSON.stringify([ws, found.filters, found.unknown]),
+        key: key()!,
         again: changes() + retries(),
       };
     },
@@ -146,7 +164,7 @@ export default function SearchPage() {
       let stale = false;
       const show = (hits: SearchHit[]) => {
         if (stale) return;
-        last = { key: run.key, hits };
+        last = { ws: run.ws, key: run.key, hits };
         setAnswer(last);
         setFailed(false);
       };
@@ -166,7 +184,14 @@ export default function SearchPage() {
     },
   );
 
-  const hits = () => answer()?.hits ?? [];
+  // Rows of another workspace never show; a saved answer shows only for the
+  // same words; while you type, this page's previous rows stay, marked busy.
+  const shown = () => {
+    const held = answer() ?? (last && last.key === key() ? last : null);
+    return held && held.ws === workspaceId() ? held : null;
+  };
+  const current = () => shown()?.key === key();
+  const hits = () => shown()?.hits ?? [];
   const count = () =>
     hits().length >= CAP
       ? `First ${CAP} cards. Narrow the search to see the others.`
@@ -192,10 +217,23 @@ export default function SearchPage() {
         <PanelBoundary name="search" route="search">
           <p role="status" class="text-orb-sm text-orb-text-3">
             <Show when={offline()}>Offline: searching the cards saved on this device. </Show>
-            <Show when={answer()} fallback={<Show when={!failed()}>Searching…</Show>}>
+            <Show
+              when={current()}
+              fallback={<Show when={!failed() && !unreadable()}>Searching…</Show>}
+            >
               {count()}
             </Show>
           </p>
+          <Show when={unreadable()}>
+            <ErrorState
+              title="Search could not start"
+              body="This workspace could not be read. Nothing was changed."
+              onRetry={() => {
+                setUnreadable(false);
+                setRetries((n) => n + 1);
+              }}
+            />
+          </Show>
           <Show when={failed()}>
             <ErrorState
               title="Search failed"
@@ -203,8 +241,10 @@ export default function SearchPage() {
               onRetry={() => setRetries((n) => n + 1)}
             />
           </Show>
-          <SearchResults hits={hits()} workspaceId={workspaceId()} detail={detail()} />
-          <Show when={answer() && hits().length === 0 && !failed()}>
+          <div aria-busy={current() ? undefined : 'true'} class={{ 'opacity-60': !current() }}>
+            <SearchResults hits={hits()} workspaceId={workspaceId()} detail={detail()} />
+          </div>
+          <Show when={current() && hits().length === 0 && !failed()}>
             <EmptyState
               icon="magnifying-glass"
               title={
