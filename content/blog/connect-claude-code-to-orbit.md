@@ -25,9 +25,10 @@ claude mcp add --transport http orbit https://orbit.tejusgupta.dev/api/mcp
 Orbit speaks the [Model Context Protocol](https://modelcontextprotocol.io)
 (MCP) over streamable HTTP.
 
-## 2. Allow it
+## 2. Sign in and allow it
 
-The first time the agent connects, your browser opens Orbit's consent page.
+In Claude Code, type `/mcp`, choose `orbit` and sign in. Your browser opens
+Orbit's consent page.
 Pick the workspaces it may act in and, for each, what it may read, create,
 update or delete. Start with read only.
 
