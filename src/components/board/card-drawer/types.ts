@@ -58,13 +58,19 @@ export type CardDrawerProps = {
   /** Resolve/unresolve the card with this (swap-resolved) id — the time
    *  capsule's hide/unhide (0059); nothing is ever deleted. */
   onResolve: (cardId: string, resolved: boolean) => void;
-  onUpdate: (patch: {
-    title?: string;
-    description?: string;
-    priority?: string | null;
-    tags?: { id: string; name: string }[];
-    assignees?: string[];
-  }) => void;
+  /** The card is named by the caller: a save made while the drawer is
+   *  closing must not land on whatever the address holds by then. */
+  onUpdate: (
+    cardId: string,
+    patch: {
+      title?: string;
+      description?: string;
+      priority?: string | null;
+      tags?: { id: string; name: string }[];
+      assignees?: string[];
+    },
+    clientOp: string | null,
+  ) => void;
   /** Board-side half of a post: stats bump + relay under the given id. */
   onPostComment: (
     payload: Extract<BoardOpPayload, { kind: 'comment-created' }>,

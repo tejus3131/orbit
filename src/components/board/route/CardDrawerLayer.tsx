@@ -80,9 +80,7 @@ export function CardDrawerLayer(props: {
               const end = props.view().cards.filter((c) => c.list_id === listId).length;
               props.moveCard(cardIdNow, listId, end);
             }}
-            onUpdate={(patch) =>
-              props.updateCard(props.openCardResolvedId(), patch, props.openCardOp())
-            }
+            onUpdate={(cardId, patch, clientOp) => props.updateCard(cardId, patch, clientOp)}
             onPostComment={props.postComment}
             onCommentFail={props.commentFailed}
             onCommentArrived={props.commentBus.on}

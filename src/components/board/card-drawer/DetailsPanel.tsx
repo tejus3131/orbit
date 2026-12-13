@@ -30,12 +30,15 @@ export function DetailsPanel(props: {
   pickerOpen: boolean;
   setPickerOpen: (open: boolean) => void;
   editingBody: boolean;
-  setEditingBody: (editing: boolean) => void;
   startEditing: () => void;
-  saveBody: () => void;
+  /** `explicit` is a Save press or ⌘↵: it may replace a teammate's text. */
+  saveBody: (explicit?: boolean) => void;
+  cancelBody: () => void;
+  /** Someone else changed the description during this edit. */
+  bodyConflict: boolean;
   bodyDraft: string;
   setBodyDraft: (body: string) => void;
-  onUpdate: CardDrawerProps['onUpdate'];
+  onUpdate: (patch: Parameters<CardDrawerProps['onUpdate']>[1]) => void;
   markdownContext: () => MarkdownContext;
   onBodyClick: (event: MouseEvent) => void;
   onBodyHover: (event: MouseEvent) => void;
@@ -266,7 +269,7 @@ export function DetailsPanel(props: {
                   class="rounded-md px-2 py-0.5 font-medium text-indigo-600 hover:bg-indigo-50 dark:text-indigo-400 dark:hover:bg-indigo-950"
                   // A press must not blur the editor first (that saves).
                   onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => props.saveBody()}
+                  onClick={() => props.saveBody(true)}
                 >
                   Save
                 </button>
@@ -274,7 +277,7 @@ export function DetailsPanel(props: {
                   type="button"
                   class="rounded-md px-2 py-0.5 font-medium text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-800"
                   onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => props.setEditingBody(false)}
+                  onClick={() => props.cancelBody()}
                 >
                   Cancel
                 </button>
@@ -293,6 +296,12 @@ export function DetailsPanel(props: {
             </Show>
           </Show>
         </div>
+        <Show when={props.editingBody && props.bodyConflict}>
+          <p role="alert" class="rounded-lg bg-orb-warning-tint p-2 text-sm text-orb-text">
+            Someone else changed the description while you were editing. Save replaces theirs;
+            Cancel keeps it.
+          </p>
+        </Show>
         <Show
           when={!props.editingBody}
           fallback={
@@ -309,7 +318,8 @@ export function DetailsPanel(props: {
               boardName={props.boardName}
               board={{ id: props.card?.board_id ?? '', name: props.boardName }}
               rows={8}
-              onSend={() => props.saveBody()}
+              onSend={() => props.saveBody(true)}
+              autofocus
               placeholder={
                 'Describe the task — **markdown**, image links, #12 references, @name mentions'
               }

@@ -13,7 +13,7 @@ import { useEntities } from '../../lib/entity-store';
 import { useOffline } from '../../lib/use-offline';
 import { OfflineNote } from '../OfflineNote';
 import { Tabs } from '../ui/Tabs';
-import { refusedOffline } from '../OfflineToast';
+import { createEditDrafts } from './card-drawer/edit-drafts';
 import { markCardNotificationsSeen } from '../../lib/notifications';
 import { CARD_TABS, type CardDrawerProps, type CardTab } from './card-drawer/types';
 import { createCardTimeline } from './card-drawer/timeline';
@@ -121,7 +121,7 @@ export function CardDrawer(props: CardDrawerProps) {
   const onDrawerKey = (event: KeyboardEvent) => {
     if (event.key !== 'Escape' || event.defaultPrevented) return;
     const target = event.target as HTMLElement | null;
-    if (target?.matches?.('input, textarea, select')) target.blur();
+    if (target?.matches?.('input, textarea, select, [contenteditable="true"]')) target.blur();
     else props.onClose();
   };
   document.addEventListener('keydown', onDrawerKey);
@@ -150,13 +150,6 @@ export function CardDrawer(props: CardDrawerProps) {
   const [saved, setSaved] = createSignal(false);
   let savedTimer: ReturnType<typeof setTimeout> | undefined;
   onCleanup(() => clearTimeout(savedTimer));
-  const update: CardDrawerProps['onUpdate'] = (patch) => {
-    if (refusedOffline()) return;
-    props.onUpdate(patch);
-    setSaved(true);
-    clearTimeout(savedTimer);
-    savedTimer = setTimeout(() => setSaved(false), 2000);
-  };
   // An open drawer is an open scope (its fresh rows don't toast); it
   // re-keys when the provisional id swaps for the durable echo.
   let releaseScope: (() => void) | undefined;
@@ -180,21 +173,18 @@ export function CardDrawer(props: CardDrawerProps) {
     showAccessNote: access.showAccessNote,
   });
 
-  const [bodyDraft, setBodyDraft] = createSignal('');
-  const startEditing = () => {
-    setBodyDraft(card()?.description ?? '');
-    setEditingBody(true);
-  };
-  const saveBody = () => {
-    // Offline the editor stays open with what was typed (ADR-0026).
-    if (refusedOffline()) return;
-    const description = bodyDraft();
-    if (description !== card()?.description) {
-      update({ description });
-      access.checkBlocked(description);
-    }
-    setEditingBody(false);
-  };
+  // Title and description edits: what is typed, and how it gets saved.
+  const drafts = createEditDrafts(props, {
+    card,
+    editingBody,
+    setEditingBody,
+    onSaved: () => {
+      setSaved(true);
+      clearTimeout(savedTimer);
+      savedTimer = setTimeout(() => setSaved(false), 2000);
+    },
+    onDescription: (description) => access.checkBlocked(description),
+  });
 
   // ── the activity timeline: every change to this card ────────────────
   const { events, timelineRows, timelineEngine, loadingEarlier, noMoreEarlier, loadEarlier } =
@@ -211,7 +201,7 @@ export function CardDrawer(props: CardDrawerProps) {
   // The scroller: latest at the bottom; auto-follow new comments.
   let commentsScroll: HTMLDivElement | undefined;
   createEffect(
-    () => chat.comments().length,
+    () => [chat.comments().length, tab()] as const,
     () => {
       queueMicrotask(() => {
         if (commentsScroll) commentsScroll.scrollTop = commentsScroll.scrollHeight;
@@ -234,15 +224,16 @@ export function CardDrawer(props: CardDrawerProps) {
       if (id) void markCardNotificationsSeen(id).catch(() => {});
     },
   );
-  // Seen = the card's comment count (the badge tracks the same number).
+  // Seen = the card's comment count (the badge tracks the same number),
+  // once the comments are actually on screen.
   createEffect(
     () => {
       const list = chat.comments();
       const count = Math.max(list.length, card()?.comment_count ?? 0);
-      return { id: cardIdNow(), count };
+      return { id: cardIdNow(), count, shown: tab() === 'comments' };
     },
-    ({ id, count }) => {
-      if (!id) return;
+    ({ id, count, shown }) => {
+      if (!id || !shown) return;
       markSeen(id, count, props.clientOp);
     },
   );
@@ -361,7 +352,8 @@ export function CardDrawer(props: CardDrawerProps) {
         card={card()}
         canEdit={props.canEdit}
         saved={saved()}
-        onRename={(title) => update({ title })}
+        onRename={drafts.rename}
+        onTitleDraft={drafts.setTitle}
         onResolve={(resolved) => props.onResolve(cardIdNow(), resolved)}
         onClose={props.onClose}
       />
@@ -397,12 +389,13 @@ export function CardDrawer(props: CardDrawerProps) {
             pickerOpen={pickerOpen()}
             setPickerOpen={setPickerOpen}
             editingBody={editingBody()}
-            setEditingBody={setEditingBody}
-            startEditing={startEditing}
-            saveBody={saveBody}
-            bodyDraft={bodyDraft()}
-            setBodyDraft={setBodyDraft}
-            onUpdate={update}
+            startEditing={drafts.startEditing}
+            saveBody={drafts.saveBody}
+            cancelBody={drafts.cancelBody}
+            bodyConflict={drafts.conflict()}
+            bodyDraft={drafts.bodyDraft()}
+            setBodyDraft={drafts.setBodyDraft}
+            onUpdate={drafts.update}
             markdownContext={markdownContext}
             onBodyClick={onBodyClick}
             onBodyHover={onBodyHover}

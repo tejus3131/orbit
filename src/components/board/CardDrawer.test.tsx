@@ -12,7 +12,7 @@
 import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest';
 import { flush } from 'solid-js';
 import { useSearchParams } from '@solidjs/router';
-import { render } from '@solidjs/testing-library';
+import { fireEvent, render } from '@solidjs/testing-library';
 
 // The shared board channel, hoisted so the mocked boards module can point
 // boardSeed at it. Every boardSeed(id) call is a new SUBSCRIBER on
@@ -627,6 +627,8 @@ describe('CardDrawer comment draft', () => {
           panelWidth={{ width: () => null, dragging: () => false, startDrag: () => {} }}
           onOpenCrossCard={() => {}}
           onOpenTag={() => {}}
+          lists={[]}
+          onMove={() => {}}
         />
       </EntityContext>
     ));
@@ -634,5 +636,100 @@ describe('CardDrawer comment draft', () => {
     await settle();
     expect(loadDraft('comment:c1')).toBe('half a thought');
     expect(utils.container.textContent).toContain('half a thought');
+  });
+});
+
+describe('CardDrawer editing', () => {
+  const open = (onUpdate: (...args: unknown[]) => void, onClose = () => {}) => {
+    const [cards, setCards] = createStore<{ list: CardView[] }>({
+      list: [card('c1', { description: 'first' })],
+    });
+    const utils = render(() => (
+      <EntityContext value={createEntityStore()}>
+        <CardDrawer
+          cardId="c1"
+          boardId="b1"
+          clientOp={null}
+          cards={cards.list}
+          members={[]}
+          workspaceId="ws1"
+          workspaceTags={[]}
+          crossCards={[]}
+          canEdit={true}
+          boardName="Board"
+          accessDelegation={false}
+          isWsAdmin={false}
+          myWsRole={null}
+          myTeamAdmin={null}
+          onAccessGranted={() => {}}
+          onTeamAccessGranted={() => {}}
+          myId="u1"
+          myAvatar={null}
+          teams={[]}
+          myName="Me"
+          onClose={onClose}
+          onResolve={() => {}}
+          onUpdate={onUpdate}
+          onPostComment={() => {}}
+          onCommentFail={() => {}}
+          onCommentArrived={() => () => {}}
+          onOpenCardRef={() => {}}
+          onHover={() => {}}
+          panelWidth={{ width: () => null, dragging: () => false, startDrag: () => {} }}
+          onOpenCrossCard={() => {}}
+          lists={[]}
+          onMove={() => {}}
+          onOpenTag={() => {}}
+        />
+      </EntityContext>
+    ));
+    return { ...utils, setCards };
+  };
+  const editor = (utils: ReturnType<typeof open>) =>
+    utils.container.querySelector<HTMLElement>('[contenteditable="true"]')!;
+
+  it('does not save over a teammate, and says so', async () => {
+    const onUpdate = vi.fn();
+    const utils = open(onUpdate);
+    await settle();
+    utils.getByRole('button', { name: 'Edit' }).click();
+    await settle();
+    expect(document.activeElement).toBe(editor(utils));
+    editor(utils).textContent = 'mine';
+    fireEvent.input(editor(utils));
+    utils.setCards((draft) => {
+      draft.list[0] = card('c1', { description: 'theirs' });
+    });
+    await settle();
+    editor(utils).blur();
+    await settle();
+    expect(onUpdate).not.toHaveBeenCalled();
+    expect(utils.getByRole('alert')).toHaveTextContent('Someone else changed');
+    utils.getByRole('button', { name: 'Save' }).click();
+    await settle();
+    expect(onUpdate).toHaveBeenCalledWith('c1', { description: 'mine' }, null);
+    utils.unmount();
+  });
+
+  it('saves a typed title to its own card when the drawer closes under it', async () => {
+    const onUpdate = vi.fn();
+    const utils = open(onUpdate);
+    await settle();
+    fireEvent.input(utils.getByRole('textbox', { name: 'Title' }), {
+      target: { value: 'two\nlines' },
+    });
+    utils.unmount();
+    expect(onUpdate).toHaveBeenCalledWith('c1', { title: 'two lines' }, null);
+  });
+
+  it('Escape in the description editor leaves the editor, not the drawer', async () => {
+    const onClose = vi.fn();
+    const utils = open(vi.fn(), onClose);
+    await settle();
+    utils.getByRole('button', { name: 'Edit' }).click();
+    await settle();
+    fireEvent.keyDown(editor(utils), { key: 'Escape' });
+    expect(onClose).not.toHaveBeenCalled();
+    utils.unmount();
   });
 });
