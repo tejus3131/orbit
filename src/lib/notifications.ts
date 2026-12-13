@@ -203,11 +203,15 @@ export async function markInboxSeen(): Promise<void> {
     .is('seen_at', null);
 }
 
-/** Mark one row read (a click-through). */
-export async function markNotificationSeen(id: string): Promise<void> {
+/** Mark one row read (a click-through), or put it back under Unread. The
+ *  person's own rows only, by RLS. */
+export async function markNotificationSeen(id: string, seen = true): Promise<void> {
   'use server';
   const supabase = createSupabaseRequestClient();
-  await supabase.from('notifications').update({ seen_at: new Date().toISOString() }).eq('id', id);
+  await supabase
+    .from('notifications')
+    .update({ seen_at: seen ? new Date().toISOString() : null })
+    .eq('id', id);
 }
 
 /** Opening a card = seeing everything about it: auto-mark-read. */
