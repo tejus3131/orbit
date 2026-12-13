@@ -112,14 +112,12 @@ export default function McpAuthorizePage() {
   };
 
   return (
-    <main class="mx-auto max-w-xl px-4 py-10">
+    <main class="mx-auto max-w-xl px-4 py-orb-6 text-orb-text">
       <MembershipWatch />
       <Title>Authorize agent — {brand.name}</Title>
-      <p class="text-xs font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
-        Connect your AI agent
-      </p>
-      <h1 class="mt-1 text-2xl font-bold tracking-tight">
-        <span class="font-mono">{clientId() || 'Unknown client'}</span> wants access
+      <p class="text-orb-sm text-orb-text-3">Connect your AI agent</p>
+      <h1 class="mt-orb-1 text-orb-xl font-semibold break-words">
+        <span class="font-orb-mono">{clientId() || 'Unknown client'}</span> wants access
       </h1>
 
       {/* Per-panel error boundaries (card #118): a thrown error in one
@@ -130,10 +128,7 @@ export default function McpAuthorizePage() {
       <Show
         when={valid() && session.signedIn() === true}
         fallback={
-          <p
-            role="alert"
-            class="mt-6 rounded-xl bg-red-50 p-4 text-sm text-red-700 dark:bg-red-950 dark:text-red-300"
-          >
+          <p role="alert" class="mt-orb-4 rounded-orb-md bg-orb-danger-tint p-orb-3 text-orb-md">
             This authorization request is incomplete or invalid. Ask the client to restart the
             connection.
           </p>
@@ -169,7 +164,7 @@ export default function McpAuthorizePage() {
         </PanelBoundary>
       </Show>
 
-      <p class="mt-8 text-xs text-neutral-400">
+      <p class="mt-orb-6 text-orb-sm text-orb-text-3">
         {brand.name} authorizes MCP clients with the OAuth flow (PKCE S256): the code this page
         issues only works once, and the token it becomes is stored hashed, exactly like a personal
         access token.

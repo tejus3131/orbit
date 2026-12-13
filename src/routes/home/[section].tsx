@@ -112,20 +112,6 @@ export default function AccountPage(props: RouteProps<'/home/:section'>) {
                     </Match>
                     <Match when={name() === 'agents'}>
                       <McpConnectionsSection />
-                      <Section title="Agents &amp; docs">
-                        <p class="text-sm text-neutral-500 dark:text-neutral-400">
-                          Connect AI agents (Claude, Cursor, your own) to your {brand.name} — they
-                          see and manage exactly what your account can, under the same permissions.
-                        </p>
-                        <div class="mt-3 flex flex-wrap gap-2">
-                          <a
-                            href="/docs/mcp"
-                            class="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500"
-                          >
-                            MCP connection docs
-                          </a>
-                        </div>
-                      </Section>
                     </Match>
                     <Match when={name() === 'data'}>
                       <YourDataSection />

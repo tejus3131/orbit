@@ -7,7 +7,7 @@
 import { expect, test, type Page } from './support/test';
 import { holdFor } from './support/quiet';
 
-import { card, openWorkspace } from './support/board';
+import { card, openWorkspace, workspaceCrumb } from './support/board';
 import { BOARDS, WORKSPACE_ALPHA, authFile } from './support/seed';
 
 test.use({ storageState: authFile('admin') });
@@ -58,7 +58,7 @@ test('dashboard, board and members each hold exactly one WebSocket, across clien
   await expect(card(page, 'Seed card 1')).toBeVisible();
   await expectOneSocket(page, wire);
 
-  await page.locator('a[title="All boards"]').click();
+  await workspaceCrumb(page).click();
   await expect(page.getByPlaceholder('Search boards…')).toBeVisible();
   await expectOneSocket(page, wire);
 

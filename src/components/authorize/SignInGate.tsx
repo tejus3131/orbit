@@ -4,23 +4,20 @@
 // Render-only: props in, events out.
 import { Show } from 'solid-js';
 
+import { buttonClass } from '../ui/Button';
+
 export function SignInGate(props: { valid: boolean; signedIn: boolean | null; signInUrl: string }) {
   return (
     <>
       <Show when={props.valid && props.signedIn === null}>
-        <div class="mt-6 rounded-2xl border border-neutral-200 p-6 text-center dark:border-neutral-800">
-          <p class="text-sm text-neutral-600 dark:text-neutral-300">Checking your session…</p>
+        <div class="mt-orb-4 rounded-orb-lg border border-orb-line bg-orb-surface p-orb-5 text-center text-orb-md">
+          <p class="text-orb-text-2">Checking your session…</p>
         </div>
       </Show>
       <Show when={props.valid && props.signedIn === false}>
-        <div class="mt-6 rounded-2xl border border-neutral-200 p-6 text-center dark:border-neutral-800">
-          <p class="text-sm text-neutral-600 dark:text-neutral-300">
-            You need to sign in to authorize an agent.
-          </p>
-          <a
-            href={props.signInUrl}
-            class="mt-3 inline-block rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-500"
-          >
+        <div class="mt-orb-4 rounded-orb-lg border border-orb-line bg-orb-surface p-orb-5 text-center text-orb-md">
+          <p class="text-orb-text-2">You need to sign in to authorize an agent.</p>
+          <a href={props.signInUrl} class={[buttonClass('primary', 'lg'), 'mt-orb-3']}>
             Sign in
           </a>
         </div>

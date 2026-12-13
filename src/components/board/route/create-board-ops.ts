@@ -41,12 +41,13 @@ export function createBoardOps(props: RouteProps<'/w/:workspaceId/b/:boardId'>, 
         .cards.filter((c) => c.list_id === listId)
         .reduce((max, c) => Math.max(max, c.position), 0) || 0) + 1;
     const clientOp = crypto.randomUUID();
+    const tempId = crypto.randomUUID();
     // Captured as a plain local: the telemetry closure fires at echo
     // retirement (outside any tracked scope) and the board is stable
     // for the life of the op.
     const boardId = props.params.boardId;
     runOp(
-      { kind: 'create-card', tempId: crypto.randomUUID(), listId, title, position, clientOp },
+      { kind: 'create-card', tempId, listId, title, position, clientOp },
       () => createCard(listId, title, clientOp),
       // The cardCreated behavior event: quick-add creates bare cards —
       // a description can arrive later via update-card, but cards have
@@ -55,6 +56,7 @@ export function createBoardOps(props: RouteProps<'/w/:workspaceId/b/:boardId'>, 
       // adds the affordance (the forward-schema slot pattern).
       () => captureCardCreated({ boardId, hasDescription: false, hasDueDate: false }),
     );
+    return { tempId, clientOp };
   };
 
   const moveCard = (cardId: string, toListId: string, toIndex: number) => {

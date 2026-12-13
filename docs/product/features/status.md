@@ -1,6 +1,6 @@
 # Feature: Status and presence
 
-**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-08 · **Describes:** current · **Cards:** n/a
+**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-13 · **Describes:** current · **Cards:** n/a
 **Purpose:** A Slack-style personal status (emoji, text, expiry, do-not-disturb, work hours) and live presence on boards.
 
 ## What it does (user's words)
@@ -42,8 +42,9 @@ move while someone drags it."
 
 ## Web surface
 
-Status editor and presets in the user menu (`UserMenu.tsx`: "🔕
-notifications silenced" while DND is on). The status shows on
+The user menu shows your status and opens the status dialog
+(`components/status/StatusDialog.tsx`): emoji, text, clear after (30
+minutes to today, or never), do not disturb, and saved presets. The status shows on
 `/p/[personId]` (`src/lib/profile-view.ts`), hover cards
 (`DetailHoverCard.tsx`), and mention chips. Viewer avatars and drag
 ghosts on the board.
