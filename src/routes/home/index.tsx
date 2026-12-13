@@ -13,9 +13,10 @@ import { OfflineNote } from '../../components/OfflineNote';
 import { CreateWorkspaceCard } from '../../components/dashboard/CreateWorkspaceCard';
 import { NeedsYou } from '../../components/home/NeedsYou';
 import { WorkspaceList } from '../../components/home/WorkspaceList';
-import { myCards, recentBoards, type Visit } from '../../lib/activity';
+import { boardChanges, myCards, type Visit } from '../../lib/activity';
 import { getMe, type MeProfile } from '../../lib/auth';
 import { brand } from '../../lib/brand';
+import { useEntities } from '../../lib/entity-store';
 import { boardPath, workspacePath } from '../../lib/nav/addresses';
 import { loadPlaces, places } from '../../lib/nav/places';
 export default function HomePage() {
@@ -40,17 +41,26 @@ function Home(props: { me: () => MeProfile | null }) {
   });
 
   const last = () => places()[0];
-  /** Boards used lately, newest first, with your last visit to each. */
-  const visits = (): Visit[] => {
+  const entities = useEntities();
+  /** Boards used lately, newest first: from this device's trail and the live
+   *  board list, so a rename or retire shows at once, offline included. */
+  const recent = createMemo(() => {
+    const rows = boards()?.engine.view().boards ?? [];
     const at = new Map<string, number>();
     for (const place of places()) {
       if (!at.has(place.boardId)) at.set(place.boardId, place.at);
     }
-    return [...at].slice(0, 6).map(([boardId, when]) => ({ boardId, at: when }));
-  };
-  const recent = createBlockRead(
-    () => JSON.stringify(visits()),
-    (key) => recentBoards(JSON.parse(key) as Visit[]),
+    return [...at]
+      .flatMap(([boardId, when]) => {
+        const row = rows.find((board) => board.id === boardId);
+        if (!row) return [];
+        return [{ boardId, at: when, name: entities.boardById(boardId)?.name ?? row.name }];
+      })
+      .slice(0, 6);
+  });
+  const changes = createBlockRead(
+    () => JSON.stringify(recent().map(({ boardId, at }) => ({ boardId, at }))),
+    (key) => boardChanges(JSON.parse(key) as Visit[]),
   );
   const noWorkspace = () => boards() !== null && boards()!.workspaces().length === 0;
 
@@ -108,23 +118,25 @@ function Home(props: { me: () => MeProfile | null }) {
         </Block>
       </Show>
 
-      <BlockFailure when={recent.failed()} what="your recent boards" onRetry={recent.retry} />
-      <Show when={(recent.data()?.length ?? 0) > 0}>
+      <Show when={recent().length > 0}>
         <Block title="Recent boards">
           <ul class={LIST}>
-            <For each={recent.data() ?? []}>
-              {(board) => (
-                <li>
-                  <a href={boardPath(board.id)} class={ROW}>
-                    <span class="min-w-0 flex-1 truncate">{board.name}</span>
-                    <Show when={board.changes > 0}>
-                      <span class="shrink-0 text-orb-sm text-orb-text-2 tabular-nums">
-                        {board.changes > 99 ? '99+' : board.changes} new
-                      </span>
-                    </Show>
-                  </a>
-                </li>
-              )}
+            <For each={recent()} keyed={(board) => board.boardId}>
+              {(board) => {
+                const count = () => changes.data()?.[board().boardId] ?? 0;
+                return (
+                  <li>
+                    <a href={boardPath(board().boardId)} class={ROW}>
+                      <span class="min-w-0 flex-1 truncate">{board().name}</span>
+                      <Show when={count() > 0}>
+                        <span class="shrink-0 text-orb-sm text-orb-text-2 tabular-nums">
+                          {count() > 99 ? '99+' : count()} new
+                        </span>
+                      </Show>
+                    </a>
+                  </li>
+                );
+              }}
             </For>
           </ul>
         </Block>

@@ -3,13 +3,14 @@
 import { For, Show } from 'solid-js';
 
 import { inboxRows } from '../../lib/inbox-rows';
-import { isRowSeen } from '../../lib/inbox-seen';
+import { isRowSeen, readNotification } from '../../lib/inbox-seen';
 import {
   hrefToPath,
   isChatRow,
   notificationHref,
   notificationLine,
 } from '../../lib/notification-text';
+import { useOffline } from '../../lib/use-offline';
 import { Avatar } from '../ui/Avatar';
 import { EmptyState } from '../ui/States';
 import { FOCUS } from '../ui/styles';
@@ -17,6 +18,12 @@ import { Block, LIST } from './Block';
 import { ago } from './ago';
 
 export function NeedsYou(props: { meId: string | null }) {
+  const offline = useOffline();
+  // Opening an item reads it, as in the bell. Some lead back to /home, where
+  // reading it is all there is to do.
+  const read = (id: string) => {
+    if (!offline()) readNotification(id);
+  };
   const rows = () =>
     inboxRows()
       .filter((row) => !isRowSeen(row) && !isChatRow(row))
@@ -35,6 +42,7 @@ export function NeedsYou(props: { meId: string | null }) {
                 <li>
                   <a
                     href={hrefToPath(notificationHref(row))}
+                    onClick={() => read(row.id)}
                     class={[
                       'flex items-start gap-orb-3 px-orb-3 py-orb-3 text-orb-base text-orb-text hover:bg-orb-bg-2',
                       FOCUS,
