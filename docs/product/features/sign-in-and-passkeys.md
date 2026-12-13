@@ -33,6 +33,11 @@ labelled control in settings for signing out everywhere."
   messages, same timing whatever address is typed, known or new. The
   form posts the link request for the typed email; the passkey button
   runs the ceremony with no email at all.
+- **Check your inbox (#176):** after a link is requested the screen names
+  the address (kept in `sessionStorage`, never in the URL), offers **Send
+  again** after 60 seconds, and a way back that keeps the return path. The
+  link only works in the browser that asked for it (PKCE).
+- **Offline:** the three doors are disabled and the screen says why.
 - **Passkey autofill (#110):** browsers with WebAuthn Conditional UI
   offer passkeys through the email field's autofill while the person
   types — `autocomplete="username webauthn"` on the field plus a
@@ -43,8 +48,8 @@ labelled control in settings for signing out everywhere."
   request collide with an explicit ceremony. A resolution only counts
   as a sign-in when the person actually engaged the email field
   (focused or typed into it): conditional UI offers passkeys only on
-  that field, so an un-engaged resolution was never a pick and is
-  ignored, keeping the visitor on the screen with every door intact. A passkey picked from the
+  that field, so an un-engaged resolution (a success or a failure) was
+  never a pick and is ignored, keeping the visitor on the screen with every door intact. A passkey picked from the
   autofill signs in through the same landing as the button; a dismissal
   stays a quiet non-event, and only a failure the person actually caused
   (e.g. an expired challenge after an idle prompt) surfaces inline.

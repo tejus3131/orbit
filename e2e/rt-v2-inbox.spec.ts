@@ -119,6 +119,7 @@ test('invite: an accept-elsewhere flips the badge in the other context', async (
   // two sockets, one personal topic, the same session.
   const olivia = await pageAs(browser, authFile('owner'));
   await gotoHydrated(olivia, `/w/${WORKSPACE_ALPHA}/people`);
+  await olivia.getByRole('button', { name: 'Invite people' }).click();
   await olivia.getByPlaceholder('teammate@company.com').fill(BEA.email);
   await olivia.getByRole('button', { name: 'Invite', exact: true }).click();
 
@@ -167,8 +168,9 @@ test('invite: an accept-elsewhere flips the badge in the other context', async (
   await test.step('restore: Olivia removes Bea from the roster', async () => {
     await gotoHydrated(olivia, `/w/${WORKSPACE_ALPHA}/people`);
     const row = olivia.locator('li').filter({ hasText: BEA.name });
-    await row.getByRole('button', { name: 'Remove', exact: true }).click();
-    await row.getByRole('button', { name: 'Really remove?' }).click();
+    await row.getByRole('button', { name: `Actions for ${BEA.name}` }).click();
+    await row.getByRole('menuitem', { name: 'Remove from workspace' }).click();
+    await olivia.getByRole('dialog').getByRole('button', { name: 'Remove' }).click();
     await expect(row).toHaveCount(0, { timeout: 10_000 });
   });
 

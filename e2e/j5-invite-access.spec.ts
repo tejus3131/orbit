@@ -31,11 +31,12 @@ test('invite → the accept page joins the workspace → the roster updates live
 
     let acceptUrl = '';
     await test.step('the owner invites Otto', async () => {
+      await page.getByRole('button', { name: 'Invite people' }).click();
       await page.getByPlaceholder('teammate@company.com').fill(ROLES.outsider.email);
       await page.getByRole('button', { name: 'Invite', exact: true }).click();
-      // No email provider locally: the members page surfaces the accept
-      // link itself (the same URL the email would carry).
-      const link = page.locator('input[readonly]');
+      // No email provider locally: the dialog surfaces the accept link
+      // itself (the same URL the email would carry).
+      const link = page.getByLabel('Invite link');
       await expect(link).toBeVisible();
       acceptUrl = await link.inputValue();
       expect(acceptUrl).toMatch(/^http:\/\/localhost:3000\/invite\//);
@@ -49,6 +50,9 @@ test('invite → the accept page joins the workspace → the roster updates live
     const otto = await ottoCtx.newPage();
     await test.step('Otto accepts and lands in the workspace', async () => {
       await gotoHydrated(otto, acceptUrl);
+      // Opening the link only offers the invite; joining takes the click.
+      await expect(otto.getByRole('heading', { name: 'Seed Alpha' })).toBeVisible();
+      await otto.getByRole('button', { name: 'Join workspace' }).click();
       await expect(otto).toHaveURL(`/w/${WORKSPACE_ALPHA}`);
       // His current workspace is the one he just joined.
       await expect(otto.getByTitle('Switch workspace')).toHaveText(/Seed Alpha/);
@@ -91,8 +95,9 @@ test('invite → the accept page joins the workspace → the roster updates live
       // nothing to remove and the probe below finds no row.)
       if (!failed) await expect(ottoRow).toBeVisible();
       if (await ottoRow.count()) {
-        await ottoRow.getByRole('button', { name: 'Remove' }).click();
-        await restore.getByRole('button', { name: 'Really remove?' }).click();
+        await ottoRow.getByRole('button', { name: 'Actions for Otto Outsider' }).click();
+        await ottoRow.getByRole('menuitem', { name: 'Remove from workspace' }).click();
+        await restore.getByRole('dialog').getByRole('button', { name: 'Remove' }).click();
         // Durability: the same-page disappearance can be the optimistic
         // write (the UI reverts silently when the server rejects — see
         // the #154 bug reports). A fresh load re-reads the roster; the
@@ -259,9 +264,10 @@ test('an expired invite is refused — and only its addressee may accept', async
     let acceptUrl = '';
     await test.step('the owner invites Otto', async () => {
       await gotoHydrated(page, `/w/${WORKSPACE_ALPHA}/people`);
+      await page.getByRole('button', { name: 'Invite people' }).click();
       await page.getByPlaceholder('teammate@company.com').fill(ROLES.outsider.email);
       await page.getByRole('button', { name: 'Invite', exact: true }).click();
-      const link = page.locator('input[readonly]');
+      const link = page.getByLabel('Invite link');
       await expect(link).toBeVisible();
       acceptUrl = await link.inputValue();
     });
