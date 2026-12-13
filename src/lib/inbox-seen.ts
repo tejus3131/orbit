@@ -4,7 +4,7 @@
 // (Same pattern as lib/seen.ts — the version signal re-runs every read.)
 import { createSignal } from 'solid-js';
 
-import type { NotificationRow } from './notifications';
+import { markNotificationSeen, type NotificationRow } from './notifications';
 
 const [version, setVersion] = createSignal(0, { equals: false });
 const seenIds = new Set<string>();
@@ -30,6 +30,12 @@ export function markUnseenOptimistic(...rows: Pick<NotificationRow, 'id' | 'seen
     unseen.set(row.id, row.seen_at);
   }
   setVersion(version() + 1);
+}
+
+/** Read one item: at once here, and on the server behind it. */
+export function readNotification(id: string): void {
+  markSeenOptimistic(id);
+  void markNotificationSeen(id).catch(() => {});
 }
 
 /** A row's effective read state: server value OR the optimistic overlay. */

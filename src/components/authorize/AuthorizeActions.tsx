@@ -59,17 +59,17 @@ export function AuthorizeActions(props: {
         </div>
       </Show>
 
-      <div class="mt-orb-4 flex flex-col gap-orb-2 sm:flex-row-reverse">
+      <div class="mt-orb-4 flex flex-col gap-orb-2 sm:flex-row sm:justify-end">
         <Show when={!props.denied}>
+          <Button variant="secondary" size="lg" onClick={() => props.onDeny()}>
+            Deny
+          </Button>
           <Button
             size="lg"
             onClick={() => props.onAllow()}
             disabled={props.busy || !props.hostConfirmed}
           >
             {props.busy ? 'Connecting…' : 'Allow access'}
-          </Button>
-          <Button variant="secondary" size="lg" onClick={() => props.onDeny()}>
-            Deny
           </Button>
         </Show>
       </div>

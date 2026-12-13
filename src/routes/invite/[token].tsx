@@ -23,6 +23,7 @@ import { broadcastMemberJoined } from '../../lib/workspace-relay';
 import { captureInviteAccepted } from '../../lib/telemetry';
 import { errorMessage } from '../../lib/error-message';
 import { errorCodeOf, type ErrorCode } from '../../lib/errors/catalogue';
+import { isNetworkFailure } from '../../lib/errors/network';
 import { brand } from '../../lib/brand';
 import { workspacePath } from '../../lib/nav/addresses';
 
@@ -32,11 +33,14 @@ export default function AcceptInvite(props: RouteProps<'/invite/:token'>) {
   const [errorCode, setErrorCode] = createSignal<ErrorCode | null>(null);
   const [invite, setInvite] = createSignal<Extract<InvitePreview, { state: 'ok' }> | null>(null);
   const [joining, setJoining] = createSignal(false);
+  // The invite was not refused, we just could not reach it: worth another go.
+  const [retryable, setRetryable] = createSignal(false);
   const offline = useOffline();
 
   /** Genuine failures only — redirects are applied by the router and the
    *  call resolves with no payload. */
-  const fail = (err: unknown) => {
+  const fail = (err: unknown, canRetry = isNetworkFailure(err)) => {
+    setRetryable(canRetry);
     setErrorCode(errorCodeOf(err));
     setError(errorMessage(err, 'Could not accept the invitation'));
   };
@@ -85,17 +89,23 @@ export default function AcceptInvite(props: RouteProps<'/invite/:token'>) {
     }
   };
 
+  const open = async () => {
+    setError(null);
+    setErrorCode(null);
+    setJoining(false);
+    try {
+      const preview = (await previewInvite(props.params.token)) as InvitePreview | undefined;
+      if (preview?.state === 'ok') setInvite(preview);
+      // Nothing to offer: accepting can only refuse, and it says why.
+      else if (preview) await join();
+    } catch (err) {
+      // Refusals come back as a state, so a throw here is a failed read.
+      fail(err, true);
+    }
+  };
+
   onSettled(() => {
-    void (async () => {
-      try {
-        const preview = (await previewInvite(props.params.token)) as InvitePreview | undefined;
-        if (preview?.state === 'ok') setInvite(preview);
-        // Nothing to offer: accepting can only refuse, and it says why.
-        else if (preview) await join();
-      } catch (err) {
-        fail(err);
-      }
-    })();
+    void open();
   });
 
   // The refusal reasons are catalogue codes (0099): expired invites get
@@ -103,11 +113,13 @@ export default function AcceptInvite(props: RouteProps<'/invite/:token'>) {
   // domain no longer allowed) says so; everything else stays the generic
   // invalid-invite card.
   const heading = () =>
-    errorCode() === 'PRECONDITION'
-      ? 'Invite expired'
-      : errorCode() === 'FORBIDDEN'
-        ? "You can't accept this invite"
-        : 'Invitation problem';
+    retryable()
+      ? "Couldn't open the invitation"
+      : errorCode() === 'PRECONDITION'
+        ? 'Invite expired'
+        : errorCode() === 'FORBIDDEN'
+          ? "You can't accept this invite"
+          : 'Invitation problem';
 
   return (
     <main class="mx-auto flex min-h-[80vh] w-full max-w-sm flex-col justify-center px-4 py-orb-6 text-center text-orb-text">
@@ -124,12 +136,18 @@ export default function AcceptInvite(props: RouteProps<'/invite/:token'>) {
                 </p>
                 {/* A refused account's message already says what to do next;
                     the resend hint would point the person the wrong way. */}
-                <Show when={errorCode() !== 'FORBIDDEN'}>
+                <Show when={!retryable() && errorCode() !== 'FORBIDDEN'}>
                   <p class="text-orb-md text-orb-text-2">
                     Ask an admin to resend it — links can be used only once.
                   </p>
                 </Show>
-                <a href="/home" class={buttonClass('primary', 'lg')}>
+                <Show when={retryable()}>
+                  <Button size="lg" disabled={offline()} onClick={() => void open()}>
+                    Retry
+                  </Button>
+                  <OfflineNote label="You’re offline. Retry once you’re connected." />
+                </Show>
+                <a href="/home" class={buttonClass(retryable() ? 'ghost' : 'primary', 'lg')}>
                   Go to {brand.name}
                 </a>
               </>

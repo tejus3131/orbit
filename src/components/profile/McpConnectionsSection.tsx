@@ -22,6 +22,7 @@ export function McpConnectionsSection() {
     try {
       await navigator.clipboard.writeText(MCP_URL);
       setCopied(true);
+      setTimeout(() => setCopied(false), 3000);
     } catch {
       // No clipboard permission: the address is on screen to select.
     }
@@ -78,6 +79,9 @@ export function McpConnectionsSection() {
           <Button variant="secondary" onClick={() => void copy()}>
             {copied() ? 'Copied' : 'Copy address'}
           </Button>
+          <span role="status" class="sr-only">
+            {copied() ? 'Address copied' : ''}
+          </span>
         </div>
         <p class="mt-orb-3">
           <a href="/docs/mcp" class="underline">
