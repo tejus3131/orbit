@@ -50,6 +50,13 @@ notice is not built.
 pages, search inside docs, copy buttons, back returns to the same place.
 The blog link appears only once posts exist.
 
+**Built (#187), blog only:** `/blog`, `/blog/<slug>` and `/blog/rss.xml`.
+A post is one Markdown file in `content/blog` with `title`, `description`,
+`date` and `author`; it is turned into HTML at build time. Publishing also
+needs its sitemap line and its social card (`node scripts/generate-assets.mjs`,
+commit only the new card); a test fails without them. Tags, search, a contents
+list and related posts wait until there are posts that need them.
+
 ### A4 · A broken or private link
 
 | If                  | Then                            |

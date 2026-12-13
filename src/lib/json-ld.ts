@@ -42,3 +42,24 @@ export function landingJsonLd(): string {
     ],
   });
 }
+
+/** One blog post's structured data. Escaped so no title can close the tag. */
+export function postJsonLd(post: {
+  slug: string;
+  title: string;
+  description: string;
+  date: string;
+  author: string;
+}): string {
+  return JSON.stringify({
+    '@context': 'https://schema.org',
+    '@type': 'BlogPosting',
+    headline: post.title,
+    description: post.description,
+    datePublished: post.date,
+    author: { '@type': 'Person', name: post.author },
+    publisher: { '@type': 'Organization', name: brand.name, url: brand.url },
+    url: `${brand.url}/blog/${post.slug}`,
+    image: `${brand.url}/og/blog/${post.slug}.png`,
+  }).replace(/</g, '\\u003c');
+}
