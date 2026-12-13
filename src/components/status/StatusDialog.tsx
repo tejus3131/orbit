@@ -16,7 +16,7 @@ import { Button, IconButton } from '../ui/Button';
 import { Dialog } from '../ui/Dialog';
 import { Field, Input } from '../ui/Input';
 import { Select } from '../ui/Select';
-import { CLEAR_AFTER, minutesFor } from './clear-after';
+import { CLEAR_AFTER, KEEP, minutesFor } from './clear-after';
 
 const EMOJI = ['🌴', '🤒', '🏠', '🎯', '📅', '☕'];
 
@@ -26,7 +26,10 @@ export function StatusDialog(props: { onClose: () => void }) {
   const [emoji, setEmoji] = createSignal(myStatus()?.emoji ?? '');
   const [text, setText] = createSignal(myStatus()?.label ?? '');
   const [dnd, setDnd] = createSignal(Boolean(myStatus()?.dnd));
-  const [clearAfter, setClearAfter] = createSignal('');
+  // Saving an expiring status must not quietly make it permanent.
+  const clearAt = myStatus()?.clearAt ?? null;
+  const running = clearAt !== null && Date.parse(clearAt) > Date.now();
+  const [clearAfter, setClearAfter] = createSignal(running ? KEEP.value : '');
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal<string | null>(null);
 
@@ -56,7 +59,10 @@ export function StatusDialog(props: { onClose: () => void }) {
         class="flex flex-col gap-orb-3"
         onSubmit={(event) => {
           event.preventDefault();
-          void run(() => setStatus({ ...typed(), minutes: minutesFor(clearAfter()) }), true);
+          void run(
+            () => setStatus({ ...typed(), minutes: minutesFor(clearAfter(), new Date(), clearAt) }),
+            true,
+          );
         }}
       >
         <div class="flex gap-orb-2">
@@ -97,7 +103,7 @@ export function StatusDialog(props: { onClose: () => void }) {
           <Select
             aria-label="Clear after"
             value={clearAfter()}
-            options={CLEAR_AFTER}
+            options={running ? [KEEP, ...CLEAR_AFTER] : CLEAR_AFTER}
             onChange={setClearAfter}
           />
         </Field>

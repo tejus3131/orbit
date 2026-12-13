@@ -7,9 +7,21 @@ export const CLEAR_AFTER = [
   { value: 'today', label: 'Today' },
 ];
 
-/** A choice as minutes from `now`; "today" ends at local midnight. */
-export function minutesFor(choice: string, now = new Date()): number | null {
+/** Offered first while the current status still has time to run. */
+export const KEEP = { value: 'keep', label: 'Keep current time' };
+
+/** A choice as minutes from `now`; "today" ends at local midnight, "keep"
+ *  at `clearAt`. */
+export function minutesFor(
+  choice: string,
+  now = new Date(),
+  clearAt: string | null = null,
+): number | null {
   if (choice === '') return null;
+  if (choice === KEEP.value) {
+    if (!clearAt) return null;
+    return Math.max(1, Math.ceil((Date.parse(clearAt) - now.getTime()) / 60_000));
+  }
   if (choice !== 'today') return Number(choice);
   const midnight = new Date(now);
   midnight.setHours(24, 0, 0, 0);
