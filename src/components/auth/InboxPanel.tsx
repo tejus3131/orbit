@@ -33,6 +33,9 @@ export function InboxPanel(props: {
   // The form this replaced held focus: move it here so the change is read out.
   let heading: HTMLHeadingElement | undefined;
 
+  // A success leaves no submission record: the settle hook is the only word of it.
+  props.action.onSettled((submission) => setResent(!submission.error));
+
   onSettled(() => {
     heading?.focus();
     setSentTo(readSentTo());
@@ -67,7 +70,7 @@ export function InboxPanel(props: {
 
       <Show when={props.error}>{(error) => <Alert text={error()} />}</Show>
       <p role="status" class="text-orb-text-2 empty:hidden">
-        {resent() && !props.error ? 'Sent again. Only the newest link works.' : ''}
+        {resent() ? 'Sent again. Only the newest link works.' : ''}
       </p>
 
       <Show when={sentTo()}>
@@ -78,7 +81,7 @@ export function InboxPanel(props: {
             class="flex flex-col aria-busy:pointer-events-none aria-busy:opacity-70"
             onSubmit={() => {
               props.onSend();
-              setResent(true);
+              setResent(false);
               setWait(RESEND_AFTER_S);
             }}
           >

@@ -476,12 +476,30 @@ describe('the inbox panel', () => {
 
     await vi.advanceTimersByTimeAsync(60_000);
     const resend = screen.getByRole('button', { name: 'Send again' }) as HTMLButtonElement;
+    holdNextLinkRequest();
     fireEvent.submit(resend.form!);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(screen.queryByText(/Sent again/)).not.toBeInTheDocument();
+    releaseLink();
     await vi.advanceTimersByTimeAsync(0);
     expect(stubs.signIn).toHaveBeenCalledTimes(1);
     expect(stubs.signIn.mock.calls[0]![0].get('email')).toBe('ada@example.test');
     expect(stubs.signIn.mock.calls[0]![0].get('next')).toBe('/b/roadmap-9');
     expect(screen.getByText(/Sent again/)).toBeInTheDocument();
+  });
+
+  it('does not claim a second send when it was refused', async () => {
+    vi.useFakeTimers();
+    sessionStorage.setItem('ob_signin_sent', JSON.stringify({ email: 'ada@example.test' }));
+    stubs.signIn.mockRejectedValueOnce(new Error('Too many attempts'));
+    at('/auth?sent=1');
+    const screen = renderSignIn();
+    await vi.advanceTimersByTimeAsync(60_000);
+    const resend = screen.getByRole('button', { name: 'Send again' }) as HTMLButtonElement;
+    fireEvent.submit(resend.form!);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(screen.getByRole('alert')).toHaveTextContent('Too many attempts');
+    expect(screen.queryByText(/Sent again/)).not.toBeInTheDocument();
   });
 
   it('keeps the return path when starting over', async () => {
