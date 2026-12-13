@@ -20,7 +20,7 @@
 // opens and reads, and leaves the seed as it found it.
 import { expect, test, type Page, type Request } from './support/test';
 
-import { card, gotoHydrated, liveBoard } from './support/board';
+import { card, gotoHydrated, liveBoard, workspaceCrumb } from './support/board';
 import { authFile, BOARDS, WORKSPACE_ALPHA } from './support/seed';
 
 /** Nothing a network failure could legitimately print. */
@@ -81,7 +81,7 @@ test('offline reads: every cache-backed surface paints from the device, and noth
   // Dashboard → search (its filter data shares ws-detail with the
   // roster) → members. All four route modules the offline leg walks
   // are loaded by the end of this chain.
-  await page.getByTitle('All boards').click();
+  await workspaceCrumb(page).click();
   await expect(page.getByPlaceholder('Search boards…')).toBeVisible();
   await openSearch(page);
   await expect(page.getByPlaceholder('Search title, description, or #number…')).toBeEnabled();
