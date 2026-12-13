@@ -115,7 +115,8 @@ export default function Frame(props: { me: () => MeProfile | null; children: JSX
   createFrameCommands({
     workspaceId,
     workspaces,
-    openPalette: () => setPalette(true),
+    // The same keys close it again.
+    openPalette: () => setPalette((open) => !open),
     openShortcuts: () => setShortcuts(true),
     toggleLeft,
     openYou: () => {

@@ -38,6 +38,7 @@ export const accountPath = (section: AccountSection) => `${HOME}/${section}`;
 export const workspacePath = (workspaceId: string) => `/w/${workspaceId}`;
 export const peoplePath = (workspaceId: string) => `/w/${workspaceId}/people`;
 export const tagsPath = (workspaceId: string) => `/w/${workspaceId}/tags`;
+export const tagPath = (workspaceId: string, tagId: string) => `/w/${workspaceId}/tags/${tagId}`;
 export const settingsPath = (workspaceId: string) => `/w/${workspaceId}/settings`;
 export const agentPath = (tokenId: string) => `${HOME}/agents/${tokenId}`;
 

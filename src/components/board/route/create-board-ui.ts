@@ -345,9 +345,18 @@ export function createBoardUi(
   );
   const openCardId = () => {
     const wanted = mine()?.card ?? null;
-    return wanted && known() === wanted ? wanted : null;
+    if (!wanted) return null;
+    if (known() === wanted) return wanted;
+    // The address just swapped a temp id for the durable one: same card.
+    const op = opened()?.op;
+    return op && view().cards.some((c) => c.id === wanted && c.client_op === op) ? wanted : null;
   };
-  const openCardOp = () => (opened()?.id === openCardId() ? opened()!.op : null);
+  const openCardOp = () => {
+    const id = openCardId();
+    if (!id) return null;
+    if (opened()?.id === id) return opened()!.op;
+    return view().cards.find((c) => c.id === id)?.client_op ?? null;
+  };
   const openCard = (id: string, clientOp: string | null) => {
     setOpened({ id, op: clientOp });
     show({ card: id });
@@ -362,6 +371,21 @@ export function createBoardUi(
     const byOp = op ? view().cards.find((c) => c.client_op === op) : undefined;
     return byOp?.id ?? id;
   };
+  // A card opened as it was created is in the address by its temp id;
+  // swap in the durable one so reload, back and a shared link work.
+  createEffect(
+    () => {
+      const wanted = mine()?.card ?? null;
+      const now = wanted ? openCardResolvedId() : '';
+      return now && now !== wanted ? now : null;
+    },
+    (id) => {
+      if (!id) return;
+      const query = new URLSearchParams(location.search);
+      query.set('card', id);
+      navigate(`${location.pathname}?${query}`, { replace: true });
+    },
+  );
   const [addingIn, setAddingIn] = createSignal<string | null>(null);
   const [renamingBoard, setRenamingBoard] = createSignal(false);
 
