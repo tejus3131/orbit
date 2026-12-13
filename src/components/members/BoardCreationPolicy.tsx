@@ -1,80 +1,78 @@
-// Extracted from the members route (card #137): the owners' board
-// creation policy — the GitHub org-style setting for who may create
-// boards. A panel is its own module so the route stays a wiring file
-// (L5 rule 6).
-import { For, Show } from 'solid-js';
+// Who may create boards (the GitHub org setting): owners choose, everyone
+// else reads the current answer. Saved on click.
+import { For, Show, createSignal } from 'solid-js';
 
-import { updateBoardCreation, type WorkspaceRole } from '../../lib/workspaces';
+import { updateBoardCreation } from '../../lib/workspaces';
 import { errorMessage } from '../../lib/error-message';
+import { showToast } from '../../lib/toasts';
 import { useOffline } from '../../lib/use-offline';
-import { OfflineNote } from '../OfflineNote';
 import type { WorkspaceOpPayload } from '../../lib/workspace-ops';
+import { SettingsSection } from './SettingsSection';
+
+const POLICIES = [
+  { value: 'admins', label: 'Owners and admins' },
+  { value: 'team_admins', label: 'Owners, admins and team admins' },
+  { value: 'everyone', label: 'Everyone' },
+] as const;
+
+type Policy = (typeof POLICIES)[number]['value'];
 
 export function BoardCreationPolicy(props: {
   workspaceId: string;
-  boardCreation: 'admins' | 'team_admins' | 'everyone';
-  myRole: WorkspaceRole | null;
-  onError: (message: string | null) => void;
-  onNotice: (message: string | null) => void;
+  boardCreation: Policy;
+  isOwner: boolean;
   /** Mirror the saved policy on the workspace relay. */
   onRelayTeamOp: (payload: WorkspaceOpPayload) => void;
 }) {
-  // The policy is a server setting relayed to peers — offline the
-  // current choice keeps showing, disabled with the why.
   const offline = useOffline();
-  /** Owners set who can create boards (the GitHub org setting). */
-  const changeBoardCreation = async (policy: 'admins' | 'team_admins' | 'everyone') => {
-    props.onError(null);
+  // The radio being saved; dropped afterwards, so a refused save snaps back.
+  const [pending, setPending] = createSignal<Policy | null>(null);
+  const change = async (policy: Policy) => {
+    setPending(policy);
     try {
       await updateBoardCreation(props.workspaceId, policy);
       // Relay-after-ack: peers (and the dashboard's create button) flip
-      // instantly; the author applies the same op locally since their own
-      // broadcast doesn't loop back.
+      // instantly; the author applies the same op locally.
       props.onRelayTeamOp({ kind: 'ws-policy-changed', boardCreation: policy });
-      props.onNotice(
-        policy === 'admins'
-          ? 'Only owners and admins can create boards'
-          : policy === 'team_admins'
-            ? 'Team admins can create boards ✓'
-            : 'Everyone can create boards ✓',
-      );
+      showToast({ message: 'Saved' });
     } catch (cause) {
-      props.onError(errorMessage(cause, 'Could not save the setting'));
+      showToast({ message: errorMessage(cause, 'Could not save the setting'), tone: 'danger' });
     }
+    setPending(null);
   };
 
   return (
-    <Show when={props.myRole === 'owner'}>
-      <section class="mt-8 rounded-2xl border border-neutral-200 bg-white p-5 dark:border-neutral-800 dark:bg-neutral-900">
-        <h2 class="text-sm font-semibold uppercase tracking-wider text-neutral-400">
-          Board creation <OfflineNote />
-        </h2>
-        <p class="mb-3 mt-1 text-xs text-neutral-400">
-          Who can create boards in this workspace. Owners and admins always can.
-        </p>
-        <div class="flex gap-2">
-          <For each={['admins', 'team_admins', 'everyone'] as const}>
+    <SettingsSection
+      title="Who can create boards"
+      hint={props.isOwner ? undefined : 'Only owners can change this.'}
+    >
+      <Show
+        when={props.isOwner}
+        fallback={
+          <p class="text-orb-md">
+            {POLICIES.find((policy) => policy.value === props.boardCreation)?.label}
+          </p>
+        }
+      >
+        <div class="flex flex-col gap-orb-2" role="radiogroup" aria-label="Who can create boards">
+          <For each={POLICIES}>
             {(policy) => (
-              <button
-                type="button"
-                disabled={offline()}
-                class={`rounded-lg border px-3 py-1.5 text-xs font-medium disabled:cursor-not-allowed ${
-                  props.boardCreation === policy
-                    ? 'border-indigo-400 bg-indigo-50 text-indigo-700 dark:border-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300'
-                    : 'border-neutral-200 text-neutral-500 hover:border-neutral-400 disabled:opacity-50 dark:border-neutral-700 dark:text-neutral-400'
-                }`}
-                onClick={() => void changeBoardCreation(policy)}
-              >
-                {policy === 'admins'
-                  ? 'Owners & admins only'
-                  : policy === 'team_admins'
-                    ? '+ Team admins'
-                    : 'Everyone'}
-              </button>
+              <label class="flex min-h-6 items-center gap-orb-2 text-orb-md">
+                <input
+                  type="radio"
+                  class="accent-(--orb-accent-strong)"
+                  data-orb=""
+                  name="board-creation"
+                  checked={(pending() ?? props.boardCreation) === policy.value}
+                  disabled={offline()}
+                  onChange={() => void change(policy.value)}
+                />
+                {policy.label}
+              </label>
             )}
           </For>
         </div>
-      </section>
-    </Show>
+      </Show>
+    </SettingsSection>
   );
 }

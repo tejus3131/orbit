@@ -1,85 +1,81 @@
-// Extracted from the members route (card #137): the owners' danger zone
-// — the workspace delete. The typed bulk-board purge (0070) left with
-// #268: boards retire instead (nothing is deleted), so the only
-// irreversible op left here is the workspace itself. A panel is its own
-// module so the route stays a wiring file (L5 rule 6).
+// Deleting the workspace (X4), the one irreversible act here: owners only,
+// confirmed by typing its name.
 import { revalidate, useNavigate } from '@solidjs/router';
 import { Show, createSignal } from 'solid-js';
 
-import { deleteWorkspace, type WorkspaceRole } from '../../lib/workspaces';
+import { deleteWorkspace } from '../../lib/workspaces';
 import { errorMessage } from '../../lib/error-message';
 import { useOffline } from '../../lib/use-offline';
-import { OfflineNote } from '../OfflineNote';
+import { Button } from '../ui/Button';
+import { Dialog } from '../ui/Dialog';
+import { Field, Input } from '../ui/Input';
+import { SettingsSection } from './SettingsSection';
 
-export function DangerZone(props: {
-  workspaceId: string;
-  workspaceName: string;
-  myRole: WorkspaceRole | null;
-  onError: (message: string | null) => void;
-}) {
+export function DangerZone(props: { workspaceId: string; workspaceName: string }) {
   const navigate = useNavigate();
-  // The workspace delete is an irreversible server op — offline it says
-  // why, disabled. Nothing here is queueable.
   const offline = useOffline();
-  const [confirmingDeleteWs, setConfirmingDeleteWs] = createSignal(false);
-  const [deletingWs, setDeletingWs] = createSignal(false);
+  const [asking, setAsking] = createSignal(false);
+  const [typed, setTyped] = createSignal('');
+  const [busy, setBusy] = createSignal(false);
+  const [error, setError] = createSignal<string | null>(null);
+  const confirmed = () => typed().trim() === props.workspaceName;
 
-  const deleteWs = async () => {
-    if (deletingWs()) return;
-    setDeletingWs(true);
-    props.onError(null);
+  const remove = async (event: SubmitEvent) => {
+    event.preventDefault();
+    if (!confirmed() || busy()) return;
+    setBusy(true);
+    setError(null);
     try {
       await deleteWorkspace(props.workspaceId);
       revalidate('workspaces');
       revalidate('boards');
       navigate('/home');
     } catch (cause) {
-      props.onError(errorMessage(cause, 'Could not delete the workspace'));
-      setDeletingWs(false);
+      // The refusal names what still holds content.
+      setError(errorMessage(cause, 'Could not delete the workspace'));
+      setBusy(false);
     }
   };
 
   return (
-    <Show when={props.myRole === 'owner'}>
-      <section class="mt-8 border-t border-neutral-200 pt-4 dark:border-neutral-800">
-        <h2 class="text-sm font-semibold uppercase tracking-wider text-red-500">Danger zone</h2>
-        <p class="mt-1 text-xs text-neutral-400">
-          Deleting removes the workspace and every board, card, comment, team, and invite inside it
-          — for everyone. It refuses while any board still holds cards or chat; retire those first
-          (a retired board keeps everything). <OfflineNote />
-        </p>
-        <Show
-          when={confirmingDeleteWs()}
-          fallback={
-            <button
-              type="button"
-              disabled={offline()}
-              class="mt-2 rounded-lg border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50 dark:border-red-900 dark:hover:bg-red-950"
-              onClick={() => setConfirmingDeleteWs(true)}
-            >
-              Delete this workspace…
-            </button>
-          }
-        >
-          <span class="mt-2 flex items-center gap-2">
-            <button
-              type="button"
-              disabled={deletingWs() || offline()}
-              class="rounded-lg bg-red-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-500 disabled:opacity-50"
-              onClick={() => void deleteWs()}
-            >
-              {deletingWs() ? 'Deleting…' : 'Really delete everything?'}
-            </button>
-            <button
-              type="button"
-              class="text-xs font-medium text-neutral-500 hover:text-neutral-700 dark:hover:text-neutral-300"
-              onClick={() => setConfirmingDeleteWs(false)}
-            >
-              Cancel
-            </button>
-          </span>
-        </Show>
-      </section>
-    </Show>
+    <SettingsSection
+      title="Delete workspace"
+      hint="Removes every board, card, comment, team and invite, for everyone."
+    >
+      <Button
+        variant="danger"
+        disabled={offline()}
+        onClick={() => {
+          setTyped('');
+          setError(null);
+          setAsking(true);
+        }}
+      >
+        Delete this workspace…
+      </Button>
+      <Show when={asking()}>
+        <Dialog open title={`Delete ${props.workspaceName}?`} onClose={() => setAsking(false)}>
+          <form class="flex flex-col gap-orb-3" onSubmit={remove}>
+            <p>
+              This can't be undone. It is refused while any board still holds cards or chat: retire
+              those boards first.
+            </p>
+            <Field label={`Type “${props.workspaceName}” to confirm`}>
+              <Input value={typed()} autocomplete="off" onInput={setTyped} />
+            </Field>
+            <Show when={error()}>
+              <p role="alert" class="text-orb-sm text-orb-danger">
+                {error()}
+              </p>
+            </Show>
+            <div class="flex justify-end">
+              <Button type="submit" variant="danger" disabled={!confirmed() || busy() || offline()}>
+                {busy() ? 'Deleting…' : 'Delete workspace'}
+              </Button>
+            </div>
+          </form>
+        </Dialog>
+      </Show>
+    </SettingsSection>
   );
 }
