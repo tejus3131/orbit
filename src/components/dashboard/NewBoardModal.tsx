@@ -11,6 +11,8 @@ import { Field, Input, Textarea } from '../ui/Input';
 import { CONTROL } from '../ui/styles';
 
 export function NewBoardModal(props: {
+  /** Stays mounted while closed, so focus returns to what opened it. */
+  open: boolean;
   name: () => string;
   description: () => string;
   teamId: () => string;
@@ -25,7 +27,7 @@ export function NewBoardModal(props: {
   onSubmit: () => void;
 }) {
   return (
-    <Dialog open title="New board" onClose={() => props.onClose()}>
+    <Dialog open={props.open} title="New board" onClose={() => props.onClose()}>
       <form
         class="flex flex-col gap-orb-3"
         onSubmit={(event) => {

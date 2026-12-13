@@ -56,9 +56,9 @@ export function BoardCard(props: {
           // idle-time while the pointer is over the card.
           onMouseEnter={() => warmBoard(props.board.id)}
         >
-          <p class="pr-orb-6 font-medium leading-snug">{props.board.name}</p>
+          <p class="pr-orb-6 font-medium leading-snug pointer-coarse:pr-11">{props.board.name}</p>
           <Show when={props.board.description}>
-            <p class="mt-orb-1 line-clamp-2 text-orb-sm text-orb-text-2">
+            <p class="mt-orb-1 line-clamp-2 text-orb-sm text-orb-text-2 pointer-coarse:pr-11">
               {props.board.description}
             </p>
           </Show>
@@ -114,7 +114,19 @@ export function BoardCard(props: {
         }
       >
         <span class="absolute top-orb-2 right-orb-2">
-          <Button variant="secondary" size="sm" onClick={() => props.onRetire()}>
+          <Button
+            variant="secondary"
+            size="sm"
+            // It replaces the × under the keyboard: focus follows.
+            ref={(el: HTMLButtonElement) => queueMicrotask(() => el.focus())}
+            onClick={(event) => {
+              // The card is about to go: move on to its neighbour.
+              const card = event.currentTarget.closest('li');
+              const next = card?.nextElementSibling ?? card?.previousElementSibling;
+              props.onRetire();
+              queueMicrotask(() => next?.querySelector('a')?.focus());
+            }}
+          >
             Retire?
           </Button>
         </span>

@@ -115,24 +115,25 @@ function Boards(props: { sync: DashboardSync; workspaceId: string }) {
 
       <OfflineNote label="You’re offline: your boards are here to read" />
 
-      <Show when={showNewBoard()}>
-        <NewBoardModal
-          name={newName}
-          description={newDescription}
-          teamId={teamId}
-          onName={setNewName}
-          onDescription={setNewDescription}
-          onTeamId={setTeamId}
-          myTeams={myTeams}
-          showTeamPicker={myTeams().length > 0 && !isAdmin()}
-          onClose={() => setShowNewBoard(false)}
-          onSubmit={create}
-        />
-      </Show>
+      <NewBoardModal
+        open={showNewBoard()}
+        name={newName}
+        description={newDescription}
+        teamId={teamId}
+        onName={setNewName}
+        onDescription={setNewDescription}
+        onTeamId={setTeamId}
+        myTeams={myTeams}
+        showTeamPicker={myTeams().length > 0 && !isAdmin()}
+        onClose={() => setShowNewBoard(false)}
+        onSubmit={create}
+      />
 
       <BoardsMasonry
         filtered={() => !!query().trim()}
-        canCreate={canCreate}
+        // Not `canCreate`: offline no workspace is current, and an owner
+        // must not read that nothing is shared with them.
+        canCreate={() => mayCreateBoard(workspace())}
         syncing={() =>
           engine.failed().length > 0 || engine.ops().some((op) => op.status === 'inFlight')
         }
