@@ -80,7 +80,6 @@ const harness = (cards: CardView[]) => {
         onAdd={vi.fn()}
         onCancelAdd={vi.fn()}
         onSubmitAdd={vi.fn()}
-        onAddAnother={vi.fn()}
         onRemove={onRemove}
         onRename={vi.fn()}
         onOpenCard={vi.fn()}

@@ -34,7 +34,8 @@ test(
     await expect(page).toHaveURL(`/auth?next=${encodeURIComponent(boardPath)}`);
     await signInWithMagicLink(page, ADMIN.email);
 
-    await expect(page).toHaveURL(boardPath);
+    // The entry address replaces itself with `/w/:ws/b/:board`; either counts.
+    await expect(page).toHaveURL(new RegExp(`${boardPath}$`));
     // Editors see the board name as its rename control.
     await expect(page.getByRole('button', { name: 'Roadmap', exact: true })).toBeVisible();
   },

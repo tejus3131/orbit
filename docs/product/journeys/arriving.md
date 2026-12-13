@@ -62,12 +62,12 @@ same spot with typed text intact. Never an empty board that looks real.
 ### C1 · Open an invite link
 
 **Wants:** to see who is asking, then join.
-**Today:** signed out, you sign in first; signed in, opening the link joins
-at once.
+**Today:** signed out, you sign in first. Signed in, one screen says who
+invited you, which workspace, your role and which email, with **Join** and
+**Not now**.
 **Proposed:** one screen first: **who**, **which workspace**, **your
 role**, **which email**, and what stays if you later leave (see
-[Leaving](./leaving.md)). **Join** or **Not now** **(new: reading an
-invite without accepting it)**. Signed out, the same screen shows and Join
+[Leaving](./leaving.md)). **Join** or **Not now**. Signed out, the same screen shows and Join
 leads through sign-in and back. After joining: D3.
 
 ### C2 · Sign up with an invite waiting
