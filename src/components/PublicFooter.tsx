@@ -1,25 +1,40 @@
 // The footer of the public pages: the other public pages and nothing from the
 // app (ADR-0036). A blog link joins when the blog does.
-import { brand } from '../lib/brand';
-import { CONTACT, PRIVACY, TERMS } from '../lib/nav/addresses';
+import { For } from 'solid-js';
 
-const LINK = 'hover:text-orb-text underline-offset-2 hover:underline';
+import { brand } from '../lib/brand';
+import { CONTACT, MCP_DOCS, PRIVACY, TERMS } from '../lib/nav/addresses';
+import { FOCUS } from './ui/styles';
+
+const LINKS = [
+  { href: MCP_DOCS, label: 'Docs' },
+  { href: TERMS, label: 'Terms' },
+  { href: PRIVACY, label: 'Privacy' },
+  { href: CONTACT, label: 'Contact' },
+  { href: brand.social[0]!, label: 'Source' },
+];
 
 export function PublicFooter() {
   return (
-    <footer class="mx-auto max-w-3xl px-4 py-8 text-center text-xs text-neutral-500 dark:text-neutral-400">
-      <nav aria-label="About" class="flex flex-wrap justify-center gap-x-4 gap-y-1">
-        <a href={TERMS} class={LINK}>
-          Terms
-        </a>
-        <a href={PRIVACY} class={LINK}>
-          Privacy
-        </a>
-        <a href={CONTACT} class={LINK}>
-          Contact
-        </a>
-      </nav>
-      <p class="mt-2">© {brand.name}</p>
+    <footer class="border-t border-orb-line">
+      <div class="mx-auto flex max-w-5xl flex-col gap-orb-3 px-orb-4 py-orb-6 text-orb-sm text-orb-text-2">
+        <nav aria-label="About" class="-mx-orb-2 flex flex-wrap">
+          <For each={LINKS}>
+            {(link) => (
+              <a
+                href={link.href}
+                class={`flex min-h-11 items-center rounded-orb-sm px-orb-2 underline-offset-2 hover:text-orb-text hover:underline ${FOCUS}`}
+              >
+                {link.label}
+              </a>
+            )}
+          </For>
+        </nav>
+        <p>
+          © {brand.name}. Source-available under the PolyForm Noncommercial License 1.0.0: free for
+          personal, research and noncommercial use; commercial use needs a separate licence.
+        </p>
+      </div>
     </footer>
   );
 }

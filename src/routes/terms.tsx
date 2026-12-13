@@ -11,6 +11,18 @@ export default function Terms() {
       description={`The terms governing your use of ${brand.name}: accounts, acceptable use, content ownership, liability, and termination.`}
       path="/terms"
       updated="November 28, 2026"
+      contents={[
+        'Acceptance and eligibility',
+        'Accounts and security',
+        'The service',
+        'Your content',
+        'Acceptable use',
+        'Disclaimers',
+        'Limitation of liability',
+        'Termination and your data',
+        'Changes to these terms',
+        'Governing law',
+      ]}
     >
       <p>
         These terms govern your use of {brand.name}, a realtime kanban board service operated by{' '}
