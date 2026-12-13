@@ -144,7 +144,7 @@ test('a tag rename reaches the board chips with zero refetches', async ({ page, 
   // The drawer's tag chips live on its Settings tab (the chat tab is
   // comments) — and the editor's chip carries its remove button
   // inside, so the chip's text is "#perf×" (substring matching).
-  await drawer.getByRole('button', { name: '⚙ Settings' }).click();
+  await drawer.getByRole('tab', { name: 'Details' }).click();
   const drawerChip = drawer.getByText('#perf');
   await expect(drawerChip).toBeVisible();
   // Let the opened streams settle — the ws-detail stream re-keys from

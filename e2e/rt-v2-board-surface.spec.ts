@@ -124,38 +124,35 @@ test("a teammate's card changes arrive through the topic with zero snapshot read
   await test.step('rename the card', async () => {
     const renamed = `${title} renamed`;
     await card(olivia, title).click();
-    await drawer.getByRole('button', { name: '⚙ Settings' }).click();
-    const titleInput = drawer
-      .getByText('Title', { exact: true })
-      .locator('..')
-      .getByRole('textbox');
+    await drawer.getByRole('tab', { name: 'Details' }).click();
+    const titleInput = drawer.getByRole('textbox', { name: 'Title' });
     await titleInput.fill(renamed);
     await titleInput.press('Enter');
     await expect(card(olivia, renamed)).toBeVisible();
     await scrollToCard(page, renamed);
     await expect(card(page, renamed)).toBeVisible({ timeout: 10_000 });
-    await drawer.getByRole('button', { name: '×' }).click();
+    await drawer.getByRole('button', { name: 'Close', exact: true }).click();
     await expect(drawer).toBeHidden();
   });
 
   await test.step('assign Mia', async () => {
     const renamed = `${title} renamed`;
     await card(olivia, renamed).click();
-    await drawer.getByRole('button', { name: '⚙ Settings' }).click();
+    await drawer.getByRole('tab', { name: 'Details' }).click();
     await drawer.getByRole('button', { name: '+ Assign' }).click();
     await drawer.getByRole('button', { name: 'Mia Member' }).click();
     // The author's own echo retires; the observer reads the same join row.
     await expect(drawer.getByTitle('Unassign Mia Member')).toBeVisible();
-    await drawer.getByRole('button', { name: '×' }).click();
+    await drawer.getByRole('button', { name: 'Close', exact: true }).click();
     await expect(drawer).toBeHidden();
     // Mia's drawer reads the store the engine's merge ingested (the
     // drawer opens on chat — the assignees live on the settings tab).
     await scrollToCard(page, renamed);
     await card(page, renamed).click();
     const miaDrawer = page.getByRole('complementary');
-    await miaDrawer.getByRole('button', { name: '⚙ Settings' }).click();
+    await miaDrawer.getByRole('tab', { name: 'Details' }).click();
     await expect(miaDrawer.getByTitle('Unassign Mia Member')).toBeVisible({ timeout: 10_000 });
-    await miaDrawer.getByRole('button', { name: '×' }).click();
+    await miaDrawer.getByRole('button', { name: 'Close', exact: true }).click();
     await expect(miaDrawer).toBeHidden();
   });
 
@@ -163,7 +160,7 @@ test("a teammate's card changes arrive through the topic with zero snapshot read
     const renamed = `${title} renamed`;
     const tagName = `rt2-${run}`;
     await card(olivia, renamed).click();
-    await drawer.getByRole('button', { name: '⚙ Settings' }).click();
+    await drawer.getByRole('tab', { name: 'Details' }).click();
     await drawer.getByPlaceholder('+ tag…').fill(tagName);
     // A unique name: the create-with-description form, then Create & add.
     await drawer.getByRole('button', { name: `+ Create “${tagName}”` }).click();
@@ -171,16 +168,16 @@ test("a teammate's card changes arrive through the topic with zero snapshot read
     await expect(drawer.getByText(`#${tagName}`).first()).toBeVisible();
     // The drawer-close × (the header's; the chip's remove × is named the
     // same but sits later in the DOM).
-    await drawer.getByRole('button', { name: '×' }).first().click();
+    await drawer.getByRole('button', { name: 'Close', exact: true }).first().click();
     await expect(drawer).toBeHidden();
     // The attach folds as a card-touch on BOTH sides — resolved by the
     // fold's card-view fetch, never a snapshot refetch (asserted below).
     await scrollToCard(page, renamed);
     await card(page, renamed).click();
     const miaDrawer = page.getByRole('complementary');
-    await miaDrawer.getByRole('button', { name: '⚙ Settings' }).click();
+    await miaDrawer.getByRole('tab', { name: 'Details' }).click();
     await expect(miaDrawer.getByText(`#${tagName}`).first()).toBeVisible({ timeout: 10_000 });
-    await miaDrawer.getByRole('button', { name: '×' }).first().click();
+    await miaDrawer.getByRole('button', { name: 'Close', exact: true }).first().click();
     await expect(miaDrawer).toBeHidden();
   });
 
@@ -201,12 +198,12 @@ test("a teammate's card changes arrive through the topic with zero snapshot read
   await test.step('resolve the card', async () => {
     const renamed = `${title} renamed`;
     await card(olivia, renamed).click();
-    await drawer.getByRole('button', { name: '✓ Resolve' }).click();
+    await drawer.getByRole('button', { name: 'Finish', exact: true }).click();
     await expect(card(olivia, renamed)).toHaveCount(0);
     await expect(card(page, renamed)).toHaveCount(0, { timeout: 10_000 });
     // The open drawer overlays the list row's tail — close it before the
     // next step reaches for '+ Add list' underneath it.
-    await drawer.getByRole('button', { name: '×' }).first().click();
+    await drawer.getByRole('button', { name: 'Close', exact: true }).first().click();
     await expect(drawer).toBeHidden();
   });
 

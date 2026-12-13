@@ -5,7 +5,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(14);
+select plan(15);
 
 create function pg_temp.as_user(p_user uuid) returns void language plpgsql as $$
 begin
@@ -115,6 +115,28 @@ select is(
     where id in ('5eed0000-0000-4000-800a-0000000049a1', '5eed0000-0000-4000-800a-0000000049a2')
       and seen_at is not null),
   1, 'only the reader''s row');
+
+-- Opening the board reads its notes, never a request still to be answered.
+reset role;
+select public.notify(jsonb_build_array(
+  jsonb_build_object('id', '5eed0000-0000-4000-800a-0000000049c1',
+    'user_id', '5eed0000-0000-4000-8000-000000000004', 'kind', 'access_request',
+    'board_id', '5eed0000-0000-4000-8003-000000000001',
+    'actor_id', '5eed0000-0000-4000-8000-000000000001',
+    'subject_id', '5eed0000-0000-4000-8000-000000000001'),
+  jsonb_build_object('id', '5eed0000-0000-4000-800a-0000000049c2',
+    'user_id', '5eed0000-0000-4000-8000-000000000004', 'kind', 'access_granted',
+    'board_id', '5eed0000-0000-4000-8003-000000000001',
+    'actor_id', '5eed0000-0000-4000-8000-000000000001')));
+select pg_temp.as_user('5eed0000-0000-4000-8000-000000000004');
+select public.mark_notifications_seen(p_board_id => '5eed0000-0000-4000-8003-000000000001');
+reset role;
+select results_eq(
+  $$select seen_at is null from public.notifications
+     where id in ('5eed0000-0000-4000-800a-0000000049c1', '5eed0000-0000-4000-800a-0000000049c2')
+     order by id$$,
+  $$values (true), (false)$$,
+  'opening a board reads its notes but not an access request');
 
 select * from finish();
 rollback;

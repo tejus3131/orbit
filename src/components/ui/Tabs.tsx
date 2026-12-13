@@ -13,6 +13,8 @@ export function Tabs(props: {
   value: string;
   onChange: (id: string) => void;
   children: JSX.Element;
+  /** Take the parent's height; the panel then scrolls its own content. */
+  fill?: boolean;
 }) {
   const base = createUniqueId();
   const tabId = (id: string) => `${base}-tab-${id}`;
@@ -25,11 +27,11 @@ export function Tabs(props: {
     document.getElementById(tabId(next.id))?.focus();
   };
   return (
-    <div>
+    <div class={{ 'flex min-h-0 flex-1 flex-col': props.fill }}>
       <div
         role="tablist"
         aria-label={props.label}
-        class="flex gap-orb-1 border-b border-orb-line"
+        class={['flex gap-orb-1 border-b border-orb-line', { 'px-orb-3': props.fill }]}
         onKeyDown={(event) => {
           if (event.key === 'ArrowRight') step(event, 1);
           if (event.key === 'ArrowLeft') step(event, -1);
@@ -66,7 +68,11 @@ export function Tabs(props: {
         id={`${base}-panel`}
         aria-labelledby={tabId(props.value)}
         tabindex={0}
-        class={['py-orb-3 text-orb-md text-orb-text', FOCUS]}
+        class={[
+          'text-orb-md text-orb-text',
+          props.fill ? 'flex min-h-0 flex-1 flex-col' : 'py-orb-3',
+          FOCUS,
+        ]}
       >
         {props.children}
       </div>

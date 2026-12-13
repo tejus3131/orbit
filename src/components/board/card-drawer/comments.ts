@@ -299,7 +299,12 @@ export function createCardComments(
     () => [cardIdNow(), card()?.client_op ?? null, commentDraft()] as const,
     ([cardId, op, text], prev) => {
       if (!cardId) return;
-      if (!prev || prev[0] === cardId) {
+      // Opening the drawer restores; saving first would wipe the stored text.
+      if (!prev) {
+        setCommentDraft(loadDraft(`comment:${cardId}`));
+        return;
+      }
+      if (prev[0] === cardId) {
         saveDraft(`comment:${cardId}`, text);
         return;
       }

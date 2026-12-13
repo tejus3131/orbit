@@ -104,8 +104,10 @@ Notifications of kind `invite`, `role_changed`, `team_added`,
   the row menu), Teams (create, deactivate, reinstate) and Invites
   (admins: copy, resend, revoke). `?tab=` keeps the tab across back and
   refresh. **Invite people** takes several addresses at once.
-- `/w/[workspaceId]/settings`: rename, leave, board-creation policy,
-  invite allowlist, retired boards (Revive, `#268`), danger zone.
+- `/w/[workspaceId]/settings`: name, board-creation policy, invite
+  domains, retired boards (Revive, `#268`), leave (not owners) and delete
+  (owners, confirmed by typing the name). Members who aren't owners read the
+  settings, with a note that only owners change them.
 - `/t/[teamId]`: a team page.
 - `/invite/[token]`: accept an invite after sign-in.
 - Signed-out visits to `/w/…` redirect to sign-in and come back

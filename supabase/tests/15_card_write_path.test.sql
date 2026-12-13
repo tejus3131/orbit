@@ -223,9 +223,10 @@ select is(pg_temp.mcp('5eed0000-0000-4000-8000-000000000001'::uuid, 'unresolve_c
           'true', 'mcp: the same unresolve through mcp_exec');
 
 -- The whole trail: identical kinds + details across the two paths.
-select is((select coalesce(jsonb_agg(jsonb_build_object('kind', kind, 'detail', detail) order by id), '[]'::jsonb)
+-- A mention's href names its own card, so it differs between the twins.
+select is((select coalesce(jsonb_agg(jsonb_build_object('kind', kind, 'detail', detail - 'href') order by id), '[]'::jsonb)
              from public.events where card_id = (select web_id from twins)),
-          (select coalesce(jsonb_agg(jsonb_build_object('kind', kind, 'detail', detail) order by id), '[]'::jsonb)
+          (select coalesce(jsonb_agg(jsonb_build_object('kind', kind, 'detail', detail - 'href') order by id), '[]'::jsonb)
              from public.events where card_id = (select mcp_id from twins)),
           'the full trail is identical across the two write paths');
 

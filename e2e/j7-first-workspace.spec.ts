@@ -66,7 +66,7 @@ test('a failed create shows the error, keeps the typed name, and succeeds on ret
 
   // Not silence: the card says the create failed (the #235 symptom was
   // "no error" — this assertion is the regression line for it).
-  await expect(page.locator('p.text-red-500').filter({ hasText: /failed/i })).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: /failed/i })).toBeVisible();
   // The form keeps what was typed — the person may edit and retry, not
   // retype.
   await expect(page.getByPlaceholder('e.g. Acme')).toHaveValue(name);

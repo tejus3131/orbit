@@ -1,0 +1,59 @@
+// How the inbox reads: several events on one thing are one item (journeys:
+// Notifications, K2). Requests and invites each need their own answer, so
+// they never fold.
+import type { NotificationRow } from './notifications';
+
+export type InboxFilter = 'all' | 'mentions' | 'assigned' | 'requests' | 'invites';
+
+export const INBOX_FILTERS: { id: InboxFilter; label: string; kinds: NotificationRow['kind'][] }[] =
+  [
+    { id: 'all', label: 'Everything', kinds: [] },
+    { id: 'mentions', label: 'Mentions', kinds: ['mention'] },
+    { id: 'assigned', label: 'Assigned', kinds: ['assignment'] },
+    {
+      id: 'requests',
+      label: 'Requests',
+      kinds: ['access_request', 'access_provided', 'access_denied', 'access_granted'],
+    },
+    { id: 'invites', label: 'Invites', kinds: ['invite'] },
+  ];
+
+export function matchesFilter(row: Pick<NotificationRow, 'kind'>, filter: InboxFilter): boolean {
+  const kinds = INBOX_FILTERS.find((entry) => entry.id === filter)?.kinds ?? [];
+  return kinds.length === 0 || kinds.includes(row.kind);
+}
+
+const FOLDS = new Set<NotificationRow['kind']>(['mention', 'assignment', 'comment', 'chat']);
+
+export type InboxGroup = { key: string; rows: NotificationRow[] };
+
+/** Newest-first rows in, newest-first groups out. */
+export function groupRows(rows: NotificationRow[]): InboxGroup[] {
+  const groups = new Map<string, InboxGroup>();
+  for (const row of rows) {
+    const thing = FOLDS.has(row.kind) ? (row.card_id ?? row.board_id) : null;
+    const key = thing ?? row.id;
+    const group = groups.get(key);
+    if (group) group.rows.push(row);
+    else groups.set(key, { key, rows: [row] });
+  }
+  return [...groups.values()];
+}
+
+/** "Asha and 1 more on #12" when several people touched one thing, else null. */
+export function crowdLine(group: InboxGroup): string | null {
+  const names = [...new Set(group.rows.map((row) => row.actor_name ?? 'Someone'))];
+  if (names.length < 2) return null;
+  const row = group.rows[0]!;
+  const where = row.card_number !== null ? `#${row.card_number}` : (row.board_name ?? 'a board');
+  return `${names[0]} and ${names.length - 1} more on ${where}`;
+}
+
+export function shortAge(iso: string, now = Date.now()): string {
+  const minutes = Math.floor((now - +new Date(iso)) / 60_000);
+  if (minutes < 1) return 'now';
+  if (minutes < 60) return `${minutes}m`;
+  if (minutes < 60 * 24) return `${Math.floor(minutes / 60)}h`;
+  if (minutes < 60 * 24 * 7) return `${Math.floor(minutes / (60 * 24))}d`;
+  return new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}
