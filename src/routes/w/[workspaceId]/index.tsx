@@ -12,15 +12,14 @@ import { NewBoardModal } from '../../../components/dashboard/NewBoardModal';
 import { useBoards } from '../../../components/frame/boards-context';
 import { Page } from '../../../components/frame/Page';
 import { SignedInOnly } from '../../../components/home/SignedInOnly';
-import { Block, BlockFailure, LIST, ROW, createBlockRead } from '../../../components/home/Block';
+import { ActivityFeed } from '../../../components/home/ActivityFeed';
+import { GetStarted } from '../../../components/home/GetStarted';
 import { OfflineNote } from '../../../components/OfflineNote';
 import { refusedOffline } from '../../../components/OfflineToast';
 import { StatusPage } from '../../../components/StatusPage';
-import { activitySentence, workspaceActivity } from '../../../lib/activity';
 import { getMe } from '../../../lib/auth';
 import { brand } from '../../../lib/brand';
 import { useEntities } from '../../../lib/entity-store';
-import { boardPath } from '../../../lib/nav/addresses';
 import { captureDashboardEmptyShown } from '../../../lib/telemetry';
 import { useOffline } from '../../../lib/use-offline';
 import { mayCreateBoard } from '../../../lib/workspaces/rights';
@@ -158,47 +157,6 @@ function Boards(props: { sync: DashboardSync; workspaceId: string }) {
   );
 }
 
-function Activity(props: { workspaceId: string }) {
-  const activity = createBlockRead(() => props.workspaceId, workspaceActivity);
-  return (
-    <>
-      <BlockFailure when={activity.failed()} what="the activity" onRetry={activity.retry} />
-      <Show when={(activity.data()?.length ?? 0) > 0}>
-        <Block title="Recent activity">
-          <ul class={LIST}>
-            <For each={activity.data() ?? []}>
-              {(line) => {
-                const when = new Date(line.at).toLocaleDateString(undefined, {
-                  month: 'short',
-                  day: 'numeric',
-                });
-                const body = () => (
-                  <>
-                    <span class="min-w-0 flex-1 truncate">{activitySentence(line)}</span>
-                    <span class="text-orb-sm text-orb-text-3">{when}</span>
-                  </>
-                );
-                return (
-                  <li data-scroll-item={String(line.id)}>
-                    <Show when={line.board_id} fallback={<span class={ROW}>{body()}</span>}>
-                      <a
-                        class={ROW}
-                        href={`${boardPath(line.board_id!, props.workspaceId)}${line.card_id ? `?card=${line.card_id}` : ''}`}
-                      >
-                        {body()}
-                      </a>
-                    </Show>
-                  </li>
-                );
-              }}
-            </For>
-          </ul>
-        </Block>
-      </Show>
-    </>
-  );
-}
-
 export default function WorkspaceOverview(props: RouteProps<'/w/:workspaceId'>) {
   const me = createMemo(() => getMe());
   return (
@@ -230,7 +188,17 @@ function Overview(props: { workspaceId: string }) {
               }
             >
               <Boards sync={ready()} workspaceId={props.workspaceId} />
-              <Activity workspaceId={props.workspaceId} />
+              <Show when={ready().wsMembers().length === 1}>
+                <GetStarted
+                  workspaceId={props.workspaceId}
+                  boardId={
+                    ready()
+                      .allBoards()
+                      .find((board) => board.workspace_id === props.workspaceId)?.id
+                  }
+                />
+              </Show>
+              <ActivityFeed workspaceId={props.workspaceId} meId={ready().me()?.id ?? ''} />
             </Show>
           )}
         </Show>

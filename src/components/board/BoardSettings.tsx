@@ -75,7 +75,7 @@ export function BoardSettings(props: {
 
   // Escape closes (same affordance as the card drawer).
   const onKey = (event: KeyboardEvent) => {
-    if (event.key === 'Escape') props.onClose();
+    if (event.key === 'Escape' && !event.defaultPrevented) props.onClose();
   };
   document.addEventListener('keydown', onKey);
   onCleanup(() => document.removeEventListener('keydown', onKey));
