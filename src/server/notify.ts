@@ -99,13 +99,15 @@ async function contextFor(supabase: Client, row: NewNotification): Promise<Ctx> 
   const actorId = row.actorId ?? null;
   const subjectId = row.subjectId ?? null;
   // Board-scope rows (chat + its mentions) land with the chat panel open.
-  const url = boardId
-    ? cardId
-      ? `/b/${boardId}?card=${cardId}${
-          row.kind === 'comment' || row.kind === 'mention' ? '&tab=comments' : ''
-        }`
-      : `/b/${boardId}?chat=1`
-    : '/home';
+  const url = row.href
+    ? row.href
+    : boardId
+      ? cardId
+        ? `/b/${boardId}?card=${cardId}${
+            ['comment', 'mention', 'chat'].includes(row.kind) ? '&tab=comments' : ''
+          }`
+        : `/b/${boardId}?chat=1`
+      : '/home';
   const teamId = row.subjectTeamId ?? null;
   const [board, card, actor, subject, team] = await Promise.all([
     boardId

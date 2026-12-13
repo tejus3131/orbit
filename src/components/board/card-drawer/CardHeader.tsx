@@ -96,7 +96,13 @@ export function CardHeader(props: {
               <Button variant="secondary" size="sm" onClick={() => props.onSave(true)}>
                 Use mine
               </Button>
-              <Button variant="ghost" size="sm" onClick={() => props.onDiscard()}>
+              <Button
+                variant="ghost"
+                size="sm"
+                // A press must not blur the title first (that saves it).
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => props.onDiscard()}
+              >
                 Discard
               </Button>
             </div>

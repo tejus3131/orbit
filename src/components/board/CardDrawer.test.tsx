@@ -767,6 +767,24 @@ describe('CardDrawer editing', () => {
     utils.unmount();
   });
 
+  it('takes a second Enter to replace a teammate rename', async () => {
+    const onUpdate = vi.fn();
+    const utils = open(onUpdate);
+    await settle();
+    const field = utils.getByRole('textbox', { name: 'Title' });
+    fireEvent.input(field, { target: { value: 'Mine' } });
+    utils.setCards((draft) => {
+      draft.list[0] = card('c1', { title: 'Theirs' });
+    });
+    await settle();
+    fireEvent.keyDown(field, { key: 'Enter' });
+    await settle();
+    expect(onUpdate).not.toHaveBeenCalled();
+    fireEvent.keyDown(field, { key: 'Enter' });
+    expect(onUpdate).toHaveBeenCalledWith('c1', { title: 'Mine' }, null);
+    utils.unmount();
+  });
+
   it('Escape in the description editor leaves the editor, not the drawer', async () => {
     const onClose = vi.fn();
     const utils = open(vi.fn(), onClose);

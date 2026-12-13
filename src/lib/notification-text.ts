@@ -163,7 +163,7 @@ export function notificationHref(row: NotificationRow): string {
     default:
       if (row.card_id) {
         // Comments and mentions open on the conversation.
-        const tab = row.kind === 'comment' || row.kind === 'mention' ? '&tab=comments' : '';
+        const tab = ['comment', 'mention', 'chat'].includes(row.kind) ? '&tab=comments' : '';
         return `/b/${row.board_id}?card=${row.card_id}${tab}`;
       }
       // Board-scope rows (chat + its mentions) land with the chat open.

@@ -100,7 +100,8 @@ export function createEditDrafts(
     if (gone || !title) return;
     const text = oneLine(title.draft);
     if (!text || text === shown.title) return dropTitle();
-    if (!explicit && clashes(title, shown.title)) return void setTitleHeld(true);
+    // A rename is replaced only once it has been shown: the second Enter.
+    if (clashes(title, shown.title) && !(explicit && titleHeld())) return void setTitleHeld(true);
     if (connectivity() === 'offline' || !update({ title: text })) return void setTitleHeld(true);
     dropTitle();
   };
