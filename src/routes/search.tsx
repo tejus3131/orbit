@@ -1,6 +1,6 @@
 import { Title } from '@solidjs/meta';
 import { useSearchParams } from '@solidjs/router';
-import { Show, createEffect, createMemo, createSignal } from 'solid-js';
+import { Show, createEffect, createMemo, createSignal, onSettled } from 'solid-js';
 
 import { Page } from '../components/frame/Page';
 import { MembershipWatch } from '../components/MembershipWatch';
@@ -44,6 +44,9 @@ export default function SearchPage() {
   const workspaceId = () => workspaces().find((w) => w.current)?.id ?? '';
   const me = createMemo(() => getMe());
   const offline = useOffline();
+  // `autofocus` only fires on a full load. Focusing must not undo back's scroll.
+  let box: HTMLInputElement | undefined;
+  onSettled(() => void box?.focus({ preventScroll: true }));
 
   // LIVE: access and name changes reshape the filters and re-run the search.
   const [detail, setDetail] = createSignal<WorkspaceDetail | null>(null);
@@ -207,7 +210,7 @@ export default function SearchPage() {
           type="search"
           aria-label="Search cards"
           placeholder="Words, #12, board:… tag:… assignee:me is:finished"
-          autofocus
+          ref={(element: HTMLInputElement) => (box = element)}
           autocomplete="off"
           value={query()}
           onInput={change}
@@ -215,52 +218,68 @@ export default function SearchPage() {
         <SearchFilterBar query={query()} onQuery={change} detail={detail()} />
 
         <PanelBoundary name="search" route="search">
-          <p role="status" class="text-orb-sm text-orb-text-3">
-            <Show when={offline()}>Offline: searching the cards saved on this device. </Show>
-            <Show
-              when={current()}
-              fallback={<Show when={!failed() && !unreadable()}>Searching…</Show>}
-            >
-              {count()}
+          <Show
+            when={workspaceId()}
+            fallback={
+              <EmptyState
+                icon="magnifying-glass"
+                title="Pick a workspace to search"
+                body="Search looks through one workspace at a time."
+                action={
+                  <a href="/" class="underline">
+                    Choose a workspace
+                  </a>
+                }
+              />
+            }
+          >
+            <p role="status" class="text-orb-sm text-orb-text-3">
+              <Show when={offline()}>Offline: searching the cards saved on this device. </Show>
+              <Show
+                when={current()}
+                fallback={<Show when={!failed() && !unreadable()}>Searching…</Show>}
+              >
+                {count()}
+              </Show>
+            </p>
+            <Show when={unreadable()}>
+              <ErrorState
+                title="Search could not start"
+                body="This workspace could not be read. Nothing was changed."
+                onRetry={() => {
+                  setUnreadable(false);
+                  setRetries((n) => n + 1);
+                }}
+              />
             </Show>
-          </p>
-          <Show when={unreadable()}>
-            <ErrorState
-              title="Search could not start"
-              body="This workspace could not be read. Nothing was changed."
-              onRetry={() => {
-                setUnreadable(false);
-                setRetries((n) => n + 1);
-              }}
-            />
-          </Show>
-          <Show when={failed()}>
-            <ErrorState
-              title="Search failed"
-              body="Nothing was changed. The results below may be old."
-              onRetry={() => setRetries((n) => n + 1)}
-            />
-          </Show>
-          <div aria-busy={current() ? undefined : 'true'} class={{ 'opacity-60': !current() }}>
-            <SearchResults hits={hits()} workspaceId={workspaceId()} detail={detail()} />
-          </div>
-          <Show when={current() && hits().length === 0 && !failed()}>
-            <EmptyState
-              icon="magnifying-glass"
-              title={
-                resolved()?.unknown.length
-                  ? `Nothing here is called ${resolved()!.unknown.join(', ')}`
-                  : 'No cards match'
-              }
-              body="Try fewer words or filters."
-              action={
-                <Show when={query()}>
-                  <Button variant="secondary" onClick={() => change('')}>
-                    Clear all
-                  </Button>
-                </Show>
-              }
-            />
+            <Show when={failed()}>
+              <ErrorState
+                title="Search failed"
+                body="Nothing was changed. The results below may be old."
+                onRetry={() => setRetries((n) => n + 1)}
+              />
+            </Show>
+            <div aria-busy={current() ? undefined : 'true'} class={{ 'opacity-60': !current() }}>
+              <SearchResults hits={hits()} workspaceId={workspaceId()} detail={detail()} />
+            </div>
+            <Show when={current() && hits().length === 0 && !failed()}>
+              <EmptyState
+                icon="magnifying-glass"
+                title={
+                  resolved()?.unknown.length
+                    ? `Nothing here is called ${resolved()!.unknown.join(', ')}`
+                    : 'No cards match'
+                }
+                body="Try fewer words or filters."
+                action={
+                  <Show when={query()}>
+                    <Button variant="secondary" onClick={() => change('')}>
+                      Clear all
+                    </Button>
+                  </Show>
+                }
+              />
+            </Show>
           </Show>
         </PanelBoundary>
       </div>

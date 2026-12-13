@@ -80,9 +80,10 @@ export function SearchFilterBar(props: {
   const named = (rows: readonly { name: string }[] | undefined): Option[] =>
     (rows ?? []).map((row) => ({ value: row.name, label: row.name }));
   const people = (): Option[] =>
-    (props.detail?.members ?? []).flatMap((m) =>
-      m.display_name ? [{ value: m.display_name, label: m.display_name }] : [],
-    );
+    (props.detail?.members ?? []).flatMap((m) => {
+      const name = m.display_name || m.email;
+      return name ? [{ value: name, label: name }] : [];
+    });
 
   return (
     <div class="flex flex-wrap items-center gap-orb-2">
@@ -119,7 +120,10 @@ export function SearchFilterBar(props: {
         label="Tag"
         options={[{ value: 'none', label: 'No tags' }, ...named(props.detail?.tags)]}
         selected={parsed().tag}
-        onChange={set('tag')}
+        // "No tags" and a tag can never both hold: the newest pick wins.
+        onChange={(values) =>
+          set('tag')(values.at(-1) === 'none' ? ['none'] : values.filter((v) => v !== 'none'))
+        }
       />
       <FilterMenu
         label="Priority"

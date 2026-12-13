@@ -46,6 +46,16 @@ describe('the search query', () => {
     expect(unknown).toEqual(['tag:nope']);
   });
 
+  it('finds a person with no display name by email', () => {
+    const member = { person_id: 'p2', user_id: 'u2', display_name: null, email: 'sam@x.test' };
+    const { filters, unknown } = resolveSearch(parseSearch('creator:sam@x.test'), {
+      ...names,
+      members: [member],
+    });
+    expect(filters.creatorIds).toEqual(['p2']);
+    expect(unknown).toEqual([]);
+  });
+
   it('searches saved cards by the same rules', () => {
     const card = (id: string, extra: object) => ({
       id,

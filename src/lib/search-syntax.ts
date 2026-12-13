@@ -63,7 +63,12 @@ export function setFilter(query: string, key: FilterKey | 'is', values: readonly
 export type SearchNames = {
   boards: readonly { id: string; name: string }[];
   tags: readonly { id: string; name: string }[];
-  members: readonly { person_id: string; user_id: string; display_name: string | null }[];
+  members: readonly {
+    person_id: string;
+    user_id: string;
+    display_name: string | null;
+    email?: string | null;
+  }[];
   teams: readonly { id: string; name: string; members: readonly { user_id: string }[] }[];
   /** The signed-in account, for `me`. */
   meId: string | null;
@@ -99,7 +104,9 @@ export function resolveSearch(
       .filter((member) =>
         same(value, 'me')
           ? member.user_id === names.meId
-          : same(member.display_name ?? '', value) || member.person_id === value,
+          : same(member.display_name ?? '', value) ||
+            same(member.email ?? '', value) ||
+            member.person_id === value,
       )
       .map((member) => member.person_id);
   const named = <T extends { id: string; name: string }>(rows: readonly T[], value: string) =>

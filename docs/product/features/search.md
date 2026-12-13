@@ -113,6 +113,10 @@ matches nothing says so instead of being ignored.
 
 **Keys.** `/` opens the page with the box focused; `↑` `↓` walk the results.
 
+With no current workspace (a shared link on a new device) the page asks you to
+pick one. "No tags" and a named tag exclude each other in the filter menu. A
+person with no display name is listed, and matched, by email.
+
 **States.** Searching, results with a count, the 200-card cap, no match (with
 Clear all), an unknown name, a failed search (Retry, never "0 results"), and
 offline: the saved boards are searched and the page says so.
