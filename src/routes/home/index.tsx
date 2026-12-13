@@ -19,6 +19,7 @@ import { brand } from '../../lib/brand';
 import { useEntities } from '../../lib/entity-store';
 import { boardPath, workspacePath } from '../../lib/nav/addresses';
 import { loadPlaces, places } from '../../lib/nav/places';
+import { useOffline } from '../../lib/use-offline';
 export default function HomePage() {
   const me = createMemo(() => getMe());
   return (
@@ -31,6 +32,7 @@ export default function HomePage() {
 function Home(props: { me: () => MeProfile | null }) {
   const me = () => props.me();
   const navigate = useNavigate();
+  const offline = useOffline();
   const boards = useBoards();
   const cards = createBlockRead(
     () => 'mine',
@@ -128,7 +130,7 @@ function Home(props: { me: () => MeProfile | null }) {
                   <li>
                     <a href={boardPath(board().boardId)} class={ROW}>
                       <span class="min-w-0 flex-1 truncate">{board().name}</span>
-                      <Show when={count() > 0}>
+                      <Show when={!offline() && count() > 0}>
                         <span class="shrink-0 text-orb-sm text-orb-text-2 tabular-nums">
                           {count() > 99 ? '99+' : count()} new
                         </span>

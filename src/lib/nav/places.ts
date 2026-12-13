@@ -47,9 +47,19 @@ export function remember(list: readonly Place[], place: Place): Place[] {
   return [place, ...list.filter((entry) => entry.href !== place.href)].slice(0, MAX);
 }
 
-export async function visit(place: Omit<Place, 'at'>): Promise<void> {
-  const next = remember(await loadPlaces(), { ...place, at: Date.now() });
-  loaded = Promise.resolve(next);
-  setPlaces(next);
-  cachePut(KEY, next);
+/** `leaving` stamps a place again on the way out, so what was watched live is
+ *  not counted as new later; it never adds one this account does not have.
+ *  Calls queue behind each other, so none overwrites the one before. */
+export function visit(place: Omit<Place, 'at'>, leaving = false): Promise<void> {
+  const at = generation;
+  loaded = loadPlaces().then((list) => {
+    if (at !== generation || (leaving && !list.some((entry) => entry.href === place.href))) {
+      return list;
+    }
+    const next = remember(list, { ...place, at: Date.now() });
+    setPlaces(next);
+    cachePut(KEY, next);
+    return next;
+  });
+  return loaded.then(() => {});
 }

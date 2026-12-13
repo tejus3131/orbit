@@ -21,8 +21,9 @@ export function NeedsYou(props: { meId: string | null }) {
   const offline = useOffline();
   // Opening an item reads it, as in the bell. Some lead back to /home, where
   // reading it is all there is to do.
-  const read = (id: string) => {
-    if (!offline()) readNotification(id);
+  // An access request stays unread until it is answered, which Home cannot do.
+  const read = (row: { id: string; kind: string }) => {
+    if (!offline() && row.kind !== 'access_request') readNotification(row.id);
   };
   const rows = () =>
     inboxRows()
@@ -38,11 +39,13 @@ export function NeedsYou(props: { meId: string | null }) {
           <For each={rows()}>
             {(row) => {
               const line = () => notificationLine(row, props.meId);
+              // The request's stock detail points at the bell's buttons.
+              const detail = () => (row.kind === 'access_request' ? row.card_title : line().detail);
               return (
                 <li>
                   <a
                     href={hrefToPath(notificationHref(row))}
-                    onClick={() => read(row.id)}
+                    onClick={() => read(row)}
                     class={[
                       'flex items-start gap-orb-3 px-orb-3 py-orb-3 text-orb-base text-orb-text hover:bg-orb-bg-2',
                       FOCUS,
@@ -51,10 +54,8 @@ export function NeedsYou(props: { meId: string | null }) {
                     <Avatar name={row.actor_name ?? 'Someone'} />
                     <span class="min-w-0 flex-1">
                       <span class="block">{line().text}</span>
-                      <Show when={line().detail}>
-                        <span class="block truncate text-orb-sm text-orb-text-2">
-                          {line().detail}
-                        </span>
+                      <Show when={detail()}>
+                        <span class="block truncate text-orb-sm text-orb-text-2">{detail()}</span>
                       </Show>
                     </span>
                     <span class="shrink-0 text-orb-sm text-orb-text-3">{ago(row.created_at)}</span>
