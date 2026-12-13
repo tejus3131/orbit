@@ -211,3 +211,55 @@ export const hasCards = (workspaceId: string) =>
 /** The pages further back: online only, so nothing is saved. */
 export const olderActivity = (workspaceId: string, before: number) =>
   readWorkspaceActivity(workspaceId, before);
+
+export type Visit = { boardId: string; at: number };
+
+const CHANGES_READ = 500;
+
+/** How much happened on each board since your visit, your own hand left out.
+ *  The boards themselves are live in the app; only the counts are read. */
+export async function readBoardChanges(visits: Visit[]): Promise<Record<string, number>> {
+  'use server';
+  const supabase = createSupabaseRequestClient();
+  const asked = (Array.isArray(visits) ? visits : [])
+    .filter((v) => /^[0-9a-f-]{36}$/i.test(v?.boardId) && Number.isFinite(v.at))
+    .slice(0, 6);
+  if (asked.length === 0) return {};
+  const user = await requireUser(supabase);
+  if (!user) throw new AuthRequiredError();
+  const since = new Date(Math.min(...asked.map((v) => v.at))).toISOString();
+  const [people, events] = await Promise.all([
+    supabase.from('teams').select('id').eq('kind', 'person').eq('account_id', user.id),
+    supabase
+      .from('events')
+      .select('board_id, actor_id, agent, created_at')
+      .in(
+        'board_id',
+        asked.map((v) => v.boardId),
+      )
+      .eq('audience', 'board')
+      .in('kind', FEED_KINDS)
+      .gt('created_at', since)
+      .order('created_at', { ascending: false })
+      .limit(CHANGES_READ),
+  ]);
+  if (people.error) throw new Error(people.error.message);
+  if (events.error) throw new Error(events.error.message);
+  const mine = new Set((people.data ?? []).map((team) => team.id as string));
+  return Object.fromEntries(
+    asked.map(({ boardId, at }) => [
+      boardId,
+      (events.data ?? []).filter(
+        (e) =>
+          e.board_id === boardId &&
+          Date.parse(e.created_at as string) > at &&
+          (e.agent || !mine.has(e.actor_id as string)),
+      ).length,
+    ]),
+  );
+}
+
+export const boardChanges = (visits: Visit[]) =>
+  visits.length === 0
+    ? Promise.resolve<Record<string, number>>({})
+    : offlineRead<Record<string, number>>('board-changes', () => readBoardChanges(visits), {});

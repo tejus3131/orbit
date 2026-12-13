@@ -224,8 +224,8 @@ export async function markCardNotificationsSeen(cardId: string): Promise<void> {
 }
 
 /** Opening a board = seeing its board-level rows (access granted, access
- *  provided, requests you were shown) — auto-mark-read. Card rows stay
- *  unread until the card itself is opened. */
+ *  provided) — auto-mark-read. Card rows stay unread until the card itself is
+ *  opened, and access requests until they are answered. */
 export async function markBoardNotificationsSeen(boardId: string): Promise<void> {
   'use server';
   const supabase = createSupabaseRequestClient();
