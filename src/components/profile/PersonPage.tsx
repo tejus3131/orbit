@@ -160,7 +160,7 @@ export function PersonPage(props: {
                                 <span class="text-orb-sm tabular-nums text-orb-text-3">
                                   {card.number ? `#${card.number}` : ''}
                                 </span>
-                                <span class="truncate">{card.title}</span>
+                                <span class="line-clamp-2 text-orb-md">{card.title}</span>
                                 <span class="col-start-2 text-orb-sm text-orb-text-2 sm:col-start-auto">
                                   {card.boardName}
                                 </span>
@@ -170,6 +170,11 @@ export function PersonPage(props: {
                         </For>
                       </ul>
                     </Surface>
+                    <Show when={person().openCards.length === 50}>
+                      <p class="mt-orb-2 text-orb-sm text-orb-text-2">
+                        The first 50, most recently updated.
+                      </p>
+                    </Show>
                   </Show>
                 </section>
               </Show>

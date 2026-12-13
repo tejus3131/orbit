@@ -10,6 +10,7 @@ import { Dialog } from '../ui/Dialog';
 import { Icon } from '../ui/Icon';
 import { Field, Input, Textarea } from '../ui/Input';
 import { Menu } from '../ui/Popover';
+import { errorMessage } from '../../lib/error-message';
 import { useOffline } from '../../lib/use-offline';
 
 export function TeamHeader(props: {
@@ -21,7 +22,8 @@ export function TeamHeader(props: {
   canDeactivate: boolean;
   /** Boards the team gives access to, named before deactivating. */
   boardNames: string[];
-  onSave: (changes: { name?: string; description?: string }) => void;
+  /** Rejects when the save is refused. */
+  onSave: (changes: { name?: string; description?: string }) => Promise<void>;
   onDeactivate: () => void;
 }) {
   const offline = useOffline();
@@ -30,16 +32,27 @@ export function TeamHeader(props: {
   const [name, setName] = createSignal('');
   const [description, setDescription] = createSignal('');
 
-  const save = (event: SubmitEvent) => {
+  const [busy, setBusy] = createSignal(false);
+  const [error, setError] = createSignal<string | null>(null);
+
+  const save = async (event: SubmitEvent) => {
     event.preventDefault();
     const next = name().trim();
     const about = description().trim();
-    setEditing(false);
     const changes = {
       ...(next && next !== props.name ? { name: next } : {}),
       ...(about !== (props.description ?? '') ? { description: about } : {}),
     };
-    if (Object.keys(changes).length > 0) props.onSave(changes);
+    if (Object.keys(changes).length === 0) return setEditing(false);
+    setBusy(true);
+    setError(null);
+    try {
+      await props.onSave(changes);
+      setEditing(false);
+    } catch (cause) {
+      setError(errorMessage(cause, 'Could not save the team'));
+    }
+    setBusy(false);
   };
 
   return (
@@ -61,6 +74,7 @@ export function TeamHeader(props: {
                 onClick={() => {
                   setName(props.name ?? '');
                   setDescription(props.description ?? '');
+                  setError(null);
                   setEditing(true);
                 }}
               >
@@ -100,8 +114,13 @@ export function TeamHeader(props: {
           <Field label="Description (optional)">
             <Textarea rows={2} maxlength="500" value={description()} onInput={setDescription} />
           </Field>
+          <Show when={error()}>
+            <p role="alert" class="text-orb-sm text-orb-danger">
+              {error()}
+            </p>
+          </Show>
           <div class="flex justify-end">
-            <Button type="submit" disabled={offline()}>
+            <Button type="submit" disabled={offline() || busy()}>
               Save
             </Button>
           </div>

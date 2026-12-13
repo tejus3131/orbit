@@ -203,9 +203,10 @@ function TeamPage(props: { params: { workspaceId: string; teamId: string } }) {
           canEdit={canManage()}
           canDeactivate={!!team() && isAdmin()}
           boardNames={boards().map((board) => board.boardName)}
-          onSave={(changes) =>
-            void action(() => updateTeam({ teamId: props.params.teamId, ...changes }), 'Team saved')
-          }
+          onSave={async (changes) => {
+            await updateTeam({ teamId: props.params.teamId, ...changes });
+            showToast({ message: 'Team saved' });
+          }}
           onDeactivate={() =>
             void action(() => deleteTeam(props.params.teamId), 'Team deactivated')
           }

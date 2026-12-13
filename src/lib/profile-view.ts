@@ -131,13 +131,16 @@ export async function readUserProfile(
   // RLS keeps this to boards I can open; a person team is per workspace.
   let openCards: OpenCard[] = [];
   if (personId && UUID.test(personId)) {
-    const { data: assigned } = await supabase
+    const { data: assigned, error } = await supabase
       .from('card_assignees')
       .select('cards!inner(id, number, title, boards!inner(id, name, retired_at))')
       .eq('team_id', personId)
       .is('cards.resolved_at', null)
       .is('cards.boards.retired_at', null)
+      .order('cards(updated_at)', { ascending: false })
       .limit(50);
+    // Never "no open cards" (and never cached as that) for a failed read.
+    if (error) throw new Error('Could not read the open cards');
     openCards = (assigned ?? []).map((row) => {
       const card = row.cards as unknown as {
         id: string;
