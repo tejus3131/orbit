@@ -19,7 +19,7 @@
 // router's synchronous release.)
 import { expect, test, type Page, type Request } from './support/test';
 
-import { card, openWorkspace } from './support/board';
+import { card, openWorkspace, workspaceCrumb } from './support/board';
 import { BOARDS, authFile } from './support/seed';
 
 test.use({ storageState: authFile('member') });
@@ -87,7 +87,7 @@ test('a route leave releases its live sockets — only the current route stays o
   await expectLive(boardLive(BOARDS.roadmap));
 
   // Board → dashboard (client nav): the board's channels must close.
-  await page.locator('a[title="All boards"]').click();
+  await workspaceCrumb(page).click();
   await expect(page.getByPlaceholder('Search boards…')).toBeVisible();
   await expectLive(DASHBOARD_LIVE);
 
@@ -97,7 +97,7 @@ test('a route leave releases its live sockets — only the current route stays o
   await expectLive(boardLive(BOARDS.announcements));
 
   // And home again: nothing from either board visit may linger.
-  await page.locator('a[title="All boards"]').click();
+  await workspaceCrumb(page).click();
   await expect(page.getByPlaceholder('Search boards…')).toBeVisible();
   await expectLive(DASHBOARD_LIVE);
 });

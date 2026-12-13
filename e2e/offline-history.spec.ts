@@ -17,7 +17,14 @@
 // re-render of the honest-empty face.
 import { expect, test, type Browser, type BrowserContext, type Page } from './support/test';
 
-import { card, gotoHydrated, liveBoard, openHome, BOARDS_PATH } from './support/board';
+import {
+  BOARDS_PATH,
+  card,
+  gotoHydrated,
+  liveBoard,
+  openHome,
+  workspaceCrumb,
+} from './support/board';
 import { authFile, BOARDS, WORKSPACE_ALPHA } from './support/seed';
 
 /** The side panel (board chat/settings) closes on its × button, not
@@ -197,7 +204,7 @@ test('conversation history: viewed stays readable offline, unsaved says why, rec
 
   // ── offline, the NEVER-viewed surfaces: each says it needs a
   // connection instead of the untrue empty faces.
-  await page.getByTitle('All boards').click();
+  await workspaceCrumb(page).click();
   await page.locator(`a[href$="/b/${BOARDS.announcements}"]`).first().click();
   await expect(card(page, 'Seed card 1')).toBeVisible({ timeout: 15_000 });
 

@@ -52,7 +52,11 @@ export function BoardColumns(props: {
     // columns takes the scroll area alone — the header (rename,
     // chat, settings, presence) stays interactive.
     <PanelBoundary name="board" route="board">
-      <div data-board-scroll data-scroll-area="board" class="flex flex-1 gap-4 overflow-x-auto p-4">
+      <div
+        data-board-scroll
+        data-scroll-area="board"
+        class="flex flex-1 gap-orb-3 overflow-x-auto p-orb-3 max-sm:snap-x max-sm:snap-proximity"
+      >
         <For each={props.view().lists}>
           {(list) => (
             <BoardColumn
@@ -123,11 +127,12 @@ export function BoardColumns(props: {
               adding={props.addingIn() === list.id}
               onAdd={() => props.setAddingIn(list.id)}
               onCancelAdd={() => props.setAddingIn(null)}
-              onSubmitAdd={(title) => {
+              onSubmitAdd={(title, open) => {
+                const added = props.addCard(list.id, title);
+                if (!open) return;
                 props.setAddingIn(null);
-                props.addCard(list.id, title);
+                props.openCard(added.tempId, added.clientOp);
               }}
-              onAddAnother={() => props.setAddingIn(list.id)}
               onRemove={() => props.removeList(list.id)}
               onRename={(name) => props.renameList(list.id, name)}
               onOpenCard={(cardId, clientOp) => props.openCard(cardId, clientOp)}
