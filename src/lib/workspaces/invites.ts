@@ -214,6 +214,55 @@ export async function revokeInvite(inviteId: string): Promise<boolean> {
   return true;
 }
 
+export type InvitePreview =
+  | { state: 'ok'; workspace: string; inviter: string | null; role: InviteRole; email: string }
+  /** Not this caller's to read, or no longer usable: accepting says why. */
+  | { state: 'refused' };
+
+/** What an invitation offers, read before accepting it. Names leave the
+ *  server only for the invited address, on a live invite: the same binding
+ *  accept_workspace_invite enforces (0099). */
+export async function previewInvite(token: string): Promise<InvitePreview> {
+  'use server';
+  const supabase = createSupabaseRequestClient();
+  const user = await requireFreshUser(supabase);
+  if (!user) throw redirect(signInHref(`/invite/${encodeURIComponent(token)}`));
+  // Service reads: a person not yet in the workspace can see neither its
+  // name nor the inviter's under RLS.
+  const service = createSupabaseServiceClient();
+  const { data: invite, error } = await service
+    .from('workspace_invites')
+    .select('workspace_id, role, email, status, expires_at, invited_by')
+    .eq('token', token)
+    .maybeSingle();
+  // Fail closed: an unreadable invite must not fall through to a join.
+  if (error) throw friendlyError('Could not open the invitation — try again in a moment');
+  if (
+    !invite ||
+    invite.status !== 'pending' ||
+    invite.email.toLowerCase() !== (user.email ?? '').toLowerCase() ||
+    new Date(invite.expires_at).getTime() < Date.now()
+  ) {
+    return { state: 'refused' };
+  }
+  const [workspace, inviter] = await Promise.all([
+    service.from('workspaces').select('name').eq('id', invite.workspace_id).maybeSingle(),
+    invite.invited_by
+      ? service.from('teams').select('name').eq('id', invite.invited_by).maybeSingle()
+      : null,
+  ]);
+  if (workspace.error || !workspace.data) {
+    throw friendlyError('Could not open the invitation — try again in a moment');
+  }
+  return {
+    state: 'ok',
+    workspace: workspace.data.name,
+    inviter: inviter?.data?.name ?? null,
+    role: invite.role as InviteRole,
+    email: invite.email,
+  };
+}
+
 /** Accept an invitation with its token; lands the user on the workspace.
  * daysSinceInvite (the invite_accepted behavior event's property) is the
  * invite's age in whole days, read server-side because the accepter

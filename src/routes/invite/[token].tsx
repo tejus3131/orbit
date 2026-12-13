@@ -1,14 +1,24 @@
-// The invite acceptance page: /invite/<token>. Signed-out visitors are
-// sent to sign-in with `next` pointing back here (the server function
-// throws that redirect itself); signed-in ones join the workspace and land
-// on the dashboard — already switched to it.
+// The invite page: /invite/<token> (journeys: Arriving C1). Signed-out
+// visitors are sent to sign-in with `next` pointing back here (the server
+// function throws that redirect itself); signed-in ones see who invited
+// them to what, and join only when they say so.
 import { Title } from '@solidjs/meta';
 import { useNavigate } from '@solidjs/router';
 import { revalidate } from '@solidjs/router';
 import type { RouteProps } from '@solidjs/router';
 import { Show, createSignal, onSettled } from 'solid-js';
 
-import { acceptInvite, enterWorkspaceOrdered, myProfileForRelay } from '../../lib/workspaces';
+import { OfflineNote } from '../../components/OfflineNote';
+import { Button, buttonClass } from '../../components/ui/Button';
+import { Surface } from '../../components/ui/Surface';
+import {
+  acceptInvite,
+  enterWorkspaceOrdered,
+  myProfileForRelay,
+  previewInvite,
+  type InvitePreview,
+} from '../../lib/workspaces';
+import { useOffline } from '../../lib/use-offline';
 import { broadcastMemberJoined } from '../../lib/workspace-relay';
 import { captureInviteAccepted } from '../../lib/telemetry';
 import { errorMessage } from '../../lib/error-message';
@@ -20,6 +30,16 @@ export default function AcceptInvite(props: RouteProps<'/invite/:token'>) {
   const navigate = useNavigate();
   const [error, setError] = createSignal<string | null>(null);
   const [errorCode, setErrorCode] = createSignal<ErrorCode | null>(null);
+  const [invite, setInvite] = createSignal<Extract<InvitePreview, { state: 'ok' }> | null>(null);
+  const [joining, setJoining] = createSignal(false);
+  const offline = useOffline();
+
+  /** Genuine failures only — redirects are applied by the router and the
+   *  call resolves with no payload. */
+  const fail = (err: unknown) => {
+    setErrorCode(errorCodeOf(err));
+    setError(errorMessage(err, 'Could not accept the invitation'));
+  };
 
   /** Best-effort announcement of THIS member to the workspace's viewers. */
   const broadcastMemberJoinedFor = async (workspaceId: string) => {
@@ -31,42 +51,49 @@ export default function AcceptInvite(props: RouteProps<'/invite/:token'>) {
     }
   };
 
+  // A redirect carrier (e.g. "sign in first, with next") resolves with no
+  // payload — only a real acceptance returns { workspaceId }, and only
+  // that navigates.
+  const join = async () => {
+    setJoining(true);
+    try {
+      const result = (await enterWorkspaceOrdered(() => acceptInvite(props.params.token))) as
+        { workspaceId?: string; daysSinceInvite?: number | null } | null | undefined | 'superseded';
+      if (result === 'superseded') {
+        // A newer workspace choice owns the outcome (the global switcher
+        // is mounted on this page too). Leave quietly instead of
+        // stranding the page in "Joining…" with no terminal state —
+        // navigating home writes nothing, so the newer choice stands.
+        navigate('/home');
+        return;
+      }
+      if (result?.workspaceId) {
+        // The invite_accepted behavior event: the join is the action;
+        // the invite's age came back with it (null when unreadable).
+        captureInviteAccepted({ daysSinceInvite: result.daysSinceInvite ?? null });
+        // Joined + this device's workspace cookie switched. Refresh the
+        // workspace list (the "current" flag reads the cookie) and land
+        // in the workspace.
+        revalidate('workspaces');
+        // Tell everyone already viewing the workspace: the member list
+        // gains this row NOW (provisional until the echo retires it).
+        void broadcastMemberJoinedFor(result.workspaceId);
+        navigate(workspacePath(result.workspaceId));
+      }
+    } catch (err) {
+      fail(err);
+    }
+  };
+
   onSettled(() => {
     void (async () => {
       try {
-        // A redirect carrier (e.g. "sign in first, with next") is applied
-        // by the router and the call RESOLVES with no payload — only a
-        // real acceptance returns { workspaceId }, and only that navigates.
-        const result = (await enterWorkspaceOrdered(() => acceptInvite(props.params.token))) as
-          | { workspaceId?: string; daysSinceInvite?: number | null }
-          | null
-          | undefined
-          | 'superseded';
-        if (result === 'superseded') {
-          // A newer workspace choice owns the outcome (the global switcher
-          // is mounted on this page too). Leave quietly instead of
-          // stranding the page in "Joining…" with no terminal state —
-          // navigating home writes nothing, so the newer choice stands.
-          navigate('/home');
-          return;
-        }
-        if (result?.workspaceId) {
-          // The invite_accepted behavior event: the join is the action;
-          // the invite's age came back with it (null when unreadable).
-          captureInviteAccepted({ daysSinceInvite: result.daysSinceInvite ?? null });
-          // Joined + this device's workspace cookie switched. Refresh the
-          // workspace list (the "current" flag reads the cookie) and land
-          // in the workspace.
-          revalidate('workspaces');
-          // Tell everyone already viewing the workspace: the member list
-          // gains this row NOW (provisional until the echo retires it).
-          void broadcastMemberJoinedFor(result.workspaceId);
-          navigate(workspacePath(result.workspaceId));
-        }
+        const preview = (await previewInvite(props.params.token)) as InvitePreview | undefined;
+        if (preview?.state === 'ok') setInvite(preview);
+        // Nothing to offer: accepting can only refuse, and it says why.
+        else if (preview) await join();
       } catch (err) {
-        // Genuine failures only — redirects resolved above.
-        setErrorCode(errorCodeOf(err));
-        setError(errorMessage(err, 'Could not accept the invitation'));
+        fail(err);
       }
     })();
   });
@@ -83,37 +110,68 @@ export default function AcceptInvite(props: RouteProps<'/invite/:token'>) {
         : 'Invitation problem';
 
   return (
-    <main class="mx-auto flex min-h-[80vh] max-w-sm flex-col justify-center px-4">
+    <main class="mx-auto flex min-h-[80vh] w-full max-w-sm flex-col justify-center px-4 py-orb-6 text-center text-orb-text">
       <Title>Invitation - {brand.name}</Title>
-      <div class="rounded-2xl border border-neutral-200 bg-white p-6 text-center shadow-sm dark:border-neutral-800 dark:bg-neutral-900">
-        <Show
-          when={!error()}
-          fallback={
-            <>
-              <p class="text-lg font-semibold">{heading()}</p>
-              <p role="alert" class="mt-2 text-sm text-red-600 dark:text-red-400">
-                {error()}
-              </p>
-              {/* A refused account's message already says what to do next;
-                  the resend hint would point the person the wrong way. */}
-              <Show when={errorCode() !== 'FORBIDDEN'}>
-                <p class="mt-3 text-sm text-neutral-500 dark:text-neutral-400">
-                  Ask an admin to resend it — links can be used only once.
+      <Surface radius="lg">
+        <div class="flex flex-col items-center gap-orb-3 p-orb-5">
+          <Show
+            when={!error()}
+            fallback={
+              <>
+                <h1 class="text-orb-lg font-semibold">{heading()}</h1>
+                <p role="alert" class="text-orb-md text-orb-danger">
+                  {error()}
                 </p>
-              </Show>
-              <a
-                href="/home"
-                class="mt-5 inline-block rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-500"
-              >
-                Go to {brand.name}
-              </a>
-            </>
-          }
-        >
-          <p class="text-lg font-semibold">Joining…</p>
-          <p class="mt-2 animate-pulse text-sm text-neutral-400">Accepting your invitation</p>
-        </Show>
-      </div>
+                {/* A refused account's message already says what to do next;
+                    the resend hint would point the person the wrong way. */}
+                <Show when={errorCode() !== 'FORBIDDEN'}>
+                  <p class="text-orb-md text-orb-text-2">
+                    Ask an admin to resend it — links can be used only once.
+                  </p>
+                </Show>
+                <a href="/home" class={buttonClass('primary', 'lg')}>
+                  Go to {brand.name}
+                </a>
+              </>
+            }
+          >
+            <Show
+              when={invite()}
+              fallback={
+                <p role="status" class="text-orb-md text-orb-text-2">
+                  {joining() ? 'Joining…' : 'Opening your invitation…'}
+                </p>
+              }
+            >
+              {(offer) => (
+                <>
+                  <p class="text-orb-md text-orb-text-2">
+                    {offer().inviter ?? 'Someone'} invited you to
+                  </p>
+                  <h1 class="text-orb-xl font-semibold break-words">{offer().workspace}</h1>
+                  <p class="text-orb-md text-orb-text-2">
+                    You’ll join as {offer().role === 'admin' ? 'an admin' : 'a member'}, signed in
+                    as <span class="break-all text-orb-text">{offer().email}</span>.
+                  </p>
+                  <p class="rounded-orb-sm bg-orb-bg-1 p-orb-3 text-orb-sm text-orb-text-2">
+                    What you write here stays with this workspace, with your name, even if you
+                    leave.
+                  </p>
+                  <div class="flex w-full flex-col gap-orb-2">
+                    <Button size="lg" disabled={joining() || offline()} onClick={() => void join()}>
+                      {joining() ? 'Joining…' : 'Join workspace'}
+                    </Button>
+                    <a href="/home" class={buttonClass('ghost', 'lg')}>
+                      Not now
+                    </a>
+                  </div>
+                  <OfflineNote label="You’re offline. Joining needs a connection." />
+                </>
+              )}
+            </Show>
+          </Show>
+        </div>
+      </Surface>
     </main>
   );
 }
