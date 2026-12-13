@@ -11,6 +11,7 @@ describe('glance', () => {
     const glance = openGlance(vi.fn());
     const length = window.history.length;
     expect(isGlance()).toBe(true);
+    expect(currentEntry()!.orbEntry).toBe(under.orbEntry);
 
     glance.release();
     window.history.pushState({}, '', '/b');

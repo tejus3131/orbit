@@ -28,6 +28,18 @@ export function InboxItem(props: { group: InboxGroup; open: boolean; actions: In
   const line = (row: NotificationRow) => notificationLine(row, props.actions.meId());
   const title = () => crowdLine(props.group) ?? line(latest()).text;
   const isNew = () => props.group.rows.some((row) => !isRowSeen(row));
+  let main!: HTMLButtonElement;
+  /** Marking removes the button pressed, maybe the item: focus stays nearby. */
+  const keepFocus = (run: () => void) => {
+    const panel = main.closest('aside')!;
+    const items = () => [...panel.querySelectorAll<HTMLElement>('[data-inbox-item]')];
+    const at = items().indexOf(main);
+    run();
+    requestAnimationFrame(() => {
+      if (panel.contains(document.activeElement)) return;
+      (items()[at] ?? items().at(-1) ?? panel).focus();
+    });
+  };
   return (
     <li class={['px-orb-3 py-orb-2', { 'bg-orb-bg-1': props.open }]}>
       <div class="flex items-start gap-orb-2">
@@ -35,6 +47,7 @@ export function InboxItem(props: { group: InboxGroup; open: boolean; actions: In
           <Avatar name={latest().actor_name ?? 'Someone'} size={24} />
         </span>
         <button
+          ref={main}
           type="button"
           data-inbox-item
           aria-expanded={props.open ? 'true' : 'false'}
@@ -67,7 +80,7 @@ export function InboxItem(props: { group: InboxGroup; open: boolean; actions: In
               size="sm"
               label="Mark as read"
               title="Mark as read"
-              onClick={() => props.actions.read(props.group)}
+              onClick={() => keepFocus(() => props.actions.read(props.group))}
             />
           </Show>
         </Show>
@@ -118,7 +131,11 @@ export function InboxItem(props: { group: InboxGroup; open: boolean; actions: In
               Go to it
             </Button>
             <Show when={!isNew() && !props.actions.offline()}>
-              <Button variant="ghost" size="sm" onClick={() => props.actions.unread(props.group)}>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => keepFocus(() => props.actions.unread(props.group))}
+              >
                 Mark unread
               </Button>
             </Show>

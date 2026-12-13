@@ -52,7 +52,9 @@ export function installHistory(): void {
     push(
       {
         ...(state as Raw),
-        orbEntry: newId(),
+        // A glance is the same view, so it keeps the entry view memory is
+        // under: closing it never puts an older scroll back.
+        orbEntry: (state as Raw)?.orbGlance && from ? from.orbEntry : newId(),
         orbDepth: (from?.orbDepth ?? 0) + 1,
         orbPrev: here(),
       },

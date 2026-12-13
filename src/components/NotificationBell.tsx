@@ -145,11 +145,15 @@ export function NotificationBell() {
       }
       owned?.cancel();
       owned = stream;
+      let landed = false;
       for await (const next of stream) {
+        landed = true;
         setRows(next);
         setInboxRows(next);
         setReady(true);
       }
+      // A failed first read ends the stream quietly: say so.
+      if (!landed && !disposed) setFailed(true);
     } catch {
       setFailed(true);
     }
@@ -160,11 +164,19 @@ export function NotificationBell() {
     void listen();
     if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(warmPanel);
     else window.setTimeout(warmPanel, 2000);
+    // Ahead of the card and settings panels underneath, so one Esc closes one
+    // thing. A dialog, a menu or a text field outside the panel goes first.
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && open() && !event.defaultPrevented) close();
+      if (event.key !== 'Escape' || !open() || event.defaultPrevented) return;
+      if (document.querySelector('dialog[open], [popover]:popover-open')) return;
+      const target = event.target as HTMLElement;
+      if (target.matches('input, textarea, [contenteditable="true"]')) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      close();
     };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
   });
 
   const unread = () => allRows().filter((row) => !isChatRow(row) && !isRowSeen(row));
@@ -248,10 +260,9 @@ export function NotificationBell() {
         for (const other of allRows()) if (inviteTokenOf(other) === token) next[other.id] = state;
         return next;
       });
-      // Only a decline is written: an accept shows on every device by itself
-      // (#140), and reading the row would take it off their Unread tab.
-      if (state === 'declined') void markNotificationSeen(row.id).catch(() => {});
-      markSeenOptimistic(row.id);
+      // An accept shows on every device by itself (#140) and stays under
+      // Unread, so the answer is seen. Only a decline is written.
+      if (state === 'declined') readRows([row]);
     },
   };
 

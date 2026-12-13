@@ -36,7 +36,7 @@ export default function InboxPanel(props: {
   let panel!: HTMLElement;
   const loud = () => props.rows.filter((row) => !isChatRow(row));
   const anyNew = () => loud().some((row) => !isRowSeen(row));
-  // An item you just expanded or answered is read, but stays where it is.
+  // An item you just expanded or declined is read, but stays where it is.
   const inTab = (rows: NotificationRow[]) =>
     groupRows(rows.filter((row) => matchesFilter(row, props.view.filter))).filter(
       (group) =>
@@ -49,7 +49,9 @@ export default function InboxPanel(props: {
 
   const step = (event: KeyboardEvent) => {
     const by = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0;
-    if (!by) return;
+    const target = event.target as HTMLElement;
+    // The kind picker keeps its own arrows.
+    if (!by || !(target === panel || target.matches('[data-inbox-item]'))) return;
     const all = [...panel.querySelectorAll<HTMLButtonElement>('[data-inbox-item]')];
     const at = all.indexOf(document.activeElement as HTMLButtonElement);
     const next = all[at < 0 ? 0 : at + by];
@@ -88,7 +90,15 @@ export default function InboxPanel(props: {
         <div class="flex items-center gap-orb-2">
           <h2 class="flex-1 text-orb-lg font-semibold text-orb-text">Notifications</h2>
           <Show when={anyNew() && !props.actions.offline()}>
-            <Button variant="ghost" size="sm" onClick={() => props.onReadAll()}>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                props.onReadAll();
+                // The button leaves with the last unread row.
+                panel.focus();
+              }}
+            >
               Mark all read
             </Button>
           </Show>

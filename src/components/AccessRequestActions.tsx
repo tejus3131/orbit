@@ -61,7 +61,7 @@ export function InviteActions(props: {
   };
 
   const decline = () => {
-    if (busy()) return;
+    if (busy() || refusedOffline()) return;
     props.onDone('declined');
   };
 
