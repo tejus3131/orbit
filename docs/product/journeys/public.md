@@ -39,6 +39,11 @@ a contents list and "last changed". Contact has three doors (today):
 support, privacy, security. When terms change, signed-in people see one
 quiet notice with what changed.
 
+**Built (#193):** a narrow reading column, "last changed", a contents list
+on terms and privacy, and on contact one card per door, each opening an email
+with its own subject. The policy wording is unchanged. The "terms changed"
+notice is not built.
+
 ### A3 · Docs, blog, changelog, roadmap
 
 **Wants:** to learn, or see it is alive (#187, #189, #269). Fast static
