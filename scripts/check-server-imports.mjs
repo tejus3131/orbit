@@ -142,11 +142,12 @@ const ALLOW = {
   'src/components/members/DangerZone.tsx': ['deleteWorkspace'],
   'src/components/members/InviteAllowlist.tsx': ['updateInviteDomains'],
   'src/components/members/InviteDialog.tsx': ['inviteMember'],
-  'src/components/members/MembersHeader.tsx': ['leaveWorkspace', 'renameWorkspace'],
   'src/components/members/MembersList.tsx': ['removeMember', 'updateMemberRole'],
   'src/components/members/RetiredBoards.tsx': ['reviveBoard'],
+  'src/components/members/LeaveWorkspace.tsx': ['leaveWorkspace'],
   'src/components/members/PendingInvites.tsx': ['inviteMember', 'revokeInvite'],
   'src/components/members/TeamsList.tsx': ['createTeam', 'deleteTeam', 'reinstateTeam'],
+  'src/components/members/WorkspaceName.tsx': ['renameWorkspace'],
   'src/components/NotificationBell.tsx': [
     'getMyInboxPage',
     'markInboxSeen',
