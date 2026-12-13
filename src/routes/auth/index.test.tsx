@@ -420,3 +420,100 @@ describe('the sign-in screen', () => {
     });
   });
 });
+
+describe('an autofill failure the person did not cause', () => {
+  it('stays silent when the field was never touched', async () => {
+    stubs.autofillSupported = true;
+    stubs.autofill.mockResolvedValue({ ok: false, cancelled: false, error: 'Unavailable.' });
+    const screen = renderSignIn();
+    await waitFor(() => expect(stubs.autofill).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+});
+
+describe('a refusal then a success', () => {
+  afterEach(() => sessionStorage.clear());
+
+  it('drops the old error and focuses the inbox heading', async () => {
+    stubs.signIn.mockImplementationOnce(() => {
+      throw new Error('Too many attempts');
+    });
+    stubs.signIn.mockImplementationOnce(() => {
+      window.history.pushState({}, '', '/auth?sent=1');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    const screen = renderSignIn();
+    const email = screen.getByLabelText('Email') as HTMLInputElement;
+    fireEvent.input(email, { target: { value: 'ada@example.test' } });
+    fireEvent.submit(email.form!);
+    await waitFor(() => expect(screen.getByRole('alert')).toBeInTheDocument());
+
+    fireEvent.submit(email.form!);
+    const heading = await screen.findByRole('heading', { name: 'Check your inbox' });
+    expect(screen.queryByRole('alert')).toBeNull();
+    await waitFor(() => expect(heading).toHaveFocus());
+  });
+});
+
+describe('the inbox panel', () => {
+  afterEach(() => {
+    sessionStorage.clear();
+    vi.useRealTimers();
+  });
+
+  it('names the address, and sends again once a minute has passed', async () => {
+    vi.useFakeTimers();
+    sessionStorage.setItem(
+      'ob_signin_sent',
+      JSON.stringify({ email: 'ada@example.test', next: '/b/roadmap-9' }),
+    );
+    at('/auth?sent=1');
+    const screen = renderSignIn();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(screen.getByText('ada@example.test')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Send again in 60s' })).toBeDisabled();
+
+    await vi.advanceTimersByTimeAsync(60_000);
+    const resend = screen.getByRole('button', { name: 'Send again' }) as HTMLButtonElement;
+    holdNextLinkRequest();
+    fireEvent.submit(resend.form!);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(screen.queryByText(/Sent again/)).not.toBeInTheDocument();
+    releaseLink();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(stubs.signIn).toHaveBeenCalledTimes(1);
+    expect(stubs.signIn.mock.calls[0]![0].get('email')).toBe('ada@example.test');
+    expect(stubs.signIn.mock.calls[0]![0].get('next')).toBe('/b/roadmap-9');
+    expect(screen.getByText(/Sent again/)).toBeInTheDocument();
+  });
+
+  it('does not claim a second send when it was refused', async () => {
+    vi.useFakeTimers();
+    sessionStorage.setItem('ob_signin_sent', JSON.stringify({ email: 'ada@example.test' }));
+    stubs.signIn.mockRejectedValueOnce(new Error('Too many attempts'));
+    at('/auth?sent=1');
+    const screen = renderSignIn();
+    await vi.advanceTimersByTimeAsync(60_000);
+    const resend = screen.getByRole('button', { name: 'Send again' }) as HTMLButtonElement;
+    fireEvent.submit(resend.form!);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(screen.getByRole('alert')).toHaveTextContent('Too many attempts');
+    expect(screen.queryByText(/Sent again/)).not.toBeInTheDocument();
+  });
+
+  it('keeps the return path when starting over', async () => {
+    sessionStorage.setItem(
+      'ob_signin_sent',
+      JSON.stringify({ email: 'ada@example.test', next: '/b/roadmap-9' }),
+    );
+    at('/auth?sent=1');
+    const screen = renderSignIn();
+    await waitFor(() =>
+      expect(screen.getByRole('link', { name: /different address/ })).toHaveAttribute(
+        'href',
+        '/auth?next=%2Fb%2Froadmap-9',
+      ),
+    );
+  });
+});

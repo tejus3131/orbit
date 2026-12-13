@@ -19,6 +19,7 @@ import { forgetPlaces } from './lib/nav/places';
 import { PublicHeader } from './components/PublicHeader';
 import { endServerSession, getMe } from './lib/auth';
 import { isAuthRequired } from './lib/auth-required';
+import { clearSentTo } from './lib/signin-sent';
 import { signInHref } from './lib/next-path';
 import { isShellDocument } from './lib/offline-query';
 import { connectivity, onConnectivityChange } from './lib/offline-state';
@@ -240,6 +241,8 @@ export default function App() {
                 navigate('/');
               }
             }
+            // Signed in: the address typed to get here has done its job.
+            if (id) clearSentTo();
             lastUserId = id;
             // #114 — a new session begins: whatever home landing the
             // previous end armed has long since happened.

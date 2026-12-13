@@ -167,7 +167,7 @@ test('the predownload saves a never-opened board and a never-visited screen; bot
   // `ws-detail` bundle, the viewer herself in it.
   await gotoHydrated(page, `/w/${WORKSPACE_ALPHA}/people`).catch(() => {});
 
-  await expect(page.getByRole('heading', { name: 'Members' })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole('heading', { name: 'People' })).toBeVisible({ timeout: 15_000 });
   await expect(page.getByText(ROLES.member.email, { exact: true })).toBeVisible();
   await expect(avatarOf(page)).toBeVisible();
   await expect(page.getByText("You're offline", { exact: true })).toBeHidden();
