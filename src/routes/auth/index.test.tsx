@@ -41,7 +41,8 @@ vi.mock('../../lib/passkey', () => ({
 }));
 
 vi.mock('../../lib/supabase-client', () => ({
-  browserClient: () => ({}),
+  // The offline poll reads the channels, and can outlive a test.
+  browserClient: () => ({ getChannels: () => [] }),
 }));
 
 // A minimal router: the screen's hooks (search params, navigation, the

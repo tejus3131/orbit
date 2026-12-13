@@ -160,7 +160,7 @@ export const CHECKS = [
     path: '/',
     expect: 200,
     access: true,
-    verify: title('Orbit'),
+    verify: title('Orbit — A shared workspace for people and AI agents'),
   },
   {
     name: 'unknown path is the catch-all 404',
