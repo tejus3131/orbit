@@ -40,6 +40,8 @@ test('a full load of every route mounts exactly one <main>', async ({ page }) =>
     `/w/${WORKSPACE_ALPHA}/tags/${TAGS.perf.id}`,
     `/t/${TEAMS.platform}`,
     '/auth',
+    '/blog',
+    '/blog/connect-claude-code-to-orbit',
     '/contact',
     '/terms',
     '/privacy',

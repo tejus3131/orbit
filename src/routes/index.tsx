@@ -4,11 +4,14 @@
 import { useNavigate } from '@solidjs/router';
 import { Loading, Show, createMemo, onSettled } from 'solid-js';
 
+import { BoardPreview } from '../components/landing/BoardPreview';
+import { LandingSections } from '../components/landing/LandingSections';
 import { PublicFooter } from '../components/PublicFooter';
+import { buttonClass } from '../components/ui/Button';
 import { getMe } from '../lib/auth';
 import { brand } from '../lib/brand';
 import { landingJsonLd } from '../lib/json-ld';
-import { AUTH, OPEN } from '../lib/nav/addresses';
+import { AUTH, MCP_DOCS, OPEN } from '../lib/nav/addresses';
 import { canGoBack } from '../lib/nav/history';
 import { SeoHead } from '../lib/seo';
 
@@ -22,45 +25,56 @@ export default function Landing() {
       navigate(OPEN, { replace: true });
     }
   });
+  const primary = (href: string, label: string) => (
+    <a href={href} class={buttonClass('primary', 'lg')}>
+      {label}
+    </a>
+  );
+  // Both calls to action, top and bottom. The signed-out one is also the wait,
+  // so most visitors never see it change.
+  const cta = () => (
+    <div class="flex flex-wrap justify-center gap-orb-3">
+      <Loading fallback={primary(AUTH, 'Sign in or create an account')}>
+        <Show when={me()} fallback={primary(AUTH, 'Sign in or create an account')}>
+          {primary(OPEN, `Open ${brand.name}`)}
+        </Show>
+      </Loading>
+      <a href={MCP_DOCS} class={buttonClass('secondary', 'lg')}>
+        Connect an agent
+      </a>
+    </div>
+  );
   return (
     <>
-      <main class="mx-auto max-w-2xl px-4 py-20 text-center">
-        <SeoHead title={brand.name} description={brand.tagline} path="/" />
+      <main class="text-orb-text">
+        <SeoHead
+          title={`${brand.name} — ${brand.tagline}`}
+          description={brand.description}
+          path="/"
+        />
         {/* A compile-time constant, not user input — the lint rule targets
           unsanitized data. */}
         {/* eslint-disable-next-line solid/no-innerhtml */}
         <script type="application/ld+json" innerHTML={landingJsonLd()} />
-        <h1 class="text-4xl font-semibold tracking-tight">{brand.name}</h1>
-        <p class="mt-3 text-lg text-neutral-500 dark:text-neutral-400">{brand.tagline}</p>
-        <p class="mt-2 text-sm text-neutral-500 dark:text-neutral-400">{brand.description}</p>
-        <div class="mt-8 flex flex-wrap justify-center gap-3">
-          <Loading fallback={<span />}>
-            <Show
-              when={me()}
-              fallback={
-                <a
-                  href={AUTH}
-                  class="rounded-lg bg-orb-accent px-5 py-2.5 text-sm font-semibold text-orb-on-accent hover:bg-orb-accent-hover"
-                >
-                  Sign in or create an account
-                </a>
-              }
-            >
-              <a
-                href={OPEN}
-                class="rounded-lg bg-orb-accent px-5 py-2.5 text-sm font-semibold text-orb-on-accent hover:bg-orb-accent-hover"
-              >
-                Open {brand.name}
-              </a>
-            </Show>
-          </Loading>
-          <a
-            href="/docs/mcp"
-            class="rounded-lg border border-orb-line-2 px-5 py-2.5 text-sm font-medium text-orb-text"
-          >
-            Connect an agent
-          </a>
+        <div class="mx-auto flex max-w-5xl flex-col items-center px-orb-4 pt-12 text-center sm:pt-20">
+          <p class="text-orb-base font-medium text-orb-accent-text">{brand.tagline}</p>
+          <h1 class="mt-orb-3 max-w-2xl text-3xl font-semibold tracking-tight text-balance sm:text-5xl">
+            Work moves better when everyone shares the same context.
+          </h1>
+          <p class="mt-orb-4 mb-orb-6 max-w-xl text-orb-lg text-pretty text-orb-text-2">
+            {brand.name} brings your team’s boards, conversations and AI agents together in one
+            workspace, with permissions and activity built in.
+          </p>
+          {cta()}
+          <div class="mt-12 w-full">
+            <BoardPreview />
+          </div>
         </div>
+        <LandingSections />
+        <section aria-label="Get started" class="px-orb-4 pb-16 text-center">
+          <h2 class="mb-orb-4 text-orb-xl font-semibold tracking-tight">Put your work in orbit.</h2>
+          {cta()}
+        </section>
       </main>
       <PublicFooter />
     </>

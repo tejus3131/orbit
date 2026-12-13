@@ -7,6 +7,7 @@ import { provideCommands, type Command } from '../../../lib/commands/registry';
 import { boardPath } from '../../../lib/nav/addresses';
 import { visit } from '../../../lib/nav/places';
 import { showToast } from '../../../lib/toasts';
+import { focusQuickAdd } from '../QuickAdd';
 import type { BoardOps } from './create-board-ops';
 import type { BoardSync } from './create-board-sync';
 import type { BoardUi } from './create-board-ui';
@@ -66,6 +67,24 @@ export function createBoardCommands(
         },
         { id: 'link.copy', group: 'Do', title: 'Copy link', run: copyLink },
       ];
+      const firstList = sync.view().lists[0];
+      if (firstList && ops.canEdit()) {
+        commands.push({
+          id: 'card.new',
+          group: 'Create',
+          title: 'New card',
+          keys: 'c',
+          // The list the pointer or focus is in, else the first one.
+          run: () => {
+            const at = document.querySelector<HTMLElement>(
+              '[data-column]:focus-within, [data-column]:hover',
+            );
+            const listId = at?.dataset.column ?? firstList.id;
+            if (ui.collapsedLists().has(listId)) ui.toggleListCollapse(listId);
+            if (!focusQuickAdd(listId)) ui.setAddingIn(listId);
+          },
+        });
+      }
       const card = openCard();
       if (card && ops.canEdit()) {
         const done = !!card.resolved_at;

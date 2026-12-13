@@ -10,7 +10,8 @@
 //     begins a fresh ceremony no one can abort; against an e2e virtual
 //     authenticator that ever-pending request tears the browser context
 //     down at close.
-//   - A RESULT only counts when the person engaged the sign-in field.
+//   - A RESULT, success or failure, only counts when the person engaged
+//     the sign-in field.
 //     A conditional pick can only come through the field's autofill,
 //     which no browser offers before the field is focused or typed
 //     into; a resolution with no field engagement was never a pick —
@@ -65,8 +66,9 @@ export function createPasskeyAutofillGate(handlers: AutofillGateHandlers): Passk
     const result = await signInWithPasskeyAutofill(controller.signal);
     if (abort !== controller) return; // aborted or restarted meanwhile
     abort = undefined;
-    if (result.ok && !fieldEngaged) {
-      // Not a pick — the offer never showed. The door latches shut.
+    if (!fieldEngaged) {
+      // Not a pick (nor a failure the person caused) — the offer never
+      // showed. The door latches shut, silently.
       stop();
       return;
     }

@@ -120,15 +120,15 @@ export default function PrivacyPolicy() {
         </p>
         <ul class="list-disc space-y-1 pl-5">
           <li>
-            <strong>Export</strong> — Profile → "Export my data" downloads a machine-readable copy
-            of your account and the content you can access (JSON/CSV) — your profile, your
-            memberships, and the boards, lists and cards visible to you under your workspaces'
-            permissions.
+            <strong>Export</strong> — Home → Your data → "Export my data" downloads a
+            machine-readable copy of your account and the content you can access (JSON/CSV) — your
+            profile, your memberships, and the boards, lists and cards visible to you under your
+            workspaces' permissions.
           </li>
           <li>
-            <strong>Erasure</strong> — Profile → "Delete account" schedules the deletion 30 days
-            out. What is erased and what stays with shared workspaces is described above; email us
-            to have your name and photo removed from content that stays.
+            <strong>Erasure</strong> — Home → Your data → "Delete account" schedules the deletion 30
+            days out. What is erased and what stays with shared workspaces is described above; email
+            us to have your name and photo removed from content that stays.
           </li>
         </ul>
         <p>

@@ -47,6 +47,11 @@ email domains can be invited."
   email), status `pending` → `accepted` | `revoked`, with a 32-hex token.
   An email goes out through Resend if configured, otherwise the UI shows
   a copyable accept link.
+- **The invite page asks first** (#176): `/invite/<token>` names the
+  inviter, workspace, role and signed-in address, and joins only on
+  **Join workspace**. `previewInvite` returns those names only to the
+  invited address on a live invite; otherwise the accept call explains
+  the refusal.
 - **Acceptance is bound and expires** (`0099`): only the invited address
   may accept — the signed-in email must match the invite's
   (case-insensitive; a mismatch shows the invited address masked, never
@@ -54,8 +59,8 @@ email domains can be invited."
   (`expires_at`, from the invite, not from a later accept attempt).
   Past it the accept page shows the expired state and the row stays
   pending (`ORB_PRECONDITION`), so a **resend** revives it: the web
-  Reinvite button and MCP `invite_member` both re-upsert the row with a
-  fresh window (the link is unchanged). The members page badges expired
+  Resend button and MCP `invite_member` both re-upsert the row with a
+  fresh window (the link is unchanged). The People page marks expired
   invites. Only workspace owners and admins can write invite rows.
 - **Delete guard** (`guard_workspace_delete`, latest in `0119`): refuses
   while other members remain or while any board holds work — a card or a
@@ -95,8 +100,12 @@ Notifications of kind `invite`, `role_changed`, `team_added`,
   `boards` queries revalidate on the spot. A failed create shows the
   error and keeps the typed name; the submit shows its pending state
   and can't be double-sent (#235, held by the J7 journeys).
-- `/w/[workspaceId]/people`: roster, roles, invites, teams, policy,
-  allowlist, retired boards (Revive, `#268`), danger zone.
+- `/w/[workspaceId]/people`: tabs for Members (roles, teams, remove from
+  the row menu), Teams (create, deactivate, reinstate) and Invites
+  (admins: copy, resend, revoke). `?tab=` keeps the tab across back and
+  refresh. **Invite people** takes several addresses at once.
+- `/w/[workspaceId]/settings`: rename, leave, board-creation policy,
+  invite allowlist, retired boards (Revive, `#268`), danger zone.
 - `/t/[teamId]`: a team page.
 - `/invite/[token]`: accept an invite after sign-in.
 - Signed-out visits to `/w/…` redirect to sign-in and come back

@@ -2,7 +2,7 @@
 // the router and the tests share it.
 //
 // Three kinds of address:
-//  * public  — `/`, `/auth`, `/terms`, `/privacy`, `/contact`, later `/blog`:
+//  * public  — `/`, `/auth`, `/terms`, `/privacy`, `/contact`, `/blog`:
 //              no session, no frame.
 //  * app     — needs a session and lives in the frame. A thing in a workspace
 //              has ONE canonical address under it: `/w/:ws/b/:board`,
@@ -22,6 +22,8 @@ export const AUTH = '/auth';
 export const TERMS = '/terms';
 export const PRIVACY = '/privacy';
 export const CONTACT = '/contact';
+export const MCP_DOCS = '/docs/mcp';
+export const BLOG = '/blog';
 
 export const ACCOUNT_SECTIONS = [
   'profile',

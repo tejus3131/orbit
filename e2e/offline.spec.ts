@@ -17,7 +17,7 @@
 // addAll fails and the app runs with no service worker.
 import { expect, test, type Browser, type BrowserContext, type Page } from './support/test';
 
-import { boardListSaved, openHome, BOARDS_PATH } from './support/board';
+import { BOARDS_PATH, boardListSaved, openHome, workspaceCrumb } from './support/board';
 import { authFile, BOARDS, WORKSPACE_ALPHA } from './support/seed';
 
 /** The shared verdict every surface must show — the offline page's
@@ -167,7 +167,7 @@ test('offline board open (SW + warm session) paints the board from cache', async
   // is the offline contract this arm holds.
   await page.locator(`a[href$="/b/${BOARDS.roadmap}"]`).first().click();
   await page.locator('section[data-column]').first().waitFor({ state: 'visible', timeout: 15_000 });
-  await page.getByRole('link', { name: '←' }).click();
+  await workspaceCrumb(page).click();
   await expect(page.getByRole('button', { name: '+ New board' })).toBeVisible();
   await ctx.setOffline(true);
   await page.locator(`a[href$="/b/${BOARDS.roadmap}"]`).first().click();

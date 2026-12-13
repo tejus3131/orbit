@@ -1,6 +1,6 @@
 // The retired-boards list (#268): workspace settings' "Retired boards"
 // section — read-only, off-the-dashboard boards, one Revive button per
-// row. Modeled on TeamsSection's decommissioned list (dashed rows,
+// row. Modeled on TeamsList's decommissioned list (dashed rows,
 // admin-gated restore); a panel is its own module so the members route
 // stays a wiring file (L5 rule 6).
 import { For, Show, createSignal } from 'solid-js';
