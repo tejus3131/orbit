@@ -48,7 +48,8 @@ function Modal(props: ModalProps & { class: string }) {
       <h2 id={titleId} class="pr-orb-6 text-orb-lg font-semibold">
         {props.title}
       </h2>
-      <div class="min-h-0 flex-1 overflow-y-auto text-orb-md">{props.children}</div>
+      {/* The inset keeps focus rings from being clipped by the scroll box. */}
+      <div class="-m-1 min-h-0 flex-1 overflow-y-auto p-1 text-orb-md">{props.children}</div>
       <Show when={props.actions}>
         <div class="flex justify-end gap-orb-2">{props.actions}</div>
       </Show>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { blockedEmail, parseEmails } from './InviteDialog';
+import { blockedEmail, malformedEmail, parseEmails } from './InviteDialog';
 import { lapses } from './PendingInvites';
 
 describe('invite input', () => {
@@ -20,4 +20,9 @@ describe('invite input', () => {
     expect(lapses('2026-12-01T12:00:00Z', now)).toBe('expires tomorrow');
     expect(lapses('2026-11-30T00:00:00Z', now)).toBe('Expired');
   });
+});
+
+it('finds an entry that is not an address before anything is sent', () => {
+  expect(malformedEmail(['a@example.com', 'bo'])).toBe('bo');
+  expect(malformedEmail(['a@example.com'])).toBeUndefined();
 });
