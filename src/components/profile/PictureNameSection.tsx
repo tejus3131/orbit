@@ -14,6 +14,9 @@ import { broadcastMemberRenamed } from '../../lib/workspace-relay';
 import { errorMessage } from '../../lib/error-message';
 import { useOffline } from '../../lib/use-offline';
 import { Avatar } from '../Avatar';
+import { Button } from '../ui/Button';
+import { Spinner } from '../ui/Feedback';
+import { CONTROL } from '../ui/styles';
 import { OfflineNote } from '../OfflineNote';
 import { Section } from './Section';
 import type { MeProfile } from '../../lib/auth';
@@ -104,9 +107,9 @@ export function PictureNameSection(props: { profile: () => MeProfile }) {
   };
 
   return (
-    <Section title="Picture &amp; name">
-      <div class="flex flex-col gap-5 sm:flex-row sm:items-center">
-        <div class="relative shrink-0">
+    <Section title="Picture and name">
+      <div class="flex flex-col gap-orb-4 sm:flex-row sm:items-center">
+        <div class="relative w-fit shrink-0">
           <Avatar
             src={props.profile().avatar_url}
             name={props.profile().display_name}
@@ -114,30 +117,28 @@ export function PictureNameSection(props: { profile: () => MeProfile }) {
             size="lg"
           />
           <Show when={avatarBusy()}>
-            <span class="absolute inset-0 flex items-center justify-center rounded-full bg-neutral-950/40 text-xs font-medium text-white">
-              …
+            <span role="status" class="absolute inset-0 flex items-center justify-center">
+              <Spinner label="Saving picture" />
             </span>
           </Show>
         </div>
-        <div class="space-y-2">
-          <div class="flex gap-2">
-            <button
-              type="button"
+        <div class="flex flex-col gap-orb-2">
+          <div class="flex gap-orb-2">
+            <Button
+              variant="secondary"
               disabled={avatarBusy() || offline()}
-              class="rounded-lg border border-neutral-300 px-3 py-1.5 text-sm font-medium hover:bg-neutral-50 disabled:opacity-60 dark:border-neutral-700 dark:hover:bg-neutral-800"
               onClick={() => fileInput?.click()}
             >
               {props.profile().avatar_url ? 'Change picture' : 'Upload a picture'}
-            </button>
+            </Button>
             <Show when={props.profile().avatar_url}>
-              <button
-                type="button"
+              <Button
+                variant="ghost"
                 disabled={avatarBusy() || offline()}
-                class="rounded-lg px-3 py-1.5 text-sm font-medium text-neutral-500 hover:text-red-500 disabled:opacity-60"
                 onClick={() => void removeAvatar()}
               >
                 Remove
-              </button>
+              </Button>
             </Show>
           </div>
           <input
@@ -147,44 +148,42 @@ export function PictureNameSection(props: { profile: () => MeProfile }) {
             class="hidden"
             onChange={(event) => void onFile(event)}
           />
-          <p class="text-xs text-neutral-400">
-            PNG, JPG or WebP — cropped to a square automatically.
-          </p>
+          <p class="text-orb-sm text-orb-text-3">PNG, JPG or WebP, cropped to a square.</p>
           <Show when={avatarError()}>
-            <p role="alert" class="text-sm text-red-600 dark:text-red-400">
+            <p role="alert" class="text-orb-danger">
               {avatarError()}
             </p>
           </Show>
         </div>
       </div>
 
-      <form class="mt-6 flex flex-col gap-4" onSubmit={save}>
-        <label class="flex flex-col gap-1.5 text-sm font-medium">
+      <form class="mt-orb-5 flex max-w-sm flex-col gap-orb-2" onSubmit={save}>
+        <label class="flex flex-col gap-orb-1 font-medium">
           Display name
           <input
+            data-orb=""
+            class={[CONTROL, 'h-(--orb-control-md) border-orb-line-2 font-normal']}
             name="display_name"
             defaultValue={props.profile().display_name ?? ''}
             placeholder="Ada Lovelace"
             maxlength="80"
           />
-          <span class="text-xs font-normal text-neutral-400">
-            This is what teammates see — and how @mentions label you.
+          <span class="text-orb-sm font-normal text-orb-text-3">
+            This is what teammates see, and how @mentions label you.
           </span>
         </label>
-        <div class="flex items-center gap-3">
-          <button
-            type="submit"
-            disabled={saving() || offline()}
-            class="w-fit rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-500 disabled:opacity-60"
-          >
+        <div class="flex items-center gap-orb-3">
+          <Button type="submit" disabled={saving() || offline()}>
             {saving() ? 'Saving…' : 'Save changes'}
-          </button>
+          </Button>
           <OfflineNote />
           <Show when={saved() && !saveError()}>
-            <span class="text-sm font-medium text-emerald-600 dark:text-emerald-400">Saved ✓</span>
+            <span role="status" class="text-orb-success">
+              Saved
+            </span>
           </Show>
           <Show when={saveError()}>
-            <p role="alert" class="text-sm text-red-600 dark:text-red-400">
+            <p role="alert" class="text-orb-danger">
               {saveError()}
             </p>
           </Show>
