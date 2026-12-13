@@ -593,6 +593,8 @@ describe('CardDrawer store-first card resolution (#134)', () => {
 describe('CardDrawer comment draft', () => {
   it('is still there when the card is opened again', async () => {
     saveDraft('comment:c1', 'half a thought');
+    useSearchParams()[1]({ tab: 'comments' }); // the composer lives there
+    flush();
     const utils = render(() => (
       <EntityContext value={createEntityStore()}>
         <CardDrawer
