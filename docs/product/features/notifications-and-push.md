@@ -66,7 +66,13 @@ subject team, body and link in `detail`, `agent`). `push_subscriptions`, `channe
 
 ## Web surface
 
-- The bell and inbox (`NotificationBell.tsx`). The 50 most recent rows,
+- The bell (`NotificationBell.tsx`) opens the inbox as a panel on the right
+  (`src/components/inbox/`): **Unread · All**, a kind filter, and one item
+  per card or board. An item expands where it is (which reads it), with
+  **Go to it** and **Mark unread**; requests and invites are answered on
+  the item. Back closes the panel, and **Go to it** takes its place in
+  history (`src/lib/nav/glance.ts`). `↑` `↓` move between items.
+  The 50 most recent rows are
   live through the personal `user:<uid>` topic (`src/lib/notifications-rt.ts`;
   the v1 producer was removed by #296). Deletes arrive live too — the table runs
   REPLICA IDENTITY FULL (`0091`), so a resolved access request leaves
