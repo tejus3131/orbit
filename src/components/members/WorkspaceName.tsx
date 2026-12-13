@@ -18,7 +18,7 @@ export function WorkspaceName(props: { workspaceId: string; name: string; isOwne
   const changed = () => value().trim() !== '' && value().trim() !== props.name;
   // Once the saved name arrives, the field follows the workspace again.
   createEffect(
-    () => draft()?.trim() === props.name,
+    () => draft() === props.name,
     (saved) => {
       if (saved) setDraft(null);
     },
@@ -28,6 +28,8 @@ export function WorkspaceName(props: { workspaceId: string; name: string; isOwne
     event.preventDefault();
     if (!changed() || busy()) return;
     setBusy(true);
+    // What is being saved, so the field can tell when it has arrived.
+    setDraft(value().trim());
     try {
       await renameWorkspace(props.workspaceId, value().trim());
       showToast({ message: 'Workspace renamed' });
