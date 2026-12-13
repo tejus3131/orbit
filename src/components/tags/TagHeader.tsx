@@ -98,72 +98,78 @@ export function TagHeader(props: {
         )}
       </Show>
 
-      <Dialog open={editing()} title="Edit tag" onClose={() => setEditing(false)}>
-        <form class="flex flex-col gap-orb-3" onSubmit={save}>
-          <Field label="Name">
-            <Input maxlength={24} required value={name()} onInput={setName} />
-          </Field>
-          <Field label="Description" hint="Scope, conventions, when to use it.">
-            <Textarea rows={3} maxlength={500} value={description()} onInput={setDescription} />
-          </Field>
+      {/* Mounted only while open: a closed dialog's copy would repeat the tag's name. */}
+      <Show when={editing()}>
+        <Dialog open={editing()} title="Edit tag" onClose={() => setEditing(false)}>
+          <form class="flex flex-col gap-orb-3" onSubmit={save}>
+            <Field label="Name">
+              <Input maxlength={24} required value={name()} onInput={setName} />
+            </Field>
+            <Field label="Description" hint="Scope, conventions, when to use it.">
+              <Textarea rows={3} maxlength={500} value={description()} onInput={setDescription} />
+            </Field>
+            <Show when={props.edit.error()}>
+              <p role="alert" class="text-orb-sm text-orb-danger">
+                {props.edit.error()}
+              </p>
+            </Show>
+            <div class="flex justify-end">
+              <Button type="submit" disabled={props.offline || props.edit.busy()}>
+                Save
+              </Button>
+            </div>
+          </form>
+        </Dialog>
+      </Show>
+
+      {/* Mounted only while open: a closed dialog's copy would repeat the tag's name. */}
+      <Show when={merging()}>
+        <Dialog
+          open={merging()}
+          title={`Merge #${props.tag?.name ?? ''} into…`}
+          onClose={() => setMerging(false)}
+          actions={
+            <>
+              <Button variant="ghost" onClick={() => setMerging(false)}>
+                Cancel
+              </Button>
+              <Button
+                variant="danger"
+                disabled={props.offline || props.edit.busy() || !targetName()}
+                onClick={() =>
+                  void props.edit.merge(target(), targetName()!).then((done) => {
+                    if (done) setMerging(false);
+                  })
+                }
+              >
+                Merge
+              </Button>
+            </>
+          }
+        >
+          <Select
+            aria-label="Merge into tag"
+            value={target()}
+            options={[
+              { value: '', label: 'Choose a tag…' },
+              ...props.others.map((tag) => ({ value: tag.id, label: `#${tag.name}` })),
+            ]}
+            onChange={setTarget}
+          />
+          <p class="mt-orb-3">
+            {props.edit.cards() === null
+              ? 'Its cards'
+              : `${props.edit.cards()} card${props.edit.cards() === 1 ? '' : 's'}`}{' '}
+            and every mention move to the tag you choose, and #{props.tag?.name} disappears.
+          </p>
+          <p class="mt-orb-2 text-orb-text-2">This can't be undone.</p>
           <Show when={props.edit.error()}>
-            <p role="alert" class="text-orb-sm text-orb-danger">
+            <p role="alert" class="mt-orb-2 text-orb-sm text-orb-danger">
               {props.edit.error()}
             </p>
           </Show>
-          <div class="flex justify-end">
-            <Button type="submit" disabled={props.offline || props.edit.busy()}>
-              Save
-            </Button>
-          </div>
-        </form>
-      </Dialog>
-
-      <Dialog
-        open={merging()}
-        title={`Merge #${props.tag?.name ?? ''} into…`}
-        onClose={() => setMerging(false)}
-        actions={
-          <>
-            <Button variant="ghost" onClick={() => setMerging(false)}>
-              Cancel
-            </Button>
-            <Button
-              variant="danger"
-              disabled={props.offline || props.edit.busy() || !targetName()}
-              onClick={() =>
-                void props.edit.merge(target(), targetName()!).then((done) => {
-                  if (done) setMerging(false);
-                })
-              }
-            >
-              Merge
-            </Button>
-          </>
-        }
-      >
-        <Select
-          aria-label="Merge into tag"
-          value={target()}
-          options={[
-            { value: '', label: 'Choose a tag…' },
-            ...props.others.map((tag) => ({ value: tag.id, label: `#${tag.name}` })),
-          ]}
-          onChange={setTarget}
-        />
-        <p class="mt-orb-3">
-          {props.edit.cards() === null
-            ? 'Its cards'
-            : `${props.edit.cards()} card${props.edit.cards() === 1 ? '' : 's'}`}{' '}
-          and every mention move to the tag you choose, and #{props.tag?.name} disappears.
-        </p>
-        <p class="mt-orb-2 text-orb-text-2">This can't be undone.</p>
-        <Show when={props.edit.error()}>
-          <p role="alert" class="mt-orb-2 text-orb-sm text-orb-danger">
-            {props.edit.error()}
-          </p>
-        </Show>
-      </Dialog>
+        </Dialog>
+      </Show>
     </PanelBoundary>
   );
 }
