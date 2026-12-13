@@ -15,7 +15,7 @@ import { Avatar } from '../ui/Avatar';
 import { EmptyState } from '../ui/States';
 import { FOCUS } from '../ui/styles';
 import { Block, LIST } from './Block';
-import { ago } from './ago';
+import { shortAge } from '../../lib/inbox-groups';
 
 export function NeedsYou(props: { meId: string | null }) {
   const offline = useOffline();
@@ -58,7 +58,9 @@ export function NeedsYou(props: { meId: string | null }) {
                         <span class="block truncate text-orb-sm text-orb-text-2">{detail()}</span>
                       </Show>
                     </span>
-                    <span class="shrink-0 text-orb-sm text-orb-text-3">{ago(row.created_at)}</span>
+                    <span class="shrink-0 text-orb-sm text-orb-text-3">
+                      {shortAge(row.created_at)}
+                    </span>
                   </a>
                 </li>
               );
