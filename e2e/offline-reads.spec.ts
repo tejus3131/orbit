@@ -89,7 +89,7 @@ test('offline reads: every cache-backed surface paints from the device, and noth
     .getByRole('navigation', { name: 'Main' })
     .getByRole('link', { name: 'People' })
     .click();
-  await expect(page.getByRole('heading', { name: 'Members' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'People' })).toBeVisible();
   await expect(page.getByText('Olivia Owner')).toBeVisible();
 
   // ── the offline leg: zero successful network calls from here on ──────
