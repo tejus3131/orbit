@@ -432,6 +432,30 @@ describe('an autofill failure the person did not cause', () => {
   });
 });
 
+describe('a refusal then a success', () => {
+  afterEach(() => sessionStorage.clear());
+
+  it('drops the old error and focuses the inbox heading', async () => {
+    stubs.signIn.mockImplementationOnce(() => {
+      throw new Error('Too many attempts');
+    });
+    stubs.signIn.mockImplementationOnce(() => {
+      window.history.pushState({}, '', '/auth?sent=1');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    const screen = renderSignIn();
+    const email = screen.getByLabelText('Email') as HTMLInputElement;
+    fireEvent.input(email, { target: { value: 'ada@example.test' } });
+    fireEvent.submit(email.form!);
+    await waitFor(() => expect(screen.getByRole('alert')).toBeInTheDocument());
+
+    fireEvent.submit(email.form!);
+    const heading = await screen.findByRole('heading', { name: 'Check your inbox' });
+    expect(screen.queryByRole('alert')).toBeNull();
+    await waitFor(() => expect(heading).toHaveFocus());
+  });
+});
+
 describe('the inbox panel', () => {
   afterEach(() => {
     sessionStorage.clear();

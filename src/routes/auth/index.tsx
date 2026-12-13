@@ -2,7 +2,7 @@ import { useNavigate, useSearchParams, useSubmissions } from '@solidjs/router';
 import { revalidate } from '@solidjs/router';
 import { For, Show, createEffect, createMemo, createSignal, onSettled } from 'solid-js';
 
-import { Alert, InboxPanel, readSentTo, writeSentTo } from '../../components/auth/InboxPanel';
+import { Alert, InboxPanel } from '../../components/auth/InboxPanel';
 import { OfflineNote } from '../../components/OfflineNote';
 import { Button } from '../../components/ui/Button';
 import { Icon } from '../../components/ui/Icon';
@@ -12,6 +12,7 @@ import { getMe, signIn, signInWithProvider } from '../../lib/auth';
 import { brand } from '../../lib/brand';
 import { OPEN } from '../../lib/nav/addresses';
 import { safeNext } from '../../lib/next-path';
+import { readSentTo, writeSentTo } from '../../lib/signin-sent';
 import { SeoHead } from '../../lib/seo';
 import { createPasskeyAutofillGate } from '../../lib/passkey-autofill';
 import { passkeysSupported, signInWithPasskey } from '../../lib/passkey';
@@ -89,6 +90,10 @@ export default function SignIn() {
     if (!error) return null;
     return error instanceof Error ? error.message : String(error);
   });
+
+  // The router keeps a refused submission until cleared; without this an old
+  // refusal would sit on the inbox panel after the next request succeeded.
+  const clearRefusals = () => [...linkSubmissions].forEach((entry) => entry.clear());
 
   // A return visit in the same tab (an expired link, "Change address")
   // starts with the address already typed.
@@ -168,7 +173,14 @@ export default function SignIn() {
 
           <Show
             when={!search.sent}
-            fallback={<InboxPanel action={signIn} error={linkError()} offline={offline()} />}
+            fallback={
+              <InboxPanel
+                action={signIn}
+                error={linkError()}
+                offline={offline()}
+                onSend={clearRefusals}
+              />
+            }
           >
             <p class="mt-orb-1 text-orb-md text-orb-text-2">
               Sign in or create an account. There is no password.
@@ -180,6 +192,7 @@ export default function SignIn() {
               class="mt-orb-4 flex flex-col gap-orb-2 aria-busy:pointer-events-none aria-busy:opacity-70"
               onSubmit={(event) => {
                 autofill.stop();
+                clearRefusals();
                 const data = new FormData(event.currentTarget);
                 writeSentTo({
                   email: String(data.get('email') ?? '').trim(),
