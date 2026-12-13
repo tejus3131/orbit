@@ -16,6 +16,8 @@ do yourself, and everything it does is marked ◆ agent, everywhere.
 
 ### G1 · Learn how
 
+**Today:** **You → Agents** shows the address to paste, with a copy button.
+
 **Wants:** to know if their tool works. `/docs/mcp`: pick the client
 (Claude, ChatGPT, Cursor, VS Code, Windsurf), copy one thing (#189).
 

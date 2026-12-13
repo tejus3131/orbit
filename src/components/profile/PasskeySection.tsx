@@ -1,64 +1,132 @@
-// Extracted from the profile route (card #137): the passkey panel — the
-// add-a-passkey flow for accounts without one, and the confirmation for
-// accounts with one. Owns the registration op and its busy/error state;
-// the signed-in profile comes in as the Show accessor (`profile`).
+// The passkeys panel: what can sign this account in without email, add one,
+// remove one. Listing and removing go straight to Supabase Auth with the
+// person's own session, which only ever reaches their own passkeys.
 import { revalidate } from '@solidjs/router';
-import { Show, createSignal } from 'solid-js';
+import { For, Show, createEffect, createSignal } from 'solid-js';
 
-import { addPasskey } from '../../lib/passkey';
+import type { MeProfile } from '../../lib/auth';
+import { addPasskey, listPasskeys, removePasskey, type Passkey } from '../../lib/passkey';
 import { useOffline } from '../../lib/use-offline';
 import { OfflineNote } from '../OfflineNote';
+import { Button } from '../ui/Button';
 import { Section } from './Section';
-import type { MeProfile } from '../../lib/auth';
+
+const day = (iso: string) =>
+  new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 
 export function PasskeySection(props: { profile: () => MeProfile }) {
   const offline = useOffline();
-  const [passkeyBusy, setPasskeyBusy] = createSignal(false);
-  const [passkeyError, setPasskeyError] = createSignal<string | null>(null);
+  const [busy, setBusy] = createSignal(false);
+  const [error, setError] = createSignal<string | null>(null);
+  const [passkeys, setPasskeys] = createSignal<Passkey[] | null>(null);
+  const [confirming, setConfirming] = createSignal<string | null>(null);
+  const [listFailed, setListFailed] = createSignal(false);
 
-  const addPass = async () => {
-    setPasskeyBusy(true);
-    setPasskeyError(null);
+  const load = async () => {
+    const result = await listPasskeys();
+    setListFailed(result === null);
+    if (result) setPasskeys(result);
+  };
+  createEffect(
+    () => offline(),
+    (isOffline) => {
+      if (!isOffline) void load();
+    },
+  );
+
+  const add = async () => {
+    setBusy(true);
+    setError(null);
     const result = await addPasskey();
-    setPasskeyBusy(false);
-    // A dismissal is not an error (sign-in.tsx): stay quiet, try again later.
+    setBusy(false);
+    // A dismissal is not an error: stay quiet, try again later.
     if (!result.ok) {
       if (result.cancelled) return;
-      setPasskeyError(result.error ?? 'Passkey registration failed — try again.');
+      setError(result.error ?? 'Passkey registration failed — try again.');
       return;
     }
     revalidate('me'); // client-side-only change; the flag lives in the DB
+    await load();
+  };
+
+  const remove = async (id: string) => {
+    setBusy(true);
+    setError(null);
+    const failure = await removePasskey(id);
+    setBusy(false);
+    setConfirming(null);
+    if (failure) {
+      setError(failure);
+      return;
+    }
+    revalidate('me');
+    await load();
   };
 
   return (
-    <Section title="Passkey">
-      <Show
-        when={props.profile().has_passkey}
-        fallback={
-          <div class="flex flex-col gap-2">
-            <p class="text-sm text-neutral-500 dark:text-neutral-400">
-              Add a passkey (Face&nbsp;ID, Touch&nbsp;ID, Windows&nbsp;Hello, or a security key) to
-              sign in without email links.
-            </p>
-            <button
-              type="button"
-              disabled={passkeyBusy() || offline()}
-              class="w-fit rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-500 disabled:opacity-60"
-              onClick={() => void addPass()}
-            >
-              {passkeyBusy() ? 'Waiting for your device…' : 'Add a passkey'}
-            </button>
-            <OfflineNote />
-            <Show when={passkeyError()}>
-              <p role="alert" class="text-sm text-red-600 dark:text-red-400">
-                {passkeyError()}
-              </p>
-            </Show>
-          </div>
-        }
-      >
-        <p class="text-sm text-emerald-600 dark:text-emerald-400">
-          ✓ A passkey is set up — you can sign in with it on this device and any you add it to.
+    <Section title="Passkeys">
+      <p class="text-orb-text-2">
+        Sign in with Face&nbsp;ID, Touch&nbsp;ID, Windows&nbsp;Hello or a security key instead of an
+        email link.
+      </p>
+      <Show when={passkeys()?.length}>
+        <ul class="mt-orb-3 divide-y divide-orb-line rounded-orb-md border border-orb-line">
+          <For each={passkeys()!}>
+            {(passkey) => (
+              <li class="flex flex-wrap items-center gap-orb-2 px-orb-3 py-orb-2">
+                <div class="min-w-0 flex-1">
+                  <p class="truncate font-medium">{passkey.friendly_name || 'Passkey'}</p>
+                  <p class="text-orb-sm text-orb-text-3">
+                    Added {day(passkey.created_at)}
+                    {passkey.last_used_at ? `, last used ${day(passkey.last_used_at)}` : ''}
+                  </p>
+                </div>
+                <Show
+                  when={confirming() === passkey.id}
+                  fallback={
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      disabled={busy() || offline()}
+                      onClick={() => setConfirming(passkey.id)}
+                    >
+                      Remove…
+                    </Button>
+                  }
+                >
+                  <Button
+                    variant="danger"
+                    size="sm"
+                    disabled={busy() || offline()}
+                    onClick={() => void remove(passkey.id)}
+                  >
+                    Remove passkey
+                  </Button>
+                  <Button variant="ghost" size="sm" onClick={() => setConfirming(null)}>
+                    Keep
+                  </Button>
+                </Show>
+              </li>
+            )}
+          </For>
+        </ul>
+      </Show>
+      {/* Offline or a failed read: the account's own flag still says whether one exists. */}
+      <Show when={passkeys() === null && props.profile().has_passkey}>
+        <p class="mt-orb-3 text-orb-text-2">
+          A passkey is set up.
+          {listFailed() ? ' The list could not be loaded just now.' : ''}
+        </p>
+      </Show>
+      <div class="mt-orb-3 flex items-center gap-orb-2">
+        <Button variant="secondary" disabled={busy() || offline()} onClick={() => void add()}>
+          {busy() ? 'Working…' : 'Add a passkey'}
+        </Button>
+        <OfflineNote />
+      </div>
+      <Show when={error()}>
+        <p role="alert" class="mt-orb-2 text-orb-danger">
+          {error()}
         </p>
       </Show>
     </Section>

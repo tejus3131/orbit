@@ -18,8 +18,8 @@ export function ConnectionPermissions(props: {
   // L5 rule 7 (card #118): the picker sits in its own panel boundary.
   return (
     <PanelBoundary name="permissions" route="connection">
-      <div class="mt-6">
-        <p class="mb-2 text-sm font-medium">What this connection can do</p>
+      <div class="mt-orb-5">
+        <h2 class="mb-orb-2 text-orb-lg font-semibold">What this connection can do</h2>
         <div
           aria-disabled={props.offline ? 'true' : undefined}
           class={{ 'pointer-events-none opacity-60': props.offline }}
