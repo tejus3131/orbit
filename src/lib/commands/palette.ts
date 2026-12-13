@@ -98,9 +98,11 @@ const onScreen = (command: Command) =>
 export function paletteItems(raw: string, data: PaletteData): PaletteItem[] {
   const { only, text } = parsePaletteQuery(raw);
   const ws = data.workspaceId;
-  // Opening the palette from the palette is nothing to offer.
+  // Opening the palette from the palette is nothing to offer; and where the
+  // page can be shared, a board's own "Copy link" says the same thing twice.
+  const shared = data.commands.some((command) => command.id === 'share' && !command.disabled);
   const commands = data.commands
-    .filter((command) => command.id !== 'palette')
+    .filter((command) => command.id !== 'palette' && !(shared && command.id === 'link.copy'))
     .sort((a, b) => onScreen(a) - onScreen(b));
   const found = matching(commands, text);
   // A place whose word starts as typed comes before things; a match inside a

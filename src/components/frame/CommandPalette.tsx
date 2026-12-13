@@ -16,6 +16,7 @@ import { allCommands } from '../../lib/commands/registry';
 import { readDirectory, readSavedCards } from '../../lib/commands/saved';
 import { isMac, keyLabel } from '../../lib/commands/shortcuts';
 import { loadPlaces, places } from '../../lib/nav/places';
+import { parseCardNumberQuery } from '../../lib/search-query';
 import { useOffline } from '../../lib/use-offline';
 import type { WorkspaceDetail } from '../../lib/workspaces/types';
 import { Icon } from '../ui/Icon';
@@ -74,16 +75,29 @@ export default function CommandPalette(props: {
     () => ({ text: asked(), workspace: props.workspaceId(), off: offline() }),
     ({ text, workspace, off }) => {
       if (!text || !workspace || off) return;
+      // A slow answer to older words must not land over newer ones.
+      let stale = false;
+      // Finished cards answer only when named by number; asking the server
+      // for them otherwise would spend its cap on rows thrown away.
+      const number = parseCardNumberQuery(text);
       const timer = setTimeout(() => {
-        void searchCards(workspace, { query: text, resolved: 'both' })
+        void searchCards(workspace, {
+          query: text,
+          resolved: number === null ? 'unresolved' : 'both',
+        })
           .then((hits) => {
-            // Finished cards answer only when named by number.
-            const open = text.match(/^#?\d+$/) ? hits : hits.filter((hit) => !hit.resolved_at);
-            setServer({ for: text, cards: open, failed: false });
+            if (stale) return;
+            const cards = hits.filter((hit) => !hit.resolved_at || hit.number === number);
+            setServer({ for: text, cards, failed: false });
           })
-          .catch(() => setServer({ for: text, cards: [], failed: true }));
+          .catch(() => {
+            if (!stale) setServer({ for: text, cards: [], failed: true });
+          });
       }, SEARCH_DELAY_MS);
-      return () => clearTimeout(timer);
+      return () => {
+        stale = true;
+        clearTimeout(timer);
+      };
     },
   );
 
@@ -118,12 +132,16 @@ export default function CommandPalette(props: {
 
   const nothing = () => query().trim() !== '' && items().every((item) => item.key === 'search.all');
 
-  /** One quiet line about what the card results are, or nothing. */
+  /** One quiet line, announced: how the card results stand, or that nothing
+   *  matches. */
   const status = () => {
-    if (offline()) return 'Offline: searching what is saved on this device.';
-    if (!asked()) return '';
-    if (server().for !== asked()) return 'Searching cards…';
-    return server().failed ? 'Couldn’t search cards. Showing saved ones.' : '';
+    const pending = !offline() && !!asked() && server().for !== asked();
+    if (pending) return 'Searching cards…';
+    const lines = [];
+    if (offline()) lines.push('Offline: searching what is saved on this device.');
+    else if (asked() && server().failed) lines.push('Couldn’t search cards. Showing saved ones.');
+    if (nothing()) lines.push(`Nothing matches “${query().trim()}”. Try fewer or other words.`);
+    return lines.join(' ');
   };
 
   const run = (item: PaletteItem | undefined) => {
@@ -135,7 +153,8 @@ export default function CommandPalette(props: {
 
   const seeAll = () => {
     props.onClose();
-    navigate(`/search?q=${encodeURIComponent(query().trim())}`);
+    // The palette's own prefixes mean nothing to the search page.
+    navigate(`/search?q=${encodeURIComponent(parsePaletteQuery(query()).text)}`);
   };
 
   const move = (by: number) => {
@@ -210,11 +229,6 @@ export default function CommandPalette(props: {
       <p role="status" class="px-orb-4 pt-orb-2 text-orb-sm text-orb-text-3 empty:p-0">
         {status()}
       </p>
-      <Show when={nothing()}>
-        <p class="px-orb-4 pt-orb-3 text-orb-md text-orb-text-2">
-          Nothing matches “{query().trim()}”. Try fewer or other words.
-        </p>
-      </Show>
       <div
         ref={(element) => (list = element)}
         id="orb-palette-list"

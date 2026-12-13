@@ -92,6 +92,14 @@ describe('the palette list', () => {
     );
   });
 
+  it('offers one way to copy the link', () => {
+    const commands = [
+      command('share', 'Do', 'Copy a link'),
+      command('link.copy', 'Do', 'Copy link'),
+    ];
+    expect(paletteItems('>', { ...data, commands }).map((item) => item.key)).toEqual(['share']);
+  });
+
   it('puts a card asked for by number first', () => {
     expect(rows('#1')[0]).toBe('Cards:#1 Design the colours');
   });
