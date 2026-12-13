@@ -9,22 +9,23 @@
 **Review trigger:** any action is added, renamed or removed  
 **Purpose:** List every action a person can run from the keyboard or the palette, and how they learn it exists.
 
-Everything here is **new** unless marked. Today only `Esc`, `⌘↵` and the
-mention picker's arrows work.
+Everything here is **new** unless marked. Today the palette finds boards,
+cards, people, teams, tags and actions ([Search](../features/search.md));
+steps that ask a second question and channels do not exist yet.
 
 ## One door: `⌘K`
 
 The top bar shows a box, "Search or jump… `⌘K`" (`Ctrl K` on Windows and
 Linux). On phones it is an icon.
 
-| Stage | What happens                                                                            |
-| ----- | --------------------------------------------------------------------------------------- |
-| open  | recent cards and boards, then actions for what is on screen                             |
-| type  | one list in labelled groups: **Go to · Cards · People · Boards · Tags · Messages · Do** |
-| `#12` | that card first                                                                         |
-| `↵`   | go or do, and the palette closes                                                        |
-| `⌘↵`  | **See all results**: pins them in the right panel with filters                          |
-| `Esc` | closes; the screen is untouched                                                         |
+| Stage | What happens                                                                                                 |
+| ----- | ------------------------------------------------------------------------------------------------------------ |
+| open  | recent cards and boards, then actions for what is on screen                                                  |
+| type  | one list in labelled groups: **Go to · Boards · People · Teams · Cards · Tags · Do** (`>` `@` `#` narrow it) |
+| `#12` | that card first                                                                                              |
+| `↵`   | go or do, and the palette closes                                                                             |
+| `⌘↵`  | **See all results**: pins them in the right panel with filters                                               |
+| `Esc` | closes; the screen is untouched                                                                              |
 
 **Anything you can do by clicking, you can do here.** A command that needs
 more asks the next question inside the palette ("Move #12 to…"). One that
