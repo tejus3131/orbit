@@ -1,5 +1,5 @@
 // The workspace's name: owners change it, everyone else reads it.
-import { Show, createSignal } from 'solid-js';
+import { Show, createEffect, createSignal } from 'solid-js';
 
 import { renameWorkspace } from '../../lib/workspaces';
 import { errorMessage } from '../../lib/error-message';
@@ -16,6 +16,13 @@ export function WorkspaceName(props: { workspaceId: string; name: string; isOwne
   const [busy, setBusy] = createSignal(false);
   const value = () => draft() ?? props.name;
   const changed = () => value().trim() !== '' && value().trim() !== props.name;
+  // Once the saved name arrives, the field follows the workspace again.
+  createEffect(
+    () => draft()?.trim() === props.name,
+    (saved) => {
+      if (saved) setDraft(null);
+    },
+  );
 
   const rename = async (event: SubmitEvent) => {
     event.preventDefault();

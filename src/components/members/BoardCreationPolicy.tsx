@@ -1,6 +1,6 @@
 // Who may create boards (the GitHub org setting): owners choose, everyone
 // else reads the current answer. Saved on click.
-import { For, Show } from 'solid-js';
+import { For, Show, createSignal } from 'solid-js';
 
 import { updateBoardCreation } from '../../lib/workspaces';
 import { errorMessage } from '../../lib/error-message';
@@ -25,7 +25,10 @@ export function BoardCreationPolicy(props: {
   onRelayTeamOp: (payload: WorkspaceOpPayload) => void;
 }) {
   const offline = useOffline();
+  // The radio being saved; dropped afterwards, so a refused save snaps back.
+  const [pending, setPending] = createSignal<Policy | null>(null);
   const change = async (policy: Policy) => {
+    setPending(policy);
     try {
       await updateBoardCreation(props.workspaceId, policy);
       // Relay-after-ack: peers (and the dashboard's create button) flip
@@ -35,6 +38,7 @@ export function BoardCreationPolicy(props: {
     } catch (cause) {
       showToast({ message: errorMessage(cause, 'Could not save the setting'), tone: 'danger' });
     }
+    setPending(null);
   };
 
   return (
@@ -59,7 +63,7 @@ export function BoardCreationPolicy(props: {
                   class="accent-(--orb-accent-strong)"
                   data-orb=""
                   name="board-creation"
-                  checked={props.boardCreation === policy.value}
+                  checked={(pending() ?? props.boardCreation) === policy.value}
                   disabled={offline()}
                   onChange={() => void change(policy.value)}
                 />
