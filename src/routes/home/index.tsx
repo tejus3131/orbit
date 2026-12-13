@@ -59,7 +59,13 @@ function Home(props: { me: () => MeProfile | null }) {
       <Title>Home - {brand.name}</Title>
       <h1 class="text-2xl font-semibold tracking-tight">Home</h1>
       <OfflineNote label="You’re offline: this is what was saved on this device" />
-      <Show when={me()}>{(profile) => <PasskeyPrompt profile={profile} />}</Show>
+      <Show when={me()}>
+        {(profile) => (
+          <div class="mt-orb-4">
+            <PasskeyPrompt profile={profile} />
+          </div>
+        )}
+      </Show>
 
       <Show when={noWorkspace()}>
         <CreateWorkspaceCard onCreated={(id) => navigate(workspacePath(id))} />
