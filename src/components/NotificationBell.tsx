@@ -65,6 +65,7 @@ export function NotificationBell() {
     all: false,
     filter: 'all',
     open: null,
+    kept: [],
     chat: false,
   });
   const [ready, setReady] = createSignal(false);
@@ -112,6 +113,8 @@ export function NotificationBell() {
   let glance: Glance | null = null;
 
   const show = () => {
+    // A new visit keeps only what is still expanded.
+    setView((now) => ({ ...now, kept: now.open ? [now.open] : [] }));
     glance = openGlance(() => setOpen(false));
     setOpen(true);
   };
@@ -239,14 +242,18 @@ export function NotificationBell() {
     offline,
     toggle: (group: InboxGroup) => {
       const opening = view().open !== group.key;
-      setView((now) => ({ ...now, open: opening ? group.key : null }));
+      setView((now) => ({
+        ...now,
+        open: opening ? group.key : null,
+        kept: [...now.kept, group.key],
+      }));
       // Expanding reads it (decision O1); offline nothing is written.
       if (opening && !offline()) readRows(group.rows);
     },
     read: (group) => readRows(group.rows),
     unread: (group) => {
       markUnseenOptimistic(...group.rows);
-      setView((now) => ({ ...now, open: null }));
+      setView((now) => ({ ...now, open: null, kept: now.kept.filter((key) => key !== group.key) }));
       for (const row of group.rows) void markNotificationSeen(row.id, false).catch(() => {});
     },
     goTo,

@@ -1,75 +1,83 @@
-// `/w/:ws/settings`: the workspace's name, rules, retired boards and the
-// danger zone. A wiring route over the same engine as the people page.
+// `/w/:ws/settings`: the workspace's name, rules, retired boards, leaving
+// and deleting. A wiring route over the same engine as the people page.
 import { Title } from '@solidjs/meta';
 import type { RouteProps } from '@solidjs/router';
-import { Show, createSignal } from 'solid-js';
+import { Show } from 'solid-js';
 
 import { Page } from '../../../components/frame/Page';
 import { BoardCreationPolicy } from '../../../components/members/BoardCreationPolicy';
 import { DangerZone } from '../../../components/members/DangerZone';
 import { InviteAllowlist } from '../../../components/members/InviteAllowlist';
-import { MembersHeader } from '../../../components/members/MembersHeader';
-import { MembersNotices } from '../../../components/members/MembersNotices';
+import { LeaveWorkspace } from '../../../components/members/LeaveWorkspace';
 import { RetiredBoards } from '../../../components/members/RetiredBoards';
+import { WorkspaceName } from '../../../components/members/WorkspaceName';
 import { createMembersSync } from '../../../components/members/route/create-members-sync';
+import { OfflineNote } from '../../../components/OfflineNote';
 import { PanelBoundary } from '../../../components/PanelBoundary';
+import { Skeleton } from '../../../components/ui/Feedback';
 import { brand } from '../../../lib/brand';
 
 export default function SettingsPage(props: RouteProps<'/w/:workspaceId/settings'>) {
   const sync = createMembersSync(props);
-  const [error, setError] = createSignal<string | null>(null);
-  const [notice, setNotice] = createSignal<string | null>(null);
 
   return (
-    <Page>
+    <Page width="2xl">
       <Title>Workspace settings - {brand.name}</Title>
       <PanelBoundary name="members" route="ws-settings">
-        <Show when={sync.detail()} fallback={<p class="mt-8 text-sm text-neutral-400">Loading…</p>}>
+        <Show
+          when={sync.detail()}
+          fallback={
+            <div class="flex flex-col gap-orb-3" role="status" aria-label="Loading settings">
+              <Skeleton class="h-8 w-40" />
+              <Skeleton class="h-24 w-full" />
+            </div>
+          }
+        >
           {(data) => (
             <>
-              <MembersHeader
+              <h1 class="text-orb-xl font-semibold">Settings</h1>
+              <p class="text-orb-sm text-orb-text-2">
+                {data().workspace.name} · you are {data().myRole} <OfflineNote />
+              </p>
+
+              <WorkspaceName
                 workspaceId={props.params.workspaceId}
-                subtitle="Workspace settings"
-                workspace={data().workspace}
-                myRole={data().myRole}
-                meId={sync.me()?.id ?? null}
-                onError={setError}
-                onNotice={setNotice}
-                onRunOp={sync.runOp}
+                name={data().workspace.name}
+                isOwner={data().myRole === 'owner'}
               />
-
-              <MembersNotices error={error} notice={notice} />
-
-              <InviteAllowlist
-                workspaceId={props.params.workspaceId}
-                inviteDomains={data().workspace.invite_domains}
-                myRole={data().myRole}
-                onError={setError}
-                onNotice={setNotice}
-                onRelayTeamOp={sync.relayTeamOp}
-              />
-
               <BoardCreationPolicy
                 workspaceId={props.params.workspaceId}
                 boardCreation={data().workspace.board_creation}
-                myRole={data().myRole}
-                onError={setError}
-                onNotice={setNotice}
+                isOwner={data().myRole === 'owner'}
                 onRelayTeamOp={sync.relayTeamOp}
               />
-
+              <InviteAllowlist
+                workspaceId={props.params.workspaceId}
+                inviteDomains={data().workspace.invite_domains}
+                isOwner={data().myRole === 'owner'}
+                onRelayTeamOp={sync.relayTeamOp}
+              />
               <RetiredBoards
                 boards={data().retiredBoards}
                 admin={sync.isAdmin()}
                 onRelay={sync.relayTeamOp}
               />
-
-              <DangerZone
-                workspaceId={props.params.workspaceId}
-                workspaceName={data().workspace.name}
-                myRole={data().myRole}
-                onError={setError}
-              />
+              <Show when={data().myRole !== 'owner' && sync.me()}>
+                {(me) => (
+                  <LeaveWorkspace
+                    workspaceId={props.params.workspaceId}
+                    workspaceName={data().workspace.name}
+                    meId={me().id}
+                    onRunOp={sync.runOp}
+                  />
+                )}
+              </Show>
+              <Show when={data().myRole === 'owner'}>
+                <DangerZone
+                  workspaceId={props.params.workspaceId}
+                  workspaceName={data().workspace.name}
+                />
+              </Show>
             </>
           )}
         </Show>

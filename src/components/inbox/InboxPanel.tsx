@@ -18,6 +18,8 @@ export type InboxView = {
   all: boolean;
   filter: InboxFilter;
   open: string | null;
+  /** Opened this visit: read now, but listed under Unread so nothing jumps. */
+  kept: string[];
   chat: boolean;
 };
 
@@ -36,12 +38,12 @@ export default function InboxPanel(props: {
   let panel!: HTMLElement;
   const loud = () => props.rows.filter((row) => !isChatRow(row));
   const anyNew = () => loud().some((row) => !isRowSeen(row));
-  // An item you just expanded or declined is read, but stays where it is.
+  // An item you expanded or declined is read, but stays where it is.
   const inTab = (rows: NotificationRow[]) =>
     groupRows(rows.filter((row) => matchesFilter(row, props.view.filter))).filter(
       (group) =>
         props.view.all ||
-        group.key === props.view.open ||
+        props.view.kept.includes(group.key) ||
         group.rows.some((row) => !isRowSeen(row)),
     );
   const items = () => inTab(loud());
@@ -59,8 +61,33 @@ export default function InboxPanel(props: {
     event.preventDefault();
     next.focus();
   };
+  // Answering, marking or a live update can remove the focused control: focus
+  // moves to the item now in its place, never back to the page.
   onSettled(() => {
     panel.focus();
+    const rows = () => [...panel.querySelectorAll<HTMLElement>('[data-inbox-row]')];
+    let held: Element | null = null;
+    let at = -1;
+    const hold = (event: Event) => {
+      held = event.target as Element;
+      at = rows().findIndex((row) => row.contains(held));
+    };
+    const letGo = (event: Event) => {
+      if (!panel.contains(event.target as Node)) held = null;
+    };
+    const observer = new MutationObserver(() => {
+      if (!held || held.isConnected || document.activeElement !== document.body) return;
+      const row = at < 0 ? undefined : (rows()[at] ?? rows().at(-1));
+      (row?.querySelector<HTMLElement>('[data-inbox-item]') ?? panel).focus();
+    });
+    observer.observe(panel, { childList: true, subtree: true });
+    panel.addEventListener('focusin', hold);
+    document.addEventListener('pointerdown', letGo, true);
+    return () => {
+      observer.disconnect();
+      panel.removeEventListener('focusin', hold);
+      document.removeEventListener('pointerdown', letGo, true);
+    };
   });
 
   const tab = (all: boolean, label: string) => (
@@ -72,7 +99,7 @@ export default function InboxPanel(props: {
         props.view.all === all ? 'bg-orb-sel text-orb-text' : 'text-orb-text-2 hover:bg-orb-bg-2',
         FOCUS,
       ]}
-      onClick={() => props.onView({ all, open: null })}
+      onClick={() => props.onView({ all, open: null, kept: [] })}
     >
       {label}
     </button>
@@ -90,15 +117,7 @@ export default function InboxPanel(props: {
         <div class="flex items-center gap-orb-2">
           <h2 class="flex-1 text-orb-lg font-semibold text-orb-text">Notifications</h2>
           <Show when={anyNew() && !props.actions.offline()}>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                props.onReadAll();
-                // The button leaves with the last unread row.
-                panel.focus();
-              }}
-            >
+            <Button variant="ghost" size="sm" onClick={() => props.onReadAll()}>
               Mark all read
             </Button>
           </Show>
