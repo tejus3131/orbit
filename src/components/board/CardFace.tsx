@@ -12,7 +12,8 @@
 // snapshot fallback — never the reverse.
 import { For, Show } from 'solid-js';
 
-import { Avatar } from '../Avatar';
+import { AssigneeAvatar, useAssigneeName } from './AssigneeAvatar';
+import { Icon } from '../ui/Icon';
 import { PriorityPill } from '../PriorityPill';
 import { TagChip } from '../TagChip';
 import { unseenCount } from '../../lib/seen';
@@ -20,8 +21,9 @@ import { useEntities } from '../../lib/entity-store';
 import type { CardView } from '../../lib/boards';
 import type { Member } from '../../lib/workspaces';
 
-export function CardFace(props: { card: CardView; members: Member[]; onOpenDetails?: () => void }) {
+export function CardFace(props: { card: CardView; members: Member[] }) {
   const entities = useEntities();
+  const assigneeName = useAssigneeName();
   const durable = () => entities.cardById(props.card.id);
   const card = () => durable() ?? props.card;
   // The chip ids derive from the links when the store has the row (the
@@ -37,60 +39,61 @@ export function CardFace(props: { card: CardView; members: Member[]; onOpenDetai
     const count = entities.counterByCard(props.card.id)?.comment_count ?? props.card.comment_count;
     return unseenCount({ ...card(), comment_count: count });
   };
+  const comments = () =>
+    entities.counterByCard(props.card.id)?.comment_count ?? props.card.comment_count;
   return (
     <>
-      <p class="pr-5">{card().title}</p>
-      <div class="mt-1 flex flex-wrap items-center gap-1">
+      <p class="break-words pr-orb-5 text-orb-base text-orb-text">{card().title}</p>
+      <div class="mt-orb-2 flex flex-wrap items-center gap-orb-2 text-orb-xs text-orb-text-3 empty:hidden">
+        <Show when={card().number}>
+          {(number) => <span class="tabular-nums">#{number()}</span>}
+        </Show>
         <Show when={card().priority}>{(priority) => <PriorityPill priority={priority()} />}</Show>
         <For each={tags().slice(0, 3)}>
           {(tag) => <TagChip tagId={tag.id} fallbackName={tag.name} />}
         </For>
-        <span class="flex -space-x-1.5">
-          <For each={card().assignees.slice(0, 4)}>
-            {(userId) => {
-              const member = () => props.members.find((m) => m.user_id === userId);
-              return (
-                <span
-                  class="rounded-full ring-1 ring-white dark:ring-neutral-900"
-                  title={`Assigned to ${member()?.display_name ?? userId}`}
-                >
-                  <Avatar
-                    src={member()?.avatar_url}
-                    name={member()?.display_name}
-                    email={member()?.email}
-                    size="sm"
-                  />
+        <Show when={tags().length > 3}>
+          <span>+{tags().length - 3}</span>
+        </Show>
+        <span class="ml-auto flex items-center gap-orb-2">
+          <Show
+            when={unseen() > 0}
+            fallback={
+              <Show when={comments() > 0}>
+                <span class="flex items-center gap-orb-1 tabular-nums" title="Comments">
+                  <Icon name="chat-circle" />
+                  {comments()}
                 </span>
-              );
-            }}
-          </For>
-          <Show when={card().assignees.length > 4}>
-            <span class="flex h-7 w-7 items-center justify-center rounded-full bg-neutral-200 text-[10px] font-semibold text-neutral-600 ring-1 ring-white dark:bg-neutral-700 dark:text-neutral-200 dark:ring-neutral-900">
-              +{card().assignees.length - 4}
+              </Show>
+            }
+          >
+            <span
+              title="New comments — open the card to clear"
+              class="inline-flex items-center gap-orb-1 rounded-orb-full bg-orb-accent px-orb-2 py-0.5 font-medium text-orb-on-accent"
+            >
+              <Icon name="chat-circle" />
+              {unseen()} new
             </span>
           </Show>
+          <span class="flex -space-x-1.5">
+            <For each={card().assignees.slice(0, 3)}>
+              {(teamId) => (
+                <span
+                  class="rounded-orb-full ring-2 ring-orb-surface"
+                  title={`Assigned to ${assigneeName(teamId, props.members)}`}
+                >
+                  <AssigneeAvatar teamId={teamId} members={props.members} />
+                </span>
+              )}
+            </For>
+            <Show when={card().assignees.length > 3}>
+              <span class="flex h-7 w-7 items-center justify-center rounded-orb-full bg-orb-bg-2 font-medium text-orb-text-2 ring-2 ring-orb-surface">
+                +{card().assignees.length - 3}
+              </span>
+            </Show>
+          </span>
         </span>
       </div>
-      <Show when={card().description}>
-        <button
-          type="button"
-          class="mt-1 text-[11px] font-medium text-neutral-400 hover:text-indigo-500 dark:hover:text-indigo-400"
-          onClick={(event) => {
-            event.stopPropagation();
-            props.onOpenDetails?.();
-          }}
-        >
-          ☰ Details
-        </button>
-      </Show>
-      <Show when={unseen() > 0}>
-        <span
-          title="New comments — open the card to clear"
-          class="mt-1.5 inline-flex items-center gap-1 rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-semibold text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300"
-        >
-          💬 {unseen()} new
-        </span>
-      </Show>
     </>
   );
 }

@@ -14,7 +14,7 @@
 -- Rows go in through the same machinery the app uses: auth.users fires
 -- handle_new_user (profiles), cards get their number from the trigger,
 -- positions come from allocate_card_position / allocate_list_position,
--- chat seqs from allocate_chat_seq, and the board_revisions / counter
+-- message seqs from next_message_seq, and the board_revisions / counter
 -- triggers fire on every insert. The pgTAP suites in supabase/tests/
 -- depend on the shape described here; change both together.
 
@@ -51,17 +51,18 @@ where u.id::text like '5eed0000-%';
 -- A: the main fixture (every role). B: the isolation fixture — Mia is a
 -- member of both, so only the MCP scope stands between an A-scoped
 -- connection and B's rows.
-insert into public.workspaces (id, name, slug, owner_id) values
-  ('5eed0000-0000-4000-8001-00000000000a', 'Seed Alpha', 'seed-alpha', '5eed0000-0000-4000-8000-000000000001'),
-  ('5eed0000-0000-4000-8001-00000000000b', 'Seed Beta',  'seed-beta',  '5eed0000-0000-4000-8000-000000000006');
+insert into public.workspaces (id, name, slug) values
+  ('5eed0000-0000-4000-8001-00000000000a', 'Seed Alpha', 'seed-alpha'),
+  ('5eed0000-0000-4000-8001-00000000000b', 'Seed Beta',  'seed-beta');
 
-insert into public.workspace_members (workspace_id, user_id, role) values
+select public.join_workspace(v.w::uuid, v.u::uuid, v.r) from (values
   ('5eed0000-0000-4000-8001-00000000000a', '5eed0000-0000-4000-8000-000000000001', 'owner'),
   ('5eed0000-0000-4000-8001-00000000000a', '5eed0000-0000-4000-8000-000000000002', 'admin'),
   ('5eed0000-0000-4000-8001-00000000000a', '5eed0000-0000-4000-8000-000000000003', 'member'),
   ('5eed0000-0000-4000-8001-00000000000a', '5eed0000-0000-4000-8000-000000000004', 'member'),
   ('5eed0000-0000-4000-8001-00000000000b', '5eed0000-0000-4000-8000-000000000006', 'owner'),
-  ('5eed0000-0000-4000-8001-00000000000b', '5eed0000-0000-4000-8000-000000000003', 'member');
+  ('5eed0000-0000-4000-8001-00000000000b', '5eed0000-0000-4000-8000-000000000003', 'member')
+) as v(w, u, r);
 
 -- ── team (A) ────────────────────────────────────────────────────────────
 insert into public.teams (id, workspace_id, name, description) values
@@ -76,22 +77,26 @@ insert into public.team_members (team_id, user_id, role) values
 --   Platform       team-granted (Platform team, edit) — Vic has no access
 --   Private        explicit board_access only (Mia edit)
 --   Announcements  view-only (Mia view, Vic view)
-insert into public.boards (id, workspace_id, name, owner_id, description) values
+insert into public.boards (id, workspace_id, name, created_by, description) values
   ('5eed0000-0000-4000-8003-000000000001', '5eed0000-0000-4000-8001-00000000000a', 'Roadmap',       '5eed0000-0000-4000-8000-000000000001', 'Workspace-wide board (perf fixture)'),
   ('5eed0000-0000-4000-8003-000000000002', '5eed0000-0000-4000-8001-00000000000a', 'Platform',      '5eed0000-0000-4000-8000-000000000002', 'Team-granted board'),
   ('5eed0000-0000-4000-8003-000000000003', '5eed0000-0000-4000-8001-00000000000a', 'Private',       '5eed0000-0000-4000-8000-000000000001', 'Explicit board_access only'),
   ('5eed0000-0000-4000-8003-000000000004', '5eed0000-0000-4000-8001-00000000000a', 'Announcements', '5eed0000-0000-4000-8000-000000000001', 'View-only for members'),
   ('5eed0000-0000-4000-8003-00000000000b', '5eed0000-0000-4000-8001-00000000000b', 'Beta board',    '5eed0000-0000-4000-8000-000000000006', 'Workspace B board');
 
-insert into public.board_access (board_id, user_id, access) values
+insert into public.board_access (board_id, team_id, access)
+select b.id, public.person_of(b.workspace_id, v.u::uuid), v.a
+from (values
   ('5eed0000-0000-4000-8003-000000000001', '5eed0000-0000-4000-8000-000000000003', 'edit'),
   ('5eed0000-0000-4000-8003-000000000001', '5eed0000-0000-4000-8000-000000000004', 'view'),
   ('5eed0000-0000-4000-8003-000000000003', '5eed0000-0000-4000-8000-000000000003', 'edit'),
   ('5eed0000-0000-4000-8003-000000000004', '5eed0000-0000-4000-8000-000000000003', 'view'),
   ('5eed0000-0000-4000-8003-000000000004', '5eed0000-0000-4000-8000-000000000004', 'view'),
-  ('5eed0000-0000-4000-8003-00000000000b', '5eed0000-0000-4000-8000-000000000003', 'edit');
+  ('5eed0000-0000-4000-8003-00000000000b', '5eed0000-0000-4000-8000-000000000003', 'edit')
+) as v(board_id, u, a)
+join public.boards b on b.id = v.board_id::uuid;
 
-insert into public.board_team_access (board_id, team_id, access) values
+insert into public.board_access (board_id, team_id, access) values
   ('5eed0000-0000-4000-8003-000000000002', '5eed0000-0000-4000-8002-000000000001', 'edit');
 
 -- ── lists, cards, events ────────────────────────────────────────────────
@@ -166,37 +171,42 @@ insert into public.card_tags (card_id, tag_id) values
   ('5eed0000-0000-4000-8005-00000000b001', '5eed0000-0000-4000-8006-0000000000b1');
 
 -- ── assignees ───────────────────────────────────────────────────────────
-insert into public.card_assignees (card_id, user_id)
-select c.id, case when c.number % 2 = 0 then '5eed0000-0000-4000-8000-000000000003'::uuid
-                  else '5eed0000-0000-4000-8000-000000000002'::uuid end
+-- Assignees are teams; these are the people's own.
+insert into public.card_assignees (card_id, team_id)
+select c.id, public.person_of('5eed0000-0000-4000-8001-00000000000a',
+         case when c.number % 2 = 0 then '5eed0000-0000-4000-8000-000000000003'::uuid
+              else '5eed0000-0000-4000-8000-000000000002'::uuid end)
 from public.cards c
 where c.board_id = '5eed0000-0000-4000-8003-000000000001' and c.number % 7 = 0;
 
-insert into public.card_assignees (card_id, user_id) values
-  ('5eed0000-0000-4000-8005-00000000b001', '5eed0000-0000-4000-8000-000000000003');
+insert into public.card_assignees (card_id, team_id) values
+  ('5eed0000-0000-4000-8005-00000000b001',
+   public.person_of('5eed0000-0000-4000-8001-00000000000b', '5eed0000-0000-4000-8000-000000000003'));
 
 -- ── board chat + card comments ──────────────────────────────────────────
-insert into public.board_messages (id, board_id, user_id, body, seq, created_at)
+insert into public.messages (id, channel_id, author, body, seq, created_at)
 select ('5eed0000-0000-4000-8008-00000000000' || m.n)::uuid,
-       '5eed0000-0000-4000-8003-000000000001', m.author, m.body,
-       public.allocate_chat_seq('board_message', '5eed0000-0000-4000-8003-000000000001'),
+       ch.id, m.author, m.body, public.next_message_seq(ch.id),
        now() - make_interval(mins => 10 - m.n)
 from (values
   (1, '5eed0000-0000-4000-8000-000000000001'::uuid, 'Kicking off the roadmap board.'),
   (2, '5eed0000-0000-4000-8000-000000000002'::uuid, 'I moved the perf items into Backlog.'),
   (3, '5eed0000-0000-4000-8000-000000000003'::uuid, 'Picking up the next three cards.'),
-  (4, '5eed0000-0000-4000-8000-000000000001'::uuid, 'Thanks — ping [Mia Member](user:5eed0000-0000-4000-8000-000000000003) when done.'),
+  (4, '5eed0000-0000-4000-8000-000000000001'::uuid, 'Thanks — ping [Mia Member](team:' || public.person_of('5eed0000-0000-4000-8001-00000000000a', '5eed0000-0000-4000-8000-000000000003') || ') when done.'),
   (5, '5eed0000-0000-4000-8000-000000000003'::uuid, 'Will do.')
 ) as m(n, author, body)
+join public.channels ch
+  on ch.kind = 'board' and ch.board_id = '5eed0000-0000-4000-8003-000000000001'
 order by m.n;
 
-insert into public.board_messages (id, board_id, user_id, body, seq)
-values ('5eed0000-0000-4000-8008-0000000000b1', '5eed0000-0000-4000-8003-00000000000b', '5eed0000-0000-4000-8000-000000000006',
-        'Hello from workspace B.',
-        public.allocate_chat_seq('board_message', '5eed0000-0000-4000-8003-00000000000b'));
+insert into public.messages (id, channel_id, author, body, seq)
+select '5eed0000-0000-4000-8008-0000000000b1', ch.id, '5eed0000-0000-4000-8000-000000000006',
+       'Hello from workspace B.', public.next_message_seq(ch.id)
+from public.channels ch
+where ch.kind = 'board' and ch.board_id = '5eed0000-0000-4000-8003-00000000000b';
 
-insert into public.card_comments (id, card_id, user_id, body, seq, created_at)
-select ('5eed0000-0000-4000-8009-00000000000' || m.n)::uuid, m.card, m.author, m.body, public.allocate_chat_seq('card_comment', m.card),
+insert into public.messages (id, channel_id, author, body, seq, created_at)
+select ('5eed0000-0000-4000-8009-00000000000' || m.n)::uuid, ch.id, m.author, m.body, public.next_message_seq(ch.id),
        now() - make_interval(mins => 10 - m.n)
 from (values
   (1, '5eed0000-0000-4000-8005-000000001001'::uuid, '5eed0000-0000-4000-8000-000000000001'::uuid, 'What is the scope here?'),
@@ -205,6 +215,7 @@ from (values
   (3, '5eed0000-0000-4000-8005-000000004001'::uuid, '5eed0000-0000-4000-8000-000000000004'::uuid, 'Read and acknowledged.'),
   (4, '5eed0000-0000-4000-8005-00000000b001'::uuid, '5eed0000-0000-4000-8000-000000000006'::uuid, 'Workspace B comment.')
 ) as m(n, card, author, body)
+join public.channels ch on ch.kind = 'card' and ch.card_id = m.card
 order by m.n;
 
 -- ── notifications ───────────────────────────────────────────────────────
@@ -213,7 +224,8 @@ order by m.n;
 -- One for Olivia on the perf fixture's board 1 (card 1001): the perf
 -- journey's notification → card open leg (card #139) clicks it — read or
 -- unread, the bell panel lists it either way.
-insert into public.notifications (id, user_id, kind, board_id, card_id, actor_id, body) values
+select public.notify((select jsonb_agg(to_jsonb(x)) from (
+values
   ('5eed0000-0000-4000-800a-0000000000a1', '5eed0000-0000-4000-8000-000000000003', 'mention',
    '5eed0000-0000-4000-8003-000000000001', null, '5eed0000-0000-4000-8000-000000000001',
    'Thanks — ping Mia Member when done.'),
@@ -222,7 +234,8 @@ insert into public.notifications (id, user_id, kind, board_id, card_id, actor_id
    '5eed0000-0000-4000-8000-000000000006', null),
   ('5eed0000-0000-4000-800a-0000000000c1', '5eed0000-0000-4000-8000-000000000001', 'mention',
    '5eed0000-0000-4000-8003-000000000001', '5eed0000-0000-4000-8005-000000001001',
-   '5eed0000-0000-4000-8000-000000000003', 'Seed: Olivia, this card is the perf journey''s target.');
+   '5eed0000-0000-4000-8000-000000000003', 'Seed: Olivia, this card is the perf journey''s target.')
+) as x(id, user_id, kind, board_id, card_id, actor_id, body)));
 
 -- ── MCP tokens (all Mia's) ──────────────────────────────────────────────
 -- Stored the way the edge function stores them: hex SHA-256 of the

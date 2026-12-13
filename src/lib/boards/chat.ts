@@ -1,13 +1,19 @@
 // The board chat: one message thread per board, same shape as card
 // comments. The snapshot read serves both the sync engine's refresh and
 // the live producer's chat slice (boardStream refetches it when the
-// board_messages table fires).
+// messages table fires).
 import { createSupabaseRequestClient } from '../../server/supabase';
 import { pushNotifications, type WithheldMentions } from '../../server/notify';
 import { orbitFromPostgrest } from '../errors/catalogue';
 import { NotFoundError } from '../not-found';
 import { assertId, cleanBody, requireUser, warnSlow } from './helpers';
-import { notificationRows, type ChatOpResult } from './comments';
+import {
+  MESSAGE_SELECT,
+  messageRow,
+  notificationRows,
+  type ChatOpResult,
+  type MessageRaw,
+} from './comments';
 
 /** A board-chat row — same shape as a comment, attached to the board. */
 export type BoardMessageRow = {
@@ -17,7 +23,7 @@ export type BoardMessageRow = {
   author_id: string | null;
   avatar_url: string | null;
   created_at: string;
-  /** Server-assigned send order (chat_seq); absent while provisional. */
+  /** Server-assigned send order in its channel; absent while provisional. */
   seq?: number | null;
   client_op: string | null;
   /** True when posted through an MCP connection (an agent). */
@@ -41,58 +47,21 @@ export type BoardMessageRow = {
 export const chatSeq = (row: { seq?: number | null; created_at: string }): number =>
   row.seq != null ? row.seq : Number.MAX_SAFE_INTEGER;
 
-const CHAT_SELECT =
-  'id, body, created_at, edited_at, deleted_at, deleted_by, deleted_as, deleted_as_team_id, seq, client_op, user_id, agent, profiles!board_messages_user_id_fkey(display_name, avatar_url)';
-
-type ChatRaw = {
-  id: string;
-  body: string;
-  created_at: string;
-  edited_at: string | null;
-  deleted_at: string | null;
-  deleted_by: string | null;
-  deleted_as: string | null;
-  deleted_as_team_id: string | null;
-  seq: number;
-  client_op: string | null;
-  user_id: string;
-  agent: boolean | null;
-  profiles: { display_name: string | null; avatar_url: string | null } | null;
-};
-
-function mapChatRows(rows: ChatRaw[]): BoardMessageRow[] {
-  return rows.map((row) => ({
-    id: row.id,
-    body: row.deleted_at ? '' : row.body,
-    created_at: row.created_at,
-    edited_at: row.edited_at,
-    deleted_at: row.deleted_at,
-    deleted_by: row.deleted_by,
-    deleted_as: (row.deleted_as as BoardMessageRow['deleted_as']) ?? null,
-    deleted_as_team_id: row.deleted_as_team_id,
-    seq: row.seq,
-    agent: row.agent ?? false,
-    client_op: row.client_op,
-    author_id: row.user_id ?? null,
-    avatar_url: row.profiles?.avatar_url ?? null,
-    author: row.profiles?.display_name ?? 'Someone',
-  }));
-}
-
 export async function boardChatSnapshot(
   supabase: ReturnType<typeof createSupabaseRequestClient>,
   boardId: string,
 ): Promise<BoardMessageRow[]> {
   const startedAt = Date.now();
   const { data, error } = await supabase
-    .from('board_messages')
-    .select(CHAT_SELECT)
+    .from('messages')
+    .select(MESSAGE_SELECT)
     .eq('board_id', boardId)
+    .is('card_id', null)
     .order('seq', { ascending: false })
     .limit(100);
   if (error) throw new Error(error.message);
   warnSlow(startedAt, `board chat snapshot (${boardId})`);
-  return mapChatRows((data ?? []).slice().reverse());
+  return ((data ?? []) as unknown as MessageRaw[]).slice().reverse().map(messageRow);
 }
 
 /** One older chat page (#225): only messages with a LOWER send sequence
@@ -107,14 +76,15 @@ export async function getBoardChatPage(
   'use server';
   const supabase = createSupabaseRequestClient();
   const { data, error } = await supabase
-    .from('board_messages')
-    .select(CHAT_SELECT)
+    .from('messages')
+    .select(MESSAGE_SELECT)
     .eq('board_id', assertId(boardId, 'board id'))
+    .is('card_id', null)
     .lt('seq', before)
     .order('seq', { ascending: false })
     .limit(limit);
   if (error) throw new Error(error.message);
-  return mapChatRows((data ?? []).slice().reverse());
+  return ((data ?? []) as unknown as MessageRaw[]).slice().reverse().map(messageRow);
 }
 
 /** The board's chat as a one-shot snapshot (the sync engine's refresh). */

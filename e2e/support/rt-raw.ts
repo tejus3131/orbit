@@ -163,14 +163,14 @@ export async function deleteBurstMessages(
     prefer: 'return=representation',
   };
   const list = await fetch(
-    `${stack.apiUrl}/rest/v1/board_messages?select=id&board_id=eq.${boardId}&body=like.${prefix}*`,
+    `${stack.apiUrl}/rest/v1/messages?select=id&board_id=eq.${boardId}&card_id=is.null&body=like.${prefix}*`,
     { headers },
   );
   if (!list.ok) throw new Error(`rt-raw: burst list failed (HTTP ${list.status})`);
   const rows = (await list.json()) as { id: string }[];
   if (rows.length === 0) return 0;
   const del = await fetch(
-    `${stack.apiUrl}/rest/v1/board_messages?id=in.(${rows.map((r) => r.id).join(',')})`,
+    `${stack.apiUrl}/rest/v1/messages?id=in.(${rows.map((r) => r.id).join(',')})`,
     { method: 'DELETE', headers },
   );
   if (!del.ok) throw new Error(`rt-raw: burst delete failed (HTTP ${del.status})`);

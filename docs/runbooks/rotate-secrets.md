@@ -259,7 +259,7 @@ nothing in CI can break. Confirm by searching for the names under
 ### Leaked user token (`orb_…`)
 
 Tokens are per user and hashed at rest. The owner revokes it from the
-profile page's API tokens / connection page (`src/routes/connection/`).
+profile page's API tokens / connection page (`src/routes/home/agents/`).
 If the owner isn't reachable, the maintainer deletes the row from
 `public.api_tokens` (matched by `id` or `name`, never by asking for the
 plaintext). The edge function looks up the token on every request, so

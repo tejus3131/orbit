@@ -17,6 +17,26 @@ create extension if not exists pgtap with schema extensions;
 
 select plan(58);
 
+-- Chat and comments as two lists, to keep the assertions readable.
+create temp view board_messages with (security_invoker = true) as
+  select m.*, public.account_of(m.author) as user_id
+  from public.messages m where m.card_id is null;
+create temp view card_comments with (security_invoker = true) as
+  select m.*, public.account_of(m.author) as user_id
+  from public.messages m where m.card_id is not null;
+grant select, update, delete on board_messages, card_comments to anon, authenticated;
+
+-- A stored message, as the seed writes one (no notifications or events).
+create function pg_temp.say(p_scope text, p_id uuid, p_account uuid, p_body text)
+returns uuid language sql as $say$
+  insert into public.messages (channel_id, author, body, seq)
+  select c.id, p_account, p_body, public.next_message_seq(c.id)
+  from public.channels c
+  where c.kind = p_scope
+    and case p_scope when 'board' then c.board_id else c.card_id end = p_id
+  returning id
+$say$;
+
 -- The session's base role, restored after every impersonated call.
 create temp table base on commit drop as select current_user as role_name;
 
@@ -121,7 +141,7 @@ end $$;
 --   c5 Member-made mia's (plain member), one resolved card — the creator right
 --   d1/d2          boards of the workspace-delete guard's two fixture workspaces
 
-insert into public.boards (id, workspace_id, name, owner_id, description) values
+insert into public.boards (id, workspace_id, name, created_by, description) values
   ('5eed0000-0000-4000-8003-0000000000c1'::uuid, '5eed0000-0000-4000-8001-00000000000a'::uuid, 'Finished',    '5eed0000-0000-4000-8000-000000000001'::uuid, 'One resolved card and one message'),
   ('5eed0000-0000-4000-8003-0000000000c2'::uuid, '5eed0000-0000-4000-8001-00000000000a'::uuid, 'Still going', '5eed0000-0000-4000-8000-000000000001'::uuid, 'One open card'),
   ('5eed0000-0000-4000-8003-0000000000c3'::uuid, '5eed0000-0000-4000-8001-00000000000a'::uuid, 'Blank',       '5eed0000-0000-4000-8000-000000000001'::uuid, 'Never had work'),
@@ -130,8 +150,8 @@ insert into public.boards (id, workspace_id, name, owner_id, description) values
 
 -- Vic can SEE the member-made board (view) so the right-refusal leg
 -- below exercises the retire right, not the visibility policy.
-insert into public.board_access (board_id, user_id, access) values
-  ('5eed0000-0000-4000-8003-0000000000c5'::uuid, '5eed0000-0000-4000-8000-000000000004'::uuid, 'view');
+insert into public.board_access (board_id, team_id, access)
+values ('5eed0000-0000-4000-8003-0000000000c5'::uuid, public.person_of((select workspace_id from public.boards where id = '5eed0000-0000-4000-8003-0000000000c5'::uuid), '5eed0000-0000-4000-8000-000000000004'::uuid), 'view');
 
 insert into public.lists (id, board_id, name, position) values
   ('5eed0000-0000-4000-800b-0000000000c1'::uuid, '5eed0000-0000-4000-8003-0000000000c1'::uuid, 'Done',   public.allocate_list_position('5eed0000-0000-4000-8003-0000000000c1'::uuid)),
@@ -143,9 +163,8 @@ insert into public.cards (id, board_id, list_id, title, description, position, p
   ('5eed0000-0000-4000-800c-0000000000c2'::uuid, '5eed0000-0000-4000-8003-0000000000c2'::uuid, '5eed0000-0000-4000-800b-0000000000c2'::uuid, 'Still open', '', public.allocate_card_position('5eed0000-0000-4000-800b-0000000000c2'::uuid), 'medium', '5eed0000-0000-4000-8000-000000000001'::uuid, null, null),
   ('5eed0000-0000-4000-800c-0000000000c5'::uuid, '5eed0000-0000-4000-8003-0000000000c5'::uuid, '5eed0000-0000-4000-800b-0000000000c5'::uuid, 'Done here too', '', public.allocate_card_position('5eed0000-0000-4000-800b-0000000000c5'::uuid), 'low', '5eed0000-0000-4000-8000-000000000003'::uuid, now(), '5eed0000-0000-4000-8000-000000000003'::uuid);
 
-insert into public.board_messages (id, board_id, user_id, body, seq) values
-  ('5eed0000-0000-4000-800d-0000000000c1'::uuid, '5eed0000-0000-4000-8003-0000000000c1'::uuid, '5eed0000-0000-4000-8000-000000000001'::uuid, 'the wrap-up thread', 1),
-  ('5eed0000-0000-4000-800d-0000000000c4'::uuid, '5eed0000-0000-4000-8003-0000000000c4'::uuid, '5eed0000-0000-4000-8000-000000000001'::uuid, 'the only work here is chat', 1);
+select pg_temp.say('board', '5eed0000-0000-4000-8003-0000000000c1', '5eed0000-0000-4000-8000-000000000001', 'the wrap-up thread'),
+       pg_temp.say('board', '5eed0000-0000-4000-8003-0000000000c4', '5eed0000-0000-4000-8000-000000000001', 'the only work here is chat');
 
 insert into public.tags (id, workspace_id, name, description) values
   ('5eed0000-0000-4000-800e-0000000000c1'::uuid, '5eed0000-0000-4000-8001-00000000000a'::uuid, 'fixture-attached', 'Delete-leg fixture tag'),
@@ -154,8 +173,8 @@ insert into public.tags (id, workspace_id, name, description) values
 insert into public.card_tags (card_id, tag_id) values
   ('5eed0000-0000-4000-800c-0000000000c5'::uuid, '5eed0000-0000-4000-800e-0000000000c1'::uuid);
 
-insert into public.card_assignees (card_id, user_id) values
-  ('5eed0000-0000-4000-800c-0000000000c5'::uuid, '5eed0000-0000-4000-8000-000000000003'::uuid);
+insert into public.card_assignees (card_id, team_id) values
+  ('5eed0000-0000-4000-800c-0000000000c5'::uuid, public.person_of('5eed0000-0000-4000-8001-00000000000a', '5eed0000-0000-4000-8000-000000000003'));
 
 -- The card's timeline row — the "history is kept" stake of section C.
 select public.log_event('5eed0000-0000-4000-8000-000000000001'::uuid, 'created', 'card',
@@ -166,17 +185,15 @@ select public.log_event('5eed0000-0000-4000-8000-000000000001'::uuid, 'created',
 
 -- The workspace-delete guard's two fixtures: one holds ONLY chat, one
 -- holds ONLY a card — the two halves of the #268 rule.
-insert into public.workspaces (id, name, slug, owner_id) values
-  ('5eed0000-0000-4000-8001-0000000000e1'::uuid, 'Quiet space', 'retire-test-quiet', '5eed0000-0000-4000-8000-000000000001'::uuid),
-  ('5eed0000-0000-4000-8001-0000000000e2'::uuid, 'Card space',  'retire-test-cards', '5eed0000-0000-4000-8000-000000000001'::uuid);
-insert into public.workspace_members (workspace_id, user_id, role) values
-  ('5eed0000-0000-4000-8001-0000000000e1'::uuid, '5eed0000-0000-4000-8000-000000000001'::uuid, 'owner'),
-  ('5eed0000-0000-4000-8001-0000000000e2'::uuid, '5eed0000-0000-4000-8000-000000000001'::uuid, 'owner');
-insert into public.boards (id, workspace_id, name, owner_id, description) values
+insert into public.workspaces (id, name, slug) values
+  ('5eed0000-0000-4000-8001-0000000000e1'::uuid, 'Quiet space', 'retire-test-quiet'),
+  ('5eed0000-0000-4000-8001-0000000000e2'::uuid, 'Card space', 'retire-test-cards');
+select public.join_workspace('5eed0000-0000-4000-8001-0000000000e1'::uuid, '5eed0000-0000-4000-8000-000000000001'::uuid, 'owner'),
+       public.join_workspace('5eed0000-0000-4000-8001-0000000000e2'::uuid, '5eed0000-0000-4000-8000-000000000001'::uuid, 'owner');
+insert into public.boards (id, workspace_id, name, created_by, description) values
   ('5eed0000-0000-4000-8003-0000000000d1'::uuid, '5eed0000-0000-4000-8001-0000000000e1'::uuid, 'Quiet board', '5eed0000-0000-4000-8000-000000000001'::uuid, 'One message, no cards'),
   ('5eed0000-0000-4000-8003-0000000000d2'::uuid, '5eed0000-0000-4000-8001-0000000000e2'::uuid, 'Card board',  '5eed0000-0000-4000-8000-000000000001'::uuid, 'One card, no messages');
-insert into public.board_messages (id, board_id, user_id, body, seq) values
-  ('5eed0000-0000-4000-800d-0000000000d1'::uuid, '5eed0000-0000-4000-8003-0000000000d1'::uuid, '5eed0000-0000-4000-8000-000000000001'::uuid, 'the only work', 1);
+select pg_temp.say('board', '5eed0000-0000-4000-8003-0000000000d1', '5eed0000-0000-4000-8000-000000000001', 'the only work');
 insert into public.lists (id, board_id, name, position) values
   ('5eed0000-0000-4000-800b-0000000000d2'::uuid, '5eed0000-0000-4000-8003-0000000000d2'::uuid, 'To do', public.allocate_list_position('5eed0000-0000-4000-8003-0000000000d2'::uuid));
 insert into public.cards (id, board_id, list_id, title, description, position, priority, created_by) values
@@ -188,7 +205,7 @@ create temp table c_before on commit drop as
 select
   (select count(*)::int from public.cards where board_id = '5eed0000-0000-4000-8003-0000000000c1'::uuid) as cards,
   (select count(*)::int from public.lists where board_id = '5eed0000-0000-4000-8003-0000000000c1'::uuid) as lists,
-  (select count(*)::int from public.board_messages where board_id = '5eed0000-0000-4000-8003-0000000000c1'::uuid) as messages,
+  (select count(*)::int from pg_temp.board_messages where board_id = '5eed0000-0000-4000-8003-0000000000c1'::uuid) as messages,
   (select count(*)::int from public.events e
     where e.card_id in (select id from public.cards
                         where board_id = '5eed0000-0000-4000-8003-0000000000c1'::uuid)) as events,
@@ -202,7 +219,7 @@ select is(
   'web: the owner retires a board whose cards are all resolved');
 
 select is(
-  (select (retired_at is not null and retired_by = '5eed0000-0000-4000-8000-000000000001'::uuid)
+  (select (retired_at is not null and retired_by = public.person_of('5eed0000-0000-4000-8001-00000000000a', '5eed0000-0000-4000-8000-000000000001'))
      from public.boards b where b.id = '5eed0000-0000-4000-8003-0000000000c1'::uuid),
   true,
   'the row carries the mark: retired_at set, retired_by the actor');
@@ -365,7 +382,7 @@ select is(
   'every list is still there');
 
 select is(
-  (select count(*)::int from public.board_messages
+  (select count(*)::int from pg_temp.board_messages
     where board_id = '5eed0000-0000-4000-8003-0000000000c1'::uuid),
   (select messages from c_before),
   'the chat is still there');
@@ -417,9 +434,8 @@ select throws_ok(
   'lists: update refuses (a rename, and 0115 delete is an update)');
 
 select throws_ok(
-  $$insert into public.board_messages (board_id, user_id, body, seq)
-    values ('5eed0000-0000-4000-8003-0000000000c5'::uuid,
-            '5eed0000-0000-4000-8000-000000000001'::uuid, 'Nope', 1)$$,
+  $$select pg_temp.say('board', '5eed0000-0000-4000-8003-0000000000c5',
+                       '5eed0000-0000-4000-8000-000000000001', 'Nope')$$,
   'P0001', 'this board is retired — revive it first',
   'board_messages: insert refuses');
 
@@ -431,9 +447,8 @@ select throws_ok($q$
   'the MCP writer hits the same wall (the op does not restate retirement)');
 
 select throws_ok(
-  $$insert into public.card_comments (card_id, user_id, body, seq)
-    values ('5eed0000-0000-4000-800c-0000000000c5'::uuid,
-            '5eed0000-0000-4000-8000-000000000001'::uuid, 'Nope', 1)$$,
+  $$select pg_temp.say('card', '5eed0000-0000-4000-800c-0000000000c5',
+                       '5eed0000-0000-4000-8000-000000000001', 'Nope')$$,
   'P0001', 'this board is retired — revive it first',
   'card_comments: insert refuses');
 
@@ -451,15 +466,15 @@ select throws_ok(
   'card_tags: delete refuses');
 
 select throws_ok(
-  $$insert into public.card_assignees (card_id, user_id)
-    values ('5eed0000-0000-4000-800c-0000000000c5'::uuid, '5eed0000-0000-4000-8000-000000000001'::uuid)$$,
+  $$insert into public.card_assignees (card_id, team_id)
+    values ('5eed0000-0000-4000-800c-0000000000c5'::uuid, public.person_of('5eed0000-0000-4000-8001-00000000000a', '5eed0000-0000-4000-8000-000000000001'))$$,
   'P0001', 'this board is retired — revive it first',
   'card_assignees: insert refuses');
 
 select throws_ok(
   $$delete from public.card_assignees
     where card_id = '5eed0000-0000-4000-800c-0000000000c5'::uuid
-      and user_id = '5eed0000-0000-4000-8000-000000000003'::uuid$$,
+      and team_id = public.person_of('5eed0000-0000-4000-8001-00000000000a', '5eed0000-0000-4000-8000-000000000003')$$,
   'P0001', 'this board is retired — revive it first',
   'card_assignees: delete refuses');
 
@@ -501,7 +516,7 @@ select is(
   'the set-null kept the retirement; only the retirer was forgotten');
 
 select throws_ok(
-  $$insert into public.boards (id, workspace_id, name, owner_id, description, retired_at)
+  $$insert into public.boards (id, workspace_id, name, created_by, description, retired_at)
     values ('5eed0000-0000-4000-8003-0000000000c6'::uuid,
             '5eed0000-0000-4000-8001-00000000000a'::uuid, 'Born retired',
             '5eed0000-0000-4000-8000-000000000001'::uuid, '', now())$$,
@@ -557,20 +572,22 @@ select is(
 -- ── H. account deletion hands a retired board over, mark intact ───────
 
 select lives_ok(
-  $$delete from public.profiles where id = '5eed0000-0000-4000-8000-000000000003'::uuid$$,
-  'the account deletion completes (handover and set-null ride the guards)');
+  $$delete from public.accounts where id = '5eed0000-0000-4000-8000-000000000003'::uuid$$,
+  'the account deletion completes (the guards let the cascade through)');
 
 select is(
-  (select owner_id from public.boards b
+  (select (created_by is not null and public.account_of(created_by) is null)
+     from public.boards b
     where b.id = '5eed0000-0000-4000-8003-0000000000c5'::uuid),
-  '5eed0000-0000-4000-8000-000000000001'::uuid,
-  'ownership handed to the workspace owner (0112)');
+  true,
+  'the board stays by its creator''s person team, which has no account left');
 
 select is(
-  (select (retired_at is not null and retired_by is null)
+  (select (retired_at is not null and public.account_of(retired_by) is null
+           and retired_by is not null)
      from public.boards b where b.id = '5eed0000-0000-4000-8003-0000000000c5'::uuid),
   true,
-  'the retirement kept; only the retirer was nulled');
+  'the retirement kept; retired_by still names the person team');
 
 select throws_ok(
   $$insert into public.lists (board_id, name, position)

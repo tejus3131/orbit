@@ -54,6 +54,8 @@ async function fetchCardEvents(
     .from('events')
     .select('id, kind, detail, actor_id, created_at, agent')
     .eq('card_id', assertId(cardId, 'card id'))
+    // The card's history, not what people were told about it.
+    .eq('audience', 'board')
     .order('id', { ascending: false })
     .limit(limit);
   if (before) query = query.lt('id', before);

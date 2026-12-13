@@ -4,7 +4,23 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(67);
+select plan(68);
+
+-- A notification with the event it points at, named as the assertions
+-- below read it.
+create temp view notices with (security_invoker = true) as
+select n.id, n.account_id as user_id, n.seen_at, n.created_at, n.event_id,
+       e.kind, e.board_id, e.card_id, e.agent,
+       e.detail->>'body' as body, e.detail->>'href' as href,
+       a.account_id as actor_id,
+       case when s.kind = 'person' then s.account_id end as subject_id,
+       case when s.kind <> 'person' then s.id end as subject_team_id
+  from public.notifications n
+  join public.events e on e.id = n.event_id
+  left join public.teams a on a.id = e.actor_id
+  left join public.teams s on s.id = e.subject;
+grant select on notices to authenticated, service_role, anon;
+
 
 -- Seed ids (see supabase/seed.sql).
 create temp table ids (k text primary key, v uuid) on commit drop;
@@ -54,11 +70,13 @@ begin
     when 'team_members'       then $q$select count(*) from public.team_members where team_id = '5eed0000-0000-4000-8002-000000000001'$q$
     when 'tags'               then $q$select count(*) from public.tags where workspace_id = '5eed0000-0000-4000-8001-00000000000a'$q$
     when 'events'             then $q$select count(*) from public.events where workspace_id = '5eed0000-0000-4000-8001-00000000000a'$q$
-    when 'notifications'      then $q$select count(*) from public.notifications$q$
+    when 'notifications'      then $q$select count(*) from pg_temp.notices$q$
+    when 'board_messages'     then format('select count(*) from public.messages where card_id is null and board_id = any(%s)', a_boards)
+    when 'card_comments'      then format('select count(*) from public.messages where card_id is not null and board_id = any(%s)', a_boards)
     when 'api_tokens'         then $q$select count(*) from public.api_tokens$q$
     when 'boards'             then format('select count(*) from public.boards where id = any(%s)', a_boards)
     else format('select count(*) from public.%I t where %s = any(%s)', p_table,
-                case when p_table in ('card_tags', 'card_assignees', 'card_comments', 'card_counters', 'card_attachments')
+                case when p_table in ('card_tags', 'card_assignees', 'card_counters', 'card_attachments')
                        -- A-board cards: 8005-00000000[1-4]NNN
                        then $c$('5eed0000-0000-4000-8003-00000000000' || substr(t.card_id::text, 33, 1))::uuid$c$
                      else 't.board_id' end,
@@ -72,7 +90,7 @@ grant execute on function pg_temp.a_rows(text) to authenticated;
 -- Sanity first (as postgres): each of these tables HAS workspace-A rows.
 select is(
   array(select t from unnest(array['workspaces','workspace_members','workspace_counters','teams','team_members',
-        'tags','events','boards','board_access','board_team_access','board_revisions','board_messages','lists',
+        'tags','events','boards','board_access','board_team_grants','board_revisions','board_messages','lists',
         'cards','card_tags','card_assignees','card_comments','card_counters','notifications','api_tokens']) t
         where pg_temp.a_rows(t) = 0),
   '{}'::text[], 'the seed has workspace-A rows in every table under test');
@@ -88,7 +106,7 @@ select is(pg_temp.a_rows('tags'), 0, 'outsider: tags');
 select is(pg_temp.a_rows('events'), 0, 'outsider: events');
 select is(pg_temp.a_rows('boards'), 0, 'outsider: boards');
 select is(pg_temp.a_rows('board_access'), 0, 'outsider: board_access');
-select is(pg_temp.a_rows('board_team_access'), 0, 'outsider: board_team_access');
+select is(pg_temp.a_rows('board_team_grants'), 0, 'outsider: team grants');
 select is(pg_temp.a_rows('board_revisions'), 0, 'outsider: board_revisions');
 select is(pg_temp.a_rows('board_messages'), 0, 'outsider: board_messages');
 select is(pg_temp.a_rows('lists'), 0, 'outsider: lists');
@@ -99,11 +117,10 @@ select is(pg_temp.a_rows('card_comments'), 0, 'outsider: card_comments');
 select is(pg_temp.a_rows('card_counters'), 0, 'outsider: card_counters');
 select is(pg_temp.a_rows('notifications'), 0, 'outsider: notifications (none of their own)');
 select is(pg_temp.a_rows('api_tokens'), 0, 'outsider: api_tokens (none of their own)');
-select is((select count(*)::int from public.profiles), 1, 'outsider: profiles shows only themself');
+select is((select count(*)::int from public.accounts), 1, 'outsider: profiles shows only themself');
 select throws_ok(
-  $$insert into public.card_attachments (card_id, user_id, storage_path, filename)
-    values ('5eed0000-0000-4000-8005-000000001001', '5eed0000-0000-4000-8000-000000000005', 'x', 'x')$$,
-  '42501', null, 'outsider: card_attachments insert refused');
+  $$insert into public.account_deletions (account_id) values ('5eed0000-0000-4000-8000-000000000003')$$,
+  '42501', null, 'outsider: the pending-deletion table is definer-only');
 select throws_ok(
   $$insert into public.workspace_invites (workspace_id, email) values ('5eed0000-0000-4000-8001-00000000000a', 'x@example.test')$$,
   '42501', null, 'outsider: workspace_invites insert refused');
@@ -112,17 +129,17 @@ select throws_ok(
     values ('x', '5eed0000-0000-4000-8000-000000000003', 'c', 'http://localhost', 'x')$$,
   '42501', null, 'outsider: mcp_auth_codes insert for another user refused');
 select throws_ok(
-  $$insert into public.chat_prefs (user_id, scope_type, scope_id) values ('5eed0000-0000-4000-8000-000000000003', 'board', '5eed0000-0000-4000-8003-000000000001')$$,
-  '42501', null, 'outsider: chat_prefs insert for another user refused');
+  $$insert into public.channel_state (channel_id, team_id, level) values (gen_random_uuid(), gen_random_uuid(), 'all')$$,
+  '42501', null, 'outsider: channel_state is written by its functions only');
 select throws_ok(
-  $$insert into public.chat_seen (user_id, scope_type, scope_id) values ('5eed0000-0000-4000-8000-000000000003', 'board', '5eed0000-0000-4000-8003-000000000001')$$,
-  '42501', null, 'outsider: chat_seen insert for another user refused');
+  $$select public.set_chat_level('board', '5eed0000-0000-4000-8003-000000000001', 'all')$$,
+  'P0001', null, 'outsider: no level on a conversation they cannot read');
 select throws_ok(
   $$insert into public.push_subscriptions (user_id, endpoint, p256dh, auth) values ('5eed0000-0000-4000-8000-000000000003', 'https://push.example.test/x', 'k', 'a')$$,
   '42501', null, 'outsider: push_subscriptions insert for another user refused');
 select throws_ok(
-  $$insert into public.user_status (user_id, label) values ('5eed0000-0000-4000-8000-000000000003', 'hijacked')$$,
-  '42501', null, 'outsider: user_status insert for another user refused');
+  $$insert into public.status_settings (account_id, presets) values ('5eed0000-0000-4000-8000-000000000003', '[]')$$,
+  '42501', null, 'outsider: status_settings insert for another user refused');
 reset role;
 
 -- ── member sees what they should ────────────────────────────────────────
@@ -133,12 +150,16 @@ select is((select count(*)::int from public.boards where workspace_id = (select 
 select is((select count(*)::int from public.cards where board_id = (select v from ids where k = 'roadmap')), 200,
           'member: the 200 Roadmap cards');
 select is(pg_temp.a_rows('team_members'), 2, 'member: team_members of their team');
-select is(pg_temp.a_rows('board_team_access'), 1, 'member: their team''s board grant');
+select is(pg_temp.a_rows('board_team_grants'), 1, 'member: their team''s board grant');
 select is((select count(*)::int from public.workspaces), 2, 'member: both workspaces');
-select is((select count(*)::int from public.profiles), 5, 'member: self + peers from both workspaces (not the outsider)');
+select is((select count(*)::int from public.accounts), 5, 'member: self + peers from both workspaces (not the outsider)');
+select is((select status_dnd from public.teams
+            where kind = 'person' and account_id = '5eed0000-0000-4000-8000-000000000001'::uuid
+            limit 1), false,
+          'member: a direct status write to a peer''s person team does nothing (RLS, no policy)');
 select is(pg_temp.a_rows('api_tokens'), 3, 'member: their own three tokens');
 select is(pg_temp.a_rows('notifications'), 2, 'member: their own notifications');
-select is((select count(*)::int from public.chat_prefs), 0, 'member: chat_prefs readable, none seeded');
+select is((select count(*)::int from public.channel_state), 0, 'member: channel_state readable, none seeded');
 reset role;
 
 -- ── viewer: view-only means view-only ───────────────────────────────────
@@ -161,13 +182,13 @@ select throws_ok(
   $$insert into public.card_tags (card_id, tag_id) values ('5eed0000-0000-4000-8005-000000004001', '5eed0000-0000-4000-8006-0000000000a1')$$,
   '42501', null, 'viewer: card_tags insert on a view-only board refused');
 select throws_ok(
-  $$insert into public.card_assignees (card_id, user_id) values ('5eed0000-0000-4000-8005-000000004001', '5eed0000-0000-4000-8000-000000000004')$$,
+  $$insert into public.card_assignees (card_id, team_id) values ('5eed0000-0000-4000-8005-000000004001', public.person_of('5eed0000-0000-4000-8001-00000000000a', '5eed0000-0000-4000-8000-000000000004'))$$,
   '42501', null, 'viewer: card_assignees insert on a view-only board refused');
 select throws_ok(
-  $$insert into public.board_messages (board_id, user_id, body, seq) values ('5eed0000-0000-4000-8003-000000000004', '5eed0000-0000-4000-8000-000000000004', 'nope', 999)$$,
-  '42501', null, 'viewer: board chat on a view-only board refused');
+  $$select public.post_message(public.channel_of('board', '5eed0000-0000-4000-8003-000000000004'), 'nope')$$,
+  'P0001', null, 'viewer: board chat on a view-only board refused');
 select lives_ok(
-  $$insert into public.card_comments (card_id, user_id, body, seq) values ('5eed0000-0000-4000-8005-000000004001', '5eed0000-0000-4000-8000-000000000004', 'viewers may comment', 999)$$,
+  $$select public.post_message(public.channel_of('card', '5eed0000-0000-4000-8005-000000004001'), 'viewers may comment')$$,
   'viewer: card comments stay open on a view-only board');
 select is(pg_temp.affected($$update public.tags set name = 'hijacked' where workspace_id = '5eed0000-0000-4000-8001-00000000000a'$$), 0, 'viewer (plain member): tags update is admin-only');
 select is(pg_temp.affected($$update public.workspaces set name = 'hijacked'$$), 0,
@@ -178,16 +199,18 @@ reset role;
 select set_config('request.jwt.claims', '{"role":"anon"}', true);
 set local role anon;
 select is((select count(*)::int from public.cards) + (select count(*)::int from public.boards)
-          + (select count(*)::int from public.profiles), 0, 'anon: no cards, boards or profiles');
-select is((select count(*)::int from public.notifications), 0, 'anon: no notifications');
+          + (select count(*)::int from public.accounts), 0, 'anon: no cards, boards or profiles');
+select is((select count(*)::int from pg_temp.notices), 0, 'anon: no notifications');
 select is((select count(*)::int from public.card_assignees), 0, 'anon: no card_assignees');
 select is((select count(*)::int from public.push_subscriptions), 0, 'anon: no push_subscriptions');
 select throws_ok(
-  $$insert into public.notifications (user_id, kind, body) values ('5eed0000-0000-4000-8000-000000000003', 'invite', 'spoof')$$,
+  $$select public.notify((select jsonb_agg(to_jsonb(x)) from (
+values ('5eed0000-0000-4000-8000-000000000003', 'invite', 'spoof')
+) as x(user_id, kind, body)))$$,
   '42501', null, 'anon: board-less notification insert refused');
 select throws_ok($$select count(*) from public.board_seq$$, '42501', null, 'anon: board_seq refused');
 select throws_ok($$select count(*) from public.list_seq$$, '42501', null, 'anon: list_seq refused');
-select throws_ok($$select count(*) from public.chat_seq$$, '42501', null, 'anon: chat_seq refused');
+select is((select count(*)::int from public.messages) + (select count(*)::int from public.channels), 0, 'anon: no channels or messages');
 reset role;
 
 -- ── allocators still work for the API roles (SECURITY DEFINER) ─────────
@@ -195,9 +218,8 @@ select pg_temp.act_as('member');
 set local role authenticated;
 select throws_ok($$select count(*) from public.list_seq$$, '42501', null, 'member: list_seq not readable directly');
 select cmp_ok(public.allocate_card_position('5eed0000-0000-4000-8004-000000000041')
-                + public.allocate_list_position('5eed0000-0000-4000-8003-000000000001')
-                + public.allocate_chat_seq('board_message', '5eed0000-0000-4000-8003-000000000001')::float8,
-              '>', 0::float8, 'member: the three allocators still run through RLS-closed counters');
+                + public.allocate_list_position('5eed0000-0000-4000-8003-000000000001'),
+              '>', 0::float8, 'member: the allocators still run through RLS-closed counters');
 reset role;
 
 -- ── push endpoints follow the browser's current account (0087) ─────────
@@ -234,7 +256,7 @@ select is(
           and (not c.relrowsecurity
                or has_table_privilege('anon', c.oid, 'select, insert, update, delete')
                or has_table_privilege('authenticated', c.oid, 'select, insert, update, delete'))
-          and c.relname in ('board_seq', 'list_seq', 'chat_seq')
+          and c.relname in ('board_seq', 'list_seq')
         order by 1),
   '{}'::text[], 'allocator tables are closed to the API roles');
 

@@ -19,6 +19,15 @@ create extension if not exists pgtap with schema extensions;
 
 select plan(60);
 
+-- Chat and comments as two lists, to keep the assertions readable.
+create temp view board_messages with (security_invoker = true) as
+  select m.*, public.account_of(m.author) as user_id
+  from public.messages m where m.card_id is null;
+create temp view card_comments with (security_invoker = true) as
+  select m.*, public.account_of(m.author) as user_id
+  from public.messages m where m.card_id is not null;
+grant select, update, delete on board_messages, card_comments to anon, authenticated;
+
 -- The session's base role, restored after every impersonated call.
 create temp table base on commit drop as select current_user as role_name;
 
@@ -271,7 +280,7 @@ select
 select ok((select first_id from comment_replay) is not null, 'the first comment lands');
 select is((select second_id from comment_replay), (select first_id from comment_replay),
           'the retried comment answers with the EXISTING row');
-select is((select count(*)::int from public.card_comments
+select is((select count(*)::int from pg_temp.card_comments
             where client_op = '5eed2570-0000-4000-8000-0000000000c1'::uuid),
           1, 'applied exactly once: one comment per client_op');
 select is((select count(*)::int from public.events
@@ -306,7 +315,7 @@ select
 select ok((select first_id from message_replay) is not null, 'the first message lands');
 select is((select second_id from message_replay), (select first_id from message_replay),
           'the retried message answers with the EXISTING row');
-select is((select count(*)::int from public.board_messages
+select is((select count(*)::int from pg_temp.board_messages
             where client_op = '5eed2570-0000-4000-8000-0000000000d1'::uuid),
           1, 'applied exactly once: one message per client_op');
 select is((select count(*)::int from public.events
@@ -399,7 +408,7 @@ select is((select count(*)::int from pg_indexes
           1, 'the partial unique index on boards.client_op exists');
 
 select is(pg_temp.as_user('5eed0000-0000-4000-8000-000000000001'::uuid, $sql$
-          insert into public.boards (name, workspace_id, owner_id, client_op)
+          insert into public.boards (name, workspace_id, created_by, client_op)
           values ('Dupe', '5eed0000-0000-4000-8001-00000000000a',
                   '5eed0000-0000-4000-8000-000000000001',
                   '5eed2570-0000-4000-8000-0000000000f1')
@@ -491,16 +500,16 @@ select throws_ok($q$
 -- ── the indexes, at the row level (0071''s regression guard included) ────
 
 select is((select count(*)::int from pg_indexes
-            where schemaname = 'public' and tablename = 'card_comments'
-              and indexname = 'card_comments_client_op_key'
+            where schemaname = 'public' and tablename = 'messages'
+              and indexname = 'messages_client_op_key'
               and indexdef like '%UNIQUE%' and indexdef like '%WHERE%'),
-          1, 'the partial unique index on card_comments.client_op exists');
+          1, 'the partial unique index on messages.client_op exists');
 
 select is((select count(*)::int from pg_indexes
-            where schemaname = 'public' and tablename = 'board_messages'
-              and indexname = 'board_messages_client_op_key'
+            where schemaname = 'public' and tablename = 'channels'
+              and indexname = 'channels_card_key'
               and indexdef like '%UNIQUE%' and indexdef like '%WHERE%'),
-          1, 'board_messages'' partial unique index (0071) still stands');
+          1, 'a card has one channel');
 
 -- ── a viewer is still answered READ_ONLY, guarded or not ─────────────────
 -- The guard locks the row; a lock matches only rows the caller may

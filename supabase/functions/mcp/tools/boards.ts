@@ -188,7 +188,7 @@ export const boardsTools: ToolDef[] = [
   {
     name: 'update_card',
     description:
-      'Update a card: title, description, priority, assignees, and/or tag_ids. Assignees and tag_ids are FULL replacement sets (like the web app). Newly assigned users get an assignment notification. Boards where you only have view access (get_board shows your_access: \'view\') fail with a read-only error instead of editing.',
+      'Update a card: title, description, priority, assignees, and/or tag_ids. Assignees and tag_ids are FULL replacement sets (like the web app). Assignees are team ids: a person\'s person_id from list_workspace_members, or a group from list_teams. Newly assigned people get an assignment notification. Boards where you only have view access (get_board shows your_access: \'view\') fail with a read-only error instead of editing.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -203,7 +203,7 @@ export const boardsTools: ToolDef[] = [
         assignees: {
           type: 'array',
           items: { type: 'string', format: 'uuid' },
-          description: 'Full replacement set of assignee user ids; newly added users get an assignment notification.',
+          description: 'Full replacement set of assignee team ids (person_id for a person, or a group team id); newly added people get an assignment notification.',
         },
         tag_ids: {
           type: 'array',

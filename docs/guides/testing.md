@@ -107,6 +107,7 @@ The journeys, one file each:
 | `j9-live-socket-lifetime.spec.ts` | J9 — only the current route's live requests stay open across dashboard and board navigation (#241)                                                                  |
 | `j10-perf-baseline.spec.ts`       | J10 — the perf journey: dashboard → board → card → chat → back + a warm reopen; emits `perf-journey.json` (marks, Server-Timing, budgets)                           |
 | `j11-a11y-axe.spec.ts`            | J11 — axe-core over every journey page, signed out and signed in; serious/critical violations fail unless allow-listed (#163)                                       |
+| `j14-navigation.spec.ts`          | J14 — the frame: back and refresh keep the address's page and panel, old addresses forward, the palette and go keys (#166)                                          |
 | `net-matrix.spec.ts`              | the network-condition matrix (#151): offline, slow 3G, flaky hops, reconnect and expired sessions over the core journeys — its own project, `pnpm test:e2e:network` |
 
 J6 is the canonical test from [`ui-data.md`](../architecture/ui-data.md):
@@ -159,7 +160,7 @@ the workspace topic folds no display-name patch for it, the workspace relay has
 no member-rename op, and the only path that eventually lands the new
 name is the engines' 20-second durable-poll refetch (a full snapshot
 re-read). The journey stands as the criterion's guard; the propagation
-work (a relayed rename op or a profiles binding, the tag-rename
+work (a relayed rename op or a accounts binding, the tag-rename
 treatment) is what turns it green.
 
 J10 measures timings, so it gets the same treatment in reverse: it runs

@@ -17,7 +17,7 @@
 import { expect, test, type Browser, type BrowserContext, type Page } from './support/test';
 
 import { signInWithMagicLink } from './support/auth';
-import { boardListSaved, card, column, gotoHydrated, openHome } from './support/board';
+import { boardListSaved, card, column, gotoHydrated, openHome, BOARDS_PATH } from './support/board';
 import { dropMidSend } from './support/network';
 import { authFile, BOARDS, ROLES, WORKSPACE_ALPHA } from './support/seed';
 
@@ -87,7 +87,8 @@ async function expectNoTransportLeakage(page: Page): Promise<void> {
 // Scoped to the nav: the same title sits on card assignee faces.
 const avatarOf = (page: Page) => page.getByRole('navigation').first().getByTitle(ROLES.member.name);
 const signInLink = (page: Page) => page.getByRole('link', { name: 'Sign in', exact: true });
-const roadmapLink = (page: Page) => page.locator(`a[href="/b/${BOARDS.roadmap}"]`).first();
+const roadmapLink = (page: Page) =>
+  page.locator(`[data-boards] a[href="/w/${WORKSPACE_ALPHA}/b/${BOARDS.roadmap}"]`).first();
 
 // ── J1: reload offline → saved data; reconnect → refresh in place ────────
 
@@ -111,13 +112,13 @@ test('offline reload paints saved data; reconnect refreshes it with no sign-in f
   // every read client-side, where the offline contract answers from
   // the saved copies (the boot identity seeds the cache's user scope,
   // so the board keys below read user-scoped from the first tick).
-  await gotoHydrated(page, '/').catch(() => {});
+  await gotoHydrated(page, BOARDS_PATH).catch(() => {});
 
   await expect(roadmapLink(page)).toBeVisible({ timeout: 15_000 });
   await expect(avatarOf(page)).toBeVisible();
   // Saved content, not the offline page — and never the signed-out face.
   await expect(page.getByText("You're offline", { exact: true })).toBeHidden();
-  await expect(page.getByText('Sign in with a passkey or a one-time email link')).toBeHidden();
+  await expect(page.getByRole('button', { name: /Sign in with a passkey/ })).toBeHidden();
   await expectNoTransportLeakage(page);
 
   // A client-side hop offline: the route chunk answers from the SW's
@@ -164,7 +165,9 @@ test('offline reload of a warm board paints the board from cache', async ({ brow
   // The full load hydrates the neutral shell, the identity and board
   // read answer from the saved copies — a seeded card proves the
   // snapshot painted, not just the chrome.
-  await expect(page.getByText('Roadmap', { exact: true })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole('main').getByText('Roadmap', { exact: true })).toBeVisible({
+    timeout: 15_000,
+  });
   await expect(card(page, 'Seed card 1')).toBeVisible({ timeout: 15_000 });
   await expect(column(page, 'To do')).toBeVisible();
   await expect(avatarOf(page)).toBeVisible();
@@ -179,11 +182,11 @@ test('offline reload of the profile paints the saved profile', async ({ browser 
   const ctx = await context(browser, 'member');
   const page = await ctx.newPage();
   // Warm: the identity and the tokens list save their answers.
-  await gotoHydrated(page, '/profile');
+  await gotoHydrated(page, '/home/profile');
   await expect(page.getByRole('heading', { name: 'Profile' })).toBeVisible();
   await warmServiceWorker(page);
   await ctx.setOffline(true);
-  await gotoHydrated(page, '/profile').catch(() => {});
+  await gotoHydrated(page, '/home/profile').catch(() => {});
 
   await expect(page.getByRole('heading', { name: 'Profile' })).toBeVisible({ timeout: 15_000 });
   await expect(page.getByText(ROLES.member.email)).toBeVisible();
@@ -221,9 +224,7 @@ test('offline sign-out signs the device out at once; reconnect ends the server s
   // read reuses it, then every read revalidates — the page stays
   // signed out and the offline gate lifts.
   await ctx.setOffline(false);
-  await expect(page.getByText('Sign in with a passkey or a one-time email link')).toBeVisible({
-    timeout: 25_000,
-  });
+  await expect(signInLink(page)).toBeVisible({ timeout: 25_000 });
   await expect(avatarOf(page)).toBeHidden();
   await ctx.close();
 
@@ -236,7 +237,11 @@ test('offline sign-out signs the device out at once; reconnect ends the server s
   const other = await fresh.newPage();
   await choseWorkspace(fresh);
   await openHome(other);
-  await expect(other.getByText('Sign in with a passkey or a one-time email link')).toBeVisible();
+  await expect(
+    other
+      .getByRole('link', { name: 'Sign in again' })
+      .or(other.getByRole('button', { name: /Sign in with a passkey/ })),
+  ).toBeVisible();
   await fresh.close();
 });
 
@@ -303,9 +308,7 @@ test('offline sign-out with queued edits asks before losing them', async ({ brow
   // queued edit is gone with it (purged, ADR-0022) — no replay under a
   // future session.
   await ctx.setOffline(false);
-  await expect(page.getByText('Sign in with a passkey or a one-time email link')).toBeVisible({
-    timeout: 25_000,
-  });
+  await expect(signInLink(page)).toBeVisible({ timeout: 25_000 });
   // Another member's session shows the server's truth.
   const fresh = await browser.newContext({
     storageState: authFile('member'),
@@ -332,16 +335,16 @@ test('a device with nothing saved shows the offline page, never a sign-in invita
   // Online first: the signed-out face shows, and the neutral shell is
   // precached. No session ever established — nothing is saved.
   await openHome(page);
-  await expect(page.getByText('Sign in with a passkey or a one-time email link')).toBeVisible();
+  await expect(page.getByRole('button', { name: /Sign in with a passkey/ })).toBeVisible();
   await warmServiceWorker(page);
   await ctx.setOffline(true);
-  await gotoHydrated(page, '/').catch(() => {});
+  await gotoHydrated(page, BOARDS_PATH).catch(() => {});
 
   // The offline status page with its Retry — the signed-out invitation
   // would promise a ceremony the network cannot complete.
   await expect(page.getByText("You're offline", { exact: true })).toBeVisible({ timeout: 15_000 });
   await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
-  await expect(page.getByText('Sign in with a passkey or a one-time email link')).toBeHidden();
+  await expect(page.getByRole('button', { name: /Sign in with a passkey/ })).toBeHidden();
   await expectNoTransportLeakage(page);
   await ctx.close();
 });

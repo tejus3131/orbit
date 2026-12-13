@@ -152,7 +152,13 @@ export const hydrateWorkspaceFromCache = async (workspaceId: string, fill: Fill)
   }
   if (members.length === 0 && teams.length === 0 && tags.length === 0) return;
   fill((draft) => {
-    for (const row of members) if (!draft.members[row.user_id]) draft.members[row.user_id] = row;
+    for (const row of members) {
+      if (!draft.members[row.user_id]) draft.members[row.user_id] = row;
+      if (!row.person_id) continue;
+      draft.personAccounts[row.person_id] = row.user_id;
+      draft.workspacePeople[workspaceId] ??= {};
+      draft.workspacePeople[workspaceId][row.user_id] ??= row.person_id;
+    }
     for (const row of teams) if (!draft.teams[row.id]) draft.teams[row.id] = row;
     for (const row of tags) if (!draft.tags[row.id]) draft.tags[row.id] = row;
     for (const { teamId, links } of linkSets) {

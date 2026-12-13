@@ -45,7 +45,10 @@ export default function McpDocsPage() {
         's consent page in your browser, you pick the which workspaces it may act in and, per
         entity, exactly which actions (read, create, update, delete) it may take, and the client
         receives its token. If your client wants a manual token instead, mint one on your{' '}
-        <a href="/profile" class="font-medium text-indigo-600 hover:underline dark:text-indigo-400">
+        <a
+          href="/home/agents"
+          class="font-medium text-indigo-600 hover:underline dark:text-indigo-400"
+        >
           Profile → MCP connections
         </a>{' '}
         page. Either way, revocation lives on that same profile page.
@@ -54,7 +57,10 @@ export default function McpDocsPage() {
         Every connection is named, and you choose exactly what it may do per workspace — entities
         (boards, cards, chat, tags…) and actions within them. Manage, re-permission, or revoke a
         connection any time on{' '}
-        <a href="/profile" class="font-medium text-indigo-600 hover:underline dark:text-indigo-400">
+        <a
+          href="/home/agents"
+          class="font-medium text-indigo-600 hover:underline dark:text-indigo-400"
+        >
           Profile → MCP connections
         </a>
         . Revoking signs the agent out immediately; reconnecting means running the sign-in flow
@@ -68,9 +74,9 @@ export default function McpDocsPage() {
       <h2 class="mt-8 text-lg font-semibold tracking-tight">Mentions</h2>
       <p class="mt-2 text-sm text-neutral-600 dark:text-neutral-300">
         Chat surfaces and card descriptions mention people, teams, and cards with link syntax:{' '}
-        <code>[Name](user:UUID)</code>, <code>[Team](team:UUID)</code>, and{' '}
-        <code>[Card title](card:UUID)</code> (cross-board cards render as “Board › Card”). Find user
-        ids with <code>list_workspace_members</code> / <code>get_user</code> and team ids with{' '}
+        <code>[Name](team:UUID)</code> and <code>[Card title](card:UUID)</code> (cross-board cards
+        render as “Board › Card”). A mention always names a team: a person’s id is the{' '}
+        <code>person_id</code> from <code>list_workspace_members</code>, and group ids come from{' '}
         <code>list_teams</code>. A mention the target cannot see (no board access) is not delivered
         — the agent should call <code>check_mention_access</code> first, then grant or request
         access based on <code>can_grant</code> / <code>can_request</code>.

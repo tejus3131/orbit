@@ -58,7 +58,7 @@ describe('CardFace (#134 surface switch)', () => {
       board: {
         id: 'b1',
         name: 'Board',
-        owner_id: 'u1',
+        created_by: 'u1',
         workspace_id: 'ws1',
         created_at: '',
         updated_at: '',
@@ -91,7 +91,7 @@ describe('CardFace (#134 surface switch)', () => {
       board: {
         id: 'b1',
         name: 'Board',
-        owner_id: 'u1',
+        created_by: 'u1',
         workspace_id: 'ws1',
         created_at: '',
         updated_at: '',

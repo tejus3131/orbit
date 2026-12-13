@@ -1,6 +1,6 @@
 # ADR-0024: The workspace owns its entities — board access requires membership
 
-**Status:** Accepted · **Date:** 2026-12-04 · **Implementation:** card #250 (boards)
+**Status:** Accepted; the creator handover is superseded by ADR-0031 · **Date:** 2026-12-04 · **Implementation:** card #250 (boards)
 
 **Type:** Decision · **Owner:** Tejus Gupta · **Describes:** current · **Last verified:** 2026-12-04
 

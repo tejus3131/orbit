@@ -1,0 +1,117 @@
+/* The shared motion (ADR-0035), after Material 3: arrive gently, leave
+   faster, grow from where you were opened. CSS only — `@starting-style` and
+   `allow-discrete` animate native popovers and dialogs both ways; a browser
+   without them simply shows and hides. tokens.css turns it all off for
+   reduced motion. */
+
+.orb-popup {
+  opacity: 0;
+  scale: 0.95;
+  transition:
+    opacity var(--orb-dur-1) var(--orb-ease-in),
+    scale var(--orb-dur-1) var(--orb-ease-in),
+    overlay var(--orb-dur-1) allow-discrete,
+    display var(--orb-dur-1) allow-discrete;
+}
+.orb-popup:popover-open {
+  opacity: 1;
+  scale: 1;
+  transition-duration: var(--orb-dur-2);
+  transition-timing-function: var(--orb-ease-out);
+}
+@starting-style {
+  .orb-popup:popover-open {
+    opacity: 0;
+    scale: 0.95;
+  }
+}
+
+.orb-dialog,
+.orb-sheet {
+  opacity: 0;
+  transition:
+    opacity var(--orb-dur-3) var(--orb-ease-in),
+    translate var(--orb-dur-3) var(--orb-ease-in),
+    overlay var(--orb-dur-3) allow-discrete,
+    display var(--orb-dur-3) allow-discrete;
+}
+.orb-dialog {
+  translate: 0 12px;
+}
+.orb-sheet {
+  translate: 100% 0;
+}
+.orb-dialog[open],
+.orb-sheet[open] {
+  opacity: 1;
+  translate: 0 0;
+  transition-duration: var(--orb-dur-4);
+  transition-timing-function: var(--orb-ease-out);
+}
+@starting-style {
+  .orb-dialog[open] {
+    opacity: 0;
+    translate: 0 12px;
+  }
+  .orb-sheet[open] {
+    opacity: 0;
+    translate: 100% 0;
+  }
+}
+.orb-dialog::backdrop,
+.orb-sheet::backdrop {
+  background: oklch(0 0 0 / 0.4);
+}
+
+.orb-toast {
+  transition:
+    opacity var(--orb-dur-4) var(--orb-ease-out),
+    translate var(--orb-dur-4) var(--orb-ease-out);
+}
+@starting-style {
+  .orb-toast {
+    opacity: 0;
+    translate: 0 12px;
+  }
+}
+
+/* The one spring: finishing something. */
+@keyframes orb-finish {
+  from {
+    scale: 0.6;
+  }
+}
+.orb-finish {
+  animation: orb-finish var(--orb-dur-finish) var(--orb-ease-spring);
+}
+
+/* Someone else's change: one glow. The ring fades; nothing else moves. */
+@keyframes orb-glow {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+.orb-glow {
+  position: relative;
+}
+.orb-glow::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 2px solid var(--orb-accent-strong);
+  border-radius: inherit;
+  pointer-events: none;
+  animation: orb-glow var(--orb-dur-glow) ease-out forwards;
+}
+
+@keyframes orb-pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+.orb-pulse {
+  animation: orb-pulse 1.4s ease-in-out infinite;
+}

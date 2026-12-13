@@ -411,6 +411,8 @@ vi.mock('../server/supabase', () => ({
   createSupabaseRequestClient: () => ({
     auth: { getClaims, getUser },
     from,
+    // get_my_status (0145) is the one RPC the status read makes.
+    rpc: () => Promise.resolve({ data: null, error: null }),
   }),
 }));
 
@@ -440,6 +442,8 @@ function table(result: unknown) {
     delete: () => builder,
     update: () => builder,
     maybeSingle: () => Promise.resolve({ data: result }),
+    // get_my_status (0145) is the one RPC the status read makes.
+    rpc: () => Promise.resolve({ data: null, error: null }),
   };
   return builder;
 }

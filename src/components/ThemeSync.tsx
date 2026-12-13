@@ -54,7 +54,7 @@ export function ThemeSync(props: { me: () => MeProfile | null }) {
           onProfile: () => {
             void (async () => {
               const { data } = await client
-                .from('profiles')
+                .from('accounts')
                 .select('theme')
                 .eq('id', profile.id)
                 .maybeSingle();

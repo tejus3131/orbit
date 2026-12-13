@@ -1,9 +1,9 @@
 // Board-chat read state — shared by the board page's unread dot AND the
 // bell panel (marking a chat notification read clears the dot too).
 //
-// The SOURCE OF TRUTH is server-side (#37, #43): a chat_seen row per
-// user per scope (migration 0056), written through mark_chat_seen and
-// read through get_chat_seen. localStorage keeps an instant per-device
+// The SOURCE OF TRUTH is server-side (#37, #43): the person's read
+// position in the board's channel, written through mark_chat_seen and
+// read through get_chat_seen (both speak in times). localStorage keeps an instant per-device
 // cache — marks land there immediately (the dot never waits on the
 // network), the server write follows on a short debounce, and a fresh
 // device hydrates its stamp from the server on board open so it no

@@ -3,6 +3,7 @@
 // the next open, and the store stays bounded (LRU + TTL). jsdom has no
 // IndexedDB, so these run against the in-memory fallback — the IndexedDB
 // wrapper is the same logic with a real store behind it.
+import { createStore } from 'solid-js';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import {
@@ -32,6 +33,16 @@ describe('client cache', () => {
     cacheClear();
     cacheSetUser('');
     await settle();
+  });
+
+  it('stores plain data when a row still holds store proxies', async () => {
+    const [state] = createStore({ card: { id: 'c1', assignees: ['p1'] } });
+    // The shape a patched card has: a new object holding the old row's array.
+    cachePut('card:c1', { ...state.card, title: 'moved' });
+    await settle();
+    const stored = await cacheGet<{ assignees: string[] }>('card:c1');
+    // What IndexedDB does on put; a proxy throws DataCloneError here.
+    expect(structuredClone(stored)).toEqual({ id: 'c1', assignees: ['p1'], title: 'moved' });
   });
 
   it('round-trips a value', async () => {

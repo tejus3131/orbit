@@ -35,7 +35,7 @@ create table public.widgets (
   board_id uuid not null references public.boards (id) on delete cascade,
   -- card-scoped? add card_id uuid references public.cards (id) on delete cascade
   name text not null check (char_length(name) between 1 and 200),
-  created_by uuid references public.profiles (id) on delete set null,
+  created_by uuid references public.accounts (id) on delete set null,
   created_at timestamptz not null default now()
 );
 create index widgets_board_idx on public.widgets (board_id);

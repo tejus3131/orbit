@@ -1,6 +1,7 @@
 // The tags hub — one page per workspace: the vocabulary at a glance.
 // Listing, counting, and creating (any member — the composer's # menu
 // does the same); every kind of EDITING lives on the per-tag page.
+import { Page } from '../../../../components/frame/Page';
 import { Title } from '@solidjs/meta';
 import { type RouteProps } from '@solidjs/router';
 import { For, Show, createEffect, createMemo, createSignal, onCleanup } from 'solid-js';
@@ -31,6 +32,12 @@ import { createWorkspaceRelay } from '../../../../lib/workspace-relay';
 import { brand } from '../../../../lib/brand';
 import { useOffline } from '../../../../lib/use-offline';
 import { OfflineNote } from '../../../../components/OfflineNote';
+import { Button } from '../../../../components/ui/Button';
+import { Skeleton } from '../../../../components/ui/Feedback';
+import { Input } from '../../../../components/ui/Input';
+import { EmptyState } from '../../../../components/ui/States';
+import { Surface } from '../../../../components/ui/Surface';
+import { FOCUS } from '../../../../components/ui/styles';
 import { PanelBoundary } from '../../../../components/PanelBoundary';
 
 export default function TagsPage(props: RouteProps<'/w/:workspaceId/tags'>) {
@@ -168,56 +175,57 @@ export default function TagsPage(props: RouteProps<'/w/:workspaceId/tags'>) {
   };
 
   return (
-    <main class="mx-auto max-w-3xl px-4 py-10">
+    <Page width="3xl">
       <Title>Tags - {brand.name}</Title>
-      <Show when={detail()} fallback={<p class="mt-8 text-sm text-neutral-400">Loading…</p>}>
+      <Show
+        when={detail()}
+        fallback={
+          <div class="flex flex-col gap-orb-3" role="status" aria-label="Loading tags">
+            <Skeleton class="h-8 w-32" />
+            <Skeleton class="h-14 w-full" />
+          </div>
+        }
+      >
         {(data) => (
           <>
-            <div class="flex items-center justify-between">
-              <div>
-                <h1 class="text-2xl font-semibold tracking-tight">Tags</h1>
-                <p class="mt-1 text-sm text-neutral-500 dark:text-neutral-400">
-                  {data().workspace.name} · the workspace's shared vocabulary
-                </p>
-              </div>
-              <a
-                href={`/w/${props.params.workspaceId}/members`}
-                class="text-sm font-medium text-indigo-600 hover:underline dark:text-indigo-400"
-              >
-                Members →
-              </a>
-            </div>
+            <h1 class="text-orb-xl font-semibold">Tags</h1>
+            <p class="mb-orb-4 text-orb-sm text-orb-text-2">
+              {data().workspace.name} <OfflineNote />
+            </p>
 
             {/* Create: any member (the composer's # menu does the same). */}
             {/* Per-panel error boundaries (card #118): a failure in the
                 creator or the vocabulary collapses only its own panel. */}
             <PanelBoundary name="tag-create" route="tags">
               <form
-                class="mt-6 flex items-center gap-2"
+                class="mb-orb-3 flex gap-orb-2"
                 onSubmit={(event) => {
                   event.preventDefault();
                   void create();
                 }}
               >
-                <input
-                  class="w-44 rounded-lg border border-neutral-200 bg-white px-3 py-1.5 text-sm shadow-sm outline-none focus:border-indigo-300 focus:ring-2 focus:ring-indigo-100 disabled:opacity-60 dark:border-neutral-700 dark:bg-neutral-900 dark:focus:border-indigo-700 dark:focus:ring-indigo-900"
-                  placeholder="New tag name…"
-                  value={newName()}
-                  maxlength={24}
-                  disabled={offline()}
-                  onInput={(event) => setNewName(event.currentTarget.value)}
-                />
-                <button
+                <div class="w-56">
+                  <Input
+                    aria-label="New tag name"
+                    placeholder="New tag name…"
+                    value={newName()}
+                    maxlength={24}
+                    disabled={offline()}
+                    onInput={setNewName}
+                  />
+                </div>
+                <Button
                   type="submit"
+                  variant="secondary"
                   disabled={creating() || !newName().trim() || offline()}
-                  class="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
                 >
                   Create tag
-                </button>
-                <OfflineNote />
+                </Button>
               </form>
               <Show when={createError()}>
-                <p class="mt-1 text-xs text-rose-600 dark:text-rose-400">{createError()}</p>
+                <p role="alert" class="mb-orb-3 text-orb-sm text-orb-danger">
+                  {createError()}
+                </p>
               </Show>
             </PanelBoundary>
 
@@ -226,43 +234,50 @@ export default function TagsPage(props: RouteProps<'/w/:workspaceId/tags'>) {
               <Show
                 when={tags().length > 0}
                 fallback={
-                  <p class="mt-8 text-sm text-neutral-400">
-                    No tags yet — create one above, or type <span class="font-medium">#</span> in
-                    any composer.
-                  </p>
+                  <EmptyState
+                    icon="tag"
+                    title="No tags yet"
+                    body="Create one above, or type # in a card, comment or chat."
+                  />
                 }
               >
-                <ul class="mt-4 flex flex-col gap-1.5">
-                  <For each={tags()}>
-                    {(tag) => (
-                      <li>
-                        <a
-                          href={`/w/${props.params.workspaceId}/tags/${tag.id}`}
-                          class="flex items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-neutral-50 dark:hover:bg-neutral-900"
-                        >
-                          <span class="rounded-md bg-sky-100 px-1.5 py-0.5 text-xs font-semibold text-sky-700 dark:bg-sky-500/20 dark:text-sky-300">
-                            #{tag.name}
-                          </span>
-                          <Show when={counts()}>
-                            {(loaded) => (
-                              <span class="text-xs text-neutral-400">
-                                {loaded()[tag.id] ?? 0} card{loaded()[tag.id] === 1 ? '' : 's'}
+                <Surface>
+                  <ul class="divide-y divide-orb-line">
+                    <For each={tags()}>
+                      {(tag) => (
+                        <li class="hover:bg-orb-bg-2">
+                          <a
+                            href={`/w/${props.params.workspaceId}/tags/${tag.id}`}
+                            class={['flex items-center gap-orb-3 px-orb-4 py-orb-3', FOCUS]}
+                          >
+                            <span class="min-w-0 flex-1">
+                              <span class="block truncate text-orb-md font-medium">
+                                #{tag.name}
                               </span>
-                            )}
-                          </Show>
-                          <Show when={tag.description}>
-                            <span class="truncate text-xs text-neutral-400">{tag.description}</span>
-                          </Show>
-                        </a>
-                      </li>
-                    )}
-                  </For>
-                </ul>
+                              <Show when={tag.description}>
+                                <span class="block truncate text-orb-sm text-orb-text-2">
+                                  {tag.description}
+                                </span>
+                              </Show>
+                            </span>
+                            <Show when={counts()}>
+                              {(loaded) => (
+                                <span class="shrink-0 text-orb-sm tabular-nums text-orb-text-2">
+                                  {loaded()[tag.id] ?? 0} card{loaded()[tag.id] === 1 ? '' : 's'}
+                                </span>
+                              )}
+                            </Show>
+                          </a>
+                        </li>
+                      )}
+                    </For>
+                  </ul>
+                </Surface>
               </Show>
             </PanelBoundary>
           </>
         )}
       </Show>
-    </main>
+    </Page>
   );
 }

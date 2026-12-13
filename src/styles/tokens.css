@@ -1,35 +1,57 @@
-/* The Orbit token layer — docs/standards/design-system.md (ADR-16) implemented.
-   Every value here traces to that doc; nothing ships that invents a new
-   value. Raw `--orb-*` custom properties carry the semantics; app.css
-   maps them into Tailwind's theme so utilities (bg-orb-bg, text-orb-text,
-   rounded-orb-md…) read the SAME variables — one source of truth.
-
-   The still-open axes (gray, accent, elevation, spring, type density)
-   are the design-playground's P1–P4 experiments: the warm gray set is
-   the default and the cool set rides `[data-gray="cool"]` so the
-   playground can render both without a second token file. Whichever
-   wins becomes the default and the other stays as a one-token swap. */
+/* The Orbit token layer — docs/standards/design-system.md (ADR-0035).
+   Raw `--orb-*` custom properties carry the meaning; app.css maps them into
+   Tailwind's theme so utilities (bg-orb-bg, text-orb-text…) read the SAME
+   variables. The neutrals are tinted by --orb-hue in CSS; the accent values
+   below are butter's, and src/lib/accent.ts overrides them for another hue
+   (accent.test.tsx keeps the two in step and checks contrast at every hue). */
 
 :root {
-  /* text — warm gray (P1-A, Notion's calm near-black) */
-  --orb-text: oklch(0.22 0.01 80);
-  --orb-text-2: oklch(0.45 0.01 80);
-  --orb-text-3: oklch(0.62 0.01 80);
+  --orb-hue: 95;
 
-  /* surfaces — light */
-  --orb-bg: oklch(1 0 0);
-  --orb-bg-1: oklch(0.975 0.002 80);
-  --orb-bg-2: oklch(0.95 0.003 80);
-  --orb-line: oklch(0.91 0.003 80);
+  /* accent — generated from the hue */
+  --orb-accent: oklch(0.8691 0.1541 95);
+  --orb-accent-hover: oklch(0.8341 0.1541 95);
+  --orb-accent-pressed: oklch(0.7991 0.1541 95);
+  --orb-on-accent: oklch(0.22 0.04 95);
+  --orb-accent-strong-light: oklch(0.59 0.1212 95);
+  --orb-accent-strong-dark: oklch(0.8 0.14 95);
+  --orb-accent-text-light: oklch(0.48 0.0986 95);
+  --orb-accent-text-dark: oklch(0.85 0.12 95);
+}
 
-  /* accent — indigo (P2 tests indigo vs violet) */
-  --orb-accent: oklch(0.55 0.21 275);
-  --orb-accent-hover: oklch(0.6 0.21 275);
-  --orb-accent-tint: oklch(0.96 0.03 275);
+/* Everything that differs by mode. `.light` lets one panel render light
+   inside a dark page (the playground), the way `.dark` does the reverse. */
+:root,
+.light {
+  --orb-accent-strong: var(--orb-accent-strong-light);
+  --orb-accent-text: var(--orb-accent-text-light);
 
-  /* semantic — rationed */
-  --orb-danger: oklch(0.62 0.22 25);
-  --orb-success: oklch(0.65 0.17 150);
+  /* surfaces — near white, with a trace of the hue */
+  --orb-bg: oklch(0.997 0.0015 var(--orb-hue));
+  --orb-surface: oklch(0.999 0.001 var(--orb-hue));
+  --orb-bg-1: oklch(0.977 0.004 var(--orb-hue));
+  --orb-bg-2: oklch(0.956 0.005 var(--orb-hue));
+  --orb-sel: oklch(0.936 0.006 var(--orb-hue));
+  --orb-line: oklch(0.915 0.005 var(--orb-hue));
+  --orb-line-2: oklch(0.855 0.006 var(--orb-hue));
+
+  /* text */
+  --orb-text: oklch(0.22 0.008 var(--orb-hue));
+  --orb-text-2: oklch(0.45 0.008 var(--orb-hue));
+  --orb-text-3: oklch(0.515 0.008 var(--orb-hue));
+
+  /* status — fixed, never themed. Plain = text and icons, tint = a quiet
+     background, solid = a filled button with white text. */
+  --orb-danger: oklch(0.5 0.19 25);
+  --orb-danger-tint: oklch(0.95 0.025 25);
+  --orb-danger-solid: oklch(0.47 0.18 25);
+  --orb-warning: oklch(0.49 0.11 70);
+  --orb-warning-tint: oklch(0.95 0.045 80);
+  --orb-success: oklch(0.48 0.12 150);
+  --orb-success-tint: oklch(0.95 0.035 150);
+  --orb-info: oklch(0.49 0.13 250);
+  --orb-info-tint: oklch(0.95 0.025 250);
+  --orb-on-solid: oklch(0.99 0 0);
 
   /* tag chips — 8 hues at fixed L/C, perceptually even */
   --orb-tag-1: oklch(0.75 0.14 25);
@@ -40,75 +62,102 @@
   --orb-tag-6: oklch(0.75 0.14 300);
   --orb-tag-7: oklch(0.75 0.14 340);
   --orb-tag-8: oklch(0.75 0.14 60);
+  /* elevation: level 1 cards, 2 menus and toasts, 3 dialogs. Each is a
+     tight edge plus a soft spread. */
+  --orb-surface-2: var(--orb-surface);
+  --orb-surface-3: var(--orb-surface);
+  --orb-shadow-1: 0 1px 2px oklch(0 0 0 / 0.07), 0 1px 3px oklch(0 0 0 / 0.04);
+  --orb-shadow-2: 0 2px 6px oklch(0 0 0 / 0.07), 0 6px 16px oklch(0 0 0 / 0.1);
+  --orb-shadow-3: 0 4px 10px oklch(0 0 0 / 0.08), 0 16px 40px oklch(0 0 0 / 0.16);
+}
 
+:root {
   /* typography — one family (Inter variable), one measure */
   --orb-font: 'Inter Variable', Inter, -apple-system, sans-serif;
   --orb-mono: ui-monospace, SFMono-Regular, monospace;
   --orb-measure: 708px;
-  --orb-text-xs-size: 11px;
-  --orb-text-xs-lh: 1.45;
-  --orb-text-sm-size: 13px;
-  --orb-text-sm-lh: 1.5;
-  --orb-text-base-size: 14px;
-  --orb-text-base-lh: 1.5;
-  --orb-text-lg-size: 16px;
-  --orb-text-lg-lh: 1.4;
-  --orb-text-xl-size: 20px;
-  --orb-text-xl-lh: 1.3;
+  /* rem, so the reader's own browser text size works. Weights: 400, 500, 600. */
+  --orb-text-xs-size: 0.6875rem;
+  --orb-text-xs-lh: 1rem;
+  --orb-text-sm-size: 0.75rem;
+  --orb-text-sm-lh: 1rem;
+  --orb-text-md-size: 0.8125rem;
+  --orb-text-md-lh: 1.25rem;
+  --orb-text-base-size: 0.875rem;
+  --orb-text-base-lh: 1.375rem;
+  --orb-text-lg-size: 1rem;
+  --orb-text-lg-lh: 1.5rem;
+  --orb-text-xl-size: 1.25rem;
+  --orb-text-xl-lh: 1.75rem;
+  --orb-text-2xl-size: 1.75rem;
+  --orb-text-2xl-lh: 2.25rem;
 
-  /* spacing & radius — Canva's 8px grid, Notion's semantic aliases */
+  /* spacing & radius — an 8px grid. A child's radius is never larger
+     than its parent's. */
   --orb-space-1: 4px;
   --orb-space-2: 8px;
   --orb-space-3: 12px;
   --orb-space-4: 16px;
   --orb-space-5: 24px;
   --orb-space-6: 32px;
-  --orb-radius-sm: 6px;
-  --orb-radius-md: 10px;
-  --orb-radius-lg: 14px;
+  --orb-radius-xs: 4px; /* chips */
+  --orb-radius-sm: 6px; /* controls */
+  --orb-radius-md: 8px; /* cards, popovers */
+  --orb-radius-lg: 12px; /* dialogs, sheets */
   --orb-radius-full: 999px;
 
-  /* motion — the frozen budget (enter 300 / exit 200, never equal) */
-  --orb-dur-1: 100ms;
-  --orb-dur-2: 200ms;
-  --orb-dur-3: 300ms;
-  --orb-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-  --orb-ease-panel: cubic-bezier(0.32, 0.72, 0, 1);
-  --orb-ease-move: cubic-bezier(0.2, 0, 0, 1);
-  --orb-ease-drop: cubic-bezier(0.2, 1, 0.1, 1);
-  --orb-ease-spring: cubic-bezier(0.45, 1.45, 0.8, 1);
+  /* control heights; touch screens get at least 44px targets */
+  --orb-control-sm: 28px;
+  --orb-control-md: 32px;
+  --orb-control-lg: 40px;
 
-  /* elevation — two levels only ("felt not seen") */
-  --orb-shadow-1: 0 1px 2px oklch(0 0 0 / 0.06);
-  --orb-shadow-2: 0 8px 24px oklch(0 0 0 / 0.14);
-}
+  /* motion, after Material 3: arrive gently, leave faster */
+  --orb-dur-1: 100ms; /* pressed, checked, menus leaving */
+  --orb-dur-2: 150ms; /* menus arriving */
+  --orb-dur-3: 200ms; /* dialogs, panels, toasts leaving */
+  --orb-dur-4: 300ms; /* dialogs, panels, toasts arriving */
+  --orb-dur-finish: 420ms;
+  --orb-dur-glow: 1800ms;
+  --orb-ease-out: cubic-bezier(0.05, 0.7, 0.1, 1); /* arriving */
+  --orb-ease-in: cubic-bezier(0.3, 0, 0.8, 0.15); /* leaving */
+  --orb-ease-move: cubic-bezier(0.2, 0, 0, 1); /* making room */
+  --orb-ease-drop: cubic-bezier(0.2, 1, 0.1, 1); /* drop settle */
+  --orb-ease-spring: cubic-bezier(0.45, 1.45, 0.8, 1); /* finishing only */
 
-/* P1-B: the cool gray set — same lightness, hue 250. The playground
-   swaps the whole set with one data attribute; a win here becomes the
-   :root default and the loser stays as this swap. */
-[data-gray='cool'] {
-  --orb-text: oklch(0.22 0.007 250);
-  --orb-text-2: oklch(0.45 0.008 250);
-  --orb-text-3: oklch(0.62 0.005 250);
-  --orb-bg-1: oklch(0.975 0.002 250);
-  --orb-bg-2: oklch(0.95 0.002 250);
-  --orb-line: oklch(0.91 0.002 250);
+  /* layers, for the little that is not in the browser's top layer */
+  --orb-z-sticky: 10;
+  --orb-z-pane: 20;
+  --orb-z-drag: 30;
+  --orb-z-toast: 70;
+  --orb-z-tooltip: 80;
 }
 
 .dark {
-  /* dark surfaces follow Linear's ladder: 0.11 → 0.14 → 0.17 → 0.20 L */
-  --orb-bg: oklch(0.145 0.004 260);
-  --orb-bg-1: oklch(0.17 0.004 260);
-  --orb-bg-2: oklch(0.2 0.005 260);
-  --orb-line: oklch(0.24 0.005 260);
-  --orb-text: oklch(0.95 0.004 260);
-  --orb-text-2: oklch(0.72 0.005 260);
-  --orb-text-3: oklch(0.56 0.005 260);
-  --orb-accent: oklch(0.68 0.19 275);
-  --orb-accent-hover: oklch(0.72 0.19 275);
-  --orb-accent-tint: oklch(0.3 0.06 275);
-  --orb-danger: oklch(0.7 0.19 25);
-  --orb-success: oklch(0.72 0.15 150);
+  --orb-accent-strong: var(--orb-accent-strong-dark);
+  --orb-accent-text: var(--orb-accent-text-dark);
+
+  /* near black; higher surfaces are lighter */
+  --orb-bg: oklch(0.145 0.0015 var(--orb-hue));
+  --orb-surface: oklch(0.188 0.002 var(--orb-hue));
+  --orb-bg-1: oklch(0.17 0.002 var(--orb-hue));
+  --orb-bg-2: oklch(0.215 0.0025 var(--orb-hue));
+  --orb-sel: oklch(0.258 0.003 var(--orb-hue));
+  --orb-line: oklch(0.255 0.003 var(--orb-hue));
+  --orb-line-2: oklch(0.33 0.004 var(--orb-hue));
+
+  --orb-text: oklch(0.95 0.003 var(--orb-hue));
+  --orb-text-2: oklch(0.72 0.004 var(--orb-hue));
+  --orb-text-3: oklch(0.64 0.004 var(--orb-hue));
+
+  --orb-danger: oklch(0.74 0.15 25);
+  --orb-danger-tint: oklch(0.27 0.06 25);
+  --orb-danger-solid: oklch(0.5 0.18 25);
+  --orb-warning: oklch(0.8 0.12 75);
+  --orb-warning-tint: oklch(0.28 0.045 75);
+  --orb-success: oklch(0.77 0.13 150);
+  --orb-success-tint: oklch(0.27 0.045 150);
+  --orb-info: oklch(0.76 0.11 250);
+  --orb-info-tint: oklch(0.27 0.05 250);
 
   /* tag chips — one lightness step down so they hold contrast on dark */
   --orb-tag-1: oklch(0.7 0.13 25);
@@ -120,8 +169,12 @@
   --orb-tag-7: oklch(0.7 0.13 340);
   --orb-tag-8: oklch(0.7 0.13 60);
 
-  --orb-shadow-1: 0 1px 2px oklch(0 0 0 / 0.3);
-  --orb-shadow-2: 0 8px 24px oklch(0 0 0 / 0.5);
+  /* shadow barely shows on black, so higher surfaces are also lighter */
+  --orb-surface-2: oklch(0.215 0.0025 var(--orb-hue));
+  --orb-surface-3: oklch(0.235 0.003 var(--orb-hue));
+  --orb-shadow-1: 0 1px 2px oklch(0 0 0 / 0.4), 0 1px 3px oklch(0 0 0 / 0.2);
+  --orb-shadow-2: 0 2px 6px oklch(0 0 0 / 0.4), 0 6px 16px oklch(0 0 0 / 0.35);
+  --orb-shadow-3: 0 4px 10px oklch(0 0 0 / 0.45), 0 16px 40px oklch(0 0 0 / 0.5);
 }
 
 /* The motion rule with no exceptions: reduced motion turns ALL

@@ -26,11 +26,12 @@ import {
 } from '../../../lib/workspace-ops';
 import { applyBoardOp, echoBoardOp, guardsFor, tempIdsFor } from '../../../lib/board-ops';
 import { setBoardAccess, type Member } from '../../../lib/workspaces';
+import { showToast } from '../../../lib/toasts';
 import type { BoardSync, CommentOp } from './create-board-sync';
 import type { WorkspaceSync } from './create-workspace-sync';
 
 export function createBoardActions(
-  props: RouteProps<'/b/:boardId'>,
+  props: RouteProps<'/w/:workspaceId/b/:boardId'>,
   sync: BoardSync,
   ws: WorkspaceSync,
 ) {
@@ -53,10 +54,13 @@ export function createBoardActions(
       if (!hadRoleHere) return; // still loading — nothing lost yet
       revalidate('workspaces');
       revalidate('boards');
-      navigate('/');
+      navigate('/home');
     },
   );
   const myRole = () => detail().myRole;
+  const iCreatedBoard = () =>
+    view().board.created_by ===
+    entities.personIdOf(view().board.workspace_id ?? '', me()?.id ?? '');
   // #123 — the in-frame 403 verdict: true from the moment this viewer's
   // access to the CURRENT board ends under them (the relayed revocation
   // verdict in create-workspace-sync flips the guarded myAccess, or a
@@ -100,7 +104,7 @@ export function createBoardActions(
         access,
         hadAccess: true,
         myRole: role,
-        isBoardOwner: view().board.owner_id === (me()?.id ?? ''),
+        isBoardOwner: iCreatedBoard(),
       });
       if (!lost) return;
       revalidate('workspaces');
@@ -111,7 +115,7 @@ export function createBoardActions(
   const isWsAdmin = () => myRole() === 'owner' || myRole() === 'admin';
   // The retire right is the delete right (#268): the member creator or a
   // workspace owner/admin — the RPC re-checks the same ladder.
-  const canRetireBoard = () => view().board.owner_id === (me()?.id ?? '') || isWsAdmin();
+  const canRetireBoard = () => iCreatedBoard() || isWsAdmin();
   /** The viewer's workspace delete role on this board (owners/admins may
    *  delete others' messages — not edit them; 0057). */
   const myWsRole = () => {
@@ -261,13 +265,13 @@ export function createBoardActions(
   };
 
   /** Effective access on this board — mirrors user_board_access(): a
-   *  personal override beats everything; the board owner and workspace
+   *  personal override beats everything; the board creator and workspace
    *  owners/admins always edit; then team grants fill the gap. */
   const effectiveAccess = (member: Member): 'edit' | 'view' | null => {
     const override = detail().access[accessKey(props.params.boardId, member.user_id)] ?? null;
     if (override) return override;
     if (
-      view().board.owner_id === member.user_id ||
+      view().board.created_by === member.person_id ||
       member.role === 'owner' ||
       member.role === 'admin'
     ) {
@@ -312,7 +316,8 @@ export function createBoardActions(
           name: view().board.name,
         },
       });
-      navigate('/');
+      showToast({ message: `Retired “${view().board.name}”. Settings can bring it back.` });
+      navigate('/home');
     } catch (error) {
       setDeleting(false);
       setSettingsError(errorMessage(error, 'Could not retire the board'));

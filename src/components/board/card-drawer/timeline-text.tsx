@@ -17,7 +17,7 @@ import type { CardEventRow } from '../../../lib/boards';
  *  vanish; the trail must keep naming them), falling back gracefully. */
 export const actorName = (entities: EntityStore, actorId: string | null) => {
   if (!actorId) return 'Someone';
-  const member = entities.memberById(actorId);
+  const member = entities.memberByPersonId(actorId);
   return member?.display_name ?? member?.email?.split('@')[0] ?? 'Someone';
 };
 
@@ -39,12 +39,21 @@ export const refItems = (value: unknown): EventRef[] =>
 const PersonRefChip = (props: { item: EventRef }) => {
   const entities = useEntities();
   const label = () => {
-    const member = props.item.id ? entities.memberById(props.item.id) : undefined;
-    return member?.display_name ?? member?.email?.split('@')[0] ?? props.item.name ?? 'someone';
+    const member = props.item.id ? entities.memberByPersonId(props.item.id) : undefined;
+    const team = props.item.id ? entities.teamById(props.item.id) : undefined;
+    return (
+      member?.display_name ??
+      member?.email?.split('@')[0] ??
+      team?.name ??
+      props.item.name ??
+      'someone'
+    );
   };
+  const userId = () =>
+    props.item.id ? entities.memberByPersonId(props.item.id)?.user_id : undefined;
   return (
-    <Show when={props.item.id} fallback={<span class="font-medium">{label()}</span>}>
-      <span class="orb-mention" data-user-id={props.item.id}>
+    <Show when={userId()} fallback={<span class="font-medium">{label()}</span>}>
+      <span class="orb-mention" data-user-id={userId()}>
         {label()}
       </span>
     </Show>
@@ -217,6 +226,8 @@ export const timeAgo = (iso: string) => {
 export function TimelineRow(props: { row: CardEventRow }) {
   const entities = useEntities();
   const actor = createMemo(() => actorName(entities, props.row.actor_id));
+  const actorAccount = () =>
+    props.row.actor_id ? entities.memberByPersonId(props.row.actor_id)?.user_id : undefined;
   return (
     <li
       data-event-kind={props.row.kind}
@@ -225,10 +236,10 @@ export function TimelineRow(props: { row: CardEventRow }) {
     >
       <span class="absolute -left-[17px] top-1.5 h-1.5 w-1.5 rounded-full bg-neutral-300 dark:bg-neutral-600" />
       <Show
-        when={props.row.actor_id}
+        when={actorAccount()}
         fallback={<span class="font-medium text-neutral-700 dark:text-neutral-200">{actor()}</span>}
       >
-        <span class="orb-mention" data-user-id={props.row.actor_id}>
+        <span class="orb-mention" data-user-id={actorAccount()}>
           {actor()}
         </span>
       </Show>{' '}

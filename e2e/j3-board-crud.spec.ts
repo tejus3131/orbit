@@ -3,7 +3,7 @@
 // it. Every name carries a run id so reruns never collide.
 import { expect, test } from './support/test';
 
-import { card, column, gotoHydrated, openWorkspace } from './support/board';
+import { card, column, gotoHydrated, openWorkspace, openFromHome } from './support/board';
 import { waitForQuiet } from './support/quiet';
 import { authFile } from './support/seed';
 
@@ -20,11 +20,11 @@ test(
     const renamed = `${title} (renamed)`;
 
     await test.step('create the board from home', async () => {
-      await openWorkspace(page, 'Seed Alpha');
+      await openWorkspace(page);
       await page.getByRole('button', { name: '+ New board' }).click();
       await page.getByPlaceholder('Q4 launch, Bug triage…').fill(boardName);
       await page.getByRole('button', { name: 'Create board' }).click();
-      await page.getByRole('link', { name: boardName }).click();
+      await page.locator('[data-boards]').getByRole('link', { name: boardName }).click();
       await expect(page).toHaveURL(/\/b\/[0-9a-f-]{36}$/);
       // New boards start with the default lists.
       await expect(column(page, 'To do')).toBeVisible();
@@ -54,11 +54,8 @@ test(
 
     await test.step('edit title and description in the drawer', async () => {
       await card(page, title).click();
-      await drawer.getByRole('button', { name: '⚙ Settings' }).click();
-      const titleInput = drawer
-        .getByText('Title', { exact: true })
-        .locator('..')
-        .getByRole('textbox');
+      await drawer.getByRole('tab', { name: 'Details' }).click();
+      const titleInput = drawer.getByRole('textbox', { name: 'Title' });
       await titleInput.fill(renamed);
       await titleInput.press('Enter');
       await expect(card(page, renamed)).toBeVisible();
@@ -67,7 +64,7 @@ test(
       await drawer.getByRole('textbox').last().fill(`Steps for ${run}`);
       await drawer.getByRole('button', { name: 'Save', exact: true }).click();
       await expect(drawer.getByText(`Steps for ${run}`)).toBeVisible();
-      await drawer.getByRole('button', { name: '×' }).click();
+      await drawer.getByRole('button', { name: 'Close', exact: true }).click();
       await expect(drawer).toBeHidden();
     });
 
@@ -94,8 +91,8 @@ test(
 
     await test.step('resolve the card', async () => {
       await card(page, renamed).click();
-      await drawer.getByRole('button', { name: '✓ Resolve' }).click();
-      await expect(drawer.getByRole('button', { name: '↩ Unresolve' })).toBeVisible();
+      await drawer.getByRole('button', { name: 'Finish', exact: true }).click();
+      await expect(drawer.getByRole('button', { name: 'Reopen', exact: true })).toBeVisible();
       await expect(card(page, renamed)).toHaveCount(0);
     });
   },
@@ -107,7 +104,7 @@ test(
 // after it shifted by one and the dashboard hydrated detached: dead
 // buttons, frozen list. j0's journeys hold the whole family.
 test('home is interactive on a full page load', async ({ page }) => {
-  await gotoHydrated(page, '/');
-  await page.getByRole('button', { name: /^Seed Alpha .*Open/ }).click();
+  await gotoHydrated(page, '/home');
+  await openFromHome(page, 'Seed Alpha');
   await expect(page.getByPlaceholder('Search boards…')).toBeVisible({ timeout: 5_000 });
 });

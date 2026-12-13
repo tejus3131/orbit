@@ -124,7 +124,7 @@ reset role;
 select pg_temp.clear_claims();
 delete from public.board_access
   where board_id = '5eed0000-0000-4000-8003-000000000001'
-    and user_id = '5eed0000-0000-4000-8000-000000000003';
+    and team_id in (select t.id from public.teams t where t.kind = 'person' and t.account_id = '5eed0000-0000-4000-8000-000000000003');
 
 insert into realtime.messages (topic, extension, payload) values
   (pg_temp.presence_topic('5eed0000-0000-4000-8003-000000000001', 2), 'broadcast', '{"probe":true}');
@@ -158,9 +158,7 @@ select ok(
 -- itself with a > 1 check.
 reset role;
 select pg_temp.clear_claims();
-delete from public.workspace_members
-  where workspace_id = '5eed0000-0000-4000-8001-00000000000a'
-    and user_id = '5eed0000-0000-4000-8000-000000000004';
+select public.end_membership('5eed0000-0000-4000-8001-00000000000a', '5eed0000-0000-4000-8000-000000000004');
 
 insert into realtime.messages (topic, extension, payload) values
   (pg_temp.relay_topic('5eed0000-0000-4000-8001-00000000000a', 2), 'broadcast', '{"probe":true}');

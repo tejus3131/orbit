@@ -163,7 +163,7 @@ placement is active count as the after window.
    the user-visible confirmation.
 2. **Public pages' TTFB — the thing placement can regress.** The first
    byte of a worker-served response now may travel to the placed data
-   center first. Probe the public worker-served pages (`/`, `/sign-in`)
+   center first. Probe the public worker-served pages (`/`, `/auth`)
    with curl's `time_starttransfer`, ~10 samples per page per window
    (the shape, not milliseconds), from more than one vantage point if
    possible. On preview every request needs the Access service-token

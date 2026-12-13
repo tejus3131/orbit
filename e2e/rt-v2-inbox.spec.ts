@@ -68,14 +68,14 @@ test('bell: a mention and its read state ride the personal topic across two cont
   const run = Date.now().toString(36);
   // Two contexts of the SAME user (Adam): two sockets, one personal topic.
   const v1A = v1InboxRequests(page);
-  await gotoHydrated(page, '/');
+  await gotoHydrated(page, '/home');
   const countA = unreadCount(page);
   // Quiet first: a badge read before the inbox lands says 0.
   await waitForQuiet(page);
   const baseA = await countA();
   const b = await pageAs(browser, authFile('admin'));
   const v1B = v1InboxRequests(b);
-  await gotoHydrated(b, '/');
+  await gotoHydrated(b, '/home');
   const countB = unreadCount(b);
   await waitForQuiet(b);
   const baseB = await countB();
@@ -118,7 +118,8 @@ test('invite: an accept-elsewhere flips the badge in the other context', async (
   // rate limit); the second context CLONES the first's storage state —
   // two sockets, one personal topic, the same session.
   const olivia = await pageAs(browser, authFile('owner'));
-  await gotoHydrated(olivia, `/w/${WORKSPACE_ALPHA}/members`);
+  await gotoHydrated(olivia, `/w/${WORKSPACE_ALPHA}/people`);
+  await olivia.getByRole('button', { name: 'Invite people' }).click();
   await olivia.getByPlaceholder('teammate@company.com').fill(BEA.email);
   await olivia.getByRole('button', { name: 'Invite', exact: true }).click();
 
@@ -128,13 +129,13 @@ test('invite: an accept-elsewhere flips the badge in the other context', async (
   });
   const a = await contextA.newPage();
   await signInWithMagicLink(a, BEA.email);
-  await gotoHydrated(a, '/');
+  await gotoHydrated(a, '/home');
   const contextB = await browser.newContext({
     storageState: await contextA.storageState(),
     serviceWorkers: 'block',
   });
   const b = await contextB.newPage();
-  await gotoHydrated(b, '/');
+  await gotoHydrated(b, '/home');
 
   // The newest invite row: an earlier run (a retry, a repeat) leaves its
   // own accepted one below it.
@@ -165,10 +166,11 @@ test('invite: an accept-elsewhere flips the badge in the other context', async (
   // Restoration: the accept joined Bea — remove her membership again so
   // reruns (and the other journeys' fixtures) keep a clean roster.
   await test.step('restore: Olivia removes Bea from the roster', async () => {
-    await gotoHydrated(olivia, `/w/${WORKSPACE_ALPHA}/members`);
+    await gotoHydrated(olivia, `/w/${WORKSPACE_ALPHA}/people`);
     const row = olivia.locator('li').filter({ hasText: BEA.name });
-    await row.getByRole('button', { name: 'Remove', exact: true }).click();
-    await row.getByRole('button', { name: 'Really remove?' }).click();
+    await row.getByRole('button', { name: `Actions for ${BEA.name}` }).click();
+    await row.getByRole('menuitem', { name: 'Remove from workspace' }).click();
+    await olivia.getByRole('dialog').getByRole('button', { name: 'Remove' }).click();
     await expect(row).toHaveCount(0, { timeout: 10_000 });
   });
 
@@ -221,6 +223,7 @@ test('tag page: chat, a comment and a tag attach refresh the capsule through the
     const drawerCard = card(olivia, 'Seed card 8');
     await scrollToCard(olivia, 'Seed card 8');
     await drawerCard.locator('p').first().click();
+    await olivia.getByRole('tab', { name: /Comments/ }).click();
     const composer = olivia.locator(
       '[data-placeholder="Write a comment… markdown, @ to mention, # to cite a card"]',
     );
@@ -239,11 +242,14 @@ test('tag page: chat, a comment and a tag attach refresh the capsule through the
   await test.step('a tag attach (the perf tag onto card 5)', async () => {
     // Close the drawer with Escape (its × button carries no title).
     await olivia.keyboard.press('Escape');
+    // The drawer is closed once the address drops its ?card=.
+    await expect(olivia).not.toHaveURL(/[?&]card=/);
     const card5 = card(olivia, 'Seed card 5');
     await scrollToCard(olivia, 'Seed card 5');
-    await card5.locator('p').first().click();
-    // The tag input lives on the drawer's Settings tab (Chat is default).
-    await olivia.getByRole('button', { name: 'Settings' }).click();
+    await card5.locator('p').first().click({ timeout: 20_000 });
+    // The tag input lives on the drawer's Details tab (the click above
+    // opened Comments for the composer).
+    await olivia.getByRole('tab', { name: 'Details' }).click();
     const tagInput = olivia.getByPlaceholder('+ tag…');
     await tagInput.fill('perf');
     await tagInput.press('Enter');

@@ -24,14 +24,11 @@ export async function getChatPref(
   const supabase = createSupabaseRequestClient();
   const user = await requireUser(supabase);
   if (!user) return null;
-  const { data } = await supabase
-    .from('chat_prefs')
-    .select('level')
-    .eq('user_id', user.id)
-    .eq('scope_type', scopeType)
-    .eq('scope_id', scopeId)
-    .maybeSingle();
-  return (data?.level as ChatLevel | undefined) ?? null;
+  const { data } = await supabase.rpc('get_chat_level', {
+    p_scope_type: scopeType,
+    p_scope_id: scopeId,
+  });
+  return (data as ChatLevel | null) ?? null;
 }
 
 /** Save (or clear with null) the level for a scope. */
@@ -44,24 +41,11 @@ export async function setChatPref(
   const supabase = createSupabaseRequestClient();
   const user = await requireUser(supabase);
   if (!user) throw new AuthRequiredError();
-  if (level === null) {
-    await supabase
-      .from('chat_prefs')
-      .delete()
-      .eq('user_id', user.id)
-      .eq('scope_type', scopeType)
-      .eq('scope_id', scopeId);
-    return true;
-  }
-  const { error } = await supabase.from('chat_prefs').upsert(
-    {
-      user_id: user.id,
-      scope_type: scopeType,
-      scope_id: scopeId,
-      level,
-    },
-    { onConflict: 'user_id,scope_type,scope_id' },
-  );
+  const { error } = await supabase.rpc('set_chat_level', {
+    p_scope_type: scopeType,
+    p_scope_id: scopeId,
+    p_level: level as string,
+  });
   if (error) throw new Error(error.message);
   return true;
 }

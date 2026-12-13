@@ -1,10 +1,18 @@
 // Extracted from the playground component registry (card #137): the
 // Input + Field gallery page. The registry stays a wiring file (L5
 // rule 6); the JSX is the registry's, verbatim.
-import { Field, Input } from '../ui/Input';
+import { createSignal } from 'solid-js';
+
+import { Checkbox, Radio, Switch } from '../ui/Choice';
+import { Skeleton } from '../ui/Feedback';
+import { Field, Input, Textarea } from '../ui/Input';
+import { Select } from '../ui/Select';
 import { Row } from './GalleryParts';
 
 export function InputGallery() {
+  const [role, setRole] = createSignal('member');
+  const [on, setOn] = createSignal(true);
+  const [loud, setLoud] = createSignal('mentions');
   return (
     <>
       <Row label="States — empty, filled, focus, invalid (error), disabled">
@@ -24,7 +32,36 @@ export function InputGallery() {
         </div>
       </Row>
       <Row label="Loading — the cold-path skeleton (never on a warm open)">
-        <div class="h-[38px] w-full max-w-sm animate-pulse rounded-orb-sm bg-orb-bg-2" />
+        <Skeleton class="h-8 w-full max-w-sm" />
+      </Row>
+      <Row label="Textarea and select">
+        <div class="grid w-full max-w-sm gap-3">
+          <Field label="Description">
+            <Textarea placeholder="What is this card about?" />
+          </Field>
+          <Field label="Role">
+            <Select
+              value={role()}
+              onChange={setRole}
+              options={[
+                { value: 'member', label: 'Member' },
+                { value: 'admin', label: 'Admin' },
+              ]}
+            />
+          </Field>
+        </div>
+      </Row>
+      <Row label="Checkbox, radio, switch">
+        <Checkbox label="Done sound" checked={on()} onChange={setOn} />
+        <Switch label="Shortcuts" checked={on()} onChange={setOn} />
+        <Radio name="loud" label="All" checked={loud() === 'all'} onChange={() => setLoud('all')} />
+        <Radio
+          name="loud"
+          label="Mentions"
+          checked={loud() === 'mentions'}
+          onChange={() => setLoud('mentions')}
+        />
+        <Checkbox label="Disabled" checked={false} disabled onChange={() => {}} />
       </Row>
     </>
   );

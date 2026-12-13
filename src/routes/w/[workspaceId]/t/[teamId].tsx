@@ -1,11 +1,12 @@
-// The team profile — where an @team mention lands. One page per team:
+// `/t/:team`: one team, where an @team mention lands. One page per team:
 // who's on it (and who administers it), which boards it can reach, its
 // description, and its lifecycle (decommissioned teams explain themselves
 // and can be reinstated by workspace admins).
-// A wiring route (card #137): the engine, the missing-team verification
+// The engine, the missing-team verification
 // and the op plumbing live here; panels render from components/team/.
+import { Page } from '../../../../components/frame/Page';
 import { Title } from '@solidjs/meta';
-import { useNavigate, type RouteProps } from '@solidjs/router';
+import { useNavigate, useSearchParams, type RouteProps } from '@solidjs/router';
 import { Show, createEffect, createMemo, createSignal, onCleanup, onSettled } from 'solid-js';
 
 import { getMe } from '../../../../lib/auth';
@@ -17,7 +18,9 @@ import {
   type WorkspaceDetail,
 } from '../../../../lib/workspaces';
 import { mergeWorkspaceDetail } from '../../../../lib/workspace-ops';
-import { reinstateTeam, updateTeam } from '../../../../lib/teams';
+import { deleteTeam, reinstateTeam, updateTeam } from '../../../../lib/teams';
+import { showToast } from '../../../../lib/toasts';
+import { Tabs } from '../../../../components/ui/Tabs';
 import { errorMessage } from '../../../../lib/error-message';
 import { cachePut } from '../../../../lib/cache';
 import { brand } from '../../../../lib/brand';
@@ -27,7 +30,7 @@ import { DecommissionedBanner } from '../../../../components/team/Decommissioned
 import { TeamMembers } from '../../../../components/team/TeamMembers';
 import { TeamBoardAccess } from '../../../../components/team/TeamBoardAccess';
 
-export default function TeamPage(props: RouteProps<'/w/:workspaceId/t/:teamId'>) {
+function TeamPage(props: { params: { workspaceId: string; teamId: string } }) {
   const navigate = useNavigate();
   const me = createMemo(() => getMe());
   // #255 — every team op here is a direct server call (no outbox):
@@ -141,9 +144,6 @@ export default function TeamPage(props: RouteProps<'/w/:workspaceId/t/:teamId'>)
     team()?.members.some((m) => m.user_id === me()?.id && m.role === 'admin') ?? false;
   const canManage = () => team() !== null && (isAdmin() || isTeamAdmin());
 
-  const [error, setError] = createSignal<string | null>(null);
-  const [notice, setNotice] = createSignal<string | null>(null);
-
   /** Boards this team can reach: the teamAccess map is keyed by board. */
   const boards = () => {
     const map = detail()?.teamAccess ?? {};
@@ -160,13 +160,15 @@ export default function TeamPage(props: RouteProps<'/w/:workspaceId/t/:teamId'>)
     return out;
   };
 
+  const [search, setSearch] = useSearchParams<{ tab?: string }>();
+  const tab = () => (search.tab === 'boards' ? 'boards' : 'members');
+
   const action = async (run: () => Promise<unknown>, ok: string) => {
-    setError(null);
     try {
       await run();
-      setNotice(ok);
+      showToast({ message: ok });
     } catch (cause) {
-      setError(errorMessage(cause, 'Something went wrong'));
+      showToast({ message: errorMessage(cause, 'Something went wrong'), tone: 'danger' });
     }
   };
 
@@ -176,106 +178,78 @@ export default function TeamPage(props: RouteProps<'/w/:workspaceId/t/:teamId'>)
       'Team reinstated — add its members fresh',
     );
 
-  // ── name / description editing (team admins + ws admins) ──────────────
-  const [renaming, setRenaming] = createSignal(false);
-  const [nameDraft, setNameDraft] = createSignal('');
-  const [describing, setDescribing] = createSignal(false);
-  const [descriptionDraft, setDescriptionDraft] = createSignal('');
-
-  const saveName = () => {
-    const name = nameDraft().trim();
-    setRenaming(false);
-    if (!name || name === team()?.name) return;
-    void action(() => updateTeam({ teamId: props.params.teamId, name }), 'Team renamed ✓');
-  };
-  const saveDescription = () => {
-    const description = descriptionDraft().trim();
-    setDescribing(false);
-    if (description === (team()?.description ?? '')) return;
-    void action(
-      () => updateTeam({ teamId: props.params.teamId, description }),
-      'Description saved ✓',
-    );
-  };
-
   return (
-    <main class="mx-auto max-w-3xl px-4 py-10">
+    <Page>
       <Title>Team - {brand.name}</Title>
       <Show
         when={exists()}
         fallback={
           <Show
             when={detail() && !verifyingMissing()}
-            fallback={<p class="mt-8 text-sm text-neutral-400">Loading…</p>}
+            fallback={<p class="text-orb-md text-orb-text-2">Loading…</p>}
           >
-            <p class="mt-8 text-sm text-neutral-400">
+            <p class="text-orb-md text-orb-text-2">
               This team doesn't exist in this workspace.{' '}
-              <a
-                href={`/w/${props.params.workspaceId}/members`}
-                class="text-indigo-600 underline dark:text-indigo-400"
-              >
-                Back to members
+              <a href={`/w/${props.params.workspaceId}/people?tab=teams`} class="underline">
+                Back to teams
               </a>
             </p>
           </Show>
         }
       >
         <TeamHeader
-          workspaceId={props.params.workspaceId}
           name={team()?.name ?? deactivated()?.name}
           description={team()?.description}
-          canEdit={!!team() && canManage()}
-          renaming={renaming()}
-          nameDraft={nameDraft()}
-          describing={describing()}
-          descriptionDraft={descriptionDraft()}
-          onStartRename={() => {
-            setNameDraft(team()?.name ?? '');
-            setRenaming(true);
+          canEdit={canManage()}
+          canDeactivate={!!team() && isAdmin()}
+          boardNames={boards().map((board) => board.boardName)}
+          onSave={async (changes) => {
+            await updateTeam({ teamId: props.params.teamId, ...changes });
+            showToast({ message: 'Team saved' });
           }}
-          onNameInput={setNameDraft}
-          onSaveName={saveName}
-          onStartDescribe={() => {
-            setDescriptionDraft(team()?.description ?? '');
-            setDescribing(true);
-          }}
-          onDescriptionInput={setDescriptionDraft}
-          onSaveDescription={saveDescription}
+          onDeactivate={() =>
+            void action(() => deleteTeam(props.params.teamId), 'Team deactivated')
+          }
         />
 
-        {/* Decommissioned banner: mentions still resolve, nothing works. */}
-        <Show when={deactivated()}>
-          <DecommissionedBanner isAdmin={isAdmin} onReinstate={reinstate} />
-        </Show>
-
-        <Show when={error()}>
-          <p
-            role="alert"
-            class="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600 dark:bg-red-950 dark:text-red-400"
+        <Show
+          when={!deactivated()}
+          fallback={<DecommissionedBanner isAdmin={isAdmin} onReinstate={reinstate} />}
+        >
+          <Tabs
+            label="Team"
+            value={tab()}
+            onChange={(id) =>
+              setSearch({ tab: id === 'members' ? undefined : id }, { replace: true })
+            }
+            tabs={[
+              { id: 'members', label: 'Members', count: team()?.members.length ?? 0 },
+              { id: 'boards', label: 'Boards', count: boards().length },
+            ]}
           >
-            {error()}
-          </p>
+            <Show
+              when={tab() === 'boards'}
+              fallback={
+                <TeamMembers
+                  workspaceId={props.params.workspaceId}
+                  teamId={props.params.teamId}
+                  team={team()}
+                  workspaceMembers={detail()?.members ?? []}
+                  isAdmin={isAdmin}
+                  canManage={canManage}
+                  onAction={action}
+                />
+              }
+            >
+              <TeamBoardAccess workspaceId={props.params.workspaceId} boards={boards()} />
+            </Show>
+          </Tabs>
         </Show>
-        <Show when={notice()}>
-          <p class="mt-4 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
-            {notice()}
-          </p>
-        </Show>
-
-        {/* Members */}
-        <TeamMembers
-          teamId={props.params.teamId}
-          team={team()}
-          workspaceMembers={detail()?.members ?? []}
-          isAdmin={isAdmin}
-          canManage={canManage}
-          wsRole={detail()?.myRole === 'owner' ? 'owner' : 'admin'}
-          onAction={action}
-        />
-
-        {/* Boards the team can reach */}
-        <TeamBoardAccess boards={boards()} />
       </Show>
-    </main>
+    </Page>
   );
+}
+
+export default function TeamRoute(props: RouteProps<'/w/:workspaceId/t/:teamId'>) {
+  return <TeamPage params={props.params} />;
 }

@@ -90,6 +90,9 @@ export function createEngine<S extends object>(options: {
    *  guarded row is NEWER than this snapshot's — the protection the view
    *  merge already gets. Absent when the shape has no entity projection. */
   ingest?: (snapshot: S, keep: ReadonlySet<string>) => void;
+  /** Runs on every durable emission before anything reads it: the place
+   *  to refuse rows older than ones already seen (newest-cards.ts). */
+  admit?: (snapshot: S) => S;
   /** Optional reactive wire state (a liveQuery's `status()`), mapped onto
    *  the engine's status words. Absent → the source's onstatus hook. */
   status?: () => string;
@@ -111,6 +114,7 @@ export function createEngine<S extends object>(options: {
     options.status,
     options.refresh,
     options.ingest,
+    options.admit,
   );
 }
 
@@ -123,6 +127,7 @@ function createEngineBody<S extends object>(
   wireStatus?: () => string,
   refresh?: () => Promise<S>,
   ingest?: (snapshot: S, keep: ReadonlySet<string>) => void,
+  admit?: (snapshot: S) => S,
 ): Engine<S> {
   // ── resolution + the durable source (engine-stream.ts) ────────────────
   // Declared before the stream: the stream's reconnect gate (#254/#260)
@@ -355,8 +360,9 @@ function createEngineBody<S extends object>(
   });
   createEffect(
     () => (started() ? durable() : undefined),
-    (snapshot) => {
-      if (snapshot === undefined) return; // pre-settle: nothing to merge yet
+    (emitted) => {
+      if (emitted === undefined) return; // pre-settle: nothing to merge yet
+      const snapshot = admit ? admit(emitted) : emitted;
       // The LOADING seed is not a durable answer (the same reference as
       // `empty`); only real emissions — cached or live — resolve the view.
       if (snapshot !== empty) setResolved(true);

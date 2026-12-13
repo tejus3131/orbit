@@ -46,6 +46,7 @@ test('offline: the board, its cards and chat read, and nothing can be changed', 
 
   // Open the card once so its comments are saved, with a draft typed.
   await card(page, 'Seed card 1').click();
+  await drawer.getByRole('tab', { name: /Comments/ }).click();
   await composer.click();
   await composer.fill('half-typed before the drop');
 
@@ -56,7 +57,7 @@ test('offline: the board, its cards and chat read, and nothing can be changed', 
   await test.step('the drawer: no composer, no resolve, and it says why', async () => {
     await expect(drawer.getByText(/You’re offline\. You can read/)).toBeVisible();
     await expect(composer).toHaveCount(0);
-    await expect(drawer.getByRole('button', { name: '✓ Resolve' })).toHaveCount(0);
+    await expect(drawer.getByRole('button', { name: 'Finish', exact: true })).toHaveCount(0);
   });
 
   await test.step('the connection returns with the drawer open: the draft is there', async () => {
@@ -64,11 +65,11 @@ test('offline: the board, its cards and chat read, and nothing can be changed', 
     await expect(composer).toContainText('half-typed before the drop', { timeout: 20_000 });
     await context.setOffline(true);
     await expect(composer).toHaveCount(0);
-    await drawer.getByRole('button', { name: '×' }).click();
+    await drawer.getByRole('button', { name: 'Close', exact: true }).click();
   });
 
   await test.step('the board: no add, rename, resolve or drag', async () => {
-    await expect(page.getByText('👁 Offline · read only')).toBeVisible();
+    await expect(page.getByText('Offline · read only')).toBeVisible();
     await expect(page.getByRole('button', { name: '+ Add card' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: '+ Add list' })).toHaveCount(0);
     await expect(page.getByTitle(/Resolve card/)).toHaveCount(0);
@@ -80,7 +81,7 @@ test('offline: the board, its cards and chat read, and nothing can be changed', 
     await liveBoard(page).getByTitle('Board chat').click();
     await expect(page.getByText(/chatting is back when you reconnect/)).toBeVisible();
     await expect(page.getByRole('button', { name: 'Send', exact: true })).toHaveCount(0);
-    await page.mouse.click(200, 400); // the backdrop closes the panel
+    await page.getByRole('complementary').getByTitle('Close').click();
     await expect(page.getByText(/chatting is back when you reconnect/)).toHaveCount(0);
   });
 
@@ -103,7 +104,7 @@ test('offline dashboard: boards read, none can be created or deleted', async ({ 
   });
   const page = await context.newPage();
   page.setDefaultTimeout(20_000);
-  await openWorkspace(page, 'Seed Alpha');
+  await openWorkspace(page);
   const create = page.getByRole('button', { name: '+ New board' });
   await expect(create).toBeEnabled();
 

@@ -61,9 +61,10 @@ const privatePath = `/b/${PRIVATE}`;
  *  member seat's join and poison every later journey). */
 function guardMiaGrant(): void {
   stackSql(
-    `insert into public.board_access (board_id, user_id, access)
-     values ('${PRIVATE}', '5eed0000-0000-4000-8000-000000000003', 'edit')
-     on conflict (board_id, user_id) do update set access = 'edit'`,
+    `insert into public.board_access (board_id, team_id, access)
+     select id, public.person_of(workspace_id, '5eed0000-0000-4000-8000-000000000003'), 'edit'
+       from public.boards where id = '${PRIVATE}'
+     on conflict (board_id, team_id) do update set access = 'edit'`,
   );
 }
 
@@ -427,9 +428,10 @@ test('a view-only member\u2019s forged envelope is refused and changes nothing f
   // Mia's seed edit grant on Roadmap — guarded for the same reason row 5
   // guards hers: a revoked grant refuses the member join.
   stackSql(
-    `insert into public.board_access (board_id, user_id, access)
-     values ('${BOARDS.roadmap}', '5eed0000-0000-4000-8000-000000000003', 'edit')
-     on conflict (board_id, user_id) do update set access = 'edit'`,
+    `insert into public.board_access (board_id, team_id, access)
+     select id, public.person_of(workspace_id, '5eed0000-0000-4000-8000-000000000003'), 'edit'
+       from public.boards where id = '${BOARDS.roadmap}'
+     on conflict (board_id, team_id) do update set access = 'edit'`,
   );
 
   // Vic (view-only on Roadmap) and Mia (edit) on the live topic.

@@ -27,15 +27,16 @@ test('invite → the accept page joins the workspace → the roster updates live
   let failed = false;
   let ottoCtx: BrowserContext | undefined;
   try {
-    await gotoHydrated(page, `/w/${WORKSPACE_ALPHA}/members`);
+    await gotoHydrated(page, `/w/${WORKSPACE_ALPHA}/people`);
 
     let acceptUrl = '';
     await test.step('the owner invites Otto', async () => {
+      await page.getByRole('button', { name: 'Invite people' }).click();
       await page.getByPlaceholder('teammate@company.com').fill(ROLES.outsider.email);
       await page.getByRole('button', { name: 'Invite', exact: true }).click();
-      // No email provider locally: the members page surfaces the accept
-      // link itself (the same URL the email would carry).
-      const link = page.locator('input[readonly]');
+      // No email provider locally: the dialog surfaces the accept link
+      // itself (the same URL the email would carry).
+      const link = page.getByLabel('Invite link');
       await expect(link).toBeVisible();
       acceptUrl = await link.inputValue();
       expect(acceptUrl).toMatch(/^http:\/\/localhost:3000\/invite\//);
@@ -49,7 +50,10 @@ test('invite → the accept page joins the workspace → the roster updates live
     const otto = await ottoCtx.newPage();
     await test.step('Otto accepts and lands in the workspace', async () => {
       await gotoHydrated(otto, acceptUrl);
-      await expect(otto).toHaveURL('/');
+      // Opening the link only offers the invite; joining takes the click.
+      await expect(otto.getByRole('heading', { name: 'Seed Alpha' })).toBeVisible();
+      await otto.getByRole('button', { name: 'Join workspace' }).click();
+      await expect(otto).toHaveURL(`/w/${WORKSPACE_ALPHA}`);
       // His current workspace is the one he just joined.
       await expect(otto.getByTitle('Switch workspace')).toHaveText(/Seed Alpha/);
     });
@@ -79,7 +83,7 @@ test('invite → the accept page joins the workspace → the roster updates live
     });
     const restore = await restoreCtx.newPage();
     try {
-      await gotoHydrated(restore, `/w/${WORKSPACE_ALPHA}/members`);
+      await gotoHydrated(restore, `/w/${WORKSPACE_ALPHA}/people`);
       // The roster has rendered — a seed member's row proves the list
       // is live — before Otto's row is judged.
       await expect(restore.locator('li').filter({ hasText: 'Mia Member' })).toBeVisible();
@@ -91,13 +95,14 @@ test('invite → the accept page joins the workspace → the roster updates live
       // nothing to remove and the probe below finds no row.)
       if (!failed) await expect(ottoRow).toBeVisible();
       if (await ottoRow.count()) {
-        await ottoRow.getByRole('button', { name: 'Remove' }).click();
-        await restore.getByRole('button', { name: 'Really remove?' }).click();
+        await ottoRow.getByRole('button', { name: 'Actions for Otto Outsider' }).click();
+        await ottoRow.getByRole('menuitem', { name: 'Remove from workspace' }).click();
+        await restore.getByRole('dialog').getByRole('button', { name: 'Remove' }).click();
         // Durability: the same-page disappearance can be the optimistic
         // write (the UI reverts silently when the server rejects — see
         // the #154 bug reports). A fresh load re-reads the roster; the
         // restore counts only if the removal survives it.
-        await gotoHydrated(restore, `/w/${WORKSPACE_ALPHA}/members`);
+        await gotoHydrated(restore, `/w/${WORKSPACE_ALPHA}/people`);
         await expect(restore.locator('li').filter({ hasText: 'Mia Member' })).toBeVisible();
         await expect(ottoRow).toHaveCount(0);
       }
@@ -148,16 +153,19 @@ test('a blocked mention becomes an access request the admin grants from the bell
       // The other admin's page must be watching BEFORE the grant: the
       // point of #232 is that the delete reaches a page already open on
       // the row — a bell opened after the grant would prove nothing.
-      await gotoHydrated(adam, '/legal/terms');
+      await gotoHydrated(adam, '/home');
       await adam.getByTitle('Notifications').click();
       await expect(
-        adam.locator('li').filter({ hasText: 'asked you to give Vic Viewer access' }),
+        adam
+          .getByRole('banner')
+          .locator('li')
+          .filter({ hasText: 'asked you to give Vic Viewer access' }),
       ).toBeVisible();
     });
 
     await test.step('Olivia grants it from her bell', async () => {
       // The owner's page is already signed in (this test's storageState).
-      await gotoHydrated(page, '/legal/terms');
+      await gotoHydrated(page, '/home');
       await page.getByTitle('Notifications').click();
       // A leftover request from an interrupted run matches too — the
       // grant resolves the board+subject pair for every admin at once,
@@ -255,10 +263,11 @@ test('an expired invite is refused — and only its addressee may accept', async
   try {
     let acceptUrl = '';
     await test.step('the owner invites Otto', async () => {
-      await gotoHydrated(page, `/w/${WORKSPACE_ALPHA}/members`);
+      await gotoHydrated(page, `/w/${WORKSPACE_ALPHA}/people`);
+      await page.getByRole('button', { name: 'Invite people' }).click();
       await page.getByPlaceholder('teammate@company.com').fill(ROLES.outsider.email);
       await page.getByRole('button', { name: 'Invite', exact: true }).click();
-      const link = page.locator('input[readonly]');
+      const link = page.getByLabel('Invite link');
       await expect(link).toBeVisible();
       acceptUrl = await link.inputValue();
     });

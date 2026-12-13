@@ -3,7 +3,7 @@
 // they land there:
 //   * a signed-in reload — a full page load of `/`
 //   * the magic-link landing — a full load through /auth/confirm
-//   * the passkey ceremony — a client-side navigation from /sign-in
+//   * the passkey ceremony — a client-side navigation from /auth
 // The first two are full loads, which is where the #234 bug lived: the
 // sync engine's outbox effect was created client-only, so its hydration
 // id was never reserved server-side and every key after it shifted —
@@ -19,7 +19,7 @@ import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from './support/test';
 import { holdFor } from './support/quiet';
 
-import { gotoHydrated } from './support/board';
+import { gotoHydrated, BOARDS_PATH, openFromHome } from './support/board';
 import { signInWithMagicLink } from './support/auth';
 import { localStack } from './support/stack';
 import { BOARDS, ROLES, USERS, WORKSPACE_ALPHA, authFile } from './support/seed';
@@ -70,7 +70,7 @@ async function choseWorkspace(page: Page, workspaceId: string): Promise<void> {
  *  factors the admin API lists, and the product has no remove flow —
  *  so the cleanup goes through the stack's own Postgres container
  *  (Docker is a prerequisite wherever the stack runs; a local `psql`
- *  is not) and re-derives `profiles.has_passkey` exactly the way the
+ *  is not) and re-derives `accounts.has_passkey` exactly the way the
  *  0010 trigger does. The journey starts from the seeded no-passkey
  *  state — the add-a-passkey prompt only appears for an account without
  *  one — so the verify is strict: a dirty seed fails loudly instead of
@@ -94,11 +94,11 @@ async function restoreSeedPasskeys(): Promise<void> {
       '-c',
       `delete from auth.webauthn_credentials where user_id = '${USERS.mia}'`,
       '-c',
-      `update public.profiles set has_passkey = exists (select 1 from auth.webauthn_credentials where user_id = '${USERS.mia}') where id = '${USERS.mia}'`,
+      `update public.accounts set has_passkey = exists (select 1 from auth.webauthn_credentials where user_id = '${USERS.mia}') where id = '${USERS.mia}'`,
     ],
     { stdio: ['ignore', 'ignore', 'ignore'] },
   );
-  const res = await fetch(`${apiUrl}/rest/v1/profiles?id=eq.${USERS.mia}&select=has_passkey`, {
+  const res = await fetch(`${apiUrl}/rest/v1/accounts?id=eq.${USERS.mia}&select=has_passkey`, {
     headers: { apikey: secretKey, Authorization: `Bearer ${secretKey}` },
   });
   const rows = (await res.json()) as { has_passkey: boolean }[];
@@ -118,10 +118,12 @@ test('a signed-in reload of / lists the boards without navigating away @smoke', 
   const pageErrors = trackPageErrors(page);
   await choseWorkspace(page, WORKSPACE_ALPHA);
 
-  await gotoHydrated(page, '/');
+  await gotoHydrated(page, BOARDS_PATH);
   // The owner sees every Alpha board, straight from the open.
-  await expect(page.getByRole('link', { name: 'Roadmap' })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Announcements' })).toBeVisible();
+  await expect(page.locator('[data-boards]').getByRole('link', { name: 'Roadmap' })).toBeVisible();
+  await expect(
+    page.locator('[data-boards]').getByRole('link', { name: 'Announcements' }),
+  ).toBeVisible();
   // The empty state may not paint for a workspace WITH boards — that is
   // the list rendering before the stream answered (#234).
   await expect(page.getByText(EMPTY_TEXT)).toHaveCount(0);
@@ -142,9 +144,10 @@ test('a magic-link sign-in lands on a dashboard that already lists the boards @s
   await choseWorkspace(page, WORKSPACE_ALPHA);
 
   await signInWithMagicLink(page, ROLES.viewer.email);
-  await expect(page).toHaveURL('/');
+  await expect(page).toHaveURL('/home');
+  await openFromHome(page, 'Seed Alpha');
   // Vic sees the boards he has access to — no reload, no detour.
-  await expect(page.getByRole('link', { name: 'Roadmap' })).toBeVisible();
+  await expect(page.locator('[data-boards]').getByRole('link', { name: 'Roadmap' })).toBeVisible();
   await expect(page.getByText(EMPTY_TEXT)).toHaveCount(0);
   await expect(page.locator('main')).toHaveCount(1);
   expect(pageErrors(), 'no uncaught errors after the magic-link landing').toEqual([]);
@@ -181,7 +184,7 @@ test('passkey sign-in lists the boards without a reload', async ({ browser }) =>
     // Register: sign in with the one-time link, then add the passkey from
     // the dashboard's own prompt (the fresh-account flow).
     await signInWithMagicLink(page, ROLES.member.email);
-    await expect(page).toHaveURL('/');
+    await expect(page).toHaveURL('/home');
     const promptCard = page.getByText('Sign in faster next time');
     const addPasskey = page.getByRole('button', { name: 'Add passkey', exact: true });
     await expect(addPasskey).toBeVisible();
@@ -213,11 +216,14 @@ test('passkey sign-in lists the boards without a reload', async ({ browser }) =>
     await expect(page.getByRole('navigation').getByRole('link', { name: 'Sign in' })).toBeVisible();
     await choseWorkspace(page, WORKSPACE_ALPHA);
 
-    await gotoHydrated(page, '/sign-in');
+    await gotoHydrated(page, '/auth');
     await page.getByRole('button', { name: 'Sign in with a passkey' }).click();
-    await expect(page).toHaveURL('/');
+    await expect(page).toHaveURL('/home');
+    await openFromHome(page, 'Seed Alpha');
     // The landing must list the boards straight away — no reload needed.
-    await expect(page.getByRole('link', { name: 'Roadmap' })).toBeVisible();
+    await expect(
+      page.locator('[data-boards]').getByRole('link', { name: 'Roadmap' }),
+    ).toBeVisible();
     await expect(page.getByText(EMPTY_TEXT)).toHaveCount(0);
     await expect(page.locator('main')).toHaveCount(1);
     expect(pageErrors(), 'no uncaught errors after the passkey landing').toEqual([]);
@@ -245,10 +251,10 @@ test('a warm reload paints the boards and never the empty state', async ({ brows
   // The first open fills the per-user cache; the warm open may paint from
   // it while the live channel revalidates — but the empty state may never
   // appear in either window (#234's warm-open contract).
-  await gotoHydrated(page, '/');
-  await expect(page.getByRole('link', { name: 'Roadmap' })).toBeVisible();
-  await gotoHydrated(page, '/');
-  await expect(page.getByRole('link', { name: 'Roadmap' })).toBeVisible();
+  await gotoHydrated(page, BOARDS_PATH);
+  await expect(page.locator('[data-boards]').getByRole('link', { name: 'Roadmap' })).toBeVisible();
+  await gotoHydrated(page, BOARDS_PATH);
+  await expect(page.locator('[data-boards]').getByRole('link', { name: 'Roadmap' })).toBeVisible();
   await expect(page.getByText(EMPTY_TEXT)).toHaveCount(0);
   await expect(page.locator('main')).toHaveCount(1);
   await context.close();

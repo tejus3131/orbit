@@ -53,7 +53,6 @@ export function mirrorRosterToStore(
           user_id: payload.userId,
           role: payload.role,
           display_name: payload.displayName,
-          username: null,
           email: null,
           avatar_url: payload.avatarUrl,
           created_at: new Date().toISOString(),
@@ -87,7 +86,12 @@ export function mirrorRosterToStore(
   }
 }
 
-export function createWorkspaceSync(props: RouteProps<'/b/:boardId'>, sync: BoardSync) {
+export function createWorkspaceSync(
+  props: RouteProps<'/w/:workspaceId/b/:boardId'>,
+  sync: BoardSync,
+  /** A panel beside another page leaves the active workspace alone. */
+  options: { follow?: boolean } = {},
+) {
   const { view, me, engine, entities, failures, navigate } = sync;
 
   // #123 — the last access revocation aimed at this viewer. `n` counts so
@@ -195,7 +199,7 @@ export function createWorkspaceSync(props: RouteProps<'/b/:boardId'>, sync: Boar
   createEffect(
     () => view().board.workspace_id,
     (boardWorkspaceId) => {
-      if (!boardWorkspaceId) return;
+      if (!boardWorkspaceId || options.follow === false) return;
       const intent = reserveSwitchIntent();
       void (async () => {
         try {
@@ -302,9 +306,11 @@ export function createWorkspaceSync(props: RouteProps<'/b/:boardId'>, sync: Boar
             // (absent when this viewer never opened it — the role and
             // grant halves still decide).
             boardOwnerId:
-              payload.boardId === props.params.boardId
-                ? view().board.owner_id || null
-                : (entities.boardById(payload.boardId)?.owner_id ?? null),
+              entities.memberByPersonId(
+                (payload.boardId === props.params.boardId
+                  ? view().board.created_by
+                  : entities.boardById(payload.boardId)?.created_by) ?? '',
+              )?.user_id ?? null,
             myRole: wsEngine.view().myRole,
             myTeamIds: new Set(
               wsEngine
@@ -332,7 +338,7 @@ export function createWorkspaceSync(props: RouteProps<'/b/:boardId'>, sync: Boar
         }
         // Removed from the workspace while viewing: the page stops being ours.
         if (payload.kind === 'member-removed' && payload.userId === meId) {
-          navigate('/');
+          navigate('/home');
         }
       } else if ('opId' in op) {
         // An author's write failed: drop the prediction wherever it lives

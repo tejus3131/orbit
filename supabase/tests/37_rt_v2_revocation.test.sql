@@ -18,7 +18,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(75);
+select plan(70);
 
 -- ── the probes ────────────────────────────────────────────────────────
 create function pg_temp.act_as(p_sub uuid, p_email text) returns void language sql as $$
@@ -112,8 +112,8 @@ select is(
   'a missing version row reads as version 1 (0128''s coalesce)');
 
 -- ── granting never bumps (criterion: grant/re-grant does not raise) ──
-insert into public.board_access (board_id, user_id, access)
-values ('5eed0000-0000-4000-8003-000000000003', '5eed0000-0000-4000-8000-000000000004', 'edit');
+insert into public.board_access (board_id, team_id, access)
+values ('5eed0000-0000-4000-8003-000000000003', public.person_of((select workspace_id from public.boards where id = '5eed0000-0000-4000-8003-000000000003'), '5eed0000-0000-4000-8000-000000000004'), 'edit');
 select is(
   pg_temp.ver('board', '5eed0000-0000-4000-8003-000000000003'), 1::bigint,
   'a grant does not raise the board version');
@@ -121,21 +121,21 @@ select is(
   pg_temp.ver('presence', '5eed0000-0000-4000-8003-000000000003'), 1::bigint,
   'a grant does not raise the presence version (D5)');
 
-insert into public.board_access (board_id, user_id, access)
-values ('5eed0000-0000-4000-8003-000000000003', '5eed0000-0000-4000-8000-000000000004', 'edit')
-on conflict (board_id, user_id) do update set access = excluded.access;
+insert into public.board_access (board_id, team_id, access)
+values ('5eed0000-0000-4000-8003-000000000003', public.person_of((select workspace_id from public.boards where id = '5eed0000-0000-4000-8003-000000000003'), '5eed0000-0000-4000-8000-000000000004'), 'edit')
+on conflict (board_id, team_id) do update set access = excluded.access;
 select is(
   pg_temp.ver('board', '5eed0000-0000-4000-8003-000000000003'), 1::bigint,
   'a re-grant of the same level does not raise the version');
 
 update public.board_access set access = 'edit'
 where board_id = '5eed0000-0000-4000-8003-000000000001'
-  and user_id = '5eed0000-0000-4000-8000-000000000004';
+  and team_id in (select t.id from public.teams t where t.kind = 'person' and t.account_id = '5eed0000-0000-4000-8000-000000000004');
 select is(
   pg_temp.ver('board', '5eed0000-0000-4000-8003-000000000001'), 1::bigint,
   'a grant increase (view to edit) does not raise the version');
 
-insert into public.board_team_access (board_id, team_id, access)
+insert into public.board_access (board_id, team_id, access)
 values ('5eed0000-0000-4000-8003-000000000003', '5eed0000-0000-4000-8002-000000000001', 'edit');
 select is(
   pg_temp.ver('board', '5eed0000-0000-4000-8003-000000000003'), 1::bigint,
@@ -144,7 +144,7 @@ select is(
 -- ── path: board_access DELETE ─────────────────────────────────────────
 delete from public.board_access
 where board_id = '5eed0000-0000-4000-8003-000000000001'
-  and user_id = '5eed0000-0000-4000-8000-000000000003';
+  and team_id in (select t.id from public.teams t where t.kind = 'person' and t.account_id = '5eed0000-0000-4000-8000-000000000003');
 select is(
   pg_temp.ver('board', '5eed0000-0000-4000-8003-000000000001'), 2::bigint,
   'board_access DELETE raises the board version');
@@ -183,7 +183,7 @@ select ok(
 -- ── path: board_access UPDATE, grant reduced (edit → view) ────────────
 update public.board_access set access = 'view'
 where board_id = '5eed0000-0000-4000-8003-000000000003'
-  and user_id = '5eed0000-0000-4000-8000-000000000003';
+  and team_id in (select t.id from public.teams t where t.kind = 'person' and t.account_id = '5eed0000-0000-4000-8000-000000000003');
 select is(
   pg_temp.ver('board', '5eed0000-0000-4000-8003-000000000003'), 2::bigint,
   'the grant reduction (edit to view) raises the board version');
@@ -205,7 +205,7 @@ select ok(
   'the presence topic rotated with the reduction (D5)');
 
 -- ── path: board_team_access DELETE ────────────────────────────────────
-delete from public.board_team_access
+delete from public.board_access
 where board_id = '5eed0000-0000-4000-8003-000000000002'
   and team_id = '5eed0000-0000-4000-8002-000000000001';
 select is(
@@ -230,9 +230,9 @@ reset role;
 select pg_temp.clear_claims();
 
 -- ── path: board_team_access UPDATE, grant reduced (edit → view) ───────
-insert into public.board_team_access (board_id, team_id, access)
+insert into public.board_access (board_id, team_id, access)
 values ('5eed0000-0000-4000-8003-000000000002', '5eed0000-0000-4000-8002-000000000001', 'edit');
-update public.board_team_access set access = 'view'
+update public.board_access set access = 'view'
 where board_id = '5eed0000-0000-4000-8003-000000000002'
   and team_id = '5eed0000-0000-4000-8002-000000000001';
 select is(
@@ -310,13 +310,11 @@ reset role;
 select pg_temp.clear_claims();
 
 -- ── path: workspace_members DELETE, bulk (50 boards) + timing ─────────
-insert into public.workspaces (id, name, slug, owner_id)
-values ('5eed0000-0000-4000-8001-00000000000c', 'RT03 bulk', 'rt03-bulk',
-        '5eed0000-0000-4000-8000-000000000001');
-insert into public.workspace_members (workspace_id, user_id, role)
-values ('5eed0000-0000-4000-8001-00000000000c', '5eed0000-0000-4000-8000-000000000004', 'member'),
-       ('5eed0000-0000-4000-8001-00000000000c', '5eed0000-0000-4000-8000-000000000001', 'owner');
-insert into public.boards (id, workspace_id, name, owner_id)
+insert into public.workspaces (id, name, slug) values
+  ('5eed0000-0000-4000-8001-00000000000c', 'RT03 bulk', 'rt03-bulk');
+select public.join_workspace('5eed0000-0000-4000-8001-00000000000c', '5eed0000-0000-4000-8000-000000000004', 'member'),
+       public.join_workspace('5eed0000-0000-4000-8001-00000000000c', '5eed0000-0000-4000-8000-000000000001', 'owner');
+insert into public.boards (id, workspace_id, name, created_by)
 select ('5eed0000-0000-4000-8003-0000000c' || lpad(g::text, 4, '0'))::uuid,
        '5eed0000-0000-4000-8001-00000000000c', 'Bulk board ' || g,
        '5eed0000-0000-4000-8000-000000000001'
@@ -332,9 +330,7 @@ declare
   t1 timestamptz;
 begin
   t0 := clock_timestamp();
-  delete from public.workspace_members
-  where workspace_id = '5eed0000-0000-4000-8001-00000000000c'
-    and user_id = '5eed0000-0000-4000-8000-000000000004';
+  perform public.end_membership('5eed0000-0000-4000-8001-00000000000c', '5eed0000-0000-4000-8000-000000000004');
   t1 := clock_timestamp();
   insert into pg_temp.bulk_ms values (extract(epoch from (t1 - t0)) * 1000);
 end $$;
@@ -386,9 +382,7 @@ select ok(
   'the relay topic rotated too (D5)');
 
 -- ── path: workspace_members role change, demotion ─────────────────────
-update public.workspace_members set role = 'member'
-where workspace_id = '5eed0000-0000-4000-8001-00000000000a'
-  and user_id = '5eed0000-0000-4000-8000-000000000002';
+select public.set_workspace_role('5eed0000-0000-4000-8001-00000000000a', '5eed0000-0000-4000-8000-000000000002', 'member');
 select is(
   pg_temp.ver('workspace', '5eed0000-0000-4000-8001-00000000000a'), 2::bigint,
   'the demoting role change (admin to member) raises the workspace version');
@@ -416,55 +410,19 @@ select ok(
 reset role;
 select pg_temp.clear_claims();
 
-update public.workspace_members set role = 'admin'
-where workspace_id = '5eed0000-0000-4000-8001-00000000000a'
-  and user_id = '5eed0000-0000-4000-8000-000000000002';
+select public.set_workspace_role('5eed0000-0000-4000-8001-00000000000a', '5eed0000-0000-4000-8000-000000000002', 'admin');
 select is(
   pg_temp.ver('workspace', '5eed0000-0000-4000-8001-00000000000a'), 2::bigint,
   'a promotion (member to admin) grants and does not raise the version');
 
--- ── path: boards.owner_id change (the 0112 handover) ──────────────────
-insert into public.boards (id, workspace_id, name, owner_id)
-values ('5eed0000-0000-4000-8003-000000000009', '5eed0000-0000-4000-8001-00000000000a',
-        'Handover', '5eed0000-0000-4000-8000-000000000004');
-insert into realtime.messages (topic, extension, payload)
-values ('board:5eed0000-0000-4000-8003-000000000009:1', 'broadcast', '{"probe":true}');
-set local role authenticated;
-select pg_temp.act_as('5eed0000-0000-4000-8000-000000000004', 'viewer@example.test');
-select ok(
-  pg_temp.can_read('board:5eed0000-0000-4000-8003-000000000009:1', 'broadcast'),
-  'the creator receives before the handover (version 1)');
-reset role;
-select pg_temp.clear_claims();
-
-select set_config('orbit.board_owner_handover', 'on', true);
-update public.boards set owner_id = '5eed0000-0000-4000-8000-000000000001'
-where id = '5eed0000-0000-4000-8003-000000000009';
-select set_config('orbit.board_owner_handover', '', true);
-
-select is(
-  pg_temp.ver('board', '5eed0000-0000-4000-8003-000000000009'), 2::bigint,
-  'the creator-pointer handover raises the board version');
-select is(
-  pg_temp.ver('presence', '5eed0000-0000-4000-8003-000000000009'), 2::bigint,
-  'and the presence version (D5)');
-
-insert into realtime.messages (topic, extension, payload)
-values ('board:5eed0000-0000-4000-8003-000000000009:2', 'broadcast', '{"probe":true}');
-set local role authenticated;
-select pg_temp.act_as('5eed0000-0000-4000-8000-000000000004', 'viewer@example.test');
-select ok(
-  not pg_temp.can_read('board:5eed0000-0000-4000-8003-000000000009:1', 'broadcast'),
-  'the departed creator is refused on the old topic');
-select ok(
-  not pg_temp.can_read('board:5eed0000-0000-4000-8003-000000000009:2', 'broadcast'),
-  'the departed creator is refused on the new topic — a member with no grant keeps nothing');
-select pg_temp.act_as('5eed0000-0000-4000-8000-000000000001', 'owner@example.test');
-select ok(
-  pg_temp.can_read('board:5eed0000-0000-4000-8003-000000000009:2', 'broadcast'),
-  'the new owner receives on the new topic');
-reset role;
-select pg_temp.clear_claims();
+-- ── a board's creator never moves (0142) ──────────────────────────────
+select throws_like(
+  $$update public.boards
+       set created_by = public.person_of('5eed0000-0000-4000-8001-00000000000a',
+                                         '5eed0000-0000-4000-8000-000000000002')
+     where id = '5eed0000-0000-4000-8003-000000000001'$$,
+  'boards.created_by cannot change',
+  'the creator pointer cannot be moved, so no topic version hangs on it');
 
 -- ── path: account deletion (the profile cascades) ─────────────────────
 delete from auth.users where id = '5eed0000-0000-4000-8000-000000000003';
@@ -506,11 +464,9 @@ insert into auth.users (
   '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated',
   'rt03-dead-scope@example.test', '', now(), now(), now(),
   '{"provider":"email","providers":["email"]}', '{}'::jsonb, '', '', '', '');
-insert into public.workspaces (id, name, slug, owner_id)
-values ('5eed0000-0000-4000-8001-00000000000d', 'RT03 scratch', 'rt03-scratch',
-        '5eed0000-0000-4000-8000-000000000007');
-insert into public.workspace_members (workspace_id, user_id, role)
-values ('5eed0000-0000-4000-8001-00000000000d', '5eed0000-0000-4000-8000-000000000007', 'owner');
+insert into public.workspaces (id, name, slug) values
+  ('5eed0000-0000-4000-8001-00000000000d', 'RT03 scratch', 'rt03-scratch');
+select public.join_workspace('5eed0000-0000-4000-8001-00000000000d', '5eed0000-0000-4000-8000-000000000007', 'owner');
 
 delete from auth.users where id = '5eed0000-0000-4000-8000-000000000007';
 select is(
@@ -531,7 +487,7 @@ select pg_temp.ver('board', '5eed0000-0000-4000-8003-000000000004');
 savepoint rt03_s1;
 delete from public.board_access
 where board_id = '5eed0000-0000-4000-8003-000000000004'
-  and user_id = '5eed0000-0000-4000-8000-000000000004';
+  and team_id in (select t.id from public.teams t where t.kind = 'person' and t.account_id = '5eed0000-0000-4000-8000-000000000004');
 rollback to savepoint rt03_s1;
 select is(
   pg_temp.ver('board', '5eed0000-0000-4000-8003-000000000004'),

@@ -18,6 +18,7 @@ import {
   updateList as updateListServer,
 } from '../../../lib/boards';
 import { planDrop } from '../../../lib/card-drop';
+import { useEntities } from '../../../lib/entity-store';
 import {
   captureCardCompleted,
   captureCardCreated,
@@ -25,10 +26,13 @@ import {
   captureTagApplied,
 } from '../../../lib/telemetry';
 import { useOffline } from '../../../lib/use-offline';
+import { connectivity } from '../../../lib/offline-state';
+import { showToast } from '../../../lib/toasts';
 import type { BoardSync } from './create-board-sync';
 
-export function createBoardOps(props: RouteProps<'/b/:boardId'>, sync: BoardSync) {
+export function createBoardOps(props: RouteProps<'/w/:workspaceId/b/:boardId'>, sync: BoardSync) {
   const { view, me, engine, runOp } = sync;
+  const entities = useEntities();
 
   // ── engine ops: instant local apply, server ACK, echo retirement ──────
   const addCard = (listId: string, title: string) => {
@@ -37,12 +41,13 @@ export function createBoardOps(props: RouteProps<'/b/:boardId'>, sync: BoardSync
         .cards.filter((c) => c.list_id === listId)
         .reduce((max, c) => Math.max(max, c.position), 0) || 0) + 1;
     const clientOp = crypto.randomUUID();
+    const tempId = crypto.randomUUID();
     // Captured as a plain local: the telemetry closure fires at echo
     // retirement (outside any tracked scope) and the board is stable
     // for the life of the op.
     const boardId = props.params.boardId;
     runOp(
-      { kind: 'create-card', tempId: crypto.randomUUID(), listId, title, position, clientOp },
+      { kind: 'create-card', tempId, listId, title, position, clientOp },
       () => createCard(listId, title, clientOp),
       // The cardCreated behavior event: quick-add creates bare cards —
       // a description can arrive later via update-card, but cards have
@@ -51,6 +56,7 @@ export function createBoardOps(props: RouteProps<'/b/:boardId'>, sync: BoardSync
       // adds the affordance (the forward-schema slot pattern).
       () => captureCardCreated({ boardId, hasDescription: false, hasDueDate: false }),
     );
+    return { tempId, clientOp };
   };
 
   const moveCard = (cardId: string, toListId: string, toIndex: number) => {
@@ -98,13 +104,21 @@ export function createBoardOps(props: RouteProps<'/b/:boardId'>, sync: BoardSync
   const toggleResolve = (cardId: string, resolved: boolean) => {
     // Same capture rule as addCard above — the closure fires untracked.
     const boardId = props.params.boardId;
+    // The card leaves the board: say what went, with the way back.
+    if (resolved && connectivity() !== 'offline') {
+      const number = view().cards.find((card) => card.id === cardId)?.number;
+      showToast({
+        message: number ? `Finished #${number}` : 'Card finished',
+        action: { label: 'Undo', run: () => toggleResolve(cardId, false) },
+      });
+    }
     runOp(
       {
         kind: 'resolve-card',
         cardId,
         resolved,
         at: new Date().toISOString(),
-        by: me()?.id ?? null,
+        by: entities.personIdOf(view().board.workspace_id ?? '', me()?.id ?? ''),
       },
       () => (resolved ? resolveCardServer(cardId) : unresolveCardServer(cardId)),
       // Completion only — an unresolve is not a task success.

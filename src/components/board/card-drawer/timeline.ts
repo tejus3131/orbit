@@ -1,5 +1,5 @@
 // Extracted from CardDrawer (card #137): the activity timeline — every
-// change to this card. The engine rides only the settings tab; the hook
+// change to this card. The engine rides only the activity tab; the hook
 // is called once from the drawer so signal/effect/memo ownership stays
 // with the drawer (a pure move, no behaviour change).
 import { createMemo, createSignal } from 'solid-js';
@@ -9,10 +9,10 @@ import { boardSeed, getCardEvents, type CardEventRow } from '../../../lib/boards
 import { timelineSlice as timelineSliceOver } from '../../../lib/board-slices';
 import { cachedStream, cancellable, cancelSignal, type CancelSignal } from '../../../lib/cache';
 import { boardTopicArm } from '../../../lib/rt/topic-arm';
-import type { CardDrawerProps } from './types';
+import type { CardDrawerProps, CardTab } from './types';
 
 // LIVE (phase 3, ADR-4): the events log streams its own rows and the
-// 10s poll is gone. The engine rides only the settings tab — the key
+// 10s poll is gone. The engine rides only the activity tab — the key
 // empties when it closes and the source idles without a channel.
 type TimelineSnapshot = { list: CardEventRow[] };
 
@@ -26,7 +26,7 @@ const EMPTY: TimelineSnapshot = { list: [] };
 
 export function createCardTimeline(
   props: CardDrawerProps,
-  { cardIdNow, tab }: { cardIdNow: () => string; tab: () => 'chat' | 'settings' },
+  { cardIdNow, tab }: { cardIdNow: () => string; tab: () => CardTab },
 ) {
   // Phase 4 (ADR-3): the timeline rides the board TOPIC's event digest —
   // liveQuery dedupes by (name + args), so the drawer adds zero sockets.
@@ -76,7 +76,7 @@ export function createCardTimeline(
         },
       );
     },
-    key: () => (tab() === 'settings' ? cardIdNow() : ''),
+    key: () => (tab() === 'activity' ? cardIdNow() : ''),
     empty: EMPTY,
     clone: (snapshot) => ({ list: snapshot.list.slice() }),
     merge: (draft, snapshot) => {

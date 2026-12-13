@@ -1,27 +1,28 @@
-// The shared badge/chip primitives — tag hues are perceptually even
-// (8 fixed L/C hues; the playground can show the whole chip set).
-import type { ParentProps } from 'solid-js';
+// Badges. A count or "new" mark uses the accent; a tag shows its own fixed
+// colour as a tint and a dot, with ordinary text so it stays readable.
+import { Show, type ParentProps } from 'solid-js';
 
-const TAG_VARS = [
-  'text-orb-tag-1',
-  'text-orb-tag-2',
-  'text-orb-tag-3',
-  'text-orb-tag-4',
-  'text-orb-tag-5',
-  'text-orb-tag-6',
-  'text-orb-tag-7',
-  'text-orb-tag-8',
-] as const;
+export type TagHue = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
 
-export function Badge(props: ParentProps & { hue?: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 }) {
+export function Badge(props: ParentProps & { hue?: TagHue }) {
   return (
     <span
-      class={`inline-flex items-center rounded-orb-full px-orb-2 py-0.5 text-orb-xs font-medium
-        ${TAG_VARS[(props.hue ?? 1) - 1]}`}
+      class={[
+        'inline-flex items-center gap-orb-1 rounded-orb-full px-orb-2 py-0.5 text-orb-xs font-medium tabular-nums',
+        props.hue ? 'text-orb-text' : 'bg-orb-accent text-orb-on-accent',
+      ]}
       style={{
-        'background-color': `color-mix(in oklch, var(--orb-tag-${props.hue ?? 1}) 18%, transparent)`,
+        'background-color': props.hue
+          ? `color-mix(in oklch, var(--orb-tag-${props.hue}) 18%, transparent)`
+          : undefined,
       }}
     >
+      <Show when={props.hue}>
+        <span
+          class="size-1.5 rounded-orb-full"
+          style={{ 'background-color': `var(--orb-tag-${props.hue})` }}
+        />
+      </Show>
       {props.children}
     </span>
   );

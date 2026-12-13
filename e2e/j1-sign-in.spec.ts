@@ -16,12 +16,12 @@ const BETA = { email: 'beta@example.test', name: 'Bea Beta' };
 const ADMIN = { email: 'admin@example.test', name: 'Adam Admin' };
 
 test('magic link signs in and lands on home', { tag: '@smoke' }, async ({ page }) => {
-  await page.goto('/sign-in');
+  await page.goto('/auth');
   await signInWithMagicLink(page, BETA.email);
 
-  await expect(page).toHaveURL('/');
+  await expect(page).toHaveURL('/home');
   await expect(page.getByRole('button', { name: BETA.name })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Your workspaces' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
 });
 
 test(
@@ -31,10 +31,11 @@ test(
     const boardPath = `/b/${BOARDS.roadmap}`;
     await page.goto(boardPath);
 
-    await expect(page).toHaveURL(`/sign-in?next=${encodeURIComponent(boardPath)}`);
+    await expect(page).toHaveURL(`/auth?next=${encodeURIComponent(boardPath)}`);
     await signInWithMagicLink(page, ADMIN.email);
 
-    await expect(page).toHaveURL(boardPath);
+    // The entry address replaces itself with `/w/:ws/b/:board`; either counts.
+    await expect(page).toHaveURL(new RegExp(`${boardPath}$`));
     // Editors see the board name as its rename control.
     await expect(page.getByRole('button', { name: 'Roadmap', exact: true })).toBeVisible();
   },
@@ -129,7 +130,7 @@ test('sign out ends only this device; all devices ends every one — MCP connect
       expect(page.getByRole('navigation').getByRole('link', { name: 'Sign in' })).toBeVisible();
 
     await test.step('the menu sign-out is local: this device signs out, the other stays signed in', async () => {
-      await gotoHydrated(pageA, '/');
+      await gotoHydrated(pageA, '/home');
       await pageA.getByRole('button', { name: NAME }).click();
       await pageA.getByRole('menuitem', { name: 'Sign out' }).click();
       await signedOutNav(pageA);
@@ -144,7 +145,7 @@ test('sign out ends only this device; all devices ends every one — MCP connect
 
     await test.step('"Sign out of all devices" ends every session; MCP connections untouched', async () => {
       await signInDevice(pageA);
-      await gotoHydrated(pageA, '/profile');
+      await gotoHydrated(pageA, '/home/security');
       await pageA.getByRole('button', { name: 'Sign out of all devices…' }).click();
       // The confirmation says what it does — and what it does NOT do.
       await expect(pageA.getByText('AI agent (MCP) connections are NOT revoked')).toBeVisible();

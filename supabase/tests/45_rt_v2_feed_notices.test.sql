@@ -26,6 +26,26 @@ create extension if not exists pgtap with schema extensions;
 
 select plan(12);
 
+-- Chat and comments as two lists, to keep the assertions readable.
+create temp view board_messages with (security_invoker = true) as
+  select m.*, public.account_of(m.author) as user_id
+  from public.messages m where m.card_id is null;
+create temp view card_comments with (security_invoker = true) as
+  select m.*, public.account_of(m.author) as user_id
+  from public.messages m where m.card_id is not null;
+grant select, update, delete on board_messages, card_comments to anon, authenticated;
+
+-- A stored message, as the seed writes one (no notifications or events).
+create function pg_temp.say(p_scope text, p_id uuid, p_account uuid, p_body text)
+returns uuid language sql as $say$
+  insert into public.messages (channel_id, author, body, seq)
+  select c.id, p_account, p_body, public.next_message_seq(c.id)
+  from public.channels c
+  where c.kind = p_scope
+    and case p_scope when 'board' then c.board_id else c.card_id end = p_id
+  returning id
+$say$;
+
 -- ── the probes ────────────────────────────────────────────────────────
 create temp table base on commit drop as select current_user as role_name;
 
@@ -146,12 +166,11 @@ select (select count(*) from realtime.messages
           and payload->>'entity' = 'feed' and event = 'delete') as del;
 
 -- ══ §1. chat: exactly ONE id-less feed notice per board_messages write ═
-insert into public.board_messages (board_id, workspace_id, user_id, body, seq)
-values ((select board from boardf), (select ws from wsf),
-        '5eed0000-0000-4000-8000-000000000001'::uuid, 'rt44 chat probe', 1);
+select pg_temp.say('board', (select board from boardf),
+  '5eed0000-0000-4000-8000-000000000001', 'rt44 chat probe');
 
 create temp table msgf on commit drop as
-select id from public.board_messages where body = 'rt44 chat probe';
+select id from pg_temp.board_messages where body = 'rt44 chat probe';
 
 select is(pg_temp.feedmsgs((select ws from wsf), 'insert') - (select ins from feed0),
           1::bigint, 'chat insert: exactly ONE feed notice on the workspace topic');
@@ -163,12 +182,11 @@ select ok(pg_temp.keys_are(pg_temp.feed_last((select ws from wsf), 'insert'),
 -- it matches no board_messages id (and the tag probe below re-proves it).
 
 -- ══ §2. comment: exactly ONE feed notice per card_comments write ══════
-insert into public.card_comments (card_id, workspace_id, user_id, body, seq)
-values ((select card from cardf), (select ws from wsf),
-        '5eed0000-0000-4000-8000-000000000001'::uuid, 'rt44 comment probe', 1);
+select pg_temp.say('card', (select card from cardf),
+  '5eed0000-0000-4000-8000-000000000001', 'rt44 comment probe');
 
 create temp table comf on commit drop as
-select id from public.card_comments where body = 'rt44 comment probe';
+select id from pg_temp.card_comments where body = 'rt44 comment probe';
 
 select is(pg_temp.feedmsgs((select ws from wsf), 'insert') - (select ins from feed0) - 1,
           1::bigint, 'comment insert: exactly ONE more feed notice (chat''s is §1''s)');
@@ -220,12 +238,10 @@ select (select count(*) from realtime.messages
           and payload->>'entity' = 'feed') as feed_msgs;
 
 select pg_temp.web_sql('5eed0000-0000-4000-8000-000000000001'::uuid,
-  format('insert into public.board_messages (board_id, workspace_id, user_id, body, seq)
-          values (%L, %L, %L, %L, 2)',
-         (select board from boardf), (select ws from wsf),
-         '5eed0000-0000-4000-8000-000000000001', 'rt44 guard probe'));
+  format('update public.messages set body = %L, edited_at = now() where id = %L',
+         'rt44 guard probe', (select id from msgf)));
 
-select is((select count(*) from public.board_messages where body = 'rt44 guard probe'),
+select is((select count(*) from pg_temp.board_messages where body = 'rt44 guard probe'),
           1::bigint, 'A3: the chat message commits when the send raises (invoker-shape refusal)');
 select is((select count(*) from realtime.messages
            where topic like 'workspace:' || (select ws::text from wsf) || ':%'
@@ -245,9 +261,9 @@ select is((select count(*) from realtime.messages m
            where m.payload->>'entity' = 'feed'
              and m.topic like 'workspace:' || (select ws::text from wsf) || ':%'
              and (m.payload->>'id' is distinct from m.id::text
-                  or m.payload->>'id' in (select id::text from public.board_messages
+                  or m.payload->>'id' in (select id::text from pg_temp.board_messages
                                           where board_id = (select board from boardf))
-                  or m.payload->>'id' in (select id::text from public.card_comments
+                  or m.payload->>'id' in (select id::text from pg_temp.card_comments
                                           where card_id = (select card from cardf)))),
           0::bigint, 'sweep: every feed notice id is its transport row id, never an entity id (RT05)');
 

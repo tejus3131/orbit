@@ -18,6 +18,7 @@ was last verified against the code. The rules are in
 
 - [Vision](./product/vision.md) — who Orbit is for, the promise, what it isn't
 - [Feature specs](./product/features/) — one living spec per shipped feature
+- [Redesign journeys](./product/journeys/README.md) — start here: layout, navigation, Home, history, leaving and every journey; proposed (card #165)
 - [Brand guidelines](./product/brand-guidelines.md) — the brand source of truth
 - [Content & discovery guidelines](./product/content-and-discovery-guidelines.md) — the editorial operating guide
 - [Data playbook](./product/data-playbook.md) — how telemetry becomes product decisions
@@ -40,6 +41,7 @@ was last verified against the code. The rules are in
 
 - [Offline model](./rfcs/2026-12-offline-model.md) — the capability matrix, conflict policy, queue semantics, and queued-data security for offline edits (card #143, accepted as ADR-0022)
 - [Realtime transport v2](./rfcs/2026-12-realtime-transport-v2.md) — typed broadcast events on one board topic + one workspace topic per viewer (card #133); direction agreed, spike pending
+- [UI redesign foundations](./rfcs/2026-12-ui-redesign-foundations.md) — theme engine, tokens, and the technical foundations under the redesign journeys (card #165); proposed
 
 ## `standards/` — rules every change follows
 
@@ -47,7 +49,7 @@ was last verified against the code. The rules are in
 - [Accessibility](./standards/accessibility.md) — landmarks (one `<main>` per page), the a11y rules every route follows, and the automated axe gate
 - [Agent security](./standards/agent-security.md) — the MCP threat model: assets, trust boundaries, STRIDE per surface, and the untrusted-content marking (ADR-29)
 - [Design system](./standards/design-system.md) — the frozen token layer (ADR-16)
-- [Design playground](./standards/design-playground.md) — how the open design axes resolve
+- [Design playground](./standards/design-playground.md) — where to try the design
 - [Error catalogue](./standards/errors.md) — the typed failure codes every domain raise carries (DB → UI → MCP)
 - [Feature flags & UI playground](./standards/feature-flags-and-ui-playground.md) — the flag and playground contract
 - [Performance rules](./standards/performance-rules.md) — the checklist before any new data stream or UI work
@@ -77,7 +79,7 @@ was last verified against the code. The rules are in
 Accepted when written and never edited after; acting on research produces
 an ADR, a standard, or a plan.
 
-- [SEO](./research/seo.md) · [PWA & offline](./research/pwa-and-offline.md) · [Brand & legal](./research/brand-and-legal.md) · [Legal compliance](./research/legal-compliance.md) · [Kanban UX](./research/kanban-board-ux.md) · [UX mechanisms](./research/ux-ease-notion-canva.md)
+- [SEO](./research/seo.md) · [PWA & offline](./research/pwa-and-offline.md) · [Brand & legal](./research/brand-and-legal.md) · [Legal compliance](./research/legal-compliance.md) · [Kanban UX](./research/kanban-board-ux.md) · [UX mechanisms](./research/ux-ease-notion-canva.md) · [Redesign patterns](./research/redesign-ux-patterns.md)
 
 ## `process/` — how work is planned and built
 

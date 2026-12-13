@@ -9,9 +9,10 @@
 // the engine's stream memo re-runs on any tracked read, so each re-arm
 // was a cold page fetch (getCardComments/getCardEvents) or a re-POST
 // (markCardNotificationsSeen) — the J6 journey's red.
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest';
 import { flush } from 'solid-js';
-import { render } from '@solidjs/testing-library';
+import { useSearchParams } from '@solidjs/router';
+import { fireEvent, render } from '@solidjs/testing-library';
 
 // The shared board channel, hoisted so the mocked boards module can point
 // boardSeed at it. Every boardSeed(id) call is a new SUBSCRIBER on
@@ -35,10 +36,20 @@ const topic = vi.hoisted(() => {
   };
 });
 
-vi.mock('@solidjs/router', () => ({
-  useNavigate: () => () => {},
-  useSearchParams: () => [{}, vi.fn()],
-}));
+// The card tab lives in the address: a one-value stand-in for it.
+vi.mock('@solidjs/router', async () => {
+  const { createSignal } = await import('solid-js');
+  const [tab, setTab] = createSignal<string | undefined>(undefined, { ownedWrite: true });
+  const params = {
+    get tab() {
+      return tab();
+    },
+  };
+  return {
+    useNavigate: () => () => {},
+    useSearchParams: () => [params, (next: { tab?: string }) => setTab(next.tab)],
+  };
+});
 
 // The topic arm (card #290; #296 removed its flag) picks the v2 hub in the
 // browser and the boardSeed handle only under the server render. This
@@ -72,6 +83,7 @@ import { createSignal } from 'solid-js';
 import { createStore } from 'solid-js';
 
 import { CardDrawer } from './CardDrawer';
+import { loadDraft, saveDraft } from '../../lib/draft-store';
 import { EntityContext, createEntityStore } from '../../lib/entity-store';
 import { getCardComments, getCardEvents } from '../../lib/boards';
 import { markCardNotificationsSeen } from '../../lib/notifications';
@@ -154,6 +166,11 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
+beforeEach(() => {
+  useSearchParams()[1]({ tab: undefined });
+  flush();
+});
+
 describe('CardDrawer re-arm discipline (#244)', () => {
   it('a same-id identity churn re-arms nothing; real changes still land', async () => {
     vi.mocked(getCardComments).mockImplementation(async () => [comment('c1-old', 'first comment')]);
@@ -197,25 +214,29 @@ describe('CardDrawer re-arm discipline (#244)', () => {
           onHover={() => {}}
           panelWidth={{ width: () => null, dragging: () => false, startDrag: () => {} }}
           onOpenCrossCard={() => {}}
+          lists={[]}
+          onMove={() => {}}
           onOpenTag={() => {}}
         />
       </EntityContext>
     ));
     mounted.push(() => utils.unmount());
 
-    // Cold open: one comments page, one mark-seen POST. The chat tab is
-    // the default, so the timeline engine idles until Settings opens.
+    // Cold open: one comments page, one mark-seen POST. The details tab is
+    // the default, so the timeline engine idles until Activity opens.
     await settle();
     expect(getCardComments).toHaveBeenCalledTimes(1);
     expect(getCardComments).toHaveBeenCalledWith('c1', null);
     expect(markCardNotificationsSeen).toHaveBeenCalledTimes(1);
     expect(markCardNotificationsSeen).toHaveBeenCalledWith('c1');
     expect(getCardEvents).not.toHaveBeenCalled();
+    utils.getByRole('tab', { name: /Comments/ }).click();
+    await settle();
     expect(utils.getByText('first comment')).toBeInTheDocument();
 
-    // The timeline rides the settings tab: opening it is a REAL key
+    // The timeline rides the activity tab: opening it is a REAL key
     // change ('' → id), so it fetches its cold page once.
-    utils.getByRole('button', { name: '⚙ Settings' }).click();
+    utils.getByRole('tab', { name: 'Activity' }).click();
     await settle();
     expect(getCardEvents).toHaveBeenCalledTimes(1);
     expect(getCardEvents).toHaveBeenCalledWith('c1');
@@ -262,7 +283,7 @@ describe('CardDrawer re-arm discipline (#244)', () => {
     // The timeline row shows on the open settings tab…
     expect(utils.getByText('created this card')).toBeInTheDocument();
     // …and the new comment on the chat tab (still no re-fetch anywhere).
-    utils.getByRole('button', { name: /Chat/ }).click();
+    utils.getByRole('tab', { name: /Comments/ }).click();
     await settle();
     expect(utils.getByText('live one')).toBeInTheDocument();
     expect(utils.getByText('first comment')).toBeInTheDocument();
@@ -277,7 +298,7 @@ describe('CardDrawer re-arm discipline (#244)', () => {
     expect(getCardComments).toHaveBeenLastCalledWith('c2', null);
     expect(markCardNotificationsSeen).toHaveBeenLastCalledWith('c2');
     // The timeline re-arms too — when its tab rides along again.
-    utils.getByRole('button', { name: '⚙ Settings' }).click();
+    utils.getByRole('tab', { name: 'Activity' }).click();
     await settle();
     expect(getCardEvents).toHaveBeenCalledTimes(2);
     expect(getCardEvents).toHaveBeenLastCalledWith('c2');
@@ -332,11 +353,15 @@ describe('CardDrawer re-arm discipline (#244)', () => {
           onHover={() => {}}
           panelWidth={{ width: () => null, dragging: () => false, startDrag: () => {} }}
           onOpenCrossCard={() => {}}
+          lists={[]}
+          onMove={() => {}}
           onOpenTag={() => {}}
         />
       </EntityContext>
     ));
     mounted.push(() => utils.unmount());
+    await settle();
+    utils.getByRole('tab', { name: /Comments/ }).click();
     await settle();
     expect(utils.container.querySelector('[data-tag-id="t1"]')?.textContent).toContain('olddesign');
 
@@ -359,9 +384,9 @@ describe('CardDrawer re-arm discipline (#244)', () => {
     store.writeMembers('ws1', [
       {
         user_id: 'u2',
+        person_id: 'p2',
         role: 'member',
         display_name: 'Robin',
-        username: null,
         email: 'robin@example.test',
         avatar_url: null,
         created_at: '',
@@ -373,7 +398,7 @@ describe('CardDrawer re-arm discipline (#244)', () => {
         id: 7,
         kind: 'tags',
         detail: { added: [{ id: 't1', name: 'oldtag' }] },
-        actor_id: 'u2',
+        actor_id: 'p2',
         card_id: 'c1',
         created_at: '2026-01-02T00:00:00Z',
         agent: false,
@@ -415,13 +440,15 @@ describe('CardDrawer re-arm discipline (#244)', () => {
           onHover={() => {}}
           panelWidth={{ width: () => null, dragging: () => false, startDrag: () => {} }}
           onOpenCrossCard={() => {}}
+          lists={[]}
+          onMove={() => {}}
           onOpenTag={() => {}}
         />
       </EntityContext>
     ));
     mounted.push(() => utils.unmount());
     await settle();
-    utils.getByRole('button', { name: '⚙ Settings' }).click();
+    utils.getByRole('tab', { name: 'Activity' }).click();
     await settle();
     expect(getCardEvents).toHaveBeenCalledTimes(1);
     expect(utils.container.querySelector('[data-tag-id="t1"]')?.textContent).toContain('oldtag');
@@ -448,7 +475,7 @@ describe('CardDrawer store-first card resolution (#134)', () => {
       board: {
         id: 'b1',
         name: 'Board',
-        owner_id: 'u1',
+        created_by: 'u1',
         workspace_id: 'ws1',
         created_at: '',
         updated_at: '',
@@ -516,6 +543,8 @@ describe('CardDrawer store-first card resolution (#134)', () => {
           onHover={() => {}}
           panelWidth={{ width: () => null, dragging: () => false, startDrag: () => {} }}
           onOpenCrossCard={() => {}}
+          lists={[]}
+          onMove={() => {}}
           onOpenTag={() => {}}
         />
       </EntityContext>
@@ -558,5 +587,214 @@ describe('CardDrawer store-first card resolution (#134)', () => {
     );
     await settle();
     expect(utils.getByText('Provisional')).toBeInTheDocument();
+  });
+});
+
+describe('CardDrawer comment draft', () => {
+  it('is still there when the card is opened again', async () => {
+    saveDraft('comment:c1', 'half a thought');
+    useSearchParams()[1]({ tab: 'comments' }); // the composer lives there
+    flush();
+    const utils = render(() => (
+      <EntityContext value={createEntityStore()}>
+        <CardDrawer
+          cardId="c1"
+          boardId="b1"
+          clientOp={null}
+          cards={[card('c1')]}
+          members={[]}
+          workspaceId="ws1"
+          workspaceTags={[]}
+          crossCards={[]}
+          canEdit={true}
+          boardName="Board"
+          accessDelegation={false}
+          isWsAdmin={false}
+          myWsRole={null}
+          myTeamAdmin={null}
+          onAccessGranted={() => {}}
+          onTeamAccessGranted={() => {}}
+          myId="u1"
+          myAvatar={null}
+          teams={[]}
+          myName="Me"
+          onClose={() => {}}
+          onResolve={() => {}}
+          onUpdate={() => {}}
+          onPostComment={() => {}}
+          onCommentFail={() => {}}
+          onCommentArrived={() => () => {}}
+          onOpenCardRef={() => {}}
+          onHover={() => {}}
+          panelWidth={{ width: () => null, dragging: () => false, startDrag: () => {} }}
+          onOpenCrossCard={() => {}}
+          onOpenTag={() => {}}
+          lists={[]}
+          onMove={() => {}}
+        />
+      </EntityContext>
+    ));
+    mounted.push(() => utils.unmount());
+    await settle();
+    expect(loadDraft('comment:c1')).toBe('half a thought');
+    expect(utils.container.textContent).toContain('half a thought');
+  });
+});
+
+describe('CardDrawer editing', () => {
+  beforeEach(() => localStorage.clear());
+
+  const open = (onUpdate: (...args: unknown[]) => void, onClose = () => {}) => {
+    const [cards, setCards] = createStore<{ list: CardView[] }>({
+      list: [card('c1', { description: 'first' })],
+    });
+    const utils = render(() => (
+      <EntityContext value={createEntityStore()}>
+        <CardDrawer
+          cardId="c1"
+          boardId="b1"
+          clientOp={null}
+          cards={cards.list}
+          members={[]}
+          workspaceId="ws1"
+          workspaceTags={[]}
+          crossCards={[]}
+          canEdit={true}
+          boardName="Board"
+          accessDelegation={false}
+          isWsAdmin={false}
+          myWsRole={null}
+          myTeamAdmin={null}
+          onAccessGranted={() => {}}
+          onTeamAccessGranted={() => {}}
+          myId="u1"
+          myAvatar={null}
+          teams={[]}
+          myName="Me"
+          onClose={onClose}
+          onResolve={() => {}}
+          onUpdate={onUpdate}
+          onPostComment={() => {}}
+          onCommentFail={() => {}}
+          onCommentArrived={() => () => {}}
+          onOpenCardRef={() => {}}
+          onHover={() => {}}
+          panelWidth={{ width: () => null, dragging: () => false, startDrag: () => {} }}
+          onOpenCrossCard={() => {}}
+          lists={[]}
+          onMove={() => {}}
+          onOpenTag={() => {}}
+        />
+      </EntityContext>
+    ));
+    return { ...utils, setCards };
+  };
+  const editor = (utils: ReturnType<typeof open>) =>
+    utils.container.querySelector<HTMLElement>('[contenteditable="true"]')!;
+
+  it('does not save over a teammate, and says so', async () => {
+    const onUpdate = vi.fn();
+    const utils = open(onUpdate);
+    await settle();
+    utils.getByRole('button', { name: 'Edit' }).click();
+    await settle();
+    expect(document.activeElement).toBe(editor(utils));
+    editor(utils).textContent = 'mine';
+    fireEvent.input(editor(utils));
+    utils.setCards((draft) => {
+      draft.list[0] = card('c1', { description: 'theirs' });
+    });
+    await settle();
+    editor(utils).blur();
+    await settle();
+    expect(onUpdate).not.toHaveBeenCalled();
+    expect(utils.getByRole('alert')).toHaveTextContent('Someone else changed');
+    utils.getByRole('button', { name: 'Save' }).click();
+    await settle();
+    expect(onUpdate).toHaveBeenCalledWith('c1', { description: 'mine' }, null);
+    utils.unmount();
+  });
+
+  it('saves a typed title to its own card when the drawer closes under it', async () => {
+    const onUpdate = vi.fn();
+    const utils = open(onUpdate);
+    await settle();
+    fireEvent.input(utils.getByRole('textbox', { name: 'Title' }), {
+      target: { value: 'two\nlines' },
+    });
+    utils.unmount();
+    expect(onUpdate).toHaveBeenCalledWith('c1', { title: 'two lines' }, null);
+  });
+
+  it('keeps the editor open when the app loses focus', async () => {
+    const onUpdate = vi.fn();
+    const utils = open(onUpdate);
+    await settle();
+    utils.getByRole('button', { name: 'Edit' }).click();
+    await settle();
+    editor(utils).textContent = 'half';
+    fireEvent.input(editor(utils));
+    fireEvent.focusOut(editor(utils)); // focus stays on the editor
+    await settle();
+    expect(onUpdate).not.toHaveBeenCalled();
+    expect(editor(utils)).toBeInTheDocument();
+    utils.getByRole('button', { name: 'Cancel' }).click();
+    await settle();
+    utils.unmount();
+  });
+
+  it('shows unsent text again, and calls only a real change a conflict', async () => {
+    saveDraft('edit:description:c1', JSON.stringify({ base: 'first', draft: 'unsent' }));
+    const utils = open(vi.fn());
+    await settle();
+    expect(editor(utils)).toHaveTextContent('unsent');
+    expect(utils.queryByRole('alert')).toBeNull();
+    utils.getByRole('button', { name: 'Cancel' }).click();
+    await settle();
+    expect(loadDraft('edit:description:c1')).toBe('');
+    utils.unmount();
+  });
+
+  it('never sends a held title over a rename by itself', async () => {
+    saveDraft('edit:title:c1', JSON.stringify({ base: 'Old name', draft: 'Mine' }));
+    const onUpdate = vi.fn();
+    const utils = open(onUpdate);
+    await settle();
+    fireEvent.blur(utils.getByRole('textbox', { name: 'Title' }));
+    await settle();
+    expect(onUpdate).not.toHaveBeenCalled();
+    utils.getByRole('button', { name: 'Use mine' }).click();
+    await settle();
+    expect(onUpdate).toHaveBeenCalledWith('c1', { title: 'Mine' }, null);
+    utils.unmount();
+  });
+
+  it('takes a second Enter to replace a teammate rename', async () => {
+    const onUpdate = vi.fn();
+    const utils = open(onUpdate);
+    await settle();
+    const field = utils.getByRole('textbox', { name: 'Title' });
+    fireEvent.input(field, { target: { value: 'Mine' } });
+    utils.setCards((draft) => {
+      draft.list[0] = card('c1', { title: 'Theirs' });
+    });
+    await settle();
+    fireEvent.keyDown(field, { key: 'Enter' });
+    await settle();
+    expect(onUpdate).not.toHaveBeenCalled();
+    fireEvent.keyDown(field, { key: 'Enter' });
+    expect(onUpdate).toHaveBeenCalledWith('c1', { title: 'Mine' }, null);
+    utils.unmount();
+  });
+
+  it('Escape in the description editor leaves the editor, not the drawer', async () => {
+    const onClose = vi.fn();
+    const utils = open(vi.fn(), onClose);
+    await settle();
+    utils.getByRole('button', { name: 'Edit' }).click();
+    await settle();
+    fireEvent.keyDown(editor(utils), { key: 'Escape' });
+    expect(onClose).not.toHaveBeenCalled();
+    utils.unmount();
   });
 });

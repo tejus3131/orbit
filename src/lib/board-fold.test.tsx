@@ -49,8 +49,8 @@ const snapshot = (lists: ListRow[], cards: CardView[]): BoardSnapshot => ({
     id: 'b1',
     name: 'Board',
     description: '',
-    owner_id: 'u1',
-    workspace_id: null,
+    created_by: 'u1',
+    workspace_id: '',
     created_at: '',
     updated_at: '',
     client_op: null,
@@ -116,9 +116,9 @@ describe('planFold', () => {
       { kind: 'card-tag-detach', cardId: 'c1', tagId: 't2' }, // added then removed — removed
       { kind: 'card-tag-detach', cardId: 'c2', tagId: 't1' },
       { kind: 'card-tag-attach', cardId: 'c2', tag: { id: 't1', name: 'alpha' } }, // removed then re-added
-      { kind: 'card-assignee-set', cardId: 'c1', userId: 'u1', assigned: true },
-      { kind: 'card-assignee-set', cardId: 'c1', userId: 'u2', assigned: true },
-      { kind: 'card-assignee-set', cardId: 'c1', userId: 'u2', assigned: false }, // then unassigned
+      { kind: 'card-assignee-set', cardId: 'c1', teamId: 'u1', assigned: true },
+      { kind: 'card-assignee-set', cardId: 'c1', teamId: 'u2', assigned: true },
+      { kind: 'card-assignee-set', cardId: 'c1', teamId: 'u2', assigned: false }, // then unassigned
     ]);
     expect(plan.cardTagOps.get('c1')?.get('t1')).toEqual({ name: 'alpha', attached: true });
     expect(plan.cardTagOps.get('c1')?.get('t2')).toEqual({ attached: false });
@@ -142,7 +142,7 @@ describe('planFold', () => {
   it('join rows ask for NEITHER a resync NOR a card fetch', () => {
     const plan = planFold([
       { kind: 'card-tag-attach', cardId: 'c1', tag: { id: 't1', name: 'alpha' } },
-      { kind: 'card-assignee-set', cardId: 'c1', userId: 'u1', assigned: true },
+      { kind: 'card-assignee-set', cardId: 'c1', teamId: 'u1', assigned: true },
     ]);
     expect(plan.resync).toBe(false);
     expect(plan.cardTouches.size).toBe(0);
@@ -352,11 +352,11 @@ describe('applyFold', () => {
 
   it("an assignee join row sets and unsets the card's assignees", () => {
     const draft = snapshot([list('l1', 1)], [{ ...card('c1', 'l1', 1), assignees: ['u1'] }]);
-    fold(draft, [{ kind: 'card-assignee-set', cardId: 'c1', userId: 'u2', assigned: true }]);
+    fold(draft, [{ kind: 'card-assignee-set', cardId: 'c1', teamId: 'u2', assigned: true }]);
     expect(draft.cards[0]!.assignees).toEqual(['u1', 'u2']);
-    fold(draft, [{ kind: 'card-assignee-set', cardId: 'c1', userId: 'u1', assigned: false }]);
+    fold(draft, [{ kind: 'card-assignee-set', cardId: 'c1', teamId: 'u1', assigned: false }]);
     expect(draft.cards[0]!.assignees).toEqual(['u2']);
-    fold(draft, [{ kind: 'card-assignee-set', cardId: 'c1', userId: 'u2', assigned: true }]);
+    fold(draft, [{ kind: 'card-assignee-set', cardId: 'c1', teamId: 'u2', assigned: true }]);
     expect(draft.cards[0]!.assignees).toEqual(['u2']); // idempotent
   });
 
@@ -365,7 +365,7 @@ describe('applyFold', () => {
     const frozen: BoardSnapshot = JSON.parse(JSON.stringify(draft));
     fold(draft, [
       { kind: 'card-tag-attach', cardId: 'other-board-card', tag: { id: 't1', name: 'alpha' } },
-      { kind: 'card-assignee-set', cardId: 'other-board-card', userId: 'u1', assigned: true },
+      { kind: 'card-assignee-set', cardId: 'other-board-card', teamId: 'u1', assigned: true },
     ]);
     expect(draft).toEqual(frozen);
   });
@@ -385,7 +385,7 @@ describe('applyFold', () => {
     const draft = snapshot([list('l1', 1)], [untouched, tagged, assigned, counted]);
     fold(draft, [
       { kind: 'card-tag-attach', cardId: 'c2', tag: { id: 't1', name: 'alpha' } },
-      { kind: 'card-assignee-set', cardId: 'c3', userId: 'u1', assigned: true },
+      { kind: 'card-assignee-set', cardId: 'c3', teamId: 'u1', assigned: true },
       { kind: 'card-counter', cardId: 'c4', commentCount: 5, lastCommentAt: '2026-12-03' },
     ]);
     // The untouched card keeps its identity.

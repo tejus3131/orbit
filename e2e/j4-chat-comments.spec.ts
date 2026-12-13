@@ -131,7 +131,7 @@ test('card comments: cite a card, edit, delete', async ({ page }) => {
   await gotoHydrated(page, `/b/${BOARDS.roadmap}`);
   await card(page, 'Seed card 1').click();
   const drawer = page.getByRole('complementary');
-  await expect(drawer.getByText(/^💬 Chat · /)).toBeVisible();
+  await drawer.getByRole('tab', { name: /Comments/ }).click();
 
   await test.step('comment citing the next card', async () => {
     const composer = drawer.locator(
@@ -295,7 +295,7 @@ test('card comments: an editor and an armed delete survive the id swap', async (
   await gotoHydrated(page, `/b/${BOARDS.roadmap}`);
   await card(page, 'Seed card 1').click();
   const drawer = page.getByRole('complementary');
-  await expect(drawer.getByText(/^💬 Chat · /)).toBeVisible();
+  await drawer.getByRole('tab', { name: /Comments/ }).click();
 
   await test.step('a comment editor opened mid-window survives the swap', async () => {
     const hold = await holdPost(page, body);

@@ -46,10 +46,9 @@ async function pushOpNotifications(result: unknown): Promise<void> {
 
 /**
  * Change a member's role. Owners manage the owner tier: promoting a member
- * grants co-ownership; demoting an owner is a transfer of responsibility —
- * another owner takes over workspaces.owner_id and the workspace always
- * keeps at least one owner. Nobody changes their own role here (leave or
- * transfer instead).
+ * grants co-ownership, demoting an owner takes it away, and the workspace
+ * always keeps at least one owner. Nobody changes their own role here
+ * (leave instead).
  */
 export async function updateMemberRole(input: {
   workspaceId: string;
@@ -64,9 +63,8 @@ export async function updateMemberRole(input: {
   if (!user) throw new Error('You need to sign in first');
   // One write path (ADR-5): the op runs the whole rule under the caller's
   // JWT, one transaction — the owner-tier gate, the ownerless-workspace
-  // guard, the workspaces.owner_id handover (0105's column guard passes:
-  // an owner is acting), the override strip on promotion, and the
-  // role_changed notification riding the result.
+  // guard, the override strip on promotion, and the role_changed
+  // notification riding the result.
   const { data, error } = await supabase.rpc('mcp_update_member_role', {
     p_user_id: user.id,
     p_arg: {
@@ -91,22 +89,19 @@ export async function updateMemberRole(input: {
 
 /**
  * Leave a workspace (self-service). An owner can leave when another owner
-    remains — the workspace's owner_id moves to them; the last owner must
-    transfer or delete their account instead (no ownerless workspaces).
+    remains; the last owner must make someone else an owner or delete the
+    workspace (no ownerless workspaces).
  */
 export async function leaveWorkspace(workspaceId: string): Promise<boolean> {
   'use server';
   const supabase = createSupabaseRequestClient();
-  // Sensitive (a membership change that can hand over workspace
-  // ownership): verified against Supabase Auth so a revoked session is
+  // Sensitive (a membership change): verified against Supabase Auth so a revoked session is
   // refused at once (card #127).
   const user = await requireFreshUser(supabase);
   if (!user) throw new Error('You need to sign in first');
 
-  // One write path (ADR-5): the op runs the only-owner guard, the
-  // workspaces.owner_id handover (the leaving owner still holds the seat
-  // when it runs, so 0105's column guard passes). The person's overrides
-  // and team seats go in the same transaction (database trigger).
+  // One write path (ADR-5): the op runs the only-owner guard. The person's
+  // grants and team seats go in the same transaction (database trigger).
   const { error } = await supabase.rpc('mcp_leave_workspace', {
     p_user_id: user.id,
     p_arg: { workspace_id: workspaceId } as never,

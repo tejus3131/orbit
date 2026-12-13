@@ -9,20 +9,15 @@ export function SurfaceGallery() {
     <>
       <Row label="Tones — raised (level 1), well, page">
         <Surface>A raised card — shadow-orb-1</Surface>
-        <Surface tone="well">A well — bg-orb-bg-2</Surface>
+        <Surface tone="well">A well — bg-orb-bg-1</Surface>
         <Surface tone="page">A page — bg-orb-bg</Surface>
       </Row>
-      <Row label="Flat vs elevated — the P2 experiment, side by side">
+      <Row label="Light and dark">
         <ThemePair>
           {() => (
-            <div class="flex gap-3">
-              <Surface flat>
-                <div class="p-4 text-orb-sm">Flat</div>
-              </Surface>
-              <Surface>
-                <div class="p-4 text-orb-sm">Elevated</div>
-              </Surface>
-            </div>
+            <Surface>
+              <div class="p-4 text-orb-md">A card</div>
+            </Surface>
           )}
         </ThemePair>
       </Row>

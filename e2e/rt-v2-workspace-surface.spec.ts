@@ -39,7 +39,7 @@ import { authFile, WORKSPACE_ALPHA } from './support/seed';
 test.use({ storageState: authFile('admin') });
 test.use({ viewport: { width: 1440, height: 900 } });
 
-const membersPath = `/w/${WORKSPACE_ALPHA}/members`;
+const membersPath = `/w/${WORKSPACE_ALPHA}/people`;
 const tagsPath = `/w/${WORKSPACE_ALPHA}/tags`;
 
 /** A page in its own context (its own socket, its own flags evaluation). */
@@ -151,12 +151,13 @@ test('members: an invite created and revoked rides the topic with zero workspace
   const run = `rtv2-${Date.now() % 100000}`;
   const email = `${run}@example.test`;
   // Adam (admin) sees the pending invitations; Olivia (owner) manages them.
-  const reads = await openObserver(page, membersPath);
+  const reads = await openObserver(page, `${membersPath}?tab=invites`);
 
   const olivia = await pageAs(browser, authFile('owner'));
-  await gotoHydrated(olivia, membersPath);
+  await gotoHydrated(olivia, `${membersPath}?tab=invites`);
 
   await test.step('invite a teammate', async () => {
+    await olivia.getByRole('button', { name: 'Invite people' }).click();
     await olivia.getByPlaceholder('teammate@company.com').fill(email);
     await olivia.getByRole('button', { name: 'Invite', exact: true }).click();
     // The observer's pending list gains the row — the invite notice's
@@ -165,6 +166,7 @@ test('members: an invite created and revoked rides the topic with zero workspace
   });
 
   await test.step('revoke the invite', async () => {
+    await olivia.getByRole('button', { name: 'Close' }).click();
     await olivia
       .locator('li')
       .filter({ hasText: email })
@@ -244,13 +246,13 @@ test('teams: a create and a membership ride the topic with zero workspace-detail
   const teamName = `rtv2 team ${run}`;
   // Adam (admin) watches the roster and then the team page; Olivia
   // creates the team and adds Mia to it.
-  const reads = await openObserver(page, membersPath);
+  const reads = await openObserver(page, `${membersPath}?tab=teams`);
 
   const olivia = await pageAs(browser, authFile('owner'));
-  await gotoHydrated(olivia, membersPath);
+  await gotoHydrated(olivia, `${membersPath}?tab=teams`);
 
   await test.step('create a team', async () => {
-    await olivia.getByRole('button', { name: '+ New team' }).click({ timeout: 10_000 });
+    await olivia.getByRole('button', { name: 'New team' }).click({ timeout: 10_000 });
     await olivia.getByPlaceholder('Backend, Design…').fill(teamName, { timeout: 10_000 });
     await olivia.getByRole('button', { name: 'Create team' }).click({ timeout: 10_000 });
     await expect(olivia.locator('a', { hasText: teamName })).toBeVisible({ timeout: 10_000 });

@@ -17,6 +17,22 @@ create extension if not exists pgtap with schema extensions;
 
 select plan(69);
 
+-- A notification with the event it points at, named as the assertions
+-- below read it.
+create temp view notices with (security_invoker = true) as
+select n.id, n.account_id as user_id, n.seen_at, n.created_at, n.event_id,
+       e.kind, e.board_id, e.card_id, e.agent,
+       e.detail->>'body' as body, e.detail->>'href' as href,
+       a.account_id as actor_id,
+       case when s.kind = 'person' then s.account_id end as subject_id,
+       case when s.kind <> 'person' then s.id end as subject_team_id
+  from public.notifications n
+  join public.events e on e.id = n.event_id
+  left join public.teams a on a.id = e.actor_id
+  left join public.teams s on s.id = e.subject;
+grant select on notices to authenticated, service_role, anon;
+
+
 -- The session's base role, restored after every impersonated call.
 create temp table base on commit drop as select current_user as role_name;
 
@@ -345,22 +361,22 @@ select pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_grant_boar
                             'card_id', (select card_id from arena_card),
                             'body', 'granting you access')) as result;
 
-select is((select access from public.board_access
+select is((select access from public.board_person_grants
             where board_id = ((select board_id from arena))::uuid
               and user_id = '5eed0000-0000-4000-8000-000000000004'::uuid),
           'edit', 'web: grantMentionAccess lands the board_access row');
-select is((select count(*)::int from public.notifications
+select is((select count(*)::int from pg_temp.notices
             where board_id = ((select board_id from arena))::uuid
               and user_id = '5eed0000-0000-4000-8000-000000000004'::uuid
               and kind in ('mention', 'access_granted')),
           2, 'web: the granted user got their withheld mention + the access note');
-select is((select body from public.notifications
+select is((select body from pg_temp.notices
             where user_id = '5eed0000-0000-4000-8000-000000000004'::uuid
               and kind = 'mention'
               and card_id = ((select card_id from arena_card))::uuid),
           'granting you access',
           'web: the mention row carries the comment body');
-select is((select count(*)::int from public.notifications
+select is((select count(*)::int from pg_temp.notices
             where board_id = ((select board_id from arena))::uuid
               and user_id = '5eed0000-0000-4000-8000-000000000001'::uuid
               and kind = 'access_provided'
@@ -379,12 +395,12 @@ select is(pg_temp.mcp('5eed0000-0000-4000-8000-000000000001'::uuid, 'grant_board
           'true', 'mcp: grant_board_access lands through mcp_exec');
 select is((select coalesce(jsonb_agg(jsonb_build_object('kind', kind, 'card', card_id, 'body', body)
                                      order by kind), '[]'::jsonb)
-             from public.notifications
+             from pg_temp.notices
             where board_id = ((select board_id from arena))::uuid
               and user_id = '5eed0000-0000-4000-8000-000000000004'::uuid),
           (select coalesce(jsonb_agg(jsonb_build_object('kind', kind, 'card', card_id, 'body', body)
                                      order by kind), '[]'::jsonb)
-             from public.notifications
+             from pg_temp.notices
             where board_id = ((select board_id from arena))::uuid
               and user_id = '5eed0000-0000-4000-8000-000000000002'::uuid),
           'grant: identical row shapes for the web and mcp subjects');
@@ -396,7 +412,7 @@ select is(pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_grant_b
                                  jsonb_build_array('5eed0000-0000-4000-8002-000000000001'::uuid)))
            ->> 'ok',
           'true', 'web: grantTeamMentionAccess lands through the same op');
-select is((select count(*)::int from public.notifications
+select is((select count(*)::int from pg_temp.notices
             where board_id = ((select board_id from arena))::uuid
               and kind = 'access_granted'
               and subject_team_id = '5eed0000-0000-4000-8002-000000000001'::uuid),
@@ -416,7 +432,7 @@ select is(pg_temp.web('5eed0000-0000-4000-8000-000000000003'::uuid, 'mcp_request
                                  'body', 'they need to see this'))
            -> 'data' ->> 'asked',
           '2', 'web: requestMentionAccess asked both workspace admins');
-select is((select count(*)::int from public.notifications
+select is((select count(*)::int from pg_temp.notices
             where kind = 'access_request'
               and board_id = '5eed0000-0000-4000-8003-000000000004'::uuid),
           2, 'web: one access_request row per admin, subject + card + body intact');
@@ -436,23 +452,23 @@ select is(pg_temp.web('5eed0000-0000-4000-8000-000000000001'::uuid, 'mcp_resolve
                                  'user_id', '5eed0000-0000-4000-8000-000000000002'::uuid,
                                  'grant', 'true')) ->> 'ok',
           'true', 'web: resolveAccessRequest lands through mcp_resolve_access_request');
-select is((select count(*)::int from public.notifications
+select is((select count(*)::int from pg_temp.notices
             where kind = 'access_request'
               and board_id = '5eed0000-0000-4000-8003-000000000004'::uuid),
           0, 'resolve: the pending requests dismissed from every admin''s list');
-select is((select count(*)::int from public.notifications
+select is((select count(*)::int from pg_temp.notices
             where user_id = '5eed0000-0000-4000-8000-000000000002'::uuid
               and kind = 'mention'
               and card_id = '5eed0000-0000-4000-8005-000000004001'::uuid
               and actor_id = '5eed0000-0000-4000-8000-000000000003'::uuid),
           1, 'resolve: the withheld mention was re-delivered, credited to the asker');
-select is((select count(*)::int from public.notifications
+select is((select count(*)::int from pg_temp.notices
             where kind = 'access_provided'
               and board_id = '5eed0000-0000-4000-8003-000000000004'::uuid
               and user_id = '5eed0000-0000-4000-8000-000000000003'::uuid
               and card_id = '5eed0000-0000-4000-8005-000000004001'::uuid),
           1, 'resolve: the asker''s provided row carries the card THEIR request was made on');
-select is((select access from public.board_access
+select is((select access from public.board_person_grants
             where board_id = '5eed0000-0000-4000-8003-000000000004'::uuid
               and user_id = '5eed0000-0000-4000-8000-000000000002'::uuid),
           'edit', 'resolve: the grant landed');
@@ -470,13 +486,13 @@ select is(pg_temp.mcp('5eed0000-0000-4000-8000-000000000002'::uuid, 'resolve_acc
                                  'team_id', '5eed0000-0000-4000-8002-000000000001'::uuid,
                                  'grant', 'false')) ->> 'ok',
           'true', 'mcp: the deny resolves through mcp_exec');
-select is((select count(*)::int from public.notifications
+select is((select count(*)::int from pg_temp.notices
             where kind = 'access_denied'
               and board_id = '5eed0000-0000-4000-8003-000000000004'::uuid
               and user_id = '5eed0000-0000-4000-8000-000000000003'::uuid
               and card_id is null),
           1, 'deny: the asker is told, with no card (the app''s writer)');
-select is((select count(*)::int from public.board_team_access
+select is((select count(*)::int from public.board_team_grants
             where board_id = '5eed0000-0000-4000-8003-000000000004'::uuid),
           0, 'deny: the team got no access');
 -- Only workspace owners/admins resolve.

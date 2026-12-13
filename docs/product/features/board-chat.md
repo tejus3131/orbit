@@ -1,6 +1,6 @@
 # Feature: Board chat
 
-**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-02 · **Describes:** current · **Cards:** #173, #118, #230
+**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-08 · **Describes:** current · **Cards:** #173, #118, #230
 **Purpose:** A conversation attached to each board, for people and agents: posting, editing, deleting with tombstones, unread state, and notification levels.
 
 ## What it does (user's words)
@@ -13,26 +13,28 @@ board's chat is for me."
 
 ## Rules & limits
 
-- **Post:** needs **`edit`** on the board (`board_messages_insert`,
-  `0023`). Viewers read but can't post.
+- **Post:** needs **`edit`** on the board. Viewers read but can't post.
+  Every message, from the app or an agent, is sent by `post_message`
+  (`0144`); no client inserts one itself.
 - **Body** 1–4,000 characters (`0023` check; `postBoardMessage`,
   `src/lib/boards/chat.ts`; over-limit bodies are refused on both surfaces,
   never cut — #225).
-- **Order:** a per-board monotonic `seq` allocated by `allocate_chat_seq`
-  under a row lock, so send order equals stored order, even for agent
-  bursts (`0035_chat_sequence.sql`).
-- **Edit:** the author only (`board_messages_update`, `0057`). Edited
+- **Order:** a per-channel monotonic `seq` (`channels.last_seq`), taken
+  inside the send, so send order equals stored order, even for agent
+  bursts.
+- **Edit:** the author only, and only the words (`0144`). Edited
   messages show a marker (`edited_at`).
 - **Delete:** the author; workspace owners/admins; team admins on boards
   one of their teams can edit (`delete_board_message` RPC, `0057`). A
   delete is a **tombstone**, not a vanishing row: `deleted_at`,
   `deleted_by`, and `deleted_as` (`author` | `owner` | `admin` |
   `team_admin`) are kept, and the body is blanked on read.
-- **Unread:** server-side read receipts per user and scope
-  (`get_chat_seen` / `mark_chat_seen`, which only move forward, `0056`).
+- **Unread:** the read position is a message number per person and
+  channel (`channel_state.last_read_seq`), which only moves forward.
+  The screens still speak in times (`get_chat_seen` / `mark_chat_seen`);
   `localStorage` is an instant cache seeded from the server
   (`src/lib/board-chat-seen.ts`).
-- **Notification level** per user per board chat (`chat_prefs`, `0024`):
+- **Notification level** per user per board chat (`channel_state.level`):
   `all` | `mentions_team` (default) | `direct` | `none`. `all` also files
   every message as a quiet `chat` notification (no toast, no push).
   Mentions are loud at every level except `none`.
@@ -44,9 +46,11 @@ board's chat is for me."
 
 ## Data
 
-`board_messages` (`board_id`, `user_id`, `body`, `seq`, `client_op`,
-`edited_at`, `deleted_*`, `agent`), `chat_seq`, `chat_seen`,
-`chat_prefs`. `agent` is stamped by the provenance trigger for MCP posts.
+The board's channel (`channels`, kind `board`) holds `messages`
+(`author` is a person team; `body`, `seq`, `client_op`, `edited_at`,
+`deleted_*`, `agent`). `channel_state` keeps each person's level and read
+position. One function, `user_channel_access`, answers what a person may
+do ([ADR-0032](../../decisions/0032-every-conversation-is-a-channel.md)).
 
 ## Web surface
 
@@ -88,8 +92,6 @@ retires. `board-chat-open` perf mark → `panel_open`.
 ## Known gaps
 
 - **Composer polish** (#173): see the card for the open composer issues.
-- **MCP-posted messages notify mentioned users without chat levels,
-  `@all`, or push** (the SQL path, `0044` / `0085`).
 - **The web shows only the latest 100 messages.** `boardChatSnapshot`
   limits to 100, and `BoardChat.tsx` has no scroll-back. Full history is
   reachable only through MCP `list_board_messages`.

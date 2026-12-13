@@ -3,19 +3,22 @@
 // where it clicks through to.
 import type { NotificationRow } from './notifications';
 
-/** Extract mention user ids from markdown text (client-side twin of the
- *  server's parser — `[Name](user:<uuid>)` links). */
-export function mentionIds(source: string): string[] {
-  const ids: string[] = [];
-  for (const match of source.matchAll(/\]\(user:([0-9a-f-]{36})\)/g)) ids.push(match[1]);
-  return ids;
-}
-
-/** Extract TEAM mention ids (`[Team](team:<uuid>)` links). */
-export function mentionTeamIds(source: string): string[] {
-  const ids: string[] = [];
-  for (const match of source.matchAll(/\]\(team:([0-9a-f-]{36})\)/g)) ids.push(match[1]);
-  return ids;
+/** Split the mentions in markdown text (`[Name](team:<uuid>)` links) into
+ *  people, as account ids, and group teams — the client-side twin of the
+ *  server's parser. A mention of a person names their team. */
+export function splitMentions(
+  source: string,
+  members: { user_id: string; person_id: string }[],
+): { userIds: string[]; teamIds: string[] } {
+  const accounts = new Map(members.map((member) => [member.person_id, member.user_id]));
+  const userIds: string[] = [];
+  const teamIds: string[] = [];
+  for (const match of source.matchAll(/\]\(team:([0-9a-f-]{36})\)/g)) {
+    const account = accounts.get(match[1]);
+    if (account) userIds.push(account);
+    else teamIds.push(match[1]);
+  }
+  return { userIds, teamIds };
 }
 
 /** One line of prose for the row, plus its supporting detail. */
@@ -139,7 +142,7 @@ export function hrefToPath(href: string): string {
     try {
       return new URL(href).pathname + new URL(href).search;
     } catch {
-      return '/';
+      return '/home';
     }
   }
   return href.startsWith('/') ? href : `/${href}`;
@@ -150,18 +153,22 @@ export function notificationHref(row: NotificationRow): string {
   if (row.href) return row.href;
   switch (row.kind) {
     case 'access_request':
-      return row.board_id ? `/b/${row.board_id}` : '/';
+      return row.board_id ? `/b/${row.board_id}` : '/home';
     case 'access_denied':
     case 'team_added':
     case 'team_removed':
     case 'role_changed':
     case 'access_revoked':
-      return '/';
+      return '/home';
     default:
-      if (row.card_id) return `/b/${row.board_id}?card=${row.card_id}`;
+      if (row.card_id) {
+        // Comments and mentions open on the conversation.
+        const tab = ['comment', 'mention', 'chat'].includes(row.kind) ? '&tab=comments' : '';
+        return `/b/${row.board_id}?card=${row.card_id}${tab}`;
+      }
       // Board-scope rows (chat + its mentions) land with the chat open.
       if (row.board_id) return `/b/${row.board_id}?chat=1`;
-      return '/';
+      return '/home';
   }
 }
 

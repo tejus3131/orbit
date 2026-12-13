@@ -31,49 +31,10 @@ export const A11Y_ALLOWLIST: readonly A11yAllowEntry[] = [
     page: '/b/:boardId',
     reason: CONTRAST_DEBT,
   },
-  // Only CI reaches this page: it needs the MCP edge function serving.
-  { rule: 'color-contrast', page: '/connection/:tokenId', reason: CONTRAST_DEBT },
   { rule: 'color-contrast', page: '/docs/mcp', reason: CONTRAST_DEBT },
   {
     rule: 'color-contrast',
     page: '/mcp/authorize',
-    reason: CONTRAST_DEBT,
-  },
-  {
-    rule: 'color-contrast',
-    page: '/no-such-route',
-    reason:
-      'the decorative aria-hidden "404" code label (text-orb-text-3, 3.5:1) — a screen reader never meets it; not worth a token change',
-  },
-  { rule: 'color-contrast', page: '/profile', reason: CONTRAST_DEBT },
-  {
-    rule: 'color-contrast',
-    page: '/search',
-    reason: CONTRAST_DEBT,
-  },
-  {
-    rule: 'color-contrast',
-    page: '/sign-in',
-    reason: CONTRAST_DEBT,
-  },
-  {
-    rule: 'color-contrast',
-    page: '/u/:userId',
-    reason: CONTRAST_DEBT,
-  },
-  {
-    rule: 'color-contrast',
-    page: '/w/:workspaceId/members',
-    reason: CONTRAST_DEBT,
-  },
-  {
-    rule: 'color-contrast',
-    page: '/w/:workspaceId/t/:teamId',
-    reason: CONTRAST_DEBT,
-  },
-  {
-    rule: 'color-contrast',
-    page: '/w/:workspaceId/tags',
     reason: CONTRAST_DEBT,
   },
   {

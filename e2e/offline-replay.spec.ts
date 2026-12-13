@@ -6,7 +6,7 @@
 // a list, a card comment, a board chat message.
 import { expect, test, type BrowserContext, type Page } from './support/test';
 
-import { card, column, gotoHydrated, liveBoard, scrollToCard } from './support/board';
+import { card, column, gotoHydrated, liveBoard, scrollToCard, BOARDS_PATH } from './support/board';
 import { BOARDS, authFile } from './support/seed';
 
 /** How many changes are still waiting in the device's queue. */
@@ -57,7 +57,7 @@ async function loseTheReply(
 
   await context.setOffline(false);
   const dash = await context.newPage();
-  await dash.goto('/');
+  await dash.goto(BOARDS_PATH);
   await expect.poll(() => queuedCount(dash), { timeout: 60_000 }).toBe(0);
   expect(sent, 'the change was sent again').toBeGreaterThan(1);
   await dash.close();
@@ -103,7 +103,7 @@ test('a create whose reply is lost is sent again and lands once', async ({ brows
       // it into the rendered range before opening the drawer.
       await scrollToCard(page, cardTitle);
       await card(page, cardTitle).click();
-      await drawer.getByRole('button', { name: /Chat ·/ }).click();
+      await drawer.getByRole('tab', { name: /Comments/ }).click();
       const composer = drawer.locator(
         '[data-placeholder="Write a comment… markdown, @ to mention, # to cite a card"]',
       );
@@ -136,11 +136,12 @@ test('a create whose reply is lost is sent again and lands once', async ({ brows
     // The created card sits at the windowed column's end (#139).
     await scrollToCard(other, cardTitle);
     await card(other, cardTitle).click();
+    await drawer.getByRole('tab', { name: /Comments/ }).click();
     await expect(drawer.locator('[data-comment-id]').filter({ hasText: commentBody })).toHaveCount(
       1,
       { timeout: 15_000 },
     );
-    await drawer.getByRole('button', { name: '×' }).click();
+    await drawer.getByRole('button', { name: 'Close', exact: true }).click();
     await liveBoard(other).getByTitle('Board chat').click();
     await expect(other.locator('[data-msg-id]').filter({ hasText: chatBody })).toHaveCount(1, {
       timeout: 15_000,

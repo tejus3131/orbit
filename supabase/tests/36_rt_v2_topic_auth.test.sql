@@ -223,11 +223,9 @@ select ok(
 
 -- ── a removed member is denied without raising ────────────────────────
 reset role;
-delete from public.workspace_members
-  where workspace_id = '5eed0000-0000-4000-8001-00000000000a'
-    and user_id = '5eed0000-0000-4000-8000-000000000003';
+select public.end_membership('5eed0000-0000-4000-8001-00000000000a', '5eed0000-0000-4000-8000-000000000003');
 delete from public.board_access
-  where user_id = '5eed0000-0000-4000-8000-000000000003';
+  where team_id in (select t.id from public.teams t where t.kind = 'person' and t.account_id = '5eed0000-0000-4000-8000-000000000003');
 set local role authenticated;
 select pg_temp.act_as('5eed0000-0000-4000-8000-000000000003', 'member@example.test');
 select ok(

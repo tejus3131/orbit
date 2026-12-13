@@ -27,7 +27,7 @@ import { OfflineNote } from '../OfflineNote';
  */
 export function BoardSettings(props: {
   boardId: string;
-  board: { name: string; description: string; owner_id: string | null };
+  board: { name: string; description: string };
   canEdit: boolean;
   isWsAdmin: boolean;
   canRetire: boolean;
@@ -75,7 +75,7 @@ export function BoardSettings(props: {
 
   // Escape closes (same affordance as the card drawer).
   const onKey = (event: KeyboardEvent) => {
-    if (event.key === 'Escape') props.onClose();
+    if (event.key === 'Escape' && !event.defaultPrevented) props.onClose();
   };
   document.addEventListener('keydown', onKey);
   onCleanup(() => document.removeEventListener('keydown', onKey));
@@ -101,7 +101,7 @@ export function BoardSettings(props: {
   const accessOf = (member: Member) => props.onEffectiveAccess(member);
 
   return (
-    <div class="min-h-0 flex-1 overflow-y-auto p-5">
+    <div data-scroll-area="settings" class="min-h-0 flex-1 overflow-y-auto p-5">
       <Show when={props.error} fallback={null}>
         {(error) => (
           <p class="mt-3 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-600 dark:bg-red-950 dark:text-red-400">

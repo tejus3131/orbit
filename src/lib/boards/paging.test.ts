@@ -22,6 +22,7 @@ vi.mock('../../server/supabase', () => ({
         select: (s: string) => (parts.push(`select=${s}`), chain),
         eq: (col: string, v: unknown) => (parts.push(`${col}=eq.${v}`), chain),
         lt: (col: string, v: unknown) => (parts.push(`${col}=lt.${v}`), chain),
+        is: (col: string, v: unknown) => (parts.push(`${col}=is.${v}`), chain),
         or: (f: string) => (parts.push(`or=(${f})`), chain),
         order: (col: string, o: Record<string, unknown>) => (
           parts.push(`order=${col}.${JSON.stringify(o)}`),
@@ -100,7 +101,8 @@ describe('getBoardChatPage', () => {
   it('pages older messages below the loaded send sequence (#225)', async () => {
     await runInScope(() => getBoardChatPage('2b682c0e-0a5d-4a1b-0c4b-2d3e4f5a6b72', 7));
     const q = queries.built[0];
-    expect(q).toContain('board_messages?');
+    expect(q).toContain('messages?');
+    expect(q).toContain('card_id=is.null');
     expect(q).toContain('board_id=eq.2b682c0e-0a5d-4a1b-0c4b-2d3e4f5a6b72');
     expect(q).toContain('seq=lt.7');
     expect(q).toContain('order=seq.');

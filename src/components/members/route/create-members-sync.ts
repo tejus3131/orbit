@@ -5,7 +5,7 @@
 // stays a wiring file (L5 rule 6); it is called synchronously from the
 // route's setup, so every signal/effect/memo keeps the owner and
 // creation order it always had.
-import { useNavigate, type RouteProps } from '@solidjs/router';
+import { useNavigate } from '@solidjs/router';
 import { createEffect, createMemo, onCleanup } from 'solid-js';
 
 import { getMe } from '../../../lib/auth';
@@ -34,7 +34,7 @@ import { useOpFailures } from '../../../lib/op-failures';
 import { cachePut } from '../../../lib/cache';
 import { inviteRow } from '../invite-row';
 
-export function createMembersSync(props: RouteProps<'/w/:workspaceId/members'>) {
+export function createMembersSync(props: { params: { workspaceId: string } }) {
   const navigate = useNavigate();
   const me = createMemo(() => getMe());
   const entities = useEntities();
@@ -59,7 +59,7 @@ export function createMembersSync(props: RouteProps<'/w/:workspaceId/members'>) 
   const rt = createWorkspaceRt({
     workspaceId: () => props.params.workspaceId,
     meId: () => me()?.id ?? null,
-    onSelfRemoved: () => navigate('/'),
+    onSelfRemoved: () => navigate('/home'),
   });
   onCleanup(() => rt.dispose());
 
@@ -128,7 +128,6 @@ export function createMembersSync(props: RouteProps<'/w/:workspaceId/members'>) 
             user_id: payload.userId,
             role: payload.role,
             display_name: payload.displayName,
-            username: null,
             email: null,
             avatar_url: payload.avatarUrl,
             created_at: now,
@@ -192,7 +191,7 @@ export function createMembersSync(props: RouteProps<'/w/:workspaceId/members'>) 
         );
         // If *I* was removed, the page stops being mine — go home.
         if (payload.kind === 'member-removed' && payload.userId === me()?.id) {
-          navigate('/');
+          navigate('/home');
         }
       } else if ('opId' in op) {
         engine.failRemote(op.opId);
@@ -257,14 +256,21 @@ export function createMembersSync(props: RouteProps<'/w/:workspaceId/members'>) 
         guards: guardsForDetailOp(payload, me()?.id ?? null),
         tempIds: tempIdsForDetailOp(payload),
         apply: (draft) => {
-          if (draft.invites.some((i) => i.id === result.id)) return;
-          draft.invites = [...draft.invites, inviteRow(result, email, role)];
+          // A resend keeps the id and renews the link and window.
+          const row = inviteRow(result, email, role);
+          draft.invites = draft.invites.some((i) => i.id === row.id)
+            ? draft.invites.map((i) => (i.id === row.id ? row : i))
+            : [...draft.invites, row];
         },
-        echo: (durable) => echoDetailOp(durable, payload, me()?.id ?? null),
+        echo: (durable) =>
+          durable.invites.some(
+            (i) => i.id === result.id && Date.parse(i.expires_at) >= Date.parse(result.expiresAt),
+          ),
       },
       opId,
     );
     relay.broadcastOp({ opId, payload });
+    void engine.refresh();
   };
 
   return { engine, detail, me, isAdmin, isOwner, isWsAdmin, runOp, relayTeamOp, relayInvite };

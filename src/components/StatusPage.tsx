@@ -83,20 +83,20 @@ const PRESETS: Record<
     code: '401',
     title: 'Sign in to continue',
     message: `This page needs your ${brand.name} session. Sign in and you'll land right back here.`,
-    primary: { label: 'Sign in', href: '/sign-in' },
+    primary: { label: 'Sign in', href: '/auth' },
   },
   '403': {
     code: '403',
     title: "You don't have access to this board",
     message:
       'A workspace admin has to grant you view or write access first. This page updates on its own the moment you\u2019re added.',
-    primary: { label: 'Back to your boards', href: '/' },
+    primary: { label: 'Back to Home', href: '/home' },
   },
   '404': {
     code: '404',
     title: 'Page not found',
     message: `That address doesn't match anything in ${brand.name}. The page may have moved, or the link may be stale.`,
-    primary: { label: 'Back to your boards', href: '/' },
+    primary: { label: 'Back to Home', href: '/home' },
     secondary: { label: 'Search', href: '/search' },
   },
   '410': {
@@ -104,7 +104,7 @@ const PRESETS: Record<
     title: 'This board was removed',
     message:
       'The board this page pointed at was deleted by its workspace. There is nothing to reopen.',
-    primary: { label: 'Back to your boards', href: '/' },
+    primary: { label: 'Back to Home', href: '/home' },
   },
   '429': {
     code: '429',
@@ -112,14 +112,14 @@ const PRESETS: Record<
     message:
       'Too many requests came from this session in a short time. Wait out the timer, then try again \u2014 nothing was lost.',
     primary: { label: 'Try again', onClick: RELOAD },
-    secondary: { label: 'Back to your boards', href: '/' },
+    secondary: { label: 'Back to Home', href: '/home' },
   },
   '500': {
     code: '500',
     title: 'Something broke on our side',
     message: `An unexpected error stopped this page. Your boards and edits are safe \u2014 trying again usually gets you back.`,
     primary: { label: 'Retry', onClick: RELOAD },
-    secondary: { label: 'Back to your boards', href: '/' },
+    secondary: { label: 'Back to Home', href: '/home' },
   },
   '503': {
     code: '503',
@@ -142,7 +142,7 @@ function PrimaryLink(props: { href: string; label: string }) {
   return (
     <a
       href={props.href}
-      class="inline-flex items-center justify-center gap-orb-1 rounded-orb-sm bg-orb-accent px-orb-3 py-orb-1 text-orb-sm font-medium text-orb-bg transition-colors duration-orb-1 ease-orb-out hover:bg-orb-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orb-accent"
+      class="inline-flex items-center justify-center gap-orb-1 rounded-orb-sm bg-orb-accent px-orb-3 py-orb-1 text-orb-md font-medium text-orb-on-accent transition-colors duration-orb-1 ease-orb-out hover:bg-orb-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orb-accent-strong"
     >
       {props.label}
     </a>
@@ -220,7 +220,7 @@ function SecondaryAction(props: { action: StatusAction }) {
         props.action.onClick ? (
           <button
             type="button"
-            class="text-orb-sm font-medium text-orb-text-2 hover:text-orb-text hover:underline"
+            class="text-orb-md font-medium text-orb-text-2 hover:text-orb-text hover:underline"
             onClick={() => props.action.onClick?.()}
           >
             {props.action.label}
@@ -231,7 +231,7 @@ function SecondaryAction(props: { action: StatusAction }) {
       {(href) => (
         <a
           href={href()}
-          class="text-orb-sm font-medium text-orb-text-2 hover:text-orb-text hover:underline"
+          class="text-orb-md font-medium text-orb-text-2 hover:text-orb-text hover:underline"
         >
           {props.action.label}
         </a>
@@ -286,7 +286,7 @@ export function StatusPage(props: StatusPageProps) {
     return props.secondary ?? preset().secondary;
   };
   return (
-    <main class="flex min-h-[calc(100dvh-3rem)] flex-col items-center justify-center gap-orb-2 px-4 py-8 text-center">
+    <main class="flex min-h-[calc(100dvh-3.5rem-1px)] flex-col items-center justify-center gap-orb-2 px-4 py-8 text-center">
       <Title>
         {title()} - {brand.name}
       </Title>
@@ -298,7 +298,7 @@ export function StatusPage(props: StatusPageProps) {
       </p>
       <h1 class="text-lg font-semibold tracking-tight text-orb-text">{title()}</h1>
       <Show when={message()}>
-        <p class="max-w-sm text-orb-sm text-orb-text-2">{message()}</p>
+        <p class="max-w-sm text-orb-md text-orb-text-2">{message()}</p>
       </Show>
       <div class="mt-orb-2 flex flex-wrap items-center justify-center gap-orb-3">
         <Show when={primary()}>

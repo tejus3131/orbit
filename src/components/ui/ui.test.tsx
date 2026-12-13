@@ -18,7 +18,7 @@ describe('Button', () => {
     expect(button.className).toContain('bg-orb-accent');
     expect(button.className).toContain('rounded-orb-sm');
     // focus-visible rides the tokenized outline
-    expect(button.className).toContain('focus-visible:outline-orb-accent');
+    expect(button.className).toContain('focus-visible:outline-orb-accent-strong');
   });
 
   it('renders variants and sizes from the token sets', () => {
@@ -28,8 +28,8 @@ describe('Button', () => {
       </Button>
     ));
     const button = screen.getByRole('button', { name: 'Cancel' });
-    expect(button.className).toContain('bg-orb-bg-1');
-    expect(button.className).toContain('text-orb-xs');
+    expect(button.className).toContain('bg-orb-surface');
+    expect(button.className).toContain('text-orb-sm');
   });
 
   it('a disabled button never fires its click', async () => {
@@ -82,28 +82,24 @@ describe('Input + Field', () => {
 });
 
 describe('Badge', () => {
-  it('a hue rides the tag tokens — text color and the tinted background', () => {
+  it('a tag hue tints the badge and keeps ordinary text', () => {
     render(() => <Badge hue={3}>design</Badge>);
     const badge = screen.getByText('design');
-    expect(badge.className).toContain('text-orb-tag-3');
+    expect(badge.className).toContain('text-orb-text');
     expect(badge.style.getPropertyValue('background-color')).toContain('--orb-tag-3');
+  });
+
+  it('without a hue it is the accent badge', () => {
+    render(() => <Badge>4</Badge>);
+    expect(screen.getByText('4').className).toContain('bg-orb-accent');
   });
 });
 
 describe('Surface', () => {
-  it('the raised tone is bg + line + the first elevation token', () => {
+  it('a raised card is a surface with the first shadow', () => {
     render(() => <Surface>content</Surface>);
     expect(screen.getByText('content').className).toContain('shadow-orb-1');
-    expect(screen.getByText('content').className).toContain('bg-orb-bg-1');
-  });
-
-  it('flat turns elevation off (the P2 experiment ground truth)', () => {
-    render(() => (
-      <Surface flat>
-        <span>flat</span>
-      </Surface>
-    ));
-    expect(screen.getByText('flat').parentElement!.className).toContain('shadow-none');
+    expect(screen.getByText('content').className).toContain('bg-orb-surface');
   });
 });
 

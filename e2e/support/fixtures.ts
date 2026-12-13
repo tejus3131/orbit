@@ -21,15 +21,15 @@ export function createTempMember(workspaceId: string): TempMember {
      values ('${id}', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated',
        '${id}@example.test', '', now(), now(), now(), '{"provider":"email","providers":["email"]}',
        '{"name":"${name}"}', '', '', '', '')`,
-    `insert into public.workspace_members (workspace_id, user_id, role)
-     values ('${workspaceId}', '${id}', 'member')`,
+    `select public.join_workspace('${workspaceId}', '${id}', 'member')`,
   );
   return {
     id,
     name,
     remove: () =>
       stackSql(
-        `delete from public.workspace_members where user_id = '${id}'`,
+        `select public.end_membership(m.workspace_id, m.user_id)
+           from public.workspace_members m where m.user_id = '${id}'`,
         `delete from auth.users where id = '${id}'`,
       ),
   };

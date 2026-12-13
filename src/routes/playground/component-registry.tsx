@@ -9,7 +9,11 @@ import type { JSX } from '@solidjs/web';
 
 import { BadgeGallery } from '../../components/playground/BadgeGallery';
 import { ButtonGallery } from '../../components/playground/ButtonGallery';
+import { IconGallery } from '../../components/playground/IconGallery';
 import { InputGallery } from '../../components/playground/InputGallery';
+import { MotionGallery } from '../../components/playground/MotionGallery';
+import { NavigationGallery } from '../../components/playground/NavigationGallery';
+import { OverlayGallery } from '../../components/playground/OverlayGallery';
 import { StatusPagesGallery } from '../../components/playground/StatusPagesGallery';
 import { SurfaceGallery } from '../../components/playground/SurfaceGallery';
 import { SyncChipGallery } from '../../components/playground/SyncChipGallery';
@@ -28,7 +32,7 @@ export function ComponentList() {
           <li>
             <a
               href={`/playground/components/${name}`}
-              class="flex items-center justify-between rounded-orb-md border border-orb-line px-orb-3 py-orb-2 text-orb-sm hover:bg-orb-bg-1"
+              class="flex items-center justify-between rounded-orb-md border border-orb-line px-orb-3 py-orb-2 text-orb-md hover:bg-orb-bg-1"
             >
               <span class="font-medium">{page.title}</span>
               <LifecycleTag status={page.status} />
@@ -47,23 +51,43 @@ export type PlaygroundPage = {
 };
 
 export const PAGES: Record<string, PlaygroundPage> = {
+  icon: {
+    title: 'Icon',
+    status: 'candidate',
+    render: () => <IconGallery />,
+  },
+  motion: {
+    title: 'Elevation and motion',
+    status: 'candidate',
+    render: () => <MotionGallery />,
+  },
   button: {
     title: 'Button',
     status: 'shipping',
     render: () => <ButtonGallery />,
   },
   input: {
-    title: 'Input + Field',
+    title: 'Form controls',
     status: 'shipping',
     render: () => <InputGallery />,
   },
   badge: {
-    title: 'Badge (tag hues)',
+    title: 'Badges, chips, avatars, waiting',
     status: 'shipping',
     render: () => <BadgeGallery />,
   },
+  overlay: {
+    title: 'Menu, popover, dialog, sheet, toast',
+    status: 'candidate',
+    render: () => <OverlayGallery />,
+  },
+  navigation: {
+    title: 'Tabs, selection, states, colour picker',
+    status: 'candidate',
+    render: () => <NavigationGallery />,
+  },
   surface: {
-    title: 'Surface (the P2 elevation axis)',
+    title: 'Surface',
     status: 'candidate',
     render: () => <SurfaceGallery />,
   },

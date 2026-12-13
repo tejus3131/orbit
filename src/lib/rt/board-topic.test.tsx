@@ -142,10 +142,10 @@ describe('the chat page', () => {
   it('maps the id-only delete to a tombstone through the one trail read', async () => {
     const topic = createRtV2BoardTopic('b1', {
       client: fakeClient({
-        board_messages: {
+        messages: {
           id: 'm0',
           deleted_at: '2026-01-04T00:00:00Z',
-          deleted_by: 'u2',
+          deleter: { account_id: 'u2' },
           deleted_as: 'author',
           deleted_as_team_id: null,
         },
@@ -269,7 +269,7 @@ describe('the comment pages', () => {
 
   it('delivers a delete scanned across the held pages', async () => {
     const topic = createRtV2BoardTopic('b1', {
-      client: fakeClient({ card_comments: null }),
+      client: fakeClient({ messages: null }),
       fetchChat: emptyChat,
       // Realistic post-delete seed: the server page no longer carries
       // the row (deleted rows leave the durable reads).
@@ -460,7 +460,7 @@ describe('invalidate and the registry', () => {
     const b = rtV2TopicFor('board-b', { fetchChat: async () => [] });
     expect(rtV2TopicFor('board-a')).toBe(a);
     expect(rtV2TopicFor('board-b')).toBe(b);
-    retireRtV2Topics('board-b');
+    retireRtV2Topics(new Set(['board-b']));
     expect(rtV2TopicFor('board-a')).not.toBe(a);
     expect(rtV2TopicFor('board-b')).toBe(b);
   });

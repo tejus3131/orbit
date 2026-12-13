@@ -5,6 +5,8 @@
 import { Show } from 'solid-js';
 
 import { brand } from '../../lib/brand';
+import { Button } from '../ui/Button';
+import { CONTROL } from '../ui/styles';
 
 export function AuthorizeActions(props: {
   callbackHost: string;
@@ -22,10 +24,7 @@ export function AuthorizeActions(props: {
   return (
     <>
       <Show when={props.error}>
-        <p
-          role="alert"
-          class="mt-4 rounded-xl bg-red-50 p-4 text-sm text-red-700 dark:bg-red-950 dark:text-red-300"
-        >
+        <p role="alert" class="mt-orb-3 rounded-orb-md bg-orb-danger-tint p-orb-3 text-orb-md">
           {props.error}{' '}
           <Show when={props.error?.includes('sign in')}>
             <a href={props.signInUrl} class="font-semibold underline">
@@ -36,45 +35,42 @@ export function AuthorizeActions(props: {
       </Show>
 
       <Show when={props.denied}>
-        <p class="mt-4 rounded-xl bg-neutral-100 p-4 text-sm text-neutral-600 dark:bg-neutral-900 dark:text-neutral-300">
+        <p role="status" class="mt-orb-3 rounded-orb-md bg-orb-bg-1 p-orb-3 text-orb-md">
           Request denied — nothing was shared. Taking you back to {brand.name}…
         </p>
       </Show>
 
       <Show when={!props.loopback}>
-        <div class="border-t border-neutral-200 pt-3 dark:border-neutral-800">
-          <p class="mb-2 text-sm font-medium">Confirm the callback host</p>
-          <p class="mb-2 text-xs text-neutral-500 dark:text-neutral-400">
+        <div class="mt-orb-3 border-t border-orb-line pt-orb-3 text-orb-md">
+          <p class="mb-orb-2 font-medium">Confirm the callback host</p>
+          <p class="mb-orb-2 text-orb-sm text-orb-text-2">
             This client is redirecting somewhere other than your machine. To make sure the
             authorization code isn't shipped to a lookalike, type{' '}
-            <span class="font-mono font-semibold">{props.callbackHost}</span> to enable Allow.
+            <span class="font-orb-mono font-semibold">{props.callbackHost}</span> to enable Allow.
           </p>
           <input
             value={props.confirmValue}
             onInput={(event) => props.onConfirmInput(event.currentTarget.value)}
             placeholder={props.callbackHost}
-            class="font-mono"
+            aria-label="Callback host"
+            data-orb=""
+            class={[CONTROL, 'h-(--orb-control-md) border-orb-line-2 font-orb-mono']}
           />
         </div>
       </Show>
 
-      <div class="mt-6 flex gap-3">
+      <div class="mt-orb-4 flex flex-col gap-orb-2 sm:flex-row sm:justify-end">
         <Show when={!props.denied}>
-          <button
-            type="button"
-            class="flex-1 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
+          <Button variant="secondary" size="lg" onClick={() => props.onDeny()}>
+            Deny
+          </Button>
+          <Button
+            size="lg"
             onClick={() => props.onAllow()}
             disabled={props.busy || !props.hostConfirmed}
           >
             {props.busy ? 'Connecting…' : 'Allow access'}
-          </button>
-          <button
-            type="button"
-            class="flex-1 rounded-xl border border-neutral-300 px-4 py-2.5 text-sm font-semibold text-neutral-700 hover:bg-neutral-100 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-900"
-            onClick={() => props.onDeny()}
-          >
-            Deny
-          </button>
+          </Button>
         </Show>
       </div>
     </>

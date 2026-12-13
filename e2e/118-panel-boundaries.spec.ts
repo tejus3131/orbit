@@ -47,7 +47,7 @@ test('a fault in each board panel leaves the rest interactive', async ({ page })
     await page.getByTitle('Board chat').click();
     await expectPanelError(page, 'chat');
     // The errored panel's own header chrome (outside the boundary)
-    // still closes it — the backdrop is gone, the board is back.
+    // still closes it, and the board is back.
     await page.getByTitle('Close', { exact: true }).click();
     await expect(page.getByRole('alert')).toHaveCount(0);
     // …and a card opens a healthy drawer over the recovered board.
@@ -55,7 +55,7 @@ test('a fault in each board panel leaves the rest interactive', async ({ page })
     const drawer = page.getByRole('complementary');
     await expect(drawer).toBeVisible();
     await expect(page.getByRole('alert')).toHaveCount(0);
-    await drawer.getByRole('button', { name: '×' }).click();
+    await drawer.getByRole('button', { name: 'Close', exact: true }).click();
   });
 
   await test.step('fault=settings — the settings tab collapses, the panel header still switches to a healthy chat', async () => {
@@ -108,20 +108,20 @@ test('a fault in each full-page panel leaves the shell interactive', async ({ pa
     await gotoHydrated(page, '/search?fault=search');
     await expectPanelError(page, 'search results');
     await expect(page.getByRole('heading', { name: 'Search cards' })).toBeVisible();
-    const input = page.getByPlaceholder('Search title, description, or #number…');
+    const input = page.getByRole('searchbox', { name: 'Search cards' });
     await input.fill('seed');
     await expect(input).toHaveValue('seed');
   });
 
   await test.step('profile — sections collapse, the page header and nav stay', async () => {
-    await gotoHydrated(page, '/profile?fault=profile');
+    await gotoHydrated(page, '/home/profile?fault=profile');
     await expectPanelError(page, 'your profile');
-    await expect(page.getByRole('heading', { name: 'Your profile' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Profile' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Mia Member' })).toBeVisible();
   });
 
   await test.step('members — roster collapses, the nav stays', async () => {
-    await gotoHydrated(page, `/w/${WORKSPACE_ALPHA}/members?fault=members`);
+    await gotoHydrated(page, `/w/${WORKSPACE_ALPHA}/people?fault=members`);
     await expectPanelError(page, 'members');
     await expect(page.locator('main')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Mia Member' })).toBeVisible();

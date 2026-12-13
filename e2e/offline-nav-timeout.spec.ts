@@ -24,7 +24,7 @@
 import { expect, test, type Browser, type BrowserContext, type Page } from './support/test';
 import { holdFor } from './support/quiet';
 
-import { boardListSaved, column, gotoHydrated, openHome } from './support/board';
+import { boardListSaved, column, gotoHydrated, openHome, BOARDS_PATH } from './support/board';
 import { authFile, BOARDS, ROLES, WORKSPACE_ALPHA } from './support/seed';
 
 /** The device's workspace choice (j0's pattern): the ob_ws cookie makes
@@ -83,9 +83,8 @@ function hangNetwork(context: BrowserContext): { unhang: () => Promise<void> } {
 /** The member's face in the nav: the avatar button's title, scoped to
  *  the nav (the same title sits on card assignee faces). */
 const avatarOf = (page: Page) => page.getByRole('navigation').first().getByTitle(ROLES.member.name);
-const signInFace = (page: Page) =>
-  page.getByText('Sign in with a passkey or a one-time email link');
-const roadmapLink = (page: Page) => page.locator(`a[href="/b/${BOARDS.roadmap}"]`).first();
+const signInFace = (page: Page) => page.getByRole('button', { name: /Sign in with a passkey/ });
+const roadmapLink = (page: Page) => page.locator(`a[href$="/b/${BOARDS.roadmap}"]`).first();
 
 /** No raw transport text and no framework crash face (offline-foundation
  *  J1's helper — the lie-fi answer must be as clean as the offline one). */
@@ -125,7 +124,7 @@ test('lie-fi: a hanging navigation answers the shell and paints saved data', asy
   // swallowed here and the paint assertions failing below.
   const hung = hangNetwork(ctx);
   const startedAt = Date.now();
-  await page.goto('/', { waitUntil: 'commit' }).catch(() => {});
+  await page.goto(BOARDS_PATH, { waitUntil: 'commit' }).catch(() => {});
 
   // The shell answered and the reads' own budget painted the saved
   // copies — signed-in boards, inside the ceiling, not the browser's
@@ -169,9 +168,9 @@ test('lie-fi: network-only routes keep waiting — the budget never answers sign
   // with metadata only (`page.url()` needs no page JS). It gives the
   // would-be budget triple its time, then proves NOTHING committed:
   // had the budget leaked, the shell would have committed under
-  // /sign-in by now and the URL would have moved.
+  // /auth by now and the URL would have moved.
   const hung = hangNetwork(ctx);
-  const navigation = page.goto('/sign-in');
+  const navigation = page.goto('/auth');
   await holdFor(page, 9_000);
   expect(page.url(), 'the navigation keeps waiting on the network').toBe(homeUrl);
 

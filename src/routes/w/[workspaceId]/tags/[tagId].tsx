@@ -11,11 +11,11 @@
 // order, and reactivity stay exactly what they were when the page was
 // one file — the pieces beside it are hooks (filters + feed, editing)
 // and render-only panels it composes.
+import { Page } from '../../../../components/frame/Page';
 import { Title } from '@solidjs/meta';
-import { type RouteProps } from '@solidjs/router';
+import { useNavigate, type RouteProps } from '@solidjs/router';
 import { Show, createMemo, createSignal, onCleanup } from 'solid-js';
 
-import { TagDescription } from '../../../../components/tags/TagDescription';
 import { TagEventFeed } from '../../../../components/tags/TagEventFeed';
 import { TagHeader } from '../../../../components/tags/TagHeader';
 import { createTagEdit } from '../../../../components/tags/tag-edit';
@@ -24,6 +24,8 @@ import { cachePut, cachedStream } from '../../../../lib/cache';
 import { useEntities } from '../../../../lib/entity-store';
 import type { WorkspaceRt } from '../../../../lib/workspaces/rt-detail';
 import { useOffline } from '../../../../lib/use-offline';
+import { Skeleton } from '../../../../components/ui/Feedback';
+import { tagsPath } from '../../../../lib/nav/addresses';
 import { getMe } from '../../../../lib/auth';
 import { createEngine } from '../../../../lib/sync';
 import { createWorkspaceRelay } from '../../../../lib/workspace-relay';
@@ -175,59 +177,54 @@ export default function TagPage(props: RouteProps<'/w/:workspaceId/tags/:tagId'>
     offline,
     feedPing,
   });
-  // Editing (owners/admins): name and description.
+  // Owners/admins: name, description and merge.
+  const navigate = useNavigate();
   const edit = createTagEdit({
     tagId: () => props.params.tagId,
     refresh: () => engine.refresh(),
     onSaved: announceTag,
+    onMerged: (targetId) => {
+      navigate(`${tagsPath(props.params.workspaceId)}/${targetId}`, { replace: true });
+      void engine.refresh();
+    },
   });
 
   return (
-    <main class="mx-auto max-w-3xl px-4 py-10">
+    <Page width="3xl">
       <Title>{tag() ? `#${tag()?.name} - ${brand.name}` : `Tag - ${brand.name}`}</Title>
-      <Show when={detail()} fallback={<p class="mt-8 text-sm text-neutral-400">Loading…</p>}>
-        {(data) => (
-          <>
-            <TagHeader
-              tag={tag()}
-              workspaceName={data().workspace.name}
-              workspaceId={props.params.workspaceId}
-              isAdmin={isAdmin()}
-              offline={offline()}
-              renaming={edit.renaming()}
-              renameDraft={edit.renameDraft()}
-              setRenameDraft={edit.setRenameDraft}
-              setRenaming={edit.setRenaming}
-              rename={edit.rename}
-              renameError={edit.renameError()}
-            />
-            <TagDescription
-              tag={tag()}
-              isAdmin={isAdmin()}
-              offline={offline()}
-              editing={edit.editingDescription()}
-              draft={edit.descriptionDraft()}
-              setEditing={edit.setEditingDescription}
-              setDraft={edit.setDescriptionDraft}
-              save={edit.saveDescription}
-              error={edit.descriptionError()}
-            />
-            <TagEventFeed
-              queryInput={feed.queryInput()}
-              onQueryInput={feed.onQueryInput}
-              windowDays={feed.windowDays()}
-              setWindowDays={feed.setWindowDays}
-              query={feed.query()}
-              offline={offline()}
-              events={feed.events()}
-              busy={feed.busy()}
-              done={feed.done()}
-              feedError={feed.feedError()}
-              attachSentinel={feed.attachSentinel}
-            />
-          </>
-        )}
+      <Show
+        when={detail()}
+        fallback={
+          <div role="status" aria-label="Loading tag">
+            <Skeleton class="h-8 w-48" />
+          </div>
+        }
+      >
+        <>
+          <TagHeader
+            tag={tag()}
+            others={entities
+              .tagsOfWorkspace(props.params.workspaceId)
+              .filter((other) => other.id !== props.params.tagId)}
+            isAdmin={isAdmin()}
+            offline={offline()}
+            edit={edit}
+          />
+          <TagEventFeed
+            queryInput={feed.queryInput()}
+            onQueryInput={feed.onQueryInput}
+            windowDays={feed.windowDays()}
+            setWindowDays={feed.setWindowDays}
+            query={feed.query()}
+            offline={offline()}
+            events={feed.events()}
+            busy={feed.busy()}
+            done={feed.done()}
+            feedError={feed.feedError()}
+            attachSentinel={feed.attachSentinel}
+          />
+        </>
       </Show>
-    </main>
+    </Page>
   );
 }

@@ -7,6 +7,7 @@ import { Show, createSignal } from 'solid-js';
 
 import { PanelBoundary } from '../PanelBoundary';
 import { OfflineNote } from '../OfflineNote';
+import { Button } from '../ui/Button';
 
 export function ConnectionRevoke(props: { busy: boolean; offline: boolean; onRevoke: () => void }) {
   const [confirmRevoke, setConfirmRevoke] = createSignal(false);
@@ -14,9 +15,9 @@ export function ConnectionRevoke(props: { busy: boolean; offline: boolean; onRev
   // boundary.
   return (
     <PanelBoundary name="revoke" route="connection">
-      <div class="mt-8 border-t border-neutral-200 pt-5 dark:border-neutral-800">
-        <p class="mb-2 text-sm font-medium">Revoke connection</p>
-        <p class="mb-3 text-xs text-neutral-500 dark:text-neutral-400">
+      <div class="mt-orb-6 border-t border-orb-line pt-orb-4 text-orb-md">
+        <h2 class="mb-orb-1 text-orb-lg font-semibold">Revoke connection</h2>
+        <p class="mb-orb-3 text-orb-text-2">
           Revoking signs the agent out immediately. To keep using it, you'll need to reconnect the
           MCP client through the sign-in flow and grant access again.
         </p>
@@ -24,25 +25,20 @@ export function ConnectionRevoke(props: { busy: boolean; offline: boolean; onRev
           when={!confirmRevoke()}
           fallback={
             <>
-              <div class="flex items-center gap-2">
-                <button
-                  type="button"
+              <div class="flex items-center gap-orb-2">
+                <Button
+                  variant="danger"
                   disabled={props.busy || props.offline}
-                  onClick={props.onRevoke}
-                  class="rounded-xl bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-500 disabled:opacity-50"
+                  onClick={() => props.onRevoke()}
                 >
                   {props.busy ? 'Revoking…' : 'Yes, revoke it'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setConfirmRevoke(false)}
-                  class="rounded-xl border border-neutral-300 px-4 py-2 text-sm font-medium dark:border-neutral-700"
-                >
+                </Button>
+                <Button variant="secondary" onClick={() => setConfirmRevoke(false)}>
                   Keep it
-                </button>
+                </Button>
               </div>
               <Show when={props.offline}>
-                <p role="status" class="mt-2 text-xs text-amber-600 dark:text-amber-400">
+                <p role="status" class="mt-orb-2 text-orb-sm text-orb-text-2">
                   You're offline — revoking needs a connection and can't be queued. The agent keeps
                   its access until you revoke it.
                 </p>
@@ -50,14 +46,13 @@ export function ConnectionRevoke(props: { busy: boolean; offline: boolean; onRev
             </>
           }
         >
-          <button
-            type="button"
+          <Button
+            variant="secondary"
             disabled={props.offline}
             onClick={() => setConfirmRevoke(true)}
-            class="rounded-xl border border-red-300 px-4 py-2 text-sm font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50 dark:border-red-900 dark:text-red-400 dark:hover:bg-red-950"
           >
             Revoke this connection
-          </button>
+          </Button>
           <OfflineNote />
         </Show>
       </div>

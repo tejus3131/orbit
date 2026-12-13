@@ -15,7 +15,14 @@ import {
   type Page,
 } from './support/test';
 
-import { card, gotoHydrated, openHome, boardPanelsLoaded } from './support/board';
+import {
+  BOARDS_PATH,
+  boardPanelsLoaded,
+  card,
+  gotoHydrated,
+  openHome,
+  workspaceCrumb,
+} from './support/board';
 import { authFile, BOARDS, WORKSPACE_ALPHA } from './support/seed';
 
 /** The shared "disabled, and why" note (src/components/OfflineNote). */
@@ -62,44 +69,55 @@ test('offline members page disables its controls with the reason, and re-enables
 }) => {
   const ctx = await context(browser, 'owner');
   const page = await ctx.newPage();
-  await gotoHydrated(page, `/w/${WORKSPACE_ALPHA}/members`);
-  await expect(page.getByRole('heading', { name: 'Members' })).toBeVisible();
+  const pane = page.getByRole('navigation', { name: 'Main' });
+  // Both pages once online: this context has no worker to hold their code.
+  await gotoHydrated(page, `/w/${WORKSPACE_ALPHA}/settings`);
+  await expect(page.getByRole('button', { name: 'Delete this workspace…' })).toBeEnabled();
+  await pane.getByRole('link', { name: 'People' }).click();
+  await expect(page.getByRole('heading', { name: 'People' })).toBeVisible();
   await ctx.setOffline(true);
 
-  // Invites, roles, teams, allowlist, policy, danger zone — the whole
-  // roster keeps rendering (cached), the controls explain themselves.
-  await expect(page.getByPlaceholder('teammate@company.com')).toBeDisabled();
-  await expect(page.getByRole('button', { name: 'Invite', exact: true })).toBeDisabled();
-  await expect(page.getByLabel('Invite role')).toBeDisabled();
-  await expect(page.getByRole('button', { name: '+ New team' })).toBeDisabled();
-  await expect(page.getByRole('button', { name: 'Delete this workspace…' })).toBeDisabled();
+  // Invites, teams, allowlist, policy, danger zone — the roster keeps
+  // rendering (cached), the controls explain themselves.
+  await expect(page.getByRole('button', { name: 'Invite people' })).toBeDisabled();
+  await page.getByRole('tab', { name: /Teams/ }).click();
+  await expect(page.getByRole('button', { name: 'New team' })).toBeDisabled();
   await expect(page.getByText(NOTE).first()).toBeVisible();
+  await pane.getByRole('link', { name: 'Settings' }).click();
+  await expect(page.getByRole('button', { name: 'Delete this workspace…' })).toBeDisabled();
   await expectNoLeakage(page);
+  await pane.getByRole('link', { name: 'People' }).click();
 
   // The frame the network returns, the controls return.
   await ctx.setOffline(false);
-  await expectReenabled(page.getByRole('button', { name: 'Invite', exact: true }));
-  await expectReenabled(page.getByPlaceholder('teammate@company.com'));
+  await expectReenabled(page.getByRole('button', { name: 'Invite people' }));
   await ctx.close();
 });
 
-// ── search: the input itself states its condition ─────────────────────────
+// ── search: offline it searches what is saved, and says so ────────────────
 
-test('offline search disables its input with a clear reason, and re-enables', async ({
-  browser,
-}) => {
+test('offline search finds saved cards and says so', async ({ browser }) => {
   const ctx = await context(browser, 'member');
   const page = await ctx.newPage();
+  // A visit saves the board; search then answers from it.
+  await gotoHydrated(page, `/w/${WORKSPACE_ALPHA}/b/${BOARDS.roadmap}`);
+  await expect(page.getByText('Seed card 1', { exact: true })).toBeVisible();
   await gotoHydrated(page, '/search');
-  await expect(page.getByPlaceholder('Search title, description, or #number…')).toBeEnabled();
+  const box = page.getByRole('searchbox', { name: 'Search cards' });
+  await expect(page.getByRole('list', { name: 'Results' })).toBeVisible();
   await ctx.setOffline(true);
 
-  await expect(page.getByPlaceholder('Search title, description, or #number…')).toBeDisabled();
-  await expect(page.getByText('Search needs a connection')).toBeVisible();
+  await expect(page.getByText('Offline: searching the cards saved on this device.')).toBeVisible();
+  await box.fill('board:Roadmap Seed card 1');
+  await expect(
+    page
+      .getByRole('list', { name: 'Results' })
+      .getByRole('link', { name: /Seed card 1 / })
+      .first(),
+  ).toBeVisible();
   await expectNoLeakage(page);
 
   await ctx.setOffline(false);
-  await expectReenabled(page.getByPlaceholder('Search title, description, or #number…'));
   await ctx.close();
 });
 
@@ -110,11 +128,14 @@ test('offline profile disables account controls with the reason, and re-enables'
 }) => {
   const ctx = await context(browser, 'member');
   const page = await ctx.newPage();
-  await gotoHydrated(page, '/profile');
-  await expect(page.getByRole('heading', { name: 'Your profile' })).toBeVisible();
+  await gotoHydrated(page, '/home/profile');
+  await expect(page.getByRole('heading', { name: 'Profile' })).toBeVisible();
   await ctx.setOffline(true);
 
   await expect(page.getByRole('button', { name: 'Save changes' })).toBeDisabled();
+  const section = (name: string) =>
+    page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name }).click();
+  await section('Your data');
   await expect(page.getByRole('button', { name: 'Delete account…' })).toBeDisabled();
   await expect(page.getByRole('link', { name: 'Export my data' })).toHaveAttribute(
     'aria-disabled',
@@ -124,6 +145,7 @@ test('offline profile disables account controls with the reason, and re-enables'
   await expectNoLeakage(page);
 
   await ctx.setOffline(false);
+  await section('Profile');
   await expectReenabled(page.getByRole('button', { name: 'Save changes' }));
   await ctx.close();
 });
@@ -140,17 +162,17 @@ test('offline open of a visited connection renders the saved copy; reconnect ref
   // Load the connection online first: the route chunk warms (an offline
   // first hop is the chunk-import failure, case 2's arm — not this gate)
   // and the offline wrappers save the detail and the workspace choices.
-  await gotoHydrated(page, '/profile');
-  await page.locator(`a[href="/connection/${token}"]`).click();
+  await gotoHydrated(page, '/home/agents');
+  await page.locator(`a[href="/home/agents/${token}"]`).click();
   await expect(page.getByRole('heading', { name: 'seed: legacy unscoped' })).toBeVisible();
   await page.goBack();
-  await expect(page.getByRole('heading', { name: 'Your profile' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Agents', exact: true })).toBeVisible();
 
   // Offline, the SAVED copy opens (#261): the page renders with its
   // changes disabled and the reason shown — never a blank page, and no
   // gate for a page this device has seen.
   await ctx.setOffline(true);
-  await page.locator(`a[href="/connection/${token}"]`).click();
+  await page.locator(`a[href="/home/agents/${token}"]`).click();
 
   await expect(page.getByRole('heading', { name: 'seed: legacy unscoped' })).toBeVisible();
   await expect(page.getByLabel('Connection name')).toBeDisabled();
@@ -170,7 +192,7 @@ test('offline board settings are read only, access controls included', async ({ 
   const ctx = await context(browser, 'owner');
   const page = await ctx.newPage();
   await openHome(page);
-  await page.locator(`a[href="/b/${BOARDS.roadmap}"]`).first().click();
+  await page.locator(`a[href$="/b/${BOARDS.roadmap}"]`).first().click();
   await page.locator('section[data-column]').first().waitFor({ state: 'visible', timeout: 15_000 });
   await boardPanelsLoaded(page);
   await ctx.setOffline(true);
@@ -205,7 +227,7 @@ test('offline, clicking a board that was never opened says so and stays put', as
 }) => {
   const ctx = await context(browser, 'member');
   const page = await ctx.newPage();
-  const link = (id: string) => page.locator(`a[href="/b/${id}"]`).first();
+  const link = (id: string) => page.locator(`a[href$="/b/${id}"]`).first();
   // Roadmap is opened (saved on the device), Announcements only listed.
   await gotoHydrated(page, `/b/${BOARDS.roadmap}`);
   await expect(card(page, 'Seed card 1')).toBeVisible();
@@ -216,7 +238,7 @@ test('offline, clicking a board that was never opened says so and stays put', as
 
   await link(BOARDS.announcements).click();
   await expect(page.getByText(BOARD_TOAST)).toBeVisible();
-  expect(new URL(page.url()).pathname).toBe('/');
+  expect(new URL(page.url()).pathname).toBe(BOARDS_PATH);
 
   await link(BOARDS.roadmap).click();
   await expect(card(page, 'Seed card 1')).toBeVisible();
@@ -227,7 +249,7 @@ test('offline, clicking a board that was never opened says so and stays put', as
   await expect(page.getByText('Offline — read only until you reconnect')).toBeHidden({
     timeout: 20_000,
   });
-  await page.getByTitle('All boards').click();
+  await workspaceCrumb(page).click();
   await link(BOARDS.announcements).click();
   await expect(page.locator('section[data-column]').first()).toBeVisible();
   await ctx.close();
@@ -244,8 +266,11 @@ test('offline tags page hides card counts it cannot know, and loads them on reco
   // Online first: the counts show, and both route chunks are loaded.
   await gotoHydrated(page, `/w/${WORKSPACE_ALPHA}/tags`);
   await expect(counts.first()).toBeVisible();
-  await page.getByRole('link', { name: 'Members →' }).click();
-  await expect(page.getByRole('heading', { name: 'Members' })).toBeVisible();
+  await page
+    .getByRole('navigation', { name: 'Main' })
+    .getByRole('link', { name: 'People' })
+    .click();
+  await expect(page.getByRole('heading', { name: 'People' })).toBeVisible();
 
   await ctx.setOffline(true);
   await page.goBack();

@@ -39,7 +39,7 @@ function videoEmbed(url: string): string | null {
 
 /** Reference pre-pass: #12 citations become links the drawer delegates
  *  (data-card-ref carries the number; the click opens that card), and old
- *  @-prefixed mentions ([@Name](user:…) written before the chip carried
+ *  @-prefixed mentions ([@Name](team:…) written before the chip carried
  *  its own @) lose the stray @ so the chip isn't doubled. Only numbers of
  *  cards that actually exist become citations — a bare #3 stays prose.
  *  Existing [label](href) spans (mentions, tags, cross-board refs whose
@@ -54,7 +54,7 @@ function withReferences(markdown: string, cardNumbers?: number[]): string {
   };
   const protectedText = markdown
     // Old @-prefixed mentions lose the stray @ first (the chip carries it).
-    .replace(/@\[([^\]\n]+)\]\(user:([0-9a-f-]{36})\)/g, '[$1](user:$2)')
+    .replace(/@\[([^\]\n]+)\]\(team:([0-9a-f-]{36})\)/g, '[$1](team:$2)')
     // Then protect every existing link span.
     .replace(/\[([^\]\n]*)\]\(([^)\n]*)\)/g, (all) => stash(all));
 
@@ -87,14 +87,6 @@ const renderer = {
     if (href.startsWith('orbit-card-ref:')) {
       const num = href.replace('orbit-card-ref:', '');
       return `<a href="#card-${num}" data-card-ref="${num}" title="Card #${num}">#${num}</a>`;
-    }
-    // Mentions travel as user:<uuid> links — the label is a snapshot of
-    // the display name at write time (fallback when the viewer doesn't
-    // know the member); the current name is swapped in below.
-    if (href.startsWith('user:')) {
-      const userId = href.replace('user:', '');
-      const label = (tokens ?? []).map((t) => t.raw ?? t.text ?? '').join('') || 'member';
-      return `<a href="#user-${userId}" data-user-id="${userId}">${label}</a>`;
     }
     // Board-only references travel as board:<uuid> — the chip names the
     // board itself; the click routes to it. Backlink bodies append
@@ -150,10 +142,17 @@ const renderer = {
 
 marked.use({ renderer });
 
+type MentionMember = {
+  user_id: string;
+  person_id: string;
+  display_name: string | null;
+  email: string | null;
+};
+
 /** What counts as REAL in this board's markdown. */
 export interface MarkdownContext {
   /** Members by id — mention chips show their CURRENT display name. */
-  members?: { user_id: string; display_name: string | null; email: string | null }[];
+  members?: MentionMember[];
   /** Card numbers that exist (#citations — org-wide). */
   cardNumbers?: number[];
   /** number → which board it lives on (chips read "Board #12"). */
@@ -191,7 +190,6 @@ export function renderMarkdown(source: string, context?: MarkdownContext): strin
       'sandbox',
       'loading',
       'data-card-ref',
-      'data-user-id',
       'data-card-id',
       'data-tag-id',
       'data-team-id',
@@ -239,7 +237,7 @@ export function renderMarkdown(source: string, context?: MarkdownContext): strin
  *  cards and tags get their own chips. */
 function styleReferences(
   doc: Document,
-  members?: { user_id: string; display_name: string | null; email: string | null }[],
+  members?: MentionMember[],
   accessibleCardIds?: Set<string>,
   teams?: { id: string; name: string }[],
   cardRefs?: Map<number, { title: string | null; board: string }>,
@@ -247,15 +245,6 @@ function styleReferences(
   tags?: { id: string; name: string }[],
   boards?: { id: string; name: string }[],
 ): void {
-  const byId = new Map((members ?? []).map((m) => [m.user_id, m]));
-  for (const anchor of [...doc.querySelectorAll('a[data-user-id]')]) {
-    const member = byId.get(anchor.getAttribute('data-user-id') ?? '');
-    const chip = doc.createElement('span');
-    chip.className = 'orb-mention';
-    chip.setAttribute('data-user-id', anchor.getAttribute('data-user-id') ?? '');
-    chip.textContent = `@${member?.display_name ?? member?.email?.split('@')[0] ?? anchor.textContent?.replace(/^@/, '') ?? 'member'}`;
-    anchor.replaceWith(chip);
-  }
   for (const anchor of [...doc.querySelectorAll('a[data-card-ref]')]) {
     const num = Number(anchor.getAttribute('data-card-ref'));
     const ref = cardRefs?.get(num);
@@ -346,12 +335,27 @@ function styleReferences(
     chip.textContent = '@All';
     anchor.replaceWith(chip);
   }
+  // A mention names a team. A person's reads and clicks as that person.
+  const people = new Map((members ?? []).map((m) => [m.person_id, m]));
   for (const anchor of [...doc.querySelectorAll('a[data-team-id]')]) {
-    const team = teamsById.get(anchor.getAttribute('data-team-id') ?? '');
+    const id = anchor.getAttribute('data-team-id') ?? '';
+    const label = anchor.textContent?.replace(/^@/, '');
+    const member = people.get(id);
+    const team = teamsById.get(id);
     const chip = doc.createElement('span');
-    chip.className = 'orb-mention orb-team-ref';
-    chip.setAttribute('data-team-id', anchor.getAttribute('data-team-id') ?? '');
-    chip.textContent = `@${team?.name ?? anchor.textContent?.replace(/^@/, '') ?? 'team'}`;
+    if (member) {
+      chip.className = 'orb-mention';
+      chip.setAttribute('data-user-id', member.user_id);
+      chip.textContent = `@${member.display_name ?? member.email?.split('@')[0] ?? label ?? 'member'}`;
+    } else if (team || !teams) {
+      chip.className = 'orb-mention orb-team-ref';
+      chip.setAttribute('data-team-id', id);
+      chip.textContent = `@${team?.name ?? label ?? 'team'}`;
+    } else {
+      // Someone no longer here: the name as written, nowhere to click.
+      chip.className = 'orb-mention';
+      chip.textContent = `@${label ?? 'member'}`;
+    }
     anchor.replaceWith(chip);
   }
 }

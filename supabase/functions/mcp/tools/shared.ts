@@ -31,7 +31,7 @@ export const PAGE_PARAMS = {
 // Mention syntax, shared by every chat-surface description — the ONE
 // context an agent is guaranteed to see (skills must be installed
 // explicitly, tool descriptions ride along for free).
-export const MENTION_SYNTAX = `Mentions: [Name](user:<uuid>) for people, [Team](team:<uuid>) for teams, [Card title](card:<uuid>) for cards (works in board chat, card comments, and card descriptions). Find user ids via list_workspace_members/get_user and team ids via list_teams. A mention the target cannot see (no board access) is silently not delivered — call check_mention_access first and grant or request access as its can_grant/can_request direct.`;
+export const MENTION_SYNTAX = `Mentions: [Name](team:<id>) for people and teams, [Card title](card:<uuid>) for cards (works in board chat, card comments, and card descriptions). For a person use their person_id from list_workspace_members; for a group use the id from list_teams. A mention the target cannot see (no board access) is silently not delivered — call check_mention_access first and grant or request access as its can_grant/can_request direct.`;
 
 // The untrusted-content note (card #109) read tools that return
 // user-written text carry: the marking itself is automatic at the one

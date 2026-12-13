@@ -20,7 +20,7 @@
 // opens and reads, and leaves the seed as it found it.
 import { expect, test, type Page, type Request } from './support/test';
 
-import { card, gotoHydrated, liveBoard } from './support/board';
+import { card, gotoHydrated, liveBoard, workspaceCrumb } from './support/board';
 import { authFile, BOARDS, WORKSPACE_ALPHA } from './support/seed';
 
 /** Nothing a network failure could legitimately print. */
@@ -38,6 +38,12 @@ async function choseWorkspace(context: import('@playwright/test').BrowserContext
 async function expectNoLeakage(page: Page): Promise<void> {
   const body = await page.evaluate(() => document.body.innerText);
   expect(body, 'no raw transport or crash text').not.toMatch(LEAKAGE);
+}
+
+/** Search from anywhere: its key, which works offline like the page. */
+async function openSearch(page: Page): Promise<void> {
+  await page.keyboard.press('/');
+  await expect(page).toHaveURL(/\/search/);
 }
 
 test('offline reads: every cache-backed surface paints from the device, and nothing lies about it', async ({
@@ -62,8 +68,12 @@ test('offline reads: every cache-backed surface paints from the device, and noth
   const drawer = page.getByRole('complementary');
   await card(page, 'Seed card 1').click();
   await expect(drawer).toBeVisible();
+  await page
+    .getByRole('complementary')
+    .getByRole('tab', { name: /Comments/ })
+    .click();
   await expect(page.getByText('What is the scope here?')).toBeVisible();
-  await drawer.getByRole('button', { name: '⚙ Settings' }).click();
+  await drawer.getByRole('tab', { name: 'Activity' }).click();
   await expect(page.locator('ol.orb-timeline li').first()).toBeVisible();
   await page.keyboard.press('Escape');
 
@@ -75,13 +85,15 @@ test('offline reads: every cache-backed surface paints from the device, and noth
   // Dashboard → search (its filter data shares ws-detail with the
   // roster) → members. All four route modules the offline leg walks
   // are loaded by the end of this chain.
-  await page.getByTitle('All boards').click();
+  await workspaceCrumb(page).click();
   await expect(page.getByPlaceholder('Search boards…')).toBeVisible();
-  await page.getByRole('link', { name: '🔍 Search cards' }).click();
-  await expect(page.getByPlaceholder('Search title, description, or #number…')).toBeEnabled();
-  await page.getByTitle('Switch workspace').click();
-  await page.getByRole('menuitem', { name: 'View members' }).click();
-  await expect(page.getByRole('heading', { name: 'Members' })).toBeVisible();
+  await openSearch(page);
+  await expect(page.getByRole('searchbox', { name: 'Search cards' })).toBeEnabled();
+  await page
+    .getByRole('navigation', { name: 'Main' })
+    .getByRole('link', { name: 'People' })
+    .click();
+  await expect(page.getByRole('heading', { name: 'People' })).toBeVisible();
   await expect(page.getByText('Olivia Owner')).toBeVisible();
 
   // ── the offline leg: zero successful network calls from here on ──────
@@ -104,30 +116,31 @@ test('offline reads: every cache-backed surface paints from the device, and noth
   });
 
   await test.step('dashboard: the saved board list reads back', async () => {
-    await page.locator('nav a').first().click();
+    await page.getByRole('link', { name: 'Overview' }).click();
     await expect(page.getByPlaceholder('Search boards…')).toBeVisible({ timeout: 15_000 });
-    await expect(page.locator(`a[href="/b/${BOARDS.roadmap}"]`).first()).toBeVisible();
+    await expect(page.locator(`a[href$="/b/${BOARDS.roadmap}"]`).first()).toBeVisible();
     await expectNoLeakage(page);
   });
 
-  await test.step('search: the saved filter data reads back, the input says why', async () => {
-    await page.getByRole('link', { name: '🔍 Search cards' }).click();
-    const input = page.getByPlaceholder('Search title, description, or #number…');
+  await test.step('search: the saved filter data reads back, the page says it is offline', async () => {
+    await openSearch(page);
+    const input = page.getByRole('searchbox', { name: 'Search cards' });
     await expect(input).toBeVisible({ timeout: 15_000 });
-    await expect(input).toBeDisabled();
-    await expect(page.getByText('Search needs a connection')).toBeVisible();
-    // The filter bar's people/tags/boards come from the cached roster:
+    await expect(
+      page.getByText('Offline: searching the cards saved on this device.'),
+    ).toBeVisible();
+    // The filter buttons' people/tags/boards come from the cached roster:
     // the saved tag list answers offline.
-    await page.getByRole('button', { name: 'Tags' }).click();
-    await expect(page.getByText('#perf')).toBeVisible();
+    await page.getByRole('button', { name: 'Tag', exact: true }).click();
+    await expect(page.getByRole('checkbox', { name: 'perf' })).toBeVisible();
     await page.keyboard.press('Escape');
     await expectNoLeakage(page);
   });
 
   await test.step('board: the saved snapshot paints, with its last-synced time', async () => {
-    await page.locator('nav a').first().click();
+    await page.getByRole('link', { name: 'Overview' }).click();
     await expect(page.getByPlaceholder('Search boards…')).toBeVisible({ timeout: 15_000 });
-    await page.locator(`a[href="/b/${BOARDS.roadmap}"]`).first().click();
+    await page.locator(`a[href$="/b/${BOARDS.roadmap}"]`).first().click();
     await expect(card(page, 'Seed card 1')).toBeVisible({ timeout: 15_000 });
     // "Last synced" shown offline (#149): the header chip stamps the
     // watermark this device saved on the warm visit. The stamp shares
@@ -140,9 +153,13 @@ test('offline reads: every cache-backed surface paints from the device, and noth
   await test.step('card drawer: title, comments and the timeline last page read back', async () => {
     await card(page, 'Seed card 1').click();
     await expect(page.getByText('Seed card 1').first()).toBeVisible();
+    await page
+      .getByRole('complementary')
+      .getByRole('tab', { name: /Comments/ })
+      .click();
     await expect(page.getByText('What is the scope here?')).toBeVisible({ timeout: 15_000 });
     await expect(page.getByText('Comments need a connection')).toBeHidden();
-    await drawer.getByRole('button', { name: '⚙ Settings' }).click();
+    await drawer.getByRole('tab', { name: 'Activity' }).click();
     await expect(page.locator('ol.orb-timeline li').first()).toBeVisible({ timeout: 15_000 });
     await expect(page.getByText('Activity needs a connection')).toBeHidden();
     await page.keyboard.press('Escape');
@@ -165,10 +182,10 @@ test('offline reads: every cache-backed surface paints from the device, and noth
     // mark rows read server-side, and the read state rides the cached
     // row) — what this surface promises offline is the SAVED LIST
     // itself, unread and read rows alike.
-    const list = page.getByRole('list');
+    // The panel opens on Unread; All holds the whole saved list.
+    await page.getByRole('button', { name: 'All', exact: true }).click();
+    const list = page.getByRole('banner').locator('ul');
     await expect(list).toBeVisible({ timeout: 15_000 });
-    await expect(list.getByRole('listitem').first()).toBeVisible();
-    await page.getByRole('button', { name: 'Show read' }).click();
     await expect(list.getByRole('listitem').first()).toBeVisible();
     // The bell panel closes on its own Escape handler (the drawer and
     // the chat panel are already closed — no other surface claims it).

@@ -6,7 +6,7 @@ import { type ToolDef, PAGE_PARAMS, UNTRUSTED_NOTE } from './shared.ts';
 export const searchTools: ToolDef[] = [
   {
     name: 'search',
-    description: `Search across boards, cards, card comments, and board messages. Filters: query (case-insensitive substring), type ('card' | 'comment' | 'message' | 'board' | 'all'), author_id, team_id (author's team), board_id, tag_id (cards), priority (cards), from/to (ISO 8601, bounds created_at). A bare integer or #N query is a card-number lookup: cards carrying that number rank first (numbers are unique per workspace, so at most one card per workspace — every workspace the connection can see is returned), then the usual text matches on the digits. Results carry a type discriminator plus board name and card number/title for context. Returns { items, next_cursor } — pass next_cursor as cursor to page through. ${UNTRUSTED_NOTE}`,
+    description: `Search across boards, cards, card comments, and board messages. Filters: query (case-insensitive substring), type ('card' | 'comment' | 'message' | 'board' | 'all'), author_id (a person_id), team_id (author's team), board_id, tag_id (cards), priority (cards), from/to (ISO 8601, bounds created_at). A bare integer or #N query is a card-number lookup: cards carrying that number rank first (numbers are unique per workspace, so at most one card per workspace — every workspace the connection can see is returned), then the usual text matches on the digits. Results carry a type discriminator plus board name and card number/title for context. Returns { items, next_cursor } — pass next_cursor as cursor to page through. ${UNTRUSTED_NOTE}`,
     inputSchema: {
       type: 'object',
       properties: {

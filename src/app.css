@@ -16,9 +16,10 @@
   size-adjust: 100%;
 }
 
-/* The frozen token layer (ADR-16) — raw --orb-* semantics; the @theme
+/* The token layer (ADR-0035) — raw --orb-* meanings; the @theme
    inline block below maps them into Tailwind utilities. */
 @import './styles/tokens.css';
+@import './styles/motion.css';
 
 /* Class-based dark mode: the theme lives in the database (profiles.theme),
    applied to <html> server-side from a mirror cookie plus an inline head
@@ -29,23 +30,39 @@
 /* Tailwind reads the SAME custom properties the components read (L5:
    tokens are CSS custom properties that Tailwind 4 reads via @theme).
    `inline` makes each utility emit the var() reference directly, so the
-   .dark and [data-gray] runtime overrides flow through every utility. */
+   .dark and per-hue runtime overrides flow through every utility. */
 @theme inline {
   --font-orb: var(--orb-font);
   --font-orb-mono: var(--orb-mono);
 
   --color-orb-bg: var(--orb-bg);
+  --color-orb-surface: var(--orb-surface);
+  --color-orb-surface-2: var(--orb-surface-2);
+  --color-orb-surface-3: var(--orb-surface-3);
   --color-orb-bg-1: var(--orb-bg-1);
   --color-orb-bg-2: var(--orb-bg-2);
+  --color-orb-sel: var(--orb-sel);
   --color-orb-line: var(--orb-line);
+  --color-orb-line-2: var(--orb-line-2);
   --color-orb-text: var(--orb-text);
   --color-orb-text-2: var(--orb-text-2);
   --color-orb-text-3: var(--orb-text-3);
   --color-orb-accent: var(--orb-accent);
   --color-orb-accent-hover: var(--orb-accent-hover);
-  --color-orb-accent-tint: var(--orb-accent-tint);
+  --color-orb-accent-pressed: var(--orb-accent-pressed);
+  --color-orb-on-accent: var(--orb-on-accent);
+  --color-orb-accent-strong: var(--orb-accent-strong);
+  --color-orb-accent-text: var(--orb-accent-text);
   --color-orb-danger: var(--orb-danger);
+  --color-orb-danger-tint: var(--orb-danger-tint);
+  --color-orb-danger-solid: var(--orb-danger-solid);
+  --color-orb-warning: var(--orb-warning);
+  --color-orb-warning-tint: var(--orb-warning-tint);
   --color-orb-success: var(--orb-success);
+  --color-orb-success-tint: var(--orb-success-tint);
+  --color-orb-info: var(--orb-info);
+  --color-orb-info-tint: var(--orb-info-tint);
+  --color-orb-on-solid: var(--orb-on-solid);
   --color-orb-tag-1: var(--orb-tag-1);
   --color-orb-tag-2: var(--orb-tag-2);
   --color-orb-tag-3: var(--orb-tag-3);
@@ -55,6 +72,7 @@
   --color-orb-tag-7: var(--orb-tag-7);
   --color-orb-tag-8: var(--orb-tag-8);
 
+  --radius-orb-xs: var(--orb-radius-xs);
   --radius-orb-sm: var(--orb-radius-sm);
   --radius-orb-md: var(--orb-radius-md);
   --radius-orb-lg: var(--orb-radius-lg);
@@ -62,9 +80,10 @@
 
   --shadow-orb-1: var(--orb-shadow-1);
   --shadow-orb-2: var(--orb-shadow-2);
+  --shadow-orb-3: var(--orb-shadow-3);
 
   --ease-orb-out: var(--orb-ease-out);
-  --ease-orb-panel: var(--orb-ease-panel);
+  --ease-orb-in: var(--orb-ease-in);
   --ease-orb-move: var(--orb-ease-move);
   --ease-orb-drop: var(--orb-ease-drop);
   --ease-orb-spring: var(--orb-ease-spring);
@@ -84,18 +103,23 @@
   --transition-duration-orb-1: var(--orb-dur-1);
   --transition-duration-orb-2: var(--orb-dur-2);
   --transition-duration-orb-3: var(--orb-dur-3);
+  --transition-duration-orb-4: var(--orb-dur-4);
 
   /* The type scale carries its line-heights (the frozen table) */
   --text-orb-xs: var(--orb-text-xs-size);
   --text-orb-xs--line-height: var(--orb-text-xs-lh);
   --text-orb-sm: var(--orb-text-sm-size);
   --text-orb-sm--line-height: var(--orb-text-sm-lh);
+  --text-orb-md: var(--orb-text-md-size);
+  --text-orb-md--line-height: var(--orb-text-md-lh);
   --text-orb-base: var(--orb-text-base-size);
   --text-orb-base--line-height: var(--orb-text-base-lh);
   --text-orb-lg: var(--orb-text-lg-size);
   --text-orb-lg--line-height: var(--orb-text-lg-lh);
   --text-orb-xl: var(--orb-text-xl-size);
   --text-orb-xl--line-height: var(--orb-text-xl-lh);
+  --text-orb-2xl: var(--orb-text-2xl-size);
+  --text-orb-2xl--line-height: var(--orb-text-2xl-lh);
 }
 
 /* Orbit design tokens & base. Native form controls and scrollbars match
@@ -117,9 +141,11 @@ body {
 }
 
 /* Inputs share a baseline so dark mode never renders invisible text. */
-input,
-textarea,
-select {
+/* `data-orb` controls (components/ui) style themselves; these unlayered
+   rules would beat their utilities. :where keeps the old specificity. */
+input:where(:not([data-orb])),
+textarea:where(:not([data-orb])),
+select:where(:not([data-orb])) {
   @apply text-neutral-900 dark:text-neutral-100;
 }
 
@@ -132,8 +158,8 @@ select {
   }
 }
 
-input,
-textarea {
+input:where(:not([data-orb])),
+textarea:where(:not([data-orb])) {
   @apply rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm outline-none
     placeholder:text-neutral-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20
     dark:border-neutral-700 dark:bg-neutral-900;
@@ -223,43 +249,32 @@ textarea {
 .prose-card iframe {
   @apply my-2 max-w-full rounded-lg;
 }
-/* #number citations to other cards — chip-like, distinct from links. */
-.prose-card a[data-card-ref] {
-  @apply inline-flex items-center rounded-full bg-indigo-50 px-1.5 py-0.5 font-mono text-[0.8em] font-semibold text-indigo-700 no-underline hover:bg-indigo-100 dark:bg-indigo-500/15 dark:text-indigo-300 dark:hover:bg-indigo-500/25;
+/* ── Entities in text (#264) ──────────────────────────────────────────
+   A person, card, board or tag looks the same in descriptions, comments,
+   chat, the timeline and the composer, and like EntityChip on a card face.
+   The prefix (@, #, "Board ›") tells them apart, not colour. The border
+   keeps a chip visible inside a tinted message bubble. */
+.prose-card
+  :is(a[data-card-ref], .orb-mention, .orb-all-ref, .orb-board-ref, .orb-card-ref, .orb-tag-ref),
+.orb-timeline :is(.orb-mention, .orb-tag-ref, .orb-backlink),
+.orb-chip-all,
+.orb-chip-user,
+.orb-chip-card,
+.orb-chip-tag {
+  @apply rounded-orb-xs border border-orb-line-2 bg-orb-bg-2 px-1 font-medium text-orb-text no-underline hover:bg-orb-sel;
 }
-/* @mentions — team tags read as tags. */
-.prose-card .orb-mention {
-  @apply inline-flex items-center rounded-full bg-amber-50 px-1.5 py-0.5 text-[0.85em] font-semibold text-amber-700 dark:bg-amber-500/15 dark:text-amber-300;
+.prose-card
+  :is(a[data-card-ref], .orb-mention, .orb-all-ref, .orb-board-ref, .orb-card-ref, .orb-tag-ref) {
+  @apply inline-flex items-center text-[0.9em];
 }
-/* @all — the broadcast chip reads louder than a normal mention. */
-.prose-card .orb-all-ref {
-  @apply inline-flex items-center rounded-full bg-violet-50 px-1.5 py-0.5 text-[0.85em] font-semibold text-violet-700 dark:bg-violet-500/15 dark:text-violet-300;
-}
-/* The composer's @all chip. */
-.orb-chip-all {
-  @apply rounded-md bg-violet-100 px-1 py-0.5 text-violet-800 dark:bg-violet-500/20 dark:text-violet-200;
-}
-/* A board-only reference (# menu → the board itself). */
-.prose-card .orb-board-ref {
-  @apply inline-flex items-center rounded-md bg-indigo-100 px-1.5 py-0.5 text-[0.85em] font-semibold text-indigo-700 no-underline hover:bg-indigo-200 dark:bg-indigo-500/20 dark:text-indigo-300;
+.orb-timeline :is(.orb-mention, .orb-tag-ref, .orb-backlink) {
+  @apply cursor-pointer;
 }
 /* ── The card timeline's chips (people, tags, priority) ─────────────
    Same visual language as the markdown chips, tuned for the trail's
    small text: hover raises the detail card, click routes. */
-.orb-timeline .orb-mention {
-  @apply inline cursor-pointer rounded-md bg-amber-100 px-1 py-0.5 font-semibold text-amber-800 hover:bg-amber-200 dark:bg-amber-500/20 dark:text-amber-200 dark:hover:bg-amber-500/30;
-}
-.orb-timeline .orb-tag-ref {
-  @apply inline cursor-pointer rounded-md bg-sky-100 px-1 py-0.5 font-semibold text-sky-700 hover:bg-sky-200 dark:bg-sky-500/20 dark:text-sky-300 dark:hover:bg-sky-500/30;
-}
 .orb-timeline .orb-prio-ref {
   @apply inline cursor-pointer rounded-md bg-neutral-100 px-1 py-0.5 font-semibold uppercase tracking-wide text-neutral-500 hover:bg-neutral-200 dark:bg-neutral-800 dark:text-neutral-400 dark:hover:bg-neutral-700;
-}
-/* A mention backlink ("mentioned this in the #Board chat") — the trail's
-   click-through to the citing message or comment. The message's text
-   rides along as the hover tooltip. */
-.orb-timeline .orb-backlink {
-  @apply inline cursor-pointer rounded-md bg-indigo-100 px-1 py-0.5 font-semibold text-indigo-700 no-underline hover:bg-indigo-200 dark:bg-indigo-500/20 dark:text-indigo-300 dark:hover:bg-indigo-500/30;
 }
 /* The deep-linked chat message (?chat=<message-id>) flashes briefly so
    the click-through lands on something visible. */
@@ -306,13 +321,6 @@ textarea {
 .prose-card a[data-card-ref] {
   @apply cursor-help;
 }
-/* Cross-board card + tag chips (rendered markdown). */
-.prose-card .orb-card-ref {
-  @apply inline-flex items-center rounded-md bg-indigo-100 px-1.5 py-0.5 text-[0.85em] font-semibold text-indigo-700 no-underline hover:bg-indigo-200 dark:bg-indigo-500/20 dark:text-indigo-300;
-}
-.prose-card .orb-tag-ref {
-  @apply inline-flex items-center rounded-md bg-sky-100 px-1.5 py-0.5 text-[0.85em] font-semibold text-sky-700 no-underline hover:bg-sky-200 dark:bg-sky-500/20 dark:text-sky-300;
-}
 /* A reference the viewer can't reach — board name and number stay hidden. */
 .prose-card .orb-locked-ref {
   @apply inline-flex items-center rounded-md bg-neutral-100 px-1.5 py-0.5 text-[0.85em] font-medium text-neutral-400 dark:bg-neutral-800 dark:text-neutral-500;
@@ -331,17 +339,8 @@ textarea {
   pointer-events: none;
 }
 .orb-chip {
-  @apply inline-flex items-center rounded-md px-1.5 py-0.5 text-[0.9em] font-semibold;
+  @apply inline-flex items-center text-[0.9em];
   user-select: all; /* a click selects the whole chip */
-}
-.orb-chip-user {
-  @apply bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-200;
-}
-.orb-chip-card {
-  @apply bg-indigo-100 text-indigo-800 dark:bg-indigo-500/20 dark:text-indigo-200;
-}
-.orb-chip-tag {
-  @apply bg-sky-100 text-sky-800 dark:bg-sky-500/20 dark:text-sky-200;
 }
 
 /* ── Reverted-write flash (#121) ─────────────────────────────────────
@@ -359,4 +358,124 @@ textarea {
 }
 .flash-revert {
   animation: orb-flash-revert 1.2s ease-out 2;
+}
+
+/* ── the app frame (ADR-0036) ───────────────────────────────────────────── */
+.orb-frame {
+  display: flex;
+  height: 100dvh;
+  overflow: hidden;
+}
+.orb-content {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+}
+/* The middle is what you work in: it takes the room and scrolls itself. */
+.orb-content > main {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+}
+/* The right panel sits beside the middle and never dims or blocks it. */
+.orb-panel {
+  position: relative;
+  width: 440px;
+  max-width: 60%;
+  flex-shrink: 0;
+  min-height: 0;
+}
+.orb-left {
+  display: flex;
+  flex-direction: column;
+  width: 248px;
+  flex-shrink: 0;
+  min-height: 0;
+}
+.orb-rail {
+  display: none;
+}
+.orb-frame[data-left='hidden'] .orb-left {
+  display: none;
+}
+.orb-frame[data-left='hidden'] .orb-rail {
+  display: flex;
+}
+/* Narrower windows show a rail; the pane opens over the middle. */
+@media (max-width: 839px) {
+  .orb-left,
+  .orb-frame[data-left='hidden'] .orb-left {
+    display: none;
+  }
+  .orb-rail {
+    display: flex;
+  }
+  .orb-frame[data-left-over='true'] .orb-left {
+    display: flex;
+    position: fixed;
+    inset-block: 0;
+    left: 0;
+    z-index: 45;
+    box-shadow: var(--orb-shadow-3);
+  }
+}
+@media (min-width: 840px) and (max-width: 1199px) {
+  .orb-frame:has(.orb-panel):not([data-left-over='true']) .orb-left {
+    display: none;
+  }
+  .orb-frame:has(.orb-panel) .orb-rail {
+    display: flex;
+  }
+  .orb-frame[data-left-over='true']:has(.orb-panel) .orb-left {
+    display: flex;
+    position: fixed;
+    inset-block: 0;
+    left: 0;
+    z-index: 45;
+    box-shadow: var(--orb-shadow-3);
+  }
+}
+@media (max-width: 839px) {
+  .orb-panel {
+    position: fixed;
+    top: 3rem;
+    bottom: 0;
+    right: 0;
+    z-index: 40;
+    max-width: 100%;
+    box-shadow: var(--orb-shadow-2);
+  }
+}
+@media (max-width: 599px) {
+  .orb-panel {
+    width: 100% !important;
+  }
+}
+
+/* The connection pill sits in the bottom left corner, clear of the left pane:
+   its account row and menu live there. */
+.orb-conn {
+  left: 1rem;
+}
+@media (min-width: 840px) {
+  body:has(.orb-frame[data-left='open']) .orb-conn {
+    left: calc(248px + 1rem);
+  }
+}
+body:has(.orb-frame[data-left-over='true']) .orb-conn {
+  left: calc(248px + 1rem);
+}
+
+/* A blog post is read as a page, not a card body: real headings, the accent
+   for links, and commands that wrap instead of scrolling on a phone. */
+.prose-post h2 {
+  @apply mb-orb-2 mt-8 text-orb-xl;
+}
+.prose-post a {
+  color: var(--orb-accent-text);
+}
+.prose-post pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }

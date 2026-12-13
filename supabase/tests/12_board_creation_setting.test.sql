@@ -22,7 +22,7 @@ set local role authenticated;
 -- ── the seed default ('team_admins') ───────────────────────────────────
 -- Vic: a plain member on no team — the setting does not admit him.
 select throws_ok(
-  $$insert into public.boards (workspace_id, name, owner_id)
+  $$insert into public.boards (workspace_id, name, created_by)
     values ('5eed0000-0000-4000-8001-00000000000a', 'Vic direct insert',
             '5eed0000-0000-4000-8000-000000000004')$$,
   '42501', null,
@@ -31,12 +31,12 @@ select throws_ok(
 -- Mia: a member who admins the Platform team — the setting admits her.
 select pg_temp.act_as('5eed0000-0000-4000-8000-000000000003');
 select lives_ok(
-  $$insert into public.boards (workspace_id, name, owner_id)
+  $$insert into public.boards (workspace_id, name, created_by)
     values ('5eed0000-0000-4000-8001-00000000000a', 'Mia team-admin insert',
             '5eed0000-0000-4000-8000-000000000003')$$,
   'a team admin''s direct insert is allowed under team_admins');
 select throws_ok(
-  $$insert into public.boards (workspace_id, name, owner_id)
+  $$insert into public.boards (workspace_id, name, created_by)
     values ('5eed0000-0000-4000-8001-00000000000a', 'Mia for Vic',
             '5eed0000-0000-4000-8000-000000000004')$$,
   '42501', null,
@@ -50,14 +50,14 @@ update public.workspaces set board_creation = 'everyone'
 
 select pg_temp.act_as('5eed0000-0000-4000-8000-000000000004');
 select lives_ok(
-  $$insert into public.boards (workspace_id, name, owner_id)
+  $$insert into public.boards (workspace_id, name, created_by)
     values ('5eed0000-0000-4000-8001-00000000000a', 'Vic under everyone',
             '5eed0000-0000-4000-8000-000000000004')$$,
   'everyone admits a plain member''s insert');
 
 select pg_temp.act_as('5eed0000-0000-4000-8000-000000000005');
 select throws_ok(
-  $$insert into public.boards (workspace_id, name, owner_id)
+  $$insert into public.boards (workspace_id, name, created_by)
     values ('5eed0000-0000-4000-8001-00000000000a', 'Otto under everyone',
             '5eed0000-0000-4000-8000-000000000005')$$,
   '42501', null,
@@ -70,7 +70,7 @@ update public.workspaces set board_creation = 'admins'
 
 select pg_temp.act_as('5eed0000-0000-4000-8000-000000000003');
 select throws_ok(
-  $$insert into public.boards (workspace_id, name, owner_id)
+  $$insert into public.boards (workspace_id, name, created_by)
     values ('5eed0000-0000-4000-8001-00000000000a', 'Mia under admins',
             '5eed0000-0000-4000-8000-000000000003')$$,
   '42501', null,
@@ -78,7 +78,7 @@ select throws_ok(
 
 select pg_temp.act_as('5eed0000-0000-4000-8000-000000000001');
 select lives_ok(
-  $$insert into public.boards (workspace_id, name, owner_id)
+  $$insert into public.boards (workspace_id, name, created_by)
     values ('5eed0000-0000-4000-8001-00000000000a', 'Olivia under admins',
             '5eed0000-0000-4000-8000-000000000001')$$,
   'the workspace owner''s insert is allowed under every setting');

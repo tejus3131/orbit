@@ -21,7 +21,7 @@ const RUN = Date.now().toString(36);
  *  for them yet. */
 async function firstRunUser(page: Page): Promise<void> {
   const email = `first-ws-${RUN}-${Math.random().toString(36).slice(2, 8)}@example.test`;
-  await page.goto('/sign-in');
+  await page.goto('/auth');
   await signInWithMagicLink(page, email);
   // The magic-link landing is a full load of `/` — wait for hydration
   // before driving it (a click on a pre-hydration button is lost, the
@@ -66,7 +66,7 @@ test('a failed create shows the error, keeps the typed name, and succeeds on ret
 
   // Not silence: the card says the create failed (the #235 symptom was
   // "no error" — this assertion is the regression line for it).
-  await expect(page.locator('p.text-red-500').filter({ hasText: /failed/i })).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: /failed/i })).toBeVisible();
   // The form keeps what was typed — the person may edit and retry, not
   // retype.
   await expect(page.getByPlaceholder('e.g. Acme')).toHaveValue(name);

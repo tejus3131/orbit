@@ -41,7 +41,7 @@ export const chatTools: ToolDef[] = [
   },
   {
     name: 'list_board_messages',
-    description: `Board chat messages, oldest first. Returns { items, next_cursor } — pass next_cursor as cursor to page through. ${UNTRUSTED_NOTE}`,
+    description: `Board chat messages, oldest first. Each item's author_id is a person_id. Returns { items, next_cursor } — pass next_cursor as cursor to page through. ${UNTRUSTED_NOTE}`,
     inputSchema: {
       type: 'object',
       properties: { board_id: { type: 'string', format: 'uuid' }, ...PAGE_PARAMS },

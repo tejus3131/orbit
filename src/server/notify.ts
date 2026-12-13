@@ -26,11 +26,8 @@ export type WithheldMentions = {
 type Client = ReturnType<typeof createSupabaseRequestClient>;
 
 /**
- * Which of these users CANNOT see the board — not a member of its
- * workspace, or a member without a per-board override, the creator
- * pointer, an owner/admin role or a team grant (mirrors the
- * user_board_access() rules, ADR-0024: membership is the precondition).
- * A mention that lands on them must not notify; the author gets the
+ * Which of these users CANNOT see the board, by the database's one access
+ * rule. A mention that lands on them must not notify; the author gets the
  * blocked list back instead.
  */
 export async function filterInaccessible(
@@ -39,49 +36,16 @@ export async function filterInaccessible(
   userIds: string[],
 ): Promise<string[]> {
   const ids = [...new Set(userIds)].filter(Boolean);
-  if (ids.length === 0) return [];
-  const { data: board } = await supabase
-    .from('boards')
-    .select('owner_id, workspace_id')
-    .eq('id', boardId)
-    .maybeSingle();
-  if (!board?.workspace_id) return ids; // invisible/odd board — treat as blocked
-  const { data: members } = await supabase
-    .from('workspace_members')
-    .select('user_id, role')
-    .eq('workspace_id', board.workspace_id)
-    .in('user_id', ids);
-  const roles = new Map((members ?? []).map((row) => [row.user_id as string, row.role as string]));
-  const { data: overrides } = await supabase
-    .from('board_access')
-    .select('user_id')
-    .eq('board_id', boardId)
-    .in('user_id', ids);
-  const granted = new Set((overrides ?? []).map((row) => row.user_id as string));
-  // Team grants: membership in a team with access to this board counts.
-  const { data: teamGrants } = await supabase
-    .from('board_team_access')
-    .select('team_id')
-    .eq('board_id', boardId);
-  const grantedTeams = new Set((teamGrants ?? []).map((row) => row.team_id as string));
-  if (grantedTeams.size > 0) {
-    const { data: teamRows } = await supabase
-      .from('team_members')
-      .select('team_id, user_id')
-      .in('user_id', ids);
-    for (const row of (teamRows ?? []) as { team_id: string; user_id: string }[]) {
-      if (grantedTeams.has(row.team_id)) granted.add(row.user_id);
-    }
-  }
-  return ids.filter((id) => {
-    // Membership first (ADR-0024): a non-member of the board's
-    // workspace is blocked whatever the override or pointer rows say.
-    if (!roles.has(id)) return true;
-    if (granted.has(id)) return false;
-    if (board.owner_id === id) return false;
-    const role = roles.get(id);
-    return role !== 'owner' && role !== 'admin';
-  });
+  const verdicts = await Promise.all(
+    ids.map(async (id) => {
+      const { data } = await supabase.rpc('user_board_access_for', {
+        p_board_id: boardId,
+        p_user_id: id,
+      });
+      return data ? null : id;
+    }),
+  );
+  return verdicts.filter((id) => id !== null);
 }
 
 // ── notification rows + their push payloads ────────────────────────────────
@@ -135,7 +99,15 @@ async function contextFor(supabase: Client, row: NewNotification): Promise<Ctx> 
   const actorId = row.actorId ?? null;
   const subjectId = row.subjectId ?? null;
   // Board-scope rows (chat + its mentions) land with the chat panel open.
-  const url = boardId ? (cardId ? `/b/${boardId}?card=${cardId}` : `/b/${boardId}?chat=1`) : '/';
+  const url = row.href
+    ? row.href
+    : boardId
+      ? cardId
+        ? `/b/${boardId}?card=${cardId}${
+            ['comment', 'mention', 'chat'].includes(row.kind) ? '&tab=comments' : ''
+          }`
+        : `/b/${boardId}?chat=1`
+      : '/home';
   const teamId = row.subjectTeamId ?? null;
   const [board, card, actor, subject, team] = await Promise.all([
     boardId
@@ -145,10 +117,10 @@ async function contextFor(supabase: Client, row: NewNotification): Promise<Ctx> 
       ? supabase.from('cards').select('number, title').eq('id', cardId).maybeSingle()
       : Promise.resolve({ data: null }),
     actorId
-      ? supabase.from('profiles').select('display_name').eq('id', actorId).maybeSingle()
+      ? supabase.from('accounts').select('display_name').eq('id', actorId).maybeSingle()
       : Promise.resolve({ data: null }),
     subjectId
-      ? supabase.from('profiles').select('display_name').eq('id', subjectId).maybeSingle()
+      ? supabase.from('accounts').select('display_name').eq('id', subjectId).maybeSingle()
       : Promise.resolve({ data: null }),
     teamId
       ? supabase.from('teams').select('name').eq('id', teamId).maybeSingle()
@@ -202,7 +174,7 @@ function payloadFor(row: NewNotification, ctx: Ctx, recipient: string): PushPayl
       return {
         title: `${ctx.actorName} asked you to grant ${ctx.subjectName} access to ${ctx.boardName}`,
         body: fallbackBody,
-        url: row.boardId ? `/b/${row.boardId}` : '/',
+        url: row.boardId ? `/b/${row.boardId}` : '/home',
         tag: `${row.boardId}:${row.subjectId}:${row.subjectTeamId ?? ''}`,
       };
     case 'access_provided':
@@ -219,7 +191,7 @@ function payloadFor(row: NewNotification, ctx: Ctx, recipient: string): PushPayl
       return {
         title: `${ctx.actorName} denied ${ctx.subjectName}'s access request`,
         body: `for ${ctx.boardName}`,
-        url: '/',
+        url: '/home',
         tag: `${row.boardId}:${row.subjectId}:${row.subjectTeamId ?? ''}:denied`,
       };
     case 'access_granted':
@@ -233,14 +205,14 @@ function payloadFor(row: NewNotification, ctx: Ctx, recipient: string): PushPayl
       return {
         title: `${ctx.actorName} removed your access to ${ctx.boardName}`,
         body: '',
-        url: '/',
+        url: '/home',
         tag: row.boardId ?? row.kind,
       };
     case 'role_changed':
       return {
         title: `${ctx.actorName} made you ${row.body ?? 'a member'}`,
         body: '',
-        url: '/',
+        url: '/home',
         tag: 'role',
       };
     case 'chat':
@@ -255,14 +227,14 @@ function payloadFor(row: NewNotification, ctx: Ctx, recipient: string): PushPayl
       return {
         title: `${ctx.actorName} added you to @${ctx.teamName}`,
         body: '',
-        url: '/',
+        url: '/home',
         tag: row.subjectTeamId ?? 'team',
       };
     case 'team_removed':
       return {
         title: `${ctx.actorName} removed you from @${ctx.teamName}`,
         body: '',
-        url: '/',
+        url: '/home',
         tag: row.subjectTeamId ?? 'team',
       };
     case 'workspace_purged':
@@ -271,14 +243,14 @@ function payloadFor(row: NewNotification, ctx: Ctx, recipient: string): PushPayl
       return {
         title: `${ctx.actorName} purged every board in this workspace`,
         body: row.body ?? '',
-        url: '/',
+        url: '/home',
         tag: 'workspace_purged',
       };
     case 'invite':
       return {
         title: `${ctx.actorName} invited you to ${row.body ?? 'a workspace'}`,
         body: 'Tap to accept',
-        url: row.href ?? '/',
+        url: row.href ?? '/home',
         tag: 'invite',
       };
   }

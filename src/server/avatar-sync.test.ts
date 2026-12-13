@@ -31,7 +31,7 @@ const insertUser = (meta: object) =>
    values ('${ID}', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'avatar-sync@example.test', '${JSON.stringify(meta)}')`;
 const setMeta = (patch: object) =>
   `update auth.users set raw_user_meta_data = raw_user_meta_data || '${JSON.stringify(patch)}' where id = '${ID}'`;
-const avatarOf = `select coalesce(avatar_url, '<none>') from public.profiles where id = '${ID}'`;
+const avatarOf = `select coalesce(avatar_url, '<none>') from public.accounts where id = '${ID}'`;
 
 /** Run statements, then read the mirrored picture. The explicit `begin` is
  *  never committed: the session ends and Postgres rolls everything back. */

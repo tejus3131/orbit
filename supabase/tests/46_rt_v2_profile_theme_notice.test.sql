@@ -26,11 +26,11 @@ $$;
 
 -- Start from a known theme, then count from here: whatever the seed or
 -- this normalising write already sent is the baseline.
-update public.profiles set theme = 'system' where id = '5eed0000-0000-4000-8000-000000000001';
+update public.accounts set theme = 'system' where id = '5eed0000-0000-4000-8000-000000000001';
 create temp table base on commit drop as
   select pg_temp.msgs('5eed0000-0000-4000-8000-000000000001') as mine, pg_temp.msgs('5eed0000-0000-4000-8000-000000000003') as other;
 
-update public.profiles set theme = 'dark' where id = '5eed0000-0000-4000-8000-000000000001';
+update public.accounts set theme = 'dark' where id = '5eed0000-0000-4000-8000-000000000001';
 
 select is(pg_temp.msgs('5eed0000-0000-4000-8000-000000000001') - (select mine from base), 1::bigint,
   '§1 a theme change emits exactly one notice on the owner''s user topic');
@@ -45,11 +45,11 @@ select ok(pg_temp.last_payload('5eed0000-0000-4000-8000-000000000001')::text !~ 
 
 select is(pg_temp.last_payload('5eed0000-0000-4000-8000-000000000001')->>'id', '5eed0000-0000-4000-8000-000000000001', '§2 the id is the profile id');
 
-update public.profiles set theme = 'dark' where id = '5eed0000-0000-4000-8000-000000000001';
+update public.accounts set theme = 'dark' where id = '5eed0000-0000-4000-8000-000000000001';
 select is(pg_temp.msgs('5eed0000-0000-4000-8000-000000000001') - (select mine from base), 1::bigint,
   '§3 a same-value write is silent');
 
-update public.profiles set display_name = coalesce(display_name, '') || ' x' where id = '5eed0000-0000-4000-8000-000000000001';
+update public.accounts set display_name = coalesce(display_name, '') || ' x' where id = '5eed0000-0000-4000-8000-000000000001';
 select is(pg_temp.msgs('5eed0000-0000-4000-8000-000000000001') - (select mine from base), 2::bigint,
   '§3 a name change is a second notice (the nav refresh)');
 

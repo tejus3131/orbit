@@ -78,7 +78,7 @@ export type FoldEvent =
   | { kind: 'card-tag-detach'; cardId: string; tagId: string }
   /** card_assignees INSERT/DELETE — join rows folded directly (assignees
    *  are user ids; nothing to resolve). */
-  | { kind: 'card-assignee-set'; cardId: string; userId: string; assigned: boolean }
+  | { kind: 'card-assignee-set'; cardId: string; teamId: string; assigned: boolean }
   /** card_counters INSERT/UPDATE (ADR-7): the trigger's row IS the event —
    *  the unseen badge folds in O(1), no card fetch, no aggregation. */
   | {
@@ -185,7 +185,7 @@ export function planFold(events: FoldEvent[]): FoldPlan {
       case 'card-assignee-set': {
         const ops = plan.assigneeOps.get(event.cardId) ?? new Map();
         plan.assigneeOps.set(event.cardId, ops);
-        ops.set(event.userId, event.assigned);
+        ops.set(event.teamId, event.assigned);
         break;
       }
       case 'card-counter':
@@ -337,12 +337,12 @@ export function applyFold(draft: BoardSnapshot, plan: FoldPlan, views: CardView[
           : without;
       }
     }
-    for (const [cardId, userOps] of plan.assigneeOps) {
+    for (const [cardId, teamOps] of plan.assigneeOps) {
       const card = touch(cardId);
       if (!card) continue;
-      for (const [userId, assigned] of userOps) {
-        const without = card.assignees.filter((id) => id !== userId);
-        card.assignees = assigned ? [...without, userId] : without;
+      for (const [teamId, assigned] of teamOps) {
+        const without = card.assignees.filter((id) => id !== teamId);
+        card.assignees = assigned ? [...without, teamId] : without;
       }
     }
     for (const [cardId, counter] of plan.cardCounters) {

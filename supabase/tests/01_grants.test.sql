@@ -57,6 +57,8 @@ select is(array(select proname::text from per_op where not has_function_privileg
 select is(array(select proname::text from per_op where prosecdef order by 1),
           array[
             'mcp_add_team_member',
+            'mcp_leave_workspace',
+            'mcp_remove_member',
             'mcp_remove_team_member',
             'mcp_resolve_access_request',
             'mcp_retarget_tag_references',

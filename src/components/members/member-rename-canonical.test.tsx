@@ -30,16 +30,26 @@ const topic = vi.hoisted(() => {
   };
 });
 
-vi.mock('@solidjs/router', () => ({
-  useNavigate: () => () => {},
-  useSearchParams: () => [{}, vi.fn()],
-  // The router's `query` still reaches the real module through
-  // lib/workspaces' re-exports — mock it as a passthrough so the drawer's
-  // import graph loads (the journeys exercise none of it).
-  query: (...args: unknown[]) => args[0],
-  action: (fn: unknown) => fn,
-  revalidate: vi.fn(),
-}));
+// The card tab lives in the address: a one-value stand-in for it.
+vi.mock('@solidjs/router', async () => {
+  const { createSignal } = await import('solid-js');
+  const [tab, setTab] = createSignal<string | undefined>(undefined, { ownedWrite: true });
+  const params = {
+    get tab() {
+      return tab();
+    },
+  };
+  return {
+    useNavigate: () => () => {},
+    useSearchParams: () => [params, (next: { tab?: string }) => setTab(next.tab)],
+    // The router's `query` still reaches the real module through
+    // lib/workspaces' re-exports — mock it as a passthrough so the drawer's
+    // import graph loads (the journeys exercise none of it).
+    query: (...args: unknown[]) => args[0],
+    action: (fn: unknown) => fn,
+    revalidate: vi.fn(),
+  };
+});
 
 // The topic arm (card #290; #296 removed its flag) picks the v2 hub in the
 // browser and the boardSeed handle only under the server render. This
@@ -116,9 +126,9 @@ const comment = (id: string, body: string): CommentRow =>
 
 const memberRow = (display_name: string) => ({
   user_id: 'u2',
+  person_id: 'p2',
   role: 'member' as const,
   display_name,
-  username: null,
   email: 'robin@example.test',
   avatar_url: null,
   created_at: '2026-01-01T00:00:00Z',
@@ -132,7 +142,7 @@ afterEach(() => {
 describe('a member display-name rename (the writeMembers path) reaches every surface in one write', () => {
   it('the roster and a rendered @mention chip repaint from one store write, no refetch', async () => {
     vi.mocked(getCardComments).mockImplementation(async () => [
-      comment('cm1', 'handing this to [@Robin](user:u2) today'),
+      comment('cm1', 'handing this to [@Robin](team:p2) today'),
     ]);
 
     const store = createEntityStore();
@@ -192,13 +202,16 @@ describe('a member display-name rename (the writeMembers path) reaches every sur
           onHover={() => {}}
           panelWidth={{ width: () => null, dragging: () => false, startDrag: () => {} }}
           onOpenCrossCard={() => {}}
+          lists={[]}
+          onMove={() => {}}
           onOpenTag={() => {}}
         />
       </EntityContext>
     ));
     mounted.push(() => drawer.unmount());
 
-    // The chips render on the chat tab; the comment's mention resolves to
+    drawer.getByRole('tab', { name: /Comments/ }).click();
+    // The chips render on the comments tab; the comment's mention resolves to
     // the store's name inside the tracked context.
     await vi.waitFor(() => {
       expect(roster.container.textContent).toContain('Robin');

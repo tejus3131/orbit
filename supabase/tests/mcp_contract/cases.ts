@@ -321,7 +321,7 @@ export const CASES: Record<string, ToolCases> = {
       args: () => ({
         card_id: world.card,
         title: 'Probe card',
-        assignees: [world.member],
+        assignees: [world.memberPerson],
         tag_ids: [world.tagA],
       }),
       check: (d) => {
@@ -658,6 +658,10 @@ export const CASES: Record<string, ToolCases> = {
         assert(
           items.some((m) => (m as Record<string, unknown>).id === world.owner),
           'expected the owner in the member list',
+        );
+        assert(
+          items.every((m) => typeof (m as Record<string, unknown>).person_id === 'string'),
+          'expected every member to carry a person_id',
         );
       },
     },

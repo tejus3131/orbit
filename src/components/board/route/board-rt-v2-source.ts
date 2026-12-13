@@ -396,14 +396,14 @@ async function browserCardViews(boardId: string, cardIds: Set<string>): Promise<
       .select('*, card_tags(tag_id, tags(id, name)), card_counters(comment_count, last_comment_at)')
       .eq('board_id', boardId)
       .in('id', ids),
-    client.from('card_assignees').select('card_id, user_id').in('card_id', ids),
+    client.from('card_assignees').select('card_id, team_id').in('card_id', ids),
   ]);
   if (cardsRes.error) throw new Error(cardsRes.error.message);
   if (assigneesRes.error) throw new Error(assigneesRes.error.message);
   const assigneeMap = new Map<string, string[]>();
-  for (const row of (assigneesRes.data ?? []) as { card_id: string; user_id: string }[]) {
+  for (const row of (assigneesRes.data ?? []) as { card_id: string; team_id: string }[]) {
     const list = assigneeMap.get(row.card_id) ?? [];
-    list.push(row.user_id);
+    list.push(row.team_id);
     assigneeMap.set(row.card_id, list);
   }
   return (

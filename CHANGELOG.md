@@ -8,7 +8,30 @@ fixes bumps the patch.
 
 ## [Unreleased]
 
-## [0.1.0] - Unreleased
+## [0.2.0] - 2026-12-13
+
+### Added
+
+- A new app frame: navigation on the left, your work in the middle, details
+  on the right, with addresses you can bookmark and share
+- A Home that shows what needs you and what changed
+- Pages for people and teams, with everything each one is working on
+- Search with query words, and a command palette that reaches everything
+- A blog
+
+### Changed
+
+- Every screen is redesigned on one calmer look, including sign-in, first
+  run, invites, settings, the landing page and the legal pages
+- Notifications open in a panel and expand in place
+- Card pages have tabs, edit in place and save as you go
+
+### Fixed
+
+- Boards load faster, and cards stay where you put them
+- An edit no longer silently overwrites a teammate's
+
+## [0.1.0] - 2026-12-07
 
 The first versioned release: everything Orbit does today.
 

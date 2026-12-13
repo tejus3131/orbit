@@ -1,6 +1,6 @@
 # Feature: Sign-in and passkeys
 
-**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-05 · **Describes:** current · **Cards:** #104, #105, #110, #114, #223, #234, #238
+**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-13 · **Describes:** current · **Cards:** #104, #105, #110, #114, #223, #234, #238
 **Purpose:** How people get in (passwordless: passkeys, one-time email links, Google or GitHub), how they come back to where they were, how they leave (per-device or everywhere), and how an account is deleted or exported.
 
 ## What it does (user's words)
@@ -15,7 +15,7 @@ labelled control in settings for signing out everywhere."
 
 ## Rules & limits
 
-- **Methods** (`src/routes/sign-in.tsx`, `src/lib/auth.ts`):
+- **Methods** (`src/routes/auth/index.tsx`, `src/lib/auth.ts`):
   - **Passkey:** Supabase Auth WebAuthn (`client.auth.signInWithPasskey`
     / `registerPasskey`, `src/lib/passkey.ts`). The ceremony is
     discoverable, so no email is needed. Raw WebAuthn errors are mapped
@@ -24,11 +24,20 @@ labelled control in settings for signing out everywhere."
     sign-in.
   - **OAuth:** `google` and `github` only (`PROVIDERS`;
     `src/server/auth-provider.ts` rejects anything else).
+- **Managing passkeys (#180):** `/home/security` lists them (added, last
+  used), adds one, and removes one after a confirm, all through Supabase
+  Auth with the person's own session. The email link still works after
+  the last one is removed.
 - **Both doors for everyone (#223):** the screen offers the passkey
   ceremony and the email link to every visitor — same buttons, same
   messages, same timing whatever address is typed, known or new. The
   form posts the link request for the typed email; the passkey button
   runs the ceremony with no email at all.
+- **Check your inbox (#176):** after a link is requested the screen names
+  the address (kept in `sessionStorage`, never in the URL), offers **Send
+  again** after 60 seconds, and a way back that keeps the return path. The
+  link only works in the browser that asked for it (PKCE).
+- **Offline:** the three doors are disabled and the screen says why.
 - **Passkey autofill (#110):** browsers with WebAuthn Conditional UI
   offer passkeys through the email field's autofill while the person
   types — `autocomplete="username webauthn"` on the field plus a
@@ -39,8 +48,8 @@ labelled control in settings for signing out everywhere."
   request collide with an explicit ceremony. A resolution only counts
   as a sign-in when the person actually engaged the email field
   (focused or typed into it): conditional UI offers passkeys only on
-  that field, so an un-engaged resolution was never a pick and is
-  ignored, keeping the visitor on the screen with every door intact. A passkey picked from the
+  that field, so an un-engaged resolution (a success or a failure) was
+  never a pick and is ignored, keeping the visitor on the screen with every door intact. A passkey picked from the
   autofill signs in through the same landing as the button; a dismissal
   stays a quiet non-event, and only a failure the person actually caused
   (e.g. an expired challenge after an idle prompt) surfaces inline.
@@ -58,10 +67,11 @@ labelled control in settings for signing out everywhere."
   and ≤ 3,072 once cookie-encoded. It rides the `ob_next` cookie through
   OAuth. Build it with `signInHref` (#111). The MCP consent page returns
   to itself with the OAuth request intact (#104).
-- **Signed-out deep links:** app routes (`/b/`, `/w/`, `/u/`,
-  `/connection/`, `/profile`, `/search`) 302 to sign-in and back
+- **Signed-out deep links:** app routes (`isAppPath`,
+  `src/lib/nav/addresses.ts`) 302 to sign-in and back
   (`src/server/auth-guard.ts`, #105). The guard checks cookie
-  **presence**. Expired sessions fail in server fns with
+  **presence**; `/auth` alone verifies the session and sends a signed-in
+  visitor on. Expired sessions fail in server fns with
   `AuthRequiredError` (`src/lib/auth-required.ts`).
 - **Session verification (#127):** every server-fn session check goes
   through the two gates in `src/lib/require-user.ts`. Everyday actions
@@ -88,10 +98,10 @@ labelled control in settings for signing out everywhere."
   revoke every session for the account from one device; local is now the
   deliberate default everywhere. **Sign out of all devices**
   (`signOutAllDevices`, `scope: 'global'`) is the deliberate extra: it
-  lives in `/profile` → Security behind a confirmation whose copy says
+  lives in `/home/security` behind a confirmation whose copy says
   what it does. Neither action revokes MCP connections — they are
   `api_tokens` rows, not auth sessions, and stay connected until revoked
-  from `/profile` (held by the J1 sign-out journey with a real minted
+  from `/home/security` (held by the J1 sign-out journey with a real minted
   connection). Per-user local caches are still cleared on both paths:
   `cacheClear()` on submit, and the entity store drops with the user-id
   change (`App.tsx`).
@@ -132,23 +142,28 @@ labelled control in settings for signing out everywhere."
     channel in place — no resubscribe, no re-snapshot storm.
 - **Signup** creates a profile and no workspace (`handle_new_user`,
   `0023`). Preview is invite-only (ci-cd.md → Preview access setup).
-- **Account deletion** (`deleteAccount`): refused while you're an owner
-  of a workspace shared with others ("transfer ownership first"), or the
-  sole owner of a workspace that still holds content (`0011`).
+- **Account deletion** (`deleteAccount`, `0145`, ADR-0033): a request,
+  not a delete. Refused while you own a workspace shared with others
+  ("transfer ownership first"), or are the only member of one that still
+  holds cards. The request ends every session and removes push
+  subscriptions; agent connections are refused. Signing in cancels it.
+  After 30 days a daily job (`purge_deleted_accounts`) removes the
+  account. What was added to shared workspaces stays under the person's
+  name and photo.
 - **Data export:** `GET /api/account/export`
   (`src/routes/api/account/export.ts`).
 
 ## Data
 
 `auth.users` (Supabase Auth, including passkey credentials),
-`profiles` (`display_name`, `username`, `has_passkey`, `avatar_url`,
-which mirrors Auth metadata since `0086`).
+`accounts` (`display_name`, `has_passkey`, `avatar_url`, which mirrors
+Auth metadata since `0086`), `account_deletions` (pending requests).
 
 ## Web surface
 
-`/sign-in`, `/auth/confirm`, the passkey prompt after sign-in
-(`PasskeyPrompt.tsx`, dismissible), `/profile` (passkeys, avatar, name,
-API connections, Security → sign out of all devices, delete account).
+`/auth`, `/auth/confirm`, the passkey prompt after sign-in
+(`PasskeyPrompt.tsx`, dismissible), `/home/:section` (passkeys, avatar,
+name, agents, sign out of all devices, delete account).
 
 ## MCP surface
 

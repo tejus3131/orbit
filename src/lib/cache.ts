@@ -16,13 +16,15 @@
 // (old browsers; jsdom). On the server everything is a no-op — the cache
 // is about what the BROWSER waits for.
 import { isServer } from '@solidjs/web';
+import { snapshot } from 'solid-js';
 import { perfCancel, perfEnd, perfStart } from './perf';
 import { telemetryCacheAccess } from './telemetry';
 
 const DB_NAME = 'orbit-cache';
 const STORE = 'entries';
 /** Bump to wipe every cached entry on upgrade (shapes change with it). */
-const VERSION = 1;
+// 2: content ids became person team ids.
+const VERSION = 3;
 
 /** Entries kept before the LRU sweep starts deleting the stalest. The
  *  offline contract (#254) raised this from 300: the cache is what an
@@ -277,6 +279,9 @@ export async function cacheGet<T>(key: string): Promise<T | null> {
  *  retires entries past the TTL and trims the store back to
  *  MAX_ENTRIES (LRU by last write). */
 export function cachePut(key: string, value: unknown): void {
+  // Callers pass store rows, whose nested arrays are proxies IndexedDB
+  // refuses to clone (DataCloneError). Take plain data, as of this call.
+  const plain = snapshot(value);
   void (async () => {
     if (purged) return;
     await scopeKnown;
@@ -284,7 +289,7 @@ export function cachePut(key: string, value: unknown): void {
     const scope = userId;
     const store = await backend();
     if (purged || at !== generation || scope !== userId) return;
-    await store.put(scoped(key), { at: Date.now(), value });
+    await store.put(scoped(key), { at: Date.now(), value: plain });
     writes++;
     if (writes % SWEEP_EVERY === 0) {
       const now = Date.now();
