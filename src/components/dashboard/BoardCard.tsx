@@ -64,7 +64,7 @@ export function BoardCard(props: {
           </Show>
           {/* Who's on this board: teams first, then people (avatars). */}
           <div class="mt-auto flex flex-wrap items-center gap-orb-2 pt-orb-3 text-orb-xs text-orb-text-2">
-            <span class="flex -space-x-1.5">
+            <span class="flex -space-x-0.5">
               <For each={people().slice(0, 5)}>
                 {(member) => (
                   <span class="rounded-orb-full ring-2 ring-orb-surface">
