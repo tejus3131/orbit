@@ -91,7 +91,7 @@ export function BoardHeader(props: {
           }
         >
           <Icon name="lock" />
-          {offline() ? 'Offline · read only' : 'View only'}
+          <span class="max-sm:sr-only">{offline() ? 'Offline · read only' : 'View only'}</span>
         </span>
       </Show>
 

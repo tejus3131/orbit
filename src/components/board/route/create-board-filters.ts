@@ -22,8 +22,13 @@ export function createBoardFilters(sync: BoardSync, detail: BoardActions['detail
   const entities = useEntities();
   const filters = createMemo(() => filtersOf(location.search));
   const active = () => filtering(filters());
-  const set = (next: BoardFilters) =>
+  // A card I add while filtered stays visible: adding must never look like
+  // nothing happened. Changing the filter asks the question afresh.
+  const added = new Set<string>();
+  const set = (next: BoardFilters) => {
+    added.clear();
     navigate(location.pathname + withFilters(location.search, next), { replace: true });
+  };
   const toggle = (kind: FilterKind, value: string) => {
     const has = filters()[kind].includes(value);
     set({
@@ -39,9 +44,6 @@ export function createBoardFilters(sync: BoardSync, detail: BoardActions['detail
       .map((team) => team.id);
     return person ? [person, ...groups] : groups;
   };
-  // A card I add while filtered stays visible: adding must never look like
-  // nothing happened.
-  const added = new Set<string>();
   const keep = (clientOp: string) => added.add(clientOp);
   const shows = (card: CardView) => {
     if (!active()) return true;

@@ -4,7 +4,7 @@
 // own module so the route stays a wiring file (L5 rule 6); the JSX is the
 // route's, verbatim — every read still happens through the same
 // accessors, and the drag handlers still run the route's drag state.
-import { For, Show } from 'solid-js';
+import { createMemo, For, Show } from 'solid-js';
 
 import { AddList } from '../AddList';
 import { BoardColumn } from '../BoardColumn';
@@ -62,15 +62,17 @@ export function BoardColumns(props: {
       >
         <For each={props.view().lists}>
           {(list) => {
-            const all = () =>
+            const all = createMemo(() =>
               columnCards({
                 cardsOfList: entities.cardsOfList,
                 viewCards: props.view().cards,
                 isTemp: (cardId) => props.engine.isTemp(cardId),
                 listId: list.id,
-              });
-            const shown = () =>
-              props.filters.active() ? all().filter(props.filters.shows) : all();
+              }),
+            );
+            const shown = createMemo(() =>
+              props.filters.active() ? all().filter(props.filters.shows) : all(),
+            );
             return (
               <BoardColumn
                 list={list}

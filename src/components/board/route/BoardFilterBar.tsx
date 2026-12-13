@@ -48,22 +48,25 @@ function options(detail: ReturnType<BoardActions['detail']>): [string, Option[]]
 }
 
 export function FilterButtons(props: { state: BoardFilterState; detail: BoardActions['detail'] }) {
+  const toggleMine = () =>
+    props.state.set({ ...props.state.filters(), mine: !props.state.filters().mine });
   return (
     <>
-      <Button
-        variant="ghost"
-        size="sm"
-        aria-pressed={props.state.filters().mine ? 'true' : 'false'}
-        title="Only cards assigned to me or my teams"
-        onClick={() =>
-          props.state.set({ ...props.state.filters(), mine: !props.state.filters().mine })
-        }
-      >
-        <Show when={props.state.filters().mine}>
-          <Icon name="check" />
-        </Show>
-        Mine
-      </Button>
+      {/* On phones the board title needs the room: Mine lives in the popover. */}
+      <span class="max-sm:hidden">
+        <Button
+          variant="ghost"
+          size="sm"
+          aria-pressed={props.state.filters().mine ? 'true' : 'false'}
+          title="Only cards assigned to me or my teams"
+          onClick={toggleMine}
+        >
+          <Show when={props.state.filters().mine}>
+            <Icon name="check" />
+          </Show>
+          Mine
+        </Button>
+      </span>
       <Popover
         variant="ghost"
         label="Filter cards"
@@ -75,6 +78,9 @@ export function FilterButtons(props: { state: BoardFilterState; detail: BoardAct
         }
       >
         <div class="flex max-h-[60vh] flex-col gap-orb-3 overflow-y-auto">
+          <div class="sm:hidden">
+            <Checkbox label="Mine" checked={props.state.filters().mine} onChange={toggleMine} />
+          </div>
           <For each={options(props.detail())}>
             {([title, list]) => (
               <Show when={list.length > 0}>
@@ -104,6 +110,22 @@ export function FilterChips(props: { state: BoardFilterState; detail: BoardActio
     options(props.detail())
       .flatMap(([, list]) => list)
       .filter((option) => props.state.filters()[option.kind].includes(option.value));
+  // A link can name a tag or person that is gone: say so, and let it be removed.
+  // Not before the workspace has loaded, when nothing is known yet.
+  const unknown = () => {
+    if (props.detail().members.length === 0) return [];
+    const known = new Set(
+      options(props.detail())
+        .flatMap(([, list]) => list)
+        .map((option) => option.value),
+    );
+    return (['people', 'tags', 'priorities'] as const).flatMap((kind) =>
+      props.state
+        .filters()
+        [kind].filter((value) => !known.has(value))
+        .map((value) => ({ kind, value })),
+    );
+  };
   return (
     <Show when={props.state.active()}>
       <div class="flex shrink-0 flex-wrap items-center gap-orb-2 border-b border-orb-line px-orb-4 py-orb-2 text-orb-sm text-orb-text-2">
@@ -119,6 +141,14 @@ export function FilterChips(props: { state: BoardFilterState; detail: BoardActio
             <Chip
               label={option.label}
               onRemove={() => props.state.toggle(option.kind, option.value)}
+            />
+          )}
+        </For>
+        <For each={unknown()}>
+          {(filter) => (
+            <Chip
+              label="Unknown filter"
+              onRemove={() => props.state.toggle(filter.kind, filter.value)}
             />
           )}
         </For>
