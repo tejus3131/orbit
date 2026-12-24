@@ -28,6 +28,7 @@ import { PictureNameSection } from '../../components/profile/PictureNameSection'
 import { McpConnectionsSection } from '../../components/profile/McpConnectionsSection';
 import { PasskeySection } from '../../components/profile/PasskeySection';
 import { SecuritySection } from '../../components/profile/SecuritySection';
+import { AgentNoticesSection } from '../../components/profile/AgentNoticesSection';
 import { WorkHoursSection } from '../../components/profile/WorkHoursSection';
 import { YourDataSection } from '../../components/profile/YourDataSection';
 import { DangerZone } from '../../components/profile/DangerZone';
@@ -91,6 +92,7 @@ export default function AccountPage(props: RouteProps<'/home/:section'>) {
                       </p>
                     </Match>
                     <Match when={name() === 'notifications'}>
+                      <AgentNoticesSection />
                       <WorkHoursSection />
                     </Match>
                     <Match when={name() === 'appearance'}>

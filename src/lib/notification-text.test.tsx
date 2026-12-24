@@ -44,3 +44,15 @@ describe('notificationLine degrades instead of throwing', () => {
     expect(agentLine.text.endsWith('using Agent')).toBe(true);
   });
 });
+
+describe('an agent', () => {
+  const mention = { ...row('mention'), agent: true, card_number: 12 };
+
+  it('of mine is "Your agent", never my own name', () => {
+    expect(notificationLine(mention, 'a1').text).toBe('Your agent mentioned you on #12');
+  });
+
+  it('of someone else is them, using one', () => {
+    expect(notificationLine(mention, 'me').text).toBe('Tejus mentioned you on #12 using Agent');
+  });
+});

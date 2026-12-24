@@ -1,6 +1,7 @@
 // How the inbox reads: several events on one thing are one item (journeys:
 // Notifications, K2). Requests and invites each need their own answer, so
 // they never fold.
+import { actorOf } from './notification-text';
 import type { NotificationRow } from './notifications';
 
 export type InboxFilter = 'all' | 'mentions' | 'assigned' | 'requests' | 'invites';
@@ -41,8 +42,8 @@ export function groupRows(rows: NotificationRow[]): InboxGroup[] {
 }
 
 /** "Asha and 1 more on #12" when several people touched one thing, else null. */
-export function crowdLine(group: InboxGroup): string | null {
-  const names = [...new Set(group.rows.map((row) => row.actor_name ?? 'Someone'))];
+export function crowdLine(group: InboxGroup, meId: string | null): string | null {
+  const names = [...new Set(group.rows.map((row) => actorOf(row, meId)))];
   if (names.length < 2) return null;
   const row = group.rows[0]!;
   const where = row.card_number !== null ? `#${row.card_number}` : (row.board_name ?? 'a board');
