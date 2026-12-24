@@ -52,7 +52,9 @@ ghosts on the board.
 ## MCP surface
 
 `set_status` (`emoji` ≤ 4, `label` ≤ 60, `dnd`), in the account bucket
-(`profile.update`). `get_me` / `get_user` return profile data.
+(`profile.update`). `set_work_hours`, `save_status_preset` and
+`delete_status_preset` are a tick of their own (`profile.hours`, `0153`).
+`get_me` / `get_user` return profile data.
 
 ## Network & failure behaviour
 

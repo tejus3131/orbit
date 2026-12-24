@@ -50,4 +50,20 @@ export const chatTools: ToolDef[] = [
     },
     op: 'list_board_messages',
   },
+  {
+    name: 'set_chat_level',
+    description:
+      "Set which messages of a board's chat, or of one card's comments, notify you: all, mentions_team (you and your teams, the default), direct (only you), none.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        board_id: { type: 'string', format: 'uuid' },
+        card_id: { type: 'string', format: 'uuid', description: 'Instead of board_id.' },
+        level: { type: 'string', enum: ['all', 'mentions_team', 'direct', 'none'] },
+      },
+      required: ['level'],
+      additionalProperties: false,
+    },
+    op: 'set_chat_level',
+  },
 ];

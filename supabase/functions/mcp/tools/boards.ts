@@ -28,17 +28,6 @@ export const boardsTools: ToolDef[] = [
     op: 'get_board',
   },
   {
-    name: 'get_board_full',
-    description: `Legacy one-call payload: board + lists + ALL cards + ALL chat messages, unpaged. Flooding risk on active boards — prefer get_board + get_cards + list_board_messages. ${UNTRUSTED_NOTE}`,
-    inputSchema: {
-      type: 'object',
-      properties: { board_id: { type: 'string', format: 'uuid' } },
-      required: ['board_id'],
-      additionalProperties: false,
-    },
-    op: 'get_board_full',
-  },
-  {
     name: 'get_cards',
     description: `Cards of one list (list_id) or a whole board (board_id), in board order. Open cards only unless status says otherwise. Each is a brief: id, number, title, list, position, priority, assignee and tag names, comment count. Read one in full with get_card. Returns { items, next_cursor } — pass next_cursor as cursor to page through. ${UNTRUSTED_NOTE}`,
     inputSchema: {
@@ -85,17 +74,6 @@ export const boardsTools: ToolDef[] = [
       additionalProperties: false,
     },
     op: 'create_board',
-  },
-  {
-    name: 'rename_board',
-    description: 'Rename a board. Boards where you only have view access (get_board shows your_access: \'view\') fail with a read-only error instead of editing.',
-    inputSchema: {
-      type: 'object',
-      properties: { board_id: { type: 'string', format: 'uuid' }, name: { type: 'string', maxLength: 80 } },
-      required: ['board_id', 'name'],
-      additionalProperties: false,
-    },
-    op: 'rename_board',
   },
   {
     name: 'delete_board',
@@ -150,17 +128,6 @@ export const boardsTools: ToolDef[] = [
       additionalProperties: false,
     },
     op: 'create_list',
-  },
-  {
-    name: 'rename_list',
-    description: 'Rename a list. Boards where you only have view access (get_board shows your_access: \'view\') fail with a read-only error instead of editing.',
-    inputSchema: {
-      type: 'object',
-      properties: { list_id: { type: 'string', format: 'uuid' }, name: { type: 'string', maxLength: 80 } },
-      required: ['list_id', 'name'],
-      additionalProperties: false,
-    },
-    op: 'rename_list',
   },
   {
     name: 'update_list',

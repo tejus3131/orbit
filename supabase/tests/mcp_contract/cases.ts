@@ -22,16 +22,13 @@ import { assert, assertError, missingId, tokens, world, type ToolResult } from '
 export const ALL_TOOLS: string[] = [
   'list_boards',
   'get_board',
-  'get_board_full',
   'get_cards',
   'get_card',
   'create_board',
-  'rename_board',
   'delete_board',
   'revive_board',
   'update_board',
   'create_list',
-  'rename_list',
   'update_list',
   'delete_list',
   'create_card',
@@ -41,7 +38,8 @@ export const ALL_TOOLS: string[] = [
   'rename_tag',
   'merge_tags',
   'move_card',
-  'delete_card',
+  'resolve_card',
+  'unresolve_card',
   'add_comment',
   'edit_comment',
   'delete_comment',
@@ -50,6 +48,7 @@ export const ALL_TOOLS: string[] = [
   'search',
   'check_mention_access',
   'grant_board_access',
+  'set_board_access',
   'request_board_access',
   'resolve_access_request',
   'get_me',
@@ -58,29 +57,39 @@ export const ALL_TOOLS: string[] = [
   'list_workspace_members',
   'get_user',
   'list_pending_invites',
+  'revoke_invite',
+  'update_member_role',
   'create_workspace',
+  'update_workspace',
   'list_teams',
   'create_team',
   'update_team',
+  'delete_team',
+  'reinstate_team',
   'add_team_member',
+  'set_team_member_role',
   'remove_team_member',
   'post_board_message',
   'edit_board_message',
   'delete_board_message',
   'list_board_messages',
+  'set_chat_level',
   'invite_member',
   'list_notifications',
   'mark_notification_read',
   'mark_notification_unread',
   'mark_all_notifications_read',
   'set_status',
+  'set_work_hours',
+  'save_status_preset',
+  'delete_status_preset',
 ];
 
 type Args = () => Record<string, unknown>;
 
 type HappyCase = {
   args: Args;
-  /** The happy contract IS the documented refusal (delete_card). */
+  /** Set when the happy contract IS a documented refusal. */
   error?: string;
   /** Shape assertion on the op's data payload (happy cases without `error`). */
   check?: (data: Record<string, unknown>) => void;
@@ -150,19 +159,6 @@ export const CASES: Record<string, ToolCases> = {
     invalid: { args: () => ({ board_id: missingId() }), code: 'NOT_FOUND' },
     scope: { args: () => ({ board_id: world.board2 }), token: 'readOnly', code: 'OUT_OF_SCOPE' },
   },
-  get_board_full: {
-    happy: {
-      args: () => ({ board_id: world.board }),
-      check: (d) => {
-        assert((d.board as Record<string, unknown>)?.id === world.board, 'data.board.id mismatch');
-        for (const key of ['lists', 'cards', 'messages']) {
-          assert(Array.isArray(d[key]), `data.${key} is not an array`);
-        }
-      },
-    },
-    invalid: { args: () => ({ board_id: missingId() }), code: 'NOT_FOUND' },
-    scope: { args: () => ({ board_id: world.board2 }), token: 'readOnly', code: 'OUT_OF_SCOPE' },
-  },
   get_cards: {
     happy: {
       args: () => ({ list_id: world.list }),
@@ -213,23 +209,6 @@ export const CASES: Record<string, ToolCases> = {
       code: 'OUT_OF_SCOPE',
     },
   },
-  rename_board: {
-    happy: {
-      args: () => ({ board_id: world.board, name: 'Contract board' }),
-      check: (d) => {
-        assert(
-          d.board_id === world.board && d.name === 'Contract board',
-          'rename payload mismatch',
-        );
-      },
-    },
-    invalid: { args: () => ({ board_id: missingId(), name: 'x' }), code: 'NOT_FOUND' },
-    scope: {
-      args: () => ({ board_id: world.board2, name: 'x' }),
-      token: 'readOnly',
-      code: 'OUT_OF_SCOPE',
-    },
-  },
   delete_board: {
     happy: {
       args: () => ({ board_id: world.boardDel }),
@@ -275,20 +254,6 @@ export const CASES: Record<string, ToolCases> = {
     invalid: { args: () => ({ board_id: missingId(), name: 'x' }), code: 'NOT_FOUND' },
     scope: {
       args: () => ({ board_id: world.board2, name: 'x' }),
-      token: 'readOnly',
-      code: 'OUT_OF_SCOPE',
-    },
-  },
-  rename_list: {
-    happy: {
-      args: () => ({ list_id: world.list, name: 'Probe list' }),
-      check: (d) => {
-        assert(d.list_id === world.list && d.name === 'Probe list', 'rename_list payload mismatch');
-      },
-    },
-    invalid: { args: () => ({ list_id: missingId(), name: 'x' }), code: 'NOT_FOUND' },
-    scope: {
-      args: () => ({ list_id: world.list2b, name: 'x' }),
       token: 'readOnly',
       code: 'OUT_OF_SCOPE',
     },
@@ -445,12 +410,6 @@ export const CASES: Record<string, ToolCases> = {
       token: 'readOnly',
       code: 'OUT_OF_SCOPE',
     },
-  },
-  delete_card: {
-    // The tool's CONTRACT is the documented refusal (the time capsule).
-    happy: { args: () => ({ card_id: world.card }), error: 'ORB_PRECONDITION' },
-    invalid: { args: () => ({ card_id: missingId() }), code: 'NOT_FOUND' },
-    scope: { args: () => ({ card_id: world.card2b }), token: 'readOnly', code: 'OUT_OF_SCOPE' },
   },
   add_comment: {
     happy: {
@@ -629,11 +588,6 @@ export const CASES: Record<string, ToolCases> = {
     invalid: {
       args: () => ({ bogus: 'x' }),
       code: 'VALIDATION',
-      // inputSchema says additionalProperties: false, but no layer
-      // validates arguments — unknown keys ride through to the op and
-      // are ignored. Expected once arguments are validated.
-      expectedFailure:
-        'get_me ignores unknown arguments; inputSchema (additionalProperties: false) is not enforced',
     },
     scope: { args: () => ({}), token: 'none', code: 'OUT_OF_SCOPE' },
   },
@@ -647,10 +601,6 @@ export const CASES: Record<string, ToolCases> = {
     invalid: {
       args: () => ({}),
       code: 'VALIDATION',
-      // display_name is required in inputSchema, but a missing value is
-      // not validated anywhere — the op returns the current profile.
-      expectedFailure:
-        'update_me without the required display_name returns ok instead of a typed ORB_ error',
     },
     scope: { args: () => ({ display_name: 'x' }), token: 'none', code: 'OUT_OF_SCOPE' },
   },
@@ -725,10 +675,6 @@ export const CASES: Record<string, ToolCases> = {
     invalid: {
       args: () => ({}),
       code: 'VALIDATION',
-      // name is required in inputSchema, but a missing name falls back
-      // to 'Untitled' in the op — no validation error is raised.
-      expectedFailure:
-        'create_workspace without the required name returns ok (defaults to Untitled) instead of a typed ORB_ error',
     },
     scope: { args: () => ({ name: 'x' }), token: 'none', code: 'OUT_OF_SCOPE' },
   },
@@ -961,10 +907,6 @@ export const CASES: Record<string, ToolCases> = {
     invalid: {
       args: () => ({ bogus: 'x' }),
       code: 'VALIDATION',
-      // No arguments exist to invalidate; the schema's
-      // additionalProperties: false is not enforced (same as get_me).
-      expectedFailure:
-        'mark_all_notifications_read ignores unknown arguments; inputSchema is not enforced',
     },
     scope: { args: () => ({}), token: 'none', code: 'OUT_OF_SCOPE' },
   },
@@ -983,6 +925,204 @@ export const CASES: Record<string, ToolCases> = {
       code: 'VALIDATION',
     },
     scope: { args: () => ({ emoji: '🚀' }), token: 'none', code: 'OUT_OF_SCOPE' },
+  },
+  resolve_card: {
+    happy: {
+      args: () => ({ card_id: world.cardOther }),
+      check: (d) => {
+        assert(
+          d.card_id === world.cardOther && d.resolved === true,
+          'resolve_card payload mismatch',
+        );
+      },
+    },
+    invalid: { args: () => ({ card_id: missingId() }), code: 'NOT_FOUND' },
+    scope: { args: () => ({ card_id: world.card2b }), token: 'readOnly', code: 'OUT_OF_SCOPE' },
+  },
+  unresolve_card: {
+    happy: {
+      args: () => ({ card_id: world.cardOther }),
+      check: (d) => {
+        assert(
+          d.card_id === world.cardOther && d.resolved === false,
+          'unresolve_card payload mismatch',
+        );
+      },
+    },
+    invalid: { args: () => ({ card_id: missingId() }), code: 'NOT_FOUND' },
+    scope: { args: () => ({ card_id: world.card2b }), token: 'readOnly', code: 'OUT_OF_SCOPE' },
+  },
+  set_board_access: {
+    happy: {
+      args: () => ({ board_id: world.board, user_id: world.member, access: 'view' }),
+      check: (d) => {
+        assert(
+          d.user_id === world.member && d.access === 'view',
+          'set_board_access payload mismatch',
+        );
+      },
+    },
+    invalid: { args: () => ({ board_id: world.board, user_id: world.member }), code: 'VALIDATION' },
+    scope: {
+      args: () => ({ board_id: world.board2, user_id: world.member, access: 'view' }),
+      token: 'readOnly',
+      code: 'OUT_OF_SCOPE',
+    },
+  },
+  revoke_invite: {
+    happy: {
+      args: () => ({ invite_id: world.invite }),
+      check: (d) => {
+        assert(
+          d.invite_id === world.invite && d.revoked === true,
+          'revoke_invite payload mismatch',
+        );
+      },
+    },
+    invalid: { args: () => ({ invite_id: missingId() }), code: 'NOT_FOUND' },
+    scope: { args: () => ({ invite_id: world.invite2b }), token: 'readOnly', code: 'OUT_OF_SCOPE' },
+  },
+  update_member_role: {
+    happy: {
+      args: () => ({ workspace_id: world.ws1, user_id: world.member, role: 'member' }),
+      check: (d) => {
+        assert(
+          d.user_id === world.member && d.role === 'member',
+          'update_member_role payload mismatch',
+        );
+      },
+    },
+    invalid: {
+      args: () => ({ workspace_id: world.ws1, user_id: world.owner, role: 'member' }),
+      code: 'VALIDATION',
+    },
+    scope: {
+      args: () => ({ workspace_id: world.ws2, user_id: world.member, role: 'member' }),
+      token: 'readOnly',
+      code: 'OUT_OF_SCOPE',
+    },
+  },
+  update_workspace: {
+    happy: {
+      args: () => ({ workspace_id: world.ws1, board_creation: 'everyone' }),
+      check: (d) => {
+        assert(
+          d.workspace_id === world.ws1 && d.board_creation === 'everyone',
+          'update_workspace payload mismatch',
+        );
+      },
+    },
+    invalid: {
+      args: () => ({ workspace_id: world.ws1, board_creation: 'nobody' }),
+      code: 'VALIDATION',
+    },
+    scope: {
+      args: () => ({ workspace_id: world.ws2, name: 'x' }),
+      token: 'readOnly',
+      code: 'OUT_OF_SCOPE',
+    },
+  },
+  delete_team: {
+    happy: {
+      args: () => ({ team_id: world.teamDel }),
+      check: (d) => {
+        assert(
+          d.team_id === world.teamDel && d.deactivated === true,
+          'delete_team payload mismatch',
+        );
+      },
+    },
+    invalid: { args: () => ({ team_id: missingId() }), code: 'NOT_FOUND' },
+    scope: { args: () => ({ team_id: world.team2b }), token: 'readOnly', code: 'OUT_OF_SCOPE' },
+  },
+  reinstate_team: {
+    happy: {
+      args: () => ({ team_id: world.teamDel }),
+      check: (d) => {
+        assert(
+          d.team_id === world.teamDel && d.reinstated === true,
+          'reinstate_team payload mismatch',
+        );
+      },
+    },
+    invalid: { args: () => ({ team_id: missingId() }), code: 'NOT_FOUND' },
+    scope: { args: () => ({ team_id: world.team2b }), token: 'readOnly', code: 'OUT_OF_SCOPE' },
+  },
+  set_team_member_role: {
+    happy: {
+      args: () => ({ team_id: world.team, user_id: world.member, role: 'admin' }),
+      check: (d) => {
+        assert(
+          d.user_id === world.member && d.role === 'admin',
+          'set_team_member_role payload mismatch',
+        );
+      },
+    },
+    invalid: {
+      args: () => ({ team_id: world.team, user_id: missingId(), role: 'admin' }),
+      code: 'NOT_FOUND',
+    },
+    scope: {
+      args: () => ({ team_id: world.team2b, user_id: world.member, role: 'admin' }),
+      token: 'readOnly',
+      code: 'OUT_OF_SCOPE',
+    },
+  },
+  set_chat_level: {
+    happy: {
+      args: () => ({ board_id: world.board, level: 'direct' }),
+      check: (d) => {
+        assert(
+          d.board_id === world.board && d.level === 'direct',
+          'set_chat_level payload mismatch',
+        );
+      },
+    },
+    invalid: { args: () => ({ board_id: world.board, level: 'loud' }), code: 'VALIDATION' },
+    scope: {
+      args: () => ({ board_id: world.board2, level: 'direct' }),
+      token: 'readOnly',
+      code: 'OUT_OF_SCOPE',
+    },
+  },
+  set_work_hours: {
+    happy: {
+      args: () => ({ start: '09:00', end: '17:30', workdays: [1, 2] }),
+      check: (d) => {
+        assert(
+          d.work_start === '09:00' && d.work_end === '17:30',
+          'set_work_hours payload mismatch',
+        );
+      },
+    },
+    invalid: { args: () => ({ start: '9am' }), code: 'VALIDATION' },
+    scope: { args: () => ({ start: '09:00' }), token: 'none', code: 'OUT_OF_SCOPE' },
+  },
+  save_status_preset: {
+    happy: {
+      args: () => ({ emoji: '🎧', label: 'Focus', dnd: true }),
+      check: (d) => {
+        assert(
+          Array.isArray(d.presets) && d.presets.length === 1,
+          'save_status_preset payload mismatch',
+        );
+      },
+    },
+    invalid: { args: () => ({ emoji: '🎧' }), code: 'VALIDATION' },
+    scope: { args: () => ({ emoji: '🎧', label: 'x' }), token: 'none', code: 'OUT_OF_SCOPE' },
+  },
+  delete_status_preset: {
+    happy: {
+      args: () => ({ index: 0 }),
+      check: (d) => {
+        assert(
+          Array.isArray(d.presets) && d.presets.length === 0,
+          'delete_status_preset payload mismatch',
+        );
+      },
+    },
+    invalid: { args: () => ({}), code: 'VALIDATION' },
+    scope: { args: () => ({ index: 0 }), token: 'none', code: 'OUT_OF_SCOPE' },
   },
 };
 

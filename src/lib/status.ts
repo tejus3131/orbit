@@ -207,7 +207,6 @@ async function writeWorkHours(input: {
   if (!user) throw new AuthRequiredError();
   // One write path (ADR-5): the op writes all three fields in one go
   // (absent workdays keeps the Mon–Fri default, like the app's writer).
-  // No MCP tool calls it yet.
   const { error } = await supabase.rpc('mcp_set_work_hours', {
     p_user_id: user.id,
     p_arg: {

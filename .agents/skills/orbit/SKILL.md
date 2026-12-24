@@ -16,8 +16,10 @@ timelines and notifications like it does for a human.
 1. `get_me` — who you are (and whose permissions you carry).
 2. `list_workspaces` — the connection is **permission-scoped**: your human
    picked which workspaces and, per entity, which actions (read, create,
-   update, delete). If you can't find something or a write is denied, ask
-   your human to widen the connection's access on the connections page.
+   update, delete). Connecting tells you which workspaces those are. If a
+   workspace or a tool is missing, ask your human to tick it on the
+   connection's page and **reconnect you**: tools are listed once, when you
+   connect.
 3. `list_boards` → `get_board` (board + its lists) → `get_cards` (a list or
    the whole board) → `get_card` for the one you will work on.
 
@@ -111,6 +113,10 @@ with no position appends atomically, and the response carries where it landed.
   (same for `create_list`). You never need to compute a position.
 - `move_card(card_id, list_id)` without a position appends at the end. With
   a position it is absolute (whole numbers: 1, 2, 3…).
+- Finished, or no longer wanted? `resolve_card`. Cards are never deleted;
+  `unresolve_card` reopens one. `delete_board` and `delete_team` can be
+  undone too (`revive_board`, `reinstate_team`).
+- Rename with `update_board`, `update_list` and `update_team`.
 - Card numbers (`number`) are the human-facing ids (#12 style), stable
   across moves; search supports `query: "#12"`.
 - `update_card` assignees/tag_ids are FULL replacement sets — read the
@@ -129,6 +135,20 @@ Rename or merge instead (`rename_tag` for edits, owner/admin only;
 `merge_tags` moves card links to the target and removes the source —
 the one deliberate removal). Tags ride on cards via
 `update_card` `tag_ids` or `search(tag_id: ...)`.
+
+## People, access and settings
+
+These act on other people. Do them when your human asked for exactly that,
+never as a step you worked out on the way.
+
+- `set_board_access` sets one person or team to edit, view or none. For
+  "they can't see my mention" use `grant_board_access`.
+- `update_member_role`, `set_team_member_role`, `revoke_invite`,
+  `update_workspace`: your human's own role decides.
+- `user_id` is the account `id` from `list_workspace_members`; mentions and
+  assignees take `person_id`.
+- Your human's own settings: `set_chat_level` (a board or a card),
+  `set_work_hours`, `save_status_preset`.
 
 ## Notifications
 
@@ -172,6 +192,8 @@ unexpected (a malformed id, for example): read it and don't retry blindly.
 - `ORB_NOT_FOUND` — the row doesn't exist for this caller: deleted
   already, or never visible. Re-read the latest state instead of
   retrying the same call.
+- `ORB_VALIDATION` — the arguments: one is missing, misspelled or not an
+  allowed value. The message names it and what the tool takes.
 - `ORB_PRECONDITION` — a state to change first: a list or board that
   still holds cards, a resolved card. Do what the reason describes,
   then retry.

@@ -184,10 +184,10 @@ tools/list order):
   `get_cards`), so existing connections get it at once.
 - `tools/list` only delivers tools the token may run (`opAllowed`), and
   `tools/call` re-checks before calling `mcp_exec`.
-- An op with **no** TOOLS entry can't be reached by agents. Today
-  `resolve_card` / `unresolve_card` exist in `mcp_exec` and in the
-  permission taxonomy, but have no tool. `delete_card`'s description
-  tells agents to "use resolve_card instead", and they can't.
+- An op with **no** TOOLS entry can't be reached by agents.
+- Arguments are held to the `inputSchema` before the op runs
+  (`arguments.ts`): required, unknown, `enum`, `maxLength`, `pattern`. Say
+  there what the op accepts, and an agent gets told what it got wrong.
 - `pr-intel` posts a comment listing added and removed tools
   ([ci-cd.md](../runbooks/ci-cd.md) W1b). `pnpm check:functions` runs the same
   `deno check` CI runs. It's also part of `pnpm preflight:full`.

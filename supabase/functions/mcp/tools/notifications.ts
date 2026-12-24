@@ -86,4 +86,53 @@ export const notificationsTools: ToolDef[] = [
     },
     op: 'set_status',
   },
+  {
+    name: 'set_work_hours',
+    description:
+      'Set your work hours. Outside them only direct mentions reach you. Replaces the whole setting: leave out start and end to turn work hours off. get_me shows the current ones.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        start: { type: 'string', pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$', description: '24-hour, like 09:30.' },
+        end: { type: 'string', pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$' },
+        workdays: {
+          type: 'array',
+          items: { type: 'integer', enum: [1, 2, 3, 4, 5, 6, 7] },
+          description: '1 is Monday, 7 is Sunday. Default Monday to Friday.',
+        },
+      },
+      additionalProperties: false,
+    },
+    op: 'set_work_hours',
+  },
+  {
+    name: 'save_status_preset',
+    description:
+      'Save a status to pick again later (up to 8). It does not set it: use set_status for that.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        emoji: { type: 'string', maxLength: 4 },
+        label: { type: 'string', maxLength: 60 },
+        dnd: { type: 'boolean' },
+      },
+      required: ['emoji', 'label'],
+      additionalProperties: false,
+    },
+    op: 'save_status_preset',
+  },
+  {
+    name: 'delete_status_preset',
+    description:
+      'Remove a saved status by its place in the presets get_me returns, counting from 0.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        index: { type: 'integer', minimum: 0 },
+      },
+      required: ['index'],
+      additionalProperties: false,
+    },
+    op: 'delete_status_preset',
+  },
 ];
