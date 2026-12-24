@@ -210,7 +210,7 @@ export const TOOLS: { name: string; args: string; returns: string; note?: string
     note: "needs the board's access delegation or workspace owner/admin",
   },
   {
-    name: 'set_board_access',
+    name: 'change_board_access',
     args: 'board_id, user_id or team_id, access',
     returns: 'the access now',
     note: 'edit | view | none; owners/admins, or whoever the board lets manage access',

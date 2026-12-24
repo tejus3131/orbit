@@ -164,7 +164,7 @@ async function writeStatusPreset(preset: StatusPreset): Promise<MyStatus> {
   if (!user) throw new AuthRequiredError();
   // One write path (ADR-5): the read-modify-write the old TS writer did
   // (read presets, replace the matching one, cap at 8) is the op's —
-  // atomic now, identical on both surfaces. No MCP tool calls it yet.
+  // atomic now, identical on both surfaces.
   const { error } = await supabase.rpc('mcp_save_status_preset', {
     p_user_id: user.id,
     p_arg: {
@@ -185,7 +185,7 @@ async function removeStatusPreset(index: number): Promise<MyStatus> {
   const user = await requireUser(supabase);
   if (!user) throw new AuthRequiredError();
   // One write path (ADR-5): the op drops the preset at the index and
-  // keeps the rest in order. No MCP tool calls it yet.
+  // keeps the rest in order.
   const { error } = await supabase.rpc('mcp_delete_status_preset', {
     p_user_id: user.id,
     p_arg: { index } as never,

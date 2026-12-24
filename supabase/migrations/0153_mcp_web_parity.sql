@@ -5,38 +5,6 @@
 -- call them. Each keeps its own permission check, and asks the connection
 -- for its own op. No table, policy or row changes.
 
-CREATE OR REPLACE FUNCTION public.mcp_set_team_member_role(p_user_id uuid, p_arg jsonb DEFAULT '{}'::jsonb, p_scope uuid[] DEFAULT NULL::uuid[], p_ws_ops jsonb DEFAULT NULL::jsonb)
- RETURNS jsonb
- LANGUAGE plpgsql
- SET search_path TO 'public'
-AS $function$
-declare
-  v_team uuid := (p_arg->>'team_id')::uuid;
-  v_user uuid := (p_arg->>'user_id')::uuid;
-  v_role text := case when p_arg->>'role' = 'admin' then 'admin' else 'member' end;
-begin
-  -- The per-op contract (ADR-5): the caller's RLS context, the acting
-  -- user pinned to the JWT subject.
-  if not public.mcp_caller_ok(p_user_id) then
-    perform public.orb_raise('FORBIDDEN', 'unknown user', jsonb_build_object('entity', 'user'));
-  end if;
-  if not public.mcp_scope_ok(p_scope, (select t.workspace_id from public.teams t where t.id = v_team))
-       or not public.mcp_op_ok(p_ws_ops, 'set_team_member_role', (select t.workspace_id from public.teams t where t.id = v_team)) then
-    perform public.orb_raise('OUT_OF_SCOPE', 'this connection does not have that permission in this workspace', jsonb_build_object('entity', 'connection'));
-  end if;
-  update public.team_members set role = v_role
-  where team_id = v_team and user_id = v_user;
-  -- Nothing changed: the person is not on the team, or the caller may not
-  -- manage it. It used to answer ok.
-  if not found then
-    perform public.orb_raise('NOT_FOUND', 'that person is not on this team, or you cannot manage it', jsonb_build_object('entity', 'team'));
-  end if;
-  return jsonb_build_object('ok', true, 'data', jsonb_build_object(
-    'team_id', v_team, 'user_id', v_user, 'role', v_role, 'updated', true));
-
-end;
-$function$;
-
 CREATE OR REPLACE FUNCTION public.mcp_list_teams(p_user_id uuid, p_arg jsonb DEFAULT '{}'::jsonb, p_scope uuid[] DEFAULT NULL::uuid[], p_ws_ops jsonb DEFAULT NULL::jsonb)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -506,7 +474,7 @@ begin
     when 'set_status' then
       return public.mcp_set_status(p_user_id, p_arg, v_scope, p_ws_ops);
 
-    when 'set_board_access' then
+    when 'change_board_access' then
       return public.mcp_change_board_access(p_user_id, p_arg, v_scope, p_ws_ops);
 
     when 'set_chat_level' then

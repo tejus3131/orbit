@@ -48,7 +48,7 @@ export const ALL_TOOLS: string[] = [
   'search',
   'check_mention_access',
   'grant_board_access',
-  'set_board_access',
+  'change_board_access',
   'request_board_access',
   'resolve_access_request',
   'get_me',
@@ -952,13 +952,13 @@ export const CASES: Record<string, ToolCases> = {
     invalid: { args: () => ({ card_id: missingId() }), code: 'NOT_FOUND' },
     scope: { args: () => ({ card_id: world.card2b }), token: 'readOnly', code: 'OUT_OF_SCOPE' },
   },
-  set_board_access: {
+  change_board_access: {
     happy: {
       args: () => ({ board_id: world.board, user_id: world.member, access: 'view' }),
       check: (d) => {
         assert(
           d.user_id === world.member && d.access === 'view',
-          'set_board_access payload mismatch',
+          'change_board_access payload mismatch',
         );
       },
     },
@@ -1058,10 +1058,7 @@ export const CASES: Record<string, ToolCases> = {
         );
       },
     },
-    invalid: {
-      args: () => ({ team_id: world.team, user_id: missingId(), role: 'admin' }),
-      code: 'NOT_FOUND',
-    },
+    invalid: { args: () => ({ team_id: world.team, user_id: world.member }), code: 'VALIDATION' },
     scope: {
       args: () => ({ team_id: world.team2b, user_id: world.member, role: 'admin' }),
       token: 'readOnly',

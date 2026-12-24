@@ -93,7 +93,7 @@ export const teamsTools: ToolDef[] = [
   {
     name: 'set_team_member_role',
     description:
-      'Make someone on a team a team admin, or a member again.',
+      'Make someone on a team a team admin, or a member again. updated: false means nothing changed: they are not on the team, or you cannot manage it.',
     inputSchema: {
       type: 'object',
       properties: {

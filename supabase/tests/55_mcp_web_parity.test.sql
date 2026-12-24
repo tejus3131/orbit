@@ -37,8 +37,8 @@ insert into ids select 'team', (pg_temp.mcp('ada', 'create_team',
 select throws_ok(format($$select pg_temp.mcp('ada', %L, %L::jsonb, array['get_board'])$$, op, arg::text),
                  'P0001', 'ORB_OUT_OF_SCOPE', op || ': refused without its permission')
 from (values
-  ('set_board_access', jsonb_build_object('board_id', pg_temp.id('board'), 'user_id', pg_temp.id('mia'), 'access', 'view')),
-  ('set_board_access', jsonb_build_object('board_id', pg_temp.id('board'), 'team_id', pg_temp.id('team'), 'access', 'view')),
+  ('change_board_access', jsonb_build_object('board_id', pg_temp.id('board'), 'user_id', pg_temp.id('mia'), 'access', 'view')),
+  ('change_board_access', jsonb_build_object('board_id', pg_temp.id('board'), 'team_id', pg_temp.id('team'), 'access', 'view')),
   ('set_chat_level', jsonb_build_object('board_id', pg_temp.id('board'), 'level', 'all')),
   ('update_workspace', jsonb_build_object('workspace_id', pg_temp.id('ws'), 'name', 'x')),
   ('update_member_role', jsonb_build_object('workspace_id', pg_temp.id('ws'), 'user_id', pg_temp.id('mia'), 'role', 'admin')),
@@ -53,9 +53,9 @@ select throws_ok($$select pg_temp.mcp('mia', 'update_workspace', jsonb_build_obj
 select throws_ok($$select pg_temp.mcp('mia', 'delete_team', jsonb_build_object('team_id', pg_temp.id('team')))$$,
                  'P0001', 'ORB_FORBIDDEN', 'a member cannot delete a team through an agent');
 
--- ── set_board_access ────────────────────────────────────────────────────
+-- ── change_board_access ────────────────────────────────────────────────────
 create function pg_temp.access(p jsonb) returns text language sql as $$
-  select coalesce(pg_temp.mcp('ada', 'set_board_access', jsonb_build_object('board_id', pg_temp.id('board')) || p)->>'access', 'none')
+  select coalesce(pg_temp.mcp('ada', 'change_board_access', jsonb_build_object('board_id', pg_temp.id('board')) || p)->>'access', 'none')
 $$;
 create function pg_temp.mia(p_access text) returns jsonb language sql as $$
   select jsonb_build_object('user_id', pg_temp.id('mia'), 'access', p_access)
@@ -87,8 +87,8 @@ create function pg_temp.listed(p jsonb) returns boolean language sql as $$
   select coalesce(bool_or((i->>'id')::uuid = pg_temp.id('team')), false)
   from jsonb_array_elements(pg_temp.mcp('ada', 'list_teams', jsonb_build_object('workspace_id', pg_temp.id('ws'), 'limit', 200) || p)->'items') i
 $$;
-select throws_ok($$select pg_temp.mcp('ada', 'set_team_member_role', jsonb_build_object('team_id', pg_temp.id('team'), 'user_id', pg_temp.id('mia'), 'role', 'admin'))$$,
-                 'P0001', 'ORB_NOT_FOUND', 'a role for someone not on the team is refused, not ignored');
+select is(pg_temp.mcp('ada', 'set_team_member_role', jsonb_build_object('team_id', pg_temp.id('team'), 'user_id', pg_temp.id('mia'), 'role', 'admin'))->>'updated',
+          'false', 'a role for someone not on the team: the answer says nothing changed');
 select is(pg_temp.mcp('ada', 'delete_team', jsonb_build_object('team_id', pg_temp.id('team')))->>'deactivated', 'true', 'an empty team is deleted');
 select ok(pg_temp.listed('{"deleted":true}') and not pg_temp.listed('{}'), 'it is listed with the deleted ones only');
 select is(pg_temp.mcp('ada', 'reinstate_team', jsonb_build_object('team_id', pg_temp.id('team')))->>'reinstated', 'true', 'and comes back');

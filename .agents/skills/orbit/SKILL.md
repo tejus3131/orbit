@@ -141,7 +141,7 @@ the one deliberate removal). Tags ride on cards via
 These act on other people. Do them when your human asked for exactly that,
 never as a step you worked out on the way.
 
-- `set_board_access` sets one person or team to edit, view or none. For
+- `change_board_access` sets one person or team to edit, view or none. For
   "they can't see my mention" use `grant_board_access`.
 - `update_member_role`, `set_team_member_role`, `revoke_invite`,
   `update_workspace`: your human's own role decides.

@@ -39,7 +39,7 @@ export const accessTools: ToolDef[] = [
     op: 'grant_board_access',
   },
   {
-    name: 'set_board_access',
+    name: 'change_board_access',
     description:
       'Set what one person or one team may do on a board: edit, view, or none (takes away what was given to them directly). Workspace owners/admins, or whoever the board lets manage access. To let someone in because you mentioned them, use grant_board_access: it also delivers the mention.',
     inputSchema: {
@@ -53,7 +53,8 @@ export const accessTools: ToolDef[] = [
       required: ['board_id', 'access'],
       additionalProperties: false,
     },
-    op: 'set_board_access',
+    op: 'change_board_access',
+    grant: 'set_board_access',
   },
   {
     name: 'request_board_access',

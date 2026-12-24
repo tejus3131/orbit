@@ -106,7 +106,7 @@ read it split by kind. Notifications `access_granted`, `access_revoked`.
 
 `list_boards`, `get_board` (both include `your_access`),
 `create_board`, `update_board`, `delete_board` (retires, `#268`),
-`revive_board`, `grant_board_access`, `set_board_access` (a person or a
+`revive_board`, `grant_board_access`, `change_board_access` (a person or a
 team: edit, view or none; `0153`). Permission group `boards`: `create` is offered only
 when the workspace policy allows it, and `delete` (retire & revive)
 needs admin (`src/lib/mcp-permissions.ts`).
