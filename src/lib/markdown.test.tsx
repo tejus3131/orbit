@@ -99,3 +99,11 @@ describe('board chips deep-link with ?chat=', () => {
     expect(text, `${path} must deep-link board chips with ?chat=`).toContain('?chat=${anchor}');
   });
 });
+
+describe('wide tables', () => {
+  it('sit in a box that scrolls and takes keyboard focus', () => {
+    const html = renderMarkdown('| a | b |\n|---|---|\n| 1 | 2 |');
+    expect(chip(html, '.orb-table').getAttribute('tabindex')).toBe('0');
+    expect(chip(html, '.orb-table > table').textContent).toContain('1');
+  });
+});

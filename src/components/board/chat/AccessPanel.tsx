@@ -4,6 +4,7 @@
 // out). A pure move, no behaviour change.
 import { Show } from 'solid-js';
 
+import { Button, IconButton } from '../../ui/Button';
 import type { BlockedMention, BlockedTeam } from '../../../lib/access';
 
 export function AccessPanel(props: {
@@ -26,23 +27,22 @@ export function AccessPanel(props: {
       when={props.blocked.length > 0 || props.blockedTeams.length > 0 || props.accessNote}
       fallback={<span />}
     >
-      <div class="mb-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs dark:border-amber-800 dark:bg-amber-950/50">
+      <div class="mb-2 rounded-orb-md bg-orb-warning-tint p-orb-3 text-orb-sm text-orb-text">
         <Show
           when={props.blocked.length > 0 || props.blockedTeams.length > 0}
           fallback={
-            <p class="flex items-start gap-2 text-amber-800 dark:text-amber-200">
+            <p class="flex items-start gap-2">
               <span class="flex-1">{props.accessNote}</span>
-              <button
-                type="button"
-                class="font-semibold text-amber-500 hover:text-amber-800 dark:hover:text-amber-200"
+              <IconButton
+                icon="x"
+                label="Dismiss"
+                size="sm"
                 onClick={() => props.setAccessNote(null)}
-              >
-                ×
-              </button>
+              />
             </p>
           }
         >
-          <p class="font-semibold text-amber-900 dark:text-amber-100">
+          <p class="font-semibold">
             {[
               ...props.blocked.map((person) => person.name),
               ...props.blockedTeams.map((team) => `@${team.name}`),
@@ -53,35 +53,33 @@ export function AccessPanel(props: {
             <Show
               when={props.accessDelegation || props.isWsAdmin}
               fallback={
-                <button
-                  type="button"
+                <Button
+                  size="sm"
                   disabled={props.accessBusy}
-                  class="rounded-lg bg-indigo-600 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
                   onClick={() => void props.askAdmins()}
                 >
                   {props.accessBusy ? 'Asking…' : 'Ask admins to grant access'}
-                </button>
+                </Button>
               }
             >
-              <button
-                type="button"
+              <Button
+                size="sm"
                 disabled={props.accessBusy}
-                class="rounded-lg bg-indigo-600 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
                 onClick={() => void props.grantAccess()}
               >
                 {props.accessBusy ? 'Granting…' : 'Give access & notify'}
-              </button>
+              </Button>
             </Show>
-            <button
-              type="button"
-              class="rounded-lg px-2.5 py-1.5 text-[11px] font-medium text-amber-700 hover:bg-amber-100 dark:text-amber-300 dark:hover:bg-amber-900"
+            <Button
+              variant="ghost"
+              size="sm"
               onClick={() => {
                 props.setBlocked([]);
                 props.setBlockedTeams([]);
               }}
             >
               Ignore
-            </button>
+            </Button>
           </div>
         </Show>
       </div>

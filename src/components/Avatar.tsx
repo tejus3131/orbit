@@ -27,7 +27,7 @@ export function Avatar(props: {
       fallback={
         <span
           aria-hidden="true"
-          class={`flex select-none items-center justify-center rounded-full bg-indigo-100 font-semibold text-indigo-700 dark:bg-indigo-900 dark:text-indigo-200 ${SIZES[props.size ?? 'md']}`}
+          class={`flex shrink-0 select-none items-center justify-center rounded-full bg-indigo-100 font-semibold text-indigo-700 dark:bg-indigo-900 dark:text-indigo-200 ${SIZES[props.size ?? 'md']}`}
         >
           {initial()}
         </span>
@@ -45,7 +45,7 @@ export function Avatar(props: {
           // Google's image host rejects some referrers; nothing here needs one.
           referrerpolicy="no-referrer"
           onError={() => setFailed(src())}
-          class={`rounded-full object-cover ring-1 ring-neutral-200 dark:ring-neutral-700 ${SIZES[props.size ?? 'md']}`}
+          class={`shrink-0 rounded-full object-cover ring-1 ring-neutral-200 dark:ring-neutral-700 ${SIZES[props.size ?? 'md']}`}
         />
       )}
     </Show>

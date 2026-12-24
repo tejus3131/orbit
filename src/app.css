@@ -178,7 +178,9 @@ textarea:where(:not([data-orb])) {
    comments) — the output of lib/markdown.ts. Self-contained typography for
    the sanitized HTML; safe in light and dark. */
 .prose-card {
-  @apply break-words text-neutral-800 dark:text-neutral-200;
+  @apply text-orb-text;
+  /* A long link or id breaks rather than widening what holds it. */
+  overflow-wrap: anywhere;
 }
 .prose-card > *:first-child {
   margin-top: 0;
@@ -217,32 +219,53 @@ textarea:where(:not([data-orb])) {
   @apply my-0.5;
 }
 .prose-card a {
-  @apply font-medium text-indigo-600 underline decoration-indigo-300 hover:decoration-indigo-500 dark:text-indigo-400 dark:decoration-indigo-700;
+  @apply font-medium text-orb-accent-text underline underline-offset-2;
 }
 .prose-card code {
-  @apply rounded bg-neutral-100 px-1 py-0.5 font-mono text-[0.85em] dark:bg-neutral-800;
+  @apply rounded bg-orb-bg-2 px-1 py-0.5 font-mono text-[0.85em];
 }
 .prose-card pre {
-  @apply overflow-x-auto rounded-lg bg-neutral-100 p-3 text-xs dark:bg-neutral-800;
+  @apply overflow-x-auto rounded-orb-sm bg-orb-bg-2 p-3 text-xs;
 }
 .prose-card pre code {
   @apply bg-transparent p-0;
 }
 .prose-card blockquote {
-  @apply border-l-2 border-neutral-300 pl-3 text-neutral-500 dark:border-neutral-700 dark:text-neutral-400;
+  @apply border-l-2 border-orb-line-2 pl-3 text-orb-text-2;
 }
 .prose-card img {
-  @apply my-2 max-w-full rounded-lg border border-neutral-200 dark:border-neutral-800;
+  @apply my-2 max-w-full rounded-lg border border-orb-line;
 }
 .prose-card table {
-  @apply my-2 w-full border-collapse text-xs;
+  @apply w-full border-collapse text-xs;
 }
 .prose-card th,
 .prose-card td {
-  @apply border border-neutral-200 px-2 py-1 text-left dark:border-neutral-700;
+  @apply border border-orb-line-2 px-2 py-1 text-left align-top;
 }
 .prose-card hr {
-  @apply my-3 border-neutral-200 dark:border-neutral-800;
+  @apply my-3 border-orb-line-2;
+}
+/* A table keeps whole words and scrolls inside its own box; only links and
+   code, which can be one endless word, may break. */
+.prose-card .orb-table {
+  @apply my-2 max-w-full overflow-x-auto;
+}
+.prose-card :is(th, td) {
+  overflow-wrap: break-word;
+}
+.prose-card :is(th, td) :is(a, code) {
+  overflow-wrap: anywhere;
+}
+.prose-card :is(th, td):has(a, code) {
+  min-width: 7rem;
+}
+/* On a message's tinted background, code sits on the page's own surface. */
+.prose-card.orb-bubble :is(code, pre) {
+  @apply bg-orb-surface;
+}
+.prose-card.orb-bubble pre code {
+  @apply bg-transparent;
 }
 /* Embedded video (markdown.ts renders whitelisted hosts as sandboxed
    iframes — the aspect ratio rides inline on the element). */
@@ -265,7 +288,7 @@ textarea:where(:not([data-orb])) {
 }
 .prose-card
   :is(a[data-card-ref], .orb-mention, .orb-all-ref, .orb-board-ref, .orb-card-ref, .orb-tag-ref) {
-  @apply inline-flex items-center text-[0.9em];
+  @apply inline-flex max-w-full items-center text-[0.9em];
 }
 .orb-timeline :is(.orb-mention, .orb-tag-ref, .orb-backlink) {
   @apply cursor-pointer;
@@ -279,7 +302,7 @@ textarea:where(:not([data-orb])) {
 /* The deep-linked chat message (?chat=<message-id>) flashes briefly so
    the click-through lands on something visible. */
 .orb-chat-anchor {
-  @apply rounded-lg bg-indigo-50 ring-1 ring-indigo-300 transition-colors duration-500 dark:bg-indigo-500/10 dark:ring-indigo-500/40;
+  @apply rounded-orb-lg ring-2 ring-orb-accent-strong transition-shadow duration-500;
 }
 /* ── The trail's collapsed description diff (GitHub-style from/to) ────── */
 .orb-diff-toggle {
@@ -323,7 +346,7 @@ textarea:where(:not([data-orb])) {
 }
 /* A reference the viewer can't reach — board name and number stay hidden. */
 .prose-card .orb-locked-ref {
-  @apply inline-flex items-center rounded-md bg-neutral-100 px-1.5 py-0.5 text-[0.85em] font-medium text-neutral-400 dark:bg-neutral-800 dark:text-neutral-500;
+  @apply inline-flex items-center rounded-orb-xs bg-orb-bg-2 px-1.5 py-0.5 text-[0.85em] font-medium text-orb-text-3;
 }
 
 /* ── The mention composer (contenteditable chips) ─────────────────────
@@ -335,7 +358,7 @@ textarea:where(:not([data-orb])) {
 .orb-composer:empty::before,
 .orb-composer.no-text::before {
   content: attr(data-placeholder);
-  @apply text-neutral-400;
+  @apply text-orb-text-3;
   pointer-events: none;
 }
 .orb-chip {

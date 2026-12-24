@@ -56,7 +56,7 @@ export function ActivityPanel(props: {
             <Show
               when={props.activityNeedsConnection}
               fallback={
-                <p class="text-xs text-neutral-400">
+                <p class="text-xs text-orb-text-3">
                   Everything that happens to this card — moves, renames, tags, assignments — lands
                   here.
                 </p>
@@ -65,7 +65,7 @@ export function ActivityPanel(props: {
               {/* #260: never loaded on this device + offline ≠ "nothing
                   has happened" — the history may exist; the device just
                   can't reach it. */}
-              <p class="text-xs text-neutral-400">
+              <p class="text-xs text-orb-text-3">
                 Activity needs a connection — it isn’t saved on this device yet.
               </p>
             </Show>
@@ -77,21 +77,21 @@ export function ActivityPanel(props: {
             <Show when={!props.loadingEarlier && !props.noMoreEarlier && !offline()}>
               <button
                 type="button"
-                class="text-[11px] font-medium text-indigo-500 hover:text-indigo-600 dark:text-indigo-400"
+                class="text-orb-xs font-medium text-orb-accent-text hover:underline"
                 onClick={() => void props.loadEarlier()}
               >
                 ↑ Load earlier
               </button>
             </Show>
             <Show when={props.loadingEarlier}>
-              <span class="text-[11px] text-neutral-400">Loading…</span>
+              <span class="text-orb-xs text-orb-text-3">Loading…</span>
             </Show>
           </div>
           <ol
             ref={(el) => {
               trailEl = el;
             }}
-            class="orb-timeline flex flex-col gap-1 border-l border-neutral-200 pl-3 dark:border-neutral-700"
+            class="orb-timeline flex flex-col gap-1 border-l border-orb-line-2 pl-3"
             onClick={props.onBodyClick}
             onMouseOver={props.onBodyHover}
           >
