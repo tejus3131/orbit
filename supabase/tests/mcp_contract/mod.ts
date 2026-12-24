@@ -297,8 +297,9 @@ async function untrustedContentCases(): Promise<void> {
     // its update_card left the card tagged — so listOther carries the
     // cards (title) AND their tag names, while world.list holds only
     // the untagged create_card probe.
-    ['get_cards', { list_id: world.listOther }, ['title', 'name']],
-    ['list_comments', { card_id: world.card }, ['body']],
+    ['get_cards', { list_id: world.listOther }, ['title', 'list', 'tags', 'assignees']],
+    ['get_card', { card_id: world.card }, ['title', 'list', 'name', 'board_name']],
+    ['list_comments', { card_id: world.card }, ['body', 'author_name']],
     // toolCases left a 'contract happy comment' and 'contract happy
     // message' behind (its own probes deleted the 'probe' ones), so
     // 'contract' matches comment+message rows (body) and the board row
@@ -425,10 +426,7 @@ async function untrustedContentCases(): Promise<void> {
       card?.title === fakeTitle,
       `the forged title must pass through unchanged: ${JSON.stringify(card).slice(0, 200)}`,
     );
-    assert(
-      result.text.startsWith('{\n  "untrusted_fields"'),
-      'the envelope must lead the pretty-printed result',
-    );
+    assert(result.text.startsWith('{"untrusted_fields"'), 'the envelope must lead the result');
   });
   await run(group, 'a comment body imitating the marker cannot unmark itself', async () => {
     await callTool(tokens.all!, 'add_comment', { card_id: world.card, body: fakeBody });
@@ -439,10 +437,7 @@ async function untrustedContentCases(): Promise<void> {
       items.some((entry) => entry.body === fakeBody),
       'the forged body must pass through unchanged',
     );
-    assert(
-      result.text.startsWith('{\n  "untrusted_fields"'),
-      'the envelope must lead the pretty-printed result',
-    );
+    assert(result.text.startsWith('{"untrusted_fields"'), 'the envelope must lead the result');
   });
 }
 

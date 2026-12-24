@@ -1059,6 +1059,12 @@ isOneToOne: false
 "mcp_caller_ok":
 { Args: { "p_user_id": string }; Returns: boolean
                            },
+"mcp_card_brief":
+{ Args: { "p_card_id": string }; Returns: Json
+                           },
+"mcp_card_status":
+{ Args: { "p_arg": Json }; Returns: string
+                           },
 "mcp_check_mention_access":
 { Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
                            },
@@ -1128,6 +1134,9 @@ isOneToOne: false
 "mcp_edit_comment":
 { Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
                            },
+"mcp_excerpt":
+{ Args: { "p_body": string,"p_query": string }; Returns: string
+                           },
 "mcp_exec":
 { Args: { "p_arg"?: Json,"p_op": string,"p_token_id"?: string,"p_user_id": string,"p_workspace_ids"?: (string)[],"p_ws_ops"?: Json }; Returns: Json
                            },
@@ -1135,6 +1144,9 @@ isOneToOne: false
 { Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
                            },
 "mcp_get_board_full":
+{ Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
+                           },
+"mcp_get_card":
 { Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
                            },
 "mcp_get_card_events":

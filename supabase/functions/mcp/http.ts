@@ -5,6 +5,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.119.2';
 import brand from './brand.json' with { type: 'json' };
 import { CORS, json, serviceClient, sha256Hex } from './helpers.ts';
+import { leanResult } from './lean.ts';
 import { mcpErrorCodeOf, mcpLog } from './logger.ts';
 import { APP_ORIGIN, MCP_PUBLIC_URL, oauthDiscovery, oauthError, oauthRegister, oauthTokenExchange } from './oauth.ts';
 import { clientIp, dbTake, keyedClientKey, rateAllow } from './ratelimit.ts';
@@ -278,7 +279,7 @@ async function dispatchMcp(request: Request, requestId: string): Promise<Respons
       // Per-connection permissions (card #14): only the tools this
       // token may run are DELIVERED — the agent never sees the rest.
       const allowed = TOOLS.filter(
-        (tool) => opAllowed(tokenRow.workspace_ops, tokenRow.allowed_ops, tool.op),
+        (tool) => opAllowed(tokenRow.workspace_ops, tokenRow.allowed_ops, tool.grant ?? tool.op),
       );
       return reply({
         tools: allowed.map((tool) => ({
@@ -328,7 +329,7 @@ async function dispatchMcp(request: Request, requestId: string): Promise<Respons
           isError: true,
         });
       }
-      if (!opAllowed(tokenRow.workspace_ops, tokenRow.allowed_ops, tool.op)) {
+      if (!opAllowed(tokenRow.workspace_ops, tokenRow.allowed_ops, tool.grant ?? tool.op)) {
         return reply({
           content: [
             {
@@ -406,7 +407,7 @@ async function dispatchMcp(request: Request, requestId: string): Promise<Respons
       // The one choke point every successful result passes through
       // (card #109): user-authored text leaves marked, values intact.
       return reply({
-        content: [{ type: 'text', text: JSON.stringify(markUntrustedContent(result.data), null, 2) }],
+        content: [{ type: 'text', text: JSON.stringify(markUntrustedContent(leanResult(tool.op, result.data))) }],
         isError: false,
       });
     }

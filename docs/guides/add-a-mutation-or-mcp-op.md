@@ -175,6 +175,13 @@ tools/list order):
   `supabase/functions/mcp/untrusted.ts` must be added there in the same
   PR, plus a case in the contract suite's untrusted-content group
   (`supabase/tests/mcp_contract/mod.ts`). When unsure, mark.
+- Every result passes `leanResult` (`supabase/functions/mcp/lean.ts`): it
+  drops internal fields, and empty ones from reads. A list returns what
+  choosing a row needs and leaves the rest to a `get_` op; one that can
+  hold resolved cards takes `status` and defaults to open.
+- A tool that shows no more than another already does can share its
+  permission with `grant` in the `ToolDef` (`get_card` opens with
+  `get_cards`), so existing connections get it at once.
 - `tools/list` only delivers tools the token may run (`opAllowed`), and
   `tools/call` re-checks before calling `mcp_exec`.
 - An op with **no** TOOLS entry can't be reached by agents. Today

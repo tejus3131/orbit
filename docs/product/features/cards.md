@@ -63,7 +63,9 @@ the timeline-and-events spec (part 2 of the product docs).
 
 `create_card` (appends to a list), `update_card` (title, description,
 priority, **full replacement** sets of `assignees` and `tag_ids`),
-`move_card` (omit `position` to append), `get_cards` (paginated),
+`move_card` (omit `position` to append), `get_cards` (a list or a whole
+board, paginated; open cards unless `status` says otherwise; briefs without
+descriptions), `get_card` (one card in full, by id or number, `0152`),
 `get_card_events`, `delete_card` (always refuses). Permission group
 `cards`: `read`, `create`, `update` (update + move), and `delete`, which
 is labelled "Resolve cards" and grants `resolve_card` / `unresolve_card`.

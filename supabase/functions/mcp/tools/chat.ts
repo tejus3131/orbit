@@ -1,12 +1,12 @@
 // Board chat messages — a contiguous run of the TOOLS registry
 // (../tools.ts).
 
-import { type ToolDef, PAGE_PARAMS, MENTION_SYNTAX, UNTRUSTED_NOTE } from './shared.ts';
+import { type ToolDef, ORDER_PARAM, PAGE_PARAMS, MENTION_SYNTAX, UNTRUSTED_NOTE } from './shared.ts';
 
 export const chatTools: ToolDef[] = [
   {
     name: 'post_board_message',
-    description: `Post a message to a board chat (max 4000 chars).${MENTION_SYNTAX} Board chat needs edit access — on view-only boards this fails with a read-only error (card comments are still allowed).`,
+    description: `Post a message to a board chat (max 4000 chars). ${MENTION_SYNTAX} Board chat needs edit access — on view-only boards this fails with a read-only error (card comments are still allowed).`,
     inputSchema: {
       type: 'object',
       properties: { board_id: { type: 'string', format: 'uuid' }, body: { type: 'string', maxLength: 4000 } },
@@ -41,10 +41,10 @@ export const chatTools: ToolDef[] = [
   },
   {
     name: 'list_board_messages',
-    description: `Board chat messages, oldest first. Each item's author_id is a person_id. Returns { items, next_cursor } — pass next_cursor as cursor to page through. ${UNTRUSTED_NOTE}`,
+    description: `Board chat messages. Each item's author_id is a person_id. Returns { items, next_cursor } — pass next_cursor as cursor to page through. ${UNTRUSTED_NOTE}`,
     inputSchema: {
       type: 'object',
-      properties: { board_id: { type: 'string', format: 'uuid' }, ...PAGE_PARAMS },
+      properties: { board_id: { type: 'string', format: 'uuid' }, order: ORDER_PARAM, ...PAGE_PARAMS },
       required: ['board_id'],
       additionalProperties: false,
     },
