@@ -20,9 +20,11 @@ import { SNAPSHOTS, assertToolEntryWellFormed } from './snapshots.ts';
 import {
   assert,
   callTool,
+  mintToken,
   psql,
   rpc,
   seedWorld,
+  sha256Hex,
   stackReachable,
   teardownWorld,
   tokens,
@@ -165,6 +167,48 @@ async function snapshotCases(): Promise<void> {
       }
     });
   }
+}
+
+// ── 2b. the grant decides each call, live (#354) ─────────────────────────────
+
+async function liveGrantCases(): Promise<void> {
+  const group = 'live grants';
+  // One token throughout: what a connected agent holds while its human
+  // edits the permissions.
+  const token = await mintToken({ workspace_ops: { [world.ws1]: ['get_board'], '*': [] } });
+  const hash = await sha256Hex(token);
+  const grant = (ops: string[]) =>
+    psql(
+      `update public.api_tokens
+          set workspace_ops = '${JSON.stringify({ [world.ws1]: ops, '*': [] })}'::jsonb
+        where token_hash = '${hash}'`,
+    );
+  const read = () => callTool(token, 'get_cards', { list_id: world.list });
+
+  await run(group, 'a tool that is not allowed is refused, naming the page', async () => {
+    const result = await read();
+    expectError(result, 'OUT_OF_SCOPE');
+    if (!result.text.includes('/home/agents/')) throw new Error(`no page: ${result.text}`);
+  });
+  await run(group, 'ticking it works on the next call, same token', async () => {
+    await grant(['get_board', 'get_cards']);
+    const result = await read();
+    if (result.isError) throw new Error(result.text.slice(0, 200));
+  });
+  await run(group, 'unticking it refuses the next call', async () => {
+    await grant(['get_board']);
+    expectError(await read(), 'OUT_OF_SCOPE');
+  });
+  await run(group, 'a connection with nothing allowed is refused every tool', async () => {
+    // Its own token: one call per tool is half a minute's rate limit.
+    const nothing = await mintToken({ workspace_ops: { '*': [] } });
+    for (const name of ALL_TOOLS) {
+      const result = await callTool(nothing, name, CASES[name]!.happy.args());
+      if (!result.isError || !result.text.includes('ORB_OUT_OF_SCOPE')) {
+        throw new Error(`${name} was not refused: ${result.text.slice(0, 160)}`);
+      }
+    }
+  });
 }
 
 // ── 3. per-tool contract cases ──────────────────────────────────────────────
@@ -488,6 +532,7 @@ async function main(): Promise<number> {
   try {
     await protocolCases();
     await snapshotCases();
+    await liveGrantCases();
     await toolCases();
     await untrustedContentCases();
   } finally {

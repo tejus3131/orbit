@@ -731,8 +731,8 @@ export function accountOps(account: WorkspaceSelection): string[] {
  * user's CURRENT cap (role + board-creation gate) can still grant it.
  * Baseline identity ops always survive (every connection needs them).
  * This is the runtime half of role changes: a demoted admin's stored
- * grant shrinks to what they could grant today, so tools/list stops
- * advertising powers their role no longer backs.
+ * grant shrinks to what they could grant today, so the
+ * connection stops carrying powers their role no longer backs.
  */
 export function capWorkspaceOps(ops: string[], cap: WorkspaceCap): string[] {
   const grantable = new Set<string>();
@@ -763,7 +763,7 @@ export function selectionToWorkspaceOps(
 }
 
 /**
- * workspace_ops jsonb → the union the edge's tools/list shows.
+ * workspace_ops jsonb → every op some bucket grants.
  */
 export function workspaceOpsUnion(workspaceOps: Record<string, string[]> | null): string[] {
   if (!workspaceOps) return ALL_OPS;

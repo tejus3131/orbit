@@ -21,7 +21,7 @@ export function ConnectionPermissions(props: {
       <div class="mt-orb-5">
         <h2 class="mb-orb-2 text-orb-lg font-semibold">What this connection can do</h2>
         <p class="mb-orb-3 text-orb-sm text-orb-text-2">
-          Removing a permission works at once. To use a new one, the agent has to reconnect.
+          Changes work at once. The agent doesn't have to reconnect.
         </p>
         <div
           aria-disabled={props.offline ? 'true' : undefined}

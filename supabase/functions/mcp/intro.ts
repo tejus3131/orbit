@@ -34,7 +34,7 @@ export async function connectionIntro(
     role: string;
     workspaces: { name: string } | null;
   }[];
-  const change = `If a tool or a workspace is missing, ask your human to tick it at ${page} and reconnect you: you cannot grant it yourself.`;
+  const change = `Every tool is listed, but your human chose which ones you may use: a refused call says so. If you need a tool or a workspace you were not given, ask them to tick it at ${page}. It works on your next call, without reconnecting. You cannot grant it yourself.`;
   if (rows.length === 0) {
     return `This connection has no workspace yet, so there are no boards to read. ${change}`;
   }

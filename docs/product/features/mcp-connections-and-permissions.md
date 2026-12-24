@@ -65,11 +65,11 @@ any time."
 - **On connecting**, `initialize` names the workspaces the connection
   works in, or says it has none, and links to its page for what to tick
   (`supabase/functions/mcp/intro.ts`).
-- **Changing permissions:** taking one away works at once. A client reads
-  `tools/list` when it connects, so a new one needs a reconnect; the page
-  says so.
-- **Enforcement:** `tools/list` delivers only permitted tools.
-  `tools/call` re-checks (`opAllowed`). Inside SQL every op checks
+- **Changing permissions:** works on the agent's next call, both ways, with no
+  reconnect (#354). A client reads `tools/list` once, when it connects, so
+  the list is the same for every connection.
+- **Enforcement:** on every call, never by hiding a tool. `tools/call`
+  checks the grant (`opAllowed`) and a refusal names the connection's page. Inside SQL every op checks
   `mcp_scope_ok` (workspace boundary) and `mcp_op_ok` (per-workspace op
   grant).
 - **A created workspace joins the creating connection** (ADR-21,
@@ -132,7 +132,7 @@ the change, never a silent null. Errors come back as
 Each call is independent (stateless). A bad or unknown token gets 401
 with `WWW-Authenticate: … resource_metadata=…`, and `invalid_token`
 tells clients to re-run OAuth. A denied op returns a readable "not
-permitted" message that names the consent page. Telemetry capture is
+allowed" message that names the connection's page. Telemetry capture is
 fire-and-forget with a 1 s bound.
 
 > **Offline target ([ADR-0022](../../decisions/0022-offline-model.md)):**

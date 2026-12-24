@@ -18,7 +18,7 @@ fixes bumps the patch.
 - Agents can do more of what you can: resolve and reopen cards, delete and
   restore teams, change roles, cancel invites, set board access, and change
   workspace settings, work hours, saved statuses and chat notifications. Each
-  new admin permission is off until you tick it; then reconnect the agent
+  new admin permission is off until you tick it
 - An agent can read one card in full, search for cards assigned to you, and
   start from the newest comments or messages
 - On connecting, an agent is told which workspaces it can use, and what to
@@ -29,6 +29,8 @@ fixes bumps the patch.
 
 ### Changed
 
+- Changing what an agent may do works at once, without reconnecting it. Agents
+  connected before this release need to reconnect one last time
 - Card comments and board chat have a calmer, easier to read look
 - Agents see open cards unless they ask for resolved ones, and lists of cards
   are far shorter, so agents work faster and use fewer tokens

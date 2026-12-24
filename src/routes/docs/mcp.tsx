@@ -101,8 +101,8 @@ export default function McpDocsPage() {
           writes fail with an explicit read-only error instead of an opaque failure.
         </li>
         <li>
-          Changing a connection’s permissions: taking one away works at once; to use a new one, the
-          agent has to reconnect.
+          Changing a connection’s permissions works at once, both ways. The agent does not have to
+          reconnect: it sees every tool, and each call is checked against what you allow right now.
         </li>
         <li>
           Team ops follow the team-admin model; the invite allowlist applies to{' '}

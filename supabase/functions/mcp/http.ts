@@ -23,7 +23,8 @@ const SERVER_INFO = { name: 'orbit', version: APP_VERSION };
 
 /** Per-connection tool permissions. Two token shapes:
  * - workspace_ops jsonb (new consent flow): { "<ws>": [ops], "*": [ops] };
- *   a tool is visible when ANY bucket grants its op.
+ *   a tool may run when ANY bucket grants its op (the database then
+ *   checks the workspace the call is about).
  * - allowed_ops flat list (legacy): null/undefined keeps the account-wide
  *   behavior (every tool); [] grants nothing. */
 function opAllowed(
@@ -253,13 +254,11 @@ async function dispatchMcp(request: Request, requestId: string): Promise<Respons
     case 'ping':
       return reply({});
     case 'tools/list': {
-      // Per-connection permissions (card #14): only the tools this
-      // token may run are DELIVERED — the agent never sees the rest.
-      const allowed = TOOLS.filter(
-        (tool) => opAllowed(tokenRow.workspace_ops, tokenRow.allowed_ops, tool.grant ?? tool.op),
-      );
+      // Every connection gets every tool (#354): clients read this list
+      // once, so a list cut to the grant hid a permission ticked later
+      // until the agent reconnected. The grant is checked on each call.
       return reply({
-        tools: allowed.map((tool) => ({
+        tools: TOOLS.map((tool) => ({
           name: tool.name,
           description: tool.description,
           inputSchema: tool.inputSchema,
@@ -311,7 +310,7 @@ async function dispatchMcp(request: Request, requestId: string): Promise<Respons
           content: [
             {
               type: 'text',
-              text: `Error: ORB_OUT_OF_SCOPE \u2014 this connection is not permitted to run ${name}. The owner can grant it on ${brand.name}'s consent page (re-connect) or from the profile page's API tokens.`,
+              text: `Error: ORB_OUT_OF_SCOPE \u2014 this connection is allowed to use ${name}. Only your human can allow it, at ${APP_ORIGIN}/home/agents/${tokenRow.id}. Once they have, call it again: no need to reconnect.`,
             },
           ],
           isError: true,
