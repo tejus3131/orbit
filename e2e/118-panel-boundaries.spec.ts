@@ -64,7 +64,7 @@ test('a fault in each board panel leaves the rest interactive', async ({ page })
     await expectPanelError(page, 'settings');
     // The panel's own tab buttons live outside the boundary: switching
     // to chat swaps in a healthy body.
-    await page.getByRole('button', { name: '💬 Chat' }).click();
+    await page.getByRole('button', { name: 'Chat', exact: true }).click();
     await expectChatAlive(page);
     await expect(page.getByRole('alert')).toHaveCount(0);
     await page.getByTitle('Close', { exact: true }).click();

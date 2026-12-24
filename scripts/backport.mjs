@@ -104,22 +104,19 @@ async function main() {
     remoteBranches.has(`backport/${n}`) ||
     openIssues.some((i) => referencedPrNumber(`${i.title} ${i.body}`) === n);
 
-  const label = sh('gh', ['label', 'list', '--repo', GH_REPO, '--json', 'name'])
-    .split('\n')
-    .join(' ');
-  if (!label.includes('"backport"')) {
-    sh('gh', [
-      'label',
-      'create',
-      'backport',
-      '--repo',
-      GH_REPO,
-      '--color',
-      'd93f0b',
-      '--description',
-      'Auto-opened by backport.yml: a merged main PR whose patch is missing from preview',
-    ]);
-  }
+  // --force: create or update. A listing only shows 30 labels, so checking it missed ours.
+  sh('gh', [
+    'label',
+    'create',
+    'backport',
+    '--force',
+    '--repo',
+    GH_REPO,
+    '--color',
+    'd93f0b',
+    '--description',
+    'Auto-opened by backport.yml: a merged main PR whose patch is missing from preview',
+  ]);
 
   for (const pr of fresh) {
     if (covered(pr.number)) {

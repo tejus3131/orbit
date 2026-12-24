@@ -4,13 +4,14 @@
 // own module so the route stays a wiring file (L5 rule 6); the JSX is the
 // route's, verbatim — every read still happens through the same
 // accessors, and the drag handlers still run the route's drag state.
-import { createMemo, For, Show } from 'solid-js';
+import { createEffect, createMemo, For, Show } from 'solid-js';
 
 import { AddList } from '../AddList';
 import { BoardColumn } from '../BoardColumn';
 import { PanelBoundary } from '../../PanelBoundary';
 import { useEntities } from '../../../lib/entity-store';
 import { columnCards } from './column-membership';
+import { revealColumn } from './reveal-column';
 import { fullIndex } from '../../../lib/board-filters';
 import type { BoardActions } from './create-board-actions';
 import type { BoardFilterState } from './create-board-filters';
@@ -31,6 +32,7 @@ export function BoardColumns(props: {
   renameList: BoardOps['renameList'];
   toggleResolve: BoardOps['toggleResolve'];
   openCard: BoardUi['openCard'];
+  openCardId: BoardUi['openCardId'];
   dragging: BoardUi['dragging'];
   dropHint: BoardUi['dropHint'];
   dragHeight: BoardUi['dragHeight'];
@@ -50,12 +52,28 @@ export function BoardColumns(props: {
   // filter is the staleness bug ui-data.md names. The view keeps only
   // its provisional (temp-id) rows, which the store cannot have yet.
   const entities = useEntities();
+  let scroller: HTMLDivElement | undefined;
+  // The card panel narrows the board, which can hide the very list the card
+  // was opened from. Only opening a card may move the board: a card moving
+  // list, or the board changing, must not.
+  createEffect(
+    () => {
+      const cardId = props.openCardId();
+      return { cardId, listId: props.view().cards.find((c) => c.id === cardId)?.list_id };
+    },
+    ({ cardId, listId }, was) => {
+      if (scroller && listId && cardId !== was?.cardId) revealColumn(scroller, listId);
+    },
+  );
   return (
     // The board's panel boundary (card #118): a failure in the
     // columns takes the scroll area alone — the header (rename,
     // chat, settings, presence) stays interactive.
     <PanelBoundary name="board" route="board">
       <div
+        ref={(el) => {
+          scroller = el;
+        }}
         data-board-scroll
         data-scroll-area="board"
         class="flex flex-1 gap-orb-3 overflow-x-auto p-orb-3 max-sm:snap-x max-sm:snap-proximity"

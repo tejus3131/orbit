@@ -80,7 +80,7 @@ export async function updateMemberRole(input: {
     throw orbit ?? new Error(error.message);
   }
   // Their saved MCP tokens shrink to what the new role still backs —
-  // tools/list stops advertising powers the demotion took away.
+  // they stop carrying powers the demotion took away.
   await recapTokensForUsers([input.userId]);
   // The person learns their new role wherever they are.
   await pushOpNotifications(data);

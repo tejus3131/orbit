@@ -65,7 +65,10 @@ mentions someone who can't see the board, it is told and asks its person
 
 ### G8 · Give an agent the know-how
 
-Install the Orbit skill or plugin from the docs (#209).
+**You → Agents → add the Orbit skill** opens the docs: one command installs
+it for every project or for one, or save the file by hand (#209, today).
+The same page has a rules template to copy into the agent's instructions
+file, for an agent that works while its person oversees the board.
 
 ### G9 · Automate **(new, #210, #275)**
 

@@ -54,11 +54,21 @@ const UNTRUSTED_TEXT_FIELDS = new Set([
   'from',
   'to',
   'list',
+  // Names on card briefs and messages.
+  'tags',
+  'assignees',
+  'author_name',
+  'created_by_name',
+  'resolved_by_name',
 ]);
 
 /** Whole-subtree fields: free-form jsonb a user can write in any shape
  * (RLS lets them own the row), so no fixed field name can cover it. */
 const UNTRUSTED_OBJECT_FIELDS = new Set(['presets']);
+
+/** Text, or a list of it (a card brief's tag names). */
+const isText = (value: unknown): boolean =>
+  typeof value === 'string' || (Array.isArray(value) && value.some((v) => typeof v === 'string'));
 
 /** Collect the untrusted field names present in a result. A subtree
  * field covers everything below it, so it is not re-walked. */
@@ -73,7 +83,7 @@ function collect(value: unknown, fields: Set<string>, objects: Set<string>): voi
       if (entry !== null) objects.add(key);
       continue;
     }
-    if (UNTRUSTED_TEXT_FIELDS.has(key) && typeof entry === 'string') fields.add(key);
+    if (UNTRUSTED_TEXT_FIELDS.has(key) && isText(entry)) fields.add(key);
     collect(entry, fields, objects);
   }
 }

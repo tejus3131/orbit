@@ -9,6 +9,21 @@ export type ToolDef = {
   description: string;
   inputSchema: Record<string, unknown>;
   op: string;
+  /** The op whose grant opens this tool, when it is not its own: reading
+   *  one card is the permission to read cards. */
+  grant?: string;
+};
+
+export const STATUS_PARAM = {
+  type: 'string',
+  enum: ['open', 'resolved', 'all'],
+  description: 'Default open: resolved cards are left out unless you ask for them.',
+};
+
+export const ORDER_PARAM = {
+  type: 'string',
+  enum: ['oldest', 'newest'],
+  description: 'Which end to start from. Default oldest; use newest with a small limit to catch up.',
 };
 
 // Shared cursor-pagination params. Every list-shaped read returns

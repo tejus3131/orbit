@@ -20,9 +20,11 @@ import { SNAPSHOTS, assertToolEntryWellFormed } from './snapshots.ts';
 import {
   assert,
   callTool,
+  mintToken,
   psql,
   rpc,
   seedWorld,
+  sha256Hex,
   stackReachable,
   teardownWorld,
   tokens,
@@ -77,6 +79,27 @@ async function protocolCases(): Promise<void> {
       throw new Error(`expected fallback 2025-11-25, got ${result?.protocolVersion}`);
     }
   });
+
+  await run(
+    group,
+    'initialize says where the connection may work, or what to ask for',
+    async () => {
+      const instructions = async (token: string): Promise<string> => {
+        const { body } = await rpc(token, 'initialize', { protocolVersion: '2025-06-18' });
+        return (body.result as { instructions?: string }).instructions ?? '';
+      };
+      const scoped = await instructions(tokens.readOnly!);
+      if (!scoped.includes(world.ws1) || scoped.includes(world.ws2)) {
+        throw new Error(
+          `a connection to one workspace should name that one: ${scoped.slice(0, 300)}`,
+        );
+      }
+      const none = await instructions(tokens.none!);
+      if (!none.includes('no workspace') || !none.includes('/home/agents/')) {
+        throw new Error(`no workspace: say so, and where to fix it: ${none.slice(0, 300)}`);
+      }
+    },
+  );
 
   await run(group, 'missing token → 401 with the -32001 shape', async () => {
     const { status, body } = await rpc(null, 'tools/list');
@@ -144,6 +167,48 @@ async function snapshotCases(): Promise<void> {
       }
     });
   }
+}
+
+// ── 2b. the grant decides each call, live (#354) ─────────────────────────────
+
+async function liveGrantCases(): Promise<void> {
+  const group = 'live grants';
+  // One token throughout: what a connected agent holds while its human
+  // edits the permissions.
+  const token = await mintToken({ workspace_ops: { [world.ws1]: ['get_board'], '*': [] } });
+  const hash = await sha256Hex(token);
+  const grant = (ops: string[]) =>
+    psql(
+      `update public.api_tokens
+          set workspace_ops = '${JSON.stringify({ [world.ws1]: ops, '*': [] })}'::jsonb
+        where token_hash = '${hash}'`,
+    );
+  const read = () => callTool(token, 'get_cards', { list_id: world.list });
+
+  await run(group, 'a tool that is not allowed is refused, naming the page', async () => {
+    const result = await read();
+    expectError(result, 'OUT_OF_SCOPE');
+    if (!result.text.includes('/home/agents/')) throw new Error(`no page: ${result.text}`);
+  });
+  await run(group, 'ticking it works on the next call, same token', async () => {
+    await grant(['get_board', 'get_cards']);
+    const result = await read();
+    if (result.isError) throw new Error(result.text.slice(0, 200));
+  });
+  await run(group, 'unticking it refuses the next call', async () => {
+    await grant(['get_board']);
+    expectError(await read(), 'OUT_OF_SCOPE');
+  });
+  await run(group, 'a connection with nothing allowed is refused every tool', async () => {
+    // Its own token: one call per tool is half a minute's rate limit.
+    const nothing = await mintToken({ workspace_ops: { '*': [] } });
+    for (const name of ALL_TOOLS) {
+      const result = await callTool(nothing, name, CASES[name]!.happy.args());
+      if (!result.isError || !result.text.includes('ORB_OUT_OF_SCOPE')) {
+        throw new Error(`${name} was not refused: ${result.text.slice(0, 160)}`);
+      }
+    }
+  });
 }
 
 // ── 3. per-tool contract cases ──────────────────────────────────────────────
@@ -292,13 +357,13 @@ async function untrustedContentCases(): Promise<void> {
   const cases: [string, Record<string, unknown>, string[]][] = [
     ['list_boards', {}, ['name']],
     ['get_board', { board_id: world.board }, ['name']],
-    ['get_board_full', { board_id: world.board }, ['name', 'title', 'body']],
     // toolCases' move_card moved world.card into world.listOther, and
     // its update_card left the card tagged — so listOther carries the
     // cards (title) AND their tag names, while world.list holds only
     // the untagged create_card probe.
-    ['get_cards', { list_id: world.listOther }, ['title', 'name']],
-    ['list_comments', { card_id: world.card }, ['body']],
+    ['get_cards', { list_id: world.listOther }, ['title', 'list', 'tags', 'assignees']],
+    ['get_card', { card_id: world.card }, ['title', 'list', 'name', 'board_name']],
+    ['list_comments', { card_id: world.card }, ['body', 'author_name']],
     // toolCases left a 'contract happy comment' and 'contract happy
     // message' behind (its own probes deleted the 'probe' ones), so
     // 'contract' matches comment+message rows (body) and the board row
@@ -425,10 +490,7 @@ async function untrustedContentCases(): Promise<void> {
       card?.title === fakeTitle,
       `the forged title must pass through unchanged: ${JSON.stringify(card).slice(0, 200)}`,
     );
-    assert(
-      result.text.startsWith('{\n  "untrusted_fields"'),
-      'the envelope must lead the pretty-printed result',
-    );
+    assert(result.text.startsWith('{"untrusted_fields"'), 'the envelope must lead the result');
   });
   await run(group, 'a comment body imitating the marker cannot unmark itself', async () => {
     await callTool(tokens.all!, 'add_comment', { card_id: world.card, body: fakeBody });
@@ -439,10 +501,7 @@ async function untrustedContentCases(): Promise<void> {
       items.some((entry) => entry.body === fakeBody),
       'the forged body must pass through unchanged',
     );
-    assert(
-      result.text.startsWith('{\n  "untrusted_fields"'),
-      'the envelope must lead the pretty-printed result',
-    );
+    assert(result.text.startsWith('{"untrusted_fields"'), 'the envelope must lead the result');
   });
 }
 
@@ -473,6 +532,7 @@ async function main(): Promise<number> {
   try {
     await protocolCases();
     await snapshotCases();
+    await liveGrantCases();
     await toolCases();
     await untrustedContentCases();
   } finally {

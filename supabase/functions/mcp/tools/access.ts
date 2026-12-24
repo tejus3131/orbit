@@ -39,6 +39,24 @@ export const accessTools: ToolDef[] = [
     op: 'grant_board_access',
   },
   {
+    name: 'change_board_access',
+    description:
+      'Set what one person or one team may do on a board: edit, view, or none (takes away what was given to them directly). Workspace owners/admins, or whoever the board lets manage access. To let someone in because you mentioned them, use grant_board_access: it also delivers the mention.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        board_id: { type: 'string', format: 'uuid' },
+        user_id: { type: 'string', format: 'uuid', description: 'A person: the id from list_workspace_members, not person_id.' },
+        team_id: { type: 'string', format: 'uuid', description: 'Instead of user_id: a team from list_teams.' },
+        access: { type: 'string', enum: ['edit', 'view', 'none'] },
+      },
+      required: ['board_id', 'access'],
+      additionalProperties: false,
+    },
+    op: 'change_board_access',
+    grant: 'set_board_access',
+  },
+  {
     name: 'request_board_access',
     description:
       'Ask the workspace owners/admins to grant access for users/teams you mentioned (every one of them gets an access_request notification). Use when can_grant is false. Returns how many admins were asked.',

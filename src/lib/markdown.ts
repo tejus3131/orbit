@@ -229,6 +229,14 @@ export function renderMarkdown(source: string, context?: MarkdownContext): strin
     context?.tags,
     context?.boards,
   );
+  // A wide table scrolls in a box of its own, reachable from the keyboard.
+  for (const table of doc.querySelectorAll('table')) {
+    const box = doc.createElement('div');
+    box.className = 'orb-table';
+    box.tabIndex = 0;
+    table.replaceWith(box);
+    box.append(table);
+  }
   return doc.body.innerHTML;
 }
 

@@ -2,7 +2,7 @@
 // contiguous run of the TOOLS registry (../tools.ts assembles the
 // runs; order here is tools/list order).
 
-import { type ToolDef, PAGE_PARAMS, UNTRUSTED_NOTE } from './shared.ts';
+import { type ToolDef, PAGE_PARAMS, STATUS_PARAM, UNTRUSTED_NOTE } from './shared.ts';
 
 export const boardsTools: ToolDef[] = [
   {
@@ -18,7 +18,7 @@ export const boardsTools: ToolDef[] = [
   },
   {
     name: 'get_board',
-    description: `One board with its lists (no cards or messages). Use this to discover list ids, then get_cards(list_id) for cards and list_board_messages(board_id) for the board chat. The board carries your_access: 'edit' or 'view' — on a view board, writes fail with a read-only error. ${UNTRUSTED_NOTE}`,
+    description: `One board with its lists and how many open cards each has. Then get_cards for the cards and list_board_messages for the board chat. The board carries your_access: 'edit' or 'view' — on a view board, writes fail with a read-only error. ${UNTRUSTED_NOTE}`,
     inputSchema: {
       type: 'object',
       properties: { board_id: { type: 'string', format: 'uuid' } },
@@ -28,26 +28,38 @@ export const boardsTools: ToolDef[] = [
     op: 'get_board',
   },
   {
-    name: 'get_board_full',
-    description: `Legacy one-call payload: board + lists + ALL cards + ALL chat messages, unpaged. Flooding risk on active boards — prefer get_board + get_cards + list_board_messages. ${UNTRUSTED_NOTE}`,
-    inputSchema: {
-      type: 'object',
-      properties: { board_id: { type: 'string', format: 'uuid' } },
-      required: ['board_id'],
-      additionalProperties: false,
-    },
-    op: 'get_board_full',
-  },
-  {
     name: 'get_cards',
-    description: `Cards in one list, in board order, each with its tags (id + name). Returns { items, next_cursor } — pass next_cursor as cursor to page through. ${UNTRUSTED_NOTE}`,
+    description: `Cards of one list (list_id) or a whole board (board_id), in board order. Open cards only unless status says otherwise. Each is a brief: id, number, title, list, position, priority, assignee and tag names, comment count. Read one in full with get_card. Returns { items, next_cursor } — pass next_cursor as cursor to page through. ${UNTRUSTED_NOTE}`,
     inputSchema: {
       type: 'object',
-      properties: { list_id: { type: 'string', format: 'uuid' }, ...PAGE_PARAMS },
-      required: ['list_id'],
+      properties: {
+        list_id: { type: 'string', format: 'uuid' },
+        board_id: { type: 'string', format: 'uuid', description: 'Instead of list_id: every list.' },
+        status: STATUS_PARAM,
+        include_description: {
+          type: 'boolean',
+          description: 'Add each full description. Default false: they can be long.',
+        },
+        ...PAGE_PARAMS,
+      },
       additionalProperties: false,
     },
     op: 'get_cards',
+  },
+  {
+    name: 'get_card',
+    description: `One card in full, open or resolved: description, assignees and tags with their ids, board, who created and resolved it. By card_id, or by board_id and number (the #12 people write). Its comments are in list_comments, its history in get_card_events. ${UNTRUSTED_NOTE}`,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        card_id: { type: 'string', format: 'uuid' },
+        board_id: { type: 'string', format: 'uuid' },
+        number: { type: 'integer', minimum: 1 },
+      },
+      additionalProperties: false,
+    },
+    op: 'get_card',
+    grant: 'get_cards',
   },
   {
     name: 'create_board',
@@ -62,17 +74,6 @@ export const boardsTools: ToolDef[] = [
       additionalProperties: false,
     },
     op: 'create_board',
-  },
-  {
-    name: 'rename_board',
-    description: 'Rename a board. Boards where you only have view access (get_board shows your_access: \'view\') fail with a read-only error instead of editing.',
-    inputSchema: {
-      type: 'object',
-      properties: { board_id: { type: 'string', format: 'uuid' }, name: { type: 'string', maxLength: 80 } },
-      required: ['board_id', 'name'],
-      additionalProperties: false,
-    },
-    op: 'rename_board',
   },
   {
     name: 'delete_board',
@@ -129,17 +130,6 @@ export const boardsTools: ToolDef[] = [
     op: 'create_list',
   },
   {
-    name: 'rename_list',
-    description: 'Rename a list. Boards where you only have view access (get_board shows your_access: \'view\') fail with a read-only error instead of editing.',
-    inputSchema: {
-      type: 'object',
-      properties: { list_id: { type: 'string', format: 'uuid' }, name: { type: 'string', maxLength: 80 } },
-      required: ['list_id', 'name'],
-      additionalProperties: false,
-    },
-    op: 'rename_list',
-  },
-  {
     name: 'update_list',
     description: 'Update a list: name and/or description. Boards where you only have view access (get_board shows your_access: \'view\') fail with a read-only error instead of editing.',
     inputSchema: {
@@ -167,7 +157,7 @@ export const boardsTools: ToolDef[] = [
   },
   {
     name: 'create_card',
-    description: 'Create a card in a list (appended to the end). Boards where you only have view access (get_board shows your_access: \'view\') fail with a read-only error instead of editing.',
+    description: 'Create a card in a list (appended to the end). Returns its card_id and number. Boards where you only have view access (get_board shows your_access: \'view\') fail with a read-only error instead of editing.',
     inputSchema: {
       type: 'object',
       properties: {

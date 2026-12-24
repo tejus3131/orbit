@@ -13,6 +13,40 @@ export const MCP_URL = env.VITE_APP_URL
   ? `${env.VITE_APP_URL.replace(/\/+$/, '')}/api/mcp`
   : `${brand.url.replace(/\/+$/, '')}/api/mcp`;
 
+// The skill people install (#209). Pinned to `main`, the released code: the
+// repository's default branch is `preview`, whose skill can describe tools
+// production does not have yet.
+const SKILL_SOURCE = 'https://github.com/tejus3131/orbit/tree/main/.agents/skills/orbit';
+export const SKILL_FILE_URL =
+  'https://github.com/tejus3131/orbit/blob/main/.agents/skills/orbit/SKILL.md';
+
+export const SKILL_INSTALLS: { label: string; command: string }[] = [
+  { label: 'For every project on this computer', command: `npx skills add ${SKILL_SOURCE} -g` },
+  {
+    label: 'For one project — run it in the project’s folder; commit the files to share it',
+    command: `npx skills add ${SKILL_SOURCE} -p`,
+  },
+  {
+    label: 'Get the latest version later (use -p instead of -g for one project)',
+    command: 'npx skills update orbit -g',
+  },
+];
+
+/** A starting point people copy into their agent's own instructions file. */
+export const AGENT_RULES = `## Working on Orbit
+
+Use the orbit skill for anything on our Orbit board.
+
+- Board: <board name>, in the <workspace name> workspace.
+- Your work: open cards assigned to me in "To do", highest priority first.
+- When you start, move the card to "In progress". One card at a time.
+- When you finish, comment what you did and how you checked it, then move
+  the card to "In review". I resolve cards, not you.
+- When you are stuck or need a decision, mention me in a comment on the
+  card and take the next one.
+- Ask me first before: <for example, releasing, spending money, deleting
+  anything, inviting people, changing who can see a board>.`;
+
 /** The error catalogue as agents meet it (#120): a refusal from Orbit's
  *  own checks is typed — `Error: ORB_<CODE> — <the specific reason>` — so harnesses can
  *  key on the code; the text after the dash says what actually happened.
@@ -70,24 +104,33 @@ export const TOOLS: { name: string; args: string; returns: string; note?: string
   {
     name: 'get_board',
     args: 'board_id',
-    returns: 'the board + its lists (no cards, no messages)',
-    note: 'discover list ids here, then get_cards / list_board_messages',
-  },
-  {
-    name: 'get_board_full',
-    args: 'board_id',
-    returns: 'legacy: board + lists + all cards + all messages, unpaged',
-    note: 'flooding risk on active boards — prefer the split reads',
+    returns: 'the board + its lists, each with its open card count',
+    note: 'then get_cards / list_board_messages for what is inside',
   },
   {
     name: 'get_cards',
-    args: 'list_id, cursor?, limit?',
-    returns: '{ items, next_cursor } — cards of one list, in board order',
+    args: 'list_id or board_id, status?, include_description?, cursor?, limit?',
+    returns:
+      '{ items, next_cursor } — cards of one list or a whole board, in board order: number, title, list, priority, assignees, tags, comment count',
+    note: 'open cards only unless status is resolved or all',
+  },
+  {
+    name: 'get_card',
+    args: 'card_id, or board_id + number',
+    returns: 'one card in full: description, assignees and tags with ids, board, dates',
+    note: 'finds resolved cards too; comes with the permission to read cards',
   },
   {
     name: 'list_board_messages',
-    args: 'board_id, cursor?, limit?',
-    returns: '{ items, next_cursor } — board chat, oldest first, author_id = person_id',
+    args: 'board_id, order?, cursor?, limit?',
+    returns: '{ items, next_cursor } — board chat with author names, author_id = person_id',
+    note: 'order: oldest (default) | newest',
+  },
+  {
+    name: 'set_chat_level',
+    args: 'board_id or card_id, level',
+    returns: 'level',
+    note: 'all | mentions_team (default) | direct | none',
   },
   {
     name: 'create_board',
@@ -95,7 +138,6 @@ export const TOOLS: { name: string; args: string; returns: string; note?: string
     returns: 'board_id',
     note: 'creates To do / In progress / Done lists; workspace defaults to your first one',
   },
-  { name: 'rename_board', args: 'board_id, name', returns: '—' },
   {
     name: 'update_board',
     args: 'board_id, name?/description?/access_delegation?',
@@ -105,7 +147,6 @@ export const TOOLS: { name: string; args: string; returns: string; note?: string
   { name: 'delete_board', args: 'board_id', returns: 'retired', note: 'refuses on open cards' },
   { name: 'revive_board', args: 'board_id', returns: 'revived', note: 'undoes a retire' },
   { name: 'create_list', args: 'board_id, name', returns: 'list_id' },
-  { name: 'rename_list', args: 'list_id, name', returns: '—' },
   { name: 'update_list', args: 'list_id, name?/description?', returns: '—' },
   {
     name: 'delete_list',
@@ -116,7 +157,7 @@ export const TOOLS: { name: string; args: string; returns: string; note?: string
   {
     name: 'create_card',
     args: 'list_id, title, description?, priority?',
-    returns: 'card_id',
+    returns: 'card_id, number',
     note: 'appended to the end of the list; priority: low | medium | high | urgent',
   },
   {
@@ -151,10 +192,16 @@ export const TOOLS: { name: string; args: string; returns: string; note?: string
     note: 'position omitted = append at the end (atomic, concurrency-safe); explicit position is absolute (whole numbers)',
   },
   {
-    name: 'delete_card',
+    name: 'resolve_card',
     args: 'card_id',
-    returns: '—',
-    note: 'refuses — cards are never deleted (the time capsule); resolve_card instead',
+    returns: 'resolved',
+    note: 'cards are never deleted; a finished or unwanted one is resolved',
+  },
+  {
+    name: 'unresolve_card',
+    args: 'card_id',
+    returns: 'resolved: false',
+    note: 'reopens the card in its list',
   },
   { name: 'add_comment', args: 'card_id, body', returns: 'comment_id' },
   { name: 'edit_comment', args: 'comment_id, body', returns: '—', note: 'own comments only' },
@@ -166,8 +213,10 @@ export const TOOLS: { name: string; args: string; returns: string; note?: string
   },
   {
     name: 'list_comments',
-    args: 'card_id, cursor?, limit?',
-    returns: "{ items, next_cursor } — the card's comments, oldest first, author_id = person_id",
+    args: 'card_id, order?, cursor?, limit?',
+    returns:
+      "{ items, next_cursor } — the card's comments with author names, author_id = person_id",
+    note: 'order: oldest (default) | newest',
   },
   {
     name: 'get_card_events',
@@ -177,10 +226,10 @@ export const TOOLS: { name: string; args: string; returns: string; note?: string
   },
   {
     name: 'search',
-    args: 'query?/type?/author_id?/team_id?/board_id?/tag_id?/priority?/from?/to?, cursor?, limit?',
+    args: 'query?/type?/status?/assignee?/author_id?/team_id?/board_id?/tag_id?/priority?/from?/to?, cursor?, limit?',
     returns:
-      '{ items, next_cursor } — boards, cards, comments, board messages (type-discriminated, with board name + card number/title)',
-    note: 'a bare integer or #N query looks up that card number — exact matches first, then text matches; e.g. type=comment + team_id + from/to → "all comments by Team 2 last week mentioning deploy"',
+      '{ items, next_cursor } — boards, cards, comments, board messages (type-discriminated, with board name, author name + card number/title/list); long texts are cut to the part that matched',
+    note: 'open cards only unless status is resolved or all; assignee: "me", a person_id or a group id; a bare integer or #N query looks up that card number — exact matches first, then text matches; e.g. type=comment + team_id + from/to → "all comments by Team 2 last week mentioning deploy"',
   },
   {
     name: 'check_mention_access',
@@ -193,6 +242,12 @@ export const TOOLS: { name: string; args: string; returns: string; note?: string
     args: 'board_id, user_ids?, team_ids?, card_id?, body?',
     returns: '—',
     note: "needs the board's access delegation or workspace owner/admin",
+  },
+  {
+    name: 'change_board_access',
+    args: 'board_id, user_id or team_id, access',
+    returns: 'the access now',
+    note: 'edit | view | none; owners/admins, or whoever the board lets manage access',
   },
   {
     name: 'request_board_access',
@@ -244,10 +299,28 @@ export const TOOLS: { name: string; args: string; returns: string; note?: string
     note: 'workspace owners/admins only',
   },
   {
+    name: 'revoke_invite',
+    args: 'invite_id',
+    returns: 'revoked',
+    note: 'owners/admins; the link stops working',
+  },
+  {
+    name: 'update_member_role',
+    args: 'workspace_id, user_id, role',
+    returns: 'role',
+    note: 'owner | admin | member; never your own, and only an owner makes an owner',
+  },
+  {
     name: 'create_workspace',
     args: 'name',
     returns: 'workspace_id, connection_id, connection_path, connection_url, scope_note',
     note: 'you become its owner; the workspace joins this connection with full workspace permissions — the user can restrict it at connection_url',
+  },
+  {
+    name: 'update_workspace',
+    args: 'workspace_id, name?/board_creation?/invite_domains?',
+    returns: 'the settings now',
+    note: 'owners only; invite_domains replaces the whole list',
   },
   {
     name: 'invite_member',
@@ -269,10 +342,28 @@ export const TOOLS: { name: string; args: string; returns: string; note?: string
   },
   { name: 'update_team', args: 'team_id, name?/description?', returns: '—' },
   {
+    name: 'delete_team',
+    args: 'team_id',
+    returns: 'deactivated',
+    note: 'refuses while the team has members',
+  },
+  {
+    name: 'reinstate_team',
+    args: 'team_id',
+    returns: 'reinstated',
+    note: 'ids from list_teams with deleted: true',
+  },
+  {
     name: 'add_team_member',
     args: 'team_id, user_id, role?',
     returns: '—',
     note: 'the person must already be a workspace member',
+  },
+  {
+    name: 'set_team_member_role',
+    args: 'team_id, user_id, role',
+    returns: 'role',
+    note: 'member | admin',
   },
   { name: 'remove_team_member', args: 'team_id, user_id', returns: '—' },
   {
@@ -296,5 +387,23 @@ export const TOOLS: { name: string; args: string; returns: string; note?: string
     args: 'emoji?, label?, dnd?, minutes?',
     returns: '—',
     note: 'do-not-disturb silences toasts, sound and push',
+  },
+  {
+    name: 'set_work_hours',
+    args: 'start?, end?, workdays?',
+    returns: 'the hours now',
+    note: 'replaces the whole setting; leave out start and end to turn it off',
+  },
+  {
+    name: 'save_status_preset',
+    args: 'emoji, label, dnd?',
+    returns: 'presets',
+    note: 'up to 8',
+  },
+  {
+    name: 'delete_status_preset',
+    args: 'index',
+    returns: 'presets',
+    note: 'counts from 0, in the order get_me returns',
   },
 ];

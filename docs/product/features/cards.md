@@ -32,7 +32,7 @@ board but is never lost, and I can bring it back."
   board's list (`moveCard`, plus a DB trigger).
 - **Never deleted** (`0059_resolved_cards.sql`). `guard_card_delete`
   refuses every delete except purges (`orbit.purge`, latest in `0085`).
-  MCP `delete_card` always refuses.
+  MCP has no delete tool (`mcp_delete_card` always refuses).
 - **Resolve** (`resolve_card`, `0059`): sets `resolved_at` /
   `resolved_by`, hides the card from its list, and logs it. A resolved
   card stays editable and keeps logging, but can't be **moved** until
@@ -63,8 +63,10 @@ the timeline-and-events spec (part 2 of the product docs).
 
 `create_card` (appends to a list), `update_card` (title, description,
 priority, **full replacement** sets of `assignees` and `tag_ids`),
-`move_card` (omit `position` to append), `get_cards` (paginated),
-`get_card_events`, `delete_card` (always refuses). Permission group
+`move_card` (omit `position` to append), `get_cards` (a list or a whole
+board, paginated; open cards unless `status` says otherwise; briefs without
+descriptions), `get_card` (one card in full, by id or number, `0152`),
+`get_card_events`, `resolve_card`, `unresolve_card`. Permission group
 `cards`: `read`, `create`, `update` (update + move), and `delete`, which
 is labelled "Resolve cards" and grants `resolve_card` / `unresolve_card`.
 
@@ -93,10 +95,6 @@ from the same file when a card edit applies a tag the card didn't have
 
 ## Known gaps
 
-- **Agents can't resolve cards.** `resolve_card` / `unresolve_card`
-  exist in `mcp_exec` and in the permission taxonomy, but there's **no
-  tool** in `TOOLS` (`supabase/functions/mcp/tools.ts`). Meanwhile
-  `delete_card`'s description says "use resolve_card instead".
 - **Web writes aren't atomic.** `updateCard` replaces tags and assignees
   as a delete followed by an insert, in about 13 sequential calls (audit
   A-34). A failure part-way can leave a card without its tags.

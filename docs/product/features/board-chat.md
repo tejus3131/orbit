@@ -63,7 +63,8 @@ channel.
 ## MCP surface
 
 `post_board_message`, `edit_board_message`, `delete_board_message`,
-`list_board_messages` (paginated, by `seq`). Permission group `chat`
+`list_board_messages` (paginated by `seq`, `order` from either end, with
+author names), `set_chat_level` (what notifies you). Permission group `chat`
 (post, edit own, delete own).
 
 ## Network & failure behaviour

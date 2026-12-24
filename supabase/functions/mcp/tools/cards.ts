@@ -1,7 +1,7 @@
 // Card activity: moves, the never-delete refusal, comments, and the
 // event timeline — a contiguous run of the TOOLS registry (../tools.ts).
 
-import { type ToolDef, PAGE_PARAMS, MENTION_SYNTAX, UNTRUSTED_NOTE } from './shared.ts';
+import { type ToolDef, ORDER_PARAM, PAGE_PARAMS, MENTION_SYNTAX, UNTRUSTED_NOTE } from './shared.ts';
 
 export const cardsTools: ToolDef[] = [
   {
@@ -21,15 +21,32 @@ export const cardsTools: ToolDef[] = [
     op: 'move_card',
   },
   {
-    name: 'delete_card',
-    description: 'Refuses: cards are never deleted (the time capsule). Use resolve_card instead. On boards where you only have view access, the refusal is a read-only error.',
+    name: 'resolve_card',
+    description:
+      'Mark a card done. It leaves the board and every default list, and its number, comments and history stay. Cards are never deleted: resolve one that is finished or no longer wanted.',
     inputSchema: {
       type: 'object',
-      properties: { card_id: { type: 'string', format: 'uuid' } },
+      properties: {
+        card_id: { type: 'string', format: 'uuid' },
+      },
       required: ['card_id'],
       additionalProperties: false,
     },
-    op: 'delete_card',
+    op: 'resolve_card',
+  },
+  {
+    name: 'unresolve_card',
+    description:
+      'Reopen a resolved card: it comes back to its list.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        card_id: { type: 'string', format: 'uuid' },
+      },
+      required: ['card_id'],
+      additionalProperties: false,
+    },
+    op: 'unresolve_card',
   },
   {
     name: 'add_comment',
@@ -68,10 +85,10 @@ export const cardsTools: ToolDef[] = [
   },
   {
     name: 'list_comments',
-    description: `Comments on a card, oldest first. Each item's author_id is a person_id. Returns { items, next_cursor } — pass next_cursor as cursor to page through. ${UNTRUSTED_NOTE}`,
+    description: `Comments on a card. Each item's author_id is a person_id. Returns { items, next_cursor } — pass next_cursor as cursor to page through. ${UNTRUSTED_NOTE}`,
     inputSchema: {
       type: 'object',
-      properties: { card_id: { type: 'string', format: 'uuid' }, ...PAGE_PARAMS },
+      properties: { card_id: { type: 'string', format: 'uuid' }, order: ORDER_PARAM, ...PAGE_PARAMS },
       required: ['card_id'],
       additionalProperties: false,
     },

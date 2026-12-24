@@ -8,6 +8,45 @@ fixes bumps the patch.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-24
+
+### Added
+
+- What your own agent does now notifies you, as if a teammate had done it:
+  mentions, assignments, and comments on cards you follow. Turn it off in
+  Settings, under Notifications
+- Agents can do more of what you can: resolve and reopen cards, delete and
+  restore teams, change roles, cancel invites, set board access, and change
+  workspace settings, work hours, saved statuses and chat notifications. Each
+  new admin permission is off until you tick it
+- An agent can read one card in full, search for cards assigned to you, and
+  start from the newest comments or messages
+- On connecting, an agent is told which workspaces it can use, and what to
+  ask you for when it has none
+- An Orbit skill you can add to your agent, for every project or just one, and
+  a rules template for agents that work while you oversee the board. Both are
+  in the agent docs
+
+### Changed
+
+- Changing what an agent may do works at once, without reconnecting it. Agents
+  connected before this release need to reconnect one last time
+- Card comments and board chat have a calmer, easier to read look
+- Agents see open cards unless they ask for resolved ones, and lists of cards
+  are far shorter, so agents work faster and use fewer tokens
+- An agent that sends a wrong or misspelled argument is told what was wrong
+
+### Removed
+
+- Four agent tools that only failed or repeated another: `delete_card`,
+  `get_board_full`, `rename_board` and `rename_list`
+
+### Fixed
+
+- Wide tables, code and long words no longer run off the edge of a comment
+  or chat message
+- The board stays where you left it when you open a card
+
 ## [0.2.0] - 2026-12-13
 
 ### Added

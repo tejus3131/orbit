@@ -6,6 +6,7 @@
 import { MembershipWatch } from '../../components/MembershipWatch';
 import { McpClientSetup } from '../../components/docs/McpClientSetup';
 import { McpErrorCodes } from '../../components/docs/McpErrorCodes';
+import { McpSkillSetup } from '../../components/docs/McpSkillSetup';
 import { McpToolTable } from '../../components/docs/McpToolTable';
 import { brand } from '../../lib/brand';
 import { SeoHead } from '../../lib/seo';
@@ -42,9 +43,9 @@ export default function McpDocsPage() {
         OAuth-supporting clients (Claude Code, Claude Desktop and claude.ai, VS Code, Cursor,
         ChatGPT, Windsurf, MCP Inspector, …) connect with just the URL: they open
         {brand.name}
-        's consent page in your browser, you pick the which workspaces it may act in and, per
-        entity, exactly which actions (read, create, update, delete) it may take, and the client
-        receives its token. If your client wants a manual token instead, mint one on your{' '}
+        's consent page in your browser, you pick which workspaces it may act in and, per entity,
+        exactly which actions (read, create, update, delete) it may take, and the client receives
+        its token. If your client wants a manual token instead, mint one on your{' '}
         <a
           href="/home/agents"
           class="font-medium text-indigo-600 hover:underline dark:text-indigo-400"
@@ -69,6 +70,8 @@ export default function McpDocsPage() {
 
       <McpClientSetup />
 
+      <McpSkillSetup />
+
       <McpToolTable />
 
       <h2 class="mt-8 text-lg font-semibold tracking-tight">Mentions</h2>
@@ -80,13 +83,6 @@ export default function McpDocsPage() {
         <code>list_teams</code>. A mention the target cannot see (no board access) is not delivered
         — the agent should call <code>check_mention_access</code> first, then grant or request
         access based on <code>can_grant</code> / <code>can_request</code>.
-      </p>
-
-      <h2 class="mt-8 text-lg font-semibold tracking-tight">A skill for deep context</h2>
-      <p class="mt-2 text-sm text-neutral-600 dark:text-neutral-300">
-        Tool descriptions carry the essentials, but the <code>skills/orbit/SKILL.md</code> file in
-        the repository is the full operating manual for agents — workflows, mention etiquette,
-        pagination, error meanings, and limits. Install it alongside the connection.
       </p>
 
       <h2 class="mt-8 text-lg font-semibold tracking-tight">Permissions, exactly</h2>
@@ -103,6 +99,10 @@ export default function McpDocsPage() {
           Per-board access matters too: <code>get_board</code> and <code>list_boards</code> carry{' '}
           <code>your_access</code> (<code>edit</code> or <code>view</code>) — on a view board,
           writes fail with an explicit read-only error instead of an opaque failure.
+        </li>
+        <li>
+          Changing a connection’s permissions works at once, both ways. The agent does not have to
+          reconnect: it sees every tool, and each call is checked against what you allow right now.
         </li>
         <li>
           Team ops follow the team-admin model; the invite allowlist applies to{' '}

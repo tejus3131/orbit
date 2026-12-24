@@ -121,10 +121,13 @@ Notifications of kind `invite`, `role_changed`, `team_added`,
 `list_workspaces`, `create_workspace` (account bucket);
 `list_workspace_members`, `get_user`, `invite_member`,
 `list_pending_invites`, `list_teams`, `create_team`, `update_team`,
-`add_team_member`, `remove_team_member`. Permission groups: `people`
-(`invite` requires admin) and `teams` (`manage` requires admin) in
-`src/lib/mcp-permissions.ts`. There's no MCP tool to change roles,
-remove members, revoke invites, or change workspace settings.
+`add_team_member`, `remove_team_member`; and since `0153`
+`update_member_role`, `revoke_invite`, `update_workspace`,
+`delete_team`, `reinstate_team`, `set_team_member_role`. Permission
+groups in `src/lib/mcp-permissions.ts`: `people` and `teams` (every write
+needs admin) and `settings` (owner). Each `0153` ability is its own tick,
+off on connections made before it. Left to the web on purpose: removing
+people, leaving or deleting a workspace, deleting the account.
 
 ## Network & failure behaviour
 

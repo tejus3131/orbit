@@ -42,7 +42,8 @@ any time."
   as on the web**.
 - **The permission model** (`src/lib/mcp-permissions.ts`):
   - **Per-workspace entities:** boards, cards, lists, chat & comments,
-    search, tags, teams, people & invites, board access & mentions. Each
+    search, tags, teams, people & invites, board access & mentions,
+    workspace settings (owners). Each
     has actions (read, create, edit, delete…).
   - **Account bucket** (`"*"` in `workspace_ops`): profile & status,
     notifications, workspaces (list, create).
@@ -61,8 +62,14 @@ any time."
     `src/lib/tokens.ts`).
   - **Workspace-gated:** "Create boards" is offered only where the
     board-creation policy allows the person.
-- **Enforcement:** `tools/list` delivers only permitted tools.
-  `tools/call` re-checks (`opAllowed`). Inside SQL every op checks
+- **On connecting**, `initialize` names the workspaces the connection
+  works in, or says it has none, and links to its page for what to tick
+  (`supabase/functions/mcp/intro.ts`).
+- **Changing permissions:** works on the agent's next call, both ways, with no
+  reconnect (#354). A client reads `tools/list` once, when it connects, so
+  the list is the same for every connection.
+- **Enforcement:** on every call, never by hiding a tool. `tools/call`
+  checks the grant (`opAllowed`) and a refusal names the connection's page. Inside SQL every op checks
   `mcp_scope_ok` (workspace boundary) and `mcp_op_ok` (per-workspace op
   grant).
 - **A created workspace joins the creating connection** (ADR-21,
@@ -114,7 +121,7 @@ workspace snapshot in `detail`).
 
 ## MCP surface
 
-There are 52 tools in `TOOLS` (`supabase/functions/mcp/tools.ts`,
+There are 63 tools in `TOOLS` (`supabase/functions/mcp/tools.ts`,
 assembled from the per-domain slices in `supabase/functions/mcp/tools/`). The
 per-feature specs list them. Every mutating tool returns the result of
 the change, never a silent null. Errors come back as
@@ -125,7 +132,7 @@ the change, never a silent null. Errors come back as
 Each call is independent (stateless). A bad or unknown token gets 401
 with `WWW-Authenticate: … resource_metadata=…`, and `invalid_token`
 tells clients to re-run OAuth. A denied op returns a readable "not
-permitted" message that names the consent page. Telemetry capture is
+allowed" message that names the connection's page. Telemetry capture is
 fire-and-forget with a 1 s bound.
 
 > **Offline target ([ADR-0022](../../decisions/0022-offline-model.md)):**

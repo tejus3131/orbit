@@ -214,7 +214,7 @@ export async function revokeApiToken(tokenId: string): Promise<boolean> {
 // ── role-change recap ──────────────────────────────────────────────────────
 // A demotion (or removal, or a policy change) used to leave saved tokens
 // carrying admin-level ops until the owner happened to re-save the
-// connection — tools/list kept advertising powers the role no longer
+// connection — it kept carrying powers the role no longer
 // backed, and each call only failed at runtime under RLS. The grant is
 // re-capped HERE, at the moment the capability changes, from the same
 // taxonomy the picker and the minting flow use (one source of truth).
@@ -325,7 +325,7 @@ export async function recapTokensForUsers(userIds: string[]): Promise<void> {
         }
         const capped = capWorkspaceOps(wsOps, cap);
         // A bucket reduced to baseline-only identity ops grants nothing
-        // real; drop it so tools/list reflects zero access.
+        // real; drop it so the connection shows zero access.
         const real = capped.filter((op) => !['get_me', 'list_workspaces'].includes(op));
         if (real.length === 0) {
           changed = true;

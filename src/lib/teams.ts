@@ -247,7 +247,7 @@ export async function setTeamMemberRole(input: {
   const user = await requireFreshSignedIn(supabase);
   // One write path (ADR-5): update-only semantics — the op never
   // inserts, and a blocked or missing row stays a no-op, like the old
-  // writer. No MCP tool calls it yet.
+  // writer.
   const { error } = await supabase.rpc('mcp_set_team_member_role', {
     p_user_id: user.id,
     p_arg: {
@@ -301,7 +301,7 @@ export async function setBoardTeamAccess(input: {
   const user = await requireFreshSignedIn(supabase);
   // One write path (ADR-5): the grant/clear and the gaining/losing
   // notifications land in ONE transaction; the op result carries the
-  // inserted rows for the web push fan-out. No MCP tool calls it yet.
+  // inserted rows for the web push fan-out.
   const { data, error } = await supabase.rpc('mcp_set_board_team_access', {
     p_user_id: user.id,
     p_arg: {

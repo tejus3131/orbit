@@ -474,6 +474,7 @@ describe('the local/fresh split under a revoked session', () => {
       workStart: null,
       workEnd: null,
       workdays: [1, 2, 3, 4, 5],
+      agentNotices: true,
     });
   });
 

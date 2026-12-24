@@ -79,10 +79,14 @@ date."
     before the cap, so matches beyond the newest 200 cards still surface
 - **MCP (`search`, `0042`, number lookup `0096`):** `type` = `card` |
   `comment` | `message` | `board` | `all`, plus `query` (substring),
-  `author_id`, `team_id` (author's team), `board_id`, `tag_id`,
-  `priority`, and `from` / `to` (ISO 8601 on `created_at`, or
+  `status` (`open` by default, `resolved`, `all`; a card number is found
+  whatever its state), `assignee` (`me`, a person or a group; a person
+  includes their groups), `author_id`, `team_id` (author's team),
+  `board_id`, `tag_id`, `priority`, and `from` / `to` (ISO 8601 on `created_at`, or
   `updated_at` for boards). Cursor pagination, 1–200 per page. Results
-  carry a type plus the board name and card number and title. A bare
+  carry a type, the board and author names, and the card's number, title
+  and list; a text over 300 characters is cut to the part that matched
+  (`0152`). A bare
   integer or `#N` query is the same card-number lookup as the web:
   exact number matches first (each workspace the connection can see
   can own one), then text matches on the digits; number-query cursors

@@ -457,7 +457,7 @@ export function SmartTextarea(props: {
         data-placeholder={props.placeholder ?? ''}
         contenteditable="true"
         role="textbox"
-        class="orb-composer w-full whitespace-pre-wrap break-words rounded-xl border border-neutral-200 bg-transparent px-3 py-2 text-sm leading-6 outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/20 dark:border-neutral-700"
+        class="orb-composer w-full whitespace-pre-wrap break-words max-h-60 overflow-y-auto rounded-orb-md border border-orb-line-2 bg-transparent px-3 py-2 text-sm leading-6 outline-none [overflow-wrap:anywhere] focus:border-orb-accent-strong"
         style={{ 'min-height': `${(props.rows ?? 3) * 1.5}rem` }}
         onInput={() => {
           props.onInput(serialize());
@@ -517,7 +517,7 @@ export function SmartTextarea(props: {
       />
       <Show when={menu() && options().length > 0}>
         <div
-          class={`absolute left-0 z-40 max-h-44 w-64 overflow-y-auto rounded-xl border border-neutral-200 bg-white p-1 shadow-xl dark:border-neutral-700 dark:bg-neutral-900 ${
+          class={`absolute left-0 z-40 max-h-44 w-64 overflow-y-auto rounded-orb-md border border-orb-line bg-orb-surface-2 p-1 shadow-orb-2 ${
             flip() ? 'bottom-full mb-1' : 'top-full mt-1'
           }`}
         >
@@ -525,10 +525,8 @@ export function SmartTextarea(props: {
             {(option, index) => (
               <button
                 type="button"
-                class={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm ${
-                  index() === active()
-                    ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300'
-                    : 'hover:bg-neutral-100 dark:hover:bg-neutral-800'
+                class={`flex w-full items-center gap-2 rounded-orb-sm px-2 py-1.5 text-left text-sm ${
+                  index() === active() ? 'bg-orb-sel text-orb-text' : 'hover:bg-orb-bg-2'
                 }`}
                 onMouseDown={(event) => {
                   event.preventDefault();
@@ -536,7 +534,7 @@ export function SmartTextarea(props: {
                 }}
               >
                 <span class="min-w-0 flex-1 truncate">{option.label}</span>
-                <span class="shrink-0 truncate text-[10px] text-neutral-400">{option.hint}</span>
+                <span class="shrink-0 truncate text-orb-xs text-orb-text-3">{option.hint}</span>
               </button>
             )}
           </For>

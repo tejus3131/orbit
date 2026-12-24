@@ -13,6 +13,7 @@ import {
   capSelection,
   emptySelection,
   normalizeSelection,
+  opsToWorkspaceSelection,
   selectionToWorkspaceOps,
   toggleActionInSelection,
   toggleEntityInSelection,
@@ -223,10 +224,24 @@ describe('round-trip — stored ops ↔ picker selection', () => {
 });
 
 describe('taxonomy sanity', () => {
-  it('every workspace entity has at least one member-visible action', () => {
-    for (const entity of WORKSPACE_ENTITIES) {
+  it('every workspace entity but settings (owners only) has a member-visible action', () => {
+    for (const entity of WORKSPACE_ENTITIES.filter((e) => e.id !== 'settings')) {
       expect(entity.actions.some((a) => !a.role || a.role === 'member')).toBe(true);
     }
+  });
+
+  it('a connection made before #353 keeps its ticks and gains none', () => {
+    const stored = [
+      'list_teams',
+      'create_team',
+      'update_team',
+      'add_team_member',
+      'remove_team_member',
+    ];
+    stored.push('list_boards', 'get_board', 'get_board_full', 'rename_board', 'update_board');
+    const selection = opsToWorkspaceSelection(stored);
+    expect(selection.teams).toEqual(['read', 'manage']);
+    expect(selection.boards).toEqual(['read', 'edit']);
   });
 
   it('account entities have no roles or gates', () => {
@@ -307,7 +322,7 @@ describe('workspaceOpsToSelection null tolerance', () => {
 });
 // ── op-level recap (role changes vs saved tokens) ──────────────────────────
 // A demoted admin's stored grant must shrink to what their CURRENT role
-// can still back — tools/list stops advertising dead powers.
+// can still back — the connection stops carrying dead powers.
 
 describe('capWorkspaceOps', () => {
   const full = [

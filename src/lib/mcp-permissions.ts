@@ -75,17 +75,13 @@ export const WORKSPACE_ENTITIES: PermissionEntity[] = [
     label: 'Boards',
     description: 'The boards of this workspace.',
     actions: [
-      R(
-        'Read boards',
-        ['list_boards', 'get_board', 'get_board_full'],
-        'See boards and their lists',
-      ),
+      R('Read boards', ['list_boards', 'get_board'], 'See boards and their lists'),
       write('create', 'Create boards', ['create_board'], {
         gate: 'board_create',
         requires: 'boards.read',
         hint: 'Only offered when this workspace allows you to create boards',
       }),
-      write('edit', 'Edit & rename boards', ['rename_board', 'update_board'], {
+      write('edit', 'Edit & rename boards', ['update_board'], {
         requires: 'boards.read',
         role: 'member',
       }),
@@ -131,7 +127,7 @@ export const WORKSPACE_ENTITIES: PermissionEntity[] = [
     description: 'The lists on this workspace\u2019s boards.',
     actions: [
       write('create', 'Create lists', ['create_list'], { requires: 'boards.read' }),
-      write('edit', 'Rename & edit lists', ['rename_list', 'update_list'], {
+      write('edit', 'Rename & edit lists', ['update_list'], {
         requires: 'boards.read',
       }),
       // The app opens list DELETION to any editor (lists_delete_edit) —
@@ -163,6 +159,11 @@ export const WORKSPACE_ENTITIES: PermissionEntity[] = [
       write('delete', 'Delete own messages', ['delete_board_message', 'delete_comment'], {
         implies: 'read',
         requires: 'boards.read',
+      }),
+      write('level', 'Choose what notifies you', ['set_chat_level'], {
+        implies: 'read',
+        requires: 'boards.read',
+        hint: 'Per board chat or card',
       }),
     ],
   },
@@ -208,6 +209,15 @@ export const WORKSPACE_ENTITIES: PermissionEntity[] = [
         ['create_team', 'update_team', 'add_team_member', 'remove_team_member'],
         { implies: 'read', role: 'admin' },
       ),
+      write('roles', 'Change team roles', ['set_team_member_role'], {
+        implies: 'read',
+        role: 'admin',
+      }),
+      write('delete', 'Delete & restore teams', ['delete_team', 'reinstate_team'], {
+        implies: 'read',
+        role: 'admin',
+        hint: 'Only a team with no members; it can come back',
+      }),
     ],
   },
   {
@@ -224,6 +234,12 @@ export const WORKSPACE_ENTITIES: PermissionEntity[] = [
       write('invite', 'Invite & manage people', ['invite_member', 'list_pending_invites'], {
         implies: 'read',
         role: 'admin',
+      }),
+      write('revoke', 'Cancel invites', ['revoke_invite'], { implies: 'invite', role: 'admin' }),
+      write('roles', 'Change workspace roles', ['update_member_role'], {
+        implies: 'read',
+        role: 'admin',
+        hint: 'Can make someone an admin',
       }),
     ],
   },
@@ -253,7 +269,18 @@ export const WORKSPACE_ENTITIES: PermissionEntity[] = [
         requires: 'boards.read',
         role: 'admin',
       }),
+      write('set', 'Set or remove board access', ['set_board_access', 'set_board_team_access'], {
+        implies: 'check',
+        requires: 'boards.read',
+        role: 'admin',
+      }),
     ],
+  },
+  {
+    id: 'settings',
+    label: 'Workspace settings',
+    description: 'Its name, who creates boards, and invite domains.',
+    actions: [write('edit', 'Change settings', ['update_workspace'], { role: 'owner' })],
   },
 ];
 
@@ -266,6 +293,12 @@ export const ACCOUNT_ENTITIES: PermissionEntity[] = [
     actions: [
       read('read', 'Read your profile', ['get_me'], 'See your own profile'),
       write('update', 'Update name & status', ['update_me', 'set_status'], { implies: 'read' }),
+      write(
+        'hours',
+        'Set work hours & saved statuses',
+        ['set_work_hours', 'save_status_preset', 'delete_status_preset'],
+        { implies: 'read' },
+      ),
     ],
   },
   {
@@ -698,8 +731,8 @@ export function accountOps(account: WorkspaceSelection): string[] {
  * user's CURRENT cap (role + board-creation gate) can still grant it.
  * Baseline identity ops always survive (every connection needs them).
  * This is the runtime half of role changes: a demoted admin's stored
- * grant shrinks to what they could grant today, so tools/list stops
- * advertising powers their role no longer backs.
+ * grant shrinks to what they could grant today, so the
+ * connection stops carrying powers their role no longer backs.
  */
 export function capWorkspaceOps(ops: string[], cap: WorkspaceCap): string[] {
   const grantable = new Set<string>();
@@ -730,7 +763,7 @@ export function selectionToWorkspaceOps(
 }
 
 /**
- * workspace_ops jsonb → the union the edge's tools/list shows.
+ * workspace_ops jsonb → every op some bucket grants.
  */
 export function workspaceOpsUnion(workspaceOps: Record<string, string[]> | null): string[] {
   if (!workspaceOps) return ALL_OPS;
