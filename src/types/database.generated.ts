@@ -683,14 +683,14 @@ isOneToOne: false
                   ]
                 },"status_settings": {
                   Row: {
-                    "account_id": string,"presets": NonNullable<Json>,"updated_at": string,"work_end": string | null,"work_start": string | null,"workdays": (number)[]
+                    "account_id": string,"agent_notices": boolean,"presets": NonNullable<Json>,"updated_at": string,"work_end": string | null,"work_start": string | null,"workdays": (number)[]
                   }
                   ComputedFields: never
                   Insert: {
-                    "account_id": string,"presets"?: NonNullable<Json>,"updated_at"?: string,"work_end"?: string | null,"work_start"?: string | null,"workdays"?: (number)[]
+                    "account_id": string,"agent_notices"?: boolean,"presets"?: NonNullable<Json>,"updated_at"?: string,"work_end"?: string | null,"work_start"?: string | null,"workdays"?: (number)[]
                   }
                   Update: {
-                    "account_id"?: string,"presets"?: NonNullable<Json>,"updated_at"?: string,"work_end"?: string | null,"work_start"?: string | null,"workdays"?: (number)[]
+                    "account_id"?: string,"agent_notices"?: boolean,"presets"?: NonNullable<Json>,"updated_at"?: string,"work_end"?: string | null,"work_start"?: string | null,"workdays"?: (number)[]
                   }
                   Relationships: [
                     {
@@ -1385,6 +1385,9 @@ isOneToOne: false
 "self_request_board_access":
 { Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
                            },
+"set_agent_notices":
+{ Args: { "p_on": boolean }; Returns: undefined
+                           },
 "set_board_retired":
 { Args: { "p_board_id": string,"p_retired": boolean }; Returns: boolean
                            },
@@ -1414,6 +1417,9 @@ isOneToOne: false
                            },
 "unresolve_card":
 { Args: { "p_card_id": string }; Returns: Json
+                           },
+"untold_actor":
+{ Args: { "p_actor_id": string }; Returns: string
                            },
 "user_board_access":
 { Args: { "p_board_id": string }; Returns: string

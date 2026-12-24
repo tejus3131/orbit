@@ -26,7 +26,7 @@ export type InboxActions = {
 export function InboxItem(props: { group: InboxGroup; open: boolean; actions: InboxActions }) {
   const latest = () => props.group.rows[0]!;
   const line = (row: NotificationRow) => notificationLine(row, props.actions.meId());
-  const title = () => crowdLine(props.group) ?? line(latest()).text;
+  const title = () => crowdLine(props.group, props.actions.meId()) ?? line(latest()).text;
   const isNew = () => props.group.rows.some((row) => !isRowSeen(row));
   return (
     <li data-inbox-row class={['px-orb-3 py-orb-2', { 'bg-orb-bg-1': props.open }]}>
