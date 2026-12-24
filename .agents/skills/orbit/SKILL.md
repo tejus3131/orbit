@@ -18,7 +18,25 @@ timelines and notifications like it does for a human.
    picked which workspaces and, per entity, which actions (read, create,
    update, delete). If you can't find something or a write is denied, ask
    your human to widen the connection's access on the connections page.
-3. `list_boards` → `get_board` (board + its lists) → `get_cards(list_id)`.
+3. `list_boards` → `get_board` (board + its lists) → `get_cards` (a list or
+   the whole board) → `get_card` for the one you will work on.
+
+## Read little, then read the one that matters
+
+- **Open cards are the default.** `get_cards` and `search` leave resolved
+  cards out. Pass `status: "resolved"` or `"all"` when the question is about
+  finished work; "how many are left" never needs it.
+- **Lists are briefs.** A card in a list has its number, title, list,
+  priority, assignees, tags and comment count, not its description. Read
+  one card with `get_card` before you act on it, and pass
+  `include_description` only when you need every description.
+- **"What's on my plate?"** is `search(type: "card", assignee: "me")`.
+- **Someone says #12:** `get_card(board_id, number: 12)`, or
+  `search(query: "#12")` when you don't know the board. Both find a card
+  that is already resolved: check `resolved_at` before you work on it.
+- **Catching up** on comments or chat: `order: "newest"` with a small
+  `limit`.
+- An empty field is left out of a read: no `priority` key means no priority.
 
 A workspace you create with `create_workspace` joins THIS connection's
 scope with full workspace permissions — the result says so and carries
@@ -57,8 +75,8 @@ walk must be exact.
 Mentions use markdown links — the label is a display snapshot, the id is the
 real reference:
 
-- `[Ada](user:<uuid>)` — a person (ids from `list_workspace_members`,
-  `get_user`, or `list_teams` members)
+- `[Ada](team:<uuid>)` — a person, by their `person_id` (from
+  `list_workspace_members`)
 - `[Design](team:<uuid>)` — a team
 - `[Fix login](card:<uuid>)` — a card (renders "Board › Card" across boards)
 - `[Orbit changes](board:<uuid>)` — a board by itself (the chip routes to it)
@@ -96,8 +114,8 @@ with no position appends atomically, and the response carries where it landed.
 - Card numbers (`number`) are the human-facing ids (#12 style), stable
   across moves; search supports `query: "#12"`.
 - `update_card` assignees/tag_ids are FULL replacement sets — read the
-  current card first (its tags ride along in `get_cards`) if you mean to
-  keep existing entries. Newly assigned users get a notification.
+  card first (`get_card` has the ids of both) if you mean to keep
+  existing entries. Newly assigned users get a notification.
 - Every mutation lands on the card's timeline (`get_card_events`); renames
   and priority changes log from → to.
 
@@ -123,9 +141,9 @@ workspace owners/admins — resolve with `resolve_access_request`.
 ## Search
 
 `search` covers boards, cards (title+description), comments, and board
-messages with filters: `type`, `author_id`, `team_id` (the author's team),
+messages with filters: `type`, `status`, `assignee`, `author_id`, `team_id` (the author's team),
 `board_id`, `tag_id`, `priority`, `from`/`to` (ISO 8601). Every row carries a
-`type` discriminator plus board name and card number/title, so answers like
+`type` discriminator plus board name, author name and card number/title, so answers like
 "all comments by the Design team last week mentioning deploy" are one call.
 
 ## Errors and etiquette

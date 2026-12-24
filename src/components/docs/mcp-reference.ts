@@ -70,8 +70,8 @@ export const TOOLS: { name: string; args: string; returns: string; note?: string
   {
     name: 'get_board',
     args: 'board_id',
-    returns: 'the board + its lists (no cards, no messages)',
-    note: 'discover list ids here, then get_cards / list_board_messages',
+    returns: 'the board + its lists, each with its open card count',
+    note: 'then get_cards / list_board_messages for what is inside',
   },
   {
     name: 'get_board_full',
@@ -81,13 +81,22 @@ export const TOOLS: { name: string; args: string; returns: string; note?: string
   },
   {
     name: 'get_cards',
-    args: 'list_id, cursor?, limit?',
-    returns: '{ items, next_cursor } — cards of one list, in board order',
+    args: 'list_id or board_id, status?, include_description?, cursor?, limit?',
+    returns:
+      '{ items, next_cursor } — cards of one list or a whole board, in board order: number, title, list, priority, assignees, tags, comment count',
+    note: 'open cards only unless status is resolved or all',
+  },
+  {
+    name: 'get_card',
+    args: 'card_id, or board_id + number',
+    returns: 'one card in full: description, assignees and tags with ids, board, dates',
+    note: 'finds resolved cards too; comes with the permission to read cards',
   },
   {
     name: 'list_board_messages',
-    args: 'board_id, cursor?, limit?',
-    returns: '{ items, next_cursor } — board chat, oldest first, author_id = person_id',
+    args: 'board_id, order?, cursor?, limit?',
+    returns: '{ items, next_cursor } — board chat with author names, author_id = person_id',
+    note: 'order: oldest (default) | newest',
   },
   {
     name: 'create_board',
@@ -116,7 +125,7 @@ export const TOOLS: { name: string; args: string; returns: string; note?: string
   {
     name: 'create_card',
     args: 'list_id, title, description?, priority?',
-    returns: 'card_id',
+    returns: 'card_id, number',
     note: 'appended to the end of the list; priority: low | medium | high | urgent',
   },
   {
@@ -166,8 +175,10 @@ export const TOOLS: { name: string; args: string; returns: string; note?: string
   },
   {
     name: 'list_comments',
-    args: 'card_id, cursor?, limit?',
-    returns: "{ items, next_cursor } — the card's comments, oldest first, author_id = person_id",
+    args: 'card_id, order?, cursor?, limit?',
+    returns:
+      "{ items, next_cursor } — the card's comments with author names, author_id = person_id",
+    note: 'order: oldest (default) | newest',
   },
   {
     name: 'get_card_events',
@@ -177,10 +188,10 @@ export const TOOLS: { name: string; args: string; returns: string; note?: string
   },
   {
     name: 'search',
-    args: 'query?/type?/author_id?/team_id?/board_id?/tag_id?/priority?/from?/to?, cursor?, limit?',
+    args: 'query?/type?/status?/assignee?/author_id?/team_id?/board_id?/tag_id?/priority?/from?/to?, cursor?, limit?',
     returns:
-      '{ items, next_cursor } — boards, cards, comments, board messages (type-discriminated, with board name + card number/title)',
-    note: 'a bare integer or #N query looks up that card number — exact matches first, then text matches; e.g. type=comment + team_id + from/to → "all comments by Team 2 last week mentioning deploy"',
+      '{ items, next_cursor } — boards, cards, comments, board messages (type-discriminated, with board name, author name + card number/title/list); long texts are cut to the part that matched',
+    note: 'open cards only unless status is resolved or all; assignee: "me", a person_id or a group id; a bare integer or #N query looks up that card number — exact matches first, then text matches; e.g. type=comment + team_id + from/to → "all comments by Team 2 last week mentioning deploy"',
   },
   {
     name: 'check_mention_access',

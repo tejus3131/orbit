@@ -55,7 +55,7 @@ Agent-made comments carry an agent badge.
 ## MCP surface
 
 `add_comment`, `edit_comment`, `delete_comment`, `list_comments`
-(paginated by `seq`). Permission group `chat` (the same group as board
+(paginated by `seq`, `order` from either end, with author names). Permission group `chat` (the same group as board
 chat).
 
 ## Network & failure behaviour

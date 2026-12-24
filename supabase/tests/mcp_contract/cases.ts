@@ -24,6 +24,7 @@ export const ALL_TOOLS: string[] = [
   'get_board',
   'get_board_full',
   'get_cards',
+  'get_card',
   'create_board',
   'rename_board',
   'delete_board',
@@ -168,10 +169,27 @@ export const CASES: Record<string, ToolCases> = {
       check: (d) => {
         const items = paged(d);
         assert(items.length >= 1, 'expected the seeded card in the list');
+        const card = items[0] as Record<string, unknown>;
+        assert(typeof card.number === 'number' && Array.isArray(card.tags), 'not a card brief');
+        assert(
+          !('description' in card) && !('client_op' in card),
+          'the brief carries extra fields',
+        );
       },
     },
     invalid: { args: () => ({ list_id: missingId() }), code: 'NOT_FOUND' },
     scope: { args: () => ({ list_id: world.list2b }), token: 'readOnly', code: 'OUT_OF_SCOPE' },
+  },
+  get_card: {
+    happy: {
+      args: () => ({ card_id: world.card }),
+      check: (d) => {
+        assert(d.id === world.card && d.board_id === world.board, 'get_card payload mismatch');
+        assert(d.your_access === 'edit', 'get_card should say your_access');
+      },
+    },
+    invalid: { args: () => ({}), code: 'VALIDATION' },
+    scope: { args: () => ({ card_id: world.card2b }), token: 'readOnly', code: 'OUT_OF_SCOPE' },
   },
   create_board: {
     happy: {
