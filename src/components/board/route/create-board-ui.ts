@@ -346,7 +346,8 @@ export function createBoardUi(
   const openCardId = () => {
     const wanted = mine()?.card ?? null;
     if (!wanted) return null;
-    if (known() === wanted) return wanted;
+    // On the board already: open in the same frame, not once `known` settles.
+    if (known() === wanted || view().cards.some((c) => c.id === wanted)) return wanted;
     // The address just swapped a temp id for the durable one: same card.
     const op = opened()?.op;
     return op && view().cards.some((c) => c.id === wanted && c.client_op === op) ? wanted : null;

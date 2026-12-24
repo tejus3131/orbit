@@ -200,7 +200,6 @@ describe('a member display-name rename (the writeMembers path) reaches every sur
           onCommentArrived={() => () => {}}
           onOpenCardRef={() => {}}
           onHover={() => {}}
-          panelWidth={{ width: () => null, dragging: () => false, startDrag: () => {} }}
           onOpenCrossCard={() => {}}
           lists={[]}
           onMove={() => {}}

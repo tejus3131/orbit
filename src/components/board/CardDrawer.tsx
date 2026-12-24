@@ -345,15 +345,7 @@ export function CardDrawer(props: CardDrawerProps) {
   };
 
   return (
-    <aside
-      class="orb-panel flex flex-col border-l border-neutral-200 bg-white dark:border-neutral-800 dark:bg-neutral-900"
-      style={props.panelWidth.width() === null ? {} : { width: `${props.panelWidth.width()}px` }}
-    >
-      <div
-        class={`absolute -left-1 top-0 z-10 hidden h-full w-2 cursor-col-resize md:block ${props.panelWidth.dragging() ? 'bg-indigo-500/40' : 'hover:bg-indigo-500/20'}`}
-        title="Drag to resize"
-        onMouseDown={props.panelWidth.startDrag}
-      />
+    <>
       <CardHeader
         card={card()}
         canEdit={props.canEdit}
@@ -483,6 +475,6 @@ export function CardDrawer(props: CardDrawerProps) {
           />
         </Show>
       </Tabs>
-    </aside>
+    </>
   );
 }

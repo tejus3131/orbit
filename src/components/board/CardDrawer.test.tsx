@@ -212,7 +212,6 @@ describe('CardDrawer re-arm discipline (#244)', () => {
           onCommentArrived={() => () => {}}
           onOpenCardRef={() => {}}
           onHover={() => {}}
-          panelWidth={{ width: () => null, dragging: () => false, startDrag: () => {} }}
           onOpenCrossCard={() => {}}
           lists={[]}
           onMove={() => {}}
@@ -351,7 +350,6 @@ describe('CardDrawer re-arm discipline (#244)', () => {
           onCommentArrived={() => () => {}}
           onOpenCardRef={() => {}}
           onHover={() => {}}
-          panelWidth={{ width: () => null, dragging: () => false, startDrag: () => {} }}
           onOpenCrossCard={() => {}}
           lists={[]}
           onMove={() => {}}
@@ -438,7 +436,6 @@ describe('CardDrawer re-arm discipline (#244)', () => {
           onCommentArrived={() => () => {}}
           onOpenCardRef={() => {}}
           onHover={() => {}}
-          panelWidth={{ width: () => null, dragging: () => false, startDrag: () => {} }}
           onOpenCrossCard={() => {}}
           lists={[]}
           onMove={() => {}}
@@ -541,7 +538,6 @@ describe('CardDrawer store-first card resolution (#134)', () => {
           onCommentArrived={() => () => {}}
           onOpenCardRef={() => {}}
           onHover={() => {}}
-          panelWidth={{ width: () => null, dragging: () => false, startDrag: () => {} }}
           onOpenCrossCard={() => {}}
           lists={[]}
           onMove={() => {}}
@@ -626,7 +622,6 @@ describe('CardDrawer comment draft', () => {
           onCommentArrived={() => () => {}}
           onOpenCardRef={() => {}}
           onHover={() => {}}
-          panelWidth={{ width: () => null, dragging: () => false, startDrag: () => {} }}
           onOpenCrossCard={() => {}}
           onOpenTag={() => {}}
           lists={[]}
@@ -679,7 +674,6 @@ describe('CardDrawer editing', () => {
           onCommentArrived={() => () => {}}
           onOpenCardRef={() => {}}
           onHover={() => {}}
-          panelWidth={{ width: () => null, dragging: () => false, startDrag: () => {} }}
           onOpenCrossCard={() => {}}
           lists={[]}
           onMove={() => {}}

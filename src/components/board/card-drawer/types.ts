@@ -85,12 +85,6 @@ export type CardDrawerProps = {
   onHover: (
     target: { kind: 'user' | 'card' | 'tag' | 'team'; id: string; rect: DOMRect } | null,
   ) => void;
-  /** The shared panel width helper (resize handle + width style). */
-  panelWidth: {
-    width: () => number | null;
-    dragging: () => boolean;
-    startDrag: (event: MouseEvent) => void;
-  };
   /** A cross-board reference was clicked — route to that board's card,
    *  optionally landing ON the citing comment / description event (the
    *  board-backlink chip carries the anchor). */
