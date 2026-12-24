@@ -10,7 +10,7 @@ export function McpToolTable() {
   return (
     <PanelBoundary name="mcp-tools" route="docs">
       <>
-        <h2 class="mt-8 text-lg font-semibold tracking-tight">3. What your agent can do</h2>
+        <h2 class="mt-8 text-lg font-semibold tracking-tight">5. What your agent can do</h2>
         <p class="mt-2 text-sm text-neutral-600 dark:text-neutral-300">
           {TOOLS.length} tools. A typical session: <code>list_workspaces</code> →{' '}
           <code>list_boards</code> → <code>get_board</code> (discovers ids) →{' '}

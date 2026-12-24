@@ -23,6 +23,9 @@ fixes bumps the patch.
   start from the newest comments or messages
 - On connecting, an agent is told which workspaces it can use, and what to
   ask you for when it has none
+- An Orbit skill you can add to your agent, for every project or just one, and
+  a rules template for agents that work while you oversee the board. Both are
+  in the agent docs
 
 ### Changed
 
