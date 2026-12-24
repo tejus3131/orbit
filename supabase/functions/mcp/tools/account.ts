@@ -69,6 +69,36 @@ export const accountTools: ToolDef[] = [
     op: 'list_pending_invites',
   },
   {
+    name: 'revoke_invite',
+    description:
+      'Cancel a pending invite (owners/admins). Its link stops working. The id comes from list_pending_invites.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        invite_id: { type: 'string', format: 'uuid' },
+      },
+      required: ['invite_id'],
+      additionalProperties: false,
+    },
+    op: 'revoke_invite',
+  },
+  {
+    name: 'update_member_role',
+    description:
+      'Change what someone is in a workspace: owner, admin or member. Owners/admins only; only an owner can make or change an owner, and never your own role.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        workspace_id: { type: 'string', format: 'uuid' },
+        user_id: { type: 'string', format: 'uuid', description: 'The id from list_workspace_members, not person_id.' },
+        role: { type: 'string', enum: ['owner', 'admin', 'member'] },
+      },
+      required: ['workspace_id', 'user_id', 'role'],
+      additionalProperties: false,
+    },
+    op: 'update_member_role',
+  },
+  {
     name: 'create_workspace',
     description:
       'Create a workspace (you become its owner). The new workspace joins THIS connection\'s scope with full workspace permissions — narrow them from the connection page link in the result if that is more than the user wants.',
@@ -79,5 +109,22 @@ export const accountTools: ToolDef[] = [
       additionalProperties: false,
     },
     op: 'create_workspace',
+  },
+  {
+    name: 'update_workspace',
+    description:
+      "Change a workspace's name, who may create boards, or which email domains can be invited (owners only). Send only what changes; invite_domains replaces the whole list ([] allows any), and list_workspaces shows the current one.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        workspace_id: { type: 'string', format: 'uuid' },
+        name: { type: 'string', maxLength: 80 },
+        board_creation: { type: 'string', enum: ['admins', 'team_admins', 'everyone'] },
+        invite_domains: { type: 'array', items: { type: 'string', maxLength: 100 } },
+      },
+      required: ['workspace_id'],
+      additionalProperties: false,
+    },
+    op: 'update_workspace',
   },
 ];

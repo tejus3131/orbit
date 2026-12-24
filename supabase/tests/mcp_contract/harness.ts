@@ -199,6 +199,9 @@ export const world: {
   tag2b: string;
   tag2c: string;
   team: string;
+  teamDel: string;
+  invite: string;
+  invite2b: string;
   team2b: string;
   comment: string;
   comment2b: string;
@@ -227,6 +230,9 @@ export const world: {
   tag2b: '',
   tag2c: '',
   team: '',
+  teamDel: '',
+  invite: '',
+  invite2b: '',
   team2b: '',
   comment: '',
   comment2b: '',
@@ -270,6 +276,12 @@ function seedUser(id: string, email: string, display: string): string {
 
 /** Every tool's op name, in TOOLS registry order — the mirror list the
  * suite coverage check and the tools/list snapshot pin (cases.ts). */
+async function seedInvite(workspaceId: string): Promise<string> {
+  const email = `invite-${workspaceId}@orbit.local`;
+  await exec('invite_member', { workspace_id: workspaceId, email });
+  return await psql(`select id from public.workspace_invites where email = '${email}'`);
+}
+
 export async function seedWorld(allOps: string[]): Promise<void> {
   // Leftovers from a crashed run: purge first (the sanctioned path).
   await psql(
@@ -318,6 +330,10 @@ export async function seedWorld(allOps: string[]): Promise<void> {
     .tag_id as string;
   world.team = (await exec('create_team', { workspace_id: world.ws1, name: 'Probe team' }))
     .team_id as string;
+  world.teamDel = (await exec('create_team', { workspace_id: world.ws1, name: 'Doomed team' }))
+    .team_id as string;
+  world.invite = await seedInvite(world.ws1);
+  world.invite2b = await seedInvite(world.ws2);
   world.comment = (await exec('add_comment', { card_id: world.card, body: 'probe comment' }))
     .comment_id as string;
   world.message = (

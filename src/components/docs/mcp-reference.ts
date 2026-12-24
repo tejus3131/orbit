@@ -74,12 +74,6 @@ export const TOOLS: { name: string; args: string; returns: string; note?: string
     note: 'then get_cards / list_board_messages for what is inside',
   },
   {
-    name: 'get_board_full',
-    args: 'board_id',
-    returns: 'legacy: board + lists + all cards + all messages, unpaged',
-    note: 'flooding risk on active boards — prefer the split reads',
-  },
-  {
     name: 'get_cards',
     args: 'list_id or board_id, status?, include_description?, cursor?, limit?',
     returns:
@@ -99,12 +93,17 @@ export const TOOLS: { name: string; args: string; returns: string; note?: string
     note: 'order: oldest (default) | newest',
   },
   {
+    name: 'set_chat_level',
+    args: 'board_id or card_id, level',
+    returns: 'level',
+    note: 'all | mentions_team (default) | direct | none',
+  },
+  {
     name: 'create_board',
     args: 'name, workspace_id?',
     returns: 'board_id',
     note: 'creates To do / In progress / Done lists; workspace defaults to your first one',
   },
-  { name: 'rename_board', args: 'board_id, name', returns: '—' },
   {
     name: 'update_board',
     args: 'board_id, name?/description?/access_delegation?',
@@ -114,7 +113,6 @@ export const TOOLS: { name: string; args: string; returns: string; note?: string
   { name: 'delete_board', args: 'board_id', returns: 'retired', note: 'refuses on open cards' },
   { name: 'revive_board', args: 'board_id', returns: 'revived', note: 'undoes a retire' },
   { name: 'create_list', args: 'board_id, name', returns: 'list_id' },
-  { name: 'rename_list', args: 'list_id, name', returns: '—' },
   { name: 'update_list', args: 'list_id, name?/description?', returns: '—' },
   {
     name: 'delete_list',
@@ -160,10 +158,16 @@ export const TOOLS: { name: string; args: string; returns: string; note?: string
     note: 'position omitted = append at the end (atomic, concurrency-safe); explicit position is absolute (whole numbers)',
   },
   {
-    name: 'delete_card',
+    name: 'resolve_card',
     args: 'card_id',
-    returns: '—',
-    note: 'refuses — cards are never deleted (the time capsule); resolve_card instead',
+    returns: 'resolved',
+    note: 'cards are never deleted; a finished or unwanted one is resolved',
+  },
+  {
+    name: 'unresolve_card',
+    args: 'card_id',
+    returns: 'resolved: false',
+    note: 'reopens the card in its list',
   },
   { name: 'add_comment', args: 'card_id, body', returns: 'comment_id' },
   { name: 'edit_comment', args: 'comment_id, body', returns: '—', note: 'own comments only' },
@@ -204,6 +208,12 @@ export const TOOLS: { name: string; args: string; returns: string; note?: string
     args: 'board_id, user_ids?, team_ids?, card_id?, body?',
     returns: '—',
     note: "needs the board's access delegation or workspace owner/admin",
+  },
+  {
+    name: 'change_board_access',
+    args: 'board_id, user_id or team_id, access',
+    returns: 'the access now',
+    note: 'edit | view | none; owners/admins, or whoever the board lets manage access',
   },
   {
     name: 'request_board_access',
@@ -255,10 +265,28 @@ export const TOOLS: { name: string; args: string; returns: string; note?: string
     note: 'workspace owners/admins only',
   },
   {
+    name: 'revoke_invite',
+    args: 'invite_id',
+    returns: 'revoked',
+    note: 'owners/admins; the link stops working',
+  },
+  {
+    name: 'update_member_role',
+    args: 'workspace_id, user_id, role',
+    returns: 'role',
+    note: 'owner | admin | member; never your own, and only an owner makes an owner',
+  },
+  {
     name: 'create_workspace',
     args: 'name',
     returns: 'workspace_id, connection_id, connection_path, connection_url, scope_note',
     note: 'you become its owner; the workspace joins this connection with full workspace permissions — the user can restrict it at connection_url',
+  },
+  {
+    name: 'update_workspace',
+    args: 'workspace_id, name?/board_creation?/invite_domains?',
+    returns: 'the settings now',
+    note: 'owners only; invite_domains replaces the whole list',
   },
   {
     name: 'invite_member',
@@ -280,10 +308,28 @@ export const TOOLS: { name: string; args: string; returns: string; note?: string
   },
   { name: 'update_team', args: 'team_id, name?/description?', returns: '—' },
   {
+    name: 'delete_team',
+    args: 'team_id',
+    returns: 'deactivated',
+    note: 'refuses while the team has members',
+  },
+  {
+    name: 'reinstate_team',
+    args: 'team_id',
+    returns: 'reinstated',
+    note: 'ids from list_teams with deleted: true',
+  },
+  {
     name: 'add_team_member',
     args: 'team_id, user_id, role?',
     returns: '—',
     note: 'the person must already be a workspace member',
+  },
+  {
+    name: 'set_team_member_role',
+    args: 'team_id, user_id, role',
+    returns: 'role',
+    note: 'member | admin',
   },
   { name: 'remove_team_member', args: 'team_id, user_id', returns: '—' },
   {
@@ -307,5 +353,23 @@ export const TOOLS: { name: string; args: string; returns: string; note?: string
     args: 'emoji?, label?, dnd?, minutes?',
     returns: '—',
     note: 'do-not-disturb silences toasts, sound and push',
+  },
+  {
+    name: 'set_work_hours',
+    args: 'start?, end?, workdays?',
+    returns: 'the hours now',
+    note: 'replaces the whole setting; leave out start and end to turn it off',
+  },
+  {
+    name: 'save_status_preset',
+    args: 'emoji, label, dnd?',
+    returns: 'presets',
+    note: 'up to 8',
+  },
+  {
+    name: 'delete_status_preset',
+    args: 'index',
+    returns: 'presets',
+    note: 'counts from 0, in the order get_me returns',
   },
 ];

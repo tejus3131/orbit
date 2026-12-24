@@ -20,6 +20,9 @@ export function ConnectionPermissions(props: {
     <PanelBoundary name="permissions" route="connection">
       <div class="mt-orb-5">
         <h2 class="mb-orb-2 text-orb-lg font-semibold">What this connection can do</h2>
+        <p class="mb-orb-3 text-orb-sm text-orb-muted">
+          Removing a permission works at once. To use a new one, the agent has to reconnect.
+        </p>
         <div
           aria-disabled={props.offline ? 'true' : undefined}
           class={{ 'pointer-events-none opacity-60': props.offline }}

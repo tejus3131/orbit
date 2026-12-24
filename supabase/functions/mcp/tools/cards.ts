@@ -21,15 +21,32 @@ export const cardsTools: ToolDef[] = [
     op: 'move_card',
   },
   {
-    name: 'delete_card',
-    description: 'Refuses: cards are never deleted (the time capsule). Use resolve_card instead. On boards where you only have view access, the refusal is a read-only error.',
+    name: 'resolve_card',
+    description:
+      'Mark a card done. It leaves the board and every default list, and its number, comments and history stay. Cards are never deleted: resolve one that is finished or no longer wanted.',
     inputSchema: {
       type: 'object',
-      properties: { card_id: { type: 'string', format: 'uuid' } },
+      properties: {
+        card_id: { type: 'string', format: 'uuid' },
+      },
       required: ['card_id'],
       additionalProperties: false,
     },
-    op: 'delete_card',
+    op: 'resolve_card',
+  },
+  {
+    name: 'unresolve_card',
+    description:
+      'Reopen a resolved card: it comes back to its list.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        card_id: { type: 'string', format: 'uuid' },
+      },
+      required: ['card_id'],
+      additionalProperties: false,
+    },
+    op: 'unresolve_card',
   },
   {
     name: 'add_comment',

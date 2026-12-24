@@ -52,7 +52,7 @@ description, and remove empty ones."
 (`0032`). A deleted list's row stays (its resolved cards reference it)
 but is invisible to every reader: RLS is the one gate, so the board
 snapshot, the offline cache it feeds, pickers and move targets built
-from the store, and the MCP `get_board` / `get_board_full` lists all
+from the store, and the MCP `get_board` lists all
 stop seeing it in the same place (`0115`). Its resolved cards stay
 findable wherever resolved cards are shown — unresolving one lands it
 in the board's first live list (the trail records "previous list
@@ -67,7 +67,7 @@ echo exactly through `client_op`.
 
 ## MCP surface
 
-`create_list`, `rename_list`, `update_list`, `delete_list` (refuses
+`create_list`, `update_list`, `delete_list` (refuses
 while OPEN cards remain; resolved cards never count). Permission group
 `lists` in `src/lib/mcp-permissions.ts`.
 

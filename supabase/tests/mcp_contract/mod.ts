@@ -78,6 +78,27 @@ async function protocolCases(): Promise<void> {
     }
   });
 
+  await run(
+    group,
+    'initialize says where the connection may work, or what to ask for',
+    async () => {
+      const instructions = async (token: string): Promise<string> => {
+        const { body } = await rpc(token, 'initialize', { protocolVersion: '2025-06-18' });
+        return (body.result as { instructions?: string }).instructions ?? '';
+      };
+      const scoped = await instructions(tokens.readOnly!);
+      if (!scoped.includes(world.ws1) || scoped.includes(world.ws2)) {
+        throw new Error(
+          `a connection to one workspace should name that one: ${scoped.slice(0, 300)}`,
+        );
+      }
+      const none = await instructions(tokens.none!);
+      if (!none.includes('no workspace') || !none.includes('/home/agents/')) {
+        throw new Error(`no workspace: say so, and where to fix it: ${none.slice(0, 300)}`);
+      }
+    },
+  );
+
   await run(group, 'missing token → 401 with the -32001 shape', async () => {
     const { status, body } = await rpc(null, 'tools/list');
     if (status !== 401) throw new Error(`expected 401, got ${status}`);
@@ -292,7 +313,6 @@ async function untrustedContentCases(): Promise<void> {
   const cases: [string, Record<string, unknown>, string[]][] = [
     ['list_boards', {}, ['name']],
     ['get_board', { board_id: world.board }, ['name']],
-    ['get_board_full', { board_id: world.board }, ['name', 'title', 'body']],
     // toolCases' move_card moved world.card into world.listOther, and
     // its update_card left the card tagged — so listOther carries the
     // cards (title) AND their tag names, while world.list holds only
