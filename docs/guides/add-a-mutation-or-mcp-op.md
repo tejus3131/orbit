@@ -182,8 +182,8 @@ tools/list order):
 - A tool that shows no more than another already does can share its
   permission with `grant` in the `ToolDef` (`get_card` opens with
   `get_cards`), so existing connections get it at once.
-- `tools/list` only delivers tools the token may run (`opAllowed`), and
-  `tools/call` re-checks before calling `mcp_exec`.
+- `tools/list` is the same for every connection (#354). `tools/call` checks
+  the grant (`opAllowed`) before calling `mcp_exec`, on every call.
 - An op with **no** TOOLS entry can't be reached by agents.
 - Arguments are held to the `inputSchema` before the op runs
   (`arguments.ts`): required, unknown, `enum`, `maxLength`, `pattern`. Say

@@ -322,7 +322,7 @@ describe('workspaceOpsToSelection null tolerance', () => {
 });
 // ── op-level recap (role changes vs saved tokens) ──────────────────────────
 // A demoted admin's stored grant must shrink to what their CURRENT role
-// can still back — tools/list stops advertising dead powers.
+// can still back — the connection stops carrying dead powers.
 
 describe('capWorkspaceOps', () => {
   const full = [

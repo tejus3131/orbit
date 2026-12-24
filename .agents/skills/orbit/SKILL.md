@@ -16,10 +16,10 @@ timelines and notifications like it does for a human.
 1. `get_me` — who you are (and whose permissions you carry).
 2. `list_workspaces` — the connection is **permission-scoped**: your human
    picked which workspaces and, per entity, which actions (read, create,
-   update, delete). Connecting tells you which workspaces those are. If a
-   workspace or a tool is missing, ask your human to tick it on the
-   connection's page and **reconnect you**: tools are listed once, when you
-   connect.
+   update, delete). Connecting tells you which workspaces those are. You see
+   every tool, allowed or not; a call you may not make is refused with
+   `ORB_OUT_OF_SCOPE`. Ask your human to tick it on the connection's page,
+   then call again: it works at once, without reconnecting.
 3. `list_boards` → `get_board` (board + its lists) → `get_cards` (a list or
    the whole board) → `get_card` for the one you will work on.
 

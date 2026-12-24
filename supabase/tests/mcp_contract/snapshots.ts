@@ -1,24 +1,16 @@
-// tools/list snapshots per permission set (card #156 acceptance #2).
-// The edge function DELIVERS only the tools a connection may run, in
-// TOOLS registry order; these arrays pin that surface per token shape.
-// Any change here or in the registry fails the suite until this file is
-// updated in the same PR — that is the review gate for permission-set
-// changes.
+// tools/list snapshots (card #156 acceptance #2). Every connection is
+// handed the whole registry in TOOLS order, whatever it was granted
+// (#354): the grant is checked on each call. Any change here or in the
+// registry fails the suite until this file is updated in the same PR.
 import { ALL_TOOLS } from './cases.ts';
 
-/** Token name in harness `tokens` → expected delivered tool names. */
+/** Token name in harness `tokens` → expected tool names. */
 export const SNAPSHOTS: Record<string, string[]> = {
-  // Unscoped legacy connection: the full registry, registry order.
   all: ALL_TOOLS,
-  // Per-workspace consent shape: only the granted ops survive, in
-  // registry order regardless of bucket order.
-  wsLimited: ['get_board', 'create_card', 'get_me'],
-  // Account-only connection: just the '*' bucket's tools.
-  accountOnly: ['get_me', 'update_me'],
-  // Empty account bucket: the connection sees nothing.
-  none: [],
-  // Legacy flat allowlist []: grants nothing.
-  legacyEmpty: [],
+  wsLimited: ALL_TOOLS,
+  accountOnly: ALL_TOOLS,
+  none: ALL_TOOLS,
+  legacyEmpty: ALL_TOOLS,
 };
 
 /** Light per-tool shape contract for every delivered tool entry. */
