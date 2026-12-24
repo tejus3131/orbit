@@ -245,7 +245,7 @@ export function TimelineRow(props: { row: CardEventRow }) {
       </Show>{' '}
       {eventLine(props.row)}
       <Show when={props.row.agent}>
-        <span class="ml-0.5 rounded bg-indigo-100 px-1 text-[9px] font-semibold uppercase tracking-wide text-indigo-600 dark:bg-indigo-500/20 dark:text-indigo-300">
+        <span class="ml-0.5 rounded-orb-xs border border-orb-line-2 px-1 text-orb-xs font-medium text-orb-text-2">
           via agent
         </span>
       </Show>

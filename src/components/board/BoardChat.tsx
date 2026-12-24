@@ -79,7 +79,7 @@ export function BoardChat(props: BoardChatProps) {
         onChipHover={chips.onChipHover}
       />
 
-      <div class="shrink-0 border-t border-neutral-100 px-4 py-3 dark:border-neutral-800">
+      <div class="shrink-0 border-t border-orb-line px-4 py-3">
         <AccessPanel
           blocked={access.blocked()}
           blockedTeams={access.blockedTeams()}

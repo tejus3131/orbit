@@ -6,6 +6,8 @@
 import { Show } from 'solid-js';
 
 import { BoardChat, BoardSettings, ChatPrefMenu } from './lazy-panels';
+import { Icon } from '../../ui/Icon';
+import { IconButton } from '../../ui/Button';
 import { PanelBoundary } from '../../PanelBoundary';
 import type { BoardActions } from './create-board-actions';
 import type { BoardOps } from './create-board-ops';
@@ -51,51 +53,50 @@ export function SidePanel(props: {
   return (
     <Show when={props.panel() && props.view().board.id}>
       <aside
-        class="orb-panel flex flex-col border-l border-neutral-200 bg-white dark:border-neutral-800 dark:bg-neutral-900"
+        class="orb-panel flex flex-col border-l border-orb-line bg-orb-surface"
         style={props.panelStyle()}
       >
         <div
-          class={`absolute -left-1 top-0 z-10 hidden h-full w-2 cursor-col-resize md:block ${props.panelWidth.dragging() ? 'bg-indigo-500/40' : 'hover:bg-indigo-500/20'}`}
+          class={`absolute -left-1 top-0 z-10 hidden h-full w-2 cursor-col-resize md:block ${props.panelWidth.dragging() ? 'bg-orb-line-2' : 'hover:bg-orb-line'}`}
           title="Drag to resize"
           onMouseDown={props.panelWidth.startDrag}
         />
-        <header class="flex shrink-0 items-center justify-between gap-2 border-b border-neutral-100 px-4 py-2.5 dark:border-neutral-800">
-          <div class="flex rounded-lg border border-neutral-200 p-0.5 dark:border-neutral-700">
+        <header class="flex shrink-0 items-center justify-between gap-2 border-b border-orb-line px-4 py-2.5">
+          <div class="flex gap-orb-1">
             <button
               type="button"
-              class={`rounded-md px-3 py-1 text-xs font-semibold ${
+              class={`inline-flex h-(--orb-control-sm) items-center gap-orb-1 rounded-orb-sm px-orb-3 text-orb-sm font-medium ${
                 props.panel() === 'chat'
-                  ? 'bg-indigo-600 text-white'
-                  : 'text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800'
+                  ? 'bg-orb-sel text-orb-text'
+                  : 'text-orb-text-2 hover:bg-orb-bg-2'
               }`}
               onClick={() => props.switchPanel('chat')}
             >
-              💬 Chat
+              <Icon name="chat-circle" /> Chat
             </button>
             <button
               type="button"
-              class={`rounded-md px-3 py-1 text-xs font-semibold ${
+              class={`inline-flex h-(--orb-control-sm) items-center gap-orb-1 rounded-orb-sm px-orb-3 text-orb-sm font-medium ${
                 props.panel() === 'settings'
-                  ? 'bg-indigo-600 text-white'
-                  : 'text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800'
+                  ? 'bg-orb-sel text-orb-text'
+                  : 'text-orb-text-2 hover:bg-orb-bg-2'
               }`}
               onClick={() => props.switchPanel('settings')}
             >
-              ⚙ Settings
+              <Icon name="gear" /> Settings
             </button>
           </div>
           <div class="flex items-center gap-2 text-xs">
             <Show when={props.panel() === 'chat'}>
               <ChatPrefMenu scopeType="board" scopeId={props.boardId} />
             </Show>
-            <button
-              type="button"
+            <IconButton
+              icon="x"
+              label="Close"
               title="Close"
-              class="rounded-md px-2 py-0.5 text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700 dark:hover:bg-neutral-800 dark:hover:text-neutral-200"
+              size="sm"
               onClick={() => props.switchPanel(null)}
-            >
-              ×
-            </button>
+            />
           </div>
         </header>
         <Show when={props.panel() === 'chat'}>

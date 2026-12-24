@@ -9,6 +9,9 @@ import { useOffline } from '../../../lib/use-offline';
 import { Avatar } from '../../Avatar';
 import { PendingBadge } from '../../PendingBadge';
 import { SmartTextarea } from '../SmartTextarea';
+import { AgentBadge, bubbleClass, messageColumnClass } from '../message-parts';
+import { Button } from '../../ui/Button';
+import { Icon } from '../../ui/Icon';
 import { tombstoneLine } from '../lines';
 import { chatRowKey } from '../../../lib/chat-rows';
 import { renderMarkdown, type MarkdownContext } from '../../../lib/markdown';
@@ -98,7 +101,7 @@ export function MessageList(props: {
           <Show
             when={offline() && !props.engine.resolved()}
             fallback={
-              <p class="py-8 text-center text-xs text-neutral-400">
+              <p class="py-8 text-center text-xs text-orb-text-3">
                 No messages yet — say hi, @mention people or teams.
               </p>
             }
@@ -106,7 +109,7 @@ export function MessageList(props: {
             {/* #260: never loaded on this device + offline ≠ "no
                 messages yet" — the chat may have history; the device
                 just can't reach it. The composer below still queues. */}
-            <p class="py-8 text-center text-xs text-neutral-400">
+            <p class="py-8 text-center text-xs text-orb-text-3">
               Messages need a connection — this chat isn't saved on this device yet.
             </p>
           </Show>
@@ -119,14 +122,14 @@ export function MessageList(props: {
           <Show when={!props.loadingEarlier && !props.noMoreEarlier && !offline()}>
             <button
               type="button"
-              class="text-[11px] font-medium text-indigo-500 hover:text-indigo-600 dark:text-indigo-400"
+              class="text-orb-xs font-medium text-orb-accent-text hover:underline"
               onClick={() => void props.loadEarlier()}
             >
               ↑ Load earlier
             </button>
           </Show>
           <Show when={props.loadingEarlier}>
-            <span class="text-[11px] text-neutral-400">Loading…</span>
+            <span class="text-orb-xs text-orb-text-3">Loading…</span>
           </Show>
         </div>
         <ul
@@ -154,24 +157,15 @@ export function MessageList(props: {
                   class={`group flex items-start gap-2 ${mine() ? 'flex-row-reverse' : ''}`}
                 >
                   <Avatar src={message.avatar_url} name={message.author} size="sm" />
-                  <div
-                    class={`flex min-w-0 max-w-[85%] flex-col ${mine() ? 'items-end text-right' : ''}`}
-                  >
+                  <div class={messageColumnClass(mine())}>
                     <p
-                      class={`flex items-center gap-2 text-[11px] text-neutral-400 ${mine() ? 'flex-row-reverse' : ''}`}
+                      class={`flex items-center gap-2 text-orb-xs text-orb-text-3 ${mine() ? 'flex-row-reverse' : ''}`}
                     >
-                      <span class="font-semibold text-neutral-500 dark:text-neutral-300">
+                      <span class="font-semibold text-orb-text-2">
                         {mine() ? 'You' : message.author}
                       </span>
                       <Show when={message.agent}>
-                        {
-                          <span
-                            class="rounded bg-indigo-100 px-1 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-indigo-600 dark:bg-indigo-500/20 dark:text-indigo-300"
-                            title="Sent through an MCP connection"
-                          >
-                            Agent
-                          </span>
-                        }
+                        <AgentBadge />
                       </Show>
                       <time>
                         {new Date(message.created_at).toLocaleString(undefined, {
@@ -212,17 +206,17 @@ export function MessageList(props: {
                             'flex items-center gap-1 transition-opacity',
                             props.confirmId === chatRowKey(message)
                               ? 'opacity-100'
-                              : 'opacity-0 group-hover:opacity-100',
+                              : 'opacity-0 group-focus-within:opacity-100 group-hover:opacity-100',
                           ]}
                         >
                           <Show when={props.canEditMsg(message)}>
                             <button
                               type="button"
                               title="Edit message"
-                              class="rounded px-1 hover:bg-neutral-200 dark:hover:bg-neutral-700"
+                              class="rounded-orb-xs p-0.5 hover:bg-orb-bg-2 hover:text-orb-text"
                               onClick={() => props.startEdit(message)}
                             >
-                              ✏️
+                              <Icon name="pencil-simple" />
                             </button>
                           </Show>
                           <Show when={props.canDeleteMsg(message)}>
@@ -234,12 +228,16 @@ export function MessageList(props: {
                                   : 'Delete message'
                               }
                               class={[
-                                'rounded px-1 text-[10px] font-semibold hover:bg-neutral-200 dark:hover:bg-neutral-700',
-                                { 'text-red-500': props.confirmId === chatRowKey(message) },
+                                'rounded-orb-xs p-0.5 text-orb-xs font-medium hover:bg-orb-bg-2 hover:text-orb-text',
+                                { 'text-orb-danger': props.confirmId === chatRowKey(message) },
                               ]}
                               onClick={() => props.askDelete(message)}
                             >
-                              {props.confirmId === chatRowKey(message) ? 'Delete?' : '🗑'}
+                              {props.confirmId === chatRowKey(message) ? (
+                                'Delete?'
+                              ) : (
+                                <Icon name="trash" />
+                              )}
                             </button>
                           </Show>
                         </span>
@@ -251,7 +249,7 @@ export function MessageList(props: {
                         // The deletion trail: real mention chips (avatars,
                         // hovers, rename-proof) + the role the deleter held.
                         <p
-                          class="prose-card mt-0.5 text-xs italic text-neutral-400"
+                          class="prose-card mt-0.5 text-xs italic text-orb-text-3"
                           // oxlint-disable-next-line solid/no-innerhtml -- renderMarkdown() sanitizes (DOMPurify)
                           innerHTML={renderMarkdown(
                             tombstoneLine(
@@ -300,33 +298,25 @@ export function MessageList(props: {
                               placeholder="Edit message…"
                             />
                             <div class="flex items-center justify-end gap-2 text-xs">
-                              <button
-                                type="button"
-                                class="rounded-md px-2 py-0.5 font-medium text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                              <Button
+                                variant="ghost"
+                                size="sm"
                                 onClick={() => {
                                   props.setEditingId(null);
                                   props.setEditingKey(null);
                                 }}
                               >
                                 Cancel
-                              </button>
-                              <button
-                                type="submit"
-                                disabled={!props.editDraft.trim()}
-                                class="rounded-md bg-indigo-600 px-2.5 py-0.5 font-semibold text-white hover:bg-indigo-500 disabled:opacity-40"
-                              >
+                              </Button>
+                              <Button type="submit" size="sm" disabled={!props.editDraft.trim()}>
                                 Save
-                              </button>
+                              </Button>
                             </div>
                           </form>
                         }
                       >
                         <div
-                          class={`prose-card mt-0.5 rounded-xl px-3 py-2 text-left text-sm leading-relaxed ${
-                            mine()
-                              ? 'bg-indigo-600 text-white! dark:bg-indigo-500'
-                              : 'bg-neutral-100 dark:bg-neutral-800/60'
-                          }`}
+                          class={bubbleClass(mine())}
                           // oxlint-disable-next-line solid/no-innerhtml -- renderMarkdown() sanitizes (DOMPurify)
                           innerHTML={renderMarkdown(message.body, props.markdownContext())}
                           onClick={props.onBodyClick}
