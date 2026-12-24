@@ -1,0 +1,29 @@
+// What a card comment and a board message share on screen.
+
+/** The rows wear the neutral tokens, never the accent: the accent is for the
+ *  main action, and long agent reports have to stay readable. Your own are
+ *  one step darker (lighter, at night) and sit on the right. */
+export function bubbleClass(mine: boolean): string {
+  return `prose-card orb-bubble mt-orb-1 max-w-full rounded-orb-lg px-orb-3 py-orb-2 text-left text-orb-base ${
+    mine ? 'bg-orb-sel' : 'bg-orb-bg-2'
+  }`;
+}
+
+/** The column beside the avatar. A table or a code block may use its whole
+ *  width before it has to scroll. */
+export function messageColumnClass(mine: boolean): string {
+  return `flex min-w-0 max-w-[85%] flex-col has-[pre]:max-w-full has-[table]:max-w-full ${
+    mine ? 'items-end text-right' : 'items-start'
+  }`;
+}
+
+export function AgentBadge() {
+  return (
+    <span
+      class="rounded-orb-xs border border-orb-line-2 px-orb-1 text-orb-xs font-medium text-orb-text-2"
+      title="Sent through an MCP connection"
+    >
+      Agent
+    </span>
+  );
+}

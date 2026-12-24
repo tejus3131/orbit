@@ -2,6 +2,7 @@
 // so the route stays a wiring file (L5 rule 6).
 import { For, Show, createSignal, onSettled } from 'solid-js';
 
+import { Icon } from '../ui/Icon';
 import { getChatPref, setChatPref, CHAT_LEVELS, type ChatLevel } from '../../lib/chat-prefs';
 
 /**
@@ -44,44 +45,43 @@ export function ChatPrefMenu(props: { scopeType: 'board' | 'card'; scopeId: stri
       <button
         type="button"
         title="Notification settings"
-        class={`rounded-md px-1.5 py-1 text-xs hover:bg-neutral-100 dark:hover:bg-neutral-800 ${
-          level() === null ? 'text-neutral-400' : 'text-indigo-500'
+        aria-label="Notification settings"
+        class={`rounded-orb-sm p-orb-1 hover:bg-orb-bg-2 ${
+          level() === null ? 'text-orb-text-3' : 'text-orb-accent-text'
         }`}
         onClick={() => setOpen(!open())}
       >
-        🔔
+        <Icon name="bell" />
       </button>
       <Show when={open()}>
-        <div class="absolute right-0 top-full z-40 mt-1.5 w-60 rounded-xl border border-neutral-200 bg-white p-1.5 shadow-xl dark:border-neutral-700 dark:bg-neutral-900">
-          <p class="px-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-neutral-400">
+        <div class="absolute right-0 top-full z-40 mt-1.5 w-60 rounded-orb-md border border-orb-line bg-orb-surface-2 p-1.5 shadow-orb-2">
+          <p class="px-2 pb-1 text-orb-xs font-semibold uppercase tracking-wider text-orb-text-3">
             Notify me about
           </p>
           <For each={CHAT_LEVELS}>
             {(option) => (
               <button
                 type="button"
-                class={`flex w-full flex-col rounded-lg px-2 py-1.5 text-left text-xs ${
-                  current() === option.value
-                    ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300'
-                    : 'hover:bg-neutral-100 dark:hover:bg-neutral-800'
+                class={`flex w-full flex-col rounded-orb-sm px-2 py-1.5 text-left text-xs ${
+                  current() === option.value ? 'bg-orb-sel text-orb-text' : 'hover:bg-orb-bg-2'
                 }`}
                 onClick={() => pick(option.value)}
               >
                 <span class="font-medium">{option.label}</span>
-                <span class="text-[10px] text-neutral-400">{option.hint}</span>
+                <span class="text-orb-xs text-orb-text-3">{option.hint}</span>
               </button>
             )}
           </For>
           <Show when={level() !== null && loaded()}>
             <button
               type="button"
-              class="mt-0.5 w-full rounded-lg px-2 py-1.5 text-left text-xs text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-800"
+              class="mt-0.5 w-full rounded-orb-sm px-2 py-1.5 text-left text-xs text-orb-text-3 hover:bg-orb-bg-2"
               onClick={() => pick(null)}
             >
               Reset to default
             </button>
           </Show>
-          <p class="px-2 pt-1.5 text-[10px] leading-snug text-neutral-400">
+          <p class="px-2 pt-1.5 text-orb-xs leading-snug text-orb-text-3">
             Mentions arrive as notifications; “all” activity is quiet — it lives in the bell’s Chat
             section.
           </p>

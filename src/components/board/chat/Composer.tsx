@@ -6,6 +6,7 @@ import { Show } from 'solid-js';
 
 import { useOffline } from '../../../lib/use-offline';
 import { SmartTextarea } from '../SmartTextarea';
+import { Button } from '../../ui/Button';
 import type { CardView, CrossCard } from '../../../lib/boards';
 import type { Member, TeamView } from '../../../lib/workspaces';
 
@@ -34,7 +35,7 @@ export function Composer(props: {
         <Show
           when={offline()}
           fallback={
-            <p class="text-center text-xs text-neutral-400">
+            <p class="text-center text-xs text-orb-text-3">
               View only — ask an admin for write access to chat.
             </p>
           }
@@ -68,17 +69,13 @@ export function Composer(props: {
           placeholder="Message the board… @ to mention, # to cite a card or tag"
         />
         <div class="flex items-center justify-between">
-          <span class="text-[10px] text-neutral-400">
-            <kbd class="rounded border border-neutral-200 px-1 dark:border-neutral-700">Enter</kbd>{' '}
-            to send ·<span class="font-semibold">#</span> cite
+          <span class="text-orb-xs text-orb-text-3">
+            <kbd class="rounded border border-orb-line-2 px-1">Enter</kbd> to send ·
+            <span class="font-semibold">#</span> cite
           </span>
-          <button
-            type="submit"
-            disabled={!props.draft.trim()}
-            class="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500 disabled:opacity-40"
-          >
+          <Button type="submit" size="sm" disabled={!props.draft.trim()}>
             Send
-          </button>
+          </Button>
         </div>
       </form>
     </Show>
