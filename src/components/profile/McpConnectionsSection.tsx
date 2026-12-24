@@ -3,6 +3,7 @@
 // into the agent, choose on the page it opens. Reads `my-tokens`.
 import { For, Show, createMemo, createSignal } from 'solid-js';
 
+import { brand } from '../../lib/brand';
 import { getMyTokens } from '../../lib/tokens';
 import { agentPath } from '../../lib/nav/addresses';
 import { MCP_URL } from '../docs/mcp-reference';
@@ -87,6 +88,13 @@ export function McpConnectionsSection() {
           <a href="/docs/mcp" class="underline">
             Steps for Claude, Cursor, VS Code and others
           </a>
+        </p>
+        <p class="mt-orb-2 text-orb-text-2">
+          Then{' '}
+          <a href="/docs/mcp#skill" class="underline">
+            add the {brand.name} skill
+          </a>
+          , so your agent knows how to work on your boards while you oversee it.
         </p>
       </Section>
     </>

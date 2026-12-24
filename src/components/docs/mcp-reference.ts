@@ -13,6 +13,40 @@ export const MCP_URL = env.VITE_APP_URL
   ? `${env.VITE_APP_URL.replace(/\/+$/, '')}/api/mcp`
   : `${brand.url.replace(/\/+$/, '')}/api/mcp`;
 
+// The skill people install (#209). Pinned to `main`, the released code: the
+// repository's default branch is `preview`, whose skill can describe tools
+// production does not have yet.
+const SKILL_SOURCE = 'https://github.com/tejus3131/orbit/tree/main/.agents/skills/orbit';
+export const SKILL_FILE_URL =
+  'https://github.com/tejus3131/orbit/blob/main/.agents/skills/orbit/SKILL.md';
+
+export const SKILL_INSTALLS: { label: string; command: string }[] = [
+  { label: 'For every project on this computer', command: `npx skills add ${SKILL_SOURCE} -g` },
+  {
+    label: 'For one project — run it in the project’s folder; commit the files to share it',
+    command: `npx skills add ${SKILL_SOURCE} -p`,
+  },
+  {
+    label: 'Get the latest version later (use -p instead of -g for one project)',
+    command: 'npx skills update orbit -g',
+  },
+];
+
+/** A starting point people copy into their agent's own instructions file. */
+export const AGENT_RULES = `## Working on Orbit
+
+Use the orbit skill for anything on our Orbit board.
+
+- Board: <board name>, in the <workspace name> workspace.
+- Your work: open cards assigned to me in "To do", highest priority first.
+- When you start, move the card to "In progress". One card at a time.
+- When you finish, comment what you did and how you checked it, then move
+  the card to "In review". I resolve cards, not you.
+- When you are stuck or need a decision, mention me in a comment on the
+  card and take the next one.
+- Ask me first before: <for example, releasing, spending money, deleting
+  anything, inviting people, changing who can see a board>.`;
+
 /** The error catalogue as agents meet it (#120): a refusal from Orbit's
  *  own checks is typed — `Error: ORB_<CODE> — <the specific reason>` — so harnesses can
  *  key on the code; the text after the dash says what actually happened.
