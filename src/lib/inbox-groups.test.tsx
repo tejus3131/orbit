@@ -25,8 +25,12 @@ describe('inbox groups', () => {
       row('5', { kind: 'invite', card_id: null, board_id: null }),
     ]);
     expect(groups.map((g) => g.rows.map((r) => r.id))).toEqual([['1', '2'], ['3'], ['4'], ['5']]);
-    expect(crowdLine(groups[0]!)).toBe('Asha and 1 more on #12');
-    expect(crowdLine(groups[1]!)).toBeNull();
+    expect(crowdLine(groups[0]!, null)).toBe('Asha and 1 more on #12');
+    expect(crowdLine(groups[1]!, null)).toBeNull();
+    const mine = row('6', { agent: true, actor_id: 'me', actor_name: 'Me' });
+    expect(crowdLine({ key: 'c1', rows: [mine, row('7', {})] }, 'me')).toBe(
+      'Your agent and 1 more on #12',
+    );
   });
 
   it('filters by kind', () => {

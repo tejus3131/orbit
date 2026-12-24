@@ -20,6 +20,8 @@ export type MyStatus = {
   workStart: string | null;
   workEnd: string | null;
   workdays: number[];
+  /** What my own agent does reaches my inbox too (0151). */
+  agentNotices: boolean;
 };
 
 export type PublicStatus = Pick<MyStatus, 'emoji' | 'label' | 'clearAt' | 'dnd'>;
@@ -33,6 +35,7 @@ const EMPTY: MyStatus = {
   workStart: null,
   workEnd: null,
   workdays: [1, 2, 3, 4, 5],
+  agentNotices: true,
 };
 
 /** True when the saved status is still in effect (expiry respected). */
@@ -96,6 +99,7 @@ export async function readMyStatus(): Promise<MyStatus> {
     work_start: string | null;
     work_end: string | null;
     workdays: number[] | null;
+    agent_notices: boolean | null;
   };
   return {
     emoji: row.emoji ?? null,
@@ -106,6 +110,7 @@ export async function readMyStatus(): Promise<MyStatus> {
     workStart: row.work_start ?? null,
     workEnd: row.work_end ?? null,
     workdays: row.workdays ?? [1, 2, 3, 4, 5],
+    agentNotices: row.agent_notices ?? true,
   };
 }
 
@@ -217,6 +222,16 @@ async function writeWorkHours(input: {
   return getMyStatus();
 }
 
+async function writeAgentNotices(on: boolean): Promise<MyStatus> {
+  'use server';
+  const supabase = createSupabaseRequestClient();
+  const user = await requireUser(supabase);
+  if (!user) throw new AuthRequiredError();
+  const { error } = await supabase.rpc('set_agent_notices', { p_on: on });
+  if (error) throw orbitFromPostgrest(error) ?? new Error(error.message);
+  return getMyStatus();
+}
+
 const cached = async (next: Promise<MyStatus>) => {
   const status = await next;
   setMyStatus(status);
@@ -234,6 +249,9 @@ export const deleteStatusPreset = (index: number) => cached(removeStatusPreset(i
 /** Work hours ('09:00'–'17:30', Monday=1..Sunday=7); null clears them. */
 export const setWorkHours = (input: Parameters<typeof writeWorkHours>[0]) =>
   cached(writeWorkHours(input));
+
+/** Whether my own agent's activity notifies me. */
+export const setAgentNotices = (on: boolean) => cached(writeAgentNotices(on));
 
 /** Another user's live status (hover cards, profile pages). */
 export async function statusOf(userId: string): Promise<PublicStatus | null> {

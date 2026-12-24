@@ -1,6 +1,6 @@
 # Feature: Notifications and push
 
-**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-08 · **Describes:** current · **Cards:** #106, #140, #232
+**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-24 · **Describes:** current · **Cards:** #106, #140, #232
 **Purpose:** The inbox, in-app toasts, and web push: what notifies whom, how loudly, and how it's silenced.
 
 ## What it does (user's words)
@@ -25,6 +25,12 @@ quiet, and each chat can be set to as loud or quiet as I like."
 - **Who gets mention rows:** only people who can see the board (see the
   mentions spec). Assignment rows aren't access-filtered (see the
   assignees spec).
+- **Your own agent counts as someone else** (`0151`): a writer leaves
+  out the person acting, unless their agent is acting (`untold_actor`).
+  So an agent's comment, mention or assignment reaches the person it
+  works for, by the same rules and levels as a teammate's, and reads
+  "Your agent …". **Settings → Notifications → Your agents** turns it off
+  (`status_settings.agent_notices`, on by default).
 - **Loudness** (`src/server/notify.ts`, `0024`):
   - mentions and direct notifications: toast, chime, and push
   - `chat` rows (a chat at level `all`): quiet, never pushed, in a
