@@ -216,6 +216,12 @@ export const TOOLS: { name: string; args: string; returns: string; note?: string
     note: '2 to 4 short choices; people answer with one click or in their own words, and the answer is their comment; read it in get_card under questions',
   },
   {
+    name: 'list_waiting_cards',
+    args: 'none',
+    returns: 'items',
+    note: 'what waits for you, on every board the connection reaches, with the open questions; apps that show MCP Apps draw it as a panel; it cannot answer: that stays a click by a person',
+  },
+  {
     name: 'get_notes',
     args: 'card_id or board_id',
     returns: 'text, version, updated_at, author_name, connection_name',

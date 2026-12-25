@@ -20,6 +20,8 @@ fixes bumps the patch.
   comment or an assignment
 - Home lists every card that waits for you, on any board, and you answer there
 - Agents can also create a card with its assignees in one call
+- Ask your agent what waits for you: `list_waiting_cards` answers, and AI apps that
+  show MCP Apps draw it as a panel, with a way to each card
 - Cards can take a colour by priority. It is off until you turn it on in
   Appearance, and only you see it
 

@@ -117,10 +117,33 @@ async function protocolCases(): Promise<void> {
   });
 
   await run(group, 'unknown JSON-RPC method → -32601', async () => {
-    const { body } = await rpc(tokens.all!, 'resources/list');
+    const { body } = await rpc(tokens.all!, 'prompts/list');
     const error = body.error as { code?: number } | undefined;
     if (error?.code !== -32601) throw new Error(`expected -32601, got ${JSON.stringify(body)}`);
   });
+
+  await run(
+    group,
+    'every panel a tool names is a page that loads nothing from outside',
+    async () => {
+      const { body } = await rpc(tokens.none!, 'tools/list');
+      const tools = (body.result as { tools: { _meta?: { ui?: { resourceUri?: string } } }[] })
+        .tools;
+      const uris = tools.flatMap((tool) => tool._meta?.ui?.resourceUri ?? []);
+      if (uris.length === 0) throw new Error('no tool names a panel');
+      for (const uri of uris) {
+        const read = await rpc(tokens.none!, 'resources/read', { uri });
+        const page = (read.body.result as { contents?: { mimeType: string; text: string }[] })
+          ?.contents?.[0];
+        if (page?.mimeType !== 'text/html;profile=mcp-app') throw new Error(`${uri}: not a page`);
+        if (/https?:\/\//.test(page.text)) throw new Error(`${uri}: names an outside address`);
+      }
+      const missing = await rpc(tokens.all!, 'resources/read', { uri: 'ui://orbit/nothing' });
+      if ((missing.body.error as { code?: number } | undefined)?.code !== -32002) {
+        throw new Error('an unknown page should be -32002');
+      }
+    },
+  );
 
   await run(group, 'unknown tool → -32602', async () => {
     const { body } = await rpc(tokens.all!, 'tools/call', { name: 'not_a_tool', arguments: {} });

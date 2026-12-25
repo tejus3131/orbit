@@ -84,6 +84,9 @@ settings, and changing work that someone else is on.
   comment, and in `get_card` under `questions`: `answer` is there once given,
   and it can be their own words instead of a choice. Don't answer for them and
   don't ask the same thing twice. Up to 5 open questions on a card.
+- **"What needs me?"** is `list_waiting_cards`: every card that waits for your
+  human, with its open questions. Some AI apps show it as a panel. You cannot
+  answer for them: give them the card's `open_url`.
 - **Notes are for the next run, comments are for people.** State, worktree,
   commands and proof go in the card's notes; what holds for the whole board
   goes in the board's. `get_notes` first: `get_card` and `get_board` have
