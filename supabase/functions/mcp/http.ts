@@ -8,7 +8,7 @@ import { CORS, json, serviceClient, sha256Hex } from './helpers.ts';
 import { argumentProblem, readLists } from './arguments.ts';
 import { leanResult } from './lean.ts';
 import { withLinks } from './links.ts';
-import { clickOf, CODE_KEY, panelList, panelRead, PANELS, readPanel } from './panels.ts';
+import { clickOf, CODE_KEY, panelList, panelRead, PANELS, readPanel, SETTINGS_KEY } from './panels.ts';
 import { mcpErrorCodeOf, mcpLog } from './logger.ts';
 import { APP_ORIGIN, MCP_PUBLIC_URL, oauthDiscovery, oauthError, oauthRegister, oauthTokenExchange } from './oauth.ts';
 import { clientIp, dbTake, keyedClientKey, rateAllow } from './ratelimit.ts';
@@ -417,6 +417,7 @@ async function dispatchMcp(request: Request, requestId: string): Promise<Respons
               text: `Error: ${orbErrorText(error) ?? (result as { error?: string }).error ?? 'operation failed'}`,
             },
           ],
+          ...(tool.panelOnly ? { _meta: { [SETTINGS_KEY]: `${APP_ORIGIN}/home/agents/${tokenRow.id}` } } : {}),
           isError: true,
         });
       }

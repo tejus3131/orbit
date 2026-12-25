@@ -75,6 +75,8 @@ export function clickOf(args: Args, find: (name: string) => ToolDef | undefined)
 /** Where a result carries the panel's next code. Apps keep `_meta` from the
  *  agent; the text of an answer they do not. */
 export const CODE_KEY = 'orbit/panel-code';
+/** Where the person lets their clicks count as theirs. */
+export const SETTINGS_KEY = 'orbit/settings';
 
 export const panelList = () => [
   { uri: PANEL, name: 'Orbit', description: 'Boards, cards and work, to look at and change.', mimeType: MIME },

@@ -28,6 +28,7 @@ declare module 'virtual:solid-env/server' {
     : string;
   const env: {
     readonly "SUPABASE_URL": __Out<__Schema["server"]["SUPABASE_URL"]>;
+    readonly "SUPABASE_REGION": __Out<__Schema["server"]["SUPABASE_REGION"]>;
     readonly "SUPABASE_PUBLISHABLE_KEY": __Out<__Schema["server"]["SUPABASE_PUBLISHABLE_KEY"]>;
     readonly "SUPABASE_SECRET_KEY": __Out<__Schema["server"]["SUPABASE_SECRET_KEY"]>;
     readonly "RESEND_API_KEY": __Out<__Schema["server"]["RESEND_API_KEY"]>;

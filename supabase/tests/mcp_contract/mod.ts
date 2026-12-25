@@ -242,6 +242,14 @@ async function protocolCases(): Promise<void> {
     },
   );
 
+  await run(group, 'a panel without the tick learns where to set it', async () => {
+    const { body } = await rpc(tokens.all!, 'tools/call', { name: 'panel_click', arguments: {} });
+    const meta = (body.result as { _meta?: Record<string, string> })._meta;
+    if (!/\/home\/agents\/[0-9a-f-]{36}$/.test(meta?.['orbit/settings'] ?? '')) {
+      throw new Error('no settings address');
+    }
+  });
+
   await run(group, 'an app is told to hide panel_click from its agent', async () => {
     const { body } = await rpc(tokens.all!, 'tools/list', {});
     const tools = (body.result as { tools: { name: string; _meta?: unknown }[] }).tools;

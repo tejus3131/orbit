@@ -58,7 +58,7 @@ h1:focus-visible{outline:none}
 <script>
 (() => {
   const host = window.parent, waiting = new Map(), trail = [], did = [];
-  let nextId = 1, turn = 0, canOpen = false, canCall = false, canTell = false, code = null, asked = false, away = false;
+  let nextId = 1, turn = 0, canOpen = false, canCall = false, canTell = false, code = null, asked = null, away = false, settings = null;
   const $ = (id) => document.getElementById(id);
   const post = (message) => host.postMessage({ jsonrpc: '2.0', ...message }, '*');
   const ask = (method, params) => new Promise((resolve, reject) => {
@@ -78,23 +78,26 @@ h1:focus-visible{outline:none}
   /** Send a click with its code, or ask for the first one. Null: spent or old. */
   const press = async (args) => {
     const result = await ask('tools/call', { name: 'panel_click', arguments: args });
+    settings = (result._meta && result._meta['orbit/settings']) || null;
     const data = read(result);
     code = (result._meta && result._meta['orbit/panel-code']) || null;
     return data.stale ? null : data;
   };
   /** Do clicks here count as the person's? Orbit says so by giving a code. */
-  const settle = async () => {
-    if (asked || !canCall) return;
-    asked = true;
-    code = null;
-    await press({}).catch(() => {});
+  const settle = () => {
+    if (!canCall) return Promise.resolve();
+    if (!asked) {
+      code = null;
+      asked = press({}).catch(() => {});
+    }
+    return asked;
   };
   const change = async (action, args) => {
     if (!code) return call(action, args);
     const done = await press({ code, action, arguments: args });
     if (done) return done;
     // A panel left open: a new code, and the same click once more.
-    asked = false;
+    asked = null;
     await settle();
     const again = code && (await press({ code, action, arguments: args }));
     if (!again) throw new Error('Nothing changed. Refresh and try again.');
@@ -146,15 +149,20 @@ h1:focus-visible{outline:none}
   };
   const names = (list) => (list || []).map((one) => (typeof one === 'string' ? one : one.name)).join(', ');
 
-  /** Do one thing, say how it went, tell the agent, and show how it stands now. */
-  const act = async (tool, args, done, note) => {
+  /** Do one thing, say how it went, tell the agent, and show how it stands now:
+   *  first with the change put in (patch), then as Orbit has it. */
+  const act = async (tool, args, done, note, patch) => {
     const here = trail[trail.length - 1];
     for (const element of document.querySelectorAll('button,select')) element.disabled = true;
+    say('Saving…');
     try {
       const result = await change(tool, args);
       did.push(note);
       if (canTell) ask('ui/update-model-context', { content: [{ type: 'text', text: 'In the Orbit panel your human ' + did.slice(-10).join('; then ') + '.' }] }).catch(() => {});
-      if (trail[trail.length - 1] === here) await show(here, done(result));
+      if (trail[trail.length - 1] === here) {
+        if (patch && here.data) patch(here.data, result);
+        await show(here, done(result));
+      }
     } catch (error) {
       for (const element of document.querySelectorAll('button,select')) element.disabled = false;
       say(error.message);
@@ -163,12 +171,16 @@ h1:focus-visible{outline:none}
 
   const FIRST = 6;
   /** The first few, and the rest on request: a board can hold hundreds. */
-  const some = (parent, items, draw) => {
+  const some = (parent, items, draw, place, key) => {
     if (!items.length) return;
     const holder = add(parent, 'div', '', 'rows');
-    items.slice(0, FIRST).forEach((item) => draw(holder, item));
-    if (items.length <= FIRST) return;
+    // Opened once, it stays open when newer facts are drawn.
+    const open = (place.opened = place.opened || new Set());
+    const all = items.length <= FIRST || open.has(key);
+    items.slice(0, all ? items.length : FIRST).forEach((item) => draw(holder, item));
+    if (all) return;
     const more = button(parent, 'Show ' + (items.length - FIRST) + ' more', () => {
+      open.add(key);
       const shown = holder.children.length;
       items.slice(FIRST).forEach((item) => draw(holder, item));
       more.remove();
@@ -177,7 +189,7 @@ h1:focus-visible{outline:none}
   };
   const cardRow = (parent, card, about) => {
     const id = card.card_id || card.id;
-    const row = canCall ? button(parent, '', () => go('card', id), 'row') : add(parent, 'div', '', 'row');
+    const row = canCall ? button(parent, '', () => go('card', id, card.title), 'row') : add(parent, 'div', '', 'row');
     add(row, 'strong', card.title);
     const facts = ['#' + card.number, about, card.priority, names(card.assignees),
       card.claim ? 'in work' : '', card.needs_you || card.open_questions ? 'waits for a person' : ''];
@@ -189,8 +201,8 @@ h1:focus-visible{outline:none}
     for (const one of list || []) {
       add(parent, 'p', one.question);
       if ('answer' in one) {
-        const said = add(parent, 'p', 'Answered: ' + one.answer);
-        said.style.fontWeight = '600';
+        const line = add(parent, 'p', 'Answered: ' + one.answer);
+        line.style.fontWeight = '600';
         const by = [one.answered_by_name, when(one.answered_at)].filter(Boolean).join(' · ');
         if (by) add(parent, 'p', by, 'soft');
         continue;
@@ -201,7 +213,7 @@ h1:focus-visible{outline:none}
         for (const choice of one.choices || []) add(choices, 'li', label(choice));
         continue;
       }
-      const answer = (text) => act('answer_question', { card_id: cardId, question_id: one.question_id, answer: text }, () => 'Answered.', 'answered question ' + one.question_id + ' on card ' + cardId);
+      const answer = (text) => act('answer_question', { card_id: cardId, question_id: one.question_id, answer: text }, () => 'Answered.', 'answered question ' + one.question_id + ' on card ' + cardId, () => said.set(one.question_id, text));
       const choices = add(parent, 'div', '', 'bar');
       for (const choice of one.choices || []) button(choices, label(choice), () => answer(choice), choice === one.recommended ? 'main' : '');
       const own = add(add(parent, 'div', '', 'bar entry'), 'input');
@@ -210,6 +222,8 @@ h1:focus-visible{outline:none}
     }
   };
 
+  /** The lists a card can move to, by board: they seldom change. */
+  const boardLists = new Map();
   /** Questions this panel has shown as waiting, by card: once answered, here or
    *  in Orbit, they stay with their answer instead of vanishing. */
   const shown = new Map();
@@ -221,29 +235,46 @@ h1:focus-visible{outline:none}
     }
   };
 
+  const order = [];
+  /** Answered here. A view drawn from memory must not offer the buttons again. */
+  const said = new Map();
+  const isOpen = (card) => (card.questions || []).some((one) => !('answer' in one));
+  /** No question at all: its status line says what it needs. */
+  const stillWaits = (card) => isOpen(card) || !(card.questions || []).length;
+
+  /** Why there is no button to answer with, and where to change that. */
+  const whyNot = (parent) => {
+    if (code || !canCall) return;
+    const line = add(parent, 'p', 'To answer right here, turn on “Count my clicks there as mine” for this connection, under Panels. ', 'soft');
+    if (settings && canOpen) button(line, 'Open its settings', () => openLink(settings), 'link');
+  };
+
   const views = {
     boards: {
       load: () => call('list_boards', { limit: 100 }),
       title: () => 'Your boards',
-      draw(view, data) {
+      draw(view, data, place) {
         if (!data.items.length) return add(view, 'p', 'No boards here yet.', 'soft');
         some(view, data.items, (parent, board) => {
-          const row = canCall ? button(parent, '', () => go('board', board.id), 'row') : add(parent, 'div', '', 'row');
+          const row = canCall ? button(parent, '', () => go('board', board.id, board.name), 'row') : add(parent, 'div', '', 'row');
           add(row, 'strong', board.name);
           if (board.your_access === 'view') add(row, 'span', 'You can look, not change', 'soft');
-        });
+        }, place, 'all');
       },
     },
     board: {
       async load(id, given) {
-        const data = given || (await call('get_board', { board_id: id }));
-        if (!canCall) return data;
+        if (given) return given;
+        const board = call('get_board', { board_id: id });
+        board.catch(() => {});
         const cards = [];
         for (let cursor, page = 0; page < 5 && (page === 0 || cursor); page++) {
           const part = await call('get_cards', { board_id: id, limit: 200, ...(cursor ? { cursor } : {}) });
           cards.push(...part.items);
           cursor = part.next_cursor;
         }
+        const data = await board;
+        boardLists.set(id, data.lists);
         return { ...data, cards };
       },
       title: (data) => data.board.name,
@@ -270,7 +301,7 @@ h1:focus-visible{outline:none}
         if (chosen && data.cards) {
           const cards = cardsOf(chosen);
           if (!cards.length) add(view, 'p', 'No open cards in this list.', 'soft');
-          some(view, cards, (parent, card) => cardRow(parent, card));
+          some(view, cards, (parent, card) => cardRow(parent, card), place, chosen.id);
         }
         if (chosen && mayEdit) {
           const title = add(add(view, 'div', '', 'bar entry'), 'input');
@@ -285,14 +316,16 @@ h1:focus-visible{outline:none}
       },
     },
     card: {
-      async load(id, given) {
-        const card = given || (await call('get_card', { card_id: id }));
-        if (!canCall) return { card };
-        const [comments, board] = await Promise.all([
-          call('list_comments', { card_id: id, order: 'newest', limit: 10 }).catch((error) => ({ error: error.message })),
-          call('get_board', { board_id: card.board_id }).catch(() => ({ lists: [] })),
-        ]);
-        return { card, comments, lists: board.lists };
+      async load(id, given, early) {
+        if (given) return { card: given };
+        // The card first and alone: some apps send a panel's calls one by one.
+        const card = await call('get_card', { card_id: id });
+        early({ card, lists: boardLists.get(card.board_id) });
+        const comments = call('list_comments', { card_id: id, order: 'newest', limit: 10 }).catch((error) => ({ error: error.message }));
+        const board = call('get_board', { board_id: card.board_id }).catch(() => ({ lists: [] }));
+        const all = { card, comments: await comments, lists: (await board).lists };
+        boardLists.set(card.board_id, all.lists);
+        return all;
       },
       title: (data) => data.card.title,
       draw(view, { card, comments, lists }) {
@@ -303,6 +336,7 @@ h1:focus-visible{outline:none}
         const open = (card.questions || []).filter((one) => !('answer' in one));
         const answers = mayEdit && !card.resolved_at && code;
         if ((card.questions || []).length) questions(add(view, 'div', '', 'box'), card.questions, answers && card.id);
+        if (open.length && mayEdit && !card.resolved_at) whyNot(view);
         if (card.description) add(view, 'p', card.description, 'text');
         for (const link of card.links || [])
           if (canOpen && /^https?:/i.test(link.url)) button(add(view, 'div'), link.title || link.url, () => openLink(link.url), 'link');
@@ -311,21 +345,21 @@ h1:focus-visible{outline:none}
         const bar = add(view, 'div', '', 'bar');
         orbitLink(bar, card, open.length && !answers ? 'Answer in Orbit' : 'Open in Orbit', open.length && !answers ? 'main' : '');
         if (mayEdit && card.resolved_at)
-          button(bar, 'Reopen', () => act('unresolve_card', { card_id: card.id }, () => 'Reopened.', 'reopened card ' + card.id));
+          button(bar, 'Reopen', () => act('unresolve_card', { card_id: card.id }, () => 'Reopened.', 'reopened card ' + card.id, (data) => { data.card.resolved_at = null; }));
         if (mayEdit && !card.resolved_at) {
-          button(bar, 'Mark done', () => act('resolve_card', { card_id: card.id }, () => 'Done. Reopen it here if that was a mistake.', 'marked card ' + card.id + ' done'));
+          button(bar, 'Mark done', () => act('resolve_card', { card_id: card.id }, () => 'Done. Reopen it here if that was a mistake.', 'marked card ' + card.id + ' done', (data) => { data.card.resolved_at = new Date().toISOString(); }));
           if (lists && lists.length > 1) {
             const pick = add(bar, 'select');
             pick.setAttribute('aria-label', 'Move to another list');
             for (const list of lists) add(pick, 'option', (list.id === card.list_id ? '' : 'Move to ') + list.name).value = list.id;
             pick.value = card.list_id;
-            pick.addEventListener('change', () => act('move_card', { card_id: card.id, list_id: pick.value }, (result) => (result.resolved ? 'Moved, and done: that list finishes cards.' : 'Moved.'), 'moved card ' + card.id + ' to list ' + pick.value));
+            pick.addEventListener('change', () => act('move_card', { card_id: card.id, list_id: pick.value }, (result) => (result.resolved ? 'Moved, and done: that list finishes cards.' : 'Moved.'), 'moved card ' + card.id + ' to list ' + pick.value, (data) => { data.card.list_id = pick.value; data.card.list = lists.find((list) => list.id === pick.value).name; }));
           }
           const rank = add(bar, 'select');
           rank.setAttribute('aria-label', 'Priority');
           for (const [value, text] of [['', 'No priority'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['urgent', 'Urgent']]) add(rank, 'option', text).value = value;
           rank.value = card.priority || '';
-          rank.addEventListener('change', () => act('update_card', { card_id: card.id, priority: rank.value }, () => 'Priority changed.', 'changed the priority of card ' + card.id));
+          rank.addEventListener('change', () => act('update_card', { card_id: card.id, priority: rank.value }, () => 'Priority changed.', 'changed the priority of card ' + card.id, (data) => { data.card.priority = rank.value; }));
         }
 
         if (!comments) return;
@@ -349,11 +383,11 @@ h1:focus-visible{outline:none}
     my_work: {
       load: () => call('search', { type: 'card', assignee: 'me', limit: 50 }),
       title: () => 'Your work',
-      draw(view, data) {
+      draw(view, data, place) {
         if (!data.items.length) return add(view, 'p', 'No open cards are assigned to you.', 'soft');
         const rank = { urgent: 0, high: 1, medium: 2, low: 3 };
         const items = [...data.items].sort((a, b) => (rank[a.priority] ?? 4) - (rank[b.priority] ?? 4));
-        some(view, items, (parent, card) => cardRow(parent, card, card.board_name));
+        some(view, items, (parent, card) => cardRow(parent, card, card.board_name), place, 'all');
       },
     },
     waiting: {
@@ -363,74 +397,106 @@ h1:focus-visible{outline:none}
         const open = new Set(items.flatMap((card) => card.questions.map((one) => one.question_id)));
         const changed = [...shown].filter(([, ids]) => [...ids].some((id) => !open.has(id))).slice(-10);
         const cards = await Promise.all(changed.map(([id]) => call('get_card', { card_id: id }).catch(() => null)));
-        const answered = cards.filter(Boolean).map((card) => ({
-          ...card,
-          questions: (card.questions || []).filter((one) => 'answer' in one && shown.get(card.id).has(one.question_id)),
-        }));
-        return { items, answered: answered.filter((card) => card.questions.length) };
+        const answered = new Map();
+        for (const card of cards.filter(Boolean)) {
+          const questions = (card.questions || []).filter((one) => 'answer' in one && shown.get(card.id).has(one.question_id));
+          if (questions.length) answered.set(card.id, { ...card, questions });
+        }
+        // A card keeps its place: it must not jump away under the pointer.
+        const all = items.map((card) => {
+          const done = answered.get(card.id);
+          answered.delete(card.id);
+          return done ? { ...card, questions: [...done.questions, ...card.questions] } : card;
+        });
+        for (const card of [...all, ...answered.values()]) if (!order.includes(card.id)) order.push(card.id);
+        return { items: [...all, ...answered.values()].sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id)) };
       },
-      title: (data) => (data.items.length ? 'Waiting for you · ' + data.items.length : 'Waiting for you'),
+      title(data) {
+        const left = data.items.filter(stillWaits).length;
+        return left ? 'Waiting for you · ' + left : 'Waiting for you';
+      },
       draw(view, data) {
-        const answered = data.answered || [];
-        if (!data.items.length) add(view, 'p', answered.length ? 'Nothing else waits for you.' : 'Nothing waits for you.', 'soft');
+        if (!data.items.some(stillWaits)) add(view, 'p', data.items.length ? 'All answered.' : 'Nothing waits for you.', 'soft');
+        else if (data.items.some((card) => isOpen(card) && card.can_edit)) whyNot(view);
         for (const card of data.items) {
           const box = add(view, 'div', '', 'box');
           add(box, 'strong', card.title);
           add(box, 'p', '#' + card.number + ' · ' + card.board_name, 'soft');
           if (card.status_line) add(box, 'p', card.status_line);
-          const answers = code && card.can_edit && card.questions.length;
+          const answers = code && card.can_edit && isOpen(card);
           questions(box, card.questions, answers && card.id);
           const bar = add(box, 'div', '', 'bar');
-          orbitLink(bar, card, card.questions.length && !answers ? 'Answer in Orbit' : 'Open in Orbit', answers ? '' : 'main');
-          if (canCall) button(bar, 'See the card', () => go('card', card.id));
-        }
-        for (const card of answered) {
-          const box = add(view, 'div', '', 'box');
-          add(box, 'strong', card.title);
-          add(box, 'p', '#' + card.number + ' · ' + card.board_name, 'soft');
-          questions(box, card.questions);
-          button(add(box, 'div', '', 'bar'), 'See the card', () => go('card', card.id));
+          orbitLink(bar, card, isOpen(card) && !answers ? 'Answer in Orbit' : 'Open in Orbit', stillWaits(card) && !answers ? 'main' : '');
+          if (canCall) button(bar, 'See the card', () => go('card', card.id, card.title));
         }
       },
     },
   };
 
-  /** Load a view and draw it, unless the person went elsewhere meanwhile. */
+  let painted = '';
+  const paint = (place, data) => {
+    place.data = data;
+    for (const card of [data.card, ...(data.items || [])])
+      for (const one of (card && card.questions) || [])
+        if (said.has(one.question_id) && !('answer' in one)) one.answer = said.get(one.question_id);
+    // Nothing new: leave the page, and whatever has the focus, alone.
+    const now = JSON.stringify([trail.length, place.view, place.id, !!code, data]);
+    if (now === painted && !document.querySelector('#view :disabled')) return;
+    painted = now;
+    const box = document.createDocumentFragment();
+    const page = add(box, 'div');
+    // Its own box: a view may draw itself again.
+    views[place.view].draw(add(page, 'div'), data, place);
+    if (canCall && ['board', 'card'].includes(place.view)) add(page, 'p', code ? 'What you change here shows in Orbit as done by you.' : 'What you change here shows in Orbit as done by your agent.', 'soft').style.marginTop = '12px';
+    $('title').textContent = views[place.view].title(data);
+    $('view').replaceChildren(page);
+  };
+  /** Someone is writing: new facts must not take the field away. */
+  const writing = () => {
+    const field = document.activeElement;
+    return !!field && /^(INPUT|TEXTAREA)$/.test(field.tagName) && !!field.value;
+  };
+
+  /** Draw a view with what is known of it, then with what is true now, unless
+   *  the person went elsewhere meanwhile. */
   async function show(place, message, given, moved) {
-    const mine = ++turn, view = views[place.view];
-    if (!message) say('Loading…');
-    try {
-      const [data] = await Promise.all([view.load(place.id, given), settle()]);
-      if (mine !== turn) return;
-      const box = document.createDocumentFragment();
-      const page = add(box, 'div');
-      // Its own box: a view may draw itself again.
-      view.draw(add(page, 'div'), data, place);
-      if (canCall && ['board', 'card'].includes(place.view)) add(page, 'p', code ? 'What you change here shows in Orbit as done by you.' : 'What you change here shows in Orbit as done by your agent.', 'soft').style.marginTop = '12px';
-      $('title').textContent = view.title(data);
-      $('view').replaceChildren(page);
-      say(message);
-    } catch (error) {
-      if (mine !== turn) return;
-      if (moved) $('view').replaceChildren();
-      say(error.message);
-    }
+    const mine = ++turn, known = !!place.data;
+    const redraw = known && !!(moved || message);
+    if (redraw) paint(place, place.data);
+    if (moved && !known) { $('view').replaceChildren(); painted = ''; }
+    if (moved) $('title').textContent = place.name || views[place.view].title(place.data || { items: [], card: {}, board: {} }) || '';
+    say(message || (redraw ? '' : 'Loading…'));
     $('back').hidden = trail.length < 2;
     $('refresh').hidden = !canCall;
     $('back').disabled = $('refresh').disabled = false;
     if (moved) $('title').focus();
+    try {
+      const early = async (data) => {
+        await settle();
+        if (mine !== turn || known) return;
+        paint(place, data);
+        say(message);
+      };
+      const [data] = await Promise.all([views[place.view].load(place.id, given, early), settle()]);
+      if (mine !== turn) return;
+      say(message);
+      if (!writing()) paint(place, data);
+    } catch (error) {
+      if (mine === turn) say(error.message);
+    }
   }
-  function go(view, id) {
-    trail.push({ view, id });
+  function go(view, id, name) {
+    trail.push({ view, id, name });
     void show(trail[trail.length - 1], '', undefined, true);
   }
   $('back').addEventListener('click', () => { trail.pop(); void show(trail[trail.length - 1], '', undefined, true); });
-  $('refresh').addEventListener('click', () => { asked = false; if (trail.length) void show(trail[trail.length - 1]); });
+  $('refresh').addEventListener('click', () => { asked = null; if (trail.length) void show(trail[trail.length - 1]); });
 
   // Back from Orbit, where they may just have answered.
   const back = () => {
-    if (!away || !canCall || document.hidden || !trail.length) return;
+    if (!away || !canCall || document.hidden || !trail.length || writing()) return;
     away = false;
+    if (!code) asked = null;
     void show(trail[trail.length - 1]);
   };
   document.addEventListener('visibilitychange', back);

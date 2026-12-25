@@ -203,3 +203,16 @@ describe('forwardMcp client-address pair', () => {
     expect(seen?.headers.has('x-orbit-client-ip-mac')).toBe(false);
   });
 });
+
+it('asks for the function next to the database, and only where one is set', async () => {
+  const regions: (string | null)[] = [];
+  vi.stubGlobal('fetch', async (request: Request) => {
+    regions.push(request.headers.get('x-region'));
+    return new Response('{}', { status: 200 });
+  });
+  await forwardMcp(apiEvent('/api/mcp'), '');
+  vi.stubEnv('SUPABASE_REGION', 'ap-northeast-1');
+  await forwardMcp(apiEvent('/api/mcp'), '');
+  vi.unstubAllEnvs();
+  expect(regions).toEqual([null, 'ap-northeast-1']);
+});
