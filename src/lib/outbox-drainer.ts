@@ -28,7 +28,9 @@ import { connectivity, onConnectivityChange } from './offline-state';
 import { isTransportFailure } from './errors/network';
 import { errorCodeOf } from './errors/catalogue';
 import { backoffDelayMs, classifyFailure } from './retry-policy';
-import { expectedGuard, sendFor, type CardSends } from './board-outbox';
+// Not through the index: every page loads this drainer, and the index would
+// bring the whole board vocabulary along.
+import { expectedGuard, sendFor, type CardSends } from './board-outbox/sends';
 import type { BoardOpPayload } from './board-ops';
 import {
   addComment,

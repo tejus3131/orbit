@@ -71,6 +71,8 @@ export function createBoardUi(
   );
 
   const [dragging, setDragging] = createSignal<string | null>(null);
+  /** The list being dragged by its header. */
+  const [draggingList, setDraggingList] = createSignal<string | null>(null);
   const [dropHint, setDropHint] = createSignal<{ listId: string; index: number } | null>(null);
   /** The dragged card's height — the ghost opens exactly that much space. */
   const [dragHeight, setDragHeight] = createSignal<number | null>(null);
@@ -138,15 +140,15 @@ export function createBoardUi(
   let dragPoint: { x: number; y: number } | null = null;
   onSettled(() => {
     const onDragOver = (event: DragEvent) => {
-      if (dragging()) dragPoint = { x: event.clientX, y: event.clientY };
+      if (dragging() || draggingList()) dragPoint = { x: event.clientX, y: event.clientY };
     };
     document.addEventListener('dragover', onDragOver);
     return () => document.removeEventListener('dragover', onDragOver);
   });
   createEffect(
-    () => dragging(),
-    (cardId) => {
-      if (!cardId) return;
+    () => ({ card: dragging(), list: draggingList() }),
+    ({ card, list }) => {
+      if (!card && !list) return;
       const EDGE = 90;
       const SPEED = 18;
       const step = () => {
@@ -161,10 +163,13 @@ export function createBoardUi(
               else if (rect.right - point.x < EDGE) board.scrollLeft += SPEED;
             }
           }
-          const column = document
-            .elementFromPoint(point.x, point.y)
-            ?.closest<HTMLElement>('[data-column]')
-            ?.querySelector<HTMLElement>('[data-cards-scroll]');
+          // A list only looks for a place on the board: the cards stand still.
+          const column =
+            card &&
+            document
+              .elementFromPoint(point.x, point.y)
+              ?.closest<HTMLElement>('[data-column]')
+              ?.querySelector<HTMLElement>('[data-cards-scroll]');
           if (column) {
             const rect = column.getBoundingClientRect();
             if (point.y - rect.top < EDGE) column.scrollTop -= SPEED;
@@ -582,6 +587,8 @@ export function createBoardUi(
   return {
     chatAnchor,
     dragging,
+    draggingList,
+    setDraggingList,
     dropHint,
     dragHeight,
     setDropHint,

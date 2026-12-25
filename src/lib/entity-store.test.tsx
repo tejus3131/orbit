@@ -50,6 +50,8 @@ const lists = (): ListRow[] => [
     description: '',
     deleted_at: null,
     deleted_by: null,
+    column_id: 'col',
+    resolves_cards: false,
   },
 ];
 
@@ -507,6 +509,8 @@ describe('entity store — cards and lists', () => {
     description: '',
     deleted_at: null,
     deleted_by: null,
+    column_id: 'col',
+    resolves_cards: false,
   });
 
   /** A card row with a configurable list and position. */

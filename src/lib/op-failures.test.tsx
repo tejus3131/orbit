@@ -69,6 +69,8 @@ const base = (): BoardSnapshot => ({
       description: '',
       deleted_at: null,
       deleted_by: null,
+      column_id: 'col',
+      resolves_cards: false,
     },
     {
       id: 'l2',
@@ -80,6 +82,8 @@ const base = (): BoardSnapshot => ({
       description: '',
       deleted_at: null,
       deleted_by: null,
+      column_id: 'col',
+      resolves_cards: false,
     },
   ],
   cards: [
@@ -151,6 +155,7 @@ const BOARD_SAMPLES: Record<BoardOpPayload['kind'], BoardOpPayload> = {
     position: 3,
     clientOp: 'co-3',
   },
+  'move-list': { kind: 'move-list', listId: 'l2', place: 'out', columnId: 'c9' },
   'update-list': { kind: 'update-list', listId: 'l2', name: 'In progress' },
   'delete-list': { kind: 'delete-list', listId: 'l2' },
   'update-board': { kind: 'update-board', name: 'Roadmap 2027' },

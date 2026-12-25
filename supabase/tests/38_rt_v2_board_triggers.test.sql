@@ -146,7 +146,7 @@ end $$;
 -- The pinned column lists (ADR-0030's table + the schema check: cards
 -- gained `priority` in 0017, which the ADR's list omits — schema wins).
 create function pg_temp.list_row_keys() returns text[] language sql as $$
-  select array['board_id','client_op','created_at','description','id','name','position']
+  select array['board_id','client_op','column_id','created_at','description','id','name','position','resolves_cards']
 $$;
 create function pg_temp.card_row_keys() returns text[] language sql as $$
   select array['board_id','claim','client_op','created_at','created_by','description','id','links',

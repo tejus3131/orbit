@@ -62,6 +62,7 @@ decision as ADR-000N below.
 | [0034](./0034-one-release-after-the-redesign.md)           | One production release after P0 to P9                                                                        | Accepted                                       | not started                                |
 | [0035](./0035-generated-workspace-theme.md)                | The theme is generated from one hue per workspace                                                            | Accepted                                       | partial                                    |
 | [0036](./0036-navigation-and-app-frame.md)                 | One app frame, and the address decides what it shows                                                         | Accepted                                       | partial                                    |
+| [0037](./0037-a-list-can-finish-cards.md)                  | A list can finish the cards moved into it                                                                    | Accepted                                       | done                                       |
 
 ## Adding a decision
 

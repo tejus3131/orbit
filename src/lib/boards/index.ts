@@ -33,7 +33,8 @@ export {
   reviveBoard,
   provisionalBoard,
 } from './board';
-export { createList, updateList, deleteList } from './lists';
+export type { ListPatch } from './lists';
+export { createList, updateList, moveList, deleteList } from './lists';
 export {
   createCard,
   updateCard,

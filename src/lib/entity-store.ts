@@ -497,6 +497,8 @@ export function createEntityStore(): EntityStore {
     a.board_id === b.board_id &&
     a.name === b.name &&
     a.position === b.position &&
+    a.column_id === b.column_id &&
+    a.resolves_cards === b.resolves_cards &&
     a.created_at === b.created_at &&
     a.client_op === b.client_op &&
     a.description === b.description &&
@@ -557,6 +559,9 @@ export function createEntityStore(): EntityStore {
           list_id: payload.listId,
           position: payload.position,
           updated_at: now,
+          ...(payload.finish
+            ? { resolved_at: payload.finish.at, resolved_by: payload.finish.by, claim: null }
+            : {}),
         });
         // The membership index follows the row — the drag's destination
         // list re-sorts at read time (`cardsOfList`), no rebuild needed.

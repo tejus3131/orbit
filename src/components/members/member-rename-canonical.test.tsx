@@ -116,6 +116,8 @@ const comment = (id: string, body: string): CommentRow =>
     edited_at: null,
     deleted_at: null,
     deleted_by: null,
+    column_id: 'col',
+    resolves_cards: false,
     deleted_as: null,
     deleted_as_team_id: null,
     seq: 1,

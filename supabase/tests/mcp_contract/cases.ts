@@ -30,6 +30,7 @@ export const ALL_TOOLS: string[] = [
   'update_board',
   'create_list',
   'update_list',
+  'move_list',
   'delete_list',
   'create_card',
   'update_card',
@@ -278,6 +279,25 @@ export const CASES: Record<string, ToolCases> = {
     invalid: { args: () => ({ list_id: missingId(), name: 'x' }), code: 'NOT_FOUND' },
     scope: {
       args: () => ({ list_id: world.list2b, name: 'x' }),
+      token: 'readOnly',
+      code: 'OUT_OF_SCOPE',
+    },
+  },
+  move_list: {
+    happy: {
+      args: () => ({ list_id: world.list, after_list_id: world.listDel, stack: true }),
+      check: (d) => {
+        const lists = d.lists as { id: string; column: number }[];
+        const [above, below] = [world.listDel, world.list].map((id) =>
+          lists.findIndex((l) => l.id === id),
+        );
+        assert(d.moved === true && below === above + 1, 'move_list did not place the list');
+        assert(lists[above].column === lists[below].column, 'move_list did not stack the list');
+      },
+    },
+    invalid: { args: () => ({ list_id: world.list, stack: true }), code: 'VALIDATION' },
+    scope: {
+      args: () => ({ list_id: world.list2b }),
       token: 'readOnly',
       code: 'OUT_OF_SCOPE',
     },
