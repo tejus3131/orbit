@@ -176,4 +176,18 @@ test('what the mouse carries stays in our hand, and Escape puts it back', async 
     source.dispatchEvent(new PointerEvent('pointerup', end));
   }, to);
   await expect(card(column(page, 'In progress'), 'Carried')).toBeVisible();
+
+  // An empty list shows the shadow, and letting go beside it lands there.
+  const from = await middle(card(column(page, 'In progress'), 'Carried'));
+  const done = (await column(page, 'Done').boundingBox())!;
+  const shadow = column(page, 'Done').locator('[data-drop-placeholder]');
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 20, from.y + 20, { steps: 4 });
+  await page.mouse.move(done.x + 60, done.y + 200, { steps: 8 });
+  await expect(shadow).toBeVisible();
+  await page.mouse.move(done.x - 6, done.y + 200, { steps: 6 });
+  await expect(shadow).toBeVisible();
+  await page.mouse.up();
+  await expect(card(column(page, 'Done'), 'Carried')).toBeVisible();
 });

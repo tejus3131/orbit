@@ -55,10 +55,14 @@ function carry(source: HTMLElement, pointerId: number, from: Point): () => void 
     !target.dispatchEvent(
       new DragEvent(type, { bubbles: true, cancelable: true, clientX: at.x, clientY: at.y }),
     );
-  /** What the pointer is over, when it would take the drop. */
+  /** What last took the pointer, inside out: its shadow stays there while the
+   *  pointer is between two lists or off the board, and so does the landing. */
+  let takers: Element[] = [];
   const over = () => {
     const target = document.elementFromPoint(at.x, at.y);
-    return target && send('dragover', target) ? target : null;
+    if (!target || !send('dragover', target)) return;
+    takers = [];
+    for (let one: Element | null = target; one; one = one.parentElement) takers.push(one);
   };
   const step = (now: number) => {
     if (moved || now - told > REPEAT_MS) {
@@ -82,10 +86,12 @@ function carry(source: HTMLElement, pointerId: number, from: Point): () => void 
     // the end can arrive within that same tick.
     setTimeout(() => {
       if (dropped) {
-        const target = over();
+        over();
         // The place just pointed at is what the drop reads.
         flush();
-        if (target) send('drop', target);
+        // A shadow that moved on took the very element with it.
+        const taker = takers.find((one) => one.isConnected);
+        if (taker) send('drop', taker);
       }
       send('dragend', source);
       picture.remove();
