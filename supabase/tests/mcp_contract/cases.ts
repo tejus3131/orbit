@@ -41,6 +41,7 @@ export const ALL_TOOLS: string[] = [
   'set_card_status',
   'ask_on_card',
   'list_waiting_cards',
+  'show_panel',
   'get_notes',
   'set_notes',
   'append_note',
@@ -1015,6 +1016,20 @@ export const CASES: Record<string, ToolCases> = {
     },
     invalid: { args: () => ({ board_id: world.board }), code: 'VALIDATION' },
     scope: { args: () => ({}), token: 'none', code: 'OUT_OF_SCOPE' },
+  },
+  show_panel: {
+    happy: {
+      args: () => ({ view: 'card', card_id: world.card }),
+      check: (d) => {
+        assert(d.view === 'card' && d.id === world.card, 'show_panel should answer with the card');
+      },
+    },
+    invalid: { args: () => ({ view: 'board' }), code: 'VALIDATION' },
+    scope: {
+      args: () => ({ view: 'board', board_id: world.board2 }),
+      token: 'readOnly',
+      code: 'OUT_OF_SCOPE',
+    },
   },
   get_notes: {
     happy: {

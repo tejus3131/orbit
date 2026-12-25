@@ -316,6 +316,16 @@ export const ACCOUNT_ENTITIES: PermissionEntity[] = [
     ],
   },
   {
+    id: 'panels',
+    label: 'Panels',
+    description: 'Boards and cards shown inside your AI app.',
+    actions: [
+      write('show', 'Show a panel when I ask', ['show_panel'], {
+        hint: 'You can click around in it. Off: your agent answers in words',
+      }),
+    ],
+  },
+  {
     id: 'workspaces',
     label: 'Workspaces',
     description: 'Creating workspaces.',

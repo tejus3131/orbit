@@ -15,7 +15,8 @@ export type ToolDef = {
   /** The op whose grant opens this tool, when it is not its own: reading
    *  one card is the permission to read cards. */
   grant?: string;
-  /** The panel an AI app that shows panels draws the answer with (panels.ts). */
+  /** The panel an AI app draws on every call of this tool (panels.ts). Only for
+   *  a tool whose purpose is to show something. */
   panel?: string;
 };
 

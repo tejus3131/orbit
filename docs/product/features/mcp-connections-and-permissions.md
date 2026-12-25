@@ -73,12 +73,15 @@ any time."
   changes or removes, sent as MCP annotations so an AI app can ask first. The
   ops behind them keep their first names (`delete_board`), because stored
   permissions name ops. A former tool name still works, and is not listed.
-- **Panels** (MCP Apps, `supabase/functions/mcp/panels.ts`): a tool can name a
-  small page that AI apps with panels show beside its answer.
-  `list_waiting_cards` has one. The page loads nothing from outside and gets
-  its data only from the call. It cannot answer a question: the spec leaves
-  "for people only" tools to the AI app, so an app without panels would hand
-  such a tool to the agent. It opens the card in Orbit instead
+- **Panels** (MCP Apps, `supabase/functions/mcp/panels.ts`): an AI app draws
+  a panel on every call of a tool that names one, so only `show_panel` does.
+  Reading tools stay text. It is its own permission (Across your account →
+  Panels), off until its person ticks it; only an old connection with no
+  permission list has it already. The page loads nothing
+  from outside and calls the same tools as the agent, on the same connection:
+  it can do nothing the agent may not, and what is done in it counts as the
+  agent's. It cannot answer a question, because Orbit cannot tell who clicked;
+  it opens the card in Orbit instead.
 - **Enforcement:** on every call, never by hiding a tool. `tools/call`
   checks the grant (`opAllowed`) and a refusal names the connection's page. Inside SQL every op checks
   `mcp_scope_ok` (workspace boundary) and `mcp_op_ok` (per-workspace op
