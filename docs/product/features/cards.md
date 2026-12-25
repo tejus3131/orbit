@@ -56,6 +56,13 @@ board but is never lost, and I can bring it back."
   card to another list or clears it, and when the card is resolved. An
   agent's own comment or move leaves it: triggers on the tables decide, so
   every way of writing counts. Nobody is notified.
+- **Questions** (`0159`): `cards.questions` holds what agents asked, with 2 to
+  4 choices, one of them recommended. Asking marks the card as needing a
+  person. A click, or the person's own words, posts that person's comment
+  with the question quoted, closes the question and ends the mark unless
+  another question waits. Only people answer: `answer_card_question` is no
+  tool. One answer per question; a second is refused and names the first.
+  Up to 5 open questions; the last 10 answered ones stay on the card.
 - **Agent notes** (`0158`): one document per card and per board in
   `agent_notes`, 20,000 characters at most. They are not comments: not
   counted, not in the activity, no notification, and `updated_since` does not
@@ -85,6 +92,9 @@ the timeline-and-events spec (part 2 of the product docs).
 - A card shows its status line under the title and a "Needs you" mark. While
   any card has the mark, the board header shows how many, and filters to them
   (`?needs=you`).
+- Open questions stand above the open card's tabs (`CardQuestions.tsx`), with a
+  button per choice and a field for own words. People with view access see
+  them without buttons, as they cannot comment.
 - "Agent notes" is folded away at the end of the card's details, and of the
   board's settings (`AgentNotes.tsx`). A person with edit access can change
   them; when an agent wrote in between, the text stays and saving again is a
@@ -111,7 +121,8 @@ them, `0154`), `get_card` (one card in full, by id or number, `0152`),
 `get_card_events`, `resolve_card`, `unresolve_card`, `claim_card`,
 `claim_next_card`, `release_card`, `add_card_link`, `remove_card_link`,
 `set_card_status`, `set_notes`, `append_note` (these eight come with
-`update_card`), `get_notes` (comes with `get_cards`) and `find_cards_by_link` (comes with
+`update_card`), `ask_on_card` (comes with `add_comment`), `get_notes` (comes
+with `get_cards`) and `find_cards_by_link` (comes with
 `get_cards`). Permission group
 `cards`: `read`, `create`, `update` (update + move), and `delete`, which
 is labelled "Resolve cards" and grants `resolve_card` / `unresolve_card`.

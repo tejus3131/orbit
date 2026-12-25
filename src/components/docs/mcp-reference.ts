@@ -118,7 +118,7 @@ export const TOOLS: { name: string; args: string; returns: string; note?: string
     name: 'get_card',
     args: 'card_id, or board_id + number',
     returns:
-      'one card in full: description, assignees and tags with ids, board, dates, notes_version when it has agent notes',
+      'one card in full: description, assignees and tags with ids, board, dates, questions with their answers, notes_version when it has agent notes',
     note: 'finds resolved cards too; comes with the permission to read cards',
   },
   {
@@ -208,6 +208,12 @@ export const TOOLS: { name: string; args: string; returns: string; note?: string
     args: 'card_id, line?, needs_you?',
     returns: 'status_line, needs_you',
     note: 'one line people read on the board, up to 140 characters, and a mark that you wait for a person; a comment, a move or a click by a person clears the mark; adds no comment',
+  },
+  {
+    name: 'ask_on_card',
+    args: 'card_id, question, choices, recommended',
+    returns: 'question_id, asked',
+    note: '2 to 4 short choices; people answer with one click or in their own words, and the answer is their comment; read it in get_card under questions',
   },
   {
     name: 'get_notes',
