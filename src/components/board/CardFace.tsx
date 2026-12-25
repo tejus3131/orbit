@@ -59,10 +59,6 @@ export function CardFace(props: { card: CardView; members: Member[] }) {
         <Show when={card().needs_you}>
           <NeedsYouMark />
         </Show>
-        <Show when={card().number}>
-          {(number) => <span class="tabular-nums">#{number()}</span>}
-        </Show>
-        <Show when={card().priority}>{(priority) => <PriorityPill priority={priority()} />}</Show>
         <For each={tags().slice(0, 3)}>
           {(tag) => <TagChip tagId={tag.id} fallbackName={tag.name} />}
         </For>
@@ -74,7 +70,17 @@ export function CardFace(props: { card: CardView; members: Member[] }) {
           <span title="More links on the card">+{links().length - 2}</span>
         </Show>
         <Show when={claim()}>{(held) => <ClaimMark claim={held()} />}</Show>
-        <span class="ml-auto flex items-center gap-orb-2">
+      </div>
+      {/* One line that never wraps: what every card has, always in one place. */}
+      <div
+        data-card-foot
+        class="mt-orb-2 flex items-center gap-orb-2 text-orb-xs whitespace-nowrap text-orb-text-3"
+      >
+        <Show when={card().number}>
+          {(number) => <span class="tabular-nums">#{number()}</span>}
+        </Show>
+        <Show when={card().priority}>{(priority) => <PriorityPill priority={priority()} />}</Show>
+        <span class="ml-auto flex shrink-0 items-center gap-orb-2">
           <Show
             when={unseen() > 0}
             fallback={
@@ -94,7 +100,7 @@ export function CardFace(props: { card: CardView; members: Member[] }) {
               {unseen()} new
             </span>
           </Show>
-          <span class="flex -space-x-1.5">
+          <span class="flex -space-x-1.5 empty:hidden">
             <For each={card().assignees.slice(0, 3)}>
               {(teamId) => (
                 <span

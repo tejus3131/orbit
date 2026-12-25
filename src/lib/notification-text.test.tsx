@@ -37,11 +37,6 @@ describe('notificationLine degrades instead of throwing', () => {
     const line = notificationLine(row('mention', 'someone mentioned you'), null);
     expect(line.text).toBeTruthy();
     expect(typeof line.text).toBe('string');
-    // And the agent suffix path must find a string, never undefined
-    // (this was the TypeError: humanLine returning undefined for an
-    // unhandled kind).
-    const agentLine = notificationLine({ ...row('mention', null), agent: true }, null);
-    expect(agentLine.text.endsWith('using Agent')).toBe(true);
   });
 });
 
@@ -52,7 +47,7 @@ describe('an agent', () => {
     expect(notificationLine(mention, 'a1').text).toBe('Your agent mentioned you on #12');
   });
 
-  it('of someone else is them, using one', () => {
-    expect(notificationLine(mention, 'me').text).toBe('Tejus mentioned you on #12 using Agent');
+  it('of someone else is theirs', () => {
+    expect(notificationLine(mention, 'me').text).toBe('Tejus’s agent mentioned you on #12');
   });
 });

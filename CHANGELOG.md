@@ -28,6 +28,12 @@ fixes bumps the patch.
   and gives its room to the rest of the board
 - A theme change shows at once on every open page and device of yours, quick
   clicks are no longer lost, and all colours switch together
+- The card over a name, tag or card reference stays while you move onto it, opens
+  what it shows with a click, and closes when you leave
+- Names say who did it everywhere: You, Your agent, or Priya's agent, with an Agent
+  tag
+- A card keeps its number, priority, comments and faces on one line at the bottom,
+  with tags and links above
 - A card's Activity reads newest first, by day. It names who once for what they
   did in a row, and the same mention again is one line
 - Icons instead of emoji throughout; your own status emoji stay
@@ -41,6 +47,8 @@ fixes bumps the patch.
 ### Fixed
 
 - Orbit opens on the last page you were on. It sometimes opened Home instead
+- On a coloured card, the finish button, tags and faces no longer sit on a dark
+  patch
 - Load earlier shows only when there is something earlier to load, in comments,
   activity and board chat
 - Load earlier brings back all older comments. Fewer than 30 of them were

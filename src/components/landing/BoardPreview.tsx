@@ -68,7 +68,7 @@ export function BoardPreview() {
                   <div class="rounded-orb-md border border-orb-line bg-orb-bg p-orb-3 text-orb-sm text-orb-text-2">
                     <p class="flex items-center gap-orb-1 font-medium text-orb-text">
                       <Icon name="chat-circle" />
-                      Priya, via agent
+                      Priya’s agent
                     </p>
                     <p class="mt-1">#38 is fixed on a phone. Ready for you to check.</p>
                   </div>

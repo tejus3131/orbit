@@ -3,6 +3,7 @@
 // slices live in ./card-drawer/ (card #137); this entry keeps every
 // signal/effect/engine so ownership, creation order, and reactivity
 // stay exactly what they were when it was one file.
+import { hoverTarget } from '../../lib/hover-card';
 import { useNavigate, useSearchParams } from '@solidjs/router';
 import { Show, createEffect, createMemo, createSignal, onCleanup, onSettled } from 'solid-js';
 
@@ -317,33 +318,9 @@ export function CardDrawer(props: CardDrawerProps) {
     }
   };
 
-  /** Hovering a mention, citation, cross-board ref, tag, or TEAM chip
-   *  raises a detail card; moving off any of them clears it. */
   const onBodyHover = (event: MouseEvent) => {
-    const target = event.target as HTMLElement | null;
-    const around = target?.closest?.(
-      '[data-user-id], [data-card-ref], [data-card-id], [data-tag-id], [data-team-id]',
-    );
-    if (!around) {
-      props.onHover(null);
-      return;
-    }
-    const rect = around.getBoundingClientRect();
-    const userId = around.getAttribute('data-user-id');
-    if (userId) {
-      props.onHover({ kind: 'user', id: userId, rect });
-      return;
-    }
-    const tagId = around.getAttribute('data-tag-id');
-    if (tagId) {
-      props.onHover({ kind: 'tag', id: tagId, rect });
-      return;
-    }
-    const cardRef =
-      around.getAttribute('data-card-ref') ?? around.getAttribute('data-card-id') ?? '';
-    if (cardRef) props.onHover({ kind: 'card', id: cardRef, rect });
-    const teamId = around.getAttribute('data-team-id');
-    if (teamId) props.onHover({ kind: 'team', id: teamId, rect });
+    const target = hoverTarget(event);
+    if (target) props.onHover(target);
   };
 
   return (

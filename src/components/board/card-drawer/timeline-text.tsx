@@ -14,6 +14,8 @@ import { Avatar } from '../../ui/Avatar';
 import { Icon } from '../../ui/Icon';
 import type { IconName } from '../../ui/icon-paths';
 import type { TrailLine } from './trail';
+import { AgentBadge } from '../message-parts';
+import { whoDid } from '../../../lib/notification-text';
 import { LinkChip } from '../CardMarks';
 import { linkKey } from '../../../lib/card-links';
 import { DescriptionDiffEvent } from '../DescriptionDiffEvent';
@@ -292,12 +294,12 @@ export function TimelineRow(props: { line: TrailLine; meId: string | null }) {
   // Every new event makes new lines: an open diff outlives that.
   const row = createMemo(() => props.line.row);
   const member = () => (row().actor_id ? entities.memberByPersonId(row().actor_id!) : undefined);
-  const mine = () => member()?.user_id === props.meId;
-  const who = () => {
-    const name = actorName(entities, row().actor_id);
-    if (!row().agent) return mine() ? 'You' : name;
-    return mine() ? 'Your agent' : `${name}’s agent`;
-  };
+  const who = () =>
+    whoDid(
+      actorName(entities, row().actor_id),
+      !!props.meId && member()?.user_id === props.meId,
+      row().agent,
+    );
   return (
     <li data-event-kind={row().kind} data-timeline-row class="text-orb-sm text-orb-text-2">
       <Show when={props.line.day}>
@@ -319,13 +321,8 @@ export function TimelineRow(props: { line: TrailLine; meId: string | null }) {
               </span>
             </Show>
           </span>
-          <Show when={row().agent && row().connection_name}>
-            <span
-              class="min-w-0 truncate text-orb-xs text-orb-text-3"
-              title={`Through the connection “${row().connection_name}”`}
-            >
-              {row().connection_name}
-            </span>
+          <Show when={row().agent}>
+            <AgentBadge connection={row().connection_name} />
           </Show>
           <time
             class="ml-auto shrink-0 text-orb-xs text-orb-text-3"

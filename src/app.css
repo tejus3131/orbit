@@ -483,12 +483,25 @@ html[data-left='hidden'] .orb-rail {
 
 /* A choice in Appearance, off until turned on: the card takes a tint of its
    priority's flag. The word stays on the card, so colour is never alone. */
+/* A click opens a card and holding it picks it up, so the fist waits a moment. */
+.orb-held:active {
+  cursor: grabbing;
+  transition: cursor 1ms 150ms allow-discrete;
+}
+
+html {
+  --orb-card-plain: var(--orb-surface);
+}
+/* The card's surface itself changes, so what sits on it (tags, faces, the
+   finish button) follows. */
 html[data-priority-colors] [data-card]:has([data-priority]) {
-  background-color: color-mix(
+  --orb-surface: color-mix(
     in oklab,
     var(--orb-card-hue) var(--orb-card-tint),
-    var(--orb-surface)
+    var(--orb-card-plain)
   );
+  --orb-bg-2: color-mix(in oklab, var(--orb-text) 8%, var(--orb-surface));
+  --orb-sel: color-mix(in oklab, var(--orb-text) 14%, var(--orb-surface));
   border-color: color-mix(in oklab, var(--orb-card-hue) 40%, var(--orb-line));
 }
 html[data-priority-colors] [data-card]:has([data-priority]):hover {
