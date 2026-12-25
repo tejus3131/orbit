@@ -313,14 +313,14 @@ isOneToOne: false
                   ]
                 },"cards": {
                   Row: {
-                    "board_id": string,"claim": Json | null,"client_op": string | null,"created_at": string,"created_by": string | null,"description": string,"id": string,"links": NonNullable<Json>,"list_id": string,"needs_you": boolean,"number": number | null,"position": number,"priority": string | null,"resolved_at": string | null,"resolved_by": string | null,"status_line": string,"title": string,"updated_at": string
+                    "board_id": string,"claim": Json | null,"client_op": string | null,"created_at": string,"created_by": string | null,"description": string,"id": string,"links": NonNullable<Json>,"list_id": string,"needs_you": boolean,"number": number | null,"position": number,"priority": string | null,"questions": NonNullable<Json>,"resolved_at": string | null,"resolved_by": string | null,"status_line": string,"title": string,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "board_id": string,"claim"?: Json | null,"client_op"?: string | null,"created_at"?: string,"created_by"?: string | null,"description"?: string,"id"?: string,"links"?: NonNullable<Json>,"list_id": string,"needs_you"?: boolean,"number"?: number | null,"position"?: number,"priority"?: string | null,"resolved_at"?: string | null,"resolved_by"?: string | null,"status_line"?: string,"title": string,"updated_at"?: string
+                    "board_id": string,"claim"?: Json | null,"client_op"?: string | null,"created_at"?: string,"created_by"?: string | null,"description"?: string,"id"?: string,"links"?: NonNullable<Json>,"list_id": string,"needs_you"?: boolean,"number"?: number | null,"position"?: number,"priority"?: string | null,"questions"?: NonNullable<Json>,"resolved_at"?: string | null,"resolved_by"?: string | null,"status_line"?: string,"title": string,"updated_at"?: string
                   }
                   Update: {
-                    "board_id"?: string,"claim"?: Json | null,"client_op"?: string | null,"created_at"?: string,"created_by"?: string | null,"description"?: string,"id"?: string,"links"?: NonNullable<Json>,"list_id"?: string,"needs_you"?: boolean,"number"?: number | null,"position"?: number,"priority"?: string | null,"resolved_at"?: string | null,"resolved_by"?: string | null,"status_line"?: string,"title"?: string,"updated_at"?: string
+                    "board_id"?: string,"claim"?: Json | null,"client_op"?: string | null,"created_at"?: string,"created_by"?: string | null,"description"?: string,"id"?: string,"links"?: NonNullable<Json>,"list_id"?: string,"needs_you"?: boolean,"number"?: number | null,"position"?: number,"priority"?: string | null,"questions"?: NonNullable<Json>,"resolved_at"?: string | null,"resolved_by"?: string | null,"status_line"?: string,"title"?: string,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -1009,6 +1009,9 @@ isOneToOne: false
 "allocate_list_position":
 { Args: { "p_board_id": string }; Returns: number
                            },
+"answer_card_question":
+{ Args: { "p_answer": string,"p_card_id": string,"p_question_id": string }; Returns: Json
+                           },
 "assert_links_free":
 { Args: { "p_board_id": string,"p_card_id"?: string,"p_links": Json }; Returns: undefined
                            },
@@ -1034,6 +1037,9 @@ isOneToOne: false
                            },
 "card_links_out":
 { Args: { "p_links": Json }; Returns: Json
+                           },
+"card_questions_ok":
+{ Args: { "p": Json }; Returns: boolean
                            },
 "changes_since_board":
 { Args: { "p_board_id": string,"p_limit"?: number,"p_since_rev": number }; Returns: Json
@@ -1125,6 +1131,9 @@ isOneToOne: false
 { Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
                            },
 "mcp_append_note":
+{ Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
+                           },
+"mcp_ask_on_card":
 { Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
                            },
 "mcp_caller_ok":

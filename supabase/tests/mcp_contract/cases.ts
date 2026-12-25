@@ -39,6 +39,7 @@ export const ALL_TOOLS: string[] = [
   'rename_tag',
   'merge_tags',
   'set_card_status',
+  'ask_on_card',
   'get_notes',
   'set_notes',
   'append_note',
@@ -969,6 +970,36 @@ export const CASES: Record<string, ToolCases> = {
     invalid: { args: () => ({ card_id: world.card, line: 'x'.repeat(141) }), code: 'VALIDATION' },
     scope: {
       args: () => ({ card_id: world.card2b, line: 'x' }),
+      token: 'readOnly',
+      code: 'OUT_OF_SCOPE',
+    },
+  },
+  ask_on_card: {
+    happy: {
+      args: () => ({
+        card_id: world.card,
+        question: 'Ship it?',
+        choices: ['Yes', 'No'],
+        recommended: 'Yes',
+      }),
+      check: (d) => assert(d.asked === true && UUID.test(String(d.question_id)), 'not asked'),
+    },
+    invalid: {
+      args: () => ({
+        card_id: world.card,
+        question: 'Ship it?',
+        choices: ['Yes', 'No'],
+        recommended: 'Maybe',
+      }),
+      code: 'VALIDATION',
+    },
+    scope: {
+      args: () => ({
+        card_id: world.card2b,
+        question: 'Ship it?',
+        choices: ['Yes', 'No'],
+        recommended: 'Yes',
+      }),
       token: 'readOnly',
       code: 'OUT_OF_SCOPE',
     },

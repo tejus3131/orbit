@@ -88,6 +88,8 @@ export const eventLine = (row: CardEventRow) => {
       return 'created this card';
     case 'resolved':
       return 'marked this resolved';
+    case 'asked':
+      return `asked “${String(detail.question ?? '')}”`;
     case 'status_set': {
       const line = String(detail.line ?? '');
       const set = line ? `set the status to “${line}”` : 'cleared the status';
