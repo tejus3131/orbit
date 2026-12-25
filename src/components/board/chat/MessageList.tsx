@@ -151,7 +151,9 @@ export function MessageList(props: {
           </Show>
           <For each={windowed.rendered().slice}>
             {(message) => {
-              const mine = () => message.author_id !== null && message.author_id === props.myId;
+              const fromMe = () => message.author_id !== null && message.author_id === props.myId;
+              // Your side is what you typed: your agent speaks from the other one.
+              const mine = () => fromMe() && !message.agent;
               return (
                 <li
                   data-msg-id={message.id}
@@ -163,7 +165,7 @@ export function MessageList(props: {
                       class={`flex items-center gap-2 text-orb-xs text-orb-text-3 ${mine() ? 'flex-row-reverse' : ''}`}
                     >
                       <span class="font-semibold text-orb-text-2">
-                        {whoDid(message.author, mine(), message.agent)}
+                        {whoDid(message.author, fromMe(), message.agent)}
                       </span>
                       <Show when={message.agent}>
                         <AgentBadge connection={message.connection_name} />

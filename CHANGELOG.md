@@ -37,6 +37,8 @@ fixes bumps the patch.
   what it shows with a click, and closes when you leave
 - Names say who did it everywhere: You, Your agent, or Priya's agent, with an Agent
   tag
+- In chat and comments your own messages are on the right; your agent's are on the
+  left, like everyone else's
 - Orbit has its own small cursor. Appearance turns it off for a device
 - A card keeps its number, priority, comments and faces on one line at the bottom,
   with tags and links above
