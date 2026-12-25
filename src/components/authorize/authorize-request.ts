@@ -66,10 +66,7 @@ export function allEverythingSelection(wsIds: string[]): PermissionSelection {
       ]),
     ),
     account: Object.fromEntries(
-      ACCOUNT_ENTITIES.map((entity) => [
-        entity.id,
-        entity.actions.filter((a) => !a.alone).map((a) => a.id),
-      ]),
+      ACCOUNT_ENTITIES.map((entity) => [entity.id, entity.actions.map((a) => a.id)]),
     ),
   };
 }

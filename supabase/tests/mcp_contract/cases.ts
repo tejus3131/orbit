@@ -43,6 +43,7 @@ export const ALL_TOOLS: string[] = [
   'list_waiting_cards',
   'show_panel',
   'panel_click',
+  'panel_load',
   'get_notes',
   'set_notes',
   'append_note',
@@ -1038,6 +1039,11 @@ export const CASES: Record<string, ToolCases> = {
     happy: { args: () => ({}), error: 'OUT_OF_SCOPE' },
     invalid: { args: () => ({ action: 'retire_board' }), code: 'VALIDATION' },
     scope: { args: () => ({}), token: 'none', code: 'OUT_OF_SCOPE' },
+  },
+  panel_load: {
+    happy: { args: () => ({ wants: [{ view: 'board', board_id: world.board }], code: true }) },
+    invalid: { args: () => ({ wants: Array(7).fill({ view: 'boards' }) }), code: 'VALIDATION' },
+    scope: { args: () => ({ wants: [{ view: 'boards' }] }), token: 'none', code: 'OUT_OF_SCOPE' },
   },
   get_notes: {
     happy: {

@@ -39,6 +39,10 @@ fixes bumps the patch.
   at once and look for news after. Agent calls take less time too, because they
   now run next to the database
 - A panel that can't count your clicks as yours says which setting changes that
+- Panels read ahead: a board or card you are likely to open is there before you
+  click, and is checked for changes as you look at it
+- When you connect an app, **Everything** includes panels, and **Across your
+  account** has one checkbox for all of it, like each workspace
 - A card that waits for you without a question has **Reply** and **Clear** in the
   panel, as in Orbit
 - AI apps can tell which tools only read and which take something away, and agents

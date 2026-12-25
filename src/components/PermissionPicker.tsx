@@ -12,9 +12,11 @@ import { For, Show, createSignal } from 'solid-js';
 import {
   ACCOUNT_ENTITIES,
   WORKSPACE_ENTITIES,
+  accountState,
   actionOffered,
   capFromChoice,
   offeredActions,
+  toggleAccountInSelection,
   toggleActionInSelection,
   toggleEntityInSelection,
   toggleWorkspaceInSelection,
@@ -64,6 +66,7 @@ export function PermissionPicker(props: {
   const [openOrgs, setOpenOrgs] = createSignal<Set<string>>(
     () => new Set(props.workspaces.slice(0, 1).map((ws) => ws.id)),
   );
+  const [openAccount, setOpenAccount] = createSignal(true);
   const [openEntities, setOpenEntities] = createSignal<Set<string>>(new Set());
 
   const capOf = (ws: WsChoice) => capFromChoice(ws);
@@ -240,15 +243,33 @@ export function PermissionPicker(props: {
       <For each={props.workspaces}>{(ws) => orgRow(ws)}</For>
 
       <div class="rounded-xl border border-neutral-200 dark:border-neutral-800">
-        <div class="flex items-center justify-between px-3 py-2.5 text-sm font-medium">
-          <span>Across your account</span>
-          <span class="text-xs font-normal text-neutral-400">outside any single workspace</span>
+        <div class="flex items-center gap-2 px-3 py-2.5">
+          <TriState
+            state={accountState(props.selection)}
+            label="toggle everything across your account"
+            onChange={() => props.onChange(toggleAccountInSelection(props.selection))}
+          />
+          <button
+            type="button"
+            class="flex flex-1 items-center justify-between gap-2 text-left"
+            onClick={() => setOpenAccount(!openAccount())}
+          >
+            <span class="text-sm font-medium">Across your account</span>
+            <span class="flex items-center gap-2 text-xs text-neutral-400">
+              outside any single workspace
+              <span class={['text-orb-text-3', { 'rotate-180': openAccount() }]}>
+                <Icon name="caret-down" />
+              </span>
+            </span>
+          </button>
         </div>
-        <div class="border-t border-neutral-200 px-3 py-2 dark:border-neutral-800">
-          <For each={ACCOUNT_ENTITIES}>
-            {(entity) => entityRow('account', null, entity.id, null)}
-          </For>
-        </div>
+        <Show when={openAccount()}>
+          <div class="border-t border-neutral-200 px-3 py-2 dark:border-neutral-800">
+            <For each={ACCOUNT_ENTITIES}>
+              {(entity) => entityRow('account', null, entity.id, null)}
+            </For>
+          </div>
+        </Show>
       </div>
 
       <p class="text-xs text-neutral-400">
