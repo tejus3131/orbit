@@ -7,7 +7,10 @@ import type { ToolDef } from './tools/shared.ts';
 
 /** The extension's name, as client and server announce it. */
 export const PANELS = 'io.modelcontextprotocol/ui';
-export const PANEL = 'ui://orbit/panel';
+const PAGE = 'ui://orbit/panel';
+/** Apps keep a page by its address, some for as long as they are connected, so
+ *  another page needs another address. Not a secret: any short hash does. */
+export const PANEL = `${PAGE}/${[...PANEL_HTML].reduce((sum, c) => (sum * 31 + c.charCodeAt(0)) >>> 0, 7).toString(36)}`;
 
 const MIME = 'text/html;profile=mcp-app';
 
@@ -50,6 +53,7 @@ export const CLICKS = [
   'resolve_card',
   'unresolve_card',
   'add_comment',
+  'set_card_status',
   'answer_question',
 ];
 
@@ -82,6 +86,7 @@ export const panelList = () => [
   { uri: PANEL, name: 'Orbit', description: 'Boards, cards and work, to look at and change.', mimeType: MIME },
 ];
 
-/** The page at this address, or null. */
+/** The page at this address, or null. An app that still asks for an older one
+ *  gets today's. */
 export const readPanel = (uri: string) =>
-  uri === PANEL ? [{ uri, mimeType: MIME, text: PANEL_HTML, _meta: { ui: { prefersBorder: true } } }] : null;
+  uri === PAGE || uri.startsWith(`${PAGE}/`) ? [{ uri, mimeType: MIME, text: PANEL_HTML, _meta: { ui: { prefersBorder: true } } }] : null;

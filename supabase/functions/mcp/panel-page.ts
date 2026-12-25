@@ -187,9 +187,9 @@ h1:focus-visible{outline:none}
       if (holder.children[shown]) holder.children[shown].focus();
     }, 'link');
   };
-  const cardRow = (parent, card, about) => {
+  const cardRow = (parent, card, about, access) => {
     const id = card.card_id || card.id;
-    const row = canCall ? button(parent, '', () => go('card', id, card.title), 'row') : add(parent, 'div', '', 'row');
+    const row = canCall ? button(parent, '', () => go('card', id, card.title, card, access), 'row') : add(parent, 'div', '', 'row');
     add(row, 'strong', card.title);
     const facts = ['#' + card.number, about, card.priority, names(card.assignees),
       card.claim ? 'in work' : '', card.needs_you || card.open_questions ? 'waits for a person' : ''];
@@ -240,7 +240,11 @@ h1:focus-visible{outline:none}
   const said = new Map();
   const isOpen = (card) => (card.questions || []).some((one) => !('answer' in one));
   /** No question at all: its status line says what it needs. */
-  const stillWaits = (card) => isOpen(card) || !(card.questions || []).length;
+  const stillWaits = (card) => !card.settled && (isOpen(card) || !(card.questions || []).length);
+  /** Cards without a question that were replied to or cleared here. They stay in
+   *  view, with what was done, like an answered question. */
+  const settled = new Map();
+  const clear = (id, patch) => act('set_card_status', { card_id: id, needs_you: false }, () => 'Cleared.', 'cleared card ' + id + ', which no longer waits', patch);
 
   /** Why there is no button to answer with, and where to change that. */
   const whyNot = (parent) => {
@@ -263,10 +267,11 @@ h1:focus-visible{outline:none}
       },
     },
     board: {
-      async load(id, given) {
+      async load(id, given, early) {
         if (given) return given;
         const board = call('get_board', { board_id: id });
-        board.catch(() => {});
+        // Its lists do not wait for its cards.
+        board.then(early).catch(() => {});
         const cards = [];
         for (let cursor, page = 0; page < 5 && (page === 0 || cursor); page++) {
           const part = await call('get_cards', { board_id: id, limit: 200, ...(cursor ? { cursor } : {}) });
@@ -301,8 +306,9 @@ h1:focus-visible{outline:none}
         if (chosen && data.cards) {
           const cards = cardsOf(chosen);
           if (!cards.length) add(view, 'p', 'No open cards in this list.', 'soft');
-          some(view, cards, (parent, card) => cardRow(parent, card), place, chosen.id);
+          some(view, cards, (parent, card) => cardRow(parent, card, '', { board_id: data.board.id, board_name: data.board.name, your_access: data.board.your_access }), place, chosen.id);
         }
+        else if (chosen && canCall) add(view, 'p', 'Loading the cards…', 'soft');
         if (chosen && mayEdit) {
           const title = add(add(view, 'div', '', 'bar entry'), 'input');
           title.maxLength = 200;
@@ -322,13 +328,14 @@ h1:focus-visible{outline:none}
         const card = await call('get_card', { card_id: id });
         early({ card, lists: boardLists.get(card.board_id) });
         const comments = call('list_comments', { card_id: id, order: 'newest', limit: 10 }).catch((error) => ({ error: error.message }));
-        const board = call('get_board', { board_id: card.board_id }).catch(() => ({ lists: [] }));
-        const all = { card, comments: await comments, lists: (await board).lists };
-        boardLists.set(card.board_id, all.lists);
-        return all;
+        if (!boardLists.has(card.board_id)) {
+          const board = await call('get_board', { board_id: card.board_id }).catch(() => null);
+          if (board) boardLists.set(card.board_id, board.lists);
+        }
+        return { card, comments: await comments, lists: boardLists.get(card.board_id) };
       },
       title: (data) => data.card.title,
-      draw(view, { card, comments, lists }) {
+      draw(view, { card, comments, lists, partly }) {
         const mayEdit = canCall && card.your_access === 'edit';
         const facts = ['#' + card.number, card.board_name, card.resolved_at ? 'done' : card.list, card.priority, names(card.assignees), names(card.tags)];
         add(view, 'p', facts.filter(Boolean).join(' · '), 'soft');
@@ -337,6 +344,7 @@ h1:focus-visible{outline:none}
         const answers = mayEdit && !card.resolved_at && code;
         if ((card.questions || []).length) questions(add(view, 'div', '', 'box'), card.questions, answers && card.id);
         if (open.length && mayEdit && !card.resolved_at) whyNot(view);
+        if (partly) add(view, 'p', 'Loading the rest…', 'soft');
         if (card.description) add(view, 'p', card.description, 'text');
         for (const link of card.links || [])
           if (canOpen && /^https?:/i.test(link.url)) button(add(view, 'div'), link.title || link.url, () => openLink(link.url), 'link');
@@ -348,7 +356,8 @@ h1:focus-visible{outline:none}
           button(bar, 'Reopen', () => act('unresolve_card', { card_id: card.id }, () => 'Reopened.', 'reopened card ' + card.id, (data) => { data.card.resolved_at = null; }));
         if (mayEdit && !card.resolved_at) {
           button(bar, 'Mark done', () => act('resolve_card', { card_id: card.id }, () => 'Done. Reopen it here if that was a mistake.', 'marked card ' + card.id + ' done', (data) => { data.card.resolved_at = new Date().toISOString(); }));
-          if (lists && lists.length > 1) {
+          if (code && card.needs_you && !open.length) button(bar, 'Clear', () => clear(card.id, (data) => { data.card.needs_you = false; }));
+          if (card.list_id && lists && lists.length > 1) {
             const pick = add(bar, 'select');
             pick.setAttribute('aria-label', 'Move to another list');
             for (const list of lists) add(pick, 'option', (list.id === card.list_id ? '' : 'Move to ') + list.name).value = list.id;
@@ -362,8 +371,9 @@ h1:focus-visible{outline:none}
           rank.addEventListener('change', () => act('update_card', { card_id: card.id, priority: rank.value }, () => 'Priority changed.', 'changed the priority of card ' + card.id, (data) => { data.card.priority = rank.value; }));
         }
 
-        if (!comments) return;
+        if (partly || (!comments && !canCall)) return;
         add(view, 'h2', 'Latest comments');
+        if (!comments) return add(view, 'p', 'Loading…', 'soft');
         if (comments.error) add(view, 'p', comments.error, 'soft');
         else if (!comments.items.length) add(view, 'p', 'None yet.', 'soft');
         for (const comment of [...(comments.items || [])].reverse()) {
@@ -408,6 +418,9 @@ h1:focus-visible{outline:none}
           answered.delete(card.id);
           return done ? { ...card, questions: [...done.questions, ...card.questions] } : card;
         });
+        // Still in the list: it waits for something new.
+        for (const card of items) settled.delete(card.id);
+        all.push(...settled.values());
         for (const card of [...all, ...answered.values()]) if (!order.includes(card.id)) order.push(card.id);
         return { items: [...all, ...answered.values()].sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id)) };
       },
@@ -417,7 +430,7 @@ h1:focus-visible{outline:none}
       },
       draw(view, data) {
         if (!data.items.some(stillWaits)) add(view, 'p', data.items.length ? 'All answered.' : 'Nothing waits for you.', 'soft');
-        else if (data.items.some((card) => isOpen(card) && card.can_edit)) whyNot(view);
+        else if (data.items.some((card) => stillWaits(card) && card.can_edit)) whyNot(view);
         for (const card of data.items) {
           const box = add(view, 'div', '', 'box');
           add(box, 'strong', card.title);
@@ -425,9 +438,23 @@ h1:focus-visible{outline:none}
           if (card.status_line) add(box, 'p', card.status_line);
           const answers = code && card.can_edit && isOpen(card);
           questions(box, card.questions, answers && card.id);
+          if (card.settled) add(box, 'p', card.settled).style.fontWeight = '600';
+          const here = code && card.can_edit && stillWaits(card) && !isOpen(card);
+          const finish = (words) => (now) => {
+            const one = now.items.find((other) => other.id === card.id);
+            one.settled = words;
+            settled.set(card.id, one);
+          };
+          if (here) {
+            const reply = add(add(box, 'div', '', 'bar entry'), 'input');
+            reply.maxLength = 2000;
+            entry(reply, 'Write a reply', 'Reply', (text) =>
+              act('add_comment', { card_id: card.id, body: text }, () => 'Replied.', 'replied on card ' + card.id, finish('You replied: ' + text)));
+          }
           const bar = add(box, 'div', '', 'bar');
-          orbitLink(bar, card, isOpen(card) && !answers ? 'Answer in Orbit' : 'Open in Orbit', stillWaits(card) && !answers ? 'main' : '');
-          if (canCall) button(bar, 'See the card', () => go('card', card.id, card.title));
+          orbitLink(bar, card, isOpen(card) && !answers ? 'Answer in Orbit' : 'Open in Orbit', stillWaits(card) && !answers && !here ? 'main' : '');
+          if (here) button(bar, 'Clear', () => clear(card.id, finish('Cleared.')));
+          if (canCall) button(bar, 'See the card', () => go('card', card.id, card.title, card, { your_access: card.can_edit ? 'edit' : 'view', needs_you: stillWaits(card) }));
         }
       },
     },
@@ -473,7 +500,7 @@ h1:focus-visible{outline:none}
     try {
       const early = async (data) => {
         await settle();
-        if (mine !== turn || known) return;
+        if (mine !== turn || (place.data && !place.data.partly) || writing()) return;
         paint(place, data);
         say(message);
       };
@@ -485,12 +512,14 @@ h1:focus-visible{outline:none}
       if (mine === turn) say(error.message);
     }
   }
-  function go(view, id, name) {
-    trail.push({ view, id, name });
+  function go(view, id, name, card, more) {
+    // What the row knew of the card is drawn until the card itself is here.
+    const data = card && { card: { ...card, id, ...more }, lists: boardLists.get((more && more.board_id) || card.board_id), partly: true };
+    trail.push({ view, id, name, data });
     void show(trail[trail.length - 1], '', undefined, true);
   }
   $('back').addEventListener('click', () => { trail.pop(); void show(trail[trail.length - 1], '', undefined, true); });
-  $('refresh').addEventListener('click', () => { asked = null; if (trail.length) void show(trail[trail.length - 1]); });
+  $('refresh').addEventListener('click', () => { asked = null; boardLists.clear(); if (trail.length) void show(trail[trail.length - 1]); });
 
   // Back from Orbit, where they may just have answered.
   const back = () => {
