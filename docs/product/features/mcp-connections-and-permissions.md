@@ -91,6 +91,11 @@ any time."
   connection, for an hour. Such a click runs as the person (`agent` false, with
   the connection's name), may answer a question, and shows as "You, in
   <connection>". It still needs the permission of what it does.
+- **Serious changes are confirmed in Orbit.** The people panel lists a
+  workspace's members to anyone who may read them. A role or a removal chosen
+  there opens `/w/:ws/people?person=…&change=…`: Orbit's own page, with the
+  question on it. Nothing happens until the person clicks there, signed in, and
+  the page follows their role. The link carries no permission.
 - **One request for a panel** (`panel_load`, `supabase/functions/mcp/panel-load.ts`):
   an app sends a panel's requests one by one and may wait a second or two around
   each. So one request reads up to six views, each held to the permission of its

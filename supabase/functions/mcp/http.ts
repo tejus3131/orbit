@@ -8,7 +8,7 @@ import { CORS, json, serviceClient, sha256Hex } from './helpers.ts';
 import { argumentProblem, readLists } from './arguments.ts';
 import { leanResult } from './lean.ts';
 import { withLinks } from './links.ts';
-import { clickOf, CODE_KEY, panelList, panelRead, PANELS, readPanel, SETTINGS_KEY } from './panels.ts';
+import { clickOf, CODE_KEY, panelList, panelExtra, panelRead, PANELS, readPanel, SETTINGS_KEY } from './panels.ts';
 import { MOST_WANTS, panelLoad, together } from './panel-load.ts';
 import { mcpErrorCodeOf, mcpLog } from './logger.ts';
 import { APP_ORIGIN, MCP_PUBLIC_URL, oauthDiscovery, oauthError, oauthRegister, oauthTokenExchange } from './oauth.ts';
@@ -398,6 +398,7 @@ async function dispatchMcp(request: Request, requestId: string): Promise<Respons
               return { op, data: data.data };
             },
             (op, data) => withLinks(op, leanResult(op, data), APP_ORIGIN, lookup),
+            (want) => panelExtra(want, APP_ORIGIN, tokenRow.user_id),
           ),
           // The panel's first request: may its clicks count as the person's?
           args.code ? service.rpc('panel_click_exec', { ...boundary, p_code: null, p_op: null, p_arg: {} }) : null,
@@ -489,7 +490,7 @@ async function dispatchMcp(request: Request, requestId: string): Promise<Respons
       // (card #109): user-authored text leaves marked, values intact.
       const answer = await withLinks(read.op, leanResult(read.op, result.data), APP_ORIGIN, linkTargets);
       return reply({
-        content: [{ type: 'text', text: JSON.stringify(markUntrustedContent(tool.panel ? { view: args.view, ...(answer as object) } : answer)) }],
+        content: [{ type: 'text', text: JSON.stringify(markUntrustedContent(tool.panel ? { view: args.view, ...(answer as object), ...panelExtra(args, APP_ORIGIN, tokenRow.user_id) } : answer)) }],
         isError: false,
       });
     }

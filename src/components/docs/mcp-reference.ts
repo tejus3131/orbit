@@ -228,9 +228,9 @@ export const TOOLS: { name: string; args: string; returns: string; note?: string
   },
   {
     name: 'show_panel',
-    args: 'view, board_id?, card_id?',
+    args: 'view, board_id?, card_id?, workspace_id?',
     returns: 'what the view reads',
-    note: 'draws your boards, a board, a card, your work or what waits for you in AI apps that show MCP Apps, and you can click through and change things; only when you ask; off until you tick Panels for the connection; answered questions show their answer',
+    note: 'draws your boards, a board, a card, your work, what waits for you or a workspace’s people in AI apps that show MCP Apps, and you can click through and change things; only when you ask; off until you tick Panels for the connection; answered questions show their answer; roles and removals open in Orbit, where you confirm them',
   },
   {
     name: 'panel_click',

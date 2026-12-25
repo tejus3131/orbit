@@ -26,6 +26,7 @@ export const WANTS = {
       view: { type: 'string', enum: VIEW_NAMES },
       board_id: { type: 'string', format: 'uuid' },
       card_id: { type: 'string', format: 'uuid' },
+      workspace_id: { type: 'string', format: 'uuid' },
       lists: { type: 'boolean' },
     },
     required: ['view'],
@@ -35,7 +36,7 @@ export const WANTS = {
 
 const failed = (one: Outcome): one is { error: string } => 'error' in one;
 
-export async function panelLoad(wants: Args[], exec: Exec, finish: Finish): Promise<Item[]> {
+export async function panelLoad(wants: Args[], exec: Exec, finish: Finish, extra: (want: Args) => Item): Promise<Item[]> {
   const raw = await Promise.all(wants.map(async (want) => {
     const read = VIEW_NAMES.includes(String(want.view)) ? panelRead(want) : 'Error: ORB_VALIDATION \u2014 unknown view';
     if (typeof read === 'string') return { want, parts: { main: { error: read } as Outcome } };
@@ -62,13 +63,13 @@ export async function panelLoad(wants: Args[], exec: Exec, finish: Finish): Prom
       return failed(part) ? part : ((await finish(part.op, part.data)) as Item);
     }));
     const at = Object.fromEntries(names.map((name, i) => [name, ready[i]])) as Record<string, Item>;
-    const place = { view: want.view, id: want.board_id ?? want.card_id };
+    const place = { view: want.view, id: want.board_id ?? want.card_id ?? want.workspace_id };
     if (failed(parts.main)) return { ...place, error: parts.main.error };
     if (want.view === 'board') {
       return { ...place, data: { ...at.main, cards: at.cards.items ?? [], next_cursor: at.cards.next_cursor, problem: at.cards.error } };
     }
     if (want.view === 'card') return { ...place, data: { card: at.main, comments: at.comments, lists: at.board?.lists } };
-    return { ...place, data: at.main };
+    return { ...place, data: { ...at.main, ...extra(want) } };
   }));
 }
 

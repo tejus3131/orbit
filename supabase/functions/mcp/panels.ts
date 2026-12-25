@@ -19,7 +19,7 @@ type Read = { op: string; grant: string; args: Args };
 
 /** What each view reads, and the id it needs. An app without panels gets the
  *  same answer as text, so a view is always one of the reads agents have. */
-const VIEWS: Record<string, { needs?: 'board_id' | 'card_id'; read: (args: Args) => Read }> = {
+const VIEWS: Record<string, { needs?: 'board_id' | 'card_id' | 'workspace_id'; read: (args: Args) => Read }> = {
   boards: { read: () => ({ op: 'list_boards', grant: 'list_boards', args: { limit: 100 } }) },
   board: {
     needs: 'board_id',
@@ -33,14 +33,28 @@ const VIEWS: Record<string, { needs?: 'board_id' | 'card_id'; read: (args: Args)
     read: () => ({ op: 'search', grant: 'search', args: { type: 'card', assignee: 'me', limit: 50 } }),
   },
   waiting: { read: () => ({ op: 'list_waiting_cards', grant: 'get_cards', args: {} }) },
+  people: {
+    needs: 'workspace_id',
+    read: ({ workspace_id }) => ({
+      op: 'list_workspace_members',
+      grant: 'list_workspace_members',
+      args: { workspace_id, limit: 200 },
+    }),
+  },
 };
 
 export const VIEW_NAMES = Object.keys(VIEWS);
 
+/** What a view needs beside its read. Roles and removals are never done from a
+ *  panel: it opens Orbit's own people page with the question on it, and the
+ *  person answers there, signed in. The link alone changes nothing. */
+export const panelExtra = (args: Args, origin: string, me: string) =>
+  args.view === 'people' ? { workspace_id: args.workspace_id, people_url: `${origin}/w/${args.workspace_id}/people`, me } : {};
+
 /** The read behind a view, or what is missing, in words. */
 export function panelRead(args: Args): Read | string {
   const view = VIEWS[String(args.view)];
-  if (view.needs && !args[view.needs]) return `${view.needs} is required to show a ${args.view}`;
+  if (view.needs && !args[view.needs]) return `${view.needs} is required for the view ${args.view}`;
   return view.read(args);
 }
 

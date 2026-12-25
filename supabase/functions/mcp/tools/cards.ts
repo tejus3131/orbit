@@ -94,13 +94,14 @@ export const cardsTools: ToolDef[] = [
   {
     name: 'show_panel',
     effect: 'reads',
-    description: `Show your human a panel in this app, where they can look around and change things by clicking: their boards, one board, one card, their own work, or what waits for them. Only when they ask to see or open something ("show me", "open the board"). To find something out yourself, or to answer in words, use the reading tools: those show nothing. One panel for one request, and afterwards do not repeat in words what it shows. If they do not want panels, stop using this. An app that cannot draw one gets the answer as text. ${UNTRUSTED_NOTE}`,
+    description: `Show your human a panel in this app, where they can look around and change things by clicking: their boards, one board, one card, their own work, what waits for them, or a workspace's people. Roles and removals prepared there are confirmed by your human in Orbit. Only when they ask to see or open something ("show me", "open the board"). To find something out yourself, or to answer in words, use the reading tools: those show nothing. One panel for one request, and afterwards do not repeat in words what it shows. If they do not want panels, stop using this. An app that cannot draw one gets the answer as text. ${UNTRUSTED_NOTE}`,
     inputSchema: {
       type: 'object',
       properties: {
         view: { type: 'string', enum: VIEW_NAMES },
         board_id: { type: 'string', format: 'uuid', description: 'For view board.' },
         card_id: { type: 'string', format: 'uuid', description: 'For view card.' },
+        workspace_id: { type: 'string', format: 'uuid', description: 'For view people.' },
       },
       required: ['view'],
       additionalProperties: false,
