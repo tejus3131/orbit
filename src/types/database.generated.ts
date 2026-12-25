@@ -952,13 +952,15 @@ isOneToOne: false
 { Args: Record<PropertyKey, never>; Returns: {
               "board_id": string,
 "client_op": string | null,
+"column_id": string,
 "created_at": string,
 "deleted_at": string | null,
 "deleted_by": string | null,
 "description": string,
 "id": string,
 "name": string,
-"position": number
+"position": number,
+"resolves_cards": boolean
             }[]
                           SetofOptions: {
         from: "*"
@@ -968,11 +970,6 @@ isOneToOne: false
       } },
 "account_of":
 { Args: { "p_team_id": string }; Returns: string
-                           },
-"board_layout":
-{ Args: { "p_board_id": string }; Returns: {
-              "column_number": number,"list_id": string,"place": number
-            }[]
                            },
 "allocate_card_position":
 { Args: { "p_list_id": string }; Returns: number
@@ -985,6 +982,11 @@ isOneToOne: false
                            },
 "auth_avatar_url":
 { Args: { "meta": Json }; Returns: string
+                           },
+"board_layout":
+{ Args: { "p_board_id": string }; Returns: {
+              "column_number": number,"list_id": string,"place": number
+            }[]
                            },
 "cancel_account_deletion":
 { Args: Record<PropertyKey, never>; Returns: undefined
@@ -1256,11 +1258,11 @@ isOneToOne: false
 "mcp_move_card":
 { Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
                            },
-"mcp_op_ok":
-{ Args: { "p_op": string,"p_ws": string,"p_ws_ops": Json }; Returns: boolean
-                           },
 "mcp_move_list":
 { Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
+                           },
+"mcp_op_ok":
+{ Args: { "p_op": string,"p_ws": string,"p_ws_ops": Json }; Returns: boolean
                            },
 "mcp_post_board_message":
 { Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
