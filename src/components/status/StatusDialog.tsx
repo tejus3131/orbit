@@ -17,6 +17,7 @@ import { Dialog } from '../ui/Dialog';
 import { Field, Input } from '../ui/Input';
 import { Select } from '../ui/Select';
 import { CLEAR_AFTER, KEEP, minutesFor } from './clear-after';
+import { Icon } from '../ui/Icon';
 
 const EMOJI = ['🌴', '🤒', '🏠', '🎯', '📅', '☕'];
 
@@ -129,7 +130,7 @@ export function StatusDialog(props: { onClose: () => void }) {
                     disabled={offline() || busy()}
                     onClick={() => void apply(preset)}
                   >
-                    {preset.emoji ?? '💬'} {preset.label}
+                    {preset.emoji ?? <Icon name="chat-circle" />} {preset.label}
                     {preset.dnd ? ' · do not disturb' : ''}
                   </Button>
                   <IconButton

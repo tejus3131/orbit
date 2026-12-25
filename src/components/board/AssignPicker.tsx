@@ -5,6 +5,7 @@ import { For, Show } from 'solid-js';
 import type { Member } from '../../lib/workspaces';
 import { Avatar } from '../Avatar';
 import { AssigneeAvatar, useAssigneeName } from './AssigneeAvatar';
+import { Icon } from '../ui/Icon';
 
 export function AssignPicker(props: {
   assignees: string[];
@@ -80,7 +81,9 @@ export function AssignPicker(props: {
                       <span class="min-w-0 flex-1 truncate">
                         {member.display_name ?? member.email}
                       </span>
-                      <Show when={assigned()}>✓</Show>
+                      <Show when={assigned()}>
+                        <Icon name="check" />
+                      </Show>
                     </button>
                   );
                 }}

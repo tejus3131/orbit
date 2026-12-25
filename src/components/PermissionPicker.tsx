@@ -22,6 +22,7 @@ import {
   type PermissionSelection,
   type WorkspaceSelection,
 } from '../lib/mcp-permissions';
+import { Icon } from './ui/Icon';
 
 type WsChoice = {
   id: string;
@@ -48,7 +49,7 @@ function TriState(props: { state: boolean | null; onChange: () => void; label?: 
           : 'border-orb-accent bg-orb-accent text-orb-on-accent',
       ]}
     >
-      {props.state === false ? '–' : props.state === true ? '✓' : ''}
+      {props.state === false ? '–' : props.state === true ? <Icon name="check" /> : ''}
     </button>
   );
 }
@@ -124,7 +125,9 @@ export function PermissionPicker(props: {
             onClick={() => setOpenOrgs(toggleIn(openOrgs, key))}
           >
             <span class="text-sm font-medium">{ws.name}</span>
-            <span class="text-xs text-neutral-400">{expanded() ? '▲' : '▼'}</span>
+            <span class={['text-orb-text-3', { 'rotate-180': expanded() }]}>
+              <Icon name="caret-down" />
+            </span>
           </button>
         </div>
         <Show when={expanded()}>
@@ -218,7 +221,9 @@ export function PermissionPicker(props: {
             onClick={() => setOpenEntities(toggleIn(openEntities, key))}
           >
             <span class="text-sm font-medium">{entity.label}</span>
-            <span class="text-xs text-neutral-400">{expanded() ? '▲' : '▼'}</span>
+            <span class={['text-orb-text-3', { 'rotate-180': expanded() }]}>
+              <Icon name="caret-down" />
+            </span>
           </button>
         </div>
         <Show when={expanded()}>

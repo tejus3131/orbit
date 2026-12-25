@@ -14,6 +14,7 @@ import { Show, createEffect, createMemo, createSignal, onSettled } from 'solid-j
 
 import { connectivity, onConnectivityChange, type Connectivity } from '../lib/offline-state';
 import { syncChipState, type SyncChipState } from '../lib/sync-chip';
+import { Icon } from './ui/Icon';
 
 function formatTime(at: number): string {
   return new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -135,7 +136,8 @@ export function SyncStatusChip(props: {
             class="flex items-center gap-1.5 rounded-full bg-red-50 px-2 py-0.5 text-red-600 dark:bg-red-950 dark:text-red-400"
             onClick={() => props.onOpenFailures()}
           >
-            ⚠ {failed().count} failed
+            <Icon name="warning" />
+            {failed().count} failed
           </button>
         )}
       </Show>

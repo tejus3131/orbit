@@ -75,7 +75,7 @@ export function InviteActions(props: {
             done() === 'accepted' ? 'text-orb-success' : 'text-orb-text-3',
           ]}
         >
-          {done() === 'accepted' ? 'Accepted ✓' : 'Declined'}
+          {done() === 'accepted' ? 'Accepted' : 'Declined'}
         </span>
       }
     >

@@ -3,86 +3,96 @@
 // while the choice is "system", and subscribes to our own profile row so a
 // theme (or name/avatar) change on another device applies here instantly.
 import { revalidate } from '@solidjs/router';
-import { createEffect, onSettled } from 'solid-js';
-import { isServer } from '@solidjs/web';
+import { createEffect, createMemo, onSettled } from 'solid-js';
 
 import type { MeProfile } from '../lib/auth';
 import { applyPriorityColors } from '../lib/priority-colors';
 import { browserClient } from '../lib/supabase-client';
-import {
-  applyTheme,
-  parseTheme,
-  readThemeCookieClient,
-  watchSystemTheme,
-  writeThemeCookie,
-} from '../lib/theme';
+import { applyTheme, parseTheme, readThemeCookieClient, watchSystemTheme } from '../lib/theme';
+import { followAccount } from '../lib/theme-choice';
+
+/** A notice is best effort (0139): one more read after the last one heard. */
+const CONFIRM_MS = 2_000;
+/** Coming back to the page reads the profile again, at most this often. */
+const RETURN_MS = 5_000;
 
 export function ThemeSync(props: { me: () => MeProfile | null }) {
   createEffect(
     () => props.me()?.priority_colors ?? false,
     (on) => applyPriorityColors(on),
   );
-  onSettled(() => {
-    if (isServer) return;
+  // The account's theme, on the first load and each time it is read again.
+  // Keyed on the read, not on its theme: the same answer again still counts
+  // when this page moved on in between.
+  createEffect(
+    () => props.me(),
+    (me) => {
+      const theme = parseTheme(me?.theme);
+      if (theme) followAccount(theme);
+    },
+  );
+  // OS preference flips only matter while the choice is "system"; the cookie
+  // mirrors the choice, signed in or not.
+  onSettled(() => watchSystemTheme(() => applyTheme(readThemeCookieClient())));
 
-    // The effective choice: the database value once signed in, the cookie
-    // otherwise (pre-hydration the inline head script already applied it).
-    const choice = () => parseTheme(props.me()?.theme) ?? readThemeCookieClient();
-
-    // Hydration correction: the DB is the source of truth. If this device's
-    // cookie is stale (first sign-in here, or changed elsewhere while away),
-    // apply the database theme and refresh the cookie.
-    const profile = props.me();
-    const dbTheme = profile ? parseTheme(profile.theme) : null;
-    if (dbTheme && dbTheme !== readThemeCookieClient()) {
-      applyTheme(dbTheme);
-      writeThemeCookie(dbTheme);
-    }
-
-    // OS preference flips only matter while the choice is "system".
-    const stopSystemWatcher = watchSystemTheme(() => applyTheme(choice()));
-
-    // Realtime: our own profile (rt v2, card #296). The personal topic's
-    // id-only notice (0139) says "your profile changed" on any device; the
-    // targeted read of our own row is the truth. A theme change applies
-    // instantly; any profile change refreshes `me` (name/avatar in the nav).
-    let stopWatch: (() => void) | null = null;
-    let disposed = false;
-    const client = browserClient();
-    if (client && profile) {
+  // Realtime: our own profile (rt v2, card #296). The personal topic's
+  // id-only notice (0139) says "your profile changed" on any device; the
+  // targeted read of our own row is the truth. A theme change applies
+  // instantly; any profile change refreshes `me` (name/avatar in the nav).
+  // Keyed on who is signed in: the profile can arrive after this mounts.
+  // A memo, so reading the profile again does not end the watch.
+  const myId = createMemo(() => props.me()?.id ?? null);
+  createEffect(
+    () => myId(),
+    (id) => {
+      const client = browserClient();
+      if (!client || !id) return;
+      let stopWatch: (() => void) | null = null;
+      let disposed = false;
+      let confirm: ReturnType<typeof setTimeout> | undefined;
+      let readAt = Date.now();
+      const read = () => {
+        readAt = Date.now();
+        void revalidate('me');
+      };
+      const onReturn = () => {
+        if (document.visibilityState === 'visible' && Date.now() - readAt > RETURN_MS) read();
+      };
+      document.addEventListener('visibilitychange', onReturn);
+      window.addEventListener('focus', onReturn);
       void (async () => {
         // The lazy chunk keeps the transport out of the shell's bundle.
         const { createUserWatch } = await import('../lib/rt/user-watch');
         if (disposed) return;
         const watch = createUserWatch({
-          meId: () => profile.id,
+          meId: () => id,
           onProfile: () => {
+            clearTimeout(confirm);
+            confirm = setTimeout(read, CONFIRM_MS);
             void (async () => {
               const { data } = await client
                 .from('accounts')
                 .select('theme')
-                .eq('id', profile.id)
+                .eq('id', id)
                 .maybeSingle();
-              const theme = parseTheme((data as { theme?: string } | null)?.theme);
-              if (theme && theme !== readThemeCookieClient()) {
-                applyTheme(theme);
-                writeThemeCookie(theme);
-              }
-              revalidate('me');
+              const theme = parseTheme(data?.theme);
+              if (theme) followAccount(theme);
+              read();
             })();
           },
         });
         stopWatch = () => watch.dispose();
         watch.sync();
       })();
-    }
-
-    return () => {
-      disposed = true;
-      stopSystemWatcher();
-      stopWatch?.();
-    };
-  });
+      return () => {
+        disposed = true;
+        clearTimeout(confirm);
+        document.removeEventListener('visibilitychange', onReturn);
+        window.removeEventListener('focus', onReturn);
+        stopWatch?.();
+      };
+    },
+  );
 
   return null;
 }

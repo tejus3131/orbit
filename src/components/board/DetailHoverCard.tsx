@@ -10,6 +10,7 @@ import { useEntities } from '../../lib/entity-store';
 import { type CardView, type CrossCard, type ListRow } from '../../lib/boards';
 
 import { type Member, type TeamView } from '../../lib/workspaces';
+import { Icon } from '../ui/Icon';
 
 /** The floating detail card over @mentions and #citations: who a chip
  *  points at (person, card, tag, or team), rendered at the chip's
@@ -95,7 +96,7 @@ export function DetailHoverCard(props: {
                             <>
                               <div class="flex items-center gap-2">
                                 <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-emerald-100 text-sm dark:bg-emerald-500/15">
-                                  👥
+                                  <Icon name="users" />
                                 </span>
                                 <div class="min-w-0">
                                   <p class="truncate text-sm font-semibold">{t().name}</p>
@@ -243,7 +244,7 @@ export function DetailHoverCard(props: {
                   {(current) => (
                     <p class="mt-0.5 truncate text-xs font-medium text-orb-accent-text">
                       {current().emoji ?? ''} {current().label ?? ''}
-                      {current().dnd ? ' · 🔕 do not disturb' : ''}
+                      {current().dnd ? ' · do not disturb' : ''}
                     </p>
                   )}
                 </Show>
