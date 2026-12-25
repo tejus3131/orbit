@@ -13,6 +13,7 @@ import { stampBoardChatSeen } from '../../../lib/board-chat-seen';
 import { chatRowKey, mergeChatRows } from '../../../lib/chat-rows';
 import { chatSlice } from '../../../lib/board-slices';
 import { cachedStream, cancellable, cancelSignal } from '../../../lib/cache';
+import { CHAT_PAGE, mayHaveEarlier } from '../../../lib/earlier';
 import { boardTopicArm } from '../../../lib/rt/topic-arm';
 import {
   CHAT_INDEX_MAX,
@@ -140,31 +141,30 @@ export function createBoardChatMessages(
   // snapshot (the topic only ever carries the newest window), the merged
   // accessor appends them below it. Edit/delete of an older row applies
   // optimistically in the `older` signal (see the two ops below).
-  const OLDER_PAGE = 100;
   const [older, setOlder] = createSignal<BoardMessageRow[]>([]);
   const [loadingEarlier, setLoadingEarlier] = createSignal(false);
-  const [noMoreEarlier, setNoMoreEarlier] = createSignal(false);
+  const [ranOut, setRanOut] = createSignal(false);
   const dedup = (rows: BoardMessageRow[]) => {
     const seen = new Set<string>();
     return rows.filter((row) => (seen.has(row.id) ? false : (seen.add(row.id), true)));
   };
   const loadEarlier = async () => {
-    if (loadingEarlier() || noMoreEarlier()) return;
+    if (loadingEarlier() || ranOut()) return;
     // The oldest seq already loaded — a durable address only: an
     // all-provisional window has nothing to page below yet.
     const oldest = messages()[0]?.seq;
     if (oldest == null) {
-      setNoMoreEarlier(true);
+      setRanOut(true);
       return;
     }
     setLoadingEarlier(true);
     try {
-      const page = await getBoardChatPage(props.boardId, oldest, OLDER_PAGE);
+      const page = await getBoardChatPage(props.boardId, oldest, CHAT_PAGE);
       setOlder((rows) => [...page, ...rows]);
       // #149 — a fetched older page write-throughs like a live page: the
       // history the user scrolled to stays readable after an offline reload.
       void putChatPage(boardChatIndexKey(props.boardId), messageKey, page, CHAT_INDEX_MAX);
-      if (page.length < OLDER_PAGE) setNoMoreEarlier(true);
+      if (page.length < CHAT_PAGE) setRanOut(true);
     } catch {
       // best effort — the button stays for another try
     } finally {
@@ -172,6 +172,13 @@ export function createBoardChatMessages(
     }
   };
   const messages = () => dedup([...older(), ...engine.view().list]);
+  const noMoreEarlier = () =>
+    ranOut() ||
+    !mayHaveEarlier(
+      engine.view().list.filter((row) => row.seq != null).length,
+      CHAT_PAGE,
+      messages()[0],
+    );
 
   // ── offline cold paint for the loaded history (#149) ─────────────────
   // The engine's newest window comes back through its stream's cached

@@ -73,7 +73,7 @@ export function applyBacklinkAnchors({
   // lands on can be replaced moments later (card() resolves and Solid
   // recreates the rows). So the effect re-checks on every key change —
   // a live, flashing node stops it; a replaced (detached) one re-flashes
-  // the current last row.
+  // the current newest row.
   let anchoredEventRow: Element | null = null;
   // The param leaving 'description' closes an anchor session — the next
   // one starts clean, even when it lands on the same card + same row.
@@ -92,8 +92,7 @@ export function applyBacklinkAnchors({
       if (anchoredEventRow?.isConnected && anchoredEventRow.classList.contains('orb-chat-anchor'))
         return;
       queueMicrotask(() => {
-        const rows = document.querySelectorAll('[data-event-kind="description"]');
-        const row = rows[rows.length - 1];
+        const row = document.querySelector('[data-event-kind="description"]');
         if (!row) return; // the tab switch / events load re-fires this effect
         if (anchoredEventRow === row) return;
         anchoredEventRow?.classList.remove('orb-chat-anchor');

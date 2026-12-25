@@ -28,6 +28,8 @@ fixes bumps the patch.
   and gives its room to the rest of the board
 - A theme change shows at once on every open page and device of yours, quick
   clicks are no longer lost, and all colours switch together
+- A card's Activity reads newest first, by day. It names who once for what they
+  did in a row, and the same mention again is one line
 - Icons instead of emoji throughout; your own status emoji stay
 - The left side has a button to close it, and it stays closed when you come
   back or refresh
@@ -39,6 +41,10 @@ fixes bumps the patch.
 ### Fixed
 
 - Orbit opens on the last page you were on. It sometimes opened Home instead
+- Load earlier shows only when there is something earlier to load, in comments,
+  activity and board chat
+- Load earlier brings back all older comments. Fewer than 30 of them were
+  dropped
 - The board's name and the Add card button keep their room when a panel is open
 
 ## [0.4.0] - 2026-12-25

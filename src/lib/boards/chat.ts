@@ -4,6 +4,7 @@
 // messages table fires).
 import { createSupabaseRequestClient } from '../../server/supabase';
 import { pushNotifications, type WithheldMentions } from '../../server/notify';
+import { CHAT_PAGE } from '../earlier';
 import { orbitFromPostgrest } from '../errors/catalogue';
 import { NotFoundError } from '../not-found';
 import { assertId, cleanBody, requireUser, warnSlow } from './helpers';
@@ -60,7 +61,7 @@ export async function boardChatSnapshot(
     .eq('board_id', boardId)
     .is('card_id', null)
     .order('seq', { ascending: false })
-    .limit(100);
+    .limit(CHAT_PAGE);
   if (error) throw new Error(error.message);
   warnSlow(startedAt, `board chat snapshot (${boardId})`);
   return ((data ?? []) as unknown as MessageRaw[]).slice().reverse().map(messageRow);
@@ -73,7 +74,7 @@ export async function boardChatSnapshot(
 export async function getBoardChatPage(
   boardId: string,
   before: number,
-  limit = 100,
+  limit = CHAT_PAGE,
 ): Promise<BoardMessageRow[]> {
   'use server';
   const supabase = createSupabaseRequestClient();

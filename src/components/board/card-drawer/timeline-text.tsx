@@ -9,7 +9,11 @@
 // rule 3).
 import { For, Show, createMemo } from 'solid-js';
 
-import { AgentBadge } from '../message-parts';
+import { clock, dayLabel } from '../../home/feed';
+import { Avatar } from '../../ui/Avatar';
+import { Icon } from '../../ui/Icon';
+import type { IconName } from '../../ui/icon-paths';
+import type { TrailLine } from './trail';
 import { LinkChip } from '../CardMarks';
 import { linkKey } from '../../../lib/card-links';
 import { DescriptionDiffEvent } from '../DescriptionDiffEvent';
@@ -137,13 +141,27 @@ export const eventLine = (row: CardEventRow) => {
       const addedPart =
         added.length > 0 ? (
           <>
-            added <For each={added}>{(item) => <TagRefChip item={item} />}</For>
+            added{' '}
+            <For each={added}>
+              {(item) => (
+                <>
+                  <TagRefChip item={item} />{' '}
+                </>
+              )}
+            </For>
           </>
         ) : null;
       const removedPart =
         removed.length > 0 ? (
           <>
-            removed <For each={removed}>{(item) => <TagRefChip item={item} />}</For>
+            removed{' '}
+            <For each={removed}>
+              {(item) => (
+                <>
+                  <TagRefChip item={item} />{' '}
+                </>
+              )}
+            </For>
           </>
         ) : null;
       return addedPart || removedPart ? (
@@ -160,13 +178,27 @@ export const eventLine = (row: CardEventRow) => {
       const addedPart =
         added.length > 0 ? (
           <>
-            assigned <For each={added}>{(item) => <PersonRefChip item={item} />}</For>
+            assigned{' '}
+            <For each={added}>
+              {(item) => (
+                <>
+                  <PersonRefChip item={item} />{' '}
+                </>
+              )}
+            </For>
           </>
         ) : null;
       const removedPart =
         removed.length > 0 ? (
           <>
-            unassigned <For each={removed}>{(item) => <PersonRefChip item={item} />}</For>
+            unassigned{' '}
+            <For each={removed}>
+              {(item) => (
+                <>
+                  <PersonRefChip item={item} />{' '}
+                </>
+              )}
+            </For>
           </>
         ) : null;
       return addedPart || removedPart ? (
@@ -235,45 +267,89 @@ export const eventLine = (row: CardEventRow) => {
   }
 };
 
-export const timeAgo = (iso: string) => {
-  const seconds = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
-  if (seconds < 60) return 'just now';
-  if (seconds < 3600) return `${Math.floor(seconds / 60)}m ago`;
-  if (seconds < 86400) return `${Math.floor(seconds / 3600)}h ago`;
-  if (seconds < 86400 * 7) return `${Math.floor(seconds / 86400)}d ago`;
-  return new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+const ICONS: Record<string, IconName> = {
+  created: 'plus',
+  resolved: 'check-circle',
+  unresolved: 'arrows-clockwise',
+  asked: 'warning-circle',
+  status_set: 'info',
+  claimed: 'robot',
+  released: 'robot',
+  link_added: 'link',
+  link_removed: 'link',
+  moved: 'kanban',
+  priority: 'flag',
+  tags: 'tag',
+  assignees: 'user',
+  mentioned: 'chat-circle',
 };
 
-/** One trail row: the name reads (actor via actorName, refs via the
- *  chip components) happen inside tracked JSX scopes, so a store
- *  rename repaints the row in one frame, zero refetches (ui-data
- *  rule 3). The row prop is the presentational fallback (rule 4), the
- *  same shape CardFace's slice rides in on. */
-export function TimelineRow(props: { row: CardEventRow }) {
+/** One line of the trail. The name reads happen inside tracked JSX scopes, so
+ *  a store rename repaints the row in one frame, zero refetches (ui-data
+ *  rule 3). */
+export function TimelineRow(props: { line: TrailLine; meId: string | null }) {
   const entities = useEntities();
-  const actor = createMemo(() => actorName(entities, props.row.actor_id));
-  const actorAccount = () =>
-    props.row.actor_id ? entities.memberByPersonId(props.row.actor_id)?.user_id : undefined;
+  // Every new event makes new lines: an open diff outlives that.
+  const row = createMemo(() => props.line.row);
+  const member = () => (row().actor_id ? entities.memberByPersonId(row().actor_id!) : undefined);
+  const mine = () => member()?.user_id === props.meId;
+  const who = () => {
+    const name = actorName(entities, row().actor_id);
+    if (!row().agent) return mine() ? 'You' : name;
+    return mine() ? 'Your agent' : `${name}’s agent`;
+  };
   return (
-    <li
-      data-event-kind={props.row.kind}
-      data-timeline-row
-      class="relative text-xs leading-relaxed text-neutral-500 dark:text-neutral-400"
-    >
-      <span class="absolute -left-[17px] top-1.5 h-1.5 w-1.5 rounded-full bg-neutral-300 dark:bg-neutral-600" />
-      <Show
-        when={actorAccount()}
-        fallback={<span class="font-medium text-neutral-700 dark:text-neutral-200">{actor()}</span>}
-      >
-        <span class="orb-mention" data-user-id={actorAccount()}>
-          {actor()}
-        </span>
-      </Show>{' '}
-      {eventLine(props.row)}
-      <Show when={props.row.agent}>
-        <AgentBadge text="via agent" connection={props.row.connection_name} />
+    <li data-event-kind={row().kind} data-timeline-row class="text-orb-sm text-orb-text-2">
+      <Show when={props.line.day}>
+        <h3 class="pb-orb-1 pt-orb-4 text-orb-xs font-semibold text-orb-text-3">
+          {dayLabel(row().created_at)}
+        </h3>
       </Show>
-      <span class="ml-1 text-[10px] text-neutral-400">{timeAgo(props.row.created_at)}</span>
+      <Show when={props.line.lead}>
+        <div class="flex items-center gap-orb-2 pb-orb-1 pt-orb-2">
+          <Avatar
+            name={actorName(entities, row().actor_id)}
+            src={member()?.avatar_url ?? undefined}
+            size={20}
+          />
+          <span class="min-w-0 truncate font-medium text-orb-text">
+            <Show when={member()} fallback={who()}>
+              <span class="orb-mention" data-user-id={member()!.user_id}>
+                {who()}
+              </span>
+            </Show>
+          </span>
+          <Show when={row().agent && row().connection_name}>
+            <span
+              class="min-w-0 truncate text-orb-xs text-orb-text-3"
+              title={`Through the connection “${row().connection_name}”`}
+            >
+              {row().connection_name}
+            </span>
+          </Show>
+          <time
+            class="ml-auto shrink-0 text-orb-xs text-orb-text-3"
+            datetime={row().created_at}
+            title={new Date(row().created_at).toLocaleString()}
+          >
+            {clock(row().created_at)}
+          </time>
+        </div>
+      </Show>
+      <div
+        class="flex items-start gap-orb-2 py-0.5 leading-relaxed"
+        title={new Date(row().created_at).toLocaleString()}
+      >
+        <span class="mt-0.5 flex w-5 shrink-0 justify-center text-orb-text-3">
+          <Icon name={ICONS[row().kind] ?? 'pencil-simple'} />
+        </span>
+        <div class="min-w-0 flex-1 break-words first-letter:uppercase">
+          {eventLine(row())}
+          <Show when={props.line.count > 1 && row().kind === 'mentioned'}>
+            <span class="text-orb-text-3"> {props.line.count} times</span>
+          </Show>
+        </div>
+      </div>
     </li>
   );
 }

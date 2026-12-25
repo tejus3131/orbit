@@ -430,6 +430,7 @@ export function CardDrawer(props: CardDrawerProps) {
             noMoreEarlier={noMoreEarlier()}
             loadEarlier={loadEarlier}
             activityNeedsConnection={activityNeedsConnection()}
+            meId={props.myId}
             onBodyClick={onBodyClick}
             onBodyHover={onBodyHover}
           />

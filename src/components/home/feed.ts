@@ -36,6 +36,20 @@ const BULK = ['created', 'resolved', 'unresolved', 'moved'];
 
 export const dayOf = (iso: string) => new Date(iso).toDateString();
 
+export const clock = (iso: string) =>
+  new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+
+export function dayLabel(iso: string): string {
+  const yesterday = new Date(Date.now() - 86_400_000).toDateString();
+  if (dayOf(iso) === new Date().toDateString()) return 'Today';
+  if (dayOf(iso) === yesterday) return 'Yesterday';
+  return new Date(iso).toLocaleDateString(undefined, {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+  });
+}
+
 /** One pass of folding: a line or item joins the open group of its key when
  *  it is within the window of that group's newest line. */
 function fold(items: readonly FeedItem[], keyOf: (item: FeedItem) => string | null): FeedItem[] {

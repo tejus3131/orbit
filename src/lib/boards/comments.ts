@@ -2,6 +2,7 @@
 // bodies are refused over the 4,000-character cap (cleanBody) on both
 // web and MCP surfaces (#225), and the chat/comment per-op result shape
 // (0104) lives here — the board chat shares it.
+import { COMMENTS_PAGE } from '../earlier';
 import { createSupabaseRequestClient } from '../../server/supabase';
 import {
   pushNotifications,
@@ -94,7 +95,7 @@ export async function getCardComments(
   /** Pagination cursor: only comments with a LOWER send sequence. */
   before?: number,
   /** Page size — long discussions load incrementally. */
-  limit = 30,
+  limit = COMMENTS_PAGE,
 ): Promise<CommentRow[]> {
   'use server';
   const supabase = createSupabaseRequestClient();

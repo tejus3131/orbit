@@ -311,6 +311,78 @@ describe('CardDrawer re-arm discipline (#244)', () => {
     expect(getCardEvents).toHaveBeenLastCalledWith('c2');
   });
 
+  it('offers earlier comments only when there are some, and shows all of them', async () => {
+    const said = (seq: number) => ({ ...comment(`m${seq}`, `said ${seq}.`), seq });
+    const all = Array.from({ length: 40 }, (_, i) => said(i + 1));
+    let count = 40;
+    vi.mocked(getCardComments).mockImplementation(async (_id, _op, before, limit = 30) =>
+      all
+        .slice(0, count)
+        .filter((row) => !before || row.seq! < before)
+        .slice(-limit),
+    );
+    const open = async () => {
+      const utils = render(() => (
+        <EntityContext value={createEntityStore()}>
+          <CardDrawer
+            cardId={'c1'}
+            boardId="b1"
+            clientOp={null}
+            cards={[card('c1')]}
+            members={[]}
+            workspaceId="ws1"
+            workspaceTags={[]}
+            crossCards={[]}
+            canEdit={false}
+            boardName="Board"
+            accessDelegation={false}
+            isWsAdmin={false}
+            myWsRole={null}
+            myTeamAdmin={null}
+            onAccessGranted={() => {}}
+            onTeamAccessGranted={() => {}}
+            myId="u1"
+            myAvatar={null}
+            teams={[]}
+            myName="Me"
+            onClose={() => {}}
+            onResolve={() => {}}
+            onUpdate={() => {}}
+            onPostComment={() => {}}
+            onCommentFail={() => {}}
+            onCommentArrived={() => () => {}}
+            onOpenCardRef={() => {}}
+            onHover={() => {}}
+            onOpenCrossCard={() => {}}
+            lists={[]}
+            onMark={() => {}}
+            onMove={() => {}}
+            onOpenTag={() => {}}
+          />
+        </EntityContext>
+      ));
+      mounted.push(() => utils.unmount());
+      await settle();
+      utils.getByRole('tab', { name: /Comments/ }).click();
+      await settle();
+      return utils;
+    };
+
+    const long = await open();
+    expect(long.queryByText('said 10.')).toBeNull();
+    long.getByRole('button', { name: /Load earlier/ }).click();
+    await settle();
+    expect(long.getByText('said 1.')).toBeInTheDocument();
+    expect(long.getByText('said 10.')).toBeInTheDocument();
+    expect(long.queryByRole('button', { name: /Load earlier/ })).toBeNull();
+    long.unmount();
+
+    count = 9;
+    const short = await open();
+    expect(short.getByText('said 1.')).toBeInTheDocument();
+    expect(short.queryByRole('button', { name: /Load earlier/ })).toBeNull();
+  });
+
   it('a store rename repaints the rendered markdown in one frame (#136)', async () => {
     // The comments/timeline fetches stay (their verdicts live in the PR
     // body); what #136 removes is the NAME COPY: the drawer's markdown

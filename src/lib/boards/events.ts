@@ -3,6 +3,7 @@
 // and its bigint identity is monotonic, so ordering never depends on
 // timestamps.
 import { createSupabaseRequestClient } from '../../server/supabase';
+import { EVENTS_PAGE } from '../earlier';
 import { logError } from '../logger';
 import { assertId, warnSlow } from './helpers';
 
@@ -29,7 +30,7 @@ export type CardEventRow = {
 export async function getCardEvents(
   cardId: string,
   before?: number,
-  limit = 100,
+  limit = EVENTS_PAGE,
 ): Promise<CardEventRow[]> {
   'use server';
   return fetchCardEvents(cardId, before, limit);
@@ -41,7 +42,7 @@ export async function getCardEvents(
 async function fetchCardEvents(
   cardId: string,
   before?: number,
-  limit = 100,
+  limit = EVENTS_PAGE,
 ): Promise<CardEventRow[]> {
   const startedAt = Date.now();
   const supabase = createSupabaseRequestClient();
