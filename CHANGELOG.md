@@ -35,6 +35,10 @@ fixes bumps the patch.
 - Agent tools say what they do: `retire_board`, `deactivate_team`,
   `set_board_access` and `answer_access_request`. The old names keep working and
   permissions stay as they are
+- Panels in your AI app open and go back faster: they show what they already know
+  at once and look for news after. Agent calls take less time too, because they
+  now run next to the database
+- A panel that can't count your clicks as yours says which setting changes that
 - AI apps can tell which tools only read and which take something away, and agents
   learn as they connect what can be undone
 - A refused tool now says it is not allowed; it used to say the opposite

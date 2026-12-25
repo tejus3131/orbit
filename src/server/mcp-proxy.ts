@@ -43,6 +43,10 @@ export async function forwardMcp(event: APIEvent, suffix: string): Promise<Respo
   // pair is set (or cleared) on it — never passed through from the
   // client.
   const request = new Request(upstream, event.request);
+  // The function runs near its caller by default. One tool call asks the
+  // database four times in a row, so what counts is being near the database:
+  // from Mumbai to Tokyo each question cost 160 ms.
+  if (env.SUPABASE_REGION) request.headers.set('x-region', env.SUPABASE_REGION);
   const callerIp = event.request.headers.get('cf-connecting-ip');
   request.headers.delete(CLIENT_IP_HEADER);
   request.headers.delete(CLIENT_IP_MAC_HEADER);

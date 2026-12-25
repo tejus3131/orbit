@@ -14,6 +14,9 @@ export default {
   server: {
     // Supabase project API endpoint (local stack in dev, hosted in prod).
     SUPABASE_URL: v.pipe(v.string(), v.url()),
+    // Optional: the region the database is in (ap-northeast-1). The MCP
+    // function runs there instead of near the caller; see mcp-proxy.ts.
+    SUPABASE_REGION: v.optional(v.string()),
     // The publishable (anon) key — public by design; RLS is the security
     // layer for everything done with it.
     SUPABASE_PUBLISHABLE_KEY: v.pipe(v.string(), v.minLength(20)),

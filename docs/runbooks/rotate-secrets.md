@@ -72,7 +72,10 @@ production (top level of `wrangler.jsonc`). `orbit-preview` is
 | `VAPID_SUBJECT`                          | optional (has a default) | n/a                                                                                               | n/a                                  |
 | `POSTHOG_KEY`                            | optional                 | Server-side flag evaluation falls back to registry defaults                                       | n/a (public-by-design project token) |
 
-`SUPABASE_URL` and `POSTHOG_HOST` are plain `vars` in `wrangler.jsonc`.
+`SUPABASE_URL`, `SUPABASE_REGION` and `POSTHOG_HOST` are plain `vars` in
+`wrangler.jsonc`. The region is where that project's database is (Supabase →
+Project Settings → General): change it whenever the project moves, or every agent
+call crosses the distance several times.
 They're not secrets.
 
 ### D. Supabase Edge Function secrets (per project, function `mcp`)

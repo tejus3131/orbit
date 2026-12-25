@@ -39,6 +39,8 @@
   },
   "vars": {
     "SUPABASE_URL": "https://ylarhvcbpppujpjnpxkq.supabase.co",
+    // Where that project's database is: the MCP function runs next to it.
+    "SUPABASE_REGION": "ap-northeast-2",
     // PostHog Cloud host for server-side flag evaluation (public API
     // endpoint; the project token is a wrangler secret — POSTHOG_KEY —
     // public-by-design but kept out of the repo like the Supabase
@@ -50,6 +52,7 @@
       "name": "orbit-preview",
       "vars": {
         "SUPABASE_URL": "https://nopozruoekakakvwfpmh.supabase.co",
+        "SUPABASE_REGION": "ap-northeast-1",
         "POSTHOG_HOST": "https://us.i.posthog.com",
       },
     },
