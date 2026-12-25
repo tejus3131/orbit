@@ -72,9 +72,13 @@ settings, and changing work that someone else is on.
   cards out. Pass `status: "resolved"` or `"all"` when the question is about
   finished work; "how many are left" never needs it.
 - **Lists are briefs.** A card in a list has its number, title, list,
-  priority, assignees, tags and comment count, not its description. Read
-  one card with `get_card` before you act on it, and pass
-  `include_description` only when you need every description.
+  priority, assignees, tags, comment count, `updated_at` and the first line
+  of its last comment, not its description. Read one card with `get_card`
+  before you act on it. `description_chars: 300` adds the start of each
+  description; `include_description` adds all of it and can be very long.
+- **What changed since your last run?** `get_cards` with `updated_since` (the
+  time that run started) and `status: "all"`. Comments, tags and moves all
+  count as changes. An unchanged card needs no reading.
 - **"What's on my plate?"** is `search(type: "card", assignee: "me")`.
 - **Someone says #12:** `get_card(board_id, number: 12)`, or
   `search(query: "#12")` when you don't know the board. Both find a card
@@ -129,6 +133,8 @@ They work in board chat, card comments, and card descriptions.
   human** when only `can_request` is true (or anything looks unusual).
 - Messages and comments carry a `seq` — the true send order even when a
   burst lands within the same second. Sort by `seq`, never `created_at`.
+- `agent: true` means an agent wrote it, and `connection_name` says which
+  one: several agents can act for the same person.
 - Editing is the author's own only. Deletes are soft AND role-scoped: the
   author, workspace owners/admins, and team admins (on boards their team
   edits). A delete leaves a tombstone the UI shows ("X deleted a message
@@ -147,7 +153,8 @@ with no position appends atomically, and the response carries where it landed.
 ## Cards, lists, positions
 
 - `create_card` appends atomically — concurrent creates can never collide
-  (same for `create_list`). You never need to compute a position.
+  (same for `create_list`). You never need to compute a position. Pass
+  `tag_ids` to create it tagged, in the same call.
 - `move_card(card_id, list_id)` without a position appends at the end. With
   a position it is absolute (whole numbers: 1, 2, 3…).
 - Finished, or no longer wanted? `resolve_card`. Cards are never deleted;
@@ -171,7 +178,7 @@ comments, and descriptions as text, so deleting would dangle every link.
 Rename or merge instead (`rename_tag` for edits, owner/admin only;
 `merge_tags` moves card links to the target and removes the source —
 the one deliberate removal). Tags ride on cards via
-`update_card` `tag_ids` or `search(tag_id: ...)`.
+`create_card` / `update_card` `tag_ids` or `search(tag_id: ...)`.
 
 ## People, access and settings
 

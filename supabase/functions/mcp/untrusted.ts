@@ -60,6 +60,10 @@ const UNTRUSTED_TEXT_FIELDS = new Set([
   'author_name',
   'created_by_name',
   'resolved_by_name',
+  // The first line of a card's last comment, and the name a person gave
+  // the connection that wrote something.
+  'last_comment',
+  'connection_name',
 ]);
 
 /** Whole-subtree fields: free-form jsonb a user can write in any shape

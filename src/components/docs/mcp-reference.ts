@@ -109,10 +109,10 @@ export const TOOLS: { name: string; args: string; returns: string; note?: string
   },
   {
     name: 'get_cards',
-    args: 'list_id or board_id, status?, include_description?, cursor?, limit?',
+    args: 'list_id or board_id, status?, updated_since?, description_chars? or include_description?, cursor?, limit?',
     returns:
-      '{ items, next_cursor } — cards of one list or a whole board, in board order: number, title, list, priority, assignees, tags, comment count',
-    note: 'open cards only unless status is resolved or all',
+      '{ items, next_cursor } — cards of one list or a whole board, in board order: number, title, list, priority, assignees, tags, comment count, when it last changed and the first line of the last comment',
+    note: 'open cards only unless status is resolved or all; updated_since (ISO 8601) counts comments as changes',
   },
   {
     name: 'get_card',
@@ -156,7 +156,7 @@ export const TOOLS: { name: string; args: string; returns: string; note?: string
   },
   {
     name: 'create_card',
-    args: 'list_id, title, description?, priority?',
+    args: 'list_id, title, description?, priority?, tag_ids?',
     returns: 'card_id, number',
     note: 'appended to the end of the list; priority: low | medium | high | urgent',
   },

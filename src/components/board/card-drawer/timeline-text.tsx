@@ -9,6 +9,7 @@
 // rule 3).
 import { For, Show, createMemo } from 'solid-js';
 
+import { AgentBadge } from '../message-parts';
 import { DescriptionDiffEvent } from '../DescriptionDiffEvent';
 import { useEntities, type EntityStore } from '../../../lib/entity-store';
 import type { CardEventRow } from '../../../lib/boards';
@@ -245,9 +246,7 @@ export function TimelineRow(props: { row: CardEventRow }) {
       </Show>{' '}
       {eventLine(props.row)}
       <Show when={props.row.agent}>
-        <span class="ml-0.5 rounded-orb-xs border border-orb-line-2 px-1 text-orb-xs font-medium text-orb-text-2">
-          via agent
-        </span>
+        <AgentBadge text="via agent" connection={props.row.connection_name} />
       </Show>
       <span class="ml-1 text-[10px] text-neutral-400">{timeAgo(props.row.created_at)}</span>
     </li>

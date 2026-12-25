@@ -81,6 +81,7 @@ type TopicEventRow = {
   actor_id?: string | null;
   created_at?: string | null;
   agent?: boolean | null;
+  connection_name?: string | null;
   card_id?: string | null;
 };
 
@@ -94,6 +95,7 @@ type TopicChatRow = {
   edited_at?: string | null;
   created_at?: string | null;
   agent?: boolean | null;
+  connection_name?: string | null;
 };
 
 /** Unknown authors resolve once per user through the ONE targeted,
@@ -305,6 +307,7 @@ export function createRtV2BoardTopic(boardId: string, deps: RtV2TopicDeps = {}):
     seq: row.seq ?? null,
     client_op: row.client_op ?? null,
     agent: Boolean(row.agent),
+    connection_name: row.connection_name ?? null,
     edited_at: row.edited_at ?? null,
     deleted_at: null,
     deleted_by: null,
@@ -321,6 +324,7 @@ export function createRtV2BoardTopic(boardId: string, deps: RtV2TopicDeps = {}):
     seq: row.seq ?? null,
     client_op: row.client_op ?? null,
     agent: Boolean(row.agent),
+    connection_name: row.connection_name ?? null,
     edited_at: row.edited_at ?? null,
     deleted_at: null,
     deleted_by: null,
@@ -488,6 +492,7 @@ export function createRtV2BoardTopic(boardId: string, deps: RtV2TopicDeps = {}):
           actor_id: (eventRow.actor_id as string | null) ?? null,
           created_at: String(eventRow.created_at ?? ''),
           agent: Boolean(eventRow.agent),
+          connection_name: eventRow.connection_name ?? null,
           card_id: (eventRow.card_id as string | null) ?? null,
         });
         if (events.length > EVENTS_BUFFER_MAX) events = events.slice(-EVENTS_BUFFER_MAX);

@@ -29,7 +29,7 @@ export const boardsTools: ToolDef[] = [
   },
   {
     name: 'get_cards',
-    description: `Cards of one list (list_id) or a whole board (board_id), in board order. Open cards only unless status says otherwise. Each is a brief: id, number, title, list, position, priority, assignee and tag names, comment count. Read one in full with get_card. Returns { items, next_cursor } — pass next_cursor as cursor to page through. ${UNTRUSTED_NOTE}`,
+    description: `Cards of one list (list_id) or a whole board (board_id), in board order. Open cards only unless status says otherwise. Each is a brief: id, number, title, list, position, priority, assignee and tag names, comment count, updated_at (comments and every other change count) and the first line of the last comment. To see what changed since your last run, pass updated_since. Read one in full with get_card. Returns { items, next_cursor } — pass next_cursor as cursor to page through. ${UNTRUSTED_NOTE}`,
     inputSchema: {
       type: 'object',
       properties: {
@@ -39,6 +39,17 @@ export const boardsTools: ToolDef[] = [
         include_description: {
           type: 'boolean',
           description: 'Add each full description. Default false: they can be long.',
+        },
+        description_chars: {
+          type: 'integer',
+          minimum: 1,
+          maximum: 8000,
+          description: 'Add each description, cut to this many characters (… marks a cut one).',
+        },
+        updated_since: {
+          type: 'string',
+          description:
+            'ISO 8601. Only cards changed or commented on at or after this time. Add status all to see the ones resolved since.',
         },
         ...PAGE_PARAMS,
       },
@@ -157,7 +168,7 @@ export const boardsTools: ToolDef[] = [
   },
   {
     name: 'create_card',
-    description: 'Create a card in a list (appended to the end). Returns its card_id and number. Boards where you only have view access (get_board shows your_access: \'view\') fail with a read-only error instead of editing.',
+    description: 'Create a card in a list (appended to the end), with its tags if you pass tag_ids. Returns its card_id and number. Boards where you only have view access (get_board shows your_access: \'view\') fail with a read-only error instead of editing.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -168,6 +179,11 @@ export const boardsTools: ToolDef[] = [
           type: 'string',
           enum: ['low', 'medium', 'high', 'urgent'],
           description: "Optional priority; omit for none.",
+        },
+        tag_ids: {
+          type: 'array',
+          items: { type: 'string', format: 'uuid' },
+          description: 'Tags of this workspace (see list_tags). An unknown one refuses the call: no card is made.',
         },
       },
       required: ['list_id', 'title'],

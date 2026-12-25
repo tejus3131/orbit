@@ -158,17 +158,17 @@ create function pg_temp.comment_row_keys() returns text[] language sql as $$
   -- The ADR's card_comment columns; the tombstone columns
   -- (deleted_at, deleted_by, deleted_as, deleted_as_team_id) are
   -- structurally absent — this pinned list is the whole story (A2).
-  select array['agent','board_id','body','card_id','client_op',
+  select array['agent','board_id','body','card_id','client_op','connection_name',
                'created_at','edited_at','id','seq','user_id','workspace_id']
 $$;
 create function pg_temp.message_row_keys() returns text[] language sql as $$
-  select array['agent','board_id','body','client_op',
+  select array['agent','board_id','body','client_op','connection_name',
                'created_at','edited_at','id','seq','user_id','workspace_id']
 $$;
 create function pg_temp.event_row_keys() returns text[] language sql as $$
   -- The ADR's event columns. The table's workspace_id column stays off
   -- the wire: the ADR's narrower list wins.
-  select array['actor_id','agent','board_id','card_id','created_at',
+  select array['actor_id','agent','board_id','card_id','connection_name','created_at',
                'detail','entity_id','entity_type','id','kind','tag_ids']
 $$;
 

@@ -361,9 +361,13 @@ async function untrustedContentCases(): Promise<void> {
     // its update_card left the card tagged — so listOther carries the
     // cards (title) AND their tag names, while world.list holds only
     // the untagged create_card probe.
-    ['get_cards', { list_id: world.listOther }, ['title', 'list', 'tags', 'assignees']],
+    [
+      'get_cards',
+      { list_id: world.listOther },
+      ['title', 'list', 'tags', 'assignees', 'last_comment'],
+    ],
     ['get_card', { card_id: world.card }, ['title', 'list', 'name', 'board_name']],
-    ['list_comments', { card_id: world.card }, ['body', 'author_name']],
+    ['list_comments', { card_id: world.card }, ['body', 'author_name', 'connection_name']],
     // toolCases left a 'contract happy comment' and 'contract happy
     // message' behind (its own probes deleted the 'probe' ones), so
     // 'contract' matches comment+message rows (body) and the board row
