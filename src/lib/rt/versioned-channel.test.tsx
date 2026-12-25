@@ -24,6 +24,7 @@ function makeClient(versionRow: { version: number } | null = null) {
   const channels: FakeChannel[] = [];
   const removed: FakeChannel[] = [];
   const reads: string[] = [];
+  const readFails = { now: false };
   const client: VersionedChannelClient = {
     channel(topic: string) {
       const channel = {
@@ -45,13 +46,15 @@ function makeClient(versionRow: { version: number } | null = null) {
     },
     from: ((table: string) => ({
       select: () => ({
+        // The shared version read: .in(scopes).in(ids).
+        in: (_scope: string, [scope]: string[]) => ({
+          in: async (_id: string, [scope_id]: string[]) => {
+            reads.push(`${table}:${scope}`);
+            if (readFails.now) return { data: null, error: new Error('down') };
+            return { data: versionRow ? [{ scope, scope_id, ...versionRow }] : [], error: null };
+          },
+        }),
         eq: (_column: string, value: string) => ({
-          eq: () => ({
-            maybeSingle: async () => {
-              reads.push(`${table}:${value}`);
-              return { data: versionRow, error: null };
-            },
-          }),
           maybeSingle: async () => {
             reads.push(`${table}:${value}`);
             return { data: versionRow, error: null };
@@ -60,7 +63,7 @@ function makeClient(versionRow: { version: number } | null = null) {
       }),
     })) as unknown as VersionedChannelClient['from'],
   };
-  return { client, channels, removed, reads };
+  return { client, channels, removed, reads, readFails };
 }
 
 type Harness = ReturnType<typeof makeClient>;
@@ -183,6 +186,19 @@ describe('the versioned join (D5: version before join)', () => {
 });
 
 describe('the rotation poll (the poll is the truth, A4)', () => {
+  it('a read that failed is not a removal: the channel stays and asks again', async () => {
+    const harness = makeClient({ version: 4 });
+    const { vc, revoked } = makeChannel(harness);
+    open.push(vc);
+    vc.start();
+    await settled();
+    harness.channels[0]?.status?.('SUBSCRIBED');
+    harness.readFails.now = true;
+    await vc.poll();
+    expect(revoked()).toBe(0);
+    expect(vc.current()).not.toBeNull();
+  });
+
   it('a moved version drops the old incarnation and rejoins under the new name', async () => {
     const harness = makeClient();
     let version = 1;

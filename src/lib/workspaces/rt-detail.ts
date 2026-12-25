@@ -35,11 +35,6 @@ import { getWorkspaceSnapshot } from './queries';
 import { EMPTY_DETAIL } from './types';
 import type { Invite, InviteRole, Member, TeamView, WorkspaceDetail, WorkspaceRole } from './types';
 
-/** The engine poll's cadence (engine-timings POLL_MS): the topic-version
- *  rotation check rides the same durable rhythm — a version change is a
- *  trigger-bumped fact (A4), so a poll (not a push) is the truth. */
-const POLL_MS = 20_000;
-
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Fresh-identity copy of a detail (the engine's clone contract). */
@@ -506,10 +501,6 @@ export function createWorkspaceRt(options: WorkspaceRtOptions): WorkspaceRt {
     },
   });
 
-  // Topic-version rotation rides the durable poll's rhythm (A4: versions
-  // are trigger-bumped; the poll is the truth).
-  const pollTimer = setInterval(() => void transport.poll(), POLL_MS);
-
   // A join or a grant needs fields the row events don't carry (a member's
   // name and avatar; a newly visible board's name). One snapshot read
   // answers a whole burst of them, and any other resnapshot (the revision
@@ -598,7 +589,6 @@ export function createWorkspaceRt(options: WorkspaceRtOptions): WorkspaceRt {
     },
     status: () => (connectivity() === 'offline' ? 'closed' : 'connected'),
     dispose: () => {
-      clearInterval(pollTimer);
       clearTimeout(snapshotTimer);
       transport.dispose();
       forks.clear();

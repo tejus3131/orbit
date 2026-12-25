@@ -21,7 +21,7 @@
 //    read stops returning rows. A no-row read while holding version > 1
 //    means removed; at version 1 it is ambiguous (no row ever vs
 //    removed), so ONE access probe (the scope's own RLS-visible row)
-//    disambiguates it. Either way the channel is dropped and never
+//    disambiguates it, at most once a minute. Either way the channel is dropped and never
 //    rejoined — the server refuses the removed member's join regardless.
 //  * A refused join is surfaced, never retried forever: exactly ONE
 //    blind rejoin at a fresh version, then revoked-and-quiet (the old
@@ -29,6 +29,7 @@
 import type { RealtimeChannel } from '@supabase/supabase-js';
 
 import { logWarn } from '../logger';
+import { onTopicBeat, readTopicVersions } from './topic-versions';
 
 export type VersionedScope = 'presence' | 'relay';
 
@@ -81,7 +82,7 @@ export type VersionedChannelDeps = {
    *  scope's own RLS-visible row — the board for presence, the
    *  workspace for the relay. */
   probeAccess?: () => Promise<boolean>;
-  /** The rotation-poll cadence. Default: 60s, the data topics' cadence. */
+  /** Its own rotation-poll cadence (tests). Default: the page's shared beat. */
   pollMs?: number;
   /** Surfaced once, when the channel ends refused or revoked. The
    *  surface degrades quietly — no presence faces, no live op hints. */
@@ -111,6 +112,9 @@ export type VersionedChannelOverrides = {
   pollMs?: number;
 };
 
+/** How often a channel without a version row asks whether it still may listen. */
+const PROBE_MS = 60_000;
+
 const topicPrefix = (scope: VersionedScope): string =>
   scope === 'presence' ? 'presence-board-' : 'ws-relay-';
 
@@ -126,28 +130,20 @@ export function createVersionedChannel(deps: VersionedChannelDeps): VersionedCha
   let rejoined = false;
   let disposed = false;
   let revoked = false;
-  let timer: ReturnType<typeof setInterval> | null = null;
+  let stopPolling: (() => void) | null = null;
+  let probedAt = -Infinity;
 
-  const defaultReadVersion = async (): Promise<number | null> => {
-    try {
-      // 0129's read policy admits exactly the join audience; a missing
-      // row (or an error — an older stack) IS version 1 at join time.
-      // At poll time null means "no row visible": version 1 only if we
-      // never held a higher one (the poll's revocation logic below).
-      const { data } = await client
-        .from('realtime_topic_versions')
-        .select('version')
-        .eq('scope', deps.scope)
-        .eq('scope_id', deps.id)
-        .maybeSingle();
-      const row = data as { version?: unknown } | null;
-      const parsed = Number(row?.version);
-      return row && Number.isFinite(parsed) ? parsed : null;
-    } catch {
-      return null;
-    }
-  };
-  const readVersion = deps.readVersion ?? defaultReadVersion;
+  // 0129's read policy admits exactly the join audience; a missing row (or
+  // an error — an older stack) IS version 1 at join time. At poll time null
+  // means "no row visible": version 1 only if we never held a higher one
+  // (the poll's revocation logic below).
+  const askVersion =
+    deps.readVersion ??
+    (async (): Promise<number | null> => {
+      const key = `${deps.scope}:${deps.id}`;
+      return (await readTopicVersions(client, [key])).get(key) ?? null;
+    });
+  const readVersion = (): Promise<number | null> => askVersion().catch(() => null);
 
   const defaultProbeAccess = async (): Promise<boolean> => {
     try {
@@ -172,10 +168,8 @@ export function createVersionedChannel(deps: VersionedChannelDeps): VersionedCha
   const revoke = (): void => {
     if (revoked) return;
     revoked = true;
-    if (timer) {
-      clearInterval(timer);
-      timer = null;
-    }
+    stopPolling?.();
+    stopPolling = null;
     const live = channel;
     if (live) {
       channel = null;
@@ -246,8 +240,9 @@ export function createVersionedChannel(deps: VersionedChannelDeps): VersionedCha
     if (disposed || revoked || polling || !channel || joining) return;
     polling = true;
     try {
-      const next = await readVersion();
-      if (disposed || revoked || !channel) return;
+      // A read that failed says nothing about access: the next beat asks again.
+      const next = await askVersion().catch(() => undefined);
+      if (next === undefined || disposed || revoked || !channel) return;
       if (next !== null && next !== version) {
         // Rotate: drop the old incarnation, rejoin under the new name.
         const old = channel;
@@ -262,6 +257,9 @@ export function createVersionedChannel(deps: VersionedChannelDeps): VersionedCha
       }
       if (next === null && (version === null || version === 1)) {
         // Ambiguous: no bump ever vs. removed. One RLS probe settles it.
+        // It is a request of its own, so not on every beat.
+        if (Date.now() - probedAt < PROBE_MS) return;
+        probedAt = Date.now();
         if (!(await probeAccess())) revoke();
       }
     } finally {
@@ -271,8 +269,12 @@ export function createVersionedChannel(deps: VersionedChannelDeps): VersionedCha
 
   return {
     start(): void {
-      if (disposed || revoked || timer) return;
-      timer = setInterval(() => void poll(), deps.pollMs ?? 60_000);
+      if (disposed || revoked || stopPolling) return;
+      if (deps.pollMs === undefined) stopPolling = onTopicBeat(() => void poll());
+      else {
+        const timer = setInterval(() => void poll(), deps.pollMs);
+        stopPolling = () => clearInterval(timer);
+      }
       // Version before join: the first incarnation already carries the
       // current version (the poll only ever corrects drift after it).
       void (async () => {
@@ -285,10 +287,8 @@ export function createVersionedChannel(deps: VersionedChannelDeps): VersionedCha
     poll,
     stop(): void {
       disposed = true;
-      if (timer) {
-        clearInterval(timer);
-        timer = null;
-      }
+      stopPolling?.();
+      stopPolling = null;
       const live = channel;
       if (live) {
         channel = null;

@@ -45,13 +45,6 @@ import type { RtV2BoardDeps } from './create-board-rt-source';
  *  (stream.ts's loop; the RFC: latency is not added back). */
 const DEBOUNCE_MS = 80;
 
-/** The rotation poll's cadence. Version rotation is rare (an access
- *  removal), the module's notices cover the common case, and the
- *  revision catch-up heals anything a late poll missed — the durable
- *  poll is the truth (A4), not the pace. The engine's own 20 s poll is
- *  separate and unchanged. */
-const ROTATE_POLL_MS = 60_000;
-
 /**
  * The board engine's v2 stream source. Same shape the engine's
  * streamSource expects (an async iterable of BoardSnapshot). The
@@ -172,7 +165,6 @@ async function* v2BoardStream(
     ...(deps.burstMs !== undefined ? { burstMs: deps.burstMs } : {}),
   });
   transport.acquire({ kind: 'board', id: boardId });
-  const pollTimer = setInterval(() => void transport.poll(), deps.rotatePollMs ?? ROTATE_POLL_MS);
 
   // One tolerant snapshot: the existing server-function fetch, retried
   // on a slow backoff while offline (a throw must not kill the stream —
@@ -276,7 +268,6 @@ async function* v2BoardStream(
       yield current;
     }
   } finally {
-    clearInterval(pollTimer);
     transport.dispose();
   }
 }

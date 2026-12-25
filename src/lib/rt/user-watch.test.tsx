@@ -93,13 +93,4 @@ describe('createUserWatch', () => {
     expect(onMembership).toHaveBeenCalledTimes(1);
     watch.dispose();
   });
-
-  it('polls topic versions and stops on dispose', () => {
-    const watch = createUserWatch({ meId: () => ME, onProfile: () => {} });
-    vi.advanceTimersByTime(30_000);
-    expect(h.poll).toHaveBeenCalledTimes(1);
-    watch.dispose();
-    vi.advanceTimersByTime(60_000);
-    expect(h.poll).toHaveBeenCalledTimes(1);
-  });
 });

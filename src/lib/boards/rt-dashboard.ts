@@ -57,11 +57,6 @@ type RtDeps = {
   isAuthRequired: typeof import('../auth-required').isAuthRequired;
 };
 
-/** The engine poll's cadence (engine-timings POLL_MS): the topic-version
- *  rotation check rides the same durable rhythm — a version change is a
- *  trigger-bumped fact (A4), so a poll (not a push) is the truth. */
-const POLL_MS = 20_000;
-
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** The membership-notice quiet beat (the v1 watch's own 200 ms): a
@@ -415,10 +410,6 @@ export function createDashboardRt(options: DashboardRtOptions): DashboardRt {
     },
   });
 
-  // Topic-version rotation rides the durable poll's rhythm (A4: versions
-  // are trigger-bumped; the poll is the truth).
-  const pollTimer = setInterval(() => void transport.poll(), POLL_MS);
-
   const source = (): CancellableStream<BoardsSnapshot> => {
     const f = forkFor();
     let cancelled = false;
@@ -493,7 +484,6 @@ export function createDashboardRt(options: DashboardRtOptions): DashboardRt {
     dispose: () => {
       if (membershipTimer) clearTimeout(membershipTimer);
       membershipTimer = null;
-      clearInterval(pollTimer);
       transport.dispose();
       fork = null;
       heldScopes = new Set();
