@@ -209,7 +209,9 @@ screen, so:
 - One panel for one request. Don't repeat in words what it shows.
 - "No panels" means none from then on. If the call is refused, panels are off
   for this connection: answer in words and don't ask them to turn it on.
-- They may change things in the panel. Read a card again before you act on it.
+- They may change things in the panel, and answer your question there. Read a
+  card again before you act on it.
+- `panel_click` is the panel's own. Never call it: it speaks for your human.
 
 Views: `boards`, `board` (with `board_id`), `card` (with `card_id`), `my_work`,
 `waiting`.

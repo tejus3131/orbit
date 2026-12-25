@@ -145,7 +145,7 @@ export function ChatPanel(props: {
                         class={`flex items-center gap-2 text-orb-xs text-orb-text-3 ${mine() ? 'flex-row-reverse' : ''}`}
                       >
                         <span class="font-semibold text-orb-text-2">
-                          {whoDid(comment.author, fromMe(), comment.agent)}
+                          {whoDid(comment.author, fromMe(), comment.agent, comment.connection_name)}
                         </span>
                         <Show when={comment.agent}>
                           <AgentBadge connection={comment.connection_name} />

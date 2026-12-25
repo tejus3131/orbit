@@ -8,7 +8,7 @@ import { CORS, json, serviceClient, sha256Hex } from './helpers.ts';
 import { argumentProblem, readLists } from './arguments.ts';
 import { leanResult } from './lean.ts';
 import { withLinks } from './links.ts';
-import { panelList, panelRead, PANELS, readPanel } from './panels.ts';
+import { clickOf, CODE_KEY, panelList, panelRead, PANELS, readPanel } from './panels.ts';
 import { mcpErrorCodeOf, mcpLog } from './logger.ts';
 import { APP_ORIGIN, MCP_PUBLIC_URL, oauthDiscovery, oauthError, oauthRegister, oauthTokenExchange } from './oauth.ts';
 import { clientIp, dbTake, keyedClientKey, rateAllow } from './ratelimit.ts';
@@ -268,6 +268,7 @@ async function dispatchMcp(request: Request, requestId: string): Promise<Respons
           annotations: annotationsOf(tool),
           inputSchema: tool.inputSchema,
           ...(tool.panel ? { _meta: { ui: { resourceUri: tool.panel } } } : {}),
+          ...(tool.panelOnly ? { _meta: { ui: { visibility: ['app'] } } } : {}),
         })),
       });
     }
@@ -348,11 +349,24 @@ async function dispatchMcp(request: Request, requestId: string): Promise<Respons
       if (tool.panel && !opAllowed(tokenRow.workspace_ops, tokenRow.allowed_ops, read.grant)) {
         return reply({ content: [{ type: 'text', text: refused(read.grant) }], isError: true });
       }
+      // A click in the panel is one of a few changes, held to the same rules.
+      const click = tool.panelOnly ? clickOf(args, findTool) : null;
+      const clickArgs = click ? readLists(click.schema, (args.arguments ?? {}) as Record<string, unknown>) : {};
+      if (click) {
+        const problem = args.action ? argumentProblem(click.schema, clickArgs) : 'action is required';
+        if (problem) {
+          return reply({ content: [{ type: 'text', text: `Error: ORB_VALIDATION \u2014 ${problem}` }], isError: true });
+        }
+        if (!opAllowed(tokenRow.workspace_ops, tokenRow.allowed_ops, click.grant)) {
+          return reply({ content: [{ type: 'text', text: refused(String(args.action)) }], isError: true });
+        }
+      }
       const toolStartedAt = Date.now();
-      const { data, error } = await service.rpc('mcp_exec', {
+      const { data, error } = await service.rpc(tool.panelOnly ? 'panel_click_exec' : 'mcp_exec', {
         p_user_id: tokenRow.user_id,
-        p_op: read.op,
-        p_arg: read.args,
+        p_op: tool.panelOnly ? (click?.op ?? null) : read.op,
+        p_arg: tool.panelOnly ? clickArgs : read.args,
+        ...(tool.panelOnly ? { p_code: args.code ?? null } : {}),
         // The connection's workspace boundary: null = unrestricted (legacy
         // only), [] = no workspace (account-only per-workspace token).
         p_workspace_ids: scopeOf(tokenRow.workspace_ops, tokenRow.workspace_scope),
@@ -378,7 +392,7 @@ async function dispatchMcp(request: Request, requestId: string): Promise<Respons
           : null,
         distinctId: tokenRow.user_id,
       });
-      const result = (data ?? {}) as { ok?: boolean; data?: unknown };
+      const result = (data ?? {}) as { ok?: boolean; data?: unknown; code?: string; stale?: boolean };
       if (error) {
         // The op's server-side failure leg (card #122): one structured
         // line, the catalogue handle only — the DETAIL text can carry
@@ -404,6 +418,13 @@ async function dispatchMcp(request: Request, requestId: string): Promise<Respons
             },
           ],
           isError: true,
+        });
+      }
+      if (tool.panelOnly) {
+        return reply({
+          content: [{ type: 'text', text: JSON.stringify(markUntrustedContent(result.stale ? { stale: true } : (result.data ?? {}))) }],
+          ...(result.code ? { _meta: { [CODE_KEY]: result.code } } : {}),
+          isError: false,
         });
       }
       // create_workspace names the connection page (0100); the database has

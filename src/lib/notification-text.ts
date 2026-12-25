@@ -22,9 +22,15 @@ export function splitMentions(
 }
 
 /** Who did it, as the reader knows them: you, someone else, or an agent that
- *  acts under a person's name. The same words wherever a name is shown. */
-export function whoDid(name: string, mine: boolean, agent: boolean | undefined): string {
-  if (!agent) return mine ? 'You' : name;
+ *  acts under a person's name. The same words wherever a name is shown. A person
+ *  who clicked in a panel of their AI app did it `via` that connection. */
+export function whoDid(
+  name: string,
+  mine: boolean,
+  agent: boolean | undefined,
+  via?: string | null,
+): string {
+  if (!agent) return (mine ? 'You' : name) + (via ? `, in ${via}` : '');
   return mine ? 'Your agent' : `${name}’s agent`;
 }
 

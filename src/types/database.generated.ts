@@ -657,6 +657,26 @@ isOneToOne: false
       referencedColumns: ["change_id"]
     }
                   ]
+                },"panel_codes": {
+                  Row: {
+                    "code_hash": string,"expires_at": string,"token_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "code_hash": string,"expires_at": string,"token_id": string
+                  }
+                  Update: {
+                    "code_hash"?: string,"expires_at"?: string,"token_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "panel_codes_token_id_fkey"
+      columns: ["token_id"]
+isOneToOne: false
+      referencedRelation: "api_tokens"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"push_subscriptions": {
                   Row: {
                     "auth": string,"created_at": string,"endpoint": string,"id": string,"p256dh": string,"user_id": string
@@ -1150,6 +1170,9 @@ isOneToOne: false
 "mcp_add_team_member":
 { Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
                            },
+"mcp_answer_card_question":
+{ Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
+                           },
 "mcp_append_note":
 { Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
                            },
@@ -1496,6 +1519,9 @@ isOneToOne: false
                            },
 "orb_workspace_ops_all":
 { Args: Record<PropertyKey, never>; Returns: (string)[]
+                           },
+"panel_click_exec":
+{ Args: { "p_arg"?: Json,"p_code"?: string,"p_op"?: string,"p_token_id": string,"p_user_id": string,"p_workspace_ids"?: (string)[],"p_ws_ops"?: Json }; Returns: Json
                            },
 "parse_mentions":
 { Args: { "p_body": string }; Returns: {

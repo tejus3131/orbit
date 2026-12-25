@@ -315,6 +315,7 @@ describe('CardDrawer re-arm discipline (#244)', () => {
     vi.mocked(getCardComments).mockResolvedValue([
       { ...comment('typed', 'typed.'), author_id: 'u1' },
       { ...comment('agent', 'by my agent.'), author_id: 'u1', agent: true },
+      { ...comment('panel', 'in a panel.'), author_id: 'u1', connection_name: 'Claude' },
     ]);
     const utils = render(() => (
       <EntityContext value={createEntityStore()}>
@@ -362,7 +363,8 @@ describe('CardDrawer re-arm discipline (#244)', () => {
       utils.container.ownerDocument
         .querySelector(`[data-comment-id="${id}"]`)!
         .classList.contains('flex-row-reverse');
-    expect([side('typed'), side('agent')]).toEqual([true, false]);
+    expect([side('typed'), side('agent'), side('panel')]).toEqual([true, false, true]);
+    expect(utils.getByText('You, in Claude')).toBeInTheDocument();
     expect(utils.getByText('Your agent')).toBeInTheDocument();
     utils.unmount();
   });

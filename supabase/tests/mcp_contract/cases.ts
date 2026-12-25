@@ -42,6 +42,7 @@ export const ALL_TOOLS: string[] = [
   'ask_on_card',
   'list_waiting_cards',
   'show_panel',
+  'panel_click',
   'get_notes',
   'set_notes',
   'append_note',
@@ -1030,6 +1031,13 @@ export const CASES: Record<string, ToolCases> = {
       token: 'readOnly',
       code: 'OUT_OF_SCOPE',
     },
+  },
+  panel_click: {
+    // Without the person's tick nobody gets a code, not even a connection from
+    // before permission lists. With it: "a click in the panel" in mod.ts.
+    happy: { args: () => ({}), error: 'OUT_OF_SCOPE' },
+    invalid: { args: () => ({ action: 'retire_board' }), code: 'VALIDATION' },
+    scope: { args: () => ({}), token: 'none', code: 'OUT_OF_SCOPE' },
   },
   get_notes: {
     happy: {

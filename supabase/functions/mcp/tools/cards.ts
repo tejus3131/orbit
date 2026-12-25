@@ -10,7 +10,7 @@ import {
   STATUS_PARAM,
   UNTRUSTED_NOTE,
 } from './shared.ts';
-import { PANEL, VIEW_NAMES } from '../panels.ts';
+import { CLICKS, PANEL, VIEW_NAMES } from '../panels.ts';
 
 const TTL_PARAM = {
   type: 'integer',
@@ -106,6 +106,23 @@ export const cardsTools: ToolDef[] = [
     },
     op: 'show_panel',
     panel: PANEL,
+  },
+  {
+    name: 'panel_click',
+    effect: 'changes',
+    description: 'Not for agents: Orbit\'s panel sends its human\'s own clicks with this. You cannot click for them.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        code: { type: 'string', maxLength: 100 },
+        action: { type: 'string', enum: CLICKS },
+        arguments: { type: 'object' },
+      },
+      additionalProperties: false,
+    },
+    op: 'panel_click',
+    grant: 'show_panel',
+    panelOnly: true,
   },
   {
     name: 'get_notes',

@@ -5,8 +5,9 @@
 // Three rules hold it together:
 //  - What people and agents wrote goes in as text, never as HTML.
 //  - It calls the same tools as the agent, on the same connection, so it can do
-//    nothing the agent may not. That is also why it cannot answer a question
-//    an agent asked: only a person may, and Orbit cannot tell who clicked.
+//    nothing the agent may not, and Orbit counts it as the agent's. Unless the
+//    person said this app may speak for their clicks: then each click spends a
+//    code only the panel gets, counts as theirs, and can answer a question.
 //  - What it tells the agent about a click names ids, never someone's text:
 //    that goes into the agent's context unmarked.
 export const PANEL_HTML = String.raw`<!doctype html>
@@ -57,7 +58,7 @@ h1:focus-visible{outline:none}
 <script>
 (() => {
   const host = window.parent, waiting = new Map(), trail = [], did = [];
-  let nextId = 1, turn = 0, canOpen = false, canCall = false, canTell = false;
+  let nextId = 1, turn = 0, canOpen = false, canCall = false, canTell = false, code = null, asked = false, away = false;
   const $ = (id) => document.getElementById(id);
   const post = (message) => host.postMessage({ jsonrpc: '2.0', ...message }, '*');
   const ask = (method, params) => new Promise((resolve, reject) => {
@@ -73,6 +74,32 @@ h1:focus-visible{outline:none}
     try { return JSON.parse(text); } catch { throw new Error(text); }
   };
   const call = async (name, args) => read(await ask('tools/call', { name, arguments: args }));
+
+  /** Send a click with its code, or ask for the first one. Null: spent or old. */
+  const press = async (args) => {
+    const result = await ask('tools/call', { name: 'panel_click', arguments: args });
+    const data = read(result);
+    code = (result._meta && result._meta['orbit/panel-code']) || null;
+    return data.stale ? null : data;
+  };
+  /** Do clicks here count as the person's? Orbit says so by giving a code. */
+  const settle = async () => {
+    if (asked || !canCall) return;
+    asked = true;
+    code = null;
+    await press({}).catch(() => {});
+  };
+  const change = async (action, args) => {
+    if (!code) return call(action, args);
+    const done = await press({ code, action, arguments: args });
+    if (done) return done;
+    // A panel left open: a new code, and the same click once more.
+    asked = false;
+    await settle();
+    const again = code && (await press({ code, action, arguments: args }));
+    if (!again) throw new Error('Nothing changed. Refresh and try again.');
+    return again;
+  };
 
   const add = (parent, tag, text, className) => {
     const element = document.createElement(tag);
@@ -105,6 +132,7 @@ h1:focus-visible{outline:none}
     try {
       const result = await ask('ui/open-link', { url });
       if (result && result.isError) throw new Error();
+      away = true;
     } catch { say('This app would not open the link: ' + url); }
   };
   const orbitLink = (parent, item, text, className) => {
@@ -123,7 +151,7 @@ h1:focus-visible{outline:none}
     const here = trail[trail.length - 1];
     for (const element of document.querySelectorAll('button,select')) element.disabled = true;
     try {
-      const result = await call(tool, args);
+      const result = await change(tool, args);
       did.push(note);
       if (canTell) ask('ui/update-model-context', { content: [{ type: 'text', text: 'In the Orbit panel your human ' + did.slice(-10).join('; then ') + '.' }] }).catch(() => {});
       if (trail[trail.length - 1] === here) await show(here, done(result));
@@ -156,12 +184,40 @@ h1:focus-visible{outline:none}
     add(row, 'span', facts.filter(Boolean).join(' · '), 'soft');
     if (card.status_line) add(row, 'p', card.status_line);
   };
-  const questions = (parent, list) => {
-    for (const asked of list || []) {
-      add(parent, 'p', asked.question);
-      const choices = add(parent, 'ul');
-      for (const choice of asked.choices || [])
-        add(choices, 'li', choice === asked.recommended ? choice + ' (recommended)' : choice);
+  /** With cardId the person can answer here; without, they read. */
+  const questions = (parent, list, cardId) => {
+    for (const one of list || []) {
+      add(parent, 'p', one.question);
+      if ('answer' in one) {
+        const said = add(parent, 'p', 'Answered: ' + one.answer);
+        said.style.fontWeight = '600';
+        const by = [one.answered_by_name, when(one.answered_at)].filter(Boolean).join(' · ');
+        if (by) add(parent, 'p', by, 'soft');
+        continue;
+      }
+      const label = (choice) => (choice === one.recommended ? choice + ' (recommended)' : choice);
+      if (!cardId) {
+        const choices = add(parent, 'ul');
+        for (const choice of one.choices || []) add(choices, 'li', label(choice));
+        continue;
+      }
+      const answer = (text) => act('answer_question', { card_id: cardId, question_id: one.question_id, answer: text }, () => 'Answered.', 'answered question ' + one.question_id + ' on card ' + cardId);
+      const choices = add(parent, 'div', '', 'bar');
+      for (const choice of one.choices || []) button(choices, label(choice), () => answer(choice), choice === one.recommended ? 'main' : '');
+      const own = add(add(parent, 'div', '', 'bar entry'), 'input');
+      own.maxLength = 2000;
+      entry(own, 'Or answer in your own words', 'Send', answer);
+    }
+  };
+
+  /** Questions this panel has shown as waiting, by card: once answered, here or
+   *  in Orbit, they stay with their answer instead of vanishing. */
+  const shown = new Map();
+  const remember = (items) => {
+    for (const card of items) {
+      const ids = shown.get(card.id) || new Set();
+      for (const one of card.questions || []) ids.add(one.question_id);
+      if (ids.size) shown.set(card.id, ids);
     }
   };
 
@@ -245,14 +301,15 @@ h1:focus-visible{outline:none}
         add(view, 'p', facts.filter(Boolean).join(' · '), 'soft');
         if (card.status_line) add(view, 'p', card.status_line);
         const open = (card.questions || []).filter((one) => !('answer' in one));
-        if (open.length) questions(add(view, 'div', '', 'box'), open);
+        const answers = mayEdit && !card.resolved_at && code;
+        if ((card.questions || []).length) questions(add(view, 'div', '', 'box'), card.questions, answers && card.id);
         if (card.description) add(view, 'p', card.description, 'text');
         for (const link of card.links || [])
           if (canOpen && /^https?:/i.test(link.url)) button(add(view, 'div'), link.title || link.url, () => openLink(link.url), 'link');
           else add(view, 'p', link.url, 'soft');
 
         const bar = add(view, 'div', '', 'bar');
-        orbitLink(bar, card, open.length ? 'Answer in Orbit' : 'Open in Orbit', open.length ? 'main' : '');
+        orbitLink(bar, card, open.length && !answers ? 'Answer in Orbit' : 'Open in Orbit', open.length && !answers ? 'main' : '');
         if (mayEdit && card.resolved_at)
           button(bar, 'Reopen', () => act('unresolve_card', { card_id: card.id }, () => 'Reopened.', 'reopened card ' + card.id));
         if (mayEdit && !card.resolved_at) {
@@ -300,19 +357,39 @@ h1:focus-visible{outline:none}
       },
     },
     waiting: {
-      load: () => call('list_waiting_cards', {}),
+      async load() {
+        const { items } = await call('list_waiting_cards', {});
+        remember(items);
+        const open = new Set(items.flatMap((card) => card.questions.map((one) => one.question_id)));
+        const changed = [...shown].filter(([, ids]) => [...ids].some((id) => !open.has(id))).slice(-10);
+        const cards = await Promise.all(changed.map(([id]) => call('get_card', { card_id: id }).catch(() => null)));
+        const answered = cards.filter(Boolean).map((card) => ({
+          ...card,
+          questions: (card.questions || []).filter((one) => 'answer' in one && shown.get(card.id).has(one.question_id)),
+        }));
+        return { items, answered: answered.filter((card) => card.questions.length) };
+      },
       title: (data) => (data.items.length ? 'Waiting for you · ' + data.items.length : 'Waiting for you'),
       draw(view, data) {
-        if (!data.items.length) return add(view, 'p', 'Nothing waits for you.', 'soft');
+        const answered = data.answered || [];
+        if (!data.items.length) add(view, 'p', answered.length ? 'Nothing else waits for you.' : 'Nothing waits for you.', 'soft');
         for (const card of data.items) {
           const box = add(view, 'div', '', 'box');
           add(box, 'strong', card.title);
           add(box, 'p', '#' + card.number + ' · ' + card.board_name, 'soft');
           if (card.status_line) add(box, 'p', card.status_line);
-          questions(box, card.questions);
+          const answers = code && card.can_edit && card.questions.length;
+          questions(box, card.questions, answers && card.id);
           const bar = add(box, 'div', '', 'bar');
-          orbitLink(bar, card, card.questions && card.questions.length ? 'Answer in Orbit' : 'Open in Orbit', 'main');
+          orbitLink(bar, card, card.questions.length && !answers ? 'Answer in Orbit' : 'Open in Orbit', answers ? '' : 'main');
           if (canCall) button(bar, 'See the card', () => go('card', card.id));
+        }
+        for (const card of answered) {
+          const box = add(view, 'div', '', 'box');
+          add(box, 'strong', card.title);
+          add(box, 'p', '#' + card.number + ' · ' + card.board_name, 'soft');
+          questions(box, card.questions);
+          button(add(box, 'div', '', 'bar'), 'See the card', () => go('card', card.id));
         }
       },
     },
@@ -323,13 +400,13 @@ h1:focus-visible{outline:none}
     const mine = ++turn, view = views[place.view];
     if (!message) say('Loading…');
     try {
-      const data = await view.load(place.id, given);
+      const [data] = await Promise.all([view.load(place.id, given), settle()]);
       if (mine !== turn) return;
       const box = document.createDocumentFragment();
       const page = add(box, 'div');
       // Its own box: a view may draw itself again.
       view.draw(add(page, 'div'), data, place);
-      if (canCall && ['board', 'card'].includes(place.view)) add(page, 'p', 'What you change here shows in Orbit as done by your agent.', 'soft').style.marginTop = '12px';
+      if (canCall && ['board', 'card'].includes(place.view)) add(page, 'p', code ? 'What you change here shows in Orbit as done by you.' : 'What you change here shows in Orbit as done by your agent.', 'soft').style.marginTop = '12px';
       $('title').textContent = view.title(data);
       $('view').replaceChildren(page);
       say(message);
@@ -348,7 +425,17 @@ h1:focus-visible{outline:none}
     void show(trail[trail.length - 1], '', undefined, true);
   }
   $('back').addEventListener('click', () => { trail.pop(); void show(trail[trail.length - 1], '', undefined, true); });
-  $('refresh').addEventListener('click', () => { if (trail.length) void show(trail[trail.length - 1]); });
+  $('refresh').addEventListener('click', () => { asked = false; if (trail.length) void show(trail[trail.length - 1]); });
+
+  // Back from Orbit, where they may just have answered.
+  const back = () => {
+    if (!away || !canCall || document.hidden || !trail.length) return;
+    away = false;
+    void show(trail[trail.length - 1]);
+  };
+  document.addEventListener('visibilitychange', back);
+  window.addEventListener('focus', back);
+  document.documentElement.addEventListener('pointerenter', back);
 
   const start = (result) => {
     try {
@@ -356,11 +443,14 @@ h1:focus-visible{outline:none}
       if (!views[data.view]) throw new Error('This panel does not know what to show. Reconnect Orbit and ask again.');
       const id = data.view === 'card' ? data.id : data.view === 'board' ? data.board.id : undefined;
       trail.splice(0, trail.length, { view: data.view, id });
-      const given = data.view === 'card' || data.view === 'board' ? data : undefined;
-      if (given) return show(trail[0], '', given);
-      // The lists came whole with the answer: no second trip.
-      const view = views[data.view], load = view.load;
-      view.load = () => { view.load = load; return data; };
+      // An app draws a panel again from the answer it kept, days later: what is
+      // true now has to be read, or an answered question gets its buttons back.
+      if (canCall) {
+        if (data.view === 'waiting') remember(data.items);
+        return show(trail[0]);
+      }
+      if (data.view === 'card' || data.view === 'board') return show(trail[0], '', data);
+      views[data.view].load = () => data;
       return show(trail[0]);
     } catch (error) { say(error.message); }
   };

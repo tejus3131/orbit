@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { notificationLine } from './notification-text';
+import { notificationLine, whoDid } from './notification-text';
 import type { NotificationRow } from './notifications';
 
 const row = (kind: NotificationRow['kind'], body: string | null = null): NotificationRow =>
@@ -22,6 +22,16 @@ const row = (kind: NotificationRow['kind'], body: string | null = null): Notific
     seen_at: null,
     agent: false,
   }) as NotificationRow;
+
+describe('whoDid', () => {
+  it('says through which AI app a person clicked, and keeps agents apart', () => {
+    expect(whoDid('Mia', true, false)).toBe('You');
+    expect(whoDid('Mia', true, false, 'Claude')).toBe('You, in Claude');
+    expect(whoDid('Mia', false, false, 'Claude')).toBe('Mia, in Claude');
+    // The agent's badge names the connection already.
+    expect(whoDid('Mia', true, true, 'Claude')).toBe('Your agent');
+  });
+});
 
 describe('notificationLine degrades instead of throwing', () => {
   it('workspace_purged renders the purge line with the counts as detail', () => {

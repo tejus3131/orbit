@@ -165,7 +165,7 @@ export function MessageList(props: {
                       class={`flex items-center gap-2 text-orb-xs text-orb-text-3 ${mine() ? 'flex-row-reverse' : ''}`}
                     >
                       <span class="font-semibold text-orb-text-2">
-                        {whoDid(message.author, fromMe(), message.agent)}
+                        {whoDid(message.author, fromMe(), message.agent, message.connection_name)}
                       </span>
                       <Show when={message.agent}>
                         <AgentBadge connection={message.connection_name} />

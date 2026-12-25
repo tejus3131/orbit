@@ -66,7 +66,7 @@ select throws_ok($$select pg_temp.ask('{"choices":["Yes","Yes"]}')$$, 'P0001', '
 select throws_ok($$select pg_temp.ask('{"recommended":"Maybe"}')$$, 'P0001', 'ORB_VALIDATION', 'the recommended one is a choice');
 
 -- ── answering ───────────────────────────────────────────────────────────
-select throws_ok($$select pg_temp.mcp('answer_card_question', pg_temp.card('c'))$$, 'P0001', 'ORB_VALIDATION', 'answering is no tool');
+select throws_ok($$select pg_temp.mcp('answer_card_question', pg_temp.card('c'))$$, 'P0001', 'ORB_FORBIDDEN', 'an agent cannot answer');
 insert into ids select 'q2', (pg_temp.ask('{"question":"Which colour?"}')->>'question_id')::uuid;
 insert into got select 'a', pg_temp.answer(pg_temp.id('q'), 'Yes');
 select is((select m.body from public.messages m where m.id = (pg_temp.got('a')->'data'->>'comment_id')::uuid),

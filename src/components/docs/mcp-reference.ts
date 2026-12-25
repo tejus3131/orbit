@@ -224,13 +224,19 @@ export const TOOLS: { name: string; args: string; returns: string; note?: string
     name: 'list_waiting_cards',
     args: 'none',
     returns: 'items',
-    note: 'what waits for you, on every board the connection reaches, with the open questions; it cannot answer: that stays a click by a person',
+    note: 'what waits for you, on every board the connection reaches, with the open questions; an agent cannot answer: that stays a click by a person',
   },
   {
     name: 'show_panel',
     args: 'view, board_id?, card_id?',
     returns: 'what the view reads',
-    note: 'draws your boards, a board, a card, your work or what waits for you in AI apps that show MCP Apps, and you can click through and change things; only when you ask; off until you tick Panels for the connection',
+    note: 'draws your boards, a board, a card, your work or what waits for you in AI apps that show MCP Apps, and you can click through and change things; only when you ask; off until you tick Panels for the connection; answered questions show their answer',
+  },
+  {
+    name: 'panel_click',
+    args: 'code?, action?, arguments?',
+    returns: 'what the action returns',
+    note: 'not for agents: the panel sends your own clicks with it, once you tick “Count my clicks there as mine” for the connection',
   },
   {
     name: 'get_notes',
