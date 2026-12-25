@@ -9,6 +9,7 @@ import { argumentProblem, readLists } from './arguments.ts';
 import { leanResult } from './lean.ts';
 import { withLinks } from './links.ts';
 import { clickOf, CODE_KEY, panelList, panelRead, PANELS, readPanel, SETTINGS_KEY } from './panels.ts';
+import { MOST_WANTS, panelLoad, together } from './panel-load.ts';
 import { mcpErrorCodeOf, mcpLog } from './logger.ts';
 import { APP_ORIGIN, MCP_PUBLIC_URL, oauthDiscovery, oauthError, oauthRegister, oauthTokenExchange } from './oauth.ts';
 import { clientIp, dbTake, keyedClientKey, rateAllow } from './ratelimit.ts';
@@ -350,7 +351,7 @@ async function dispatchMcp(request: Request, requestId: string): Promise<Respons
         return reply({ content: [{ type: 'text', text: refused(read.grant) }], isError: true });
       }
       // A click in the panel is one of a few changes, held to the same rules.
-      const click = tool.panelOnly ? clickOf(args, findTool) : null;
+      const click = tool.panelOnly === 'click' ? clickOf(args, findTool) : null;
       const clickArgs = click ? readLists(click.schema, (args.arguments ?? {}) as Record<string, unknown>) : {};
       if (click) {
         const problem = args.action ? argumentProblem(click.schema, clickArgs) : 'action is required';
@@ -362,18 +363,61 @@ async function dispatchMcp(request: Request, requestId: string): Promise<Respons
         }
       }
       const toolStartedAt = Date.now();
-      const { data, error } = await service.rpc(tool.panelOnly ? 'panel_click_exec' : 'mcp_exec', {
+      // The connection's boundary: null = unrestricted (legacy only), [] = no
+      // workspace (account-only per-workspace token). p_token_id (0100) is for
+      // the op that grows a scope, create_workspace.
+      const boundary = {
         p_user_id: tokenRow.user_id,
+        p_workspace_ids: scopeOf(tokenRow.workspace_ops, tokenRow.workspace_scope),
+        p_ws_ops: tokenRow.workspace_ops ?? null,
+        p_token_id: tokenRow.id,
+      };
+      const linkTargets = async (ids: string[]) => (await service.rpc('link_targets', { p_ids: ids })).data;
+      const settings = { [SETTINGS_KEY]: `${APP_ORIGIN}/home/agents/${tokenRow.id}` };
+      if (tool.panelOnly === 'load') {
+        const wants = args.wants as Record<string, unknown>[];
+        if (!wants.length || wants.length > MOST_WANTS || wants.some((want) => !want || typeof want !== 'object')) {
+          return reply({ content: [{ type: 'text', text: `Error: ORB_VALIDATION \u2014 wants holds 1 to ${MOST_WANTS} views` }], isError: true });
+        }
+        const lookup = together(linkTargets);
+        const [items, first] = await Promise.all([
+          panelLoad(
+            wants,
+            async (op, grant, p_arg) => {
+              if (!opAllowed(tokenRow.workspace_ops, tokenRow.allowed_ops, grant)) return { error: refused(grant) };
+              const { data, error } = await service.rpc('mcp_exec', { ...boundary, p_op: op, p_arg });
+              if (error || data?.ok !== true) {
+                if (error) mcpLog('error', { request_id: requestId, tool: tool.name, code: mcpErrorCodeOf(error) });
+                return { error: `Error: ${orbErrorText(error) ?? data?.error ?? 'operation failed'}` };
+              }
+              return { op, data: data.data };
+            },
+            (op, data) => withLinks(op, leanResult(op, data), APP_ORIGIN, lookup),
+          ),
+          // The panel's first request: may its clicks count as the person's?
+          args.code ? service.rpc('panel_click_exec', { ...boundary, p_code: null, p_op: null, p_arg: {} }) : null,
+        ]);
+        void captureToolCall({
+          tool: tool.name,
+          op: tool.op,
+          workspaceIds: tokenRow.workspace_ops ? Object.keys(tokenRow.workspace_ops) : [],
+          ms: Date.now() - toolStartedAt,
+          ok: items.every((item) => !item.error),
+          rows: items.length,
+          distinctId: tokenRow.user_id,
+        });
+        const code = (first?.data as { code?: string } | null)?.code;
+        return reply({
+          content: [{ type: 'text', text: JSON.stringify(markUntrustedContent({ items })) }],
+          ...(first ? { _meta: code ? { [CODE_KEY]: code } : settings } : {}),
+          isError: false,
+        });
+      }
+      const { data, error } = await service.rpc(tool.panelOnly ? 'panel_click_exec' : 'mcp_exec', {
+        ...boundary,
         p_op: tool.panelOnly ? (click?.op ?? null) : read.op,
         p_arg: tool.panelOnly ? clickArgs : read.args,
         ...(tool.panelOnly ? { p_code: args.code ?? null } : {}),
-        // The connection's workspace boundary: null = unrestricted (legacy
-        // only), [] = no workspace (account-only per-workspace token).
-        p_workspace_ids: scopeOf(tokenRow.workspace_ops, tokenRow.workspace_scope),
-        p_ws_ops: tokenRow.workspace_ops ?? null,
-        // The calling connection (0100): the one op that grows a scope —
-        // create_workspace — needs to know which token to grow.
-        p_token_id: tokenRow.id,
       });
       // The taxonomy's mcp_tool_call — agent actions are part of the
       // North Star. Absent env values simply skip the capture; the
@@ -417,7 +461,7 @@ async function dispatchMcp(request: Request, requestId: string): Promise<Respons
               text: `Error: ${orbErrorText(error) ?? (result as { error?: string }).error ?? 'operation failed'}`,
             },
           ],
-          ...(tool.panelOnly ? { _meta: { [SETTINGS_KEY]: `${APP_ORIGIN}/home/agents/${tokenRow.id}` } } : {}),
+          ...(tool.panelOnly ? { _meta: settings } : {}),
           isError: true,
         });
       }
@@ -436,9 +480,7 @@ async function dispatchMcp(request: Request, requestId: string): Promise<Respons
       }
       // The one choke point every successful result passes through
       // (card #109): user-authored text leaves marked, values intact.
-      const answer = await withLinks(read.op, leanResult(read.op, result.data), APP_ORIGIN, async (ids) =>
-        (await service.rpc('link_targets', { p_ids: ids })).data,
-      );
+      const answer = await withLinks(read.op, leanResult(read.op, result.data), APP_ORIGIN, linkTargets);
       return reply({
         content: [{ type: 'text', text: JSON.stringify(markUntrustedContent(tool.panel ? { view: args.view, ...(answer as object) } : answer)) }],
         isError: false,

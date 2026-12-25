@@ -40,6 +40,7 @@ button.row:hover strong{text-decoration:underline}
 .entry{flex-wrap:nowrap}
 button,select,textarea,input{font:inherit;color:inherit}
 button,select{background:none;border:1px solid var(--line);border-radius:6px;padding:4px 10px;cursor:pointer}
+select{appearance:none;padding-right:26px;background:linear-gradient(45deg,transparent 50%,currentColor 50%) right 14px center/4px 4px no-repeat,linear-gradient(-45deg,transparent 50%,currentColor 50%) right 10px center/4px 4px no-repeat}
 select option{color:#1b1a18;background:#fff}
 textarea,input{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:6px 8px;flex:1;min-width:0;width:100%;resize:vertical}
 button:hover:not(:disabled),select:hover{border-color:var(--soft)}
@@ -58,7 +59,7 @@ h1:focus-visible{outline:none}
 <script>
 (() => {
   const host = window.parent, waiting = new Map(), trail = [], did = [];
-  let nextId = 1, turn = 0, canOpen = false, canCall = false, canTell = false, code = null, asked = null, away = false, settings = null;
+  let nextId = 1, turn = 0, canOpen = false, canCall = false, canTell = false, code = null, asked = null, away = false, settings = null, told = false, bundles = true;
   const $ = (id) => document.getElementById(id);
   const post = (message) => host.postMessage({ jsonrpc: '2.0', ...message }, '*');
   const ask = (method, params) => new Promise((resolve, reject) => {
@@ -70,17 +71,26 @@ h1:focus-visible{outline:none}
   const read = (result) => {
     const part = result && result.content && result.content.find((one) => one.type === 'text');
     const text = part ? part.text : 'Orbit sent no answer.';
-    if (result && result.isError) throw new Error(text.replace(/^(Error: )?(ORB_[A-Z_]+ — )?/, ''));
+    if (result && result.isError) throw new Error(plain(text));
     try { return JSON.parse(text); } catch { throw new Error(text); }
   };
   const call = async (name, args) => read(await ask('tools/call', { name, arguments: args }));
 
+  /** What came beside an answer: the next code, or where to allow clicks. */
+  const take = (result) => {
+    const beside = (result && result._meta) || {};
+    settings = beside['orbit/settings'] || null;
+    code = beside['orbit/panel-code'] || null;
+    told = true;
+  };
   /** Send a click with its code, or ask for the first one. Null: spent or old. */
   const press = async (args) => {
     const result = await ask('tools/call', { name: 'panel_click', arguments: args });
     settings = (result._meta && result._meta['orbit/settings']) || null;
+    told = true;
+    // A refused click throws here, and leaves its code good.
     const data = read(result);
-    code = (result._meta && result._meta['orbit/panel-code']) || null;
+    take(result);
     return data.stale ? null : data;
   };
   /** Do clicks here count as the person's? Orbit says so by giving a code. */
@@ -91,6 +101,76 @@ h1:focus-visible{outline:none}
       asked = press({}).catch(() => {});
     }
     return asked;
+  };
+  /** What was read, by view: drawn at once the next time, and then checked. */
+  const known = new Map(), tried = new Set();
+  const key = (view, id) => view + ' ' + (id || '');
+  const wish = (view, id) => ({ view, ...(id ? { [view === 'board' ? 'board_id' : 'card_id']: id } : {}) });
+  /** The lists a card can move to, by board: they seldom change. */
+  const boardLists = new Map();
+  /** An app connected before panel_load refuses it: read piece by piece. */
+  const pieces = {
+    boards: () => call('list_boards', { limit: 100 }),
+    my_work: () => call('search', { type: 'card', assignee: 'me', limit: 50 }),
+    waiting: () => call('list_waiting_cards', {}),
+    board: async ({ board_id }) => {
+      const cards = await call('get_cards', { board_id, limit: 100, include_description: true });
+      return { ...(await call('get_board', { board_id })), cards: cards.items, next_cursor: cards.next_cursor };
+    },
+    card: async ({ card_id, lists }) => {
+      const card = await call('get_card', { card_id });
+      const comments = await call('list_comments', { card_id, order: 'newest', limit: 10 }).catch((error) => ({ error: error.message }));
+      return { card, comments, lists: lists ? (await call('get_board', { board_id: card.board_id }).catch(() => ({}))).lists : undefined };
+    },
+  };
+  const plain = (text) => text.replace(/^(Error: )?(ORB_[A-Z_]+ — )?/, '');
+  /** Read several views in one request: an app may wait a second around each.
+   *  The first also asks whether clicks count as the person's. */
+  const pull = async (wants) => {
+    let items;
+    if (bundles) {
+      const first = !asked;
+      let done;
+      if (first) { code = null; asked = new Promise((resolve) => { done = resolve; }); }
+      try {
+        const result = await ask('tools/call', { name: 'panel_load', arguments: { wants, ...(first ? { code: true } : {}) } });
+        const text = JSON.stringify(result.content || '');
+        if (result.isError && !text.includes('ORB_')) bundles = false;
+        else {
+          if (first && !result.isError) take(result);
+          items = read(result).items;
+        }
+      } catch (error) {
+        if (error.code === undefined) throw error;
+        bundles = false;
+      } finally {
+        if (first) { if (!bundles) asked = null; done(); }
+      }
+    }
+    if (!items) {
+      void settle();
+      items = [];
+      for (const want of wants) {
+        const place = { view: want.view, id: want.board_id || want.card_id };
+        try { items.push({ ...place, data: await pieces[want.view](want) }); } catch (error) { items.push({ ...place, error: error.message }); }
+      }
+    }
+    for (const { view, id, data } of items) {
+      if (!data) continue;
+      if (view === 'board') boardLists.set(id, data.lists);
+      if (view === 'card') {
+        if (data.lists) boardLists.set(data.card.board_id, data.lists);
+        data.lists = boardLists.get(data.card.board_id);
+        if (data.comments && data.comments.error) data.comments.error = plain(data.comments.error);
+      }
+      known.set(key(view, id), data);
+    }
+    return items;
+  };
+  const pullOne = async (view, id, more) => {
+    const [item] = await pull([{ ...wish(view, id), ...more }]);
+    if (item.error) throw new Error(plain(item.error));
+    return item.data;
   };
   const change = async (action, args) => {
     if (!code) return call(action, args);
@@ -161,12 +241,24 @@ h1:focus-visible{outline:none}
       if (canTell) ask('ui/update-model-context', { content: [{ type: 'text', text: 'In the Orbit panel your human ' + did.slice(-10).join('; then ') + '.' }] }).catch(() => {});
       if (trail[trail.length - 1] === here) {
         if (patch && here.data) patch(here.data, result);
+        if (here.view === 'card' && here.data) spread(here.data.card);
         await show(here, done(result));
       }
     } catch (error) {
       for (const element of document.querySelectorAll('button,select')) element.disabled = false;
       say(error.message);
     }
+  };
+
+  /** A card changed here changes in the lists it was opened from too. */
+  const spread = (card) => {
+    for (const data of known.values())
+      for (const name of ['cards', 'items']) {
+        const row = (data[name] || []).find((one) => (one.card_id || one.id) === card.id);
+        if (!row || !row.title) continue;
+        if (card.resolved_at) data[name] = data[name].filter((one) => one !== row);
+        else Object.assign(row, { list_id: card.list_id, list: card.list, priority: card.priority });
+      }
   };
 
   const FIRST = 6;
@@ -222,8 +314,6 @@ h1:focus-visible{outline:none}
     }
   };
 
-  /** The lists a card can move to, by board: they seldom change. */
-  const boardLists = new Map();
   /** Questions this panel has shown as waiting, by card: once answered, here or
    *  in Orbit, they stay with their answer instead of vanishing. */
   const shown = new Map();
@@ -238,6 +328,8 @@ h1:focus-visible{outline:none}
   const order = [];
   /** Answered here. A view drawn from memory must not offer the buttons again. */
   const said = new Map();
+  /** A board's row lacks these: the card has to be read. */
+  const isPart = (card) => card.comments > 0 || card.open_questions > 0;
   const isOpen = (card) => (card.questions || []).some((one) => !('answer' in one));
   /** No question at all: its status line says what it needs. */
   const stillWaits = (card) => !card.settled && (isOpen(card) || !(card.questions || []).length);
@@ -248,14 +340,16 @@ h1:focus-visible{outline:none}
 
   /** Why there is no button to answer with, and where to change that. */
   const whyNot = (parent) => {
-    if (code || !canCall) return;
+    if (code || !canCall || !told) return;
     const line = add(parent, 'p', 'To answer right here, turn on “Count my clicks there as mine” for this connection, under Panels. ', 'soft');
     if (settings && canOpen) button(line, 'Open its settings', () => openLink(settings), 'link');
   };
 
   const views = {
     boards: {
-      load: () => call('list_boards', { limit: 100 }),
+      load: () => pullOne('boards'),
+      next: (data) => data.items.map((board) => wish('board', board.id)),
+      atOnce: 3,
       title: () => 'Your boards',
       draw(view, data, place) {
         if (!data.items.length) return add(view, 'p', 'No boards here yet.', 'soft');
@@ -267,28 +361,29 @@ h1:focus-visible{outline:none}
       },
     },
     board: {
-      async load(id, given, early) {
-        if (given) return given;
-        const board = call('get_board', { board_id: id });
-        // Its lists do not wait for its cards.
-        board.then(early).catch(() => {});
-        const cards = [];
-        for (let cursor, page = 0; page < 5 && (page === 0 || cursor); page++) {
-          const part = await call('get_cards', { board_id: id, limit: 200, ...(cursor ? { cursor } : {}) });
-          cards.push(...part.items);
-          cursor = part.next_cursor;
+      async load(id) {
+        const data = await pullOne('board', id);
+        if (data.problem) throw new Error(plain(data.problem));
+        for (let page = 0; data.next_cursor && page < 8; page++) {
+          const part = await call('get_cards', { board_id: id, limit: 100, include_description: true, cursor: data.next_cursor });
+          data.cards.push(...part.items);
+          data.next_cursor = part.next_cursor;
         }
-        const data = await board;
-        boardLists.set(id, data.lists);
-        return { ...data, cards };
+        return data;
+      },
+      // Its cards are whole but for what is said and asked on them.
+      next(data, place) {
+        const list = data.lists.find((one) => one.id === place.list);
+        return list ? (data.cards || []).filter((card) => card.list_id === list.id).filter(isPart).map((card) => wish('card', card.id)) : [];
       },
       title: (data) => data.board.name,
       draw(view, data, place) {
-        const mayEdit = canCall && data.board.your_access === 'edit' && !data.board.retired_at;
+        const mayEdit = canCall && !place.old && data.board.your_access === 'edit' && !data.board.retired_at;
         const cardsOf = (list) => (data.cards || []).filter((card) => card.list_id === list.id);
         // One list at a time: a whole board is taller than any chat.
         const chosen = data.lists.find((list) => list.id === place.list)
           || data.lists.find((list) => (data.cards ? cardsOf(list).length : list.open_cards)) || data.lists[0];
+        if (chosen && data.cards) place.list = chosen.id;
         const tabs = add(view, 'div', '', 'bar');
         tabs.setAttribute('role', 'group');
         tabs.setAttribute('aria-label', 'Lists');
@@ -300,13 +395,14 @@ h1:focus-visible{outline:none}
             view.replaceChildren();
             views.board.draw(view, data, place);
             view.querySelector('[aria-pressed=true]').focus();
+            void ahead(place);
           });
           tab.setAttribute('aria-pressed', String(list === chosen));
         }
         if (chosen && data.cards) {
           const cards = cardsOf(chosen);
           if (!cards.length) add(view, 'p', 'No open cards in this list.', 'soft');
-          some(view, cards, (parent, card) => cardRow(parent, card, '', { board_id: data.board.id, board_name: data.board.name, your_access: data.board.your_access }), place, chosen.id);
+          some(view, cards, (parent, card) => cardRow(parent, card, '', { board_id: data.board.id, board_name: data.board.name, your_access: data.board.your_access, whole: !isPart(card) }), place, chosen.id);
         }
         else if (chosen && canCall) add(view, 'p', 'Loading the cards…', 'soft');
         if (chosen && mayEdit) {
@@ -314,7 +410,7 @@ h1:focus-visible{outline:none}
           title.maxLength = 200;
           entry(title, 'Add a card to ' + chosen.name, 'Add', (text) => {
             place.list = chosen.id;
-            return act('create_card', { list_id: chosen.id, title: text }, () => 'Added.', 'added a card to list ' + chosen.id);
+            return act('create_card', { list_id: chosen.id, title: text }, () => 'Added.', 'added a card to list ' + chosen.id, (now, made) => { if (made.card_id) now.cards.push({ id: made.card_id, number: made.number, title: text, list_id: chosen.id, comments: 0 }); });
           });
         }
         if (!data.lists.length) add(view, 'p', 'This board has no lists yet.', 'soft');
@@ -322,21 +418,13 @@ h1:focus-visible{outline:none}
       },
     },
     card: {
-      async load(id, given, early) {
-        if (given) return { card: given };
-        // The card first and alone: some apps send a panel's calls one by one.
-        const card = await call('get_card', { card_id: id });
-        early({ card, lists: boardLists.get(card.board_id) });
-        const comments = call('list_comments', { card_id: id, order: 'newest', limit: 10 }).catch((error) => ({ error: error.message }));
-        if (!boardLists.has(card.board_id)) {
-          const board = await call('get_board', { board_id: card.board_id }).catch(() => null);
-          if (board) boardLists.set(card.board_id, board.lists);
-        }
-        return { card, comments: await comments, lists: boardLists.get(card.board_id) };
+      load(id) {
+        const seen = known.get(key('card', id));
+        return pullOne('card', id, seen && seen.lists ? {} : { lists: true });
       },
       title: (data) => data.card.title,
-      draw(view, { card, comments, lists, partly }) {
-        const mayEdit = canCall && card.your_access === 'edit';
+      draw(view, { card, comments, lists, partly }, place) {
+        const mayEdit = canCall && !place.old && card.your_access === 'edit';
         const facts = ['#' + card.number, card.board_name, card.resolved_at ? 'done' : card.list, card.priority, names(card.assignees), names(card.tags)];
         add(view, 'p', facts.filter(Boolean).join(' · '), 'soft');
         if (card.status_line) add(view, 'p', card.status_line);
@@ -391,7 +479,8 @@ h1:focus-visible{outline:none}
       },
     },
     my_work: {
-      load: () => call('search', { type: 'card', assignee: 'me', limit: 50 }),
+      load: () => pullOne('my_work'),
+      next: (data) => data.items.map((card) => wish('card', card.id)),
       title: () => 'Your work',
       draw(view, data, place) {
         if (!data.items.length) return add(view, 'p', 'No open cards are assigned to you.', 'soft');
@@ -401,12 +490,15 @@ h1:focus-visible{outline:none}
       },
     },
     waiting: {
+      next: (data) => data.items.map((card) => wish('card', card.id)),
       async load() {
-        const { items } = await call('list_waiting_cards', {});
+        const { items } = await pullOne('waiting');
         remember(items);
         const open = new Set(items.flatMap((card) => card.questions.map((one) => one.question_id)));
         const changed = [...shown].filter(([, ids]) => [...ids].some((id) => !open.has(id))).slice(-10);
-        const cards = await Promise.all(changed.map(([id]) => call('get_card', { card_id: id }).catch(() => null)));
+        const cards = [];
+        for (let from = 0; from < changed.length; from += 6)
+          for (const item of await pull(changed.slice(from, from + 6).map(([id]) => wish('card', id)))) cards.push(item.data && item.data.card);
         const answered = new Map();
         for (const card of cards.filter(Boolean)) {
           const questions = (card.questions || []).filter((one) => 'answer' in one && shown.get(card.id).has(one.question_id));
@@ -428,7 +520,8 @@ h1:focus-visible{outline:none}
         const left = data.items.filter(stillWaits).length;
         return left ? 'Waiting for you · ' + left : 'Waiting for you';
       },
-      draw(view, data) {
+      draw(view, data, place) {
+        const live = code && !place.old;
         if (!data.items.some(stillWaits)) add(view, 'p', data.items.length ? 'All answered.' : 'Nothing waits for you.', 'soft');
         else if (data.items.some((card) => stillWaits(card) && card.can_edit)) whyNot(view);
         for (const card of data.items) {
@@ -436,10 +529,10 @@ h1:focus-visible{outline:none}
           add(box, 'strong', card.title);
           add(box, 'p', '#' + card.number + ' · ' + card.board_name, 'soft');
           if (card.status_line) add(box, 'p', card.status_line);
-          const answers = code && card.can_edit && isOpen(card);
+          const answers = live && card.can_edit && isOpen(card);
           questions(box, card.questions, answers && card.id);
           if (card.settled) add(box, 'p', card.settled).style.fontWeight = '600';
-          const here = code && card.can_edit && stillWaits(card) && !isOpen(card);
+          const here = live && card.can_edit && stillWaits(card) && !isOpen(card);
           const finish = (words) => (now) => {
             const one = now.items.find((other) => other.id === card.id);
             one.settled = words;
@@ -467,7 +560,7 @@ h1:focus-visible{outline:none}
       for (const one of (card && card.questions) || [])
         if (said.has(one.question_id) && !('answer' in one)) one.answer = said.get(one.question_id);
     // Nothing new: leave the page, and whatever has the focus, alone.
-    const now = JSON.stringify([trail.length, place.view, place.id, !!code, data]);
+    const now = JSON.stringify([trail.length, place.view, place.id, !!code, !!place.old, data]);
     if (now === painted && !document.querySelector('#view :disabled')) return;
     painted = now;
     const box = document.createDocumentFragment();
@@ -487,39 +580,58 @@ h1:focus-visible{outline:none}
   /** Draw a view with what is known of it, then with what is true now, unless
    *  the person went elsewhere meanwhile. */
   async function show(place, message, given, moved) {
-    const mine = ++turn, known = !!place.data;
-    const redraw = known && !!(moved || message);
+    const mine = ++turn, drawn = !!place.data;
+    const redraw = drawn && !!(moved || message || place.old);
     if (redraw) paint(place, place.data);
-    if (moved && !known) { $('view').replaceChildren(); painted = ''; }
+    if (moved && !drawn) { $('view').replaceChildren(); painted = ''; }
     if (moved) $('title').textContent = place.name || views[place.view].title(place.data || { items: [], card: {}, board: {} }) || '';
-    say(message || (redraw ? '' : 'Loading…'));
+    say(message || (place.old ? 'Checking for changes…' : redraw ? '' : 'Loading…'));
     $('back').hidden = trail.length < 2;
     $('refresh').hidden = !canCall;
     $('back').disabled = $('refresh').disabled = false;
     if (moved) $('title').focus();
     try {
-      const early = async (data) => {
-        await settle();
-        if (mine !== turn || (place.data && !place.data.partly) || writing()) return;
-        paint(place, data);
-        say(message);
-      };
-      const [data] = await Promise.all([views[place.view].load(place.id, given, early), settle()]);
+      const loading = given || views[place.view].load(place.id);
+      const [data] = await Promise.all([loading, settle()]);
+      if (place.view === 'board' || place.view === 'waiting') known.set(key(place.view, place.id), data);
       if (mine !== turn) return;
+      place.old = false;
       say(message);
       if (!writing()) paint(place, data);
+      void ahead(place);
     } catch (error) {
       if (mine === turn) say(error.message);
     }
   }
+  /** Read what the person is likely to open next, while they look. */
+  async function ahead(place) {
+    const mine = turn, view = views[place.view];
+    if (!bundles || !canCall || !view.next || !place.data) return;
+    for (let round = 0; round < 2; round++) {
+      const wants = view.next(place.data, place).slice(0, FIRST).filter((want) => {
+        const id = key(want.view, want.board_id || want.card_id);
+        return !known.has(id) && !tried.has(id);
+      }).slice(0, view.atOnce || FIRST);
+      // A click made meanwhile goes first.
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      if (!wants.length || mine !== turn) return;
+      for (const want of wants) tried.add(key(want.view, want.board_id || want.card_id));
+      await pull(wants).catch(() => {});
+      if (mine !== turn) return;
+    }
+  }
   function go(view, id, name, card, more) {
-    // What the row knew of the card is drawn until the card itself is here.
-    const data = card && { card: { ...card, id, ...more }, lists: boardLists.get((more && more.board_id) || card.board_id), partly: true };
+    // Drawn at once: the view as it was read before, or what the row knew.
+    let data = known.get(key(view, id));
+    if (!data && card) {
+      const { whole, ...rest } = more || {};
+      data = { card: { ...card, id, ...rest }, lists: boardLists.get(rest.board_id || card.board_id), partly: !whole, comments: whole ? { items: [] } : undefined };
+    }
     trail.push({ view, id, name, data });
     void show(trail[trail.length - 1], '', undefined, true);
   }
   $('back').addEventListener('click', () => { trail.pop(); void show(trail[trail.length - 1], '', undefined, true); });
-  $('refresh').addEventListener('click', () => { asked = null; boardLists.clear(); if (trail.length) void show(trail[trail.length - 1]); });
+  $('refresh').addEventListener('click', () => { asked = null; boardLists.clear(); known.clear(); tried.clear(); if (trail.length) void show(trail[trail.length - 1]); });
 
   // Back from Orbit, where they may just have answered.
   const back = () => {
@@ -538,15 +650,16 @@ h1:focus-visible{outline:none}
       if (!views[data.view]) throw new Error('This panel does not know what to show. Reconnect Orbit and ask again.');
       const id = data.view === 'card' ? data.id : data.view === 'board' ? data.board.id : undefined;
       trail.splice(0, trail.length, { view: data.view, id });
-      // An app draws a panel again from the answer it kept, days later: what is
-      // true now has to be read, or an answered question gets its buttons back.
+      // An app draws a panel again from the answer it kept, days later. It is
+      // shown at once, but nothing can be changed or answered until it is read
+      // anew: an answered question must not get its buttons back.
       if (canCall) {
         if (data.view === 'waiting') remember(data.items);
+        trail[0].data = data.view === 'card' ? { card: data } : data;
+        trail[0].old = true;
         return show(trail[0]);
       }
-      if (data.view === 'card' || data.view === 'board') return show(trail[0], '', data);
-      views[data.view].load = () => data;
-      return show(trail[0]);
+      return show(trail[0], '', data.view === 'card' ? { card: data } : data);
     } catch (error) { say(error.message); }
   };
   const dress = (context) => {
@@ -565,7 +678,7 @@ h1:focus-visible{outline:none}
     const call = waiting.get(message.id);
     if (!call || message.method) return;
     waiting.delete(message.id);
-    if (message.error) call.reject(new Error(message.error.message)); else call.resolve(message.result);
+    if (message.error) call.reject(Object.assign(new Error(message.error.message), { code: message.error.code || 0 })); else call.resolve(message.result);
   });
   new ResizeObserver(() => post({ method: 'ui/notifications/size-changed', params: { width: document.documentElement.scrollWidth, height: Math.ceil(document.body.getBoundingClientRect().height) } })).observe(document.body);
   ask('ui/initialize', { protocolVersion: '2026-01-26', appInfo: { name: 'orbit', version: '1.0.0' }, appCapabilities: { availableDisplayModes: ['inline'] } }).then((hello) => {

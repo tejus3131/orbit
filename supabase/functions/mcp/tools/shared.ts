@@ -20,7 +20,7 @@ export type ToolDef = {
   panel?: string;
   /** For the panel, not the agent: an app that shows panels hides it from its
    *  agent (MCP Apps, visibility). */
-  panelOnly?: boolean;
+  panelOnly?: 'click' | 'load';
 };
 
 export const STATUS_PARAM = {

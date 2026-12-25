@@ -35,9 +35,6 @@ export type PermissionAction = {
   gate?: 'board_create';
   /** One-line explanation under the label. */
   hint?: string;
-  /** A matter of trust, not of reach: only its own checkbox turns it on, never
-   *  “everything” or the checkbox of the whole entity. */
-  alone?: boolean;
 };
 
 /** One entity inside a workspace (or the account bucket). */
@@ -68,9 +65,7 @@ const write = (
   id: string,
   label: string,
   ops: string[],
-  extra: Partial<
-    Pick<PermissionAction, 'implies' | 'requires' | 'role' | 'gate' | 'hint' | 'alone'>
-  > = {},
+  extra: Partial<Pick<PermissionAction, 'implies' | 'requires' | 'role' | 'gate' | 'hint'>> = {},
 ): PermissionAction => ({ id, label, ops, ...extra });
 
 /** Entities granted PER WORKSPACE, in display order. */
@@ -330,7 +325,6 @@ export const ACCOUNT_ENTITIES: PermissionEntity[] = [
       }),
       write('clicks', 'Count my clicks there as mine', ['panel_clicks'], {
         implies: 'show',
-        alone: true,
         hint: 'You can also answer your agent’s questions there. Orbit cannot see who clicked, so it takes this app’s word: only for an app you trust',
       }),
     ],
@@ -550,9 +544,7 @@ export function toggleEntityInSelection(
     bucket === 'workspaces'
       ? (selection.workspaces[bucketId ?? '']?.[entityId] ?? [])
       : (selection.account[entityId] ?? []);
-  const offered = offeredActions(entity, cap)
-    .filter((a) => !a.alone)
-    .map((a) => a.id);
+  const offered = offeredActions(entity, cap).map((a) => a.id);
   const reads = offered.filter((id) => id === 'read' || id === 'check');
   const target =
     current.length === 0
@@ -639,6 +631,28 @@ export function toggleWorkspaceInSelection(
     }
   }
   return next;
+}
+
+/** How much of the account bucket is on: null nothing, false some, true all. */
+export function accountState(selection: PermissionSelection): boolean | null {
+  const picked = (entity: PermissionEntity) => selection.account[entity.id] ?? [];
+  if (ACCOUNT_ENTITIES.every((entity) => picked(entity).length === 0)) return null;
+  return ACCOUNT_ENTITIES.every((entity) =>
+    entity.actions.every((action) => picked(entity).includes(action.id)),
+  );
+}
+
+/** Toggle the whole account bucket, in the steps a workspace takes: off →
+ *  its reads; partial → everything; everything → nothing. */
+export function toggleAccountInSelection(selection: PermissionSelection): PermissionSelection {
+  const state = accountState(selection);
+  if (state === true) return { ...selection, account: {} };
+  const account: WorkspaceSelection = {};
+  for (const entity of ACCOUNT_ENTITIES) {
+    const actions = entity.actions.filter((action) => state === false || action.id === 'read');
+    if (actions.length > 0) account[entity.id] = actions.map((action) => action.id);
+  }
+  return { ...selection, account };
 }
 
 /** Enforce cross-entity requirements across a whole bucket: any selected

@@ -10,6 +10,7 @@ import {
   STATUS_PARAM,
   UNTRUSTED_NOTE,
 } from './shared.ts';
+import { WANTS } from '../panel-load.ts';
 import { CLICKS, PANEL, VIEW_NAMES } from '../panels.ts';
 
 const TTL_PARAM = {
@@ -122,7 +123,21 @@ export const cardsTools: ToolDef[] = [
     },
     op: 'panel_click',
     grant: 'show_panel',
-    panelOnly: true,
+    panelOnly: 'click',
+  },
+  {
+    name: 'panel_load',
+    effect: 'reads',
+    description: 'Not for agents: Orbit\'s panel reads what it shows with this. Use get_board, get_cards and get_card.',
+    inputSchema: {
+      type: 'object',
+      properties: { wants: WANTS, code: { type: 'boolean' } },
+      required: ['wants'],
+      additionalProperties: false,
+    },
+    op: 'panel_load',
+    grant: 'show_panel',
+    panelOnly: 'load',
   },
   {
     name: 'get_notes',

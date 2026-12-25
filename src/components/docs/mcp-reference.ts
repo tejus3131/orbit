@@ -239,6 +239,12 @@ export const TOOLS: { name: string; args: string; returns: string; note?: string
     note: 'not for agents: the panel sends your own clicks with it, once you tick “Count my clicks there as mine” for the connection',
   },
   {
+    name: 'panel_load',
+    args: 'wants, code?',
+    returns: 'items: view, id, data or error',
+    note: 'not for agents: the panel reads up to six views with it in one request, each by the permission of its own reads',
+  },
+  {
     name: 'get_notes',
     args: 'card_id or board_id',
     returns: 'text, version, updated_at, author_name, connection_name',

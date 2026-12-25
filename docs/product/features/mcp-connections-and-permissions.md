@@ -84,13 +84,19 @@ any time."
 - **Clicks that count as the person's** (Panels → Count my clicks there as
   mine; op `panel_clicks`; migration 0164): Orbit sees one connection for agent
   and panel and cannot tell who clicked, so this takes the AI app's word. It is
-  ticked by itself: not by "everything", not by the Panels checkbox, and an old
-  connection with no permission list does not have it. The panel calls
+  ticked with "Everything" and with the Panels checkbox, and says what it means
+  where it is ticked. An old connection with no permission list does not have it. The panel calls
   `panel_click`, which apps hide from their agent, with a code from the last
   result's `_meta`, which apps keep from it too. A code works once, for one
   connection, for an hour. Such a click runs as the person (`agent` false, with
   the connection's name), may answer a question, and shows as "You, in
   <connection>". It still needs the permission of what it does.
+- **One request for a panel** (`panel_load`, `supabase/functions/mcp/panel-load.ts`):
+  an app sends a panel's requests one by one and may wait a second or two around
+  each. So one request reads up to six views, each held to the permission of its
+  own reads. Apps hide it from their agent; it shows nothing the reading tools
+  don't. The panel draws what it has, then checks it, and reads ahead what its
+  person is likely to open: three boards at a time, or the cards in view.
 - **Enforcement:** on every call, never by hiding a tool. `tools/call`
   checks the grant (`opAllowed`) and a refusal names the connection's page. Inside SQL every op checks
   `mcp_scope_ok` (workspace boundary) and `mcp_op_ok` (per-workspace op
