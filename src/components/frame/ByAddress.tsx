@@ -78,9 +78,9 @@ export function ToCanonical(props: { to: string }) {
   const location = useLocation();
   const navigate = useNavigate();
   createEffect(
-    () => props.to,
+    () => props.to + location.search + location.hash,
     (to) => {
-      navigate(to + location.search + location.hash, { replace: true });
+      navigate(to, { replace: true });
     },
   );
   return null;

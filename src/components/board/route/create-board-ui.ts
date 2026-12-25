@@ -125,16 +125,15 @@ export function createBoardUi(
   // setter — one message per real slot crossing): they see the ghost
   // glide exactly where the mover points, no scrolling on their side.
   createEffect(
-    () => dropHint(),
-    (hint) => {
-      if (!dragging() || !hint) return;
-      presence.broadcastDragHover(
-        dragging(),
-        me()?.display_name || 'Someone',
-        dragHeight(),
-        hint.listId,
-        hint.index,
-      );
+    () => ({
+      hint: dropHint(),
+      cardId: dragging(),
+      name: me()?.display_name || 'Someone',
+      height: dragHeight(),
+    }),
+    ({ hint, cardId, name, height }) => {
+      if (!cardId || !hint) return;
+      presence.broadcastDragHover(cardId, name, height, hint.listId, hint.index);
     },
   );
 
@@ -209,14 +208,10 @@ export function createBoardUi(
   const crossCards = () => crossCardsFor().cards;
   const [crossCardsRetry, setCrossCardsRetry] = createSignal(0);
   createEffect(
-    () => [view().board.workspace_id, crossCardsRetry()] as const,
-    ([wsId]) => {
-      if (!wsId) return;
-      if (crossCardsFor().wsId === wsId) return;
+    () => [view().board.workspace_id, crossCardsFor().wsId, crossCardsRetry()] as const,
+    ([wsId, held]) => {
+      if (!wsId || held === wsId) return;
       let alive = true;
-      onCleanup(() => {
-        alive = false;
-      });
       void getCrossBoardCards(wsId)
         .then((cards) => {
           // A grant-path re-read (below) may land first for this
@@ -230,6 +225,9 @@ export function createBoardUi(
           if (alive && crossCardsRetry() < 3)
             setTimeout(() => setCrossCardsRetry((n) => n + 1), 2000);
         });
+      return () => {
+        alive = false;
+      };
     },
   );
   // The workspace's boards, for the composer's # menu (cross-board
@@ -249,14 +247,10 @@ export function createBoardUi(
   // cross-board chips until a full reload.
   const [boardListRetry, setBoardListRetry] = createSignal(0);
   createEffect(
-    () => [view().board.workspace_id, boardListRetry()] as const,
-    ([wsId]) => {
-      if (!wsId) return;
-      if (workspaceBoardsFor().wsId === wsId) return;
+    () => [view().board.workspace_id, workspaceBoardsFor().wsId, boardListRetry()] as const,
+    ([wsId, held]) => {
+      if (!wsId || held === wsId) return;
       let alive = true;
-      onCleanup(() => {
-        alive = false;
-      });
       void getWorkspaceBoardList(wsId)
         .then((boards) => {
           // A grant-path reconcile (below) may land first for this
@@ -271,6 +265,9 @@ export function createBoardUi(
             setTimeout(() => setBoardListRetry((n) => n + 1), 2000);
           }
         });
+      return () => {
+        alive = false;
+      };
     },
   );
   // #123 — an access revocation aimed at this viewer prunes the lock
@@ -310,23 +307,21 @@ export function createBoardUi(
   // the one-shot lists would wrongly re-lock live chips until the fresh
   // detail lands).
   createEffect(
-    () => ({
-      wsId: view().board.workspace_id,
-      boards: ws?.wsEngine.view().boards ?? [],
-      context: workspaceBoardsFor(),
-    }),
-    ({ wsId, boards, context }) => {
-      if (!wsId || context.wsId !== wsId) return; // the one-shot fetch owns the initial load
-      const merged = grantGrowsBoardContext(context.boards, boards);
-      if (!merged) return;
-      setWorkspaceBoardsFor({ wsId, boards: merged });
-      let alive = true;
-      onCleanup(() => {
-        alive = false;
-      });
+    () => {
+      const wsId = view().board.workspace_id;
+      const context = workspaceBoardsFor();
+      if (!wsId || context.wsId !== wsId) return null; // the one-shot fetch owns the initial load
+      const boards = grantGrowsBoardContext(context.boards, ws?.wsEngine.view().boards ?? []);
+      return boards && { wsId, boards };
+    },
+    (grown) => {
+      if (!grown) return;
+      setWorkspaceBoardsFor(grown);
+      const { wsId } = grown;
+      // Not tied to this effect's next run: the write above causes one.
       void getCrossBoardCards(wsId)
         .then((cards) => {
-          if (alive && view().board.workspace_id === wsId) setCrossCardsFor({ wsId, cards });
+          if (view().board.workspace_id === wsId) setCrossCardsFor({ wsId, cards });
         })
         .catch(() => {});
     },

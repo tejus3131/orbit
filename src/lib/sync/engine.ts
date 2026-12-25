@@ -45,6 +45,7 @@ import {
   flush,
   onCleanup,
   onSettled,
+  snapshot as plain,
   type Accessor,
 } from 'solid-js';
 import { isServer } from '@solidjs/web';
@@ -320,10 +321,14 @@ function createEngineBody<S extends object>(
   ctx.cancelRetry = cancelRetry;
   ctx.refreshNow = stream.refreshNow;
 
+  /** The queue as it is now, as plain data. The merge pass decides from it once
+   *  and must not run again because the queue changed. */
+  const opsNow = () => plain(ops).list;
+
   /** Entities protected right now (read before any write in the same pass). */
   const keepSet = () => {
     const keep = new Set<string>();
-    for (const op of ops.list) {
+    for (const op of opsNow()) {
       if (op.status !== 'inFlight' || refused.has(op.id)) continue;
       for (const id of op.guards) keep.add(id);
       for (const id of op.tempIds) keep.add(id);
@@ -370,7 +375,7 @@ function createEngineBody<S extends object>(
       // context's (engine-sweep.ts reads it).
       ctx.lastDurable = snapshot;
       const retiring = new Set<string>();
-      for (const op of [...ops.list]) {
+      for (const op of opsNow()) {
         const spec = specs.get(op.id);
         if (op.status === 'inFlight' && spec?.echo(snapshot)) {
           for (const id of [...op.guards, ...op.tempIds]) retiring.add(id);
@@ -422,7 +427,7 @@ function createEngineBody<S extends object>(
     // the identity swap this merge is about to fold. The stale read
     // serving this pass already carries its (guard-extended) entry.
     const retiredIds = new Set(retired.map((op) => op.id));
-    for (const op of ops.list) {
+    for (const op of opsNow()) {
       if (retiredIds.has(op.id) || op.status !== 'inFlight') continue;
       for (const id of [...op.guards, ...op.tempIds]) {
         if (retiring.has(id)) keep.add(id);
