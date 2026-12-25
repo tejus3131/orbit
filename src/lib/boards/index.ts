@@ -45,7 +45,13 @@ export {
   moveCard,
 } from './cards';
 export type { CommentRow } from './comments';
-export { getCardComments, addComment, editComment, deleteComment } from './comments';
+export {
+  getCardComments,
+  addComment,
+  answerQuestion,
+  editComment,
+  deleteComment,
+} from './comments';
 export type { BoardMessageRow } from './chat';
 export {
   chatSeq,

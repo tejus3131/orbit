@@ -209,6 +209,27 @@ export async function addComment(
   };
 }
 
+/** Answer what an agent asked on a card (0159): the answer is posted as the
+ *  person's own comment, and the question is closed, in one transaction. */
+export async function answerQuestion(
+  cardId: string,
+  questionId: string,
+  text: string,
+): Promise<void> {
+  'use server';
+  const supabase = createSupabaseRequestClient();
+  const p_card_id = assertId(cardId, 'card id');
+  const p_question_id = assertId(questionId, 'question id');
+  await requireUser(supabase);
+  const { data, error } = await supabase.rpc('answer_card_question', {
+    p_card_id,
+    p_question_id,
+    p_answer: String(text),
+  });
+  if (error) throw orbitFromPostgrest(error) ?? new Error('Could not send that answer');
+  await pushNotifications(notificationRows(data));
+}
+
 /**
  * Edit a comment through the single write path (ADR-5). RLS decides who
  * may: the author always; anyone's for workspace owners/admins (the

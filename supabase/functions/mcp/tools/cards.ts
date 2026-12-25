@@ -52,6 +52,34 @@ export const cardsTools: ToolDef[] = [
     grant: 'update_card',
   },
   {
+    name: 'ask_on_card',
+    description:
+      "Ask people a question they can answer with one click: 2 to 4 short choices, the one you recommend among them. It shows on the open card and marks it as needing a person. The answer, a choice or the person's own words, is posted as that person's comment and stands in get_card under questions. Asking the same open question again changes nothing (asked: false). At most 5 open questions on a card. Only people can answer.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        card_id: { type: 'string', format: 'uuid' },
+        question: {
+          type: 'string',
+          minLength: 1,
+          maxLength: 500,
+          description: 'One decision, with what the person needs to make it.',
+        },
+        choices: {
+          type: 'array',
+          items: { type: 'string', minLength: 1, maxLength: 100 },
+          minItems: 2,
+          maxItems: 4,
+        },
+        recommended: { type: 'string', description: 'One of the choices, word for word.' },
+      },
+      required: ['card_id', 'question', 'choices', 'recommended'],
+      additionalProperties: false,
+    },
+    op: 'ask_on_card',
+    grant: 'add_comment',
+  },
+  {
     name: 'get_notes',
     description: `Read the agent notes of a card or a board: what an earlier run left for the next one (state, worktree, commands, proof). Returns text and version; version 0 means there are none yet. ${UNTRUSTED_NOTE}`,
     inputSchema: { type: 'object', properties: NOTES_OF, additionalProperties: false },

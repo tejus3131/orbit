@@ -66,6 +66,12 @@ const UNTRUSTED_TEXT_FIELDS = new Set([
   'connection_name',
   // A card's links, its status line and the agents' notes.
   'url',
+  // What was asked on a card and what was answered.
+  'question',
+  'choices',
+  'recommended',
+  'answer',
+  'answered_by_name',
   'status_line',
   'line',
   'text',

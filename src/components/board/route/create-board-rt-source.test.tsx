@@ -36,6 +36,7 @@ const card = (id: string, title = id, over: Partial<CardView> = {}): CardView =>
   claim: null,
   status_line: '',
   needs_you: false,
+  questions: [],
   comment_count: 0,
   last_comment_at: null,
   priority: null,

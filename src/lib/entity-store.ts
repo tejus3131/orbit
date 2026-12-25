@@ -490,7 +490,8 @@ export function createEntityStore(): EntityStore {
     a.resolved_by === b.resolved_by &&
     a.status_line === b.status_line &&
     a.needs_you === b.needs_you &&
-    JSON.stringify([a.links, a.claim]) === JSON.stringify([b.links, b.claim]) &&
+    JSON.stringify([a.links, a.claim, a.questions]) ===
+      JSON.stringify([b.links, b.claim, b.questions]) &&
     a.priority === b.priority &&
     a.assignees.length === b.assignees.length &&
     a.assignees.every((id, index) => id === b.assignees[index]);

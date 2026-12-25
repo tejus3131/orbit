@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { linkKey, linkLabel, liveClaim, marked } from './card-links';
+import { linkKey, linkLabel, liveClaim, marked, openQuestions } from './card-links';
 
 // The same samples as supabase/tests/57_card_claims_links.test.sql: the two
 // must agree, or a link the app calls new is refused as a double.
@@ -45,5 +45,15 @@ describe('marked', () => {
       links: [link],
       claim: null,
     });
+  });
+  it('an answer closes its question; the card waits while another is open', () => {
+    const ask = (id: string) => ({ id, question: id, choices: ['a', 'b'], recommended: 'a' });
+    const one = marked(
+      { links: [], claim, questions: [ask('q1'), ask('q2')] },
+      { answer: { questionId: 'q1', text: 'a' } },
+    );
+    expect(one.needs_you).toBe(true);
+    expect(openQuestions(one.questions).map((q) => q.id)).toEqual(['q2']);
+    expect(marked(one, { answer: { questionId: 'q2', text: 'own' } }).needs_you).toBe(false);
   });
 });

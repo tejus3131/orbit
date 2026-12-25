@@ -14,7 +14,7 @@
 // truth; the broadcast only ever hides latency.
 import { BOARD_ENTITY, cardGuard, listGuard } from './sync';
 import type { BoardSnapshot, CardView, ListRow } from './boards';
-import { FINISHED, linkKey, marked, type CardMark } from './card-links';
+import { FINISHED, linkKey, marked, openQuestions, type CardMark } from './card-links';
 import { placed, type ListPlace } from './list-layout';
 
 export type CreateCardOp = {
@@ -248,7 +248,7 @@ export const DESCRIBE_BOARD_OP: BoardOpDescribers = {
   'resolve-card': (p, board) =>
     `${p.resolved ? 'resolve' : 'reopen'} card ${cardRef(board, p.cardId)}`,
   'mark-card': (p, board) =>
-    `${'seen' in p.change ? 'clear “needs you” on' : 'release' in p.change ? 'release' : 'link' in p.change ? 'add a link to' : 'remove a link from'} card ${cardRef(board, p.cardId)}`,
+    `${'answer' in p.change ? 'answer the question on' : 'seen' in p.change ? 'clear “needs you” on' : 'release' in p.change ? 'release' : 'link' in p.change ? 'add a link to' : 'remove a link from'} card ${cardRef(board, p.cardId)}`,
   'comment-created': (p, board) => `comment on card ${cardRef(board, p.cardId)}`,
   'create-list': (p) => `add list “${p.name}”`,
   'update-list': (p, board) =>
@@ -356,6 +356,7 @@ export function applyBoardOp(draft: BoardSnapshot, payload: BoardOpPayload, now:
         claim: null,
         status_line: '',
         needs_you: false,
+        questions: [],
         tags: [],
         assignees: [],
       };
@@ -521,6 +522,8 @@ export function echoBoardOp(durable: BoardSnapshot, payload: BoardOpPayload): bo
       const { change } = payload;
       if ('release' in change) return !card.claim;
       if ('seen' in change) return !card.needs_you;
+      if ('answer' in change)
+        return !openQuestions(card.questions).some((q) => q.id === change.answer.questionId);
       const key = linkKey('link' in change ? change.link.url : change.unlink);
       return (card.links ?? []).some((link) => link.key === key) === 'link' in change;
     }

@@ -209,7 +209,10 @@ export async function resolveCard(cardId: string): Promise<{ alreadyResolved: bo
 /** Add or remove a link, release an agent's claim, or clear "needs you": the same functions
  *  the MCP tools run. A person may release any claim (an agent only its
  *  own), so a crashed run never keeps a card. */
-export async function markCard(cardId: string, change: CardMark): Promise<void> {
+export async function markCard(
+  cardId: string,
+  change: Exclude<CardMark, { answer: unknown }>,
+): Promise<void> {
   'use server';
   const supabase = createSupabaseRequestClient();
   const card_id = assertId(cardId, 'card id');
