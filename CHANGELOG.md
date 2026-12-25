@@ -32,8 +32,7 @@ fixes bumps the patch.
   what it shows with a click, and closes when you leave
 - Names say who did it everywhere: You, Your agent, or Priya's agent, with an Agent
   tag
-- Orbit has its own cursor, with a hand that grabs cards and lists. Appearance
-  turns it off for a device
+- The cursor is a hand over a card you can drag
 - A card's Activity reads newest first, by day. It names who once for what they
   did in a row, and the same mention again is one line
 - Icons instead of emoji throughout; your own status emoji stay
