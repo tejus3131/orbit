@@ -3,4 +3,4 @@
 // import the repo root (the same rule as brand.json), so this file is
 // the copy scripts/release.mjs --apply writes in lockstep, and
 // src/lib/version.test.tsx fails when the two ever drift.
-export const APP_VERSION = '0.3.0';
+export const APP_VERSION = '0.4.0';
