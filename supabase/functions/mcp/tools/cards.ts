@@ -10,6 +10,7 @@ import {
   STATUS_PARAM,
   UNTRUSTED_NOTE,
 } from './shared.ts';
+import { WAITING_PANEL } from '../panels.ts';
 
 const TTL_PARAM = {
   type: 'integer',
@@ -78,6 +79,14 @@ export const cardsTools: ToolDef[] = [
     },
     op: 'ask_on_card',
     grant: 'add_comment',
+  },
+  {
+    name: 'list_waiting_cards',
+    description: `The open cards that wait for your human, on every board this connection reaches: each with its status line and the questions nobody has answered yet. Use it when they ask what needs them. Some AI apps show it as a panel. You cannot answer for them: send them to the card's open_url. At most 30, newest first. ${UNTRUSTED_NOTE}`,
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+    op: 'list_waiting_cards',
+    grant: 'get_cards',
+    panel: WAITING_PANEL,
   },
   {
     name: 'get_notes',

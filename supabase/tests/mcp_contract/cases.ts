@@ -40,6 +40,7 @@ export const ALL_TOOLS: string[] = [
   'merge_tags',
   'set_card_status',
   'ask_on_card',
+  'list_waiting_cards',
   'get_notes',
   'set_notes',
   'append_note',
@@ -1003,6 +1004,17 @@ export const CASES: Record<string, ToolCases> = {
       token: 'readOnly',
       code: 'OUT_OF_SCOPE',
     },
+  },
+  list_waiting_cards: {
+    happy: {
+      args: () => ({}),
+      check: (d) => {
+        const card = (d.items as Record<string, unknown>[]).find((c) => c.id === world.card);
+        assert(card && Array.isArray(card.questions), 'the card just asked about is missing');
+      },
+    },
+    invalid: { args: () => ({ board_id: world.board }), code: 'VALIDATION' },
+    scope: { args: () => ({}), token: 'none', code: 'OUT_OF_SCOPE' },
   },
   get_notes: {
     happy: {

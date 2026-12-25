@@ -68,6 +68,12 @@ any time."
 - **Changing permissions:** works on the agent's next call, both ways, with no
   reconnect (#354). A client reads `tools/list` once, when it connects, so
   the list is the same for every connection.
+- **Panels** (MCP Apps, `supabase/functions/mcp/panels.ts`): a tool can name a
+  small page that AI apps with panels show beside its answer.
+  `list_waiting_cards` has one. The page loads nothing from outside and gets
+  its data only from the call. It cannot answer a question: the spec leaves
+  "for people only" tools to the AI app, so an app without panels would hand
+  such a tool to the agent. It opens the card in Orbit instead
 - **Enforcement:** on every call, never by hiding a tool. `tools/call`
   checks the grant (`opAllowed`) and a refusal names the connection's page. Inside SQL every op checks
   `mcp_scope_ok` (workspace boundary) and `mcp_op_ok` (per-workspace op
