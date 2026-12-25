@@ -17,9 +17,12 @@ export function ThemeSync(props: { me: () => MeProfile | null }) {
     (on) => applyPriorityColors(on),
   );
   // The account's theme, on the first load and each time it is read again.
+  // Keyed on the read, not on its theme: the same answer again still counts
+  // when this page moved on in between.
   createEffect(
-    () => parseTheme(props.me()?.theme),
-    (theme) => {
+    () => props.me(),
+    (me) => {
+      const theme = parseTheme(me?.theme);
       if (theme) followAccount(theme);
     },
   );

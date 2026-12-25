@@ -28,6 +28,16 @@ test('a theme change reaches every open page of the account at once', async ({ b
     for (const page of [tab, otherTab, device]) await gotoHydrated(page, '/home/appearance');
     await joined;
 
+    // Saves land at once but answer late, so pages hear of each other's
+    // changes while their own is still on its way.
+    await laptop.route(
+      (url) => url.pathname.startsWith('/_server'),
+      async (route) => {
+        const response = await route.fetch();
+        if (route.request().method() === 'POST') await new Promise((done) => setTimeout(done, 800));
+        await route.fulfill({ response });
+      },
+    );
     await option(tab, 'Light').click();
     await option(tab, 'Dark').click();
     for (const page of [tab, otherTab, device]) {
@@ -35,7 +45,8 @@ test('a theme change reaches every open page of the account at once', async ({ b
       await expect(option(page, 'Dark')).toBeChecked();
     }
 
-    // Three clicks while the first is still being saved: the last one stays.
+    // Three clicks while the first is still being saved: the last one stays,
+    // also in the tab whose own choice has not come back yet.
     for (const name of ['Light', 'Dark', 'Light']) await option(otherTab, name).click();
     for (const page of [tab, otherTab, device]) {
       await isDark(page, false);
@@ -48,6 +59,7 @@ test('a theme change reaches every open page of the account at once', async ({ b
       })
       .toBe(true);
   } finally {
+    await laptop.unrouteAll({ behavior: 'wait' });
     await option(tab, 'System').click();
     await expect(option(tab, 'System')).toBeChecked();
     await laptop.close();

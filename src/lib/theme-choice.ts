@@ -33,13 +33,16 @@ const tabs =
 if (tabs)
   tabs.onmessage = (event: MessageEvent) => {
     const theme = parseTheme(event.data);
-    if (!theme || saving) return;
-    kept = theme;
+    if (!theme) return;
+    // A click there is newer than ours still on its way, so ours ends on it.
+    if (saving) wanted = theme;
+    else kept = theme;
     show(theme);
   };
 
 /** The account's theme arrived (first load, another device). A choice still
- *  on its way to the account is newer. */
+ *  on its way to the account is newer; once it lands, the account is read
+ *  again and comes back here, so nothing said meanwhile is missed. */
 export function followAccount(theme: Theme): void {
   if (saving) return;
   kept = theme;

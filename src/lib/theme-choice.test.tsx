@@ -65,3 +65,17 @@ it('still listens and saves after choosing what the account already has', async 
   await chooseTheme('light');
   expect(saveTheme.mock.calls.flat()).toEqual(['light', 'light']);
 });
+
+it("ends on another tab's click made while this one still saves", async () => {
+  let landed!: () => void;
+  saveTheme.mockReturnValueOnce(new Promise<void>((resolve) => (landed = resolve)));
+  const mine = chooseTheme('dark');
+  const tab = new BroadcastChannel('orbit-theme');
+  tab.postMessage('light');
+  await vi.waitFor(() => expect(now()).toBe('light'));
+  landed();
+  await mine;
+  expect(saveTheme.mock.calls.flat()).toEqual(['dark', 'light']);
+  expect(now()).toBe('light');
+  tab.close();
+});
