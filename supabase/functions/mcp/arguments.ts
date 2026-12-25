@@ -4,6 +4,7 @@
 // instead. Ids, access and state stay the database's to check.
 
 type Prop = {
+  type?: string;
   maxLength?: number;
   pattern?: string;
   enum?: unknown[];
@@ -12,6 +13,7 @@ type Prop = {
 
 function valueProblem(key: string, prop: Prop, value: unknown): string | null {
   if (value === null || value === undefined) return null;
+  if (prop.type === 'array' && !Array.isArray(value)) return `${key} must be a list`;
   if (Array.isArray(value)) {
     if (!prop.items) return null;
     for (const entry of value) {
@@ -32,6 +34,27 @@ function valueProblem(key: string, prop: Prop, value: unknown): string | null {
     return `${key} is not in the expected format (${prop.pattern})`;
   }
   return null;
+}
+
+/** A client that connected before a tool gained a list argument sends the list
+ *  as text, because it has no type for it. Read it as the list it is: an op
+ *  that found text there used to do its work without it. */
+export function readLists(
+  schema: Record<string, unknown>,
+  args: Record<string, unknown>,
+): Record<string, unknown> {
+  const properties = (schema.properties ?? {}) as Record<string, Prop>;
+  return Object.fromEntries(
+    Object.entries(args).map(([key, value]) => {
+      if (properties[key]?.type !== 'array' || typeof value !== 'string') return [key, value];
+      try {
+        const list: unknown = JSON.parse(value);
+        return [key, Array.isArray(list) ? list : value];
+      } catch {
+        return [key, value];
+      }
+    }),
+  );
 }
 
 /** What is wrong with the arguments, or null. */

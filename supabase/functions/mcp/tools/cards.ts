@@ -1,9 +1,129 @@
 // Card activity: moves, the never-delete refusal, comments, and the
 // event timeline — a contiguous run of the TOOLS registry (../tools.ts).
 
-import { type ToolDef, ORDER_PARAM, PAGE_PARAMS, MENTION_SYNTAX, UNTRUSTED_NOTE } from './shared.ts';
+import {
+  type ToolDef,
+  LINK_URL_PARAM,
+  MENTION_SYNTAX,
+  ORDER_PARAM,
+  PAGE_PARAMS,
+  STATUS_PARAM,
+  UNTRUSTED_NOTE,
+} from './shared.ts';
+
+const TTL_PARAM = {
+  type: 'integer',
+  minimum: 30,
+  maximum: 86400,
+  description:
+    'How long the claim lasts, 30 to 86400. Pick a few minutes and renew while you work: if your run dies, the card frees itself.',
+};
+const LABEL_PARAM = {
+  type: 'string',
+  maxLength: 80,
+  description: 'What the card shows, such as your run id. Default: the name of this connection.',
+};
 
 export const cardsTools: ToolDef[] = [
+  {
+    name: 'claim_card',
+    description:
+      'Say you are working on a card, before you start: of several callers exactly one gets it. A card that is taken fails with ORB_CONFLICT, naming who holds it and until when: leave it and take another. Returns claim_token: keep it, only you have it. To keep the card longer, call again with claim_token. The claim ends by itself after ttl_seconds, when the card is resolved, or with release_card.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        card_id: { type: 'string', format: 'uuid' },
+        ttl_seconds: TTL_PARAM,
+        label: LABEL_PARAM,
+        claim_token: { type: 'string', format: 'uuid', description: 'Yours, to renew.' },
+      },
+      required: ['card_id', 'ttl_seconds'],
+      additionalProperties: false,
+    },
+    op: 'claim_card',
+    grant: 'update_card',
+  },
+  {
+    name: 'claim_next_card',
+    description: `Take the next card of a list to work on: the open card with the highest priority that nobody has claimed, then board order. Safe to call from many agents at once. Returns { claimed: true, claim_token, expires_at, card } or { claimed: false } when none is free. ${UNTRUSTED_NOTE}`,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        list_id: { type: 'string', format: 'uuid' },
+        ttl_seconds: TTL_PARAM,
+        label: LABEL_PARAM,
+      },
+      required: ['list_id', 'ttl_seconds'],
+      additionalProperties: false,
+    },
+    op: 'claim_next_card',
+    grant: 'update_card',
+  },
+  {
+    name: 'release_card',
+    description:
+      'Give a card you claimed back, with the claim_token claim_card gave you. A person can release any card in the web app. released: false means it was already free.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        card_id: { type: 'string', format: 'uuid' },
+        claim_token: { type: 'string', format: 'uuid' },
+      },
+      required: ['card_id'],
+      additionalProperties: false,
+    },
+    op: 'release_card',
+    grant: 'update_card',
+  },
+  {
+    name: 'add_card_link',
+    description:
+      'Link a card to a pull request, issue, document or any web page. One open card per link and board: a link that another open card has fails with ORB_CONFLICT, naming that card. Adding a link the card already has changes nothing (added: false).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        card_id: { type: 'string', format: 'uuid' },
+        url: LINK_URL_PARAM,
+        title: {
+          type: 'string',
+          maxLength: 200,
+          description: 'Shown instead of the address. GitHub links read well without one.',
+        },
+      },
+      required: ['card_id', 'url'],
+      additionalProperties: false,
+    },
+    op: 'add_card_link',
+    grant: 'update_card',
+  },
+  {
+    name: 'find_cards_by_link',
+    description: `The cards that carry a link, on every board you can see or on one (board_id). Use it before creating a card for a pull request or issue. Any page of a GitHub pull request finds it; http or https, a trailing slash and #anchors do not matter. Open cards only unless status says otherwise. Each is the brief of get_cards plus its board. ${UNTRUSTED_NOTE}`,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        url: LINK_URL_PARAM,
+        board_id: { type: 'string', format: 'uuid' },
+        status: STATUS_PARAM,
+      },
+      required: ['url'],
+      additionalProperties: false,
+    },
+    op: 'find_cards_by_link',
+    grant: 'get_cards',
+  },
+  {
+    name: 'remove_card_link',
+    description: 'Take a link off a card. removed: false means it was not there.',
+    inputSchema: {
+      type: 'object',
+      properties: { card_id: { type: 'string', format: 'uuid' }, url: LINK_URL_PARAM },
+      required: ['card_id', 'url'],
+      additionalProperties: false,
+    },
+    op: 'remove_card_link',
+    grant: 'update_card',
+  },
   {
     name: 'move_card',
     description:

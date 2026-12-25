@@ -38,6 +38,7 @@ export {
   createCard,
   updateCard,
   findOrCreateTag,
+  markCard,
   resolveCard,
   unresolveCard,
   moveCard,

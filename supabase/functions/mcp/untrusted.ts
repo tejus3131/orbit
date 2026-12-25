@@ -64,6 +64,8 @@ const UNTRUSTED_TEXT_FIELDS = new Set([
   // the connection that wrote something.
   'last_comment',
   'connection_name',
+  // A card's links.
+  'url',
 ]);
 
 /** Whole-subtree fields: free-form jsonb a user can write in any shape

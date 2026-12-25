@@ -111,6 +111,8 @@ const card = (id: string, over: Partial<CardView> = {}): CardView => ({
   number: null,
   resolved_at: null,
   resolved_by: null,
+  links: [],
+  claim: null,
   comment_count: 0,
   last_comment_at: null,
   priority: null,
@@ -214,6 +216,7 @@ describe('CardDrawer re-arm discipline (#244)', () => {
           onHover={() => {}}
           onOpenCrossCard={() => {}}
           lists={[]}
+          onMark={() => {}}
           onMove={() => {}}
           onOpenTag={() => {}}
         />
@@ -352,6 +355,7 @@ describe('CardDrawer re-arm discipline (#244)', () => {
           onHover={() => {}}
           onOpenCrossCard={() => {}}
           lists={[]}
+          onMark={() => {}}
           onMove={() => {}}
           onOpenTag={() => {}}
         />
@@ -438,6 +442,7 @@ describe('CardDrawer re-arm discipline (#244)', () => {
           onHover={() => {}}
           onOpenCrossCard={() => {}}
           lists={[]}
+          onMark={() => {}}
           onMove={() => {}}
           onOpenTag={() => {}}
         />
@@ -540,6 +545,7 @@ describe('CardDrawer store-first card resolution (#134)', () => {
           onHover={() => {}}
           onOpenCrossCard={() => {}}
           lists={[]}
+          onMark={() => {}}
           onMove={() => {}}
           onOpenTag={() => {}}
         />
@@ -625,6 +631,7 @@ describe('CardDrawer comment draft', () => {
           onOpenCrossCard={() => {}}
           onOpenTag={() => {}}
           lists={[]}
+          onMark={() => {}}
           onMove={() => {}}
         />
       </EntityContext>
@@ -676,6 +683,7 @@ describe('CardDrawer editing', () => {
           onHover={() => {}}
           onOpenCrossCard={() => {}}
           lists={[]}
+          onMark={() => {}}
           onMove={() => {}}
           onOpenTag={() => {}}
         />

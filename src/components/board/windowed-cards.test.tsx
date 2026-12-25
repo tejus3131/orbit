@@ -84,6 +84,8 @@ const card = (id: string): CardView => ({
   number: null,
   resolved_at: null,
   resolved_by: null,
+  links: [],
+  claim: null,
   comment_count: 0,
   last_comment_at: null,
   priority: null,

@@ -42,6 +42,8 @@ export function boardQueueSentence(payload: BoardOpPayload, board: BoardSnapshot
       return `Delete card ${queueCardName(board, payload.cardId)}`;
     case 'resolve-card':
       return `${payload.resolved ? 'Resolve' : 'Reopen'} card ${queueCardName(board, payload.cardId)}`;
+    case 'mark-card':
+      return `Update card ${queueCardName(board, payload.cardId)}`;
     case 'comment-created':
       return `Comment on card ${queueCardName(board, payload.cardId)}`;
     case 'create-list':

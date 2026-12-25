@@ -10,6 +10,8 @@
 import { For, Show, createMemo } from 'solid-js';
 
 import { AgentBadge } from '../message-parts';
+import { LinkChip } from '../CardMarks';
+import { linkKey } from '../../../lib/card-links';
 import { DescriptionDiffEvent } from '../DescriptionDiffEvent';
 import { useEntities, type EntityStore } from '../../../lib/entity-store';
 import type { CardEventRow } from '../../../lib/boards';
@@ -86,6 +88,22 @@ export const eventLine = (row: CardEventRow) => {
       return 'created this card';
     case 'resolved':
       return 'marked this resolved';
+    case 'claimed':
+      return `started working on this as “${String(detail.label ?? 'an agent')}”`;
+    case 'released':
+      return `released this from “${String(detail.label ?? 'an agent')}”`;
+    case 'link_added':
+    case 'link_removed': {
+      const url = String(detail.url ?? '');
+      const key = linkKey(url);
+      if (!key) return 'changed the links';
+      return (
+        <>
+          {row.kind === 'link_added' ? 'added the link' : 'removed the link'}{' '}
+          <LinkChip link={{ url, key, title: detail.title as string | undefined }} />
+        </>
+      );
+    }
     case 'unresolved':
       return 'marked this unresolved';
     case 'moved':

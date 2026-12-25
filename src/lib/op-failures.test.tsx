@@ -97,6 +97,8 @@ const base = (): BoardSnapshot => ({
       number: 12,
       resolved_at: null,
       resolved_by: null,
+      links: [],
+      claim: null,
       comment_count: 0,
       last_comment_at: null,
       priority: null,
@@ -121,6 +123,7 @@ const BOARD_SAMPLES: Record<BoardOpPayload['kind'], BoardOpPayload> = {
   },
   'move-card': { kind: 'move-card', cardId: 'c1', listId: 'l2', position: 1 },
   'update-card': { kind: 'update-card', cardId: 'c1', title: 'Fix sign-in' },
+  'mark-card': { kind: 'mark-card', cardId: 'c1', change: { release: true } },
   'resolve-card': {
     kind: 'resolve-card',
     cardId: 'c1',

@@ -111,7 +111,7 @@ export const TOOLS: { name: string; args: string; returns: string; note?: string
     name: 'get_cards',
     args: 'list_id or board_id, status?, updated_since?, description_chars? or include_description?, cursor?, limit?',
     returns:
-      '{ items, next_cursor } — cards of one list or a whole board, in board order: number, title, list, priority, assignees, tags, comment count, when it last changed and the first line of the last comment',
+      '{ items, next_cursor } — cards of one list or a whole board, in board order: number, title, list, priority, assignees, tags, links, who has claimed it, comment count, when it last changed and the first line of the last comment',
     note: 'open cards only unless status is resolved or all; updated_since (ISO 8601) counts comments as changes',
   },
   {
@@ -156,9 +156,9 @@ export const TOOLS: { name: string; args: string; returns: string; note?: string
   },
   {
     name: 'create_card',
-    args: 'list_id, title, description?, priority?, tag_ids?',
+    args: 'list_id, title, description?, priority?, tag_ids?, links?',
     returns: 'card_id, number',
-    note: 'appended to the end of the list; priority: low | medium | high | urgent',
+    note: 'appended to the end of the list; priority: low | medium | high | urgent; links: [{ url, title? }], refused when another open card of the board has one of them',
   },
   {
     name: 'update_card',
@@ -190,6 +190,37 @@ export const TOOLS: { name: string; args: string; returns: string; note?: string
     args: 'card_id, list_id, position?',
     returns: '—',
     note: 'position omitted = append at the end (atomic, concurrency-safe); explicit position is absolute (whole numbers)',
+  },
+  {
+    name: 'claim_card',
+    args: 'card_id, ttl_seconds, label?, claim_token?',
+    returns: 'claim_token, expires_at, renewed',
+    note: 'says you are working on it: of several callers one gets it, the others hear who and until when; pass claim_token to renew; ends by itself after 30 to 86400 seconds, or when the card is resolved',
+  },
+  {
+    name: 'claim_next_card',
+    args: 'list_id, ttl_seconds, label?',
+    returns: 'claimed, claim_token, expires_at, card',
+    note: 'the highest-priority open card of the list that nobody has claimed; claimed: false when there is none',
+  },
+  {
+    name: 'release_card',
+    args: 'card_id, claim_token',
+    returns: 'released',
+    note: 'only the holder; a person can release any card in the web app',
+  },
+  {
+    name: 'add_card_link',
+    args: 'card_id, url, title?',
+    returns: 'added, links',
+    note: 'a pull request, issue or any page; one open card per link and board',
+  },
+  { name: 'remove_card_link', args: 'card_id, url', returns: 'removed, links' },
+  {
+    name: 'find_cards_by_link',
+    args: 'url, board_id?, status?',
+    returns: '{ items, next_cursor } — the cards with that link, with their board',
+    note: 'any page of a GitHub pull request finds it; open cards only unless status is resolved or all',
   },
   {
     name: 'resolve_card',

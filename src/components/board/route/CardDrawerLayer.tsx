@@ -31,6 +31,7 @@ export function CardDrawerLayer(props: {
   me: BoardSync['me'];
   setHover: BoardUi['setHover'];
   toggleResolve: BoardOps['toggleResolve'];
+  markCard: BoardOps['markCard'];
   moveCard: BoardOps['moveCard'];
   updateCard: BoardOps['updateCard'];
   postComment: BoardActions['postComment'];
@@ -89,6 +90,7 @@ export function CardDrawerLayer(props: {
                   props.setHover(null);
                 }}
                 onResolve={(cardIdNow, resolved) => props.toggleResolve(cardIdNow, resolved)}
+                onMark={props.markCard}
                 lists={props.view().lists}
                 onMove={(cardIdNow, listId) => {
                   // Out of the card, a move lands at the end of the list (W6).
