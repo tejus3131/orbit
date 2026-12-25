@@ -544,7 +544,7 @@ export function BoardColumn(props: {
                     props.onOpenCard(card.id, card.client_op);
                   }}
                   class={[
-                    `group relative border-orb-line transition-colors hover:border-orb-line-2 ${props.canEdit ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'} ${CARD} ${FOCUS}`,
+                    `group relative border-orb-line transition-colors hover:border-orb-line-2 cursor-pointer ${props.canEdit ? 'orb-held' : ''} ${CARD} ${FOCUS}`,
                     // Trello model: while dragged, the source card leaves the
                     // list (display:none — zero space) so the ghost is its ONLY
                     // representation; hover the original spot and the ghost is

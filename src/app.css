@@ -483,6 +483,12 @@ html[data-left='hidden'] .orb-rail {
 
 /* A choice in Appearance, off until turned on: the card takes a tint of its
    priority's flag. The word stays on the card, so colour is never alone. */
+/* A click opens a card and holding it picks it up, so the fist waits a moment. */
+.orb-held:active {
+  cursor: grabbing;
+  transition: cursor 1ms 150ms allow-discrete;
+}
+
 html {
   --orb-card-plain: var(--orb-surface);
 }
