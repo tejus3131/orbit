@@ -3,7 +3,7 @@
 // while the choice is "system", and subscribes to our own profile row so a
 // theme (or name/avatar) change on another device applies here instantly.
 import { revalidate } from '@solidjs/router';
-import { createEffect, onSettled } from 'solid-js';
+import { createEffect, createMemo, onSettled } from 'solid-js';
 
 import type { MeProfile } from '../lib/auth';
 import { applyPriorityColors } from '../lib/priority-colors';
@@ -11,7 +11,7 @@ import { browserClient } from '../lib/supabase-client';
 import { applyTheme, parseTheme, readThemeCookieClient, watchSystemTheme } from '../lib/theme';
 import { followAccount } from '../lib/theme-choice';
 
-/** A notice can be lost on its way, mostly the second of two quick changes. */
+/** A notice is best effort (0139): one more read after the last one heard. */
 const CONFIRM_MS = 2_000;
 /** Coming back to the page reads the profile again, at most this often. */
 const RETURN_MS = 5_000;
@@ -40,11 +40,13 @@ export function ThemeSync(props: { me: () => MeProfile | null }) {
   // targeted read of our own row is the truth. A theme change applies
   // instantly; any profile change refreshes `me` (name/avatar in the nav).
   // Keyed on who is signed in: the profile can arrive after this mounts.
+  // A memo, so reading the profile again does not end the watch.
+  const myId = createMemo(() => props.me()?.id ?? null);
   createEffect(
-    () => props.me()?.id ?? null,
-    (myId) => {
+    () => myId(),
+    (id) => {
       const client = browserClient();
-      if (!client || !myId) return;
+      if (!client || !id) return;
       let stopWatch: (() => void) | null = null;
       let disposed = false;
       let confirm: ReturnType<typeof setTimeout> | undefined;
@@ -63,7 +65,7 @@ export function ThemeSync(props: { me: () => MeProfile | null }) {
         const { createUserWatch } = await import('../lib/rt/user-watch');
         if (disposed) return;
         const watch = createUserWatch({
-          meId: () => myId,
+          meId: () => id,
           onProfile: () => {
             clearTimeout(confirm);
             confirm = setTimeout(read, CONFIRM_MS);
@@ -71,7 +73,7 @@ export function ThemeSync(props: { me: () => MeProfile | null }) {
               const { data } = await client
                 .from('accounts')
                 .select('theme')
-                .eq('id', myId)
+                .eq('id', id)
                 .maybeSingle();
               const theme = parseTheme(data?.theme);
               if (theme) followAccount(theme);
