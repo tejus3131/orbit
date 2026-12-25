@@ -121,11 +121,19 @@ workspace snapshot in `detail`).
 
 ## MCP surface
 
-There are 63 tools in `TOOLS` (`supabase/functions/mcp/tools.ts`,
+There are 70 tools in `TOOLS` (`supabase/functions/mcp/tools.ts`,
 assembled from the per-domain slices in `supabase/functions/mcp/tools/`). The
 per-feature specs list them. Every mutating tool returns the result of
 the change, never a silent null. Errors come back as
 `isError: true` text, not protocol errors.
+
+**Links people can open.** Every answer that names a card, a comment, a chat
+message, a list or a board carries `open_url`, the app's short link (`/s/…`) to
+that exact item, on this deployment's own address. It is added in one place
+(`supabase/functions/mcp/links.ts`), so a new tool has it from the start. A list
+opens its board; a notification opens its card or board, because it does not
+record which comment it is about. The link gives no access: opening it goes
+through sign-in and the usual checks.
 
 ## Network & failure behaviour
 

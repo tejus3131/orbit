@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { forwardAddress } from './addresses';
+import { shortPath } from '../../../supabase/functions/mcp/short-link';
 import { decodeShare, encodeShare, sharePath } from './share';
 
 // Bytes above 0x7f and below 0x10 are where a careless hex conversion breaks.
@@ -13,6 +14,15 @@ describe('shared links', () => {
     const code = encodeShare(`/b/${BOARD}?card=${CARD}`)!;
     expect(code.length).toBeLessThan(60);
     expect(decodeShare(code)).toBe(`/b/${BOARD}?card=${CARD}`);
+  });
+
+  it('is written the same way by the MCP server', () => {
+    const at = (card_id: string | null, message_id: string | null) =>
+      shortPath({ board_id: BOARD, card_id, message_id });
+    expect(at(null, null)).toBe(sharePath(`/b/${BOARD}`));
+    expect(at(CARD, null)).toBe(sharePath(`/b/${BOARD}?card=${CARD}`));
+    expect(at(CARD, WS)).toBe(sharePath(`/b/${BOARD}?card=${CARD}&comment=${WS}`));
+    expect(at(null, WS)).toBe(sharePath(`/b/${BOARD}?chat=${WS}`));
   });
 
   it('drops the workspace: the entry address finds it again', () => {

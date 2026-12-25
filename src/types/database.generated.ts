@@ -1216,6 +1216,11 @@ isOneToOne: false
 "mcp_leave_workspace":
 { Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
                            },
+"mcp_link_targets":
+{ Args: { "p_ids": (string)[] }; Returns: {
+              "board_id": string,"card_id": string,"id": string,"message_id": string
+            }[]
+                           },
 "mcp_list_board_messages":
 { Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
                            },
