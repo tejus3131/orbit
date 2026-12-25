@@ -281,7 +281,8 @@ export function BoardColumn(props: {
       }}
       onDrop={(event) => {
         event.preventDefault();
-        props.onDrop(indexAt(event.clientY), props.dragging);
+        // The shadow is the promise: the card lands where it stands.
+        props.onDrop(props.dropHint ?? indexAt(event.clientY), props.dragging);
       }}
     >
       <Show when={props.dropEdge}>
@@ -595,7 +596,7 @@ export function BoardColumn(props: {
               style={{ height: `${(props.cards.length - rendered().end) * estimate}px` }}
             />
           </Show>
-          <Show when={props.dropHint === props.cards.length && props.cards.length > 0}>
+          <Show when={props.dropHint === props.cards.length}>
             <Show
               when={props.draggedCard}
               fallback={
@@ -622,9 +623,7 @@ export function BoardColumn(props: {
               props.remoteDropHint === props.cards.length && props.remoteDropHint !== props.dropHint
             }
           >
-            {/* A peer hovering past the last card — no length guard, unlike
-              the local site: an empty column has no ringed source card to
-              signal the drag, so the preview is the only thing peers see. */}
+            {/* A peer hovering past the last card, or over an empty column. */}
             <Show
               when={props.remoteDragCard}
               fallback={

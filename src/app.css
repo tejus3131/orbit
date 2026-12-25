@@ -501,6 +501,8 @@ html[data-dragging] * {
   z-index: 80;
   margin: 0;
   pointer-events: none;
+  /* See-through, so the shadow it will land on shows under it. */
+  opacity: 0.85;
   background-color: var(--orb-surface);
   border-radius: var(--orb-radius-md);
   box-shadow: var(--orb-shadow-2);

@@ -41,7 +41,8 @@ fixes bumps the patch.
   left, like everyone else's
 - Orbit has its own small cursor. Appearance turns it off for a device
 - A card or list you drag stays in Orbit's hand until you let go, and Escape puts it
-  back
+  back. It lands where its shadow is, also when you let go between two lists, and an
+  empty list shows the shadow too
 - A card keeps its number, priority, comments and faces on one line at the bottom,
   with tags and links above
 - A card's Activity reads newest first, by day. It names who once for what they
