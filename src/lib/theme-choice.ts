@@ -24,19 +24,33 @@ function show(theme: Theme): void {
   writeThemeCookie(theme);
 }
 
+/** Another tab is saving a click of its own until then, so what the account
+ *  says is behind it. Bounded: that tab may close before it is done. */
+let elsewhereUntil = 0;
+const ELSEWHERE_MS = 10_000;
+
 // Tabs of one browser share the cookie, so a tab cannot learn from it that
 // another one changed the theme.
+type TabNews = { theme: Theme; saved: boolean };
 const tabs =
   typeof window === 'undefined' || typeof BroadcastChannel === 'undefined'
     ? null
     : new BroadcastChannel('orbit-theme');
+const tell = (news: TabNews) => tabs?.postMessage(news);
 if (tabs)
-  tabs.onmessage = (event: MessageEvent) => {
-    const theme = parseTheme(event.data);
+  tabs.onmessage = (event: MessageEvent<Partial<TabNews> | null>) => {
+    const theme = parseTheme(event.data?.theme);
     if (!theme) return;
-    // A click there is newer than ours still on its way, so ours ends on it.
-    if (saving) wanted = theme;
-    else kept = theme;
+    const saved = event.data?.saved === true;
+    if (saving) {
+      // A click there is newer than ours still on its way, so ours ends on
+      // it; what it saved before our click is not.
+      if (saved) return;
+      wanted = theme;
+    } else {
+      elsewhereUntil = saved ? 0 : Date.now() + ELSEWHERE_MS;
+      if (saved) kept = theme;
+    }
     show(theme);
   };
 
@@ -44,7 +58,7 @@ if (tabs)
  *  on its way to the account is newer; once it lands, the account is read
  *  again and comes back here, so nothing said meanwhile is missed. */
 export function followAccount(theme: Theme): void {
-  if (saving) return;
+  if (saving || Date.now() < elsewhereUntil) return;
   kept = theme;
   show(theme);
 }
@@ -59,9 +73,10 @@ async function save(): Promise<void> {
       await saveTheme(sending);
       kept = sending;
     }
+    tell({ theme: kept, saved: true });
   } catch (error) {
     show(kept);
-    tabs?.postMessage(kept);
+    tell({ theme: kept, saved: true });
     throw error;
   } finally {
     wanted = null;
@@ -73,8 +88,9 @@ async function save(): Promise<void> {
 /** Rejects when the account could not be reached; the theme is back then. */
 export function chooseTheme(theme: Theme): Promise<void> {
   wanted = theme;
+  elsewhereUntil = 0;
   show(theme);
-  tabs?.postMessage(theme);
+  tell({ theme, saved: false });
   saving ??= save();
   return saving;
 }

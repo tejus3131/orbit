@@ -53,8 +53,16 @@ it('follows another device, but not over a choice on its way', async () => {
 
 it('follows another tab, which shares the cookie', async () => {
   const tab = new BroadcastChannel('orbit-theme');
-  tab.postMessage('dark');
+  tab.postMessage({ theme: 'dark', saved: false });
   await vi.waitFor(() => expect(now()).toBe('dark'));
+  // That tab still saves: the account's older answer does not win.
+  followAccount('light');
+  expect(now()).toBe('dark');
+  tab.postMessage({ theme: 'dark', saved: true });
+  await vi.waitFor(() => {
+    followAccount('light');
+    expect(now()).toBe('light');
+  });
   tab.close();
 });
 
@@ -71,7 +79,7 @@ it("ends on another tab's click made while this one still saves", async () => {
   saveTheme.mockReturnValueOnce(new Promise<void>((resolve) => (landed = resolve)));
   const mine = chooseTheme('dark');
   const tab = new BroadcastChannel('orbit-theme');
-  tab.postMessage('light');
+  tab.postMessage({ theme: 'light', saved: false });
   await vi.waitFor(() => expect(now()).toBe('light'));
   landed();
   await mine;

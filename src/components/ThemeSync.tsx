@@ -11,6 +11,11 @@ import { browserClient } from '../lib/supabase-client';
 import { applyTheme, parseTheme, readThemeCookieClient, watchSystemTheme } from '../lib/theme';
 import { followAccount } from '../lib/theme-choice';
 
+/** A notice can be lost on its way, mostly the second of two quick changes. */
+const CONFIRM_MS = 2_000;
+/** Coming back to the page reads the profile again, at most this often. */
+const RETURN_MS = 5_000;
+
 export function ThemeSync(props: { me: () => MeProfile | null }) {
   createEffect(
     () => props.me()?.priority_colors ?? false,
@@ -42,6 +47,17 @@ export function ThemeSync(props: { me: () => MeProfile | null }) {
       if (!client || !myId) return;
       let stopWatch: (() => void) | null = null;
       let disposed = false;
+      let confirm: ReturnType<typeof setTimeout> | undefined;
+      let readAt = Date.now();
+      const read = () => {
+        readAt = Date.now();
+        void revalidate('me');
+      };
+      const onReturn = () => {
+        if (document.visibilityState === 'visible' && Date.now() - readAt > RETURN_MS) read();
+      };
+      document.addEventListener('visibilitychange', onReturn);
+      window.addEventListener('focus', onReturn);
       void (async () => {
         // The lazy chunk keeps the transport out of the shell's bundle.
         const { createUserWatch } = await import('../lib/rt/user-watch');
@@ -49,6 +65,8 @@ export function ThemeSync(props: { me: () => MeProfile | null }) {
         const watch = createUserWatch({
           meId: () => myId,
           onProfile: () => {
+            clearTimeout(confirm);
+            confirm = setTimeout(read, CONFIRM_MS);
             void (async () => {
               const { data } = await client
                 .from('accounts')
@@ -57,7 +75,7 @@ export function ThemeSync(props: { me: () => MeProfile | null }) {
                 .maybeSingle();
               const theme = parseTheme(data?.theme);
               if (theme) followAccount(theme);
-              void revalidate('me');
+              read();
             })();
           },
         });
@@ -66,6 +84,9 @@ export function ThemeSync(props: { me: () => MeProfile | null }) {
       })();
       return () => {
         disposed = true;
+        clearTimeout(confirm);
+        document.removeEventListener('visibilitychange', onReturn);
+        window.removeEventListener('focus', onReturn);
         stopWatch?.();
       };
     },
