@@ -57,3 +57,11 @@ it('follows another tab, which shares the cookie', async () => {
   await vi.waitFor(() => expect(now()).toBe('dark'));
   tab.close();
 });
+
+it('still listens and saves after choosing what the account already has', async () => {
+  await chooseTheme('light');
+  followAccount('dark');
+  expect(now()).toBe('dark');
+  await chooseTheme('light');
+  expect(saveTheme.mock.calls.flat()).toEqual(['light', 'light']);
+});

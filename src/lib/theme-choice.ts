@@ -33,7 +33,9 @@ const tabs =
 if (tabs)
   tabs.onmessage = (event: MessageEvent) => {
     const theme = parseTheme(event.data);
-    if (theme && !saving) show(theme);
+    if (!theme || saving) return;
+    kept = theme;
+    show(theme);
   };
 
 /** The account's theme arrived (first load, another device). A choice still
@@ -46,8 +48,11 @@ export function followAccount(theme: Theme): void {
 
 async function save(): Promise<void> {
   try {
-    while (wanted && wanted !== kept) {
-      const sending = wanted;
+    // Always sent once: another tab or device may have changed the account
+    // since this page last heard from it.
+    let sending: Theme | null = null;
+    while (wanted && wanted !== sending) {
+      sending = wanted;
       await saveTheme(sending);
       kept = sending;
     }
