@@ -2,7 +2,7 @@
 -- with a code, and only once. Everything else stays the agent's.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(24);
+select plan(27);
 
 create temp table ids (k text primary key, v uuid) on commit drop;
 insert into ids values
@@ -105,5 +105,14 @@ insert into ids select 'web', (public.mcp_add_comment(pg_temp.id('mia'), pg_temp
 reset role;
 select is((select connection_name from public.messages where id = pg_temp.id('web')), null, 'what is typed in Orbit names no connection');
 select is((select count(*)::int from public.messages where card_id = pg_temp.id('c') and body in ('x', 'again', 'late')), 0, 'no refused click left a trace');
+
+-- ── a card that waits without a question (0165) ─────────────────────────
+update public.api_tokens set workspace_ops = '{"*":["show_panel","panel_clicks"]}' where id = pg_temp.id('clicks-on');
+select pg_temp.mcp('unresolve_card', jsonb_build_object('card_id', pg_temp.id('c')));
+select pg_temp.mcp('set_card_status', jsonb_build_object('card_id', pg_temp.id('c'), 'line', 'Sign in', 'needs_you', true));
+insert into codes select 'clear', pg_temp.click(null, null)->>'code';
+select lives_ok($$select pg_temp.click(pg_temp.code('clear'), 'set_card_status', jsonb_build_object('card_id', pg_temp.id('c'), 'needs_you', false))$$, 'a click clears it');
+select is((select needs_you::text || '|' || status_line from public.cards where id = pg_temp.id('c')), 'false|Sign in', 'and leaves its line');
+select is((select agent from public.events where card_id = pg_temp.id('c') and kind = 'status_set' order by id desc limit 1), false, 'as the person');
 select * from finish();
 rollback;

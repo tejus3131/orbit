@@ -146,6 +146,9 @@ async function protocolCases(): Promise<void> {
         if (page?.mimeType !== 'text/html;profile=mcp-app') throw new Error(`${uri}: not a page`);
         if (/https?:\/\//.test(page.text)) throw new Error(`${uri}: names an outside address`);
       }
+      // An app connected before an update asks for the address it was given.
+      const older = await rpc(tokens.none!, 'resources/read', { uri: 'ui://orbit/panel/older' });
+      if (older.body.error) throw new Error('an older address has no page');
       const missing = await rpc(tokens.all!, 'resources/read', { uri: 'ui://orbit/nothing' });
       if ((missing.body.error as { code?: number } | undefined)?.code !== -32002) {
         throw new Error('an unknown page should be -32002');
