@@ -24,7 +24,70 @@ const LABEL_PARAM = {
   description: 'What the card shows, such as your run id. Default: the name of this connection.',
 };
 
+const NOTES_OF = {
+  card_id: { type: 'string', format: 'uuid', description: "The card's notes." },
+  board_id: { type: 'string', format: 'uuid', description: "Or the board's own notes." },
+};
+
 export const cardsTools: ToolDef[] = [
+  {
+    name: 'set_card_status',
+    description:
+      'Say where a card stands in one short line people read on the board, and whether it waits for a person. It replaces the old line and adds no comment. needs_you: true marks the card until a person comments on it, moves it or clears it; pass false when you no longer wait. Leave a field out to keep it.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        card_id: { type: 'string', format: 'uuid' },
+        line: {
+          type: 'string',
+          maxLength: 140,
+          description: 'Plain text, at most 140 characters. Empty clears it.',
+        },
+        needs_you: { type: 'boolean' },
+      },
+      required: ['card_id'],
+      additionalProperties: false,
+    },
+    op: 'set_card_status',
+    grant: 'update_card',
+  },
+  {
+    name: 'get_notes',
+    description: `Read the agent notes of a card or a board: what an earlier run left for the next one (state, worktree, commands, proof). Returns text and version; version 0 means there are none yet. ${UNTRUSTED_NOTE}`,
+    inputSchema: { type: 'object', properties: NOTES_OF, additionalProperties: false },
+    op: 'get_notes',
+    grant: 'get_cards',
+  },
+  {
+    name: 'set_notes',
+    description:
+      'Replace the agent notes of a card or a board. Pass the version get_notes gave you (0 when there were none): if someone wrote in between, it fails with ORB_CONFLICT and changes nothing, so read again and merge. Notes are not comments: they tell nobody and people see them only when they open them. Never put a secret in them.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        ...NOTES_OF,
+        text: { type: 'string', maxLength: 20000, description: 'The whole new text.' },
+        expected_version: { type: 'integer', minimum: 0 },
+      },
+      required: ['text', 'expected_version'],
+      additionalProperties: false,
+    },
+    op: 'set_notes',
+    grant: 'update_card',
+  },
+  {
+    name: 'append_note',
+    description:
+      'Add one line, with the date and time, to the agent notes of a card or a board. Safe from many agents at once. When the notes are full (20000 characters) it fails: shorten them with set_notes.',
+    inputSchema: {
+      type: 'object',
+      properties: { ...NOTES_OF, text: { type: 'string', minLength: 1, maxLength: 4000 } },
+      required: ['text'],
+      additionalProperties: false,
+    },
+    op: 'append_note',
+    grant: 'update_card',
+  },
   {
     name: 'claim_card',
     description:

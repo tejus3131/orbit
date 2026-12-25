@@ -27,6 +27,8 @@ const card = (overrides: Partial<CardView> = {}): CardView => ({
   resolved_by: null,
   links: [],
   claim: null,
+  status_line: '',
+  needs_you: false,
   comment_count: 0,
   last_comment_at: null,
   priority: null,
@@ -114,5 +116,15 @@ describe('CardFace (#134 surface switch)', () => {
     // name resolves from the store's tag row (phase 1), never the slice.
     expect(h.container.textContent).toContain('#ingested-name');
     h.unmount();
+  });
+
+  it('says where the card stands and that it waits for a person', () => {
+    const h = harness(card({ status_line: 'Fix is in review', needs_you: true }));
+    expect(h.container.querySelector('[data-status-line]')?.textContent).toBe('Fix is in review');
+    expect(h.container.querySelector('[data-needs-you]')).not.toBeNull();
+    h.unmount();
+    const calm = harness(card());
+    expect(calm.container.querySelector('[data-status-line], [data-needs-you]')).toBeNull();
+    calm.unmount();
   });
 });

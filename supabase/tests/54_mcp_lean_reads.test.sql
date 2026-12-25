@@ -74,7 +74,7 @@ select is(cardinality(pg_temp.numbers(pg_temp.board_cards('{"status":"all"}'))),
 select is(pg_temp.numbers(pg_temp.mcp('mia', 'get_cards', jsonb_build_object('list_id', pg_temp.id('l1')))),
           array[pg_temp.num('a'), pg_temp.num('b')], 'one list: its open cards');
 select is(pg_temp.keys(pg_temp.board_cards()->'items'->0),
-          array['assignees','claim','comments','id','last_comment','last_comment_at','links','list','list_id','number','position','priority','resolved_at','tags','title','updated_at'],
+          array['assignees','claim','comments','id','last_comment','last_comment_at','links','list','list_id','needs_you','number','position','priority','resolved_at','status_line','tags','title','updated_at'],
           'a list row is the brief, nothing else');
 select is(pg_temp.board_cards('{"include_description":true}')->'items'->0->>'description', 'long text a',
           'the description comes when asked for');

@@ -12,6 +12,7 @@ import { TagInput } from '../TagInput';
 import { renderMarkdown, type MarkdownContext } from '../../../lib/markdown';
 import type { CardView, CrossCard, ListRow } from '../../../lib/boards';
 import type { Member, TeamView } from '../../../lib/workspaces';
+import { AgentNotes } from '../AgentNotes';
 import { CardLinksRow } from './CardLinksRow';
 import type { CardMark } from '../../../lib/card-links';
 import type { CardDrawerProps } from './types';
@@ -357,6 +358,9 @@ export function DetailsPanel(props: {
           </Show>
         </Show>
       </div>
+      <Show when={props.card?.number ? props.card.id : null}>
+        {(id) => <AgentNotes subject={{ card_id: id() }} canEdit={props.canEdit} />}
+      </Show>
     </div>
   );
 }

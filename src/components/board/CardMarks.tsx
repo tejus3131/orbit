@@ -45,6 +45,19 @@ export function ClaimMark(props: { claim: CardClaim }) {
   );
 }
 
+/** An agent waits for a person here. */
+export function NeedsYouMark() {
+  return (
+    <span
+      data-needs-you
+      class="inline-flex shrink-0 items-center gap-orb-1 rounded-orb-xs bg-orb-warning-tint px-1.5 py-0.5 text-orb-xs font-medium text-orb-text"
+    >
+      <Icon name="warning-circle" />
+      Needs you
+    </span>
+  );
+}
+
 /** One link. Opening it never opens or drags the card under it. */
 export function LinkChip(props: ParentProps & { link: CardLink }) {
   return (

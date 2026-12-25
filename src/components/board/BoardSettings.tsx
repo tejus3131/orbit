@@ -9,6 +9,7 @@ import { type Member, type WorkspaceDetail } from '../../lib/workspaces';
 import { setBoardTeamAccess } from '../../lib/teams';
 import { errorMessage } from '../../lib/error-message';
 import { useOffline } from '../../lib/use-offline';
+import { AgentNotes } from './AgentNotes';
 import { refusedOffline } from '../OfflineToast';
 import { OfflineNote } from '../OfflineNote';
 
@@ -199,6 +200,10 @@ export function BoardSettings(props: {
           </Show>
         </Show>
       </section>
+
+      <div class="mt-6">
+        <AgentNotes subject={{ board_id: props.boardId }} canEdit={props.canEdit} />
+      </div>
 
       {/* ── per-member access to this board ──────────────────────────── */}
       <section class="mt-6">

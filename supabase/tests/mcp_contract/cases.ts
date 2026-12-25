@@ -38,6 +38,10 @@ export const ALL_TOOLS: string[] = [
   'create_tag',
   'rename_tag',
   'merge_tags',
+  'set_card_status',
+  'get_notes',
+  'set_notes',
+  'append_note',
   'claim_card',
   'claim_next_card',
   'release_card',
@@ -955,6 +959,54 @@ export const CASES: Record<string, ToolCases> = {
       code: 'VALIDATION',
     },
     scope: { args: () => ({ emoji: '🚀' }), token: 'none', code: 'OUT_OF_SCOPE' },
+  },
+  set_card_status: {
+    happy: {
+      args: () => ({ card_id: world.card, line: 'Waiting for review', needs_you: true }),
+      check: (d) =>
+        assert(d.status_line === 'Waiting for review' && d.needs_you === true, 'status mismatch'),
+    },
+    invalid: { args: () => ({ card_id: world.card, line: 'x'.repeat(141) }), code: 'VALIDATION' },
+    scope: {
+      args: () => ({ card_id: world.card2b, line: 'x' }),
+      token: 'readOnly',
+      code: 'OUT_OF_SCOPE',
+    },
+  },
+  get_notes: {
+    happy: {
+      args: () => ({ card_id: world.card }),
+      check: (d) => assert(d.version === 0 && d.text === '', 'notes before any were written'),
+    },
+    invalid: { args: () => ({}), code: 'VALIDATION' },
+    scope: { args: () => ({ card_id: world.card }), token: 'none', code: 'OUT_OF_SCOPE' },
+  },
+  set_notes: {
+    happy: {
+      args: () => ({ card_id: world.card, text: 'state: started', expected_version: 0 }),
+      check: (d) => assert(d.version === 1, 'the first version is 1'),
+    },
+    invalid: {
+      args: () => ({ card_id: world.card, text: 'again', expected_version: 0 }),
+      code: 'CONFLICT',
+    },
+    scope: {
+      args: () => ({ card_id: world.card2b, text: 'x', expected_version: 0 }),
+      token: 'readOnly',
+      code: 'OUT_OF_SCOPE',
+    },
+  },
+  append_note: {
+    happy: {
+      args: () => ({ board_id: world.board, text: 'a board note' }),
+      check: (d) => assert(typeof d.version === 'number', 'no version'),
+    },
+    invalid: { args: () => ({ card_id: world.card, text: '  ' }), code: 'VALIDATION' },
+    scope: {
+      args: () => ({ card_id: world.card2b, text: 'x' }),
+      token: 'readOnly',
+      code: 'OUT_OF_SCOPE',
+    },
   },
   add_card_link: {
     happy: {

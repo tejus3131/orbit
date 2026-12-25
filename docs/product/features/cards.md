@@ -49,6 +49,19 @@ board but is never lost, and I can bring it back."
   reopening one can leave two cards with a link: nothing is taken away. Only
   `http(s)` addresses without a login in them are links; the table refuses
   the rest. A link does not show the state of its pull request.
+- **Status line and "needs you"** (`0158`): `cards.status_line` is one line of
+  plain text, 140 characters at most, and `cards.needs_you` says the card
+  waits for a person. `set_card_status` sets both and adds no comment; a
+  change is in the activity. The mark goes when a person comments, moves the
+  card to another list or clears it, and when the card is resolved. An
+  agent's own comment or move leaves it: triggers on the tables decide, so
+  every way of writing counts. Nobody is notified.
+- **Agent notes** (`0158`): one document per card and per board in
+  `agent_notes`, 20,000 characters at most. They are not comments: not
+  counted, not in the activity, no notification, and `updated_since` does not
+  see them. A write names the version it read and is refused when that is old.
+  Reading them takes view access, writing them edit access. They load when
+  opened, so they need a connection.
 - **Claims** (`0155`): `cards.claim` says which agent works on the card and
   until when (30 seconds to 24 hours). One `UPDATE` takes it, so two agents
   never both get it. An expired claim counts as none, everywhere, without a
@@ -69,6 +82,13 @@ the timeline-and-events spec (part 2 of the product docs).
 
 - Card faces in columns (`CardFace.tsx`). Drag and drop between and
   within lists (`card-drop.ts`).
+- A card shows its status line under the title and a "Needs you" mark. While
+  any card has the mark, the board header shows how many, and filters to them
+  (`?needs=you`).
+- "Agent notes" is folded away at the end of the card's details, and of the
+  board's settings (`AgentNotes.tsx`). A person with edit access can change
+  them; when an agent wrote in between, the text stays and saving again is a
+  choice.
 - A card shows its first two links and, while an agent holds it, a robot with
   the agent's label (`CardMarks.tsx`). It goes by itself when the claim ends.
 - The card drawer (`CardDrawer.tsx`): title, links and claim
@@ -89,8 +109,9 @@ descriptions, with `updated_at` — comments and timeline entries count — and 
 first line of the last comment; `updated_since` and `description_chars` narrow
 them, `0154`), `get_card` (one card in full, by id or number, `0152`),
 `get_card_events`, `resolve_card`, `unresolve_card`, `claim_card`,
-`claim_next_card`, `release_card`, `add_card_link`, `remove_card_link` (these
-five come with `update_card`) and `find_cards_by_link` (comes with
+`claim_next_card`, `release_card`, `add_card_link`, `remove_card_link`,
+`set_card_status`, `set_notes`, `append_note` (these eight come with
+`update_card`), `get_notes` (comes with `get_cards`) and `find_cards_by_link` (comes with
 `get_cards`). Permission group
 `cards`: `read`, `create`, `update` (update + move), and `delete`, which
 is labelled "Resolve cards" and grants `resolve_card` / `unresolve_card`.

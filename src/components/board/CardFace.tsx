@@ -12,7 +12,7 @@
 // snapshot fallback — never the reverse.
 import { For, Show } from 'solid-js';
 
-import { ClaimMark, LinkChip, useLiveClaim } from './CardMarks';
+import { ClaimMark, LinkChip, NeedsYouMark, useLiveClaim } from './CardMarks';
 import { AssigneeAvatar, useAssigneeName } from './AssigneeAvatar';
 import { Icon } from '../ui/Icon';
 import { PriorityPill } from '../PriorityPill';
@@ -48,7 +48,17 @@ export function CardFace(props: { card: CardView; members: Member[] }) {
   return (
     <>
       <p class="break-words pr-orb-5 text-orb-base text-orb-text">{card().title}</p>
+      <Show when={card().status_line}>
+        {(line) => (
+          <p data-status-line class="mt-orb-1 break-words text-orb-sm text-orb-text-2">
+            {line()}
+          </p>
+        )}
+      </Show>
       <div class="mt-orb-2 flex flex-wrap items-center gap-orb-2 text-orb-xs text-orb-text-3 empty:hidden">
+        <Show when={card().needs_you}>
+          <NeedsYouMark />
+        </Show>
         <Show when={card().number}>
           {(number) => <span class="tabular-nums">#{number()}</span>}
         </Show>

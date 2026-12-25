@@ -111,13 +111,14 @@ export const TOOLS: { name: string; args: string; returns: string; note?: string
     name: 'get_cards',
     args: 'list_id or board_id, status?, updated_since?, description_chars? or include_description?, cursor?, limit?',
     returns:
-      '{ items, next_cursor } — cards of one list or a whole board, in board order: number, title, list, priority, assignees, tags, links, who has claimed it, comment count, when it last changed and the first line of the last comment',
+      '{ items, next_cursor } — cards of one list or a whole board, in board order: number, title, list, priority, assignees, tags, links, its status line and whether it needs a person, who has claimed it, comment count, when it last changed and the first line of the last comment',
     note: 'open cards only unless status is resolved or all; updated_since (ISO 8601) counts comments as changes',
   },
   {
     name: 'get_card',
     args: 'card_id, or board_id + number',
-    returns: 'one card in full: description, assignees and tags with ids, board, dates',
+    returns:
+      'one card in full: description, assignees and tags with ids, board, dates, notes_version when it has agent notes',
     note: 'finds resolved cards too; comes with the permission to read cards',
   },
   {
@@ -201,6 +202,30 @@ export const TOOLS: { name: string; args: string; returns: string; note?: string
     args: 'card_id, list_id, position?',
     returns: '—',
     note: 'position omitted = append at the end (atomic, concurrency-safe); explicit position is absolute (whole numbers)',
+  },
+  {
+    name: 'set_card_status',
+    args: 'card_id, line?, needs_you?',
+    returns: 'status_line, needs_you',
+    note: 'one line people read on the board, up to 140 characters, and a mark that you wait for a person; a comment, a move or a click by a person clears the mark; adds no comment',
+  },
+  {
+    name: 'get_notes',
+    args: 'card_id or board_id',
+    returns: 'text, version, updated_at, author_name, connection_name',
+    note: 'what agents keep for their next run; version 0: none yet',
+  },
+  {
+    name: 'set_notes',
+    args: 'card_id or board_id, text, expected_version',
+    returns: 'version',
+    note: 'replaces them, up to 20,000 characters; refused when they changed since expected_version; notifies nobody',
+  },
+  {
+    name: 'append_note',
+    args: 'card_id or board_id, text',
+    returns: 'version',
+    note: 'adds one line with the date and time',
   },
   {
     name: 'claim_card',
