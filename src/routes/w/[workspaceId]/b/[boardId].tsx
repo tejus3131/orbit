@@ -25,6 +25,7 @@ import { createBoardCommands } from '../../../../components/board/route/create-b
 import { createBoardActions } from '../../../../components/board/route/create-board-actions';
 import { createBoardOps } from '../../../../components/board/route/create-board-ops';
 import { createBoardSync } from '../../../../components/board/route/create-board-sync';
+import { createWaiting } from '../../../../components/board/route/waiting-cards';
 import { createBoardUi } from '../../../../components/board/route/create-board-ui';
 import { createWorkspaceSync } from '../../../../components/board/route/create-workspace-sync';
 
@@ -93,6 +94,7 @@ function BoardPage(props: RouteProps<'/w/:workspaceId/b/:boardId'> & { onSeeded:
   const actions = createBoardActions(props, sync, ws);
   createBoardCommands(props, sync, ui, ops);
   const filters = createBoardFilters(sync, actions.detail);
+  const waiting = createWaiting(sync);
 
   // The engine painted a real snapshot: this board is on this device
   // now (memory and cache) — the offline gate (#255) must never block
@@ -155,6 +157,7 @@ function BoardPage(props: RouteProps<'/w/:workspaceId/b/:boardId'> & { onSeeded:
             canEdit={ops.canEdit}
             panel={ui.panel}
             openPanel={ui.openPanel}
+            waiting={() => waiting().length}
             chatUnread={ui.chatUnread}
             setChatUnread={ui.setChatUnread}
             renamingBoard={ui.renamingBoard}
@@ -162,7 +165,7 @@ function BoardPage(props: RouteProps<'/w/:workspaceId/b/:boardId'> & { onSeeded:
             renameBoard={ops.renameBoard}
             filters={filters}
             detail={actions.detail}
-            onNewCard={() => ui.setNewCard(props.params.boardId)}
+            onNewCard={() => ui.setNewCard({ boardId: props.params.boardId })}
           />
           <FilterChips state={filters} detail={actions.detail} />
 
@@ -172,7 +175,6 @@ function BoardPage(props: RouteProps<'/w/:workspaceId/b/:boardId'> & { onSeeded:
             presence={sync.presence}
             engine={sync.engine}
             canEdit={ops.canEdit}
-            addCard={ops.addCard}
             addList={ops.addList}
             moveCard={ops.moveCard}
             removeList={ops.removeList}
@@ -188,8 +190,6 @@ function BoardPage(props: RouteProps<'/w/:workspaceId/b/:boardId'> & { onSeeded:
             dropHint={ui.dropHint}
             dragHeight={ui.dragHeight}
             setDropHint={ui.setDropHint}
-            addingIn={ui.addingIn}
-            setAddingIn={ui.setAddingIn}
             collapsedLists={ui.collapsedLists}
             toggleListCollapse={ui.toggleListCollapse}
             onDragStart={ui.onDragStart}
@@ -200,7 +200,14 @@ function BoardPage(props: RouteProps<'/w/:workspaceId/b/:boardId'> & { onSeeded:
         </main>
       </Show>
 
-      <BoardPanels boardId={props.params.boardId} sync={sync} ui={ui} ops={ops} actions={actions} />
+      <BoardPanels
+        boardId={props.params.boardId}
+        sync={sync}
+        ui={ui}
+        ops={ops}
+        actions={actions}
+        onCardAdded={filters.keep}
+      />
 
       {/* The failure toasts ride a lazy chunk (route-chunk budget) and
           mount only when a failed op exists — a failure-path surface,

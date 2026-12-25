@@ -4,6 +4,7 @@
 import { expect, test, type Page } from './support/test';
 
 import {
+  addCard,
   card,
   column,
   gotoHydrated,
@@ -70,7 +71,7 @@ test('offline: the board, its cards and chat read, and nothing can be changed', 
 
   await test.step('the board: no add, rename, resolve or drag', async () => {
     await expect(page.getByText('Offline · read only')).toBeVisible();
-    await expect(page.getByRole('button', { name: '+ Add card' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Add card', exact: true })).toHaveCount(0);
     await expect(page.getByRole('button', { name: '+ Add list' })).toHaveCount(0);
     await expect(page.getByTitle(/Resolve card/)).toHaveCount(0);
     await expect(card(page, 'Seed card 1')).not.toHaveAttribute('draggable', 'true');
@@ -89,7 +90,7 @@ test('offline: the board, its cards and chat read, and nothing can be changed', 
 
   await test.step('reconnect: editing returns without a reload', async () => {
     await context.setOffline(false);
-    await expect(column(page, 'To do').getByRole('button', { name: '+ Add card' })).toBeVisible({
+    await expect(page.getByRole('button', { name: 'Add card', exact: true })).toBeVisible({
       timeout: 20_000,
     });
   });
@@ -132,9 +133,7 @@ test('a change being sent when the connection drops is kept, and can be cancelle
   await dropMidSend(context, title);
 
   const wip = column(page, 'In progress');
-  await wip.getByRole('button', { name: '+ Add card' }).click();
-  await wip.getByPlaceholder('Card title…').fill(title);
-  await wip.getByRole('button', { name: 'Add', exact: true }).click();
+  await addCard(wip, title);
 
   const banner = page.getByRole('button', {
     name: 'Offline — read only · 1 change will send when you reconnect',
@@ -147,7 +146,7 @@ test('a change being sent when the connection drops is kept, and can be cancelle
   await expect(card(page, title)).toHaveCount(0);
   await context.setOffline(false);
   // Editing returns (this column's composer was left open, so ask another).
-  await expect(column(page, 'To do').getByRole('button', { name: '+ Add card' })).toBeVisible({
+  await expect(page.getByRole('button', { name: 'Add card', exact: true })).toBeVisible({
     timeout: 20_000,
   });
   await expect(card(page, title)).toHaveCount(0);

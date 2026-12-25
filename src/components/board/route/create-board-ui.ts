@@ -33,6 +33,9 @@ import { grantGrowsBoardContext } from '../../../lib/workspace-ops';
 import type { BoardSync } from './create-board-sync';
 import type { WorkspaceSync } from './create-workspace-sync';
 
+/** What the side panel can show when no card is open in it. */
+export type BoardTab = 'chat' | 'settings' | 'needs';
+
 export function createBoardUi(
   props: RouteProps<'/w/:workspaceId/b/:boardId'>,
   sync: BoardSync,
@@ -50,7 +53,10 @@ export function createBoardUi(
     const open = panelOf(location.pathname, location.search);
     return open?.boardId === props.params.boardId ? open : null;
   };
-  const show = (open: { card?: string; chat?: string; settings?: boolean }, replace = false) => {
+  const show = (
+    open: { card?: string; chat?: string; settings?: boolean; needs?: boolean },
+    replace = false,
+  ) => {
     const target = withPanel(location.pathname, location.search, props.params.boardId, open);
     if (target !== location.pathname + location.search) navigate(target, { replace });
   };
@@ -392,9 +398,8 @@ export function createBoardUi(
       navigate(`${location.pathname}?${query}`, { replace: true });
     },
   );
-  const [addingIn, setAddingIn] = createSignal<string | null>(null);
   // The board the form was opened on: this page outlives a move to another.
-  const [newCard, setNewCard] = createSignal<string | null>(null);
+  const [newCard, setNewCard] = createSignal<{ boardId: string; listId?: string } | null>(null);
   const [renamingBoard, setRenamingBoard] = createSignal(false);
 
   // The shared panel's user-set width (per-device, localStorage).
@@ -435,17 +440,20 @@ export function createBoardUi(
   // their own; they live in create-board-ops.ts.)
 
   // ── board settings: who's in, who can do what ─────────────────────────
-  // One side panel, two tabs (chat + settings) — full height either way.
+  // One side panel, its tabs — full height either way.
   // Switching tabs updates the step; opening adds one.
-  const panel = (): 'chat' | 'settings' | null =>
-    mine()?.card ? null : mine()?.chat ? 'chat' : mine()?.settings ? 'settings' : null;
-  const switchPanel = (tab: 'chat' | 'settings' | null) => {
+  const panel = (): BoardTab | null => {
+    const open = mine();
+    if (!open || open.card) return null;
+    return open.chat ? 'chat' : open.settings ? 'settings' : 'needs';
+  };
+  const switchPanel = (tab: BoardTab | null) => {
     if (!tab) return close();
     setHover(null);
-    show(tab === 'chat' ? { chat: '1' } : { settings: true }, panel() !== null);
+    show(tab === 'chat' ? { chat: '1' } : { [tab]: true }, panel() !== null);
   };
   const setPanel = switchPanel;
-  const openPanel = (tab: 'chat' | 'settings') => switchPanel(panel() === tab ? null : tab);
+  const openPanel = (tab: BoardTab) => switchPanel(panel() === tab ? null : tab);
   // While the chat tab is open, this board is "on screen": its fresh
   // mention/chat rows are quietly read instead of toasting.
   createEffect(
@@ -603,8 +611,6 @@ export function createBoardUi(
     openCardOp,
     openCard,
     openCardResolvedId,
-    addingIn,
-    setAddingIn,
     newCard,
     setNewCard,
     renamingBoard,

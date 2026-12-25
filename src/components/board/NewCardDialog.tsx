@@ -59,6 +59,8 @@ export function NewCardDialog(props: {
   board: { id: string; name: string };
   workspaceId: string;
   lists: ListRow[];
+  /** The list to start on, over the one a draft was for. */
+  listId?: string;
   cards: CardView[];
   crossCards: CrossCard[];
   workspaceBoards: { id: string; name: string }[];
@@ -73,7 +75,10 @@ export function NewCardDialog(props: {
   const boardId = untrack(() => props.board.id);
   // The plain value beside the signal: a signal write lags the keystroke, and
   // Enter right after typing must send what was typed.
-  let now = readDraft(boardId);
+  let now = untrack(() => {
+    const kept = readDraft(boardId);
+    return props.listId ? { ...kept, listId: props.listId } : kept;
+  });
   const [draft, setDraft] = createSignal(now);
   const [picking, setPicking] = createSignal(false);
   const [link, setLink] = createSignal('');

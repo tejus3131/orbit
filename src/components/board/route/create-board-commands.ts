@@ -7,7 +7,6 @@ import { provideCommands, type Command } from '../../../lib/commands/registry';
 import { boardPath } from '../../../lib/nav/addresses';
 import { visit } from '../../../lib/nav/places';
 import { showToast } from '../../../lib/toasts';
-import { focusQuickAdd } from '../QuickAdd';
 import type { BoardOps } from './create-board-ops';
 import type { BoardSync } from './create-board-sync';
 import type { BoardUi } from './create-board-ui';
@@ -65,29 +64,26 @@ export function createBoardCommands(
           title: 'Board settings and sharing',
           run: () => ui.switchPanel('settings'),
         },
+        {
+          id: 'board.needs-you',
+          group: 'Do',
+          title: 'What needs you on this board',
+          run: () => ui.switchPanel('needs'),
+        },
         { id: 'link.copy', group: 'Do', title: 'Copy link', run: copyLink },
       ];
-      const firstList = sync.view().lists[0];
-      if (firstList && ops.canEdit()) {
-        commands.push({
-          id: 'card.form',
-          group: 'Create',
-          title: 'New card with details',
-          run: () => ui.setNewCard(props.params.boardId),
-        });
+      if (sync.view().lists.length > 0 && ops.canEdit()) {
         commands.push({
           id: 'card.new',
           group: 'Create',
           title: 'New card',
           keys: 'c',
-          // The list the pointer or focus is in, else the first one.
+          // Starts on the list the pointer or focus is in.
           run: () => {
             const at = document.querySelector<HTMLElement>(
               '[data-column]:focus-within, [data-column]:hover',
             );
-            const listId = at?.dataset.column ?? firstList.id;
-            if (ui.collapsedLists().has(listId)) ui.toggleListCollapse(listId);
-            if (!focusQuickAdd(listId)) ui.setAddingIn(listId);
+            ui.setNewCard({ boardId: props.params.boardId, listId: at?.dataset.column });
           },
         });
       }

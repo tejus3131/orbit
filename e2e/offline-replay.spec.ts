@@ -6,7 +6,15 @@
 // a list, a card comment, a board chat message.
 import { expect, test, type BrowserContext, type Page } from './support/test';
 
-import { card, column, gotoHydrated, liveBoard, scrollToCard, BOARDS_PATH } from './support/board';
+import {
+  addCard,
+  card,
+  column,
+  gotoHydrated,
+  liveBoard,
+  scrollToCard,
+  BOARDS_PATH,
+} from './support/board';
 import { BOARDS, authFile } from './support/seed';
 
 /** How many changes are still waiting in the device's queue. */
@@ -83,9 +91,7 @@ test('a create whose reply is lost is sent again and lands once', async ({ brows
   const setup = await context.newPage();
   await gotoHydrated(setup, boardUrl);
   const todo = column(setup, 'To do');
-  await todo.getByRole('button', { name: '+ Add card' }).click();
-  await todo.getByPlaceholder('Card title…').fill(cardTitle);
-  await todo.getByRole('button', { name: 'Add', exact: true }).click();
+  await addCard(todo, cardTitle);
   await expect(card(setup, cardTitle).getByText('Syncing')).toHaveCount(0, { timeout: 15_000 });
   await setup.close();
 

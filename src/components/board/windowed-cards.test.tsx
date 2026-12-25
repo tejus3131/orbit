@@ -116,14 +116,10 @@ const harness = (cards: CardView[], extra: { dropHint?: number | null } = {}) =>
         canEdit
         isSaving={() => false}
         wasReverted={() => false}
-        adding={false}
         onDragStart={vi.fn()}
         onDragEnd={vi.fn()}
         onDrop={vi.fn()}
         onHover={vi.fn()}
-        onAdd={vi.fn()}
-        onCancelAdd={vi.fn()}
-        onSubmitAdd={vi.fn()}
         onRemove={vi.fn()}
         onRename={vi.fn()}
         onOpenCard={vi.fn()}

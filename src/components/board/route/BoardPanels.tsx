@@ -13,6 +13,7 @@ import type { BoardOps } from './create-board-ops';
 import type { BoardSync } from './create-board-sync';
 import type { BoardUi } from './create-board-ui';
 import { DetailHoverCard, NewCardDialog, SidePanel } from './lazy-panels';
+import { createWaiting } from './waiting-cards';
 import { showListEnd } from './reveal-column';
 
 /** A card the loaded board never shows is said out loud, after a moment: a
@@ -57,8 +58,11 @@ export function BoardPanels(props: {
   ui: BoardUi;
   ops: BoardOps;
   actions: BoardActions;
+  /** A card I add while filtered stays visible. */
+  onCardAdded: (clientOp: string) => void;
 }) {
   const { sync, ui, ops, actions } = props;
+  const waiting = createWaiting(sync);
   return (
     <>
       <MissingCard boardId={props.boardId} sync={sync} ui={ui} />
@@ -91,11 +95,12 @@ export function BoardPanels(props: {
         panelWidth={ui.panelWidth}
       />
 
-      <Show when={ui.newCard() === props.boardId}>
+      <Show when={ui.newCard()?.boardId === props.boardId}>
         <NewCardDialog
           board={{ id: props.boardId, name: sync.view().board.name }}
           workspaceId={sync.view().board.workspace_id ?? ''}
           lists={sync.view().lists}
+          listId={ui.newCard()?.listId}
           cards={sync.view().cards}
           crossCards={ui.crossCards()}
           workspaceBoards={ui.workspaceBoards()}
@@ -105,7 +110,8 @@ export function BoardPanels(props: {
           canEdit={ops.canEdit()}
           onAdd={(listId, title, extra) => {
             if (ui.collapsedLists().has(listId)) ui.toggleListCollapse(listId);
-            ops.addCard(listId, title, extra);
+            const { clientOp } = ops.addCard(listId, title, extra);
+            props.onCardAdded(clientOp);
             showListEnd(listId);
           }}
           onClose={() => ui.setNewCard(null)}
@@ -162,6 +168,8 @@ export function BoardPanels(props: {
         changeAccess={actions.changeAccess}
         retireBoard={actions.retireBoard}
         toggleResolve={ops.toggleResolve}
+        markCard={ops.markCard}
+        waiting={waiting}
       />
     </>
   );

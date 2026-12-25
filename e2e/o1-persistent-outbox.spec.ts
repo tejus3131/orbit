@@ -14,7 +14,7 @@
 // card's slice).
 import { expect, test, type Route } from './support/test';
 
-import { card, column, gotoHydrated, scrollToCard } from './support/board';
+import { addCard, card, column, gotoHydrated, scrollToCard } from './support/board';
 import { BOARDS, authFile } from './support/seed';
 
 test.use({ storageState: authFile('owner') });
@@ -29,9 +29,7 @@ test('unsent edits park, survive a reload, and drain exactly once', async ({ pag
   await test.step('open the seeded board and add a card online', async () => {
     await gotoHydrated(page, boardUrl);
     const todo = column(page, 'To do');
-    await todo.getByRole('button', { name: '+ Add card' }).click();
-    await todo.getByPlaceholder('Card title…').fill(title);
-    await todo.getByRole('button', { name: 'Add', exact: true }).click();
+    await addCard(todo, title);
     // The durable echo before going offline: the write must be on the
     // server, so the journey queues EDITS, not a create racing itself.
     await expect(card(page, title).getByText('Syncing')).toHaveCount(0);
@@ -67,9 +65,7 @@ test('unsent edits park, survive a reload, and drain exactly once', async ({ pag
     await expect(card(page, renamed).getByText('Syncing')).toBeVisible();
     await drawer.getByRole('button', { name: 'Close', exact: true }).click();
 
-    await todo.getByRole('button', { name: '+ Add card' }).click();
-    await todo.getByPlaceholder('Card title…').fill(offlineCard);
-    await todo.getByRole('button', { name: 'Add', exact: true }).click();
+    await addCard(todo, offlineCard);
     await expect(card(page, offlineCard)).toBeVisible();
     await expect(card(page, offlineCard).getByText('Syncing')).toBeVisible();
   });

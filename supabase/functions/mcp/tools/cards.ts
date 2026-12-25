@@ -33,7 +33,7 @@ export const cardsTools: ToolDef[] = [
   {
     name: 'set_card_status',
     description:
-      'Say where a card stands in one short line people read on the board, and whether it waits for a person. It replaces the old line and adds no comment. needs_you: true marks the card until a person comments on it, moves it or clears it; pass false when you no longer wait. Leave a field out to keep it.',
+      'Say where a card stands in one short line people read on the board, and whether it waits for a person. It replaces the old line and adds no comment. needs_you: true marks the card until a person comments on it, moves it or clears it; pass false when you no longer wait. If you need a yes or a choice, use ask_on_card instead: it gives the person buttons. Leave a field out to keep it.',
     inputSchema: {
       type: 'object',
       properties: {

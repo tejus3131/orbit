@@ -25,7 +25,7 @@ export type CreateCardOp = {
   position: number;
   /** Identity stamp persisted on the durable row — exact echo matching. */
   clientOp: string;
-  /** What the "New card" form filled in; a quick add has none of it. */
+  /** What the "New card" form filled in besides the title. */
   extra?: NewCardExtra;
 };
 export type NewCardExtra = {
@@ -257,7 +257,7 @@ export const DESCRIBE_BOARD_OP: BoardOpDescribers = {
   'resolve-card': (p, board) =>
     `${p.resolved ? 'resolve' : 'reopen'} card ${cardRef(board, p.cardId)}`,
   'mark-card': (p, board) =>
-    `${'answer' in p.change ? 'answer the question on' : 'seen' in p.change ? 'clear “needs you” on' : 'release' in p.change ? 'release' : 'link' in p.change ? 'add a link to' : 'remove a link from'} card ${cardRef(board, p.cardId)}`,
+    `${'answer' in p.change ? 'answer the question on' : 'seen' in p.change ? 'clear “needs you” on' : 'reply' in p.change ? 'reply on' : 'release' in p.change ? 'release' : 'link' in p.change ? 'add a link to' : 'remove a link from'} card ${cardRef(board, p.cardId)}`,
   'comment-created': (p, board) => `comment on card ${cardRef(board, p.cardId)}`,
   'create-list': (p) => `add list “${p.name}”`,
   'update-list': (p, board) =>
@@ -530,7 +530,7 @@ export function echoBoardOp(durable: BoardSnapshot, payload: BoardOpPayload): bo
       if (!card) return false;
       const { change } = payload;
       if ('release' in change) return !card.claim;
-      if ('seen' in change) return !card.needs_you;
+      if ('seen' in change || 'reply' in change) return !card.needs_you;
       if ('answer' in change)
         return !openQuestions(card.questions).some((q) => q.id === change.answer.questionId);
       const key = linkKey('link' in change ? change.link.url : change.unlink);

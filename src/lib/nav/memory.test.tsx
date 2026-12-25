@@ -18,6 +18,8 @@ describe('the panel in the address', () => {
       '/b/one?perf=1&card=a',
     );
     expect(withPanel('/b/two', '', 'one', { settings: true })).toBe('/b/two?settings=1&on=one');
+    expect(withPanel('/b/one', '?mine=1', 'one', { needs: true })).toBe('/b/one?mine=1&needs=you');
+    expect(withPanel('/b/one', '?needs=you', 'one', { card: 'a' })).toBe('/b/one?card=a');
     expect(withoutPanel('/b/one', '?card=a&on=two&perf=1')).toBe('/b/one?perf=1');
   });
 

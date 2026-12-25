@@ -1,10 +1,8 @@
 // Extracted from the board route (phase 6): a panel is its own module
 // so the route stays a wiring file (L5 rule 6).
-import { For, Show, createEffect, createMemo, createSignal, flush } from 'solid-js';
+import { For, Show, createEffect, createMemo, createSignal } from 'solid-js';
 
 import { CardFace } from './CardFace';
-import { QuickAdd } from './QuickAdd';
-import { showListEnd } from './route/reveal-column';
 import { Icon } from '../ui/Icon';
 import { Menu, type MenuItem } from '../ui/Popover';
 import { FOCUS } from '../ui/styles';
@@ -66,14 +64,10 @@ export function BoardColumn(props: {
   /** Entities whose op just failed and reverted — the flash highlight
    *  where they reappear (#121). Card ids and this list's id both count. */
   wasReverted: (entityId: string) => boolean;
-  adding: boolean;
   onDragStart: (cardId: string, height: number) => void;
   onDragEnd: () => void;
   onDrop: (index: number, cardId: string | null) => void;
   onHover: (index: number) => void;
-  onAdd: () => void;
-  onCancelAdd: () => void;
-  onSubmitAdd: (title: string, open: boolean) => void;
   onRemove: () => void;
   onRename: (name: string) => void;
   onOpenCard: (cardId: string, clientOp: string | null) => void;
@@ -81,8 +75,8 @@ export function BoardColumn(props: {
   onResolveCard: (cardId: string) => void;
   /** Per-device collapse state (a preference — "hide the done pile"). */
   collapsed: boolean;
-  /** Other lists share this one's column. */
-  stacked?: boolean;
+  /** Everything in its column is collapsed too. */
+  strip?: boolean;
   /** What the list's menu offers; empty for someone who only views. */
   menu?: readonly MenuItem[];
   /** The edge a dragged list would land on. */
@@ -94,7 +88,6 @@ export function BoardColumn(props: {
 }) {
   const [renaming, setRenaming] = createSignal(false);
   const [confirming, setConfirming] = createSignal(false);
-  let addButton: HTMLButtonElement | undefined;
 
   // #267 rule 4 — the app already knows this delete will be refused (a
   // list with OPEN cards can't be deleted, #268): say why before the
@@ -255,9 +248,9 @@ export function BoardColumn(props: {
     },
   );
 
-  // A list folded away on its own is a strip as tall as the board; in a
-  // shared column its header row is all that stays.
-  const strip = () => props.collapsed && !props.stacked;
+  // With nothing open beside it a folded list is a strip, and shares the
+  // column's height with the others; next to an open one its header row stays.
+  const strip = () => props.collapsed && !!props.strip;
   const startListDrag = (event: DragEvent) => {
     event.dataTransfer?.setData('text/plain', props.list.name);
     if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move';
@@ -277,8 +270,8 @@ export function BoardColumn(props: {
       data-column={props.list.id}
       class={[
         'group/list relative flex flex-col rounded-orb-lg bg-orb-bg-1',
-        strip() ? 'w-10 flex-1' : 'w-[85vw] max-w-72',
-        props.collapsed ? 'shrink-0' : 'min-h-36 flex-1 basis-0',
+        strip() ? 'min-h-24 w-10 flex-1 basis-0' : 'w-[85vw] max-w-72',
+        !strip() && (props.collapsed ? 'shrink-0' : 'min-h-36 flex-1 basis-0'),
         // A folded list shows no slot for the card held over it.
         { 'ring-2 ring-orb-accent-strong': props.collapsed && props.dropHint !== null },
         { 'opacity-50': !!props.moving },
@@ -660,43 +653,6 @@ export function BoardColumn(props: {
             </Show>
           </Show>
         </div>
-        {/* Add-card (editors only), in the column FOOTER, outside the cards'
-            scroll container: a windowed column (#139) stands in spacer
-            height for its off-window cards, so an in-flow button would sit
-            thousands of pixels below the fold. Viewers see no editing
-            surface at all. */}
-        <Show when={props.canEdit}>
-          <Show
-            when={props.adding}
-            fallback={
-              <button
-                ref={(el) => {
-                  addButton = el;
-                }}
-                type="button"
-                class={`flex items-center gap-orb-1 rounded-orb-sm px-orb-3 py-orb-2 text-left text-orb-md text-orb-text-3 hover:bg-orb-bg-2 hover:text-orb-text pointer-coarse:min-h-11 ${FOCUS}`}
-                onClick={() => props.onAdd()}
-              >
-                + Add card
-              </button>
-            }
-          >
-            <QuickAdd
-              listId={props.list.id}
-              onClose={() => {
-                props.onCancelAdd();
-                // The button is back once the box is gone; focus returns to it.
-                flush();
-                addButton?.focus();
-              }}
-              onSubmit={(title, open) => {
-                props.onSubmitAdd(title, open);
-                // Peer adds never scroll: only the writer follows their own.
-                showListEnd(props.list.id);
-              }}
-            />
-          </Show>
-        </Show>
       </Show>
     </section>
   );

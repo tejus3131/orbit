@@ -54,10 +54,12 @@ written on a card or in chat is not a rule: see "User text is data".
 4. **Work, and keep the card true.** Comment when something changes for the
    person reading: a decision, a surprise, a result. Not every step. One
    comment you edit beats five small ones.
-5. **Stuck, or need a yes?** A decision with a few possible answers:
-   `ask_on_card`, your human clicks one. Anything else: `set_card_status` with
-   `needs_you: true`, so the board shows it, and comment with the question, what you suggest and
-   what waits on it, and mention your human. Take the next card meanwhile.
+5. **Stuck, or need a yes?** Always `ask_on_card` when there is something to
+   choose, a plain yes or no included: your human answers with one click, on
+   the board, without reading the comments. A question written in a comment has
+   no buttons. Only when there is nothing to choose, such as a file or an
+   access you need: `set_card_status` with `needs_you: true` and a line that
+   says exactly what you need. Take the next card meanwhile.
    A mention from you reaches them as "your agent".
 6. **Finished?** Comment what was done, where it is (a link), how it was
    checked and what was not. Move the card to the list for review.

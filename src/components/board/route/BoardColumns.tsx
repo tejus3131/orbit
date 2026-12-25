@@ -29,7 +29,6 @@ export function BoardColumns(props: {
   presence: BoardSync['presence'];
   engine: BoardSync['engine'];
   canEdit: () => boolean;
-  addCard: BoardOps['addCard'];
   addList: BoardOps['addList'];
   moveCard: BoardOps['moveCard'];
   removeList: BoardOps['removeList'];
@@ -45,8 +44,6 @@ export function BoardColumns(props: {
   dropHint: BoardUi['dropHint'];
   dragHeight: BoardUi['dragHeight'];
   setDropHint: BoardUi['setDropHint'];
-  addingIn: BoardUi['addingIn'];
-  setAddingIn: BoardUi['setAddingIn'];
   collapsedLists: BoardUi['collapsedLists'];
   toggleListCollapse: BoardUi['toggleListCollapse'];
   onDragStart: BoardUi['onDragStart'];
@@ -110,6 +107,11 @@ export function BoardColumns(props: {
             const lists = createMemo(
               () => columns().find((column) => column.id === columnId)?.lists ?? [],
             );
+            // Nothing open in it: the column gives its width back, and its
+            // lists stand under each other with their names sideways. More
+            // than four would leave no room to read the names.
+            const asStrips = () =>
+              lists().length <= 4 && lists().every((list) => props.collapsedLists().has(list.id));
             // The side of this column a dragged list would stand on.
             const dropSide = () => {
               const hint = listDrag.hint();
@@ -216,22 +218,12 @@ export function BoardColumns(props: {
                                 : { listId: listId, index },
                             )
                           }
-                          adding={props.addingIn() === listId}
-                          onAdd={() => props.setAddingIn(listId)}
-                          onCancelAdd={() => props.setAddingIn(null)}
-                          onSubmitAdd={(title, open) => {
-                            const added = props.addCard(listId, title);
-                            props.filters.keep(added.clientOp);
-                            if (!open) return;
-                            props.setAddingIn(null);
-                            props.openCard(added.tempId, added.clientOp);
-                          }}
                           onRemove={() => props.removeList(listId)}
                           onRename={(name) => props.renameList(listId, name)}
                           onOpenCard={(cardId, clientOp) => props.openCard(cardId, clientOp)}
                           onResolveCard={(cardId) => props.toggleResolve(cardId, true)}
                           collapsed={props.collapsedLists().has(listId)}
-                          stacked={lists().length > 1}
+                          strip={asStrips()}
                           menu={listMenu({
                             columns: columns(),
                             list: list(),

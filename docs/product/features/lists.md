@@ -36,9 +36,11 @@ the ones I don't need now, and remove empty ones."
   list is resolved in the same write. Cards already there, cards created
   there and cards moved up or down inside it stay open. An agent also needs
   the permission to resolve cards.
-- **Collapse** is per device (`orb-collapsed-lists:<board>`): a list alone in
-  its column becomes a thin strip with its name sideways and its open count;
-  in a shared column only its header row stays. Cards can be dropped on both.
+- **Collapse** is per device (`orb-collapsed-lists:<board>`): when
+  every list in a column is collapsed, up to four, the column becomes a thin
+  strip: the lists under each other, each with its name sideways and its open
+  count. Next to an open list, or with more than four, only the header row
+  stays. Cards can be dropped on both.
 - **Delete (#268): a list with no OPEN cards can be deleted; resolved
   cards do not count.** Only a person deleting it removes it (nothing
   deletes a list automatically), and a list holding any open card is

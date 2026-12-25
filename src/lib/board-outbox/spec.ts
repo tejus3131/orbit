@@ -53,7 +53,7 @@ function writesFor(payload: BoardOpPayload): string[] | undefined {
       // Two links are two writes: neither may drop the other.
       const { change } = payload;
       if ('release' in change) return ['claim'];
-      if ('seen' in change) return ['needs_you'];
+      if ('seen' in change || 'reply' in change) return ['needs_you'];
       if ('answer' in change) return [`question:${change.answer.questionId}`];
       return [`link:${linkKey('link' in change ? change.link.url : change.unlink)}`];
     }

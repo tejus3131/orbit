@@ -27,6 +27,7 @@ import {
 } from './support/test';
 
 import {
+  addCard,
   card,
   column,
   gotoHydrated,
@@ -59,9 +60,7 @@ async function openBoard(page: Page, durable?: { title: string }): Promise<void>
   await gotoHydrated(page, `/b/${BOARDS.roadmap}`);
   if (durable) {
     const todo = column(page, 'To do');
-    await todo.getByRole('button', { name: '+ Add card' }).click();
-    await todo.getByPlaceholder('Card title…').fill(durable.title);
-    await todo.getByRole('button', { name: 'Add', exact: true }).click();
+    await addCard(todo, durable.title);
     // The seeded To do column is past the windowing threshold (#139):
     // the new card paints at the bottom and the window may not include
     // it yet, so `Syncing` count 0 would be a FALSE durability pass.
@@ -111,7 +110,7 @@ test('offline: the board is read only and nothing is called a failure', async ({
     // probe, no waiting for a socket to time out.
     await expect(banner(page)).toHaveText(/Offline — read only until you reconnect/);
     await expect(card(page, title)).toBeVisible();
-    await expect(page.getByRole('button', { name: '+ Add card' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Add card', exact: true })).toHaveCount(0);
     await expect(failuresBadge(page)).toHaveCount(0);
   } finally {
     await context.close();
@@ -134,9 +133,7 @@ test('reconnect: a write the connection died under lands exactly once', async ({
 
     // In progress, away from the banner's bottom-left corner.
     const wip = column(page, 'In progress');
-    await wip.getByRole('button', { name: '+ Add card' }).click();
-    await wip.getByPlaceholder('Card title…').fill(queued);
-    await wip.getByRole('button', { name: 'Add', exact: true }).click();
+    await addCard(wip, queued);
 
     // In progress is past the windowing threshold (#139): the window
     // must include the new card before the chip assertion runs.
@@ -243,9 +240,7 @@ test('slow 3G: navigate, write and move still complete', async ({ browser }, tes
     );
 
     const todo = column(page, 'To do');
-    await todo.getByRole('button', { name: '+ Add card' }).click();
-    await todo.getByPlaceholder('Card title…').fill(title);
-    await todo.getByRole('button', { name: 'Add', exact: true }).click();
+    await addCard(todo, title);
     await expect(card(page, title)).toBeVisible({ timeout: 30_000 });
     // The write is honestly in flight while the slow hop carries it,
     // and the badge clears when the ack makes it back.
@@ -298,9 +293,7 @@ test('flaky: a dropped then 503 create-card auto-retries and lands once', async 
     const flaky = await flakyWrites(page, run, ['reset', '503']);
 
     const todo = column(page, 'To do');
-    await todo.getByRole('button', { name: '+ Add card' }).click();
-    await todo.getByPlaceholder('Card title…').fill(title);
-    await todo.getByRole('button', { name: 'Add', exact: true }).click();
+    await addCard(todo, title);
     // To do is past the windowing threshold (#139): bring the new card
     // into the window before asserting on it.
     await scrollToCard(page, title);

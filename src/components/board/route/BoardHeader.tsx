@@ -17,6 +17,7 @@ import { FilterButtons } from './BoardFilterBar';
 import type { BoardActions } from './create-board-actions';
 import type { BoardFilterState } from './create-board-filters';
 import type { BoardSync } from './create-board-sync';
+import type { BoardTab } from './create-board-ui';
 
 const HEADER_BUTTON = `relative inline-flex size-8 shrink-0 items-center justify-center rounded-orb-sm text-orb-text-3 hover:bg-orb-bg-2 hover:text-orb-text pointer-coarse:size-11 ${FOCUS}`;
 
@@ -27,8 +28,10 @@ export function BoardHeader(props: {
   presence: BoardSync['presence'];
   failures: BoardSync['failures'];
   canEdit: () => boolean;
-  panel: () => 'chat' | 'settings' | null;
-  openPanel: (tab: 'chat' | 'settings') => void;
+  panel: () => BoardTab | null;
+  openPanel: (tab: BoardTab) => void;
+  /** How many cards wait for a person. */
+  waiting: () => number;
   chatUnread: () => number;
   setChatUnread: (value: number) => void;
   renamingBoard: () => boolean;
@@ -39,6 +42,11 @@ export function BoardHeader(props: {
   onNewCard: () => void;
 }) {
   const offline = useOffline();
+  /** Nothing to report but the time: the board's name needs the room more. */
+  const allSaved = () =>
+    !offline() &&
+    props.failures.list().length === 0 &&
+    !props.engine.ops().some((op) => op.status === 'inFlight' && !op.remote);
   return (
     <header class="@container flex items-center gap-orb-2 border-b border-orb-line px-orb-3 py-orb-2">
       <Show
@@ -140,14 +148,16 @@ export function BoardHeader(props: {
             "N failed" opens the failures tray. The watermark seam (#149)
             wires the chip to this board's stamp; boardless surfaces
             leave it off so the module stays out of their bundles. */}
-        <SyncStatusChip
-          pending={() =>
-            props.engine.ops().filter((op) => op.status === 'inFlight' && !op.remote).length
-          }
-          failed={() => props.failures.list().length}
-          onOpenFailures={() => props.failures.open()}
-          watermark={watermarkSeam(props.boardId)}
-        />
+        <span class={{ '@max-2xl:hidden': allSaved() }}>
+          <SyncStatusChip
+            pending={() =>
+              props.engine.ops().filter((op) => op.status === 'inFlight' && !op.remote).length
+            }
+            failed={() => props.failures.list().length}
+            onOpenFailures={() => props.failures.open()}
+            watermark={watermarkSeam(props.boardId)}
+          />
+        </span>
         <Show when={props.view().lists.length > 0 || props.view().cards.length > 0}>
           <span class="@max-3xl:hidden">
             {props.view().lists.length} lists ·{' '}
@@ -157,6 +167,20 @@ export function BoardHeader(props: {
       </span>
 
       <div class="ml-auto flex shrink-0 items-center gap-orb-1">
+        {/* Only while something waits: a calm board has no such button. */}
+        <Show when={props.waiting() > 0 || props.panel() === 'needs'}>
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-pressed={props.panel() === 'needs' ? 'true' : 'false'}
+            title="What waits for a person, to answer right there"
+            onClick={() => props.openPanel('needs')}
+          >
+            <Icon name="warning-circle" />
+            <span class="max-sm:sr-only">Needs you</span>
+            <span class="tabular-nums">{props.waiting()}</span>
+          </Button>
+        </Show>
         <FilterButtons state={props.filters} detail={props.detail} />
       </div>
       <button
