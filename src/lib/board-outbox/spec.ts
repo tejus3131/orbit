@@ -140,25 +140,6 @@ export function cardOpSpec(
   };
 }
 
-/** #257 (ADR-0025) — the server compares only these fields; the guard a
- *  record's `expected` is narrowed to before it rides a send. Tags and
- *  assignees have no expected-value comparison yet (the server op
- *  takes none) — their captured values stay on the record for the
- *  day they do. */
-export function expectedGuard(
-  expected: unknown,
-): { title?: string; description?: string; priority?: string | null } | undefined {
-  if (!expected || typeof expected !== 'object') return undefined;
-  const source = expected as Record<string, unknown>;
-  const guard: { title?: string; description?: string; priority?: string | null } = {};
-  if (typeof source.title === 'string') guard.title = source.title;
-  if (typeof source.description === 'string') guard.description = source.description;
-  if (source.priority === null || typeof source.priority === 'string') {
-    guard.priority = source.priority as string | null;
-  }
-  return Object.keys(guard).length > 0 ? guard : undefined;
-}
-
 /** The rehydrate wrapper: a REPLAYED op may re-enter after its local
  *  apply already ran (the pre-reload apply survived in the loaded
  *  session, or the durable snapshot already carries the create). A

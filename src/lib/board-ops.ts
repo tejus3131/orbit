@@ -209,14 +209,14 @@ export function isIdempotentBoardOp(payload: BoardOpPayload): boolean {
 /** `#12 “Fix login”` — the reference failure copy names. Falls back to
  *  `that card` when the view doesn't know it (a temp id, a concurrent
  *  delete by a peer). */
-function cardRef(board: BoardSnapshot, cardId: string): string {
+export function cardRef(board: BoardSnapshot, cardId: string): string {
   const found = board.cards.find((c) => c.id === cardId);
   if (!found) return 'that card';
   return `${typeof found.number === 'number' ? `#${found.number} ` : ''}“${found.title}”`;
 }
 
 /** `“To do”` — same contract for lists. */
-function listRef(board: BoardSnapshot, listId: string): string {
+export function listRef(board: BoardSnapshot, listId: string): string {
   const found = board.lists.find((l) => l.id === listId);
   return found ? `“${found.name}”` : 'that list';
 }

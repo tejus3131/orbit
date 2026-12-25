@@ -103,11 +103,17 @@ begin
     where m.board_id = v_board and m.deleted_at is null and m.id <> v_id
       and m.column_id = (select l.column_id from public.lists l where l.id = coalesce(v_ref, v_id));
     if v_before then v_at := v_prev; end if;
-    v_column := gen_random_uuid();
-    -- The web app names the new column, so what it drew is what it gets.
-    if p_arg->>'column_id' is not null and not exists (
-      select 1 from public.lists l where l.column_id = (p_arg->>'column_id')::uuid) then
-      v_column := (p_arg->>'column_id')::uuid;
+    -- A list that is alone takes its column along. One that leaves others
+    -- behind gets a new column, named by the web app so that what it drew is
+    -- what it gets.
+    select l.column_id into v_column from public.lists l where l.id = v_id;
+    if exists (select 1 from public.lists m
+               where m.column_id = v_column and m.id <> v_id and m.deleted_at is null) then
+      v_column := gen_random_uuid();
+      if p_arg->>'column_id' is not null and not exists (
+        select 1 from public.lists l where l.column_id = (p_arg->>'column_id')::uuid) then
+        v_column := (p_arg->>'column_id')::uuid;
+      end if;
     end if;
   end if;
 
@@ -126,11 +132,8 @@ begin
     end if;
     -- Already standing there: nothing to write and nothing to tell.
     if not exists (
-      select 1 from public.board_layout(v_board) a
-      where a.list_id = v_id and a.place = v_at + 1
-        and case when v_stack then v_column = (select l.column_id from public.lists l where l.id = v_id)
-                 else not exists (select 1 from public.lists m join public.lists l on l.id = v_id
-                                  where m.column_id = l.column_id and m.id <> v_id and m.deleted_at is null) end) then
+      select 1 from public.board_layout(v_board) a join public.lists l on l.id = a.list_id
+      where a.list_id = v_id and a.place = v_at + 1 and l.column_id = v_column) then
       update public.lists set position = (v_prev + v_next) / 2, column_id = v_column where id = v_id;
       if not found then
         perform public.orb_raise(public.mcp_write_code(v_board), public.mcp_write_error(v_board, 'List'), jsonb_build_object('entity', 'list'));

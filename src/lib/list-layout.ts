@@ -33,25 +33,22 @@ export function placed(
 ): { position: number; column_id: string } | null {
   const order = columnsOf(lists).flatMap((column) => column.lists);
   const list = order.find((l) => l.id === listId);
-  if (!list) return null;
-  const others = order.filter((l) => l.id !== listId);
+  const others = order.filter((l) => l !== list);
   const beside = place === 'out' ? list : others.find((l) => l.id === place.beside);
-  if (!beside) return null;
-  const stack = place !== 'out' && place.stack;
-  const before = place !== 'out' && place.side === 'before';
-  const next = stack
-    ? others.indexOf(beside)
-    : before
-      ? others.findIndex((l) => columnOf(l) === columnOf(beside))
-      : others.findLastIndex((l) => columnOf(l) === columnOf(beside));
-  if (next === -1) return null;
-  const at = before ? next : next + 1;
+  if (!list || !beside) return null;
+  const inColumn = (column: string) => others.filter((l) => columnOf(l) === column);
+  const { side, stack } = place === 'out' ? { side: 'after', stack: false } : place;
+  const mates = inColumn(columnOf(beside));
+  const next = stack ? beside : side === 'before' ? mates[0] : mates.at(-1);
+  if (!next) return null;
+  const at = others.indexOf(next) + (side === 'before' ? 0 : 1);
 
-  const alone = !others.some((l) => columnOf(l) === columnOf(list));
-  const settled = stack ? columnOf(list) === columnOf(beside) : alone;
-  if (settled && order.indexOf(list) === at) return null;
+  const own = columnOf(list);
+  // A list that is alone takes its column along.
+  const column_id = stack ? columnOf(beside) : inColumn(own).length ? newColumnId : own;
+  if (column_id === own && order.indexOf(list) === at) return null;
 
   const above = others[at - 1]?.position ?? others[at]!.position - 2;
   const below = others[at]?.position ?? above + 2;
-  return { position: (above + below) / 2, column_id: stack ? columnOf(beside) : newColumnId };
+  return { position: (above + below) / 2, column_id };
 }
