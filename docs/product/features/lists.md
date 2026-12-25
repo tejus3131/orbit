@@ -80,7 +80,9 @@ deleted"), and an all-deleted board refuses with "add a list first".
 
 Columns on `/b/[boardId]` (`BoardColumn.tsx`, `AddList.tsx`). A list moves by
 dragging its header: near a column's side it stands beside that column, over a
-list it joins that list's column (`create-list-drag.ts`). The list's menu
+list it joins that list's column (`create-list-drag.ts`). With a mouse the app
+carries the list or card itself (`mouse-drag.ts`), because a page cannot set the
+cursor while the browser drags; touch keeps the browser's drag. The list's menu
 (`list-menu.ts`) offers the same moves for the keyboard and for touch, and the
 switch that finishes cards. Lists that share a column share its height and
 each scrolls on its own; on a very short screen the column scrolls too. Ops

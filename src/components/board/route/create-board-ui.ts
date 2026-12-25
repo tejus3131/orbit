@@ -8,6 +8,7 @@
 // Called synchronously from the route's setup, so every signal/effect/
 // memo keeps its owner and creation order.
 import { createHoverCard } from '../../../lib/hover-card';
+import { installMouseDrag } from '../../../lib/mouse-drag';
 import { useLocation, useNavigate, type RouteProps } from '@solidjs/router';
 import { createEffect, createSignal, onCleanup, onSettled, untrack } from 'solid-js';
 
@@ -144,6 +145,7 @@ export function createBoardUi(
   // variable (the rAF loop makes no reactive reads); the loop lives
   // exactly as long as the drag does.
   let dragPoint: { x: number; y: number } | null = null;
+  onSettled(() => installMouseDrag());
   onSettled(() => {
     const onDragOver = (event: DragEvent) => {
       if (dragging() || draggingList()) dragPoint = { x: event.clientX, y: event.clientY };

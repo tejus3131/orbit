@@ -490,6 +490,22 @@ html[data-left='hidden'] .orb-rail {
   transition: cursor 1ms 150ms allow-discrete;
 }
 
+/* What a mouse carries (lib/mouse-drag.ts), under Orbit's own fist. */
+html[data-dragging],
+html[data-dragging] * {
+  cursor: var(--orb-cursor-grabbing, grabbing) !important;
+  user-select: none;
+}
+.orb-carried {
+  position: fixed;
+  z-index: 80;
+  margin: 0;
+  pointer-events: none;
+  background-color: var(--orb-surface);
+  border-radius: var(--orb-radius-md);
+  box-shadow: var(--orb-shadow-2);
+}
+
 html {
   --orb-card-plain: var(--orb-surface);
 }
