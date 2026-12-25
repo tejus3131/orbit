@@ -49,6 +49,7 @@ function carry(source: HTMLElement, pointerId: number, from: Point): () => void 
   let told = 0;
   let moved = true;
   let frame = 0;
+  let ended = false;
 
   const send = (type: string, target: Element) =>
     !target.dispatchEvent(
@@ -70,21 +71,27 @@ function carry(source: HTMLElement, pointerId: number, from: Point): () => void 
   };
 
   const done = (dropped: boolean) => {
+    if (ended) return;
+    ended = true;
     cancelAnimationFrame(frame);
     window.removeEventListener('pointermove', onMove, true);
     window.removeEventListener('pointerup', onUp, true);
     window.removeEventListener('pointercancel', cancel, true);
     window.removeEventListener('keydown', onKey, true);
-    if (dropped) {
-      const target = over();
-      // The place just pointed at is what the drop reads.
-      flush();
-      if (target) send('drop', target);
-    }
-    send('dragend', source);
-    picture.remove();
-    root.removeAttribute('data-dragging');
-    if (root.hasPointerCapture(pointerId)) root.releasePointerCapture(pointerId);
+    // What is dragged learns of it a tick after the start, and on a busy page
+    // the end can arrive within that same tick.
+    setTimeout(() => {
+      if (dropped) {
+        const target = over();
+        // The place just pointed at is what the drop reads.
+        flush();
+        if (target) send('drop', target);
+      }
+      send('dragend', source);
+      picture.remove();
+      root.removeAttribute('data-dragging');
+      if (root.hasPointerCapture(pointerId)) root.releasePointerCapture(pointerId);
+    }, 0);
   };
   const cancel = () => done(false);
   const onMove = (event: PointerEvent) => {

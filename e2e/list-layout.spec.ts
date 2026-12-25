@@ -165,4 +165,15 @@ test('what the mouse carries stays in our hand, and Escape puts it back', async 
   // Letting go after Escape opens nothing.
   await expect(page.getByRole('complementary')).toHaveCount(0);
   expect(await layout(page)).toEqual(['To do', 'In progress', 'Done']);
+
+  // On a busy page the whole drag can arrive at once, and still counts.
+  await card(column(page, 'To do'), 'Carried').evaluate((source, at) => {
+    const from = source.getBoundingClientRect();
+    const start = { bubbles: true, cancelable: true, clientX: from.x + 20, clientY: from.y + 20 };
+    const end = { ...start, clientX: at.x, clientY: at.y, pointerId: 1, pointerType: 'mouse' };
+    source.dispatchEvent(new PointerEvent('pointerdown', { ...end, ...start }));
+    source.dispatchEvent(new DragEvent('dragstart', start));
+    source.dispatchEvent(new PointerEvent('pointerup', end));
+  }, to);
+  await expect(card(column(page, 'In progress'), 'Carried')).toBeVisible();
 });
