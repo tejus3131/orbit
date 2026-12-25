@@ -62,7 +62,8 @@ test('the pane stays closed, a full card is made in one go, priorities take a co
     await expect(made).toContainText('urgent');
     await expect(made).toContainText(`example.com/${run}`);
     await expect(made.getByTitle('Assigned to Olivia Owner')).toBeVisible();
-    await made.click();
+    // By its title: a link on the card is a link of its own.
+    await made.getByText(title).click();
     await expect(page.getByRole('complementary')).toContainText('Why this matters');
   });
 
