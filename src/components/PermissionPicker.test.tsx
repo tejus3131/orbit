@@ -163,7 +163,7 @@ describe('PermissionPicker role-tier separation', () => {
     const text = utils.container.textContent ?? '';
     expect(text).not.toContain('Grant board access');
     expect(text).not.toContain('Invite & manage people');
-    expect(text).not.toContain('Resolve access requests');
+    expect(text).not.toContain('Answer access requests');
     // What a member DOES see: the ask, and the reach check.
     expect(text).toContain('Ask admins for access');
     expect(text).toContain('Check mention reach');

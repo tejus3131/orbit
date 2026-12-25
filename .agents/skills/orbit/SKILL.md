@@ -211,8 +211,7 @@ with no position appends atomically, and the response carries where it landed.
 - `move_card(card_id, list_id)` without a position appends at the end. With
   a position it is absolute (whole numbers: 1, 2, 3…).
 - Finished, or no longer wanted? `resolve_card`. Cards are never deleted;
-  `unresolve_card` reopens one. `delete_board` and `delete_team` can be
-  undone too (`revive_board`, `reinstate_team`).
+  `unresolve_card` reopens one.
 - `get_board` returns the lists in board order. Lists with the same `column`
   are stacked in one column. Arrange them with `move_list(list_id,
 before_list_id | after_list_id)`: beside that list's column, or inside it
@@ -245,7 +244,7 @@ the one deliberate removal). Tags ride on cards via
 These act on other people. Do them when your human asked for exactly that,
 never as a step you worked out on the way.
 
-- `change_board_access` sets one person or team to edit, view or none. For
+- `set_board_access` sets one person or team to edit, view or none. For
   "they can't see my mention" use `grant_board_access`.
 - `update_member_role`, `set_team_member_role`, `revoke_invite`,
   `update_workspace`: your human's own role decides.
@@ -260,7 +259,7 @@ Your inbox is `list_notifications` (filter: all | unread | read), paged like
 everything else. Rows carry display names for who did what. When the human
 asks you to triage: read unread ones, act, then `mark_notification_read`
 (or `mark_all_notifications_read`). Access requests show up here for
-workspace owners/admins — resolve with `resolve_access_request`.
+workspace owners/admins — answer with `answer_access_request`.
 
 ## Search
 
@@ -270,6 +269,28 @@ messages with filters: `type`, `status`, `assignee`, `author_id`, `team_id`
 (ISO 8601). Every row carries a `type` discriminator plus board name, author
 name and card number/title, so answers like "all comments by the Design team
 last week mentioning deploy" are one call.
+
+## What a call takes away
+
+Every tool is marked as reading, changing or removing. Ask your human before
+one that removes, unless they asked for exactly that.
+
+| Tool                                     | What happens                                                                                                | Undo                                        |
+| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
+| `retire_board`                           | The board leaves Home and search and is read-only. Everything in it stays. Refuses while it has open cards. | `revive_board`                              |
+| `resolve_card`                           | The card leaves the board. Its number, comments and history stay.                                           | `unresolve_card`                            |
+| `deactivate_team`                        | The team loses its board access. Refuses while it has members.                                              | `reinstate_team`, without members or access |
+| `remove_team_member`                     | The person loses the access that team gave them.                                                            | `add_team_member`                           |
+| `set_board_access`                       | Works at once, for one person or team.                                                                      | Set the old access again                    |
+| `revoke_invite`                          | The link stops working.                                                                                     | `invite_member`                             |
+| `delete_list`                            | The list is gone. Its resolved cards stay. Refuses while it has open cards.                                 | None                                        |
+| `merge_tags`                             | Cards and mentions move to the other tag, and the source is gone.                                           | None                                        |
+| `delete_comment`, `delete_board_message` | A line stays that says who deleted it.                                                                      | None                                        |
+
+Older instructions may say `delete_board`, `delete_team`,
+`change_board_access` or `resolve_access_request`. Those names still work and
+do the same as `retire_board`, `deactivate_team`, `set_board_access` and
+`answer_access_request`.
 
 ## Errors and etiquette
 
@@ -304,11 +325,6 @@ unexpected (a malformed id, for example): read it and don't retry blindly.
   then retry.
 - `ORB_RATE_LIMITED` — the one failure that clears on its own: wait a
   moment, then retry.
-- Confirm with your human before `delete_board`, `delete_list`,
-  `delete_team` or `merge_tags`. A board or a team comes back
-  (`revive_board`, `reinstate_team`); a deleted list and a merged tag do
-  not. A board or list with open cards refuses. Cards are never deleted:
-  clean up test cards with `resolve_card`.
 - Like a good teammate: don't spam chat, don't rewrite others' text (soft
   deletes preserve history, but the timeline shows it was you), and use
   `update_card` rather than delete+recreate.

@@ -25,3 +25,23 @@ export const TOOLS: ToolDef[] = [
   ...chatTools,
   ...notificationsTools,
 ];
+
+/** Names tools had before. A connection that learnt them keeps working; no
+ *  list shows them. The ops, and so what people allowed, never changed. */
+const OLD_NAMES: Record<string, string> = {
+  delete_board: 'retire_board',
+  delete_team: 'deactivate_team',
+  resolve_access_request: 'answer_access_request',
+  change_board_access: 'set_board_access',
+};
+
+export const findTool = (name: string) =>
+  TOOLS.find((tool) => tool.name === (Object.hasOwn(OLD_NAMES, name) ? OLD_NAMES[name] : name));
+
+/** What an AI app reads to decide when to ask the person first. */
+export const annotationsOf = (tool: ToolDef) => ({
+  title: tool.name.charAt(0).toUpperCase() + tool.name.slice(1).replaceAll('_', ' '),
+  readOnlyHint: tool.effect === 'reads',
+  ...(tool.effect === 'reads' ? {} : { destructiveHint: tool.effect === 'removes' }),
+  openWorldHint: false,
+});

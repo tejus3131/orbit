@@ -27,6 +27,12 @@ fixes bumps the patch.
 
 ### Changed
 
+- Agent tools say what they do: `retire_board`, `deactivate_team`,
+  `set_board_access` and `answer_access_request`. The old names keep working and
+  permissions stay as they are
+- AI apps can tell which tools only read and which take something away, and agents
+  learn as they connect what can be undone
+- A refused tool now says it is not allowed; it used to say the opposite
 - **Needs you** on a board opens a side panel with every card that waits for
   someone. Answer there with one click, and open the card only if you need it
 - A card that waits for you without a question now has **Yes, go ahead** and a
