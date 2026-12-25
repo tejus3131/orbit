@@ -55,6 +55,13 @@ async function run(group: string, name: string, fn: () => void | Promise<void>):
 
 // ── 1. protocol cases ────────────────────────────────────────────────────────
 
+const FORMER_NAMES = [
+  'delete_board',
+  'delete_team',
+  'change_board_access',
+  'resolve_access_request',
+];
+
 async function protocolCases(): Promise<void> {
   const group = 'protocol';
 
@@ -130,7 +137,8 @@ async function protocolCases(): Promise<void> {
       const tools = (body.result as { tools: { _meta?: { ui?: { resourceUri?: string } } }[] })
         .tools;
       const uris = tools.flatMap((tool) => tool._meta?.ui?.resourceUri ?? []);
-      if (uris.length === 0) throw new Error('no tool names a panel');
+      // An app draws the panel on every call, so a reading tool must have none.
+      if (uris.length !== 1) throw new Error(`one tool shows a panel, not ${uris.length}`);
       for (const uri of uris) {
         const read = await rpc(tokens.none!, 'resources/read', { uri });
         const page = (read.body.result as { contents?: { mimeType: string; text: string }[] })
@@ -148,8 +156,7 @@ async function protocolCases(): Promise<void> {
   await run(group, 'a former tool name still works, and no list shows it', async () => {
     const listed = await rpc(tokens.all!, 'tools/list');
     const names = (listed.body.result as { tools: { name: string }[] }).tools.map((t) => t.name);
-    const old = ['delete_board', 'delete_team', 'change_board_access', 'resolve_access_request'];
-    for (const name of old) {
+    for (const name of FORMER_NAMES) {
       if (names.includes(name)) throw new Error(`${name} is still listed`);
       const result = await callTool(tokens.all!, name, {});
       if (!result.text.includes('ORB_VALIDATION')) throw new Error(`${name}: ${result.text}`);
@@ -166,8 +173,31 @@ async function protocolCases(): Promise<void> {
       if (!removes.includes(name)) throw new Error(`${name} should be marked as removing`);
     }
     for (const { name, annotations } of tools) {
-      const reads = /^(list|get|search|find|check)(_|$)/.test(name);
+      const reads = /^(list|get|search|find|check|show)(_|$)/.test(name);
       if (annotations?.readOnlyHint !== reads) throw new Error(`${name}: wrong readOnlyHint`);
+    }
+  });
+
+  await run(
+    group,
+    'panels are off until the person ticks them, and the agent is told',
+    async () => {
+      const result = await callTool(tokens.wsLimited!, 'show_panel', {
+        view: 'board',
+        board_id: world.board,
+      });
+      if (!result.isError || !result.text.includes('panels are off')) throw new Error(result.text);
+    },
+  );
+
+  await run(group, 'every view of show_panel answers, and names itself', async () => {
+    const ids = { board: { board_id: world.board }, card: { card_id: world.card } };
+    for (const view of ['boards', 'board', 'card', 'my_work', 'waiting']) {
+      const args = { view, ...ids[view as keyof typeof ids] };
+      const result = await callTool(tokens.all!, 'show_panel', args);
+      if (result.isError || (result.data as { view?: string } | null)?.view !== view) {
+        throw new Error(`${view}: ${result.text.slice(0, 160)}`);
+      }
     }
   });
 
@@ -632,7 +662,8 @@ async function main(): Promise<number> {
     return unreachable();
   }
 
-  await seedWorld(ALL_TOOLS);
+  // A grant names ops, and four tools have another name than their op.
+  await seedWorld([...ALL_TOOLS, ...FORMER_NAMES]);
   try {
     await protocolCases();
     await snapshotCases();

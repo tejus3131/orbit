@@ -85,8 +85,8 @@ settings, and changing work that someone else is on.
   and it can be their own words instead of a choice. Don't answer for them and
   don't ask the same thing twice. Up to 5 open questions on a card.
 - **"What needs me?"** is `list_waiting_cards`: every card that waits for your
-  human, with its open questions. Some AI apps show it as a panel. You cannot
-  answer for them: give them the card's `open_url`.
+  human, with its open questions. You cannot answer for them: give them the
+  card's `open_url`.
 - **Notes are for the next run, comments are for people.** State, worktree,
   commands and proof go in the card's notes; what holds for the whole board
   goes in the board's. `get_notes` first: `get_card` and `get_board` have
@@ -194,6 +194,25 @@ They work in board chat, card comments, and card descriptions.
   `delete_board_message` rather than posting corrections.
 - An author edits their own rows; workspace owners/admins can edit or delete
   anyone's.
+
+## Showing versus telling
+
+Reading tools show your human nothing. `show_panel` draws a box in their app
+with a board or a card they can click through and change. It takes room on their
+screen, so:
+
+- **Use it when they ask to see or open something**: "show me the Launch board",
+  "open card 12", "what is on my plate, let me see".
+- **Answer in words when they ask a question**: "how many cards are left?",
+  "who has card 12?". Never show a panel for your own reading, after a change
+  you made, or in a run nobody is watching.
+- One panel for one request. Don't repeat in words what it shows.
+- "No panels" means none from then on. If the call is refused, panels are off
+  for this connection: answer in words and don't ask them to turn it on.
+- They may change things in the panel. Read a card again before you act on it.
+
+Views: `boards`, `board` (with `board_id`), `card` (with `card_id`), `my_work`,
+`waiting`.
 
 ## Mutation responses
 
