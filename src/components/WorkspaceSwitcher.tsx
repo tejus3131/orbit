@@ -14,6 +14,7 @@ import { errorMessage } from '../lib/error-message';
 import { workspacePath } from '../lib/nav/addresses';
 import { useOffline } from '../lib/use-offline';
 import { OfflineNote } from './OfflineNote';
+import { Icon } from './ui/Icon';
 
 export function WorkspaceSwitcher(props: { me: () => MeProfile | null }) {
   // #251 — the same gate as the flag sync: an anonymous visitor (no
@@ -104,7 +105,9 @@ export function WorkspaceSwitcher(props: { me: () => MeProfile | null }) {
         <span class="truncate">
           {current()?.name ?? (workspaces().length > 0 ? 'Workspace' : 'Create workspace')}
         </span>
-        <span class="text-[10px] text-neutral-400">▼</span>
+        <span class="text-orb-text-3">
+          <Icon name="caret-down" />
+        </span>
       </button>
 
       <Show when={open()}>
@@ -132,7 +135,9 @@ export function WorkspaceSwitcher(props: { me: () => MeProfile | null }) {
                   </span>
                 </span>
                 <Show when={workspace.current}>
-                  <span class="text-xs text-indigo-500">●</span>
+                  <span class="text-orb-accent-text">
+                    <Icon name="check" />
+                  </span>
                 </Show>
               </button>
             )}
@@ -162,7 +167,7 @@ export function WorkspaceSwitcher(props: { me: () => MeProfile | null }) {
                   <button
                     type="submit"
                     disabled={!newName().trim() || busy() !== null || offline()}
-                    class="rounded-lg bg-indigo-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
+                    class="rounded-lg bg-orb-accent px-2.5 py-1 text-xs font-semibold text-orb-on-accent hover:bg-orb-accent-hover disabled:opacity-50"
                   >
                     {busy() === 'create' ? 'Creating…' : 'Create'}
                   </button>

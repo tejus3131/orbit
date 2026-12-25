@@ -25,6 +25,15 @@ export type CreateCardOp = {
   position: number;
   /** Identity stamp persisted on the durable row — exact echo matching. */
   clientOp: string;
+  /** What the "New card" form filled in besides the title. */
+  extra?: NewCardExtra;
+};
+export type NewCardExtra = {
+  description?: string;
+  priority?: string;
+  tags?: { id: string; name: string }[];
+  assignees?: string[];
+  links?: string[];
 };
 export type MoveCardOp = {
   kind: 'move-card';
@@ -248,7 +257,7 @@ export const DESCRIBE_BOARD_OP: BoardOpDescribers = {
   'resolve-card': (p, board) =>
     `${p.resolved ? 'resolve' : 'reopen'} card ${cardRef(board, p.cardId)}`,
   'mark-card': (p, board) =>
-    `${'answer' in p.change ? 'answer the question on' : 'seen' in p.change ? 'clear “needs you” on' : 'release' in p.change ? 'release' : 'link' in p.change ? 'add a link to' : 'remove a link from'} card ${cardRef(board, p.cardId)}`,
+    `${'answer' in p.change ? 'answer the question on' : 'seen' in p.change ? 'clear “needs you” on' : 'reply' in p.change ? 'reply on' : 'release' in p.change ? 'release' : 'link' in p.change ? 'add a link to' : 'remove a link from'} card ${cardRef(board, p.cardId)}`,
   'comment-created': (p, board) => `comment on card ${cardRef(board, p.cardId)}`,
   'create-list': (p) => `add list “${p.name}”`,
   'update-list': (p, board) =>
@@ -340,7 +349,7 @@ export function applyBoardOp(draft: BoardSnapshot, payload: BoardOpPayload, now:
         board_id: draft.board.id,
         list_id: payload.listId,
         title: payload.title,
-        description: '',
+        description: payload.extra?.description ?? '',
         position: payload.position,
         created_by: null,
         created_at: now,
@@ -351,14 +360,14 @@ export function applyBoardOp(draft: BoardSnapshot, payload: BoardOpPayload, now:
         resolved_by: null,
         comment_count: 0,
         last_comment_at: null,
-        priority: null,
-        links: [],
+        priority: payload.extra?.priority ?? null,
+        links: (payload.extra?.links ?? []).map((url) => ({ url, key: linkKey(url) ?? url })),
         claim: null,
         status_line: '',
         needs_you: false,
         questions: [],
-        tags: [],
-        assignees: [],
+        tags: payload.extra?.tags ?? [],
+        assignees: payload.extra?.assignees ?? [],
       };
       draft.cards.push(row);
       break;
@@ -521,7 +530,7 @@ export function echoBoardOp(durable: BoardSnapshot, payload: BoardOpPayload): bo
       if (!card) return false;
       const { change } = payload;
       if ('release' in change) return !card.claim;
-      if ('seen' in change) return !card.needs_you;
+      if ('seen' in change || 'reply' in change) return !card.needs_you;
       if ('answer' in change)
         return !openQuestions(card.questions).some((q) => q.id === change.answer.questionId);
       const key = linkKey('link' in change ? change.link.url : change.unlink);

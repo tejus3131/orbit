@@ -14,14 +14,17 @@ import { currentPushEndpoint, releaseLocalPushSubscription } from '../lib/push-r
 import { removePushSubscription } from '../lib/push';
 import { armSignOut } from '../lib/session-events';
 import { addPasskey } from '../lib/passkey';
-import { applyTheme, parseTheme, saveTheme, writeThemeCookie, type Theme } from '../lib/theme';
+import type { Theme } from '../lib/theme';
+import { chooseTheme, themeChoice } from '../lib/theme-choice';
 import { dndActive, myStatus, refreshMyStatus } from '../lib/status';
 import { StatusDialog } from './status/StatusDialog';
+import { Icon } from './ui/Icon';
+import type { IconName } from './ui/icon-paths';
 
-const QUICK_THEMES: { value: Theme; icon: string; label: string }[] = [
-  { value: 'system', icon: '🖥', label: 'System' },
-  { value: 'light', icon: '☀️', label: 'Light' },
-  { value: 'dark', icon: '🌙', label: 'Dark' },
+const QUICK_THEMES: { value: Theme; icon: IconName; label: string }[] = [
+  { value: 'system', icon: 'monitor', label: 'System' },
+  { value: 'light', icon: 'sun', label: 'Light' },
+  { value: 'dark', icon: 'moon', label: 'Dark' },
 ];
 
 export function UserMenu(props: {
@@ -58,19 +61,6 @@ export function UserMenu(props: {
       document.removeEventListener('keydown', onKey);
     };
   });
-
-  const quickTheme = async (theme: Theme) => {
-    const previous = parseTheme(props.profile().theme) ?? 'system';
-    if (theme === previous) return;
-    applyTheme(theme);
-    writeThemeCookie(theme);
-    try {
-      await saveTheme(theme); // mutation → revalidates, syncs other devices
-    } catch {
-      applyTheme(previous);
-      writeThemeCookie(previous);
-    }
-  };
 
   const addPass = async () => {
     setPasskeyBusy(true);
@@ -116,7 +106,7 @@ export function UserMenu(props: {
         data-you-menu
         aria-expanded={open() ? 'true' : 'false'}
         title={props.profile().display_name ?? props.profile().email}
-        class="rounded-full transition hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500"
+        class="rounded-full transition hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orb-accent"
         onClick={() => {
           const next = !open();
           setOpen(next);
@@ -172,7 +162,7 @@ export function UserMenu(props: {
               setStatusOpen(true);
             }}
           >
-            <span class="text-sm">{myStatus()?.emoji ?? '💬'}</span>
+            <span class="text-sm">{myStatus()?.emoji ?? <Icon name="chat-circle" />}</span>
             <span class="min-w-0 flex-1">
               <span class="block truncate text-xs font-medium">
                 {myStatus()?.label ?? 'Set a status'}
@@ -200,14 +190,16 @@ export function UserMenu(props: {
                       'rounded-lg px-1.5 py-1 text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800',
                       {
                         'bg-neutral-100 opacity-100 dark:bg-neutral-800':
-                          (parseTheme(props.profile().theme) ?? 'system') === theme.value,
-                        'opacity-50':
-                          (parseTheme(props.profile().theme) ?? 'system') !== theme.value,
+                          themeChoice(props.profile().theme) === theme.value,
+                        'opacity-50': themeChoice(props.profile().theme) !== theme.value,
                       },
                     ]}
-                    onClick={() => void quickTheme(theme.value)}
+                    aria-pressed={
+                      themeChoice(props.profile().theme) === theme.value ? 'true' : 'false'
+                    }
+                    onClick={() => void chooseTheme(theme.value).catch(() => undefined)}
                   >
-                    {theme.icon}
+                    <Icon name={theme.icon} />
                   </button>
                 )}
               </For>
@@ -228,10 +220,11 @@ export function UserMenu(props: {
               type="button"
               role="menuitem"
               disabled={passkeyBusy()}
-              class="w-full rounded-xl px-2 py-2 text-left text-sm font-medium text-indigo-600 hover:bg-indigo-50 disabled:opacity-60 dark:text-indigo-400 dark:hover:bg-indigo-950"
+              class="flex w-full items-center gap-2 rounded-xl px-2 py-2 text-left text-sm font-medium text-orb-accent-text hover:bg-orb-bg-2 disabled:opacity-60"
               onClick={() => void addPass()}
             >
-              🔑 {passkeyBusy() ? 'Waiting for your device…' : 'Add a passkey'}
+              <Icon name="key" />
+              {passkeyBusy() ? 'Waiting for your device…' : 'Add a passkey'}
             </button>
           </Show>
 

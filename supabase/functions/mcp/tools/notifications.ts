@@ -6,6 +6,7 @@ import { type ToolDef, PAGE_PARAMS, UNTRUSTED_NOTE } from './shared.ts';
 export const notificationsTools: ToolDef[] = [
   {
     name: 'invite_member',
+    effect: 'changes',
     description:
       'Invite an email to a workspace (owners/admins; the domain allowlist applies). Returns the accept path to share. Inviting an address again restarts its seven-day window on the same accept link, so this is also the resend for an expired invite.',
     inputSchema: {
@@ -22,7 +23,8 @@ export const notificationsTools: ToolDef[] = [
   },
   {
     name: 'list_notifications',
-    description: `Your notifications (mentions, assignments, invites, access requests), newest first, with display names for actor/subject. Returns { items, next_cursor } — pass next_cursor as cursor to page through. ${UNTRUSTED_NOTE}`,
+    effect: 'reads',
+    description: `Your notifications (mentions, assignments, cards that wait for your human, invites, access requests), newest first, with display names for actor/subject. ${UNTRUSTED_NOTE}`,
     inputSchema: {
       type: 'object',
       properties: {
@@ -39,6 +41,7 @@ export const notificationsTools: ToolDef[] = [
   },
   {
     name: 'mark_notification_read',
+    effect: 'changes',
     description: 'Mark one of your notifications read.',
     inputSchema: {
       type: 'object',
@@ -50,6 +53,7 @@ export const notificationsTools: ToolDef[] = [
   },
   {
     name: 'mark_notification_unread',
+    effect: 'changes',
     description: 'Mark one of your notifications unread again.',
     inputSchema: {
       type: 'object',
@@ -61,12 +65,14 @@ export const notificationsTools: ToolDef[] = [
   },
   {
     name: 'mark_all_notifications_read',
+    effect: 'changes',
     description: 'Mark every unread notification of yours read. Returns how many were marked.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
     op: 'mark_all_notifications_read',
   },
   {
     name: 'set_status',
+    effect: 'changes',
     description: 'Set your status (emoji, short text, do-not-disturb). Clear with empty values.',
     inputSchema: {
       type: 'object',
@@ -88,6 +94,7 @@ export const notificationsTools: ToolDef[] = [
   },
   {
     name: 'set_work_hours',
+    effect: 'changes',
     description:
       'Set your work hours. Outside them only direct mentions reach you. Replaces the whole setting: leave out start and end to turn work hours off. get_me shows the current ones.',
     inputSchema: {
@@ -107,6 +114,7 @@ export const notificationsTools: ToolDef[] = [
   },
   {
     name: 'save_status_preset',
+    effect: 'changes',
     description:
       'Save a status to pick again later (up to 8). It does not set it: use set_status for that.',
     inputSchema: {
@@ -123,8 +131,9 @@ export const notificationsTools: ToolDef[] = [
   },
   {
     name: 'delete_status_preset',
+    effect: 'removes',
     description:
-      'Remove a saved status by its place in the presets get_me returns, counting from 0.',
+      "Remove a saved status by its place in the presets get_me returns, counting from 0. There is no undo: save it again.",
     inputSchema: {
       type: 'object',
       properties: {

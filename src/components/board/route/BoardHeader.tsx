@@ -10,12 +10,14 @@ import { watermarkSeam } from '../../../lib/board-watermarks';
 import { presenceColor } from '../../../lib/presence';
 import { useOffline } from '../../../lib/use-offline';
 import { SyncStatusChip } from '../../SyncStatusChip';
+import { Button } from '../../ui/Button';
 import { Icon } from '../../ui/Icon';
 import { FOCUS } from '../../ui/styles';
 import { FilterButtons } from './BoardFilterBar';
 import type { BoardActions } from './create-board-actions';
 import type { BoardFilterState } from './create-board-filters';
 import type { BoardSync } from './create-board-sync';
+import type { BoardTab } from './create-board-ui';
 
 const HEADER_BUTTON = `relative inline-flex size-8 shrink-0 items-center justify-center rounded-orb-sm text-orb-text-3 hover:bg-orb-bg-2 hover:text-orb-text pointer-coarse:size-11 ${FOCUS}`;
 
@@ -26,8 +28,10 @@ export function BoardHeader(props: {
   presence: BoardSync['presence'];
   failures: BoardSync['failures'];
   canEdit: () => boolean;
-  panel: () => 'chat' | 'settings' | null;
-  openPanel: (tab: 'chat' | 'settings') => void;
+  panel: () => BoardTab | null;
+  openPanel: (tab: BoardTab) => void;
+  /** How many cards wait for a person. */
+  waiting: () => number;
   chatUnread: () => number;
   setChatUnread: (value: number) => void;
   renamingBoard: () => boolean;
@@ -35,10 +39,16 @@ export function BoardHeader(props: {
   renameBoard: (name: string) => void;
   filters: BoardFilterState;
   detail: BoardActions['detail'];
+  onNewCard: () => void;
 }) {
   const offline = useOffline();
+  /** Nothing to report but the time: the board's name needs the room more. */
+  const allSaved = () =>
+    !offline() &&
+    props.failures.list().length === 0 &&
+    !props.engine.ops().some((op) => op.status === 'inFlight' && !op.remote);
   return (
-    <header class="flex items-center gap-orb-2 border-b border-orb-line px-orb-3 py-orb-2">
+    <header class="@container flex items-center gap-orb-2 border-b border-orb-line px-orb-3 py-orb-2">
       <Show
         when={!props.renamingBoard()}
         fallback={
@@ -91,47 +101,11 @@ export function BoardHeader(props: {
           }
         >
           <Icon name="lock" />
-          <span class="max-sm:sr-only">{offline() ? 'Offline · read only' : 'View only'}</span>
+          <span class="@max-2xl:sr-only">{offline() ? 'Offline · read only' : 'View only'}</span>
         </span>
       </Show>
 
-      <div class="ml-auto flex shrink-0 items-center gap-orb-1">
-        <FilterButtons state={props.filters} detail={props.detail} />
-      </div>
-      <button
-        type="button"
-        title="Board chat"
-        aria-label={
-          props.chatUnread() > 0
-            ? `Board chat, ${props.chatUnread() > 9 ? '9+' : props.chatUnread()} unread`
-            : 'Board chat'
-        }
-        aria-pressed={props.panel() === 'chat' ? 'true' : 'false'}
-        class={[HEADER_BUTTON, { 'bg-orb-sel text-orb-text': props.panel() === 'chat' }]}
-        onClick={() => {
-          props.openPanel('chat');
-          props.setChatUnread(0);
-        }}
-      >
-        <Icon name="chat-circle" size={20} />
-        <Show when={props.chatUnread() > 0}>
-          <span class="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-orb-full bg-orb-accent px-1 text-[9px] font-semibold text-orb-on-accent">
-            {props.chatUnread() > 9 ? '9+' : props.chatUnread()}
-          </span>
-        </Show>
-      </button>
-      <button
-        type="button"
-        title="Board settings — name, description, member access"
-        aria-label="Board settings"
-        aria-pressed={props.panel() === 'settings' ? 'true' : 'false'}
-        class={[HEADER_BUTTON, { 'bg-orb-sel text-orb-text': props.panel() === 'settings' }]}
-        onClick={() => props.openPanel('settings')}
-      >
-        <Icon name="gear" size={20} />
-      </button>
-
-      <span class="flex items-center gap-orb-2 text-orb-xs text-orb-text-3">
+      <span class="flex shrink-0 items-center gap-orb-2 whitespace-nowrap text-orb-xs text-orb-text-3">
         <Show when={props.presence.others().length > 0}>
           <span class="flex -space-x-2">
             <For each={props.presence.others()}>
@@ -174,21 +148,84 @@ export function BoardHeader(props: {
             "N failed" opens the failures tray. The watermark seam (#149)
             wires the chip to this board's stamp; boardless surfaces
             leave it off so the module stays out of their bundles. */}
-        <SyncStatusChip
-          pending={() =>
-            props.engine.ops().filter((op) => op.status === 'inFlight' && !op.remote).length
-          }
-          failed={() => props.failures.list().length}
-          onOpenFailures={() => props.failures.open()}
-          watermark={watermarkSeam(props.boardId)}
-        />
+        <span class={{ '@max-2xl:hidden': allSaved() }}>
+          <SyncStatusChip
+            pending={() =>
+              props.engine.ops().filter((op) => op.status === 'inFlight' && !op.remote).length
+            }
+            failed={() => props.failures.list().length}
+            onOpenFailures={() => props.failures.open()}
+            watermark={watermarkSeam(props.boardId)}
+          />
+        </span>
         <Show when={props.view().lists.length > 0 || props.view().cards.length > 0}>
-          <span class="max-md:hidden">
+          <span class="@max-3xl:hidden">
             {props.view().lists.length} lists ·{' '}
             {props.view().cards.filter((c) => !c.resolved_at).length} cards
           </span>
         </Show>
       </span>
+
+      <div class="ml-auto flex shrink-0 items-center gap-orb-1">
+        {/* Only while something waits: a calm board has no such button. */}
+        <Show when={props.waiting() > 0 || props.panel() === 'needs'}>
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-pressed={props.panel() === 'needs' ? 'true' : 'false'}
+            title="What waits for a person, to answer right there"
+            onClick={() => props.openPanel('needs')}
+          >
+            <Icon name="warning-circle" />
+            <span class="@max-2xl:sr-only">Needs you</span>
+            <span class="tabular-nums">{props.waiting()}</span>
+          </Button>
+        </Show>
+        <FilterButtons state={props.filters} detail={props.detail} />
+      </div>
+      <button
+        type="button"
+        title="Board chat"
+        aria-label={
+          props.chatUnread() > 0
+            ? `Board chat, ${props.chatUnread() > 9 ? '9+' : props.chatUnread()} unread`
+            : 'Board chat'
+        }
+        aria-pressed={props.panel() === 'chat' ? 'true' : 'false'}
+        class={[HEADER_BUTTON, { 'bg-orb-sel text-orb-text': props.panel() === 'chat' }]}
+        onClick={() => {
+          props.openPanel('chat');
+          props.setChatUnread(0);
+        }}
+      >
+        <Icon name="chat-circle" size={20} />
+        <Show when={props.chatUnread() > 0}>
+          <span class="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-orb-full bg-orb-accent px-1 text-[9px] font-semibold text-orb-on-accent">
+            {props.chatUnread() > 9 ? '9+' : props.chatUnread()}
+          </span>
+        </Show>
+      </button>
+      <button
+        type="button"
+        title="Board settings — name, description, member access"
+        aria-label="Board settings"
+        aria-pressed={props.panel() === 'settings' ? 'true' : 'false'}
+        class={[HEADER_BUTTON, { 'bg-orb-sel text-orb-text': props.panel() === 'settings' }]}
+        onClick={() => props.openPanel('settings')}
+      >
+        <Icon name="gear" size={20} />
+      </button>
+      <Show when={props.canEdit() && props.view().lists.length > 0}>
+        <Button
+          size="sm"
+          aria-label="Add card"
+          title="Add a card with all its details"
+          onClick={() => props.onNewCard()}
+        >
+          <Icon name="plus" />
+          <span class="@max-2xl:hidden">Add card</span>
+        </Button>
+      </Show>
     </header>
   );
 }

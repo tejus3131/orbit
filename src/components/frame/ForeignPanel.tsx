@@ -38,7 +38,15 @@ function Surfaces(props: { boardId: string }) {
   onSettled(() => prefetchBoardPanels());
   return (
     <Show when={sync.view().board.id}>
-      <BoardPanels boardId={props.boardId} sync={sync} ui={ui} ops={ops} actions={actions} />
+      {/* No filters here, so a new card cannot be hidden by one. */}
+      <BoardPanels
+        boardId={props.boardId}
+        sync={sync}
+        ui={ui}
+        ops={ops}
+        actions={actions}
+        onCardAdded={() => undefined}
+      />
     </Show>
   );
 }

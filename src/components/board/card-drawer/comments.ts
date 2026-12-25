@@ -32,6 +32,7 @@ import {
   putChatRow,
   readChatPage,
 } from '../../../lib/chat-cache';
+import { COMMENTS_PAGE, mayHaveEarlier } from '../../../lib/earlier';
 import { createQueueSurface, parksQueued } from '../../../lib/outbox-authors';
 import type { OutboxRecord } from '../../../lib/outbox-store';
 import type { BoardOpPayload, CommentCreatedOp } from '../../../lib/board-ops';
@@ -58,7 +59,7 @@ export function createCardComments(
   // ── comments pagination: latest page first, older on demand ──────────
   const [older, setOlder] = createSignal<CommentRow[]>([]);
   const [loadingEarlier, setLoadingEarlier] = createSignal(false);
-  const [noMoreEarlier, setNoMoreEarlier] = createSignal(false);
+  const [ranOut, setRanOut] = createSignal(false);
   const dedup = (rows: CommentRow[]) => {
     const seen = new Set<string>();
     return rows.filter((row) => (seen.has(row.id) ? false : (seen.add(row.id), true)));
@@ -67,17 +68,22 @@ export function createCardComments(
     const list = comments();
     const oldest = list[0]?.seq;
     if (!oldest) {
-      setNoMoreEarlier(true);
+      setRanOut(true);
       return;
     }
     setLoadingEarlier(true);
     try {
-      const page = await getCardComments(cardIdNow(), props.clientOp ?? null, oldest, 30);
-      setOlder(dedup([...(page.length < 30 ? [] : page), ...older()]));
+      const page = await getCardComments(
+        cardIdNow(),
+        props.clientOp ?? null,
+        oldest,
+        COMMENTS_PAGE,
+      );
+      setOlder(dedup([...page, ...older()]));
       // #149 — the fetched older page persists like a live page (the
       // board chat's loadEarlier keeps the same posture).
       void putChatPage(cardCommentsIndexKey(cardIdNow()), commentKey, page, COMMENTS_INDEX_MAX);
-      if (page.length < 30) setNoMoreEarlier(true);
+      if (page.length < COMMENTS_PAGE) setRanOut(true);
     } catch {
       // best effort — the button stays for another try
     } finally {
@@ -630,7 +636,13 @@ export function createCardComments(
   return {
     comments,
     loadingEarlier,
-    noMoreEarlier,
+    noMoreEarlier: () =>
+      ranOut() ||
+      !mayHaveEarlier(
+        commentsEngine.view().list.filter((row) => row.seq != null).length,
+        COMMENTS_PAGE,
+        comments()[0],
+      ),
     loadEarlier,
     commentsEngine,
     commentDraft,

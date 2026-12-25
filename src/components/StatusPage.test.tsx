@@ -49,7 +49,7 @@ describe('the variant presets', () => {
     fireEvent.click(getByRole('button', { name: 'Request access' }));
     expect(onRequestAccess).toHaveBeenCalledTimes(1);
     expect(getByRole('link', { name: 'Back to Home' })).toBeInTheDocument();
-    await waitFor(() => expect(getByRole('button', { name: 'Request sent ✓' })).toBeDisabled());
+    await waitFor(() => expect(getByRole('button', { name: 'Request sent' })).toBeDisabled());
   });
 
   it('403 — the request button is pending (and inert) while the call is in flight, then sent and done', async () => {
@@ -73,7 +73,7 @@ describe('the variant presets', () => {
     fireEvent.click(pending);
     expect(onRequestAccess).toHaveBeenCalledTimes(1);
     resolveCall?.();
-    await waitFor(() => expect(getByRole('button', { name: 'Request sent ✓' })).toBeDisabled());
+    await waitFor(() => expect(getByRole('button', { name: 'Request sent' })).toBeDisabled());
   });
 
   it('403 — a failed request shows the error state and the retry re-sends', async () => {
@@ -89,7 +89,7 @@ describe('the variant presets', () => {
     expect(retry).toBeEnabled();
     fireEvent.click(retry);
     expect(onRequestAccess).toHaveBeenCalledTimes(2);
-    await waitFor(() => expect(getByRole('button', { name: 'Request sent ✓' })).toBeDisabled());
+    await waitFor(() => expect(getByRole('button', { name: 'Request sent' })).toBeDisabled());
   });
 
   it('500 — Retry calls the action the boundary handed over (the reset)', () => {

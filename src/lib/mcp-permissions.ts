@@ -213,7 +213,7 @@ export const WORKSPACE_ENTITIES: PermissionEntity[] = [
         implies: 'read',
         role: 'admin',
       }),
-      write('delete', 'Delete & restore teams', ['delete_team', 'reinstate_team'], {
+      write('delete', 'Deactivate & reinstate teams', ['delete_team', 'reinstate_team'], {
         implies: 'read',
         role: 'admin',
         hint: 'Only a team with no members; it can come back',
@@ -264,7 +264,7 @@ export const WORKSPACE_ENTITIES: PermissionEntity[] = [
         requires: 'boards.read',
         role: 'admin',
       }),
-      write('resolve', 'Resolve access requests', ['resolve_access_request'], {
+      write('resolve', 'Answer access requests', ['resolve_access_request'], {
         implies: 'check',
         requires: 'boards.read',
         role: 'admin',
@@ -313,6 +313,20 @@ export const ACCOUNT_ENTITIES: PermissionEntity[] = [
         ['mark_notification_read', 'mark_notification_unread', 'mark_all_notifications_read'],
         { implies: 'read' },
       ),
+    ],
+  },
+  {
+    id: 'panels',
+    label: 'Panels',
+    description: 'Boards and cards shown inside your AI app.',
+    actions: [
+      write('show', 'Show a panel when I ask', ['show_panel'], {
+        hint: 'You can click around in it. Off: your agent answers in words',
+      }),
+      write('clicks', 'Count my clicks there as mine', ['panel_clicks'], {
+        implies: 'show',
+        hint: 'You can also answer your agent’s questions there. Orbit cannot see who clicked, so it takes this app’s word: only for an app you trust',
+      }),
     ],
   },
   {
@@ -617,6 +631,28 @@ export function toggleWorkspaceInSelection(
     }
   }
   return next;
+}
+
+/** How much of the account bucket is on: null nothing, false some, true all. */
+export function accountState(selection: PermissionSelection): boolean | null {
+  const picked = (entity: PermissionEntity) => selection.account[entity.id] ?? [];
+  if (ACCOUNT_ENTITIES.every((entity) => picked(entity).length === 0)) return null;
+  return ACCOUNT_ENTITIES.every((entity) =>
+    entity.actions.every((action) => picked(entity).includes(action.id)),
+  );
+}
+
+/** Toggle the whole account bucket, in the steps a workspace takes: off →
+ *  its reads; partial → everything; everything → nothing. */
+export function toggleAccountInSelection(selection: PermissionSelection): PermissionSelection {
+  const state = accountState(selection);
+  if (state === true) return { ...selection, account: {} };
+  const account: WorkspaceSelection = {};
+  for (const entity of ACCOUNT_ENTITIES) {
+    const actions = entity.actions.filter((action) => state === false || action.id === 'read');
+    if (actions.length > 0) account[entity.id] = actions.map((action) => action.id);
+  }
+  return { ...selection, account };
 }
 
 /** Enforce cross-entity requirements across a whole bucket: any selected

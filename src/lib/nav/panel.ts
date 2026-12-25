@@ -3,13 +3,15 @@
 // not the board in the middle.
 import { currentEntry } from './history';
 
-const PARAMS = ['card', 'tab', 'chat', 'settings', 'on', 'comment', 'event'] as const;
+const PARAMS = ['card', 'tab', 'chat', 'settings', 'needs', 'on', 'comment', 'event'] as const;
 
 export type Panel = {
   boardId: string;
   card: string | null;
   chat: string | null;
   settings: boolean;
+  /** The cards that wait for a person. */
+  needs: boolean;
 };
 
 /** The board a page IS: `/w/:ws/b/:board`, or the entry `/b/:board`. */
@@ -21,9 +23,10 @@ export function panelOf(pathname: string, search: string): Panel | null {
   const card = params.get('card') || null;
   const chat = params.get('chat') || null;
   const settings = !!params.get('settings');
+  const needs = params.get('needs') === 'you';
   const boardId = params.get('on') || boardIn(pathname);
-  if (!boardId || (!card && !chat && !settings)) return null;
-  return { boardId, card, chat, settings };
+  if (!boardId || (!card && !chat && !settings && !needs)) return null;
+  return { boardId, card, chat, settings, needs };
 }
 
 function build(pathname: string, params: URLSearchParams): string {
@@ -42,7 +45,7 @@ export function withPanel(
   pathname: string,
   search: string,
   boardId: string,
-  open: { card?: string; chat?: string; settings?: boolean },
+  open: { card?: string; chat?: string; settings?: boolean; needs?: boolean },
 ): string {
   const [path = pathname, query = ''] = withoutPanel(pathname, search).split('?');
   const params = new URLSearchParams(query);
@@ -52,6 +55,7 @@ export function withPanel(
   if (open.card) params.set('card', open.card);
   if (open.chat) params.set('chat', open.chat);
   if (open.settings) params.set('settings', '1');
+  if (open.needs) params.set('needs', 'you');
   if (boardId !== boardIn(path)) params.set('on', boardId);
   return build(path, params);
 }
@@ -66,6 +70,7 @@ export function carryPanel(href: string, pathname: string, search: string): stri
     card: panel.card ?? undefined,
     chat: panel.chat ?? undefined,
     settings: panel.settings,
+    needs: panel.needs,
   });
 }
 

@@ -42,7 +42,7 @@ export function McpToolTable() {
               <For each={TOOLS}>
                 {(tool) => (
                   <tr class="align-top">
-                    <td class="px-3 py-2 font-mono font-semibold text-indigo-600 dark:text-indigo-400">
+                    <td class="px-3 py-2 font-mono font-semibold text-orb-accent-text">
                       {tool.name}
                     </td>
                     <td class="px-3 py-2 font-mono text-neutral-500 dark:text-neutral-400">

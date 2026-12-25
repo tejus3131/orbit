@@ -55,6 +55,13 @@ async function run(group: string, name: string, fn: () => void | Promise<void>):
 
 // ── 1. protocol cases ────────────────────────────────────────────────────────
 
+const FORMER_NAMES = [
+  'delete_board',
+  'delete_team',
+  'change_board_access',
+  'resolve_access_request',
+];
+
 async function protocolCases(): Promise<void> {
   const group = 'protocol';
 
@@ -117,9 +124,192 @@ async function protocolCases(): Promise<void> {
   });
 
   await run(group, 'unknown JSON-RPC method → -32601', async () => {
-    const { body } = await rpc(tokens.all!, 'resources/list');
+    const { body } = await rpc(tokens.all!, 'prompts/list');
     const error = body.error as { code?: number } | undefined;
     if (error?.code !== -32601) throw new Error(`expected -32601, got ${JSON.stringify(body)}`);
+  });
+
+  await run(
+    group,
+    'every panel a tool names is a page that loads nothing from outside',
+    async () => {
+      const { body } = await rpc(tokens.none!, 'tools/list');
+      const tools = (body.result as { tools: { _meta?: { ui?: { resourceUri?: string } } }[] })
+        .tools;
+      const uris = tools.flatMap((tool) => tool._meta?.ui?.resourceUri ?? []);
+      // An app draws the panel on every call, so a reading tool must have none.
+      if (uris.length !== 1) throw new Error(`one tool shows a panel, not ${uris.length}`);
+      for (const uri of uris) {
+        const read = await rpc(tokens.none!, 'resources/read', { uri });
+        const page = (read.body.result as { contents?: { mimeType: string; text: string }[] })
+          ?.contents?.[0];
+        if (page?.mimeType !== 'text/html;profile=mcp-app') throw new Error(`${uri}: not a page`);
+        if (/https?:\/\//.test(page.text)) throw new Error(`${uri}: names an outside address`);
+      }
+      // An app connected before an update asks for the address it was given.
+      const older = await rpc(tokens.none!, 'resources/read', { uri: 'ui://orbit/panel/older' });
+      if (older.body.error) throw new Error('an older address has no page');
+      const missing = await rpc(tokens.all!, 'resources/read', { uri: 'ui://orbit/nothing' });
+      if ((missing.body.error as { code?: number } | undefined)?.code !== -32002) {
+        throw new Error('an unknown page should be -32002');
+      }
+    },
+  );
+
+  await run(group, 'a former tool name still works, and no list shows it', async () => {
+    const listed = await rpc(tokens.all!, 'tools/list');
+    const names = (listed.body.result as { tools: { name: string }[] }).tools.map((t) => t.name);
+    for (const name of FORMER_NAMES) {
+      if (names.includes(name)) throw new Error(`${name} is still listed`);
+      const result = await callTool(tokens.all!, name, {});
+      if (!result.text.includes('ORB_VALIDATION')) throw new Error(`${name}: ${result.text}`);
+    }
+  });
+
+  await run(group, 'every tool says whether it reads, changes or removes', async () => {
+    const { body } = await rpc(tokens.all!, 'tools/list');
+    const tools = (
+      body.result as { tools: { name: string; annotations?: Record<string, unknown> }[] }
+    ).tools;
+    const removes = tools.filter((t) => t.annotations?.destructiveHint === true).map((t) => t.name);
+    for (const name of ['retire_board', 'delete_list', 'merge_tags', 'deactivate_team']) {
+      if (!removes.includes(name)) throw new Error(`${name} should be marked as removing`);
+    }
+    for (const { name, annotations } of tools) {
+      const reads = /^(list|get|search|find|check|show|panel_load)(_|$)/.test(name);
+      if (annotations?.readOnlyHint !== reads) throw new Error(`${name}: wrong readOnlyHint`);
+    }
+  });
+
+  await run(
+    group,
+    'panels are off until the person ticks them, and the agent is told',
+    async () => {
+      const result = await callTool(tokens.wsLimited!, 'show_panel', {
+        view: 'board',
+        board_id: world.board,
+      });
+      if (!result.isError || !result.text.includes('panels are off')) throw new Error(result.text);
+    },
+  );
+
+  await run(
+    group,
+    'a click in the panel answers as the person, with a code the text never shows',
+    async () => {
+      const ops = ['show_panel', 'panel_clicks', 'get_cards', 'add_comment'];
+      const token = await mintToken({ workspace_ops: { [world.ws1]: ops, '*': ops } });
+      const send = async (args: Record<string, unknown>) => {
+        const { body } = await rpc(token, 'tools/call', { name: 'panel_click', arguments: args });
+        const result = body.result as {
+          content: { text: string }[];
+          isError: boolean;
+          _meta?: Record<string, string>;
+        };
+        const code = result._meta?.['orbit/panel-code'];
+        if (code && result.content[0]!.text.includes(code))
+          throw new Error('the text shows the code');
+        return { ...result, text: result.content[0]!.text, code };
+      };
+      const asked = await callTool(token, 'ask_on_card', {
+        card_id: world.card,
+        question: 'Panel: which one?',
+        choices: ['Left', 'Right'],
+        recommended: 'Left',
+      });
+      const answer = {
+        action: 'answer_question',
+        arguments: { card_id: world.card, question_id: asked.data?.question_id, answer: 'Right' },
+      };
+      const first = await send({});
+      if (!first.code) throw new Error('no first code');
+      const finish = await send({
+        code: first.code,
+        action: 'resolve_card',
+        arguments: { card_id: world.card },
+      });
+      if (!finish.isError) throw new Error('a click did what the connection may not');
+      const wrong = await send({ code: first.code, action: 'answer_question', arguments: {} });
+      if (!wrong.text.includes('ORB_VALIDATION')) throw new Error(wrong.text);
+      const done = await send({ code: first.code, ...answer });
+      if (done.isError || !done.code || done.code === first.code) throw new Error(done.text);
+      if (!(await send({ code: first.code, ...answer })).text.includes('stale')) {
+        throw new Error('a code worked twice');
+      }
+      const again = await send({ code: done.code, ...answer });
+      if (!again.text.includes('ORB_CONFLICT')) throw new Error(again.text);
+      const card = await callTool(token, 'get_card', { card_id: world.card });
+      const questions = card.data?.questions as { question_id: string; answer?: string }[];
+      const mine = questions.find((q) => q.question_id === asked.data?.question_id);
+      if (mine?.answer !== 'Right') throw new Error('the answer is not on the card');
+    },
+  );
+
+  await run(group, 'a panel without the tick learns where to set it', async () => {
+    const { body } = await rpc(tokens.all!, 'tools/call', { name: 'panel_click', arguments: {} });
+    const meta = (body.result as { _meta?: Record<string, string> })._meta;
+    if (!/\/home\/agents\/[0-9a-f-]{36}$/.test(meta?.['orbit/settings'] ?? '')) {
+      throw new Error('no settings address');
+    }
+  });
+
+  await run(group, 'an app is told to hide the panel’s own tools from its agent', async () => {
+    const { body } = await rpc(tokens.all!, 'tools/list', {});
+    const tools = (body.result as { tools: { name: string; _meta?: unknown }[] }).tools;
+    const hidden = tools.filter((t) =>
+      JSON.stringify(t._meta ?? {}).includes('"visibility":["app"]'),
+    );
+    if (hidden.map((t) => t.name).join() !== 'panel_click,panel_load') {
+      throw new Error(hidden.map((t) => t.name).join());
+    }
+  });
+
+  await run(group, 'panel_load reads several views, each by its own permission', async () => {
+    type Loaded = { view: string; id?: string; error?: string; data?: Record<string, unknown> };
+    const load = async (token: string, wants: Record<string, unknown>[]) => {
+      const result = await callTool(token, 'panel_load', { wants });
+      if (result.isError) throw new Error(result.text);
+      return (result.data as unknown as { items: Loaded[] }).items;
+    };
+    const board = { view: 'board', board_id: world.board };
+    const [first, second, missing] = await load(tokens.all!, [
+      board,
+      { view: 'card', card_id: world.card, lists: true },
+      { view: 'card', card_id: crypto.randomUUID() },
+    ]);
+    const cards = first!.data?.cards as { id: string; open_url?: string }[];
+    const row = cards.find((card) => card.id === world.card);
+    if (!row?.open_url || !Array.isArray(first!.data?.lists)) throw new Error('a board without');
+    const { card, comments, lists } = second!.data as {
+      card: { id: string; open_url?: string };
+      comments: { items: unknown[] };
+      lists: unknown[];
+    };
+    if (card.id !== world.card || !card.open_url || !comments.items || !lists.length) {
+      throw new Error('a card without');
+    }
+    if (!missing!.error?.includes('ORB_NOT_FOUND')) throw new Error('one miss must not sink all');
+    const ops = ['show_panel', 'list_boards', 'get_board'];
+    const token = await mintToken({ workspace_ops: { [world.ws1]: ops, '*': ops } });
+    const [held] = await load(token, [board]);
+    if (!String(held!.data?.problem).includes('ORB_OUT_OF_SCOPE')) {
+      throw new Error('it read cards the connection may not read');
+    }
+  });
+
+  await run(group, 'every view of show_panel answers, and names itself', async () => {
+    const ids = {
+      board: { board_id: world.board },
+      card: { card_id: world.card },
+      people: { workspace_id: world.ws1 },
+    };
+    for (const view of ['boards', 'board', 'card', 'my_work', 'waiting', 'people']) {
+      const args = { view, ...ids[view as keyof typeof ids] };
+      const result = await callTool(tokens.all!, 'show_panel', args);
+      if (result.isError || (result.data as { view?: string } | null)?.view !== view) {
+        throw new Error(`${view}: ${result.text.slice(0, 160)}`);
+      }
+    }
   });
 
   await run(group, 'unknown tool → -32602', async () => {
@@ -583,7 +773,8 @@ async function main(): Promise<number> {
     return unreachable();
   }
 
-  await seedWorld(ALL_TOOLS);
+  // A grant names ops, and four tools have another name than their op.
+  await seedWorld([...ALL_TOOLS, ...FORMER_NAMES]);
   try {
     await protocolCases();
     await snapshotCases();

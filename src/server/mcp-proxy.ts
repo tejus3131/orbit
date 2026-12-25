@@ -6,6 +6,9 @@
 import type { APIEvent } from 'filesystem-routing/api';
 import { env } from 'virtual:solid-env/server';
 
+import { runDetached } from './exceptions';
+import { pushAgentNotices } from './notify';
+
 // The keyed limits (0120) count the CALLER, but the edge function sees
 // this proxy's fetches as coming from a Cloudflare egress address — so
 // the proxy forwards the caller's platform-set address (Cloudflare's
@@ -40,6 +43,10 @@ export async function forwardMcp(event: APIEvent, suffix: string): Promise<Respo
   // pair is set (or cleared) on it — never passed through from the
   // client.
   const request = new Request(upstream, event.request);
+  // The function runs near its caller by default. One tool call asks the
+  // database four times in a row, so what counts is being near the database:
+  // from Mumbai to Tokyo each question cost 160 ms.
+  if (env.SUPABASE_REGION) request.headers.set('x-region', env.SUPABASE_REGION);
   const callerIp = event.request.headers.get('cf-connecting-ip');
   request.headers.delete(CLIENT_IP_HEADER);
   request.headers.delete(CLIENT_IP_MAC_HEADER);
@@ -50,7 +57,12 @@ export async function forwardMcp(event: APIEvent, suffix: string): Promise<Respo
       await hmacSha256Hex(env.SUPABASE_SECRET_KEY, callerIp),
     );
   }
-  return fetch(request).then(stripStaleEncodingHeaders);
+  const response = await fetch(request);
+  // The agent's change is saved by now; it does not wait for the push.
+  if (event.request.method === 'POST' && suffix === '' && response.ok) {
+    await runDetached(pushAgentNotices());
+  }
+  return stripStaleEncodingHeaders(response);
 }
 
 // fetch() transparently decodes these codings before the body is served

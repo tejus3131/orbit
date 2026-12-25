@@ -18,7 +18,7 @@
 // seed's names carry the run id, so reruns never collide.
 import { expect, test, type Browser, type Page } from './support/test';
 
-import { card, column, gotoHydrated, scrollToCard } from './support/board';
+import { addCard, card, column, gotoHydrated, scrollToCard } from './support/board';
 import { muteBackgroundPolls, waitForQuiet } from './support/quiet';
 import { authFile, BOARDS } from './support/seed';
 
@@ -109,9 +109,7 @@ test("a teammate's card changes arrive through the topic with zero snapshot read
 
   await test.step('create a card', async () => {
     const backlog = column(olivia, 'Backlog');
-    await backlog.getByRole('button', { name: '+ Add card' }).click();
-    await backlog.getByPlaceholder('Card title…').fill(title);
-    await backlog.getByRole('button', { name: 'Add', exact: true }).click();
+    await addCard(backlog, title);
     await expect(card(backlog, title)).toBeVisible();
     await expect(card(backlog, title).getByText('Syncing')).toHaveCount(0);
     // The observer sees it in one frame of the fold — no refetch on her

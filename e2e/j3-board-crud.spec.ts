@@ -3,7 +3,7 @@
 // it. Every name carries a run id so reruns never collide.
 import { expect, test } from './support/test';
 
-import { card, column, gotoHydrated, openWorkspace, openFromHome } from './support/board';
+import { addCard, card, column, gotoHydrated, openWorkspace, openFromHome } from './support/board';
 import { waitForQuiet } from './support/quiet';
 import { authFile } from './support/seed';
 
@@ -39,9 +39,7 @@ test(
 
     await test.step('add a card to To do', async () => {
       const todo = column(page, 'To do');
-      await todo.getByRole('button', { name: '+ Add card' }).click();
-      await todo.getByPlaceholder('Card title…').fill(title);
-      await todo.getByRole('button', { name: 'Add', exact: true }).click();
+      await addCard(todo, title);
       await expect(card(todo, title)).toBeVisible();
       // Wait for the durable echo (the pending badge clears on the ack).
       // Editing a card whose create is still in flight leaves a ghost

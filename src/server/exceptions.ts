@@ -44,7 +44,7 @@ const DEFAULT_TIMEOUT_MS = 2500;
  *  variable so Node builds and tests never resolve it; there it just
  *  fails the (caught) dynamic import and the task rides the process
  *  lifetime. Never throws. */
-async function runDetached(task: Promise<unknown>): Promise<void> {
+export async function runDetached(task: Promise<unknown>): Promise<void> {
   try {
     const cfWorkers = 'cloudflare:workers';
     const cf = (await import(/* @vite-ignore */ cfWorkers)) as {

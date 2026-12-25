@@ -14,9 +14,9 @@ import { brand } from '../../lib/brand';
 import { ACCOUNT_SECTION_LABELS } from '../../components/frame/account-sections';
 import { ACCOUNT_SECTIONS, type AccountSection } from '../../lib/nav/addresses';
 import { Page } from '../../components/frame/Page';
+import { CursorSwitch } from '../../components/frame/CursorSwitch';
 import { SingleKeysSwitch } from '../../components/frame/SingleKeysSwitch';
 import { APP_VERSION, COMMIT_SHA } from '../../lib/version';
-import { parseTheme } from '../../lib/theme';
 import { signInHref } from '../../lib/next-path';
 import { PasskeyPrompt } from '../../components/PasskeyPrompt';
 import { ThemePicker } from '../../components/ThemePicker';
@@ -25,6 +25,7 @@ import { PanelBoundary } from '../../components/PanelBoundary';
 import { OfflineFallback } from '../../components/OfflineFallback';
 import { Section } from '../../components/profile/Section';
 import { PictureNameSection } from '../../components/profile/PictureNameSection';
+import { PriorityColorsSection } from '../../components/profile/PriorityColorsSection';
 import { McpConnectionsSection } from '../../components/profile/McpConnectionsSection';
 import { PasskeySection } from '../../components/profile/PasskeySection';
 import { SecuritySection } from '../../components/profile/SecuritySection';
@@ -101,10 +102,12 @@ export default function AccountPage(props: RouteProps<'/home/:section'>) {
                           Defaults to your system, follows you across devices, and switches
                           everywhere instantly.
                         </p>
-                        <ThemePicker theme={() => parseTheme(profile().theme) ?? 'system'} />
+                        <ThemePicker theme={() => profile().theme} />
                       </Section>
-                      <Section title="Shortcuts">
+                      <PriorityColorsSection on={profile().priority_colors} />
+                      <Section title="Keyboard and cursor">
                         <SingleKeysSwitch />
+                        <CursorSwitch />
                       </Section>
                     </Match>
                     <Match when={name() === 'security'}>

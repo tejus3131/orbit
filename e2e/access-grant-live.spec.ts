@@ -118,8 +118,9 @@ test('grant → a private board chip becomes a live chip in <1s, no refresh', as
       await row.getByRole('button', { name: 'None', exact: true }).click();
       await openBoardSettings(page, BOARDS.private);
       await expect(row).toBeVisible();
-      await expect(row.getByRole('button', { name: 'None', exact: true })).toHaveClass(
-        /bg-indigo-600/,
+      await expect(row.getByRole('button', { name: 'None', exact: true })).toHaveAttribute(
+        'aria-pressed',
+        'true',
       );
     } catch (restoreError) {
       if (!failed) throw restoreError;
@@ -188,8 +189,9 @@ test('revoke while viewing → the 403 face in-frame, the unsent draft saved loc
       await row.getByRole('button', { name: 'Write', exact: true }).click();
       await openBoardSettings(page, BOARDS.private);
       await expect(row).toBeVisible();
-      await expect(row.getByRole('button', { name: 'Write', exact: true })).toHaveClass(
-        /bg-indigo-600/,
+      await expect(row.getByRole('button', { name: 'Write', exact: true })).toHaveAttribute(
+        'aria-pressed',
+        'true',
       );
     } catch (restoreError) {
       if (!failed) throw restoreError;

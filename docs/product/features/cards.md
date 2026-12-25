@@ -39,7 +39,11 @@ board but is never lost, and I can bring it back."
   unresolved (`moveCard`, `mcp_exec` `move_card`). **Unresolve**
   restores it to its list, or the board's first list if that list is
   gone, healing the position to a free midpoint.
-- A card is created with a title only. Other fields are edited after.
+- **Creating** (`0160`): a card can be made with its description, priority,
+  tags, assignees and links in one call, so it never shows up half filled in.
+  An unknown tag or person, or a link another open card has, refuses the whole
+  call. New assignees and people the description mentions are notified, once,
+  also when the call is repeated.
 - **Links** (`0155`): up to 50 web addresses on `cards.links`, in the order
   they were added. `card_link_key` decides when two are the same: `http` and
   `https`, `www.`, a trailing slash and an `#anchor` do not count, and every
@@ -55,7 +59,8 @@ board but is never lost, and I can bring it back."
   change is in the activity. The mark goes when a person comments, moves the
   card to another list or clears it, and when the card is resolved. An
   agent's own comment or move leaves it: triggers on the tables decide, so
-  every way of writing counts. Nobody is notified.
+  every way of writing counts. Whoever is on the card, and the person the
+  agent works for, are told (`0161`).
 - **Questions** (`0159`): `cards.questions` holds what agents asked, with 2 to
   4 choices, one of them recommended. Asking marks the card as needing a
   person. A click, or the person's own words, posts that person's comment
@@ -87,13 +92,24 @@ the timeline-and-events spec (part 2 of the product docs).
 
 ## Web surface
 
+- **Add card** in the board's header opens a form with every field and a choice
+  of list (`NewCardDialog.tsx`). What is typed is kept per board for the tab.
+  It is the one place to add a card: `C` opens it on the list you point at,
+  and `↵` in the title adds the card.
+- **Colour cards by priority** (Appearance, off until turned on): each priority
+  tints its cards. It is `accounts.priority_colors`, so it follows the person
+  to every device and nobody else sees it. The word stays on the card.
 - Card faces in columns (`CardFace.tsx`). Drag and drop between and
   within lists (`card-drop.ts`).
 - A card shows its status line under the title and a "Needs you" mark. While
-  any card has the mark, the board header shows how many, and filters to them
-  (`?needs=you`).
+  any card has the mark, the board header shows how many. The button opens a
+  side panel (`NeedsYouPanel.tsx`, `?needs=you`) with those cards, the most
+  pressing first: answer a question there, reply, clear a mark, or open the card.
+  Back returns from the card to the list.
 - Open questions stand above the open card's tabs (`CardQuestions.tsx`), with a
-  button per choice and a field for own words. People with view access see
+  button per choice and a field for own words. A card that waits without a
+  question gets "Yes, go ahead" and the same field; the reply is a comment that
+  quotes the status line. People with view access see
   them without buttons, as they cannot comment.
 - "Agent notes" is folded away at the end of the card's details, and of the
   board's settings (`AgentNotes.tsx`). A person with edit access can change
@@ -110,8 +126,8 @@ the timeline-and-events spec (part 2 of the product docs).
 
 ## MCP surface
 
-`create_card` (appends to a list; takes `tag_ids` and `links`; an unknown tag
-or a link another open card has refuses the whole call), `update_card` (title, description,
+`create_card` (appends to a list; takes `tag_ids`, `assignees` and `links`; an unknown tag
+or person, or a link another open card has refuses the whole call), `update_card` (title, description,
 priority, **full replacement** sets of `assignees` and `tag_ids`),
 `move_card` (omit `position` to append), `get_cards` (a list or a whole
 board, paginated; open cards unless `status` says otherwise; briefs without

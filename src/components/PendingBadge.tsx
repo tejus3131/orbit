@@ -15,7 +15,7 @@ export function PendingBadge(props: { when: boolean; class?: string }) {
           props.class ?? '',
         ]}
       >
-        <span class="h-1 w-1 animate-pulse rounded-full bg-indigo-500" />
+        <span class="h-1 w-1 animate-pulse rounded-full bg-orb-info" />
         Syncing
       </span>
     </Show>

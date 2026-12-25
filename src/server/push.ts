@@ -29,7 +29,7 @@ const b64url = (buffer: ArrayBuffer | Uint8Array): string => {
   return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 };
 
-function keysReady(): boolean {
+export function keysReady(): boolean {
   return Boolean(env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY);
 }
 

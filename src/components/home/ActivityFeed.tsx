@@ -8,6 +8,7 @@ import {
   workspaceActivity,
   type ActivityLine,
 } from '../../lib/activity';
+import { whoDid } from '../../lib/notification-text';
 import { cacheGet, cachePut } from '../../lib/cache';
 import { useEntities } from '../../lib/entity-store';
 import { boardPath } from '../../lib/nav/addresses';
@@ -16,7 +17,7 @@ import { Avatar } from '../ui/Avatar';
 import { Button } from '../ui/Button';
 import { FOCUS } from '../ui/styles';
 import { Block, BlockFailure, LIST, createBlockRead } from './Block';
-import { dayOf, feedSentence, groupCards, groupFeed, type FeedItem } from './feed';
+import { clock, dayLabel, dayOf, feedSentence, groupCards, groupFeed, type FeedItem } from './feed';
 
 const FILTERS = [
   { id: 'all', label: 'Everything' },
@@ -24,20 +25,6 @@ const FILTERS = [
   { id: 'agents', label: 'Agents' },
 ] as const;
 type Filter = (typeof FILTERS)[number]['id'];
-
-const time = (iso: string) =>
-  new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
-
-function dayLabel(iso: string): string {
-  const yesterday = new Date(Date.now() - 86_400_000).toDateString();
-  if (dayOf(iso) === new Date().toDateString()) return 'Today';
-  if (dayOf(iso) === yesterday) return 'Yesterday';
-  return new Date(iso).toLocaleDateString(undefined, {
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-  });
-}
 
 function Item(props: { item: FeedItem; workspaceId: string }) {
   const entities = useEntities();
@@ -49,8 +36,7 @@ function Item(props: { item: FeedItem; workspaceId: string }) {
     'Someone';
   const who = () => {
     if (head().kind.startsWith('member_')) return head().subject ?? 'Someone';
-    if (!head().agent) return actor();
-    return head().mine ? 'Your agent' : `${actor()}’s agent`;
+    return head().agent ? whoDid(actor(), head().mine, true) : actor();
   };
   const cards = () => groupCards(props.item);
   const href = () => {
@@ -78,7 +64,7 @@ function Item(props: { item: FeedItem; workspaceId: string }) {
           </span>
         </Show>
         <span class="block text-orb-sm text-orb-text-3">
-          {[head().board_name, time(head().at)].filter(Boolean).join(' · ')}
+          {[head().board_name, clock(head().at)].filter(Boolean).join(' · ')}
         </span>
       </span>
     </>

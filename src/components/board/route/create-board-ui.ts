@@ -7,6 +7,8 @@
 // deep-link effects (they call switchPanel), so they stayed here.
 // Called synchronously from the route's setup, so every signal/effect/
 // memo keeps its owner and creation order.
+import { createHoverCard } from '../../../lib/hover-card';
+import { installMouseDrag } from '../../../lib/mouse-drag';
 import { useLocation, useNavigate, type RouteProps } from '@solidjs/router';
 import { createEffect, createSignal, onCleanup, onSettled, untrack } from 'solid-js';
 
@@ -33,6 +35,9 @@ import { grantGrowsBoardContext } from '../../../lib/workspace-ops';
 import type { BoardSync } from './create-board-sync';
 import type { WorkspaceSync } from './create-workspace-sync';
 
+/** What the side panel can show when no card is open in it. */
+export type BoardTab = 'chat' | 'settings' | 'needs';
+
 export function createBoardUi(
   props: RouteProps<'/w/:workspaceId/b/:boardId'>,
   sync: BoardSync,
@@ -50,7 +55,10 @@ export function createBoardUi(
     const open = panelOf(location.pathname, location.search);
     return open?.boardId === props.params.boardId ? open : null;
   };
-  const show = (open: { card?: string; chat?: string; settings?: boolean }, replace = false) => {
+  const show = (
+    open: { card?: string; chat?: string; settings?: boolean; needs?: boolean },
+    replace = false,
+  ) => {
     const target = withPanel(location.pathname, location.search, props.params.boardId, open);
     if (target !== location.pathname + location.search) navigate(target, { replace });
   };
@@ -119,16 +127,15 @@ export function createBoardUi(
   // setter — one message per real slot crossing): they see the ghost
   // glide exactly where the mover points, no scrolling on their side.
   createEffect(
-    () => dropHint(),
-    (hint) => {
-      if (!dragging() || !hint) return;
-      presence.broadcastDragHover(
-        dragging(),
-        me()?.display_name || 'Someone',
-        dragHeight(),
-        hint.listId,
-        hint.index,
-      );
+    () => ({
+      hint: dropHint(),
+      cardId: dragging(),
+      name: me()?.display_name || 'Someone',
+      height: dragHeight(),
+    }),
+    ({ hint, cardId, name, height }) => {
+      if (!cardId || !hint) return;
+      presence.broadcastDragHover(cardId, name, height, hint.listId, hint.index);
     },
   );
 
@@ -138,6 +145,7 @@ export function createBoardUi(
   // variable (the rAF loop makes no reactive reads); the loop lives
   // exactly as long as the drag does.
   let dragPoint: { x: number; y: number } | null = null;
+  onSettled(() => installMouseDrag());
   onSettled(() => {
     const onDragOver = (event: DragEvent) => {
       if (dragging() || draggingList()) dragPoint = { x: event.clientX, y: event.clientY };
@@ -184,11 +192,7 @@ export function createBoardUi(
   );
 
   // Detail hover cards over @mentions and #citations.
-  const [hover, setHover] = createSignal<{
-    kind: 'user' | 'card' | 'tag' | 'team';
-    id: string;
-    rect: DOMRect;
-  } | null>(null);
+  const { hover, setHover, cardRef: hoverCardRef } = createHoverCard();
   // Cross-board reference targets — every card the viewer can reach
   // outside this board. Feeds the # menu's cross-card chips AND the
   // accessibleCardIds privacy gate, so it must be loaded with the BOARD,
@@ -203,14 +207,10 @@ export function createBoardUi(
   const crossCards = () => crossCardsFor().cards;
   const [crossCardsRetry, setCrossCardsRetry] = createSignal(0);
   createEffect(
-    () => [view().board.workspace_id, crossCardsRetry()] as const,
-    ([wsId]) => {
-      if (!wsId) return;
-      if (crossCardsFor().wsId === wsId) return;
+    () => [view().board.workspace_id, crossCardsFor().wsId, crossCardsRetry()] as const,
+    ([wsId, held]) => {
+      if (!wsId || held === wsId) return;
       let alive = true;
-      onCleanup(() => {
-        alive = false;
-      });
       void getCrossBoardCards(wsId)
         .then((cards) => {
           // A grant-path re-read (below) may land first for this
@@ -224,6 +224,9 @@ export function createBoardUi(
           if (alive && crossCardsRetry() < 3)
             setTimeout(() => setCrossCardsRetry((n) => n + 1), 2000);
         });
+      return () => {
+        alive = false;
+      };
     },
   );
   // The workspace's boards, for the composer's # menu (cross-board
@@ -243,14 +246,10 @@ export function createBoardUi(
   // cross-board chips until a full reload.
   const [boardListRetry, setBoardListRetry] = createSignal(0);
   createEffect(
-    () => [view().board.workspace_id, boardListRetry()] as const,
-    ([wsId]) => {
-      if (!wsId) return;
-      if (workspaceBoardsFor().wsId === wsId) return;
+    () => [view().board.workspace_id, workspaceBoardsFor().wsId, boardListRetry()] as const,
+    ([wsId, held]) => {
+      if (!wsId || held === wsId) return;
       let alive = true;
-      onCleanup(() => {
-        alive = false;
-      });
       void getWorkspaceBoardList(wsId)
         .then((boards) => {
           // A grant-path reconcile (below) may land first for this
@@ -265,6 +264,9 @@ export function createBoardUi(
             setTimeout(() => setBoardListRetry((n) => n + 1), 2000);
           }
         });
+      return () => {
+        alive = false;
+      };
     },
   );
   // #123 — an access revocation aimed at this viewer prunes the lock
@@ -304,23 +306,21 @@ export function createBoardUi(
   // the one-shot lists would wrongly re-lock live chips until the fresh
   // detail lands).
   createEffect(
-    () => ({
-      wsId: view().board.workspace_id,
-      boards: ws?.wsEngine.view().boards ?? [],
-      context: workspaceBoardsFor(),
-    }),
-    ({ wsId, boards, context }) => {
-      if (!wsId || context.wsId !== wsId) return; // the one-shot fetch owns the initial load
-      const merged = grantGrowsBoardContext(context.boards, boards);
-      if (!merged) return;
-      setWorkspaceBoardsFor({ wsId, boards: merged });
-      let alive = true;
-      onCleanup(() => {
-        alive = false;
-      });
+    () => {
+      const wsId = view().board.workspace_id;
+      const context = workspaceBoardsFor();
+      if (!wsId || context.wsId !== wsId) return null; // the one-shot fetch owns the initial load
+      const boards = grantGrowsBoardContext(context.boards, ws?.wsEngine.view().boards ?? []);
+      return boards && { wsId, boards };
+    },
+    (grown) => {
+      if (!grown) return;
+      setWorkspaceBoardsFor(grown);
+      const { wsId } = grown;
+      // Not tied to this effect's next run: the write above causes one.
       void getCrossBoardCards(wsId)
         .then((cards) => {
-          if (alive && view().board.workspace_id === wsId) setCrossCardsFor({ wsId, cards });
+          if (view().board.workspace_id === wsId) setCrossCardsFor({ wsId, cards });
         })
         .catch(() => {});
     },
@@ -392,7 +392,8 @@ export function createBoardUi(
       navigate(`${location.pathname}?${query}`, { replace: true });
     },
   );
-  const [addingIn, setAddingIn] = createSignal<string | null>(null);
+  // The board the form was opened on: this page outlives a move to another.
+  const [newCard, setNewCard] = createSignal<{ boardId: string; listId?: string } | null>(null);
   const [renamingBoard, setRenamingBoard] = createSignal(false);
 
   // The shared panel's user-set width (per-device, localStorage).
@@ -433,17 +434,20 @@ export function createBoardUi(
   // their own; they live in create-board-ops.ts.)
 
   // ── board settings: who's in, who can do what ─────────────────────────
-  // One side panel, two tabs (chat + settings) — full height either way.
+  // One side panel, its tabs — full height either way.
   // Switching tabs updates the step; opening adds one.
-  const panel = (): 'chat' | 'settings' | null =>
-    mine()?.card ? null : mine()?.chat ? 'chat' : mine()?.settings ? 'settings' : null;
-  const switchPanel = (tab: 'chat' | 'settings' | null) => {
+  const panel = (): BoardTab | null => {
+    const open = mine();
+    if (!open || open.card) return null;
+    return open.chat ? 'chat' : open.settings ? 'settings' : 'needs';
+  };
+  const switchPanel = (tab: BoardTab | null) => {
     if (!tab) return close();
     setHover(null);
-    show(tab === 'chat' ? { chat: '1' } : { settings: true }, panel() !== null);
+    show(tab === 'chat' ? { chat: '1' } : { [tab]: true }, panel() !== null);
   };
   const setPanel = switchPanel;
-  const openPanel = (tab: 'chat' | 'settings') => switchPanel(panel() === tab ? null : tab);
+  const openPanel = (tab: BoardTab) => switchPanel(panel() === tab ? null : tab);
   // While the chat tab is open, this board is "on screen": its fresh
   // mention/chat rows are quietly read instead of toasting.
   createEffect(
@@ -596,13 +600,14 @@ export function createBoardUi(
     setOpenCardId,
     hover,
     setHover,
+    hoverCardRef,
     crossCards,
     workspaceBoards,
     openCardOp,
     openCard,
     openCardResolvedId,
-    addingIn,
-    setAddingIn,
+    newCard,
+    setNewCard,
     renamingBoard,
     setRenamingBoard,
     panelWidth,

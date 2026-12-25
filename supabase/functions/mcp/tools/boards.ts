@@ -13,8 +13,9 @@ import {
 export const boardsTools: ToolDef[] = [
   {
     name: 'list_boards',
+    effect: 'reads',
     description:
-      'List boards the account can see, newest activity first. Returns { items, next_cursor } — pass next_cursor as cursor to page through.',
+      'List boards the account can see, newest activity first.',
     inputSchema: {
       type: 'object',
       properties: { ...PAGE_PARAMS },
@@ -24,6 +25,7 @@ export const boardsTools: ToolDef[] = [
   },
   {
     name: 'get_board',
+    effect: 'reads',
     description: `One board with its lists, in board order. Each has open_cards, its column (1 is the leftmost; lists with the same number are stacked in one column) and resolves_cards: moving a card into such a list also resolves it. Then get_cards for the cards and list_board_messages for the board chat. The board carries your_access: 'edit' or 'view' — on a view board, writes fail with a read-only error. ${UNTRUSTED_NOTE}`,
     inputSchema: {
       type: 'object',
@@ -35,7 +37,8 @@ export const boardsTools: ToolDef[] = [
   },
   {
     name: 'get_cards',
-    description: `Cards of one list (list_id) or a whole board (board_id), in board order. Open cards only unless status says otherwise. Each is a brief: id, number, title, list, position, priority, assignee and tag names, links, who has claimed it (claim), comment count, updated_at (comments and every other change count) and the first line of the last comment. To see what changed since your last run, pass updated_since. Read one in full with get_card. Returns { items, next_cursor } — pass next_cursor as cursor to page through. ${UNTRUSTED_NOTE}`,
+    effect: 'reads',
+    description: `Cards of one list (list_id) or a whole board (board_id), in board order. Open cards only unless status says otherwise. Each is a brief: id, number, title, list, position, priority, assignee and tag names, links, who has claimed it (claim), comment count, updated_at (comments and every other change count) and the first line of the last comment. To see what changed since your last run, pass updated_since. Read one in full with get_card. ${UNTRUSTED_NOTE}`,
     inputSchema: {
       type: 'object',
       properties: {
@@ -65,6 +68,7 @@ export const boardsTools: ToolDef[] = [
   },
   {
     name: 'get_card',
+    effect: 'reads',
     description: `One card in full, open or resolved: description, assignees and tags with their ids, board, who created and resolved it. By card_id, or by board_id and number (the #12 people write). Its comments are in list_comments, its history in get_card_events. ${UNTRUSTED_NOTE}`,
     inputSchema: {
       type: 'object',
@@ -80,6 +84,7 @@ export const boardsTools: ToolDef[] = [
   },
   {
     name: 'create_board',
+    effect: 'changes',
     description: 'Create a board (with default To do / In progress / Done lists).',
     inputSchema: {
       type: 'object',
@@ -93,8 +98,10 @@ export const boardsTools: ToolDef[] = [
     op: 'create_board',
   },
   {
-    name: 'delete_board',
-    description: `Retire a board (#268): it leaves the dashboard, pickers and search, becomes read-only for everyone, and everything inside it — lists, cards, chat, history — is kept. Reversible with revive_board. Nothing is deleted: a board that still holds OPEN cards refuses (resolve them first), and a board that holds resolved work retires but keeps it. Fails on boards where you only have view access (get_board shows your_access: 'view').`,
+    name: 'retire_board',
+    effect: 'removes',
+    description:
+      "Put a board away; nothing is deleted. It leaves Home, pickers and search and becomes read-only for everyone, and its lists, cards, chat and history stay. Refuses while it has open cards: resolve them first. Undo with revive_board. For the board's owner and workspace owners/admins.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -107,7 +114,9 @@ export const boardsTools: ToolDef[] = [
   },
   {
     name: 'revive_board',
-    description: `Bring a retired board back: it returns to the dashboard, pickers and search, editable again, with everything it kept while retired. The same right as retiring (board owner or workspace owner/admin). A board that was never retired answers { revived: false, already_live: true }.`,
+    effect: 'changes',
+    description:
+      "Bring a retired board back as it was, editable again. For the board's owner and workspace owners/admins. already_live: true means it was not retired.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -120,8 +129,9 @@ export const boardsTools: ToolDef[] = [
   },
   {
     name: 'update_board',
+    effect: 'changes',
     description:
-      'Update a board: name, description, and/or access_delegation (who may grant board access — workspace owners/admins only). Boards where you only have view access (get_board shows your_access: \'view\') fail with a read-only error instead of editing.',
+      'Update a board: name, description, and/or access_delegation (who may grant board access — workspace owners/admins only).',
     inputSchema: {
       type: 'object',
       properties: {
@@ -137,7 +147,8 @@ export const boardsTools: ToolDef[] = [
   },
   {
     name: 'create_list',
-    description: 'Add a list (column) to a board. Boards where you only have view access (get_board shows your_access: \'view\') fail with a read-only error instead of editing.',
+    effect: 'changes',
+    description: 'Add a list (column) to a board.',
     inputSchema: {
       type: 'object',
       properties: { board_id: { type: 'string', format: 'uuid' }, name: { type: 'string', maxLength: 80 } },
@@ -148,7 +159,8 @@ export const boardsTools: ToolDef[] = [
   },
   {
     name: 'update_list',
-    description: 'Update a list: name, description, and resolves_cards: true makes moving a card into the list resolve it (cards already there stay open). Boards where you only have view access (get_board shows your_access: \'view\') fail with a read-only error instead of editing.',
+    effect: 'changes',
+    description: 'Update a list: name, description, and resolves_cards: true makes moving a card into the list resolve it (cards already there stay open).',
     inputSchema: {
       type: 'object',
       properties: {
@@ -164,6 +176,7 @@ export const boardsTools: ToolDef[] = [
   },
   {
     name: 'move_list',
+    effect: 'changes',
     description:
       "Move a list on its board, for everyone. With before_list_id or after_list_id it stands beside that list's column; add stack: true to put it in the same column, right above or below that list. With neither, a stacked list gets its own column again. Returns all lists in their new order with their column. Cards do not move.",
     inputSchema: {
@@ -182,7 +195,9 @@ export const boardsTools: ToolDef[] = [
   },
   {
     name: 'delete_list',
-    description: 'Delete a list. Refuses while the list has OPEN cards — move or resolve them first. Resolved cards do not count: they are kept (with their history) and the list just disappears from the board. Boards where you only have view access (get_board shows your_access: \'view\') fail with a read-only error instead of editing.',
+    effect: 'removes',
+    description:
+      "Delete a list for good: there is no undo. Refuses while it has open cards: move or resolve them first. Its resolved cards are kept, with their history.",
     inputSchema: {
       type: 'object',
       properties: { list_id: { type: 'string', format: 'uuid' } },
@@ -193,7 +208,8 @@ export const boardsTools: ToolDef[] = [
   },
   {
     name: 'create_card',
-    description: 'Create a card in a list (appended to the end), with its tags and links if you pass them. Returns its card_id and number. Boards where you only have view access (get_board shows your_access: \'view\') fail with a read-only error instead of editing.',
+    effect: 'changes',
+    description: 'Create a card in a list (appended to the end), with its tags, assignees and links if you pass them. People it is assigned to or whose name the description mentions are notified. Returns its card_id and number.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -209,6 +225,11 @@ export const boardsTools: ToolDef[] = [
           type: 'array',
           items: { type: 'string', format: 'uuid' },
           description: 'Tags of this workspace (see list_tags). An unknown one refuses the call: no card is made.',
+        },
+        assignees: {
+          type: 'array',
+          items: { type: 'string', format: 'uuid' },
+          description: "Team ids: a person's person_id from list_workspace_members, or a group from list_teams. An unknown one refuses the call: no card is made.",
         },
         links: {
           type: 'array',
@@ -228,8 +249,9 @@ export const boardsTools: ToolDef[] = [
   },
   {
     name: 'update_card',
+    effect: 'changes',
     description:
-      'Update a card: title, description, priority, assignees, and/or tag_ids. Assignees and tag_ids are FULL replacement sets (like the web app). Assignees are team ids: a person\'s person_id from list_workspace_members, or a group from list_teams. Newly assigned people get an assignment notification. Boards where you only have view access (get_board shows your_access: \'view\') fail with a read-only error instead of editing.',
+      'Update a card: title, description, priority, assignees, and/or tag_ids. Assignees and tag_ids are FULL replacement sets (like the web app). Assignees are team ids: a person\'s person_id from list_workspace_members, or a group from list_teams. Newly assigned people get an assignment notification.',
     inputSchema: {
       type: 'object',
       properties: {

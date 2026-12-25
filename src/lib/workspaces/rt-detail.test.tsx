@@ -61,6 +61,7 @@ const ctl = vi.hoisted(() => {
       };
     },
     removeChannel: async () => undefined,
+    getChannels: () => [],
     from: ((table: string) => ({
       select: (columns: string) => ({
         eq: (column: string, value: string) => {

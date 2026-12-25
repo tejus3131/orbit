@@ -136,7 +136,7 @@ export function BoardSettings(props: {
             <button
               type="submit"
               disabled={nameDraft().trim() === props.board.name}
-              class="rounded-md bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500 disabled:opacity-40"
+              class="rounded-md bg-orb-accent px-3 py-1.5 text-xs font-semibold text-orb-on-accent hover:bg-orb-accent-hover disabled:opacity-40"
             >
               Save
             </button>
@@ -191,7 +191,7 @@ export function BoardSettings(props: {
                 </button>
                 <button
                   type="submit"
-                  class="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500"
+                  class="rounded-lg bg-orb-accent px-3 py-1.5 text-xs font-semibold text-orb-on-accent hover:bg-orb-accent-hover"
                 >
                   Save
                 </button>
@@ -261,7 +261,7 @@ export function BoardSettings(props: {
                         }
                         class={`rounded-full px-2.5 py-1 text-xs font-medium ${
                           current() === 'edit'
-                            ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300'
+                            ? 'bg-orb-sel text-orb-text'
                             : current() === 'view'
                               ? 'bg-neutral-100 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300'
                               : 'bg-neutral-100 text-neutral-400 dark:bg-neutral-800'
@@ -278,9 +278,10 @@ export function BoardSettings(props: {
                             type="button"
                             title={option.hint}
                             disabled={offline()}
+                            aria-pressed={current() === option.value ? 'true' : 'false'}
                             class={`rounded-md px-2.5 py-1 text-xs font-medium disabled:cursor-not-allowed ${
                               current() === option.value
-                                ? 'bg-indigo-600 text-white'
+                                ? 'bg-orb-sel text-orb-text'
                                 : 'text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800'
                             }`}
                             onClick={() => props.onChangeAccess(member.user_id, option.value)}
@@ -329,7 +330,7 @@ export function BoardSettings(props: {
               disabled={offline()}
               title="Toggle who may grant access when someone is mentioned without it"
               class={`relative h-6 w-11 shrink-0 cursor-pointer rounded-full transition disabled:cursor-not-allowed disabled:opacity-50 ${
-                props.accessDelegation ? 'bg-indigo-600' : 'bg-neutral-300 dark:bg-neutral-700'
+                props.accessDelegation ? 'bg-orb-accent' : 'bg-neutral-300 dark:bg-neutral-700'
               }`}
               onClick={() => props.onToggleDelegation(!props.accessDelegation)}
             >
@@ -343,7 +344,7 @@ export function BoardSettings(props: {
               <p class="text-sm font-medium">Anyone with access can grant board access</p>
               <p class="mt-0.5 text-xs leading-relaxed text-neutral-400">
                 When someone is mentioned but can’t see this board:{' '}
-                <span class={props.accessDelegation ? 'text-indigo-600 dark:text-indigo-400' : ''}>
+                <span class={props.accessDelegation ? 'text-orb-accent-text' : ''}>
                   {props.accessDelegation
                     ? 'the author can let them in directly and notify them.'
                     : 'the author can only ask the workspace owners/admins to grant access.'}
@@ -404,7 +405,7 @@ export function BoardSettings(props: {
                         <span
                           class={`rounded-full px-2.5 py-1 text-xs font-medium ${
                             current() === 'edit'
-                              ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300'
+                              ? 'bg-orb-sel text-orb-text'
                               : current() === 'view'
                                 ? 'bg-neutral-100 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300'
                                 : 'bg-neutral-100 text-neutral-400 dark:bg-neutral-800'
@@ -420,9 +421,10 @@ export function BoardSettings(props: {
                             <button
                               type="button"
                               disabled={offline()}
+                              aria-pressed={current() === option ? 'true' : 'false'}
                               class={`rounded-md px-2.5 py-1 text-xs font-medium disabled:cursor-not-allowed ${
                                 current() === option
-                                  ? 'bg-indigo-600 text-white'
+                                  ? 'bg-orb-sel text-orb-text'
                                   : 'text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800'
                               }`}
                               onClick={() =>
@@ -459,10 +461,10 @@ export function BoardSettings(props: {
           <span>Resolved cards · {props.resolvedCards.length}</span>
           <a
             href={`/search?board=${props.boardId}&resolved=resolved`}
-            class="rounded-md px-1.5 py-0.5 font-medium normal-case tracking-normal text-indigo-500 hover:bg-indigo-50 dark:text-indigo-400 dark:hover:bg-indigo-950"
+            class="rounded-md px-1.5 py-0.5 font-medium normal-case tracking-normal text-orb-accent-text hover:bg-orb-bg-2"
             title="Search this board's resolved cards — the search page's resolved view, board pre-filtered"
           >
-            🔍 Search these
+            Search these
           </a>
         </h3>
         <p class="mt-1 text-xs text-neutral-400">

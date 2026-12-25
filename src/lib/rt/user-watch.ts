@@ -16,8 +16,6 @@ import { createRtTransport, type RtScope, type RtTransport } from './connection'
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** The quiet beat a burst of membership events coalesces behind. */
 const QUIET_MS = 250;
-/** Topic-version rotation rides a slow poll (the hub's A4 contract). */
-const POLL_MS = 30_000;
 
 export type UserWatchOptions = {
   /** The signed-in user (the personal topic's owner). Null: nothing held. */
@@ -74,7 +72,6 @@ export function createUserWatch(options: UserWatchOptions): UserWatch {
       if (notices.some((n) => n.entity === 'user_profile')) options.onProfile?.();
     },
   });
-  const pollTimer = setInterval(() => void transport.poll(), POLL_MS);
 
   const sync = (): void => {
     if (disposed) return;
@@ -109,7 +106,6 @@ export function createUserWatch(options: UserWatchOptions): UserWatch {
     dispose: () => {
       disposed = true;
       if (timer) clearTimeout(timer);
-      clearInterval(pollTimer);
       transport.dispose();
       held.clear();
     },

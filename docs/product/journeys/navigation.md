@@ -38,6 +38,7 @@ your filters' history or your collapsed lists.
 | `card=<id>`       | that card                                                  |
 | `chat=1` or an id | the board's chat, at that message                          |
 | `settings=1`      | the board's settings                                       |
+| `needs=you`       | the board's cards that wait for a person                   |
 | `on=<board>`      | the panel belongs to that board, not the one in the middle |
 
 ## What adds a step

@@ -4,7 +4,7 @@
 import { type Place, shortPath } from './short-link.ts';
 
 type Item = Record<string, unknown>;
-type Lookup = (ids: string[]) => Promise<(Place & { id: string })[] | null>;
+export type Lookup = (ids: string[]) => Promise<(Place & { id: string })[] | null>;
 
 /** The most exact first: a comment before its card, a card before its list. */
 const ID_FIELDS = ['comment_id', 'message_id', 'id', 'card_id', 'list_id', 'board_id'];

@@ -2,6 +2,7 @@
 // and the engine's snapshot/post-payload shapes. The route (SidePanel)
 // threads the board page's live state in; the panel emits intents out
 // (L5 rule 1: selectors in, events out).
+import type { HoverTarget } from '../../../lib/hover-card';
 import type { BoardMessageRow, CardView, CrossCard } from '../../../lib/boards';
 import type { Member, TeamView } from '../../../lib/workspaces';
 
@@ -34,8 +35,8 @@ export type BoardChatProps = {
   /** A mention-grant landed: mirror on the workspace relay. */
   onAccessGranted: (userIds: string[]) => void;
   onTeamAccessGranted: (teamIds: string[]) => void;
-  /** Team/user chip hovers raise the detail card. */
-  onHover: (target: { kind: 'user' | 'team'; id: string; rect: DOMRect } | null) => void;
+  /** The pointer is on something with a card of its own; null closes it. */
+  onHover: (target: HoverTarget | null) => void;
   /** # citations open cards (this board) / cross-board cards. */
   onOpenCardRef: (num: number) => void;
   onOpenCrossCard: (cardId: string, anchor?: { commentId?: string; event?: string }) => void;

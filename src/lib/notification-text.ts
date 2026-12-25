@@ -21,14 +21,27 @@ export function splitMentions(
   return { userIds, teamIds };
 }
 
-/** Who did it, as the reader knows them: my agent acts under my name, and
- *  "you mentioned you" would be nonsense. */
+/** Who did it, as the reader knows them: you, someone else, or an agent that
+ *  acts under a person's name. The same words wherever a name is shown. A person
+ *  who clicked in a panel of their AI app did it `via` that connection. */
+export function whoDid(
+  name: string,
+  mine: boolean,
+  agent: boolean | undefined,
+  via?: string | null,
+): string {
+  if (!agent) return (mine ? 'You' : name) + (via ? `, in ${via}` : '');
+  return mine ? 'Your agent' : `${name}’s agent`;
+}
+
+/** For a notification: you are never told of your own doing, so your own name
+ *  stays a name. */
 export function actorOf(
   row: Pick<NotificationRow, 'actor_id' | 'actor_name' | 'agent'>,
   meId: string | null,
 ): string {
-  if (row.agent && meId && row.actor_id === meId) return 'Your agent';
-  return row.actor_name ?? 'Someone';
+  const name = row.actor_name ?? 'Someone';
+  return row.agent ? whoDid(name, !!meId && row.actor_id === meId, true) : name;
 }
 
 /** One line of prose for the row, plus its supporting detail. */
@@ -36,15 +49,6 @@ export function notificationLine(
   row: NotificationRow,
   meId: string | null,
 ): { text: string; detail: string } {
-  const line = humanLine(row, meId);
-  // Agent provenance in the bell/toasts: "Tejus assigned you to #42 using Agent".
-  if (row.agent && actorOf(row, meId) !== 'Your agent' && !line.text.endsWith('using Agent')) {
-    return { ...line, text: `${line.text} using Agent` };
-  }
-  return line;
-}
-
-function humanLine(row: NotificationRow, meId: string | null): { text: string; detail: string } {
   const actor = actorOf(row, meId);
   const subject = row.subject_name ?? 'someone';
   const team = row.subject_team_name ?? row.subject_team_id ?? 'a team';
@@ -65,6 +69,11 @@ function humanLine(row: NotificationRow, meId: string | null): { text: string; d
       return {
         text: `${actor} commented on ${where}`,
         detail: [row.card_title, board].filter(Boolean).join(' · '),
+      };
+    case 'waiting':
+      return {
+        text: `${actor} needs you on ${where}`,
+        detail: row.body ?? row.card_title ?? board,
       };
     case 'access_request':
       return {

@@ -68,6 +68,40 @@ any time."
 - **Changing permissions:** works on the agent's next call, both ways, with no
   reconnect (#354). A client reads `tools/list` once, when it connects, so
   the list is the same for every connection.
+- **Names and effects:** a tool is called what the app calls the action
+  (`retire_board`, `deactivate_team`). Each declares its `effect`: reads,
+  changes or removes, sent as MCP annotations so an AI app can ask first. The
+  ops behind them keep their first names (`delete_board`), because stored
+  permissions name ops. A former tool name still works, and is not listed.
+- **Panels** (MCP Apps, `supabase/functions/mcp/panels.ts`): an AI app draws
+  a panel on every call of a tool that names one, so only `show_panel` does.
+  Reading tools stay text. It is its own permission (Across your account →
+  Panels), off until its person ticks it; only an old connection with no
+  permission list has it already. The page loads nothing
+  from outside and calls the same tools as the agent, on the same connection:
+  it can do nothing the agent may not, and what is done in it counts as the
+  agent's, so it cannot answer a question.
+- **Clicks that count as the person's** (Panels → Count my clicks there as
+  mine; op `panel_clicks`; migration 0164): Orbit sees one connection for agent
+  and panel and cannot tell who clicked, so this takes the AI app's word. It is
+  ticked with "Everything" and with the Panels checkbox, and says what it means
+  where it is ticked. An old connection with no permission list does not have it. The panel calls
+  `panel_click`, which apps hide from their agent, with a code from the last
+  result's `_meta`, which apps keep from it too. A code works once, for one
+  connection, for an hour. Such a click runs as the person (`agent` false, with
+  the connection's name), may answer a question, and shows as "You, in
+  <connection>". It still needs the permission of what it does.
+- **Serious changes are confirmed in Orbit.** The people panel lists a
+  workspace's members to anyone who may read them. A role or a removal chosen
+  there opens `/w/:ws/people?person=…&change=…`: Orbit's own page, with the
+  question on it. Nothing happens until the person clicks there, signed in, and
+  the page follows their role. The link carries no permission.
+- **One request for a panel** (`panel_load`, `supabase/functions/mcp/panel-load.ts`):
+  an app sends a panel's requests one by one and may wait a second or two around
+  each. So one request reads up to six views, each held to the permission of its
+  own reads. Apps hide it from their agent; it shows nothing the reading tools
+  don't. The panel draws what it has, then checks it, and reads ahead what its
+  person is likely to open: three boards at a time, or the cards in view.
 - **Enforcement:** on every call, never by hiding a tool. `tools/call`
   checks the grant (`opAllowed`) and a refusal names the connection's page. Inside SQL every op checks
   `mcp_scope_ok` (workspace boundary) and `mcp_op_ok` (per-workspace op

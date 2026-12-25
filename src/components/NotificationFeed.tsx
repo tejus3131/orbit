@@ -263,7 +263,7 @@ export function NotificationFeed() {
       <div class="pointer-events-none fixed bottom-4 right-4 z-[70] flex w-80 flex-col gap-2">
         <For each={toasts()}>
           {(toast) => (
-            <div class="pointer-events-auto flex flex-col gap-0.5 rounded-xl border border-neutral-200 bg-white p-3 text-left shadow-2xl transition hover:border-indigo-300 dark:border-neutral-700 dark:bg-neutral-900 dark:hover:border-indigo-700">
+            <div class="pointer-events-auto flex flex-col gap-0.5 rounded-xl border border-neutral-200 bg-white p-3 text-left shadow-2xl transition hover:border-orb-line-2 dark:border-neutral-700 dark:bg-neutral-900">
               <button type="button" class="text-left" onClick={() => open(toast)}>
                 <span class="text-sm font-semibold">{toast.text}</span>
                 <Show
@@ -273,7 +273,10 @@ export function NotificationFeed() {
                   }
                 >
                   <span class="mt-0.5 block truncate text-xs text-neutral-400">
-                    {[toast.card_title, toast.board_name].filter(Boolean).join(' · ')}
+                    {toast.kind === 'waiting'
+                      ? // What it asks, so you can tell if it can wait.
+                        notificationLine(toast, null).detail
+                      : [toast.card_title, toast.board_name].filter(Boolean).join(' · ')}
                   </span>
                 </Show>
               </button>
@@ -284,7 +287,7 @@ export function NotificationFeed() {
                   <button
                     type="button"
                     disabled={toast.busy}
-                    class="rounded-md bg-indigo-600 px-2 py-1 text-[11px] font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
+                    class="rounded-md bg-orb-accent px-2 py-1 text-[11px] font-semibold text-orb-on-accent hover:bg-orb-accent-hover disabled:opacity-50"
                     onClick={() => void resolve(toast, true)}
                   >
                     {toast.busy ? '…' : 'Grant access'}

@@ -15,7 +15,8 @@
 //    client; a missing row is version 1, the migration's coalesce
 //    default) and the channel name carries it. User topics are
 //    unversioned (ADR-0030's grammar).
-//  * Rotation — the durable poll calls poll(); a version change rejoins
+//  * Rotation — poll() runs with the page's one beat (topic-versions.ts;
+//    slower while the tab is hidden); a version change rejoins
 //    under the new name. A rotate notice on the old topic may not have
 //    arrived — the poll is the truth (A4: versions are trigger-bumped).
 //  * A refused join is surfaced (onDenied), never silently retried: one
@@ -38,6 +39,7 @@
 //    nothing. No blanket refetch (A5).
 //  * Receive-only (D1/A1): nothing here ever sends on a data topic.
 //    scripts/check-realtime.mjs enforces both halves.
+import { onTopicBeat, readTopicVersions } from './topic-versions';
 import type { FoldEvent } from '../board-fold';
 import type { BoardSummary } from '../boards';
 import { browserClient, realtimeAuthToken } from '../supabase-client';
@@ -260,8 +262,8 @@ export type RtTransport = {
   acquire: (scope: RtScope) => void;
   /** Drop one reference. The last release removes the channel. */
   release: (scope: RtScope) => void;
-  /** The durable poll's hook: re-read every live topic's version and
-   *  rotate (rejoin under the new name) where it changed. */
+  /** Re-read every live topic's version and rotate (rejoin under the new
+   *  name) where it changed. Runs with the page's beat until `dispose`. */
   poll: () => Promise<void>;
   /** Remove every channel (sign-out; tests). */
   dispose: () => void;
@@ -287,31 +289,10 @@ export function createRtTransport(options: RtTransportOptions): RtTransport {
   }
 
   const defaultReadVersions = async (keys: string[]): Promise<Map<string, number>> => {
-    const map = new Map<string, number>();
-    if (!client || keys.length === 0) return map;
-    try {
-      // 0128's shape: one row per (scope, scope_id), RLS-scoped to the
-      // scopes the caller can access — a missing row IS version 1 (the
-      // migration's own coalesce default). An error (older stack) reads
-      // the same way.
-      const scopes = [...new Set(keys.map((key) => key.split(':')[0]!))];
-      const { data } = await client
-        .from('realtime_topic_versions')
-        .select('scope,scope_id,version')
-        .in('scope', scopes);
-      for (const row of (data as Array<{
-        scope: string;
-        scope_id: string;
-        version: unknown;
-      }> | null) ?? []) {
-        if (!row || typeof row.scope !== 'string' || typeof row.scope_id !== 'string') continue;
-        const version = Number(row.version); // bigint arrives as a JSON number (or string past 2^53)
-        if (Number.isFinite(version)) map.set(`${row.scope}:${row.scope_id}`, version);
-      }
-    } catch {
-      // version 1 for every key — the missing-row default
-    }
-    return map;
+    if (!client || keys.length === 0) return new Map();
+    // A missing row IS version 1 (0128's coalesce default); so is a failed
+    // read at join time. The poll leaves a topic it learned nothing about.
+    return readTopicVersions(client, keys).catch(() => new Map<string, number>());
   };
   const readVersions = options.readVersions ?? defaultReadVersions;
 
@@ -657,8 +638,11 @@ export function createRtTransport(options: RtTransportOptions): RtTransport {
     }
   };
 
+  const stopPolling = client ? onTopicBeat(() => void poll()) : undefined;
+
   const dispose = (): void => {
     disposed = true;
+    stopPolling?.();
     if (noticeTimer) clearTimeout(noticeTimer);
     noticeTimer = null;
     pendingNotices.clear();

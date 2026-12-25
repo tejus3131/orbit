@@ -6,12 +6,14 @@ import { type ToolDef, PAGE_PARAMS } from './shared.ts';
 export const accountTools: ToolDef[] = [
   {
     name: 'get_me',
+    effect: 'reads',
     description: 'Your own profile (display name, email, avatar) and current status.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
     op: 'get_me',
   },
   {
     name: 'update_me',
+    effect: 'changes',
     description: 'Update your own display name (max 80 chars).',
     inputSchema: {
       type: 'object',
@@ -23,8 +25,9 @@ export const accountTools: ToolDef[] = [
   },
   {
     name: 'list_workspaces',
+    effect: 'reads',
     description:
-      'Every workspace you belong to, with your role in each. Returns { items, next_cursor } — pass next_cursor as cursor to page through.',
+      'Every workspace you belong to, with your role in each.',
     inputSchema: {
       type: 'object',
       properties: { ...PAGE_PARAMS },
@@ -34,6 +37,7 @@ export const accountTools: ToolDef[] = [
   },
   {
     name: 'list_workspace_members',
+    effect: 'reads',
     description:
       'Members of a workspace with display names, emails, their workspace role, and person_id (their team in this workspace). Use person_id to mention or assign someone, and id (the account) for access and membership tools. Returns { items, next_cursor }.',
     inputSchema: {
@@ -46,6 +50,7 @@ export const accountTools: ToolDef[] = [
   },
   {
     name: 'get_user',
+    effect: 'reads',
     description:
       'Profile summary for one user (display name, email, avatar). Only users you share a workspace with resolve; anyone else is "user not found or not visible".',
     inputSchema: {
@@ -58,6 +63,7 @@ export const accountTools: ToolDef[] = [
   },
   {
     name: 'list_pending_invites',
+    effect: 'reads',
     description:
       'Pending workspace invites: who was invited, when, by whom (display name), status, and when the invite expires (expired: true past its seven-day window). Workspace owners/admins only.',
     inputSchema: {
@@ -70,8 +76,9 @@ export const accountTools: ToolDef[] = [
   },
   {
     name: 'revoke_invite',
+    effect: 'removes',
     description:
-      'Cancel a pending invite (owners/admins). Its link stops working. The id comes from list_pending_invites.',
+      "Cancel a pending invite (owners/admins). Its link stops working; invite_member invites the person again. The id comes from list_pending_invites.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -84,6 +91,7 @@ export const accountTools: ToolDef[] = [
   },
   {
     name: 'update_member_role',
+    effect: 'removes',
     description:
       'Change what someone is in a workspace: owner, admin or member. Owners/admins only; only an owner can make or change an owner, and never your own role.',
     inputSchema: {
@@ -100,6 +108,7 @@ export const accountTools: ToolDef[] = [
   },
   {
     name: 'create_workspace',
+    effect: 'changes',
     description:
       'Create a workspace (you become its owner). The new workspace joins THIS connection\'s scope with full workspace permissions — narrow them from the connection page link in the result if that is more than the user wants.',
     inputSchema: {
@@ -112,6 +121,7 @@ export const accountTools: ToolDef[] = [
   },
   {
     name: 'update_workspace',
+    effect: 'changes',
     description:
       "Change a workspace's name, who may create boards, or which email domains can be invited (owners only). Send only what changes; invite_domains replaces the whole list ([] allows any), and list_workspaces shows the current one.",
     inputSchema: {

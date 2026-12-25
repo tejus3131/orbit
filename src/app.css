@@ -20,6 +20,7 @@
    inline block below maps them into Tailwind utilities. */
 @import './styles/tokens.css';
 @import './styles/motion.css';
+@import './styles/cursors.css';
 
 /* Class-based dark mode: the theme lives in the database (profiles.theme),
    applied to <html> server-side from a mirror cookie plus an inline head
@@ -150,8 +151,8 @@ select:where(:not([data-orb])) {
 }
 
 /* Buttons get the same default from the BASE layer: unlayered it beat
-   every text-colour utility, so a white-on-indigo button rendered dark
-   on indigo. */
+   every text-colour utility, so a white-on-solid button rendered dark
+   on it. */
 @layer base {
   button {
     @apply text-neutral-900 dark:text-neutral-100;
@@ -161,7 +162,7 @@ select:where(:not([data-orb])) {
 input:where(:not([data-orb])),
 textarea:where(:not([data-orb])) {
   @apply rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm outline-none
-    placeholder:text-neutral-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20
+    placeholder:text-neutral-400 focus:border-orb-accent focus:ring-2 focus:ring-orb-accent/20
     dark:border-neutral-700 dark:bg-neutral-900;
 }
 
@@ -172,6 +173,13 @@ textarea:where(:not([data-orb])) {
 }
 .dark * {
   scrollbar-color: var(--color-neutral-700) transparent;
+}
+
+/* While the theme changes, nothing fades on its own (lib/theme.ts). */
+[data-theme-switching] *,
+[data-theme-switching] *::before,
+[data-theme-switching] *::after {
+  transition: none !important;
 }
 
 /* ── .prose-card: GitHub-PR-style rendered markdown (descriptions,
@@ -274,12 +282,11 @@ textarea:where(:not([data-orb])) {
 }
 /* ── Entities in text (#264) ──────────────────────────────────────────
    A person, card, board or tag looks the same in descriptions, comments,
-   chat, the timeline and the composer, and like EntityChip on a card face.
+   chat and the composer, and like EntityChip on a card face.
    The prefix (@, #, "Board ›") tells them apart, not colour. The border
    keeps a chip visible inside a tinted message bubble. */
 .prose-card
   :is(a[data-card-ref], .orb-mention, .orb-all-ref, .orb-board-ref, .orb-card-ref, .orb-tag-ref),
-.orb-timeline :is(.orb-mention, .orb-tag-ref, .orb-backlink),
 .orb-chip-all,
 .orb-chip-user,
 .orb-chip-card,
@@ -290,14 +297,12 @@ textarea:where(:not([data-orb])) {
   :is(a[data-card-ref], .orb-mention, .orb-all-ref, .orb-board-ref, .orb-card-ref, .orb-tag-ref) {
   @apply inline-flex max-w-full items-center text-[0.9em];
 }
+/* In the timeline a line is mostly names: plain words, not a row of boxes. */
 .orb-timeline :is(.orb-mention, .orb-tag-ref, .orb-backlink) {
-  @apply cursor-pointer;
+  @apply cursor-pointer font-medium text-orb-text no-underline hover:underline;
 }
-/* ── The card timeline's chips (people, tags, priority) ─────────────
-   Same visual language as the markdown chips, tuned for the trail's
-   small text: hover raises the detail card, click routes. */
 .orb-timeline .orb-prio-ref {
-  @apply inline cursor-pointer rounded-md bg-neutral-100 px-1 py-0.5 font-semibold uppercase tracking-wide text-neutral-500 hover:bg-neutral-200 dark:bg-neutral-800 dark:text-neutral-400 dark:hover:bg-neutral-700;
+  @apply cursor-pointer font-medium capitalize text-orb-text hover:underline;
 }
 /* The deep-linked chat message (?chat=<message-id>) flashes briefly so
    the click-through lands on something visible. */
@@ -306,7 +311,7 @@ textarea:where(:not([data-orb])) {
 }
 /* ── The trail's collapsed description diff (GitHub-style from/to) ────── */
 .orb-diff-toggle {
-  @apply cursor-pointer rounded-md bg-neutral-100 px-1 py-0.5 font-semibold text-neutral-600 hover:bg-neutral-200 dark:bg-neutral-800 dark:text-neutral-300 dark:hover:bg-neutral-700;
+  @apply cursor-pointer rounded-orb-xs font-medium text-orb-accent-text hover:underline;
 }
 .orb-diff-row {
   @apply flex gap-2 whitespace-pre-wrap break-words px-2 py-0.5 font-mono;
@@ -419,22 +424,23 @@ textarea:where(:not([data-orb])) {
 .orb-rail {
   display: none;
 }
-.orb-frame[data-left='hidden'] .orb-left {
+/* On <html>, set before the first paint: a hidden pane never flashes. */
+html[data-left='hidden'] .orb-left {
   display: none;
 }
-.orb-frame[data-left='hidden'] .orb-rail {
+html[data-left='hidden'] .orb-rail {
   display: flex;
 }
 /* Narrower windows show a rail; the pane opens over the middle. */
 @media (max-width: 839px) {
   .orb-left,
-  .orb-frame[data-left='hidden'] .orb-left {
+  html[data-left='hidden'] .orb-left {
     display: none;
   }
   .orb-rail {
     display: flex;
   }
-  .orb-frame[data-left-over='true'] .orb-left {
+  html .orb-frame[data-left-over='true'] .orb-left {
     display: flex;
     position: fixed;
     inset-block: 0;
@@ -450,7 +456,7 @@ textarea:where(:not([data-orb])) {
   .orb-frame:has(.orb-panel) .orb-rail {
     display: flex;
   }
-  .orb-frame[data-left-over='true']:has(.orb-panel) .orb-left {
+  html .orb-frame[data-left-over='true']:has(.orb-panel) .orb-left {
     display: flex;
     position: fixed;
     inset-block: 0;
@@ -476,13 +482,74 @@ textarea:where(:not([data-orb])) {
   }
 }
 
+/* A choice in Appearance, off until turned on: the card takes a tint of its
+   priority's flag. The word stays on the card, so colour is never alone. */
+/* A click opens a card and holding it picks it up, so the fist waits a moment. */
+.orb-held:active {
+  cursor: var(--orb-cursor-grabbing, grabbing);
+  transition: cursor 1ms 150ms allow-discrete;
+}
+
+/* What a mouse carries (lib/mouse-drag.ts), under Orbit's own fist. */
+html[data-dragging],
+html[data-dragging] * {
+  cursor: var(--orb-cursor-grabbing, grabbing) !important;
+  user-select: none;
+}
+.orb-carried {
+  position: fixed;
+  z-index: 80;
+  margin: 0;
+  pointer-events: none;
+  /* See-through, so the shadow it will land on shows under it. */
+  opacity: 0.85;
+  background-color: var(--orb-surface);
+  border-radius: var(--orb-radius-md);
+  box-shadow: var(--orb-shadow-2);
+}
+
+html {
+  --orb-card-plain: var(--orb-surface);
+}
+/* The card's surface itself changes, so what sits on it (tags, faces, the
+   finish button) follows. */
+html[data-priority-colors] [data-card]:has([data-priority]) {
+  --orb-surface: color-mix(
+    in oklab,
+    var(--orb-card-hue) var(--orb-card-tint),
+    var(--orb-card-plain)
+  );
+  --orb-bg-2: color-mix(in oklab, var(--orb-text) 8%, var(--orb-surface));
+  --orb-sel: color-mix(in oklab, var(--orb-text) 14%, var(--orb-surface));
+  border-color: color-mix(in oklab, var(--orb-card-hue) 40%, var(--orb-line));
+}
+html[data-priority-colors] [data-card]:has([data-priority]):hover {
+  border-color: var(--orb-card-hue);
+}
+[data-card]:has([data-priority='urgent']) {
+  --orb-card-hue: var(--orb-danger);
+  --orb-card-tint: 16%;
+}
+[data-card]:has([data-priority='high']) {
+  --orb-card-hue: var(--orb-warning);
+  --orb-card-tint: 12%;
+}
+[data-card]:has([data-priority='medium']) {
+  --orb-card-hue: var(--orb-info);
+  --orb-card-tint: 10%;
+}
+[data-card]:has([data-priority='low']) {
+  --orb-card-hue: var(--orb-text-3);
+  --orb-card-tint: 8%;
+}
+
 /* The connection pill sits in the bottom left corner, clear of the left pane:
    its account row and menu live there. */
 .orb-conn {
   left: 1rem;
 }
 @media (min-width: 840px) {
-  body:has(.orb-frame[data-left='open']) .orb-conn {
+  html:not([data-left='hidden']) body:has(.orb-frame) .orb-conn {
     left: calc(248px + 1rem);
   }
 }

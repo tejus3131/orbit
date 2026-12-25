@@ -24,12 +24,12 @@ reading walls of text.
 
 On `/home`, across all workspaces:
 
-| Block             | Shows                                                           | You can                        |
-| ----------------- | --------------------------------------------------------------- | ------------------------------ |
-| **Continue**      | the last place you were: "#12 on Roadmap"                       | one click back                 |
-| **Needs you**     | unread bell items as cards, newest first, at most five          | reply, give access, join, open |
-| **Your cards**    | open cards assigned to you (later, to your teams), urgent first | finish, move, open             |
-| **Recent boards** | boards you used lately, each with what changed since you looked | open; pin a board              |
+| Block             | Shows                                                           | You can                    |
+| ----------------- | --------------------------------------------------------------- | -------------------------- |
+| **Continue**      | the last place you were: "#12 on Roadmap"                       | one click back             |
+| **Needs you**     | cards that wait for you, then unread bell items, five of each   | answer, reply, clear, open |
+| **Your cards**    | open cards assigned to you (later, to your teams), urgent first | finish, move, open         |
+| **Recent boards** | boards you used lately, each with what changed since you looked | open; pin a board          |
 
 On `/w/:ws`: the boards, then **Around you**, a feed of what happened on
 things you can see.
@@ -39,8 +39,12 @@ caught up".
 
 ## Needs you is the bell
 
-They are the same items with the same read state. Reading one here reads
-it there. Nothing else on Home ever notifies you.
+The bell's items have the same read state here. Reading one here reads it
+there. Nothing else on Home ever notifies you.
+
+Cards that wait for you (`my_waiting_cards`, `0161`) stand first: open cards an
+agent marked, that you are on or your own agent asked about, on any board.
+They stay until answered, read or not, and are answered in place.
 
 ## Around you
 

@@ -16,6 +16,7 @@ import {
   installAvailable,
   takeCapturedPrompt,
 } from './InstallCard';
+import { Icon } from './ui/Icon';
 
 export function InstallCardView() {
   const [available, setAvailable] = createSignal(installAvailable());
@@ -88,7 +89,10 @@ export function InstallCardView() {
       }
     >
       <div class="fixed bottom-4 right-4 z-[55] flex w-72 flex-col gap-2 rounded-xl border border-neutral-200 bg-white p-3 text-xs shadow-2xl dark:border-neutral-700 dark:bg-neutral-900">
-        <p class="font-semibold">📌 Install Orbit</p>{' '}
+        <p class="flex items-center gap-1.5 font-semibold">
+          <Icon name="device-mobile" />
+          Install Orbit
+        </p>{' '}
         <p class="text-neutral-500 dark:text-neutral-400">
           Keep your boards one tap away and working offline. Changes you make offline sync when
           you're back.
@@ -96,7 +100,7 @@ export function InstallCardView() {
         <div class="flex gap-2">
           <button
             type="button"
-            class="rounded-lg bg-indigo-600 px-2.5 py-1.5 font-semibold text-white hover:bg-indigo-500"
+            class="rounded-lg bg-orb-accent px-2.5 py-1.5 font-semibold text-orb-on-accent hover:bg-orb-accent-hover"
             onClick={() => void install()}
           >
             Install

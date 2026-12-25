@@ -118,6 +118,14 @@ knows nothing about what the entities mean.
    (A1 — `realtime_topic_allows` never admits the grammar).
    `pnpm check:realtime` enforces both halves.
 
+   **Versions are asked once per page** (`src/lib/rt/topic-versions.ts`).
+   Every consumer of a versioned topic, presence and the relay included,
+   polls on one shared clock and shares one request: every 20 s, every 60 s
+   in a hidden tab, and at once on a return after a longer absence. Don't add
+   a timer of your own. A hidden tab may ask less often but may not stop:
+   presence and the relay travel between browsers, so a tab on an old topic
+   stays visible to the person whose removal rotated it.
+
    **Data topics are receive-only** (migration 0128; ADR-0030 D1). The
    data topics `board:<id>:<v>`, `workspace:<id>:<v>` and `user:<uid>`
    are gated by a separate, select-only policy on `realtime.messages`

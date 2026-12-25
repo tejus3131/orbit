@@ -87,7 +87,7 @@ current names from the store or snapshot (`ui-data.md` rule 4).
 
 `check_mention_access` (blocked users and teams, plus `can_grant` /
 `can_request`, so agents can stop and ask their human),
-`grant_board_access`, `request_board_access`, `resolve_access_request`.
+`grant_board_access`, `request_board_access`, `answer_access_request`.
 The self-request op (`0109`) is web-only: the MCP tool stays on
 `mcp_request_board_access` (it asks for mentioned subjects on a board
 its caller can see — a different flow), name and schema unchanged; the

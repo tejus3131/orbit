@@ -100,8 +100,9 @@ test('row 5 — removing a member: 0 events to the removed client (rotate ignore
     const miaRow = olivia.locator('li').filter({ hasText: 'Mia Member' });
     await expect(miaRow).toBeVisible();
     await miaRow.getByRole('button', { name: 'None', exact: true }).click();
-    await expect(miaRow.getByRole('button', { name: 'None', exact: true })).toHaveClass(
-      /bg-indigo-600/,
+    await expect(miaRow.getByRole('button', { name: 'None', exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'true',
     );
 
     // The commit landed: the removed member's version read stops

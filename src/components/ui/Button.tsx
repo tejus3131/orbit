@@ -17,7 +17,8 @@ const VARIANT: Record<ButtonVariant, string> = {
     'bg-orb-accent text-orb-on-accent hover:bg-orb-accent-hover active:bg-orb-accent-pressed disabled:hover:bg-orb-accent',
   secondary:
     'border border-orb-line-2 bg-orb-surface text-orb-text hover:bg-orb-bg-2 active:bg-orb-sel disabled:hover:bg-orb-surface',
-  ghost: 'bg-transparent text-orb-text-2 hover:bg-orb-bg-2 hover:text-orb-text active:bg-orb-sel',
+  ghost:
+    'bg-transparent text-orb-text-2 hover:bg-orb-bg-2 hover:text-orb-text active:bg-orb-sel aria-pressed:bg-orb-sel aria-pressed:text-orb-text',
   danger: 'bg-orb-danger-solid text-orb-on-solid hover:brightness-110 active:brightness-95',
 };
 

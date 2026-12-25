@@ -9,6 +9,7 @@ import { useOffline } from '../../../lib/use-offline';
 import { Avatar } from '../../Avatar';
 import { PendingBadge } from '../../PendingBadge';
 import { SmartTextarea } from '../SmartTextarea';
+import { whoDid } from '../../../lib/notification-text';
 import { AgentBadge, bubbleClass, messageColumnClass } from '../message-parts';
 import { Button } from '../../ui/Button';
 import { Icon } from '../../ui/Icon';
@@ -150,7 +151,9 @@ export function MessageList(props: {
           </Show>
           <For each={windowed.rendered().slice}>
             {(message) => {
-              const mine = () => message.author_id !== null && message.author_id === props.myId;
+              const fromMe = () => message.author_id !== null && message.author_id === props.myId;
+              // Your side is what you typed: your agent speaks from the other one.
+              const mine = () => fromMe() && !message.agent;
               return (
                 <li
                   data-msg-id={message.id}
@@ -162,7 +165,7 @@ export function MessageList(props: {
                       class={`flex items-center gap-2 text-orb-xs text-orb-text-3 ${mine() ? 'flex-row-reverse' : ''}`}
                     >
                       <span class="font-semibold text-orb-text-2">
-                        {mine() ? 'You' : message.author}
+                        {whoDid(message.author, fromMe(), message.agent, message.connection_name)}
                       </span>
                       <Show when={message.agent}>
                         <AgentBadge connection={message.connection_name} />

@@ -45,14 +45,14 @@ isOneToOne: true
                   ]
                 },"accounts": {
                   Row: {
-                    "avatar_url": string | null,"created_at": string,"display_name": string,"email": string,"has_passkey": boolean,"id": string,"theme": string
+                    "avatar_url": string | null,"created_at": string,"display_name": string,"email": string,"has_passkey": boolean,"id": string,"priority_colors": boolean,"theme": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "avatar_url"?: string | null,"created_at"?: string,"display_name"?: string,"email": string,"has_passkey"?: boolean,"id": string,"theme"?: string
+                    "avatar_url"?: string | null,"created_at"?: string,"display_name"?: string,"email": string,"has_passkey"?: boolean,"id": string,"priority_colors"?: boolean,"theme"?: string
                   }
                   Update: {
-                    "avatar_url"?: string | null,"created_at"?: string,"display_name"?: string,"email"?: string,"has_passkey"?: boolean,"id"?: string,"theme"?: string
+                    "avatar_url"?: string | null,"created_at"?: string,"display_name"?: string,"email"?: string,"has_passkey"?: boolean,"id"?: string,"priority_colors"?: boolean,"theme"?: string
                   }
                   Relationships: [
                     
@@ -86,6 +86,26 @@ isOneToOne: false
       columns: ["updated_by"]
 isOneToOne: false
       referencedRelation: "teams"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"agent_pushes": {
+                  Row: {
+                    "created_at": string,"notification_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"notification_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"notification_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "agent_pushes_notification_id_fkey"
+      columns: ["notification_id"]
+isOneToOne: true
+      referencedRelation: "notifications"
       referencedColumns: ["id"]
     }
                   ]
@@ -637,6 +657,26 @@ isOneToOne: false
       referencedColumns: ["change_id"]
     }
                   ]
+                },"panel_codes": {
+                  Row: {
+                    "code_hash": string,"expires_at": string,"token_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "code_hash": string,"expires_at": string,"token_id": string
+                  }
+                  Update: {
+                    "code_hash"?: string,"expires_at"?: string,"token_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "panel_codes_token_id_fkey"
+      columns: ["token_id"]
+isOneToOne: false
+      referencedRelation: "api_tokens"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"push_subscriptions": {
                   Row: {
                     "auth": string,"created_at": string,"endpoint": string,"id": string,"p256dh": string,"user_id": string
@@ -1130,6 +1170,9 @@ isOneToOne: false
 "mcp_add_team_member":
 { Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
                            },
+"mcp_answer_card_question":
+{ Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
+                           },
 "mcp_append_note":
 { Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
                            },
@@ -1289,6 +1332,9 @@ isOneToOne: false
 "mcp_list_teams":
 { Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
                            },
+"mcp_list_waiting_cards":
+{ Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
+                           },
 "mcp_list_workspace_members":
 { Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
                            },
@@ -1427,6 +1473,9 @@ isOneToOne: false
 "my_board_ids":
 { Args: Record<PropertyKey, never>; Returns: string[]
                            },
+"my_waiting_cards":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
 "my_workspace_ids":
 { Args: Record<PropertyKey, never>; Returns: string[]
                            },
@@ -1470,6 +1519,9 @@ isOneToOne: false
                            },
 "orb_workspace_ops_all":
 { Args: Record<PropertyKey, never>; Returns: (string)[]
+                           },
+"panel_click_exec":
+{ Args: { "p_arg"?: Json,"p_code"?: string,"p_op"?: string,"p_token_id": string,"p_user_id": string,"p_workspace_ids"?: (string)[],"p_ws_ops"?: Json }; Returns: Json
                            },
 "parse_mentions":
 { Args: { "p_body": string }; Returns: {
@@ -1541,6 +1593,9 @@ isOneToOne: false
                            },
 "tag_event_rows":
 { Args: { "p_from"?: string,"p_limit"?: number,"p_offset"?: number,"p_query"?: string,"p_tag_id": string,"p_to"?: string }; Returns: Json
+                           },
+"take_agent_pushes":
+{ Args: Record<PropertyKey, never>; Returns: Json
                            },
 "team_is_group":
 { Args: { "p_team_id": string }; Returns: boolean

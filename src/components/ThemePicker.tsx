@@ -1,10 +1,10 @@
 // The theme choice UI: a segmented System / Light / Dark control. The
 // choice applies instantly and the save happens in the background — a
 // failure reverts and surfaces inline, matching the board engine's feel.
-import { revalidate } from '@solidjs/router';
 import { Show, createSignal, For } from 'solid-js';
 
-import { saveTheme, applyTheme, writeThemeCookie, type Theme, THEMES } from '../lib/theme';
+import { THEMES, type Theme } from '../lib/theme';
+import { chooseTheme, themeChoice } from '../lib/theme-choice';
 import { errorMessage } from '../lib/error-message';
 import { FOCUS } from './ui/styles';
 
@@ -14,27 +14,14 @@ const THEME_META: Record<Theme, { label: string; hint: string }> = {
   dark: { label: 'Dark', hint: 'Always dark' },
 };
 
-export function ThemePicker(props: { theme: () => Theme }) {
-  const [saving, setSaving] = createSignal<Theme | null>(null);
+export function ThemePicker(props: { theme: () => string | null }) {
   const [error, setError] = createSignal<string | null>(null);
 
-  const pick = async (theme: Theme) => {
-    if (theme === props.theme() || saving()) return;
-    const previous = props.theme();
+  const pick = (theme: Theme) => {
     setError(null);
-    setSaving(theme);
-    applyTheme(theme); // instant, everywhere on this device
-    writeThemeCookie(theme);
-    try {
-      await saveTheme(theme); // database is the source of truth
-      revalidate('me'); // refresh the profile choice for every consumer
-    } catch (err) {
-      applyTheme(previous); // revert on failure — the engine way
-      writeThemeCookie(previous);
-      setError(errorMessage(err, 'Could not save your theme'));
-    } finally {
-      setSaving(null);
-    }
+    chooseTheme(theme).catch((err: unknown) =>
+      setError(errorMessage(err, 'Could not save your theme')),
+    );
   };
 
   return (
@@ -49,16 +36,16 @@ export function ThemePicker(props: { theme: () => Theme }) {
             <button
               type="button"
               role="radio"
-              aria-checked={props.theme() === theme ? 'true' : 'false'}
+              aria-checked={themeChoice(props.theme()) === theme ? 'true' : 'false'}
               title={THEME_META[theme].hint}
               class={[
                 'h-(--orb-control-md) rounded-orb-sm border px-orb-3 text-orb-md font-medium pointer-coarse:min-h-11',
                 FOCUS,
-                props.theme() === theme
+                themeChoice(props.theme()) === theme
                   ? 'border-orb-accent-strong bg-orb-sel text-orb-text'
                   : 'border-transparent text-orb-text-2 hover:bg-orb-bg-2',
               ]}
-              onClick={() => void pick(theme)}
+              onClick={() => pick(theme)}
             >
               {THEME_META[theme].label}
             </button>

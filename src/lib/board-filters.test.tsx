@@ -11,7 +11,6 @@ describe('board filters', () => {
   it('round-trips through the address and leaves the panel alone', () => {
     const search = withFilters('?card=c1', {
       mine: true,
-      needsYou: true,
       people: ['p1', 'p2'],
       tags: ['t1'],
       priorities: ['high'],
@@ -19,7 +18,6 @@ describe('board filters', () => {
     expect(search).toContain('card=c1');
     expect(filtersOf(search)).toEqual({
       mine: true,
-      needsYou: true,
       people: ['p1', 'p2'],
       tags: ['t1'],
       priorities: ['high'],
@@ -37,13 +35,6 @@ describe('board filters', () => {
       false,
     );
     expect(matchesFilters(card({ priority: 'high' }), [], filters, [])).toBe(false);
-  });
-
-  it('shows only what waits for a person', () => {
-    const waiting = filtersOf('?needs=you');
-    expect(filtering(waiting)).toBe(true);
-    expect(matchesFilters(card({ needs_you: true }), [], waiting, [])).toBe(true);
-    expect(matchesFilters(card({ needs_you: false }), [], waiting, [])).toBe(false);
   });
 
   it('counts a card assigned to a team I am in as mine', () => {

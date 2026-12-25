@@ -6,6 +6,7 @@ import { type ToolDef } from './shared.ts';
 export const accessTools: ToolDef[] = [
   {
     name: 'check_mention_access',
+    effect: 'reads',
     description:
       'Before mentioning people/teams in a board they may not see: returns blocked_users and blocked_teams (with display names) plus can_grant and can_request, so you can STOP and let your human decide. Mentions that reach nobody otherwise fail silently.',
     inputSchema: {
@@ -22,6 +23,7 @@ export const accessTools: ToolDef[] = [
   },
   {
     name: 'grant_board_access',
+    effect: 'changes',
     description:
       'Grant board access to users/teams and deliver the withheld mention. Only when the board\'s access delegation is on, or you are a workspace owner/admin (check_mention_access reports can_grant).',
     inputSchema: {
@@ -39,9 +41,10 @@ export const accessTools: ToolDef[] = [
     op: 'grant_board_access',
   },
   {
-    name: 'change_board_access',
+    name: 'set_board_access',
+    effect: 'removes',
     description:
-      'Set what one person or one team may do on a board: edit, view, or none (takes away what was given to them directly). Workspace owners/admins, or whoever the board lets manage access. To let someone in because you mentioned them, use grant_board_access: it also delivers the mention.',
+      "Set what one person or one team may do on a board: edit, view, or none (takes away what was given to them directly). Works at once; undo by setting the old access again. Workspace owners/admins, or whoever the board lets manage access. To let someone in because you mentioned them, use grant_board_access: it also delivers the mention.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -58,6 +61,7 @@ export const accessTools: ToolDef[] = [
   },
   {
     name: 'request_board_access',
+    effect: 'changes',
     description:
       'Ask the workspace owners/admins to grant access for users/teams you mentioned (every one of them gets an access_request notification). Use when can_grant is false. Returns how many admins were asked.',
     inputSchema: {
@@ -75,9 +79,10 @@ export const accessTools: ToolDef[] = [
     op: 'request_board_access',
   },
   {
-    name: 'resolve_access_request',
+    name: 'answer_access_request',
+    effect: 'changes',
     description:
-      'Workspace owners/admins: grant (true) or deny (false) a pending access request. Clears the request for EVERY admin, tells the asker, and on grant delivers the mention + access to the subject.',
+      "Answer someone who asked for access to a board: grant: true lets them in and delivers the mention that waited, false says no. The asker is told, and the request is gone for every admin. Workspace owners/admins only.",
     inputSchema: {
       type: 'object',
       properties: {

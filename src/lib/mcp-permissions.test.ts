@@ -15,6 +15,8 @@ import {
   normalizeSelection,
   opsToWorkspaceSelection,
   selectionToWorkspaceOps,
+  accountState,
+  toggleAccountInSelection,
   toggleActionInSelection,
   toggleEntityInSelection,
   capWorkspaceOps,
@@ -242,6 +244,34 @@ describe('taxonomy sanity', () => {
     const selection = opsToWorkspaceSelection(stored);
     expect(selection.teams).toEqual(['read', 'manage']);
     expect(selection.boards).toEqual(['read', 'edit']);
+  });
+
+  it('panel clicks bring the panel along, and go with it', () => {
+    const entity = toggleEntityInSelection(emptySelection(), 'account', null, 'panels', null);
+    expect(entity.account.panels).toEqual(['show', 'clicks']);
+    const own = toggleActionInSelection(
+      emptySelection(),
+      'account',
+      null,
+      'panels',
+      'clicks',
+      true,
+    );
+    expect([...own.account.panels].sort()).toEqual(['clicks', 'show']);
+    const off = toggleActionInSelection(own, 'account', null, 'panels', 'show', false);
+    expect(off.account.panels ?? []).toEqual([]);
+  });
+
+  it('the account checkbox goes from nothing to reads to everything and back', () => {
+    const reads = toggleAccountInSelection(emptySelection());
+    expect(accountState(emptySelection())).toBe(null);
+    expect(accountState(reads)).toBe(false);
+    expect(reads.account.notifications).toEqual(['read']);
+    expect(reads.account.panels).toBeUndefined();
+    const all = toggleAccountInSelection(reads);
+    expect(accountState(all)).toBe(true);
+    expect(all.account.panels).toEqual(['show', 'clicks']);
+    expect(toggleAccountInSelection(all).account).toEqual({});
   });
 
   it('account entities have no roles or gates', () => {

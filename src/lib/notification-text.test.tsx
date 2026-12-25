@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { notificationLine } from './notification-text';
+import { notificationLine, whoDid } from './notification-text';
 import type { NotificationRow } from './notifications';
 
 const row = (kind: NotificationRow['kind'], body: string | null = null): NotificationRow =>
@@ -23,6 +23,16 @@ const row = (kind: NotificationRow['kind'], body: string | null = null): Notific
     agent: false,
   }) as NotificationRow;
 
+describe('whoDid', () => {
+  it('says through which AI app a person clicked, and keeps agents apart', () => {
+    expect(whoDid('Mia', true, false)).toBe('You');
+    expect(whoDid('Mia', true, false, 'Claude')).toBe('You, in Claude');
+    expect(whoDid('Mia', false, false, 'Claude')).toBe('Mia, in Claude');
+    // The agent's badge names the connection already.
+    expect(whoDid('Mia', true, true, 'Claude')).toBe('Your agent');
+  });
+});
+
 describe('notificationLine degrades instead of throwing', () => {
   it('workspace_purged renders the purge line with the counts as detail', () => {
     const line = notificationLine(
@@ -37,11 +47,6 @@ describe('notificationLine degrades instead of throwing', () => {
     const line = notificationLine(row('mention', 'someone mentioned you'), null);
     expect(line.text).toBeTruthy();
     expect(typeof line.text).toBe('string');
-    // And the agent suffix path must find a string, never undefined
-    // (this was the TypeError: humanLine returning undefined for an
-    // unhandled kind).
-    const agentLine = notificationLine({ ...row('mention', null), agent: true }, null);
-    expect(agentLine.text.endsWith('using Agent')).toBe(true);
   });
 });
 
@@ -52,7 +57,15 @@ describe('an agent', () => {
     expect(notificationLine(mention, 'a1').text).toBe('Your agent mentioned you on #12');
   });
 
-  it('of someone else is them, using one', () => {
-    expect(notificationLine(mention, 'me').text).toBe('Tejus mentioned you on #12 using Agent');
+  it('of someone else is theirs', () => {
+    expect(notificationLine(mention, 'me').text).toBe('Tejus’s agent mentioned you on #12');
+  });
+
+  it('that waits for you says what it asks', () => {
+    const waiting = { ...row('waiting' as never, 'Ship it?'), agent: true, card_number: 12 };
+    expect(notificationLine(waiting, 'a1')).toEqual({
+      text: 'Your agent needs you on #12',
+      detail: 'Ship it?',
+    });
   });
 });

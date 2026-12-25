@@ -4,6 +4,7 @@
 // move, no behaviour change.
 import { useNavigate } from '@solidjs/router';
 
+import { hoverTarget } from '../../../lib/hover-card';
 import { useEntities } from '../../../lib/entity-store';
 import type { BoardChatProps } from './types';
 
@@ -67,6 +68,8 @@ export function createChatChips(props: BoardChatProps) {
    *  card (this board) or its board (cross-board). */
   const onBodyClick = (event: MouseEvent) => {
     const target = event.target as HTMLElement | null;
+    // Acting on a name is done with its card.
+    props.onHover(null);
     const user = target?.closest?.('[data-user-id]');
     if (user) {
       event.preventDefault();
@@ -112,29 +115,9 @@ export function createChatChips(props: BoardChatProps) {
     }
   };
 
-  /** Hovering a team chip raises its profile card; leaving chips clears. */
   const onChipHover = (event: MouseEvent) => {
-    const target = event.target as HTMLElement | null;
-    const chip = target?.closest?.('[data-team-id]');
-    if (chip) {
-      const rect = chip.getBoundingClientRect();
-      props.onHover({
-        kind: 'team',
-        id: chip.getAttribute('data-team-id') ?? '',
-        rect,
-      });
-    } else if (target?.closest?.('[data-user-id]')) {
-      const userChip = target!.closest('[data-user-id]') as HTMLElement | null;
-      if (userChip) {
-        props.onHover({
-          kind: 'user',
-          id: userChip.getAttribute('data-user-id') ?? '',
-          rect: userChip.getBoundingClientRect(),
-        });
-      }
-    } else {
-      props.onHover(null);
-    }
+    const target = hoverTarget(event);
+    if (target) props.onHover(target);
   };
 
   return { markdownContext, onBodyClick, onChipHover };

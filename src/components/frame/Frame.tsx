@@ -10,6 +10,7 @@ import {
   createEffect,
   createMemo,
   createSignal,
+  flush,
   lazy,
   onSettled,
 } from 'solid-js';
@@ -93,24 +94,37 @@ export default function Frame(props: { me: () => MeProfile | null; children: JSX
 
   const [boards, setBoards] = createSignal<DashboardSync | null>(null);
   const [mounted, setMounted] = createSignal(false);
-  const [hidden, setHidden] = createSignal(false);
   const [over, setOver] = createSignal(false);
   const [palette, setPalette] = createSignal(false);
   const [shortcuts, setShortcuts] = createSignal(false);
 
+  /** Too narrow for the pane beside the page: it opens over it, for now. */
+  const covers = () =>
+    window.matchMedia('(max-width: 839px)').matches ||
+    (window.matchMedia('(max-width: 1199px)').matches && !!document.querySelector('.orb-panel'));
+  // Whether the pane is hidden lives on <html>: the pre-paint script puts it
+  // back on every load, so the page never opens with the pane and drops it.
   const toggleLeft = () => {
-    if (window.matchMedia('(max-width: 839px)').matches) return setOver((open) => !open);
-    const next = !hidden();
-    setHidden(next);
-    setOver(false);
-    try {
-      localStorage.setItem(LEFT_KEY, next ? '1' : '');
-    } catch {
-      // blocked storage: lasts this visit
+    const root = document.documentElement;
+    const button = document.activeElement?.closest('[data-left-button]');
+    if (over() || covers()) setOver((open) => !open);
+    else {
+      const hide = root.dataset.left !== 'hidden';
+      if (hide) root.dataset.left = 'hidden';
+      else delete root.dataset.left;
+      try {
+        localStorage.setItem(LEFT_KEY, hide ? '1' : '');
+      } catch {
+        // blocked storage: lasts this visit
+      }
     }
+    if (!button) return;
+    // The pressed button went with its pane: focus goes to its counterpart.
+    flush();
+    [...document.querySelectorAll<HTMLElement>('[data-left-button]')]
+      .find((other) => other !== button && other.offsetParent !== null)
+      ?.focus();
   };
-  /** The rail's button: show the pane again, or open it over a narrow one. */
-  const openLeft = () => (hidden() ? toggleLeft() : setOver(true));
 
   createFrameCommands({
     workspaceId,
@@ -120,7 +134,8 @@ export default function Frame(props: { me: () => MeProfile | null; children: JSX
     openShortcuts: () => setShortcuts(true),
     toggleLeft,
     openYou: () => {
-      openLeft();
+      const pane = document.querySelector<HTMLElement>('.orb-left');
+      if (!pane?.offsetParent && !over()) toggleLeft();
       requestAnimationFrame(() =>
         document.querySelector<HTMLButtonElement>('[data-you-menu]')?.click(),
       );
@@ -130,11 +145,6 @@ export default function Frame(props: { me: () => MeProfile | null; children: JSX
   onSettled(() => {
     setMounted(true);
     void loadPlaces();
-    try {
-      setHidden(localStorage.getItem(LEFT_KEY) === '1');
-    } catch {
-      // blocked storage
-    }
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') setOver(false);
     };
@@ -145,13 +155,19 @@ export default function Frame(props: { me: () => MeProfile | null; children: JSX
       forget();
     };
   });
-  // Going somewhere closes the pane that was opened over the page, and is
-  // where Orbit opens next time.
+  // Going somewhere closes the pane that was opened over the page.
   createEffect(
     () => location.pathname + location.search,
     () => {
       setOver(false);
-      rememberPlace(location.pathname, location.search);
+    },
+  );
+  // Where Orbit opens next time. Only once we know who is here: the page can
+  // be ready first, and the place would be kept under nobody's name.
+  createEffect(
+    () => (props.me() ? ([location.pathname, location.search] as const) : null),
+    (place) => {
+      if (place) rememberPlace(...place);
     },
   );
 
@@ -164,16 +180,18 @@ export default function Frame(props: { me: () => MeProfile | null; children: JSX
 
   return (
     <BoardsContext value={boards}>
-      <div
-        class="orb-frame bg-orb-bg text-orb-text"
-        data-left={hidden() ? 'hidden' : 'open'}
-        data-left-over={over() ? 'true' : 'false'}
-      >
+      <div class="orb-frame bg-orb-bg text-orb-text" data-left-over={over() ? 'true' : 'false'}>
         <Show when={over()}>
           <div class="fixed inset-0 z-40 bg-black/20" onClick={() => setOver(false)} />
         </Show>
         <div class="orb-rail w-14 shrink-0 flex-col items-center gap-orb-2 border-r border-orb-line bg-orb-bg-1 pt-orb-2">
-          <IconButton icon="list" label="Open the left pane" onClick={openLeft} />
+          <IconButton
+            data-left-button
+            icon="sidebar-simple"
+            label="Open the left pane"
+            title="Open the left pane  ["
+            onClick={toggleLeft}
+          />
         </div>
         <Loading fallback={<nav class="orb-left border-r border-orb-line bg-orb-bg-1" />}>
           <Errored
@@ -187,6 +205,7 @@ export default function Frame(props: { me: () => MeProfile | null; children: JSX
               account={account}
               workspaceId={workspaceId}
               workspaces={workspaces}
+              onCollapse={toggleLeft}
             />
           </Errored>
         </Loading>

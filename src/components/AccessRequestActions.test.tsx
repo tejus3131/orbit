@@ -56,7 +56,7 @@ describe('InviteActions', () => {
 
     setRow(inviteRow({ invite_status: 'accepted' }));
     flush();
-    expect(utils.getByText('Accepted ✓')).toBeInTheDocument();
+    expect(utils.getByText('Accepted')).toBeInTheDocument();
     expect(utils.queryByText('Accept')).not.toBeInTheDocument();
     expect(utils.queryByText('Deny')).not.toBeInTheDocument();
   });
@@ -71,7 +71,7 @@ describe('InviteActions', () => {
 
     setRow(inviteRow({ invite_status: 'accepted' }));
     flush();
-    expect(utils.getByText('Accepted ✓')).toBeInTheDocument();
+    expect(utils.getByText('Accepted')).toBeInTheDocument();
   });
 
   it('still honors this device’s decline while the invite stays pending', () => {

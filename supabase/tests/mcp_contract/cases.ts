@@ -25,7 +25,7 @@ export const ALL_TOOLS: string[] = [
   'get_cards',
   'get_card',
   'create_board',
-  'delete_board',
+  'retire_board',
   'revive_board',
   'update_board',
   'create_list',
@@ -40,6 +40,10 @@ export const ALL_TOOLS: string[] = [
   'merge_tags',
   'set_card_status',
   'ask_on_card',
+  'list_waiting_cards',
+  'show_panel',
+  'panel_click',
+  'panel_load',
   'get_notes',
   'set_notes',
   'append_note',
@@ -60,9 +64,9 @@ export const ALL_TOOLS: string[] = [
   'search',
   'check_mention_access',
   'grant_board_access',
-  'change_board_access',
+  'set_board_access',
   'request_board_access',
-  'resolve_access_request',
+  'answer_access_request',
   'get_me',
   'update_me',
   'list_workspaces',
@@ -76,7 +80,7 @@ export const ALL_TOOLS: string[] = [
   'list_teams',
   'create_team',
   'update_team',
-  'delete_team',
+  'deactivate_team',
   'reinstate_team',
   'add_team_member',
   'set_team_member_role',
@@ -225,7 +229,7 @@ export const CASES: Record<string, ToolCases> = {
       code: 'OUT_OF_SCOPE',
     },
   },
-  delete_board: {
+  retire_board: {
     happy: {
       args: () => ({ board_id: world.boardDel }),
       check: (d) => {
@@ -592,13 +596,13 @@ export const CASES: Record<string, ToolCases> = {
       code: 'OUT_OF_SCOPE',
     },
   },
-  resolve_access_request: {
+  answer_access_request: {
     happy: {
       args: () => ({ board_id: world.board, grant: false }),
       check: (d) => {
         assert(
           d.granted === false && d.board_id === world.board,
-          'resolve_access_request payload mismatch',
+          'answer_access_request payload mismatch',
         );
       },
     },
@@ -1004,6 +1008,43 @@ export const CASES: Record<string, ToolCases> = {
       code: 'OUT_OF_SCOPE',
     },
   },
+  list_waiting_cards: {
+    happy: {
+      args: () => ({}),
+      check: (d) => {
+        const card = (d.items as Record<string, unknown>[]).find((c) => c.id === world.card);
+        assert(card && Array.isArray(card.questions), 'the card just asked about is missing');
+      },
+    },
+    invalid: { args: () => ({ board_id: world.board }), code: 'VALIDATION' },
+    scope: { args: () => ({}), token: 'none', code: 'OUT_OF_SCOPE' },
+  },
+  show_panel: {
+    happy: {
+      args: () => ({ view: 'card', card_id: world.card }),
+      check: (d) => {
+        assert(d.view === 'card' && d.id === world.card, 'show_panel should answer with the card');
+      },
+    },
+    invalid: { args: () => ({ view: 'board' }), code: 'VALIDATION' },
+    scope: {
+      args: () => ({ view: 'board', board_id: world.board2 }),
+      token: 'readOnly',
+      code: 'OUT_OF_SCOPE',
+    },
+  },
+  panel_click: {
+    // Without the person's tick nobody gets a code, not even a connection from
+    // before permission lists. With it: "a click in the panel" in mod.ts.
+    happy: { args: () => ({}), error: 'OUT_OF_SCOPE' },
+    invalid: { args: () => ({ action: 'retire_board' }), code: 'VALIDATION' },
+    scope: { args: () => ({}), token: 'none', code: 'OUT_OF_SCOPE' },
+  },
+  panel_load: {
+    happy: { args: () => ({ wants: [{ view: 'board', board_id: world.board }], code: true }) },
+    invalid: { args: () => ({ wants: Array(7).fill({ view: 'boards' }) }), code: 'VALIDATION' },
+    scope: { args: () => ({ wants: [{ view: 'boards' }] }), token: 'none', code: 'OUT_OF_SCOPE' },
+  },
   get_notes: {
     happy: {
       args: () => ({ card_id: world.card }),
@@ -1154,13 +1195,13 @@ export const CASES: Record<string, ToolCases> = {
     invalid: { args: () => ({ card_id: missingId() }), code: 'NOT_FOUND' },
     scope: { args: () => ({ card_id: world.card2b }), token: 'readOnly', code: 'OUT_OF_SCOPE' },
   },
-  change_board_access: {
+  set_board_access: {
     happy: {
       args: () => ({ board_id: world.board, user_id: world.member, access: 'view' }),
       check: (d) => {
         assert(
           d.user_id === world.member && d.access === 'view',
-          'change_board_access payload mismatch',
+          'set_board_access payload mismatch',
         );
       },
     },
@@ -1224,13 +1265,13 @@ export const CASES: Record<string, ToolCases> = {
       code: 'OUT_OF_SCOPE',
     },
   },
-  delete_team: {
+  deactivate_team: {
     happy: {
       args: () => ({ team_id: world.teamDel }),
       check: (d) => {
         assert(
           d.team_id === world.teamDel && d.deactivated === true,
-          'delete_team payload mismatch',
+          'deactivate_team payload mismatch',
         );
       },
     },

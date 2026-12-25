@@ -42,9 +42,10 @@ refresh and sharing. Lists keep their places; counts show "3 of 12".
 
 ### W4 · Add a card
 
-**Wants:** to note it before forgetting. `C` or "+ Add"; type, `↵`, the box
-stays for the next. `Esc` leaves; unfinished text is kept. `⌘↵` creates
-and opens it. Five cards by keyboard in ten seconds (#171).
+**Wants:** to note it before forgetting. `C` or **Add card**; type a title,
+`↵`. The rest of the card (list, priority, people, tags, links, description)
+is on the same form for when it matters. `Esc` leaves; unfinished text is
+kept.
 
 ### W5 · Open and edit a card
 

@@ -20,7 +20,7 @@ export default function McpDocsPage() {
         description={`Connect AI agents to ${brand.name} over the Model Context Protocol — boards, cards, chat, workspaces, under your permissions.`}
         path="/docs/mcp"
       />
-      <p class="text-xs font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
+      <p class="text-xs font-semibold uppercase tracking-wider text-orb-accent-text">
         {brand.name} docs
       </p>
       <h1 class="mt-1 text-2xl font-bold tracking-tight">Connect your AI agents (MCP)</h1>
@@ -28,7 +28,7 @@ export default function McpDocsPage() {
         {brand.name} speaks the{' '}
         <a
           href="https://modelcontextprotocol.io"
-          class="font-medium text-indigo-600 hover:underline dark:text-indigo-400"
+          class="font-medium text-orb-accent-text hover:underline"
         >
           Model Context Protocol
         </a>{' '}
@@ -41,15 +41,11 @@ export default function McpDocsPage() {
       <h2 class="mt-8 text-lg font-semibold tracking-tight">1. Connect</h2>
       <p class="mt-2 text-sm text-neutral-600 dark:text-neutral-300">
         OAuth-supporting clients (Claude Code, Claude Desktop and claude.ai, VS Code, Cursor,
-        ChatGPT, Windsurf, MCP Inspector, …) connect with just the URL: they open
-        {brand.name}
-        's consent page in your browser, you pick which workspaces it may act in and, per entity,
+        ChatGPT, Windsurf, MCP Inspector, …) connect with just the URL: they open {brand.name}'s
+        consent page in your browser, you pick which workspaces it may act in and, per entity,
         exactly which actions (read, create, update, delete) it may take, and the client receives
         its token. If your client wants a manual token instead, mint one on your{' '}
-        <a
-          href="/home/agents"
-          class="font-medium text-indigo-600 hover:underline dark:text-indigo-400"
-        >
+        <a href="/home/agents" class="font-medium text-orb-accent-text hover:underline">
           Profile → MCP connections
         </a>{' '}
         page. Either way, revocation lives on that same profile page.
@@ -58,10 +54,7 @@ export default function McpDocsPage() {
         Every connection is named, and you choose exactly what it may do per workspace — entities
         (boards, cards, chat, tags…) and actions within them. Manage, re-permission, or revoke a
         connection any time on{' '}
-        <a
-          href="/home/agents"
-          class="font-medium text-indigo-600 hover:underline dark:text-indigo-400"
-        >
+        <a href="/home/agents" class="font-medium text-orb-accent-text hover:underline">
           Profile → MCP connections
         </a>
         . Revoking signs the agent out immediately; reconnecting means running the sign-in flow
@@ -109,9 +102,25 @@ export default function McpDocsPage() {
           <code>invite_member</code>.
         </li>
         <li>
-          End-of-life tools (<code>delete_board</code> retires, <code>revive_board</code> restores)
-          match the web app's own permission checks. Cards are never deleted — a board that holds
-          work keeps it, read-only, until someone revives the board.
+          <strong>Can be undone:</strong> <code>retire_board</code> (with <code>revive_board</code>
+          ), <code>resolve_card</code> (with <code>unresolve_card</code>) and{' '}
+          <code>deactivate_team</code> (with <code>reinstate_team</code>, but its members and board
+          access are gone).
+        </li>
+        <li>
+          <strong>Cannot be undone:</strong> <code>delete_list</code>, <code>merge_tags</code>,{' '}
+          <code>delete_comment</code> and <code>delete_board_message</code>. Cards are never
+          deleted.
+        </li>
+        <li>
+          Every tool tells your AI app whether it only reads, changes something, or takes something
+          away, so the app can ask you first.
+        </li>
+        <li>
+          Four tools have clearer names: <code>delete_board</code> is now <code>retire_board</code>,{' '}
+          <code>delete_team</code> is <code>deactivate_team</code>, <code>change_board_access</code>{' '}
+          is <code>set_board_access</code> and <code>resolve_access_request</code> is{' '}
+          <code>answer_access_request</code>. The old names keep working.
         </li>
       </ul>
 

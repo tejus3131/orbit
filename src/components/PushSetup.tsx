@@ -10,6 +10,7 @@ import { keyBytes, subscriptionKeyMatches } from '../lib/push-key';
 import { appName } from '../lib/brand';
 import { wireSwUpdates } from '../lib/sw-update';
 import { useOffline } from '../lib/use-offline';
+import { Icon } from './ui/Icon';
 
 const PROMPT_KEY = 'orbit:push-prompt';
 
@@ -126,7 +127,10 @@ export function PushSetup() {
     <>
       <Show when={prompting()}>
         <div class="fixed bottom-4 left-4 z-[60] flex w-72 flex-col gap-2 rounded-xl border border-neutral-200 bg-white p-3 text-xs shadow-2xl dark:border-neutral-700 dark:bg-neutral-900">
-          <p class="font-semibold">🔔 Stay in the loop</p>
+          <p class="flex items-center gap-1.5 font-semibold">
+            <Icon name="bell" />
+            Stay in the loop
+          </p>
           <p class="text-neutral-500 dark:text-neutral-400">
             Turn on notifications — mentions, assignments, and access requests find you even when
             {appName}
@@ -136,7 +140,7 @@ export function PushSetup() {
             <button
               type="button"
               disabled={offline()}
-              class="rounded-lg bg-indigo-600 px-2.5 py-1.5 font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
+              class="rounded-lg bg-orb-accent px-2.5 py-1.5 font-semibold text-orb-on-accent hover:bg-orb-accent-hover disabled:opacity-50"
               onClick={() => void enable()}
             >
               Turn on
@@ -167,7 +171,10 @@ export function PushSetup() {
           role="status"
           class="fixed bottom-4 left-4 z-[60] flex w-72 flex-col gap-2 rounded-xl border border-neutral-200 bg-white p-3 text-xs shadow-2xl dark:border-neutral-700 dark:bg-neutral-900"
         >
-          <p class="font-semibold">🔔 Push needs attention</p>
+          <p class="flex items-center gap-1.5 font-semibold">
+            <Icon name="bell" />
+            Push needs attention
+          </p>
           <p class="text-neutral-500 dark:text-neutral-400">
             Notifications couldn't be renewed on this browser — they may not arrive until it
             succeeds. The app retries on the next load.

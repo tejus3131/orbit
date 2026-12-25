@@ -1,9 +1,8 @@
 // Extracted from the board route (phase 6): a panel is its own module
 // so the route stays a wiring file (L5 rule 6).
-import { For, Show, createEffect, createMemo, createSignal, flush } from 'solid-js';
+import { For, Show, createEffect, createMemo, createSignal } from 'solid-js';
 
 import { CardFace } from './CardFace';
-import { QuickAdd } from './QuickAdd';
 import { Icon } from '../ui/Icon';
 import { Menu, type MenuItem } from '../ui/Popover';
 import { FOCUS } from '../ui/styles';
@@ -65,14 +64,10 @@ export function BoardColumn(props: {
   /** Entities whose op just failed and reverted — the flash highlight
    *  where they reappear (#121). Card ids and this list's id both count. */
   wasReverted: (entityId: string) => boolean;
-  adding: boolean;
   onDragStart: (cardId: string, height: number) => void;
   onDragEnd: () => void;
   onDrop: (index: number, cardId: string | null) => void;
   onHover: (index: number) => void;
-  onAdd: () => void;
-  onCancelAdd: () => void;
-  onSubmitAdd: (title: string, open: boolean) => void;
   onRemove: () => void;
   onRename: (name: string) => void;
   onOpenCard: (cardId: string, clientOp: string | null) => void;
@@ -80,8 +75,8 @@ export function BoardColumn(props: {
   onResolveCard: (cardId: string) => void;
   /** Per-device collapse state (a preference — "hide the done pile"). */
   collapsed: boolean;
-  /** Other lists share this one's column. */
-  stacked?: boolean;
+  /** Everything in its column is collapsed too. */
+  strip?: boolean;
   /** What the list's menu offers; empty for someone who only views. */
   menu?: readonly MenuItem[];
   /** The edge a dragged list would land on. */
@@ -93,7 +88,6 @@ export function BoardColumn(props: {
 }) {
   const [renaming, setRenaming] = createSignal(false);
   const [confirming, setConfirming] = createSignal(false);
-  let addButton: HTMLButtonElement | undefined;
 
   // #267 rule 4 — the app already knows this delete will be refused (a
   // list with OPEN cards can't be deleted, #268): say why before the
@@ -110,6 +104,7 @@ export function BoardColumn(props: {
   // getBoundingClientRect reflects an in-flight glide, and feeding that
   // back in compounds garbage deltas (the vanish glitch). The dropHint
   // setter dedupes identical indexes, so passes run only on real moves.
+  let section: HTMLElement | undefined;
   const lastTops = new Map<string, number>();
   // Cards that left layout (the dragged source hides while its ghost
   // represents it) — measured tops would be garbage (offsetTop 0), and
@@ -119,9 +114,8 @@ export function BoardColumn(props: {
   createEffect(
     () => (props.dropHint, props.remoteDropHint, props.cards, props.dragging),
     () => {
-      const els = document.querySelectorAll<HTMLElement>(
-        `[data-column="${props.list.id}"] [data-card-id]`,
-      );
+      if (!section) return;
+      const els = section.querySelectorAll<HTMLElement>('[data-card-id]');
       const seen = new Set<string>();
       for (const el of els) {
         const id = el.dataset.cardId!;
@@ -172,9 +166,7 @@ export function BoardColumn(props: {
   // move the goalposts it is measured against, and a mid-glide dragover
   // reads the settled position, not the animating one.
   const indexAt = (clientY: number): number => {
-    const container = document.querySelector<HTMLElement>(
-      `[data-column="${props.list.id}"] [data-cards-scroll]`,
-    );
+    const container = section?.querySelector<HTMLElement>('[data-cards-scroll]');
     if (!container) return 0;
     const els = container.querySelectorAll<HTMLElement>('[data-card]');
     // The dragged source hides (display:none) but stays counted here: the
@@ -230,9 +222,7 @@ export function BoardColumn(props: {
   });
   const onCardsScroll = () => {
     if (!windowed()) return;
-    const el = document.querySelector<HTMLElement>(
-      `[data-column="${props.list.id}"] [data-cards-scroll]`,
-    );
+    const el = section?.querySelector<HTMLElement>('[data-cards-scroll]');
     if (!el) return;
     const [start, end] = windowForScroll(el.scrollTop, el.clientHeight, estimate);
     setWin((prev) => (start === prev[0] && end === prev[1] ? prev : [start, end]));
@@ -242,9 +232,7 @@ export function BoardColumn(props: {
   createEffect(
     () => [rendered().start, rendered().end, windowed()] as const,
     () => {
-      const el = document.querySelector<HTMLElement>(
-        `[data-column="${props.list.id}"] [data-cards-scroll]`,
-      );
+      const el = section?.querySelector<HTMLElement>('[data-cards-scroll]');
       if (!el) return;
       const cards = el.querySelectorAll<HTMLElement>('[data-card]');
       if (cards.length === 0) return;
@@ -254,9 +242,9 @@ export function BoardColumn(props: {
     },
   );
 
-  // A list folded away on its own is a strip as tall as the board; in a
-  // shared column its header row is all that stays.
-  const strip = () => props.collapsed && !props.stacked;
+  // With nothing open beside it a folded list is a strip, and shares the
+  // column's height with the others; next to an open one its header row stays.
+  const strip = () => props.collapsed && !!props.strip;
   const startListDrag = (event: DragEvent) => {
     event.dataTransfer?.setData('text/plain', props.list.name);
     if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move';
@@ -273,11 +261,14 @@ export function BoardColumn(props: {
 
   return (
     <section
+      ref={(el) => {
+        section = el;
+      }}
       data-column={props.list.id}
       class={[
         'group/list relative flex flex-col rounded-orb-lg bg-orb-bg-1',
-        strip() ? 'w-10 flex-1' : 'w-[85vw] max-w-72',
-        props.collapsed ? 'shrink-0' : 'min-h-36 flex-1 basis-0',
+        strip() ? 'min-h-24 w-10 flex-1 basis-0' : 'w-[85vw] max-w-72',
+        !strip() && (props.collapsed ? 'shrink-0' : 'min-h-36 flex-1 basis-0'),
         // A folded list shows no slot for the card held over it.
         { 'ring-2 ring-orb-accent-strong': props.collapsed && props.dropHint !== null },
         { 'opacity-50': !!props.moving },
@@ -290,7 +281,8 @@ export function BoardColumn(props: {
       }}
       onDrop={(event) => {
         event.preventDefault();
-        props.onDrop(indexAt(event.clientY), props.dragging);
+        // The shadow is the promise: the card lands where it stands.
+        props.onDrop(props.dropHint ?? indexAt(event.clientY), props.dragging);
       }}
     >
       <Show when={props.dropEdge}>
@@ -553,7 +545,7 @@ export function BoardColumn(props: {
                     props.onOpenCard(card.id, card.client_op);
                   }}
                   class={[
-                    `group relative cursor-pointer border-orb-line transition-colors hover:border-orb-line-2 active:cursor-grabbing ${CARD} ${FOCUS}`,
+                    `group relative border-orb-line transition-colors hover:border-orb-line-2 cursor-pointer ${props.canEdit ? 'orb-held' : ''} ${CARD} ${FOCUS}`,
                     // Trello model: while dragged, the source card leaves the
                     // list (display:none — zero space) so the ghost is its ONLY
                     // representation; hover the original spot and the ghost is
@@ -584,13 +576,13 @@ export function BoardColumn(props: {
                       type="button"
                       title="Resolve card — hides it from the board, nothing is deleted"
                       aria-label="Finish card"
-                      class={`absolute right-2 top-2 hidden rounded-orb-sm bg-orb-surface p-0.5 text-orb-text-3 hover:text-orb-success group-focus-within:block group-hover:block ${FOCUS}`}
+                      class={`absolute right-2 top-2 hidden rounded-orb-full bg-orb-surface text-orb-text-3 hover:text-orb-success group-focus-within:block group-hover:block ${FOCUS}`}
                       onClick={(event) => {
                         event.stopPropagation();
                         props.onResolveCard(card.id);
                       }}
                     >
-                      <Icon name="check-circle" />
+                      <Icon name="check-circle" size={20} />
                     </button>
                   </Show>
                 </article>
@@ -604,7 +596,7 @@ export function BoardColumn(props: {
               style={{ height: `${(props.cards.length - rendered().end) * estimate}px` }}
             />
           </Show>
-          <Show when={props.dropHint === props.cards.length && props.cards.length > 0}>
+          <Show when={props.dropHint === props.cards.length}>
             <Show
               when={props.draggedCard}
               fallback={
@@ -631,9 +623,7 @@ export function BoardColumn(props: {
               props.remoteDropHint === props.cards.length && props.remoteDropHint !== props.dropHint
             }
           >
-            {/* A peer hovering past the last card — no length guard, unlike
-              the local site: an empty column has no ringed source card to
-              signal the drag, so the preview is the only thing peers see. */}
+            {/* A peer hovering past the last card, or over an empty column. */}
             <Show
               when={props.remoteDragCard}
               fallback={
@@ -659,54 +649,6 @@ export function BoardColumn(props: {
             </Show>
           </Show>
         </div>
-        {/* Add-card (editors only), in the column FOOTER, outside the cards'
-            scroll container: a windowed column (#139) stands in spacer
-            height for its off-window cards, so an in-flow button would sit
-            thousands of pixels below the fold. Viewers see no editing
-            surface at all. */}
-        <Show when={props.canEdit}>
-          <Show
-            when={props.adding}
-            fallback={
-              <button
-                ref={(el) => {
-                  addButton = el;
-                }}
-                type="button"
-                class={`flex items-center gap-orb-1 rounded-orb-sm px-orb-3 py-orb-2 text-left text-orb-md text-orb-text-3 hover:bg-orb-bg-2 hover:text-orb-text pointer-coarse:min-h-11 ${FOCUS}`}
-                onClick={() => props.onAdd()}
-              >
-                + Add card
-              </button>
-            }
-          >
-            <QuickAdd
-              listId={props.list.id}
-              onClose={() => {
-                props.onCancelAdd();
-                // The button is back once the box is gone; focus returns to it.
-                flush();
-                addButton?.focus();
-              }}
-              onSubmit={(title, open) => {
-                props.onSubmitAdd(title, open);
-                // A local add lands at the column's END — on a windowed
-                // long column (#139) that can sit below the rendered
-                // window, so scroll to it. Peer adds never scroll: only
-                // the writer follows their own write. Two frames: the
-                // optimistic row paints first, then the scroll lands.
-                requestAnimationFrame(() =>
-                  requestAnimationFrame(() => {
-                    const el = document.querySelector<HTMLElement>(
-                      `[data-column="${props.list.id}"] [data-cards-scroll]`,
-                    );
-                    if (el) el.scrollTop = el.scrollHeight;
-                  }),
-                );
-              }}
-            />
-          </Show>
-        </Show>
       </Show>
     </section>
   );

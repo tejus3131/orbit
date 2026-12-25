@@ -35,7 +35,7 @@ export function McpErrorCodes() {
               <For each={ERROR_CODES}>
                 {(error) => (
                   <tr class="align-top">
-                    <td class="px-3 py-2 font-mono font-semibold text-indigo-600 dark:text-indigo-400">
+                    <td class="px-3 py-2 font-mono font-semibold text-orb-accent-text">
                       {error.code}
                     </td>
                     <td class="px-3 py-2 text-neutral-600 dark:text-neutral-300">

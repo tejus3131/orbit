@@ -3,7 +3,7 @@
 // result has to be the same for the next person who opens the board.
 import { expect, test, type Locator, type Page } from './support/test';
 
-import { card, column, openWorkspace } from './support/board';
+import { addCard, card, column, openWorkspace } from './support/board';
 import { waitForQuiet } from './support/quiet';
 import { authFile } from './support/seed';
 
@@ -61,6 +61,19 @@ test('lists are reordered, stacked, taken apart, folded, and finish cards', asyn
     await expect.poll(() => layout(page)).toEqual(['Done / To do / In progress']);
   });
 
+  await test.step('with all of them folded, the column is one thin strip', async () => {
+    const names = ['Done', 'To do', 'In progress'];
+    const folded = (name: string) =>
+      page.getByRole('button', { name: new RegExp(`^Expand list ${name}, `) });
+    for (const name of names)
+      await list(name).getByRole('button', { name: 'Collapse list' }).click();
+    for (const name of names) expect((await folded(name).boundingBox())!.width).toBeLessThan(50);
+    await folded('To do').click();
+    for (const name of names) expect((await list(name).boundingBox())!.width).toBeGreaterThan(200);
+    for (const name of ['Done', 'In progress'])
+      await list(name).getByRole('button', { name: 'Expand list' }).click();
+  });
+
   await test.step('a list leaves the column from the keyboard, and keeps the focus', async () => {
     const options = page.getByRole('button', { name: 'Options for To do' });
     await waitForQuiet(page);
@@ -80,9 +93,7 @@ test('lists are reordered, stacked, taken apart, folded, and finish cards', asyn
 
   await test.step('a folded list is a strip that still takes cards, and finishes them', async () => {
     const todo = list('To do');
-    await todo.getByRole('button', { name: '+ Add card' }).click();
-    await todo.getByPlaceholder('Card title…').fill('Ship it');
-    await todo.getByRole('button', { name: 'Add', exact: true }).click();
+    await addCard(todo, 'Ship it');
     await expect(card(todo, 'Ship it').getByText('Syncing')).toHaveCount(0);
     await page.keyboard.press('Escape');
 
@@ -106,4 +117,77 @@ test('lists are reordered, stacked, taken apart, folded, and finish cards', asyn
     await page.reload();
     await expect(strip).toHaveAccessibleName(/0 open/);
   });
+});
+
+test('what the mouse carries stays in our hand, and Escape puts it back', async ({ page }) => {
+  await openWorkspace(page);
+  const run = Date.now().toString(36);
+  await page.getByRole('button', { name: '+ New board' }).click();
+  await page.getByPlaceholder('Q4 launch, Bug triage…').fill(`E2E lists hand ${run}`);
+  await page.getByRole('button', { name: 'Create board' }).click();
+  await page
+    .locator('[data-boards]')
+    .getByRole('link', { name: `E2E lists hand ${run}` })
+    .click();
+  await addCard(column(page, 'To do'), 'Carried');
+  await waitForQuiet(page);
+
+  const carried = page.locator('.orb-carried');
+  const cursorAt = (x: number, y: number) =>
+    page.evaluate(
+      ([px, py]) => getComputedStyle(document.elementFromPoint(px!, py!)!).cursor,
+      [x, y],
+    );
+  const middle = async (what: Locator) => {
+    const box = (await what.boundingBox())!;
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  };
+  const to = await middle(column(page, 'In progress'));
+  for (const from of [
+    await middle(card(column(page, 'To do'), 'Carried')),
+    await column(page, 'To do')
+      .locator('header')
+      .boundingBox()
+      .then((box) => ({ x: box!.x + 150, y: box!.y + 14 })),
+  ]) {
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(from.x + 20, from.y + 20, { steps: 4 });
+    await page.mouse.move(to.x, to.y, { steps: 8 });
+    await expect(carried).toBeVisible();
+    expect(await cursorAt(to.x, to.y)).toContain('grabbing');
+    await page.keyboard.press('Escape');
+    await expect(carried).toHaveCount(0);
+    expect(await cursorAt(to.x, to.y)).not.toContain('grabbing');
+    await page.mouse.up();
+  }
+  await expect(card(column(page, 'To do'), 'Carried')).toBeVisible();
+  // Letting go after Escape opens nothing.
+  await expect(page.getByRole('complementary')).toHaveCount(0);
+  expect(await layout(page)).toEqual(['To do', 'In progress', 'Done']);
+
+  // On a busy page the whole drag can arrive at once, and still counts.
+  await card(column(page, 'To do'), 'Carried').evaluate((source, at) => {
+    const from = source.getBoundingClientRect();
+    const start = { bubbles: true, cancelable: true, clientX: from.x + 20, clientY: from.y + 20 };
+    const end = { ...start, clientX: at.x, clientY: at.y, pointerId: 1, pointerType: 'mouse' };
+    source.dispatchEvent(new PointerEvent('pointerdown', { ...end, ...start }));
+    source.dispatchEvent(new DragEvent('dragstart', start));
+    source.dispatchEvent(new PointerEvent('pointerup', end));
+  }, to);
+  await expect(card(column(page, 'In progress'), 'Carried')).toBeVisible();
+
+  // An empty list shows the shadow, and letting go beside it lands there.
+  const from = await middle(card(column(page, 'In progress'), 'Carried'));
+  const done = (await column(page, 'Done').boundingBox())!;
+  const shadow = column(page, 'Done').locator('[data-drop-placeholder]');
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 20, from.y + 20, { steps: 4 });
+  await page.mouse.move(done.x + 60, done.y + 200, { steps: 8 });
+  await expect(shadow).toBeVisible();
+  await page.mouse.move(done.x - 6, done.y + 200, { steps: 6 });
+  await expect(shadow).toBeVisible();
+  await page.mouse.up();
+  await expect(card(column(page, 'Done'), 'Carried')).toBeVisible();
 });

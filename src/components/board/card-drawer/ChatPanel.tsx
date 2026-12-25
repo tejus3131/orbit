@@ -10,6 +10,7 @@ import { Avatar } from '../../Avatar';
 import { PendingBadge } from '../../PendingBadge';
 import { SmartTextarea } from '../SmartTextarea';
 import { AccessPanel } from '../chat/AccessPanel';
+import { whoDid } from '../../../lib/notification-text';
 import { AgentBadge, bubbleClass, messageColumnClass } from '../message-parts';
 import { Button } from '../../ui/Button';
 import { Icon } from '../../ui/Icon';
@@ -130,7 +131,9 @@ export function ChatPanel(props: {
           <ul class="flex flex-col gap-3 py-1">
             <For each={props.comments}>
               {(comment) => {
-                const mine = () => comment.author_id !== null && comment.author_id === props.myId;
+                const fromMe = () => comment.author_id !== null && comment.author_id === props.myId;
+                // Your side is what you typed: your agent speaks from the other one.
+                const mine = () => fromMe() && !comment.agent;
                 return (
                   <li
                     data-comment-id={comment.id}
@@ -142,7 +145,7 @@ export function ChatPanel(props: {
                         class={`flex items-center gap-2 text-orb-xs text-orb-text-3 ${mine() ? 'flex-row-reverse' : ''}`}
                       >
                         <span class="font-semibold text-orb-text-2">
-                          {mine() ? 'You' : comment.author}
+                          {whoDid(comment.author, fromMe(), comment.agent, comment.connection_name)}
                         </span>
                         <Show when={comment.agent}>
                           <AgentBadge connection={comment.connection_name} />

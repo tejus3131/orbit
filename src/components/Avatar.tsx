@@ -2,6 +2,8 @@
 // colored initial. Used in the nav, the profile page, and member lists.
 import { Show, createSignal } from 'solid-js';
 
+import { nameColor } from './ui/Avatar';
+
 const SIZES = {
   xs: 'h-5 w-5 text-[9px]',
   sm: 'h-7 w-7 text-xs',
@@ -27,7 +29,8 @@ export function Avatar(props: {
       fallback={
         <span
           aria-hidden="true"
-          class={`flex shrink-0 select-none items-center justify-center rounded-full bg-indigo-100 font-semibold text-indigo-700 dark:bg-indigo-900 dark:text-indigo-200 ${SIZES[props.size ?? 'md']}`}
+          style={{ 'background-color': nameColor(props.name?.trim() || props.email || '?') }}
+          class={`flex shrink-0 select-none items-center justify-center rounded-full font-semibold text-orb-text ${SIZES[props.size ?? 'md']}`}
         >
           {initial()}
         </span>

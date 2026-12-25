@@ -31,7 +31,14 @@ import type { Database } from '../types/database.generated';
 export type Profile = Database['public']['Tables']['accounts']['Row'];
 export type MeProfile = Pick<
   Profile,
-  'id' | 'email' | 'display_name' | 'avatar_url' | 'has_passkey' | 'theme' | 'created_at'
+  | 'id'
+  | 'email'
+  | 'display_name'
+  | 'avatar_url'
+  | 'has_passkey'
+  | 'theme'
+  | 'priority_colors'
+  | 'created_at'
 >;
 
 /** Who is signed in, from their profile row (RLS: own + peers). The
@@ -55,7 +62,7 @@ const readMe = GET(async (): Promise<MeProfile | null> => {
   if (!user) return null;
   const { data: profile } = await supabase
     .from('accounts')
-    .select('id, email, display_name, avatar_url, has_passkey, theme, created_at')
+    .select('id, email, display_name, avatar_url, has_passkey, theme, priority_colors, created_at')
     .eq('id', user.id)
     .maybeSingle();
   // The profiles trigger mirrors every new auth user; the fallback covers
@@ -68,6 +75,7 @@ const readMe = GET(async (): Promise<MeProfile | null> => {
       avatar_url: null,
       has_passkey: false,
       theme: 'system',
+      priority_colors: false,
       created_at: user.created_at ?? new Date().toISOString(),
     }
   );

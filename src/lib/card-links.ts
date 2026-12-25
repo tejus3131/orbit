@@ -62,12 +62,13 @@ export const openQuestions = (questions: CardQuestion[] | undefined) =>
 export const FINISHED = { claim: null, needs_you: false } as const;
 
 /** What a person may change beside the card's own words: its links, an agent's
- *  claim, the "needs you" an agent set, and the answer to its question. */
+ *  claim, the "needs you" an agent set (cleared, or replied to), and the answer to its question. */
 export type CardMark =
   | { link: { url: string } }
   | { unlink: string }
   | { release: true }
   | { seen: true }
+  | { reply: string }
   | { answer: { questionId: string; text: string } };
 
 /** The card's links and claim after a mark: the board's rows and the store's
@@ -81,7 +82,7 @@ export function marked(
   change: CardMark,
 ): { links: CardLink[]; claim: CardClaim | null; needs_you?: boolean; questions?: CardQuestion[] } {
   const links = card.links ?? [];
-  if ('seen' in change) return { links, claim: card.claim, needs_you: false };
+  if ('seen' in change || 'reply' in change) return { links, claim: card.claim, needs_you: false };
   if ('answer' in change) {
     const questions = (card.questions ?? []).map((q) =>
       q.id === change.answer.questionId ? { ...q, answer: change.answer.text } : q,

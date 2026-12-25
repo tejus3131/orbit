@@ -12,6 +12,8 @@
 // workspace detail and the dashboard's board list) and the op paths'
 // decodes (`writeWorkspaceOp`). Nothing else writes these slices. Views
 // never write them.
+import { snapshot } from 'solid-js';
+
 import { cacheDelete, cachePut } from './cache';
 import { memberKey, putWorkspaceIndex, teamKey, teamMembersKey } from './entity-cache';
 import { captureSyncIngestMalformed } from './telemetry';
@@ -102,8 +104,9 @@ export function createWorkspaceSlices(context: {
   const writeMembers: EntityStore['writeMembers'] = (workspaceId, rows, options) => {
     const ids: string[] = [];
     const changed: MemberEntity[] = [];
-    const priorIds = Object.keys(state.workspaceMemberIds[workspaceId] ?? {});
+    let priorIds: string[] = [];
     setState((draft) => {
+      priorIds = Object.keys(snapshot(draft.workspaceMemberIds[workspaceId]) ?? {});
       for (const row of rows) {
         const existing = draft.members[row.user_id];
         const next: MemberEntity = existing
@@ -156,8 +159,9 @@ export function createWorkspaceSlices(context: {
   const writeTeams: EntityStore['writeTeams'] = (workspaceId, rows, options) => {
     const ids: string[] = [];
     const changed: TeamEntity[] = [];
-    const priorIds = Object.keys(state.workspaceTeamIds[workspaceId] ?? {});
+    let priorIds: string[] = [];
     setState((draft) => {
+      priorIds = Object.keys(snapshot(draft.workspaceTeamIds[workspaceId]) ?? {});
       for (const row of rows) {
         const existing = draft.teams[row.id];
         const next: TeamEntity = existing

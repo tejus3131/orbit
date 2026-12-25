@@ -28,7 +28,6 @@ export type RtV2BoardDeps = {
   readVersions?: (keys: string[]) => Promise<Map<string, number>>;
   authToken?: () => Promise<string | null>;
   burstMs?: number;
-  rotatePollMs?: number;
   /** The initial/resync snapshot fetch — injected by the route
    *  controller (which already imports the server function; the v2
    *  module must not, per the L5 import gate, card #136). */

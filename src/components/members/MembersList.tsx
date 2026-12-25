@@ -31,6 +31,11 @@ const ROLE_LABEL: Record<WorkspaceRole, string> = {
   admin: 'Admin',
   member: 'Member',
 };
+const ROLE_AS: Record<WorkspaceRole, string> = {
+  owner: 'an owner',
+  admin: 'an admin',
+  member: 'a member',
+};
 const ROLES: WorkspaceRole[] = ['owner', 'admin', 'member'];
 const TEAMS_SHOWN = 3;
 
@@ -41,6 +46,10 @@ export function MembersList(props: {
   meId: string | null;
   isAdmin: () => boolean;
   isOwner: () => boolean;
+  /** A change someone prepared elsewhere, by a link: asked about, never done
+   *  without their click here. */
+  asked?: { personId: string; change: WorkspaceRole | 'remove' } | null;
+  onAsked?: () => void;
   onError: (message: string | null) => void;
   /** Enqueue a member op through the page's engine + relay. */
   onRunOp: (payload: WorkspaceOpPayload, send: () => Promise<unknown>) => void;
@@ -75,9 +84,37 @@ export function MembersList(props: {
     );
   };
 
+  const asked = () => {
+    const member = members().find((one) => one.person_id === props.asked?.personId);
+    return member && props.asked ? { member, change: props.asked.change } : null;
+  };
+  const leaving = () => {
+    const wanted = asked();
+    return (
+      removing() ?? (wanted?.change === 'remove' && mayRemove(wanted.member) ? wanted.member : null)
+    );
+  };
+  const mayRemove = (member: Member) => props.isAdmin() && member.user_id !== props.meId;
+  /** The role asked for, or why it can't be given. */
+  const newRole = () => {
+    const wanted = asked();
+    if (!wanted || leaving()) return null;
+    const { member, change } = wanted;
+    if (change !== 'remove' && member.role === change) {
+      return { member, change, refused: `Their role is already ${ROLE_LABEL[change]}.` };
+    }
+    const allowed =
+      change !== 'remove' && canChangeRole(member) && (change !== 'owner' || props.isOwner());
+    return { member, change, refused: allowed ? null : 'Your own role here does not allow it.' };
+  };
+  const close = () => {
+    setRemoving(null);
+    props.onAsked?.();
+  };
+
   const remove = (userId: string) => {
     props.onError(null);
-    setRemoving(null);
+    close();
     props.onRunOp({ kind: 'member-removed', userId }, () =>
       removeMember({ workspaceId: props.workspaceId, userId }),
     );
@@ -177,25 +214,25 @@ export function MembersList(props: {
       </Surface>
 
       <Dialog
-        open={removing() !== null}
+        open={leaving() !== null}
         title={
-          removing()?.role === 'owner'
+          leaving()?.role === 'owner'
             ? "You can't remove an owner"
-            : `Remove ${removing() ? nameOf(removing()!) : ''}?`
+            : `Remove ${leaving() ? nameOf(leaving()!) : ''}?`
         }
-        onClose={() => setRemoving(null)}
+        onClose={() => close()}
         actions={
           <Show
-            when={removing()?.role !== 'owner'}
-            fallback={<Button onClick={() => setRemoving(null)}>Got it</Button>}
+            when={leaving()?.role !== 'owner'}
+            fallback={<Button onClick={() => close()}>Got it</Button>}
           >
-            <Button variant="ghost" onClick={() => setRemoving(null)}>
+            <Button variant="ghost" onClick={() => close()}>
               Cancel
             </Button>
             <Button
               variant="danger"
               disabled={offline()}
-              onClick={() => removing() && remove(removing()!.user_id)}
+              onClick={() => leaving() && remove(leaving()!.user_id)}
             >
               Remove
             </Button>
@@ -203,7 +240,7 @@ export function MembersList(props: {
         }
       >
         <Show
-          when={removing()?.role !== 'owner'}
+          when={leaving()?.role !== 'owner'}
           fallback={<p>Make them an admin or a member first, then remove them.</p>}
         >
           <p>
@@ -215,6 +252,42 @@ export function MembersList(props: {
           </p>
         </Show>
       </Dialog>
+
+      <Show when={newRole()}>
+        {(wanted) => (
+          <Dialog
+            open
+            title={
+              wanted().refused
+                ? `You can't change ${nameOf(wanted().member)}`
+                : `Make ${nameOf(wanted().member)} ${ROLE_AS[wanted().change as WorkspaceRole]}?`
+            }
+            onClose={close}
+            actions={
+              <Show when={!wanted().refused} fallback={<Button onClick={close}>Got it</Button>}>
+                <Button variant="ghost" onClick={close}>
+                  Cancel
+                </Button>
+                <Button
+                  disabled={offline()}
+                  onClick={() => {
+                    const { member, change } = wanted();
+                    close();
+                    changeRole(member.user_id, change as WorkspaceRole);
+                  }}
+                >
+                  Change role
+                </Button>
+              </Show>
+            }
+          >
+            <p>
+              {wanted().refused ??
+                `Their role changes from ${ROLE_LABEL[wanted().member.role]} to ${ROLE_LABEL[wanted().change as WorkspaceRole]}.`}
+            </p>
+          </Dialog>
+        )}
+      </Show>
     </>
   );
 }

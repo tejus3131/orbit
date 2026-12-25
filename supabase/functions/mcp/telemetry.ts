@@ -15,6 +15,9 @@ export async function captureToolCall(input: {
   op: string;
   workspaceIds: string[];
   ms: number;
+  /** How long the smallest query of the call took: slow together with `ms`
+   *  means the whole database was slow, not this tool. */
+  lookupMs: number;
   ok: boolean;
   rows: number | null;
   distinctId: string;
@@ -35,6 +38,8 @@ export async function captureToolCall(input: {
           op: input.op,
           workspace_id: input.workspaceIds.length === 1 ? input.workspaceIds[0]! : null,
           ms: input.ms,
+          lookup_ms: input.lookupMs,
+          region: Deno.env.get('SB_REGION') ?? null,
           ok: input.ok,
           rows: input.rows,
           app_environment: APP_ENV,

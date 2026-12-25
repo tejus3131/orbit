@@ -161,13 +161,7 @@ const ALLOW = {
   'src/components/tags/tag-edit.ts': ['getTagCardCounts', 'mergeTags', 'updateTag'],
   'src/components/tags/tag-feed.ts': ['getTagEvents'],
   'src/components/team/TeamMembers.tsx': ['addTeamMember', 'removeTeamMember', 'setTeamMemberRole'],
-  'src/components/ThemePicker.tsx': ['saveTheme'],
-  'src/components/UserMenu.tsx': [
-    'endServerSession',
-    'removePushSubscription',
-    'saveTheme',
-    'signOut',
-  ],
+  'src/components/UserMenu.tsx': ['endServerSession', 'removePushSubscription', 'signOut'],
   'src/components/WorkspaceSwitcher.tsx': ['createWorkspace'],
 };
 

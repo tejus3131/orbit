@@ -8,6 +8,7 @@ import { useLocation } from '@solidjs/router';
 
 import { useOpFailures } from '../lib/op-failures';
 import { signInHref } from '../lib/next-path';
+import { Icon } from './ui/Icon';
 
 export function OpFailuresTray() {
   const failures = useOpFailures();
@@ -34,7 +35,7 @@ export function OpFailuresTray() {
           class="relative flex h-7 w-7 items-center justify-center rounded-lg text-sm text-red-600 hover:bg-neutral-100 dark:text-red-400 dark:hover:bg-neutral-800"
           onClick={() => (failures.panelOpen() ? failures.close() : failures.open())}
         >
-          ⚠
+          <Icon name="warning" />
           <span class="absolute -right-1 -top-1 rounded-full bg-red-600 px-1 text-[10px] font-semibold leading-4 text-white">
             {list().length}
           </span>
@@ -72,7 +73,7 @@ export function OpFailuresTray() {
                     <Show when={!failure.stale && failure.retryable}>
                       <button
                         type="button"
-                        class="rounded-md bg-indigo-600 px-2 py-1 text-xs font-semibold text-white hover:bg-indigo-500"
+                        class="rounded-md bg-orb-accent px-2 py-1 text-xs font-semibold text-orb-on-accent hover:bg-orb-accent-hover"
                         onClick={() => failures.retry(failure.id)}
                       >
                         Retry
@@ -85,7 +86,7 @@ export function OpFailuresTray() {
                     <Show when={failure.signIn}>
                       <button
                         type="button"
-                        class="rounded-md bg-indigo-600 px-2 py-1 text-xs font-semibold text-white hover:bg-indigo-500"
+                        class="rounded-md bg-orb-accent px-2 py-1 text-xs font-semibold text-orb-on-accent hover:bg-orb-accent-hover"
                         onClick={() => signInHere()}
                       >
                         Sign in

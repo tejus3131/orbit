@@ -145,7 +145,12 @@ export const TOOLS: { name: string; args: string; returns: string; note?: string
     returns: '—',
     note: 'access_delegation (who may grant board access) needs workspace owner/admin',
   },
-  { name: 'delete_board', args: 'board_id', returns: 'retired', note: 'refuses on open cards' },
+  {
+    name: 'retire_board',
+    args: 'board_id',
+    returns: 'retired',
+    note: 'puts a board away and keeps everything in it; refuses while it has open cards; undo with revive_board',
+  },
   { name: 'revive_board', args: 'board_id', returns: 'revived', note: 'undoes a retire' },
   { name: 'create_list', args: 'board_id, name', returns: 'list_id' },
   {
@@ -168,9 +173,9 @@ export const TOOLS: { name: string; args: string; returns: string; note?: string
   },
   {
     name: 'create_card',
-    args: 'list_id, title, description?, priority?, tag_ids?, links?',
+    args: 'list_id, title, description?, priority?, tag_ids?, assignees?, links?',
     returns: 'card_id, number',
-    note: 'appended to the end of the list; priority: low | medium | high | urgent; links: [{ url, title? }], refused when another open card of the board has one of them',
+    note: 'appended to the end of the list; priority: low | medium | high | urgent; assignees and people the description mentions are notified; links: [{ url, title? }], refused when another open card of the board has one of them',
   },
   {
     name: 'update_card',
@@ -214,6 +219,30 @@ export const TOOLS: { name: string; args: string; returns: string; note?: string
     args: 'card_id, question, choices, recommended',
     returns: 'question_id, asked',
     note: '2 to 4 short choices; people answer with one click or in their own words, and the answer is their comment; read it in get_card under questions',
+  },
+  {
+    name: 'list_waiting_cards',
+    args: 'none',
+    returns: 'items',
+    note: 'what waits for you, on every board the connection reaches, with the open questions; an agent cannot answer: that stays a click by a person',
+  },
+  {
+    name: 'show_panel',
+    args: 'view, board_id?, card_id?, workspace_id?',
+    returns: 'what the view reads',
+    note: 'draws your boards, a board, a card, your work, what waits for you or a workspace’s people in AI apps that show MCP Apps, and you can click through and change things; only when you ask; off until you tick Panels for the connection; answered questions show their answer; roles and removals open in Orbit, where you confirm them',
+  },
+  {
+    name: 'panel_click',
+    args: 'code?, action?, arguments?',
+    returns: 'what the action returns',
+    note: 'not for agents: the panel sends your own clicks with it, once you tick “Count my clicks there as mine” for the connection',
+  },
+  {
+    name: 'panel_load',
+    args: 'wants, code?',
+    returns: 'items: view, id, data or error',
+    note: 'not for agents: the panel reads up to six views with it in one request, each by the permission of its own reads',
   },
   {
     name: 'get_notes',
@@ -317,7 +346,7 @@ export const TOOLS: { name: string; args: string; returns: string; note?: string
     note: "needs the board's access delegation or workspace owner/admin",
   },
   {
-    name: 'change_board_access',
+    name: 'set_board_access',
     args: 'board_id, user_id or team_id, access',
     returns: 'the access now',
     note: 'edit | view | none; owners/admins, or whoever the board lets manage access',
@@ -329,10 +358,10 @@ export const TOOLS: { name: string; args: string; returns: string; note?: string
     note: 'asks every workspace owner/admin',
   },
   {
-    name: 'resolve_access_request',
+    name: 'answer_access_request',
     args: 'board_id, user_id | team_id, grant',
     returns: '—',
-    note: 'owners/admins; clears the request for every admin and tells the asker',
+    note: 'owners/admins; lets someone in or says no, and tells them',
   },
   {
     name: 'post_board_message',
@@ -415,10 +444,10 @@ export const TOOLS: { name: string; args: string; returns: string; note?: string
   },
   { name: 'update_team', args: 'team_id, name?/description?', returns: '—' },
   {
-    name: 'delete_team',
+    name: 'deactivate_team',
     args: 'team_id',
     returns: 'deactivated',
-    note: 'refuses while the team has members',
+    note: 'refuses while the team has members; undo with reinstate_team, without its members and board access',
   },
   {
     name: 'reinstate_team',

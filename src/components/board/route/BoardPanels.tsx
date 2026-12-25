@@ -12,7 +12,9 @@ import type { BoardActions } from './create-board-actions';
 import type { BoardOps } from './create-board-ops';
 import type { BoardSync } from './create-board-sync';
 import type { BoardUi } from './create-board-ui';
-import { DetailHoverCard, SidePanel } from './lazy-panels';
+import { DetailHoverCard, NewCardDialog, SidePanel } from './lazy-panels';
+import { createWaiting } from './waiting-cards';
+import { showListEnd } from './reveal-column';
 
 /** A card the loaded board never shows is said out loud, after a moment: a
  *  warm open paints the saved board first, which may not have it yet. */
@@ -56,8 +58,11 @@ export function BoardPanels(props: {
   ui: BoardUi;
   ops: BoardOps;
   actions: BoardActions;
+  /** A card I add while filtered stays visible. */
+  onCardAdded: (clientOp: string) => void;
 }) {
   const { sync, ui, ops, actions } = props;
+  const waiting = createWaiting(sync);
   return (
     <>
       <MissingCard boardId={props.boardId} sync={sync} ui={ui} />
@@ -90,19 +95,42 @@ export function BoardPanels(props: {
         panelWidth={ui.panelWidth}
       />
 
+      <Show when={ui.newCard()?.boardId === props.boardId}>
+        <NewCardDialog
+          board={{ id: props.boardId, name: sync.view().board.name }}
+          workspaceId={sync.view().board.workspace_id ?? ''}
+          lists={sync.view().lists}
+          listId={ui.newCard()?.listId}
+          cards={sync.view().cards}
+          crossCards={ui.crossCards()}
+          workspaceBoards={ui.workspaceBoards()}
+          workspaceTags={actions.detail().tags}
+          members={actions.detail().members}
+          teams={actions.detail().teams}
+          canEdit={ops.canEdit()}
+          onAdd={(listId, title, extra) => {
+            if (ui.collapsedLists().has(listId)) ui.toggleListCollapse(listId);
+            const { clientOp } = ops.addCard(listId, title, extra);
+            props.onCardAdded(clientOp);
+            showListEnd(listId);
+          }}
+          onClose={() => ui.setNewCard(null)}
+        />
+      </Show>
+
       <DetailHoverCard
         hover={ui.hover()}
+        cardRef={ui.hoverCardRef}
+        boardId={props.boardId}
+        workspaceId={sync.view().board.workspace_id}
         members={actions.detail().members}
         cards={sync.view().cards}
         lists={sync.view().lists}
         crossCards={ui.crossCards()}
-        workspaceBoards={ui.workspaceBoards()}
         workspaceTags={actions.detail().tags}
         teams={actions.detail().teams}
-        onOpenCard={(cardId, clientOp) => {
-          ui.setHover(null);
-          ui.openCard(cardId, clientOp);
-        }}
+        onOpenCard={ui.openCard}
+        onClose={() => ui.setHover(null)}
       />
 
       <SidePanel
@@ -140,6 +168,8 @@ export function BoardPanels(props: {
         changeAccess={actions.changeAccess}
         retireBoard={actions.retireBoard}
         toggleResolve={ops.toggleResolve}
+        markCard={ops.markCard}
+        waiting={waiting}
       />
     </>
   );
