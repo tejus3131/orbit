@@ -1,6 +1,7 @@
 // Extracted from CardDrawer (card #137): the drawer's props contract.
 // The route threads the board page's live state in; the drawer emits
 // intents out (L5 rule 1: selectors in, events out).
+import type { HoverTarget } from '../../../lib/hover-card';
 import type { BoardOpPayload } from '../../../lib/board-ops';
 import { type CardView, type CrossCard, type ListRow } from '../../../lib/boards';
 import { type Member, type TeamView } from '../../../lib/workspaces';
@@ -84,10 +85,8 @@ export type CardDrawerProps = {
   /** The board page's relay feed — received ops append here, failures drop. */
   onCommentArrived: (listener: (event: CommentBusEvent) => void) => () => void;
   onOpenCardRef: (num: number) => void;
-  /** Detail hover cards: a user id or a card number under the pointer. */
-  onHover: (
-    target: { kind: 'user' | 'card' | 'tag' | 'team'; id: string; rect: DOMRect } | null,
-  ) => void;
+  /** The pointer is on something with a card of its own; null closes it. */
+  onHover: (target: HoverTarget | null) => void;
   /** A cross-board reference was clicked — route to that board's card,
    *  optionally landing ON the citing comment / description event (the
    *  board-backlink chip carries the anchor). */

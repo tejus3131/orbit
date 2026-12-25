@@ -544,7 +544,7 @@ export function BoardColumn(props: {
                     props.onOpenCard(card.id, card.client_op);
                   }}
                   class={[
-                    `group relative cursor-pointer border-orb-line transition-colors hover:border-orb-line-2 active:cursor-grabbing ${CARD} ${FOCUS}`,
+                    `group relative border-orb-line transition-colors hover:border-orb-line-2 ${props.canEdit ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'} ${CARD} ${FOCUS}`,
                     // Trello model: while dragged, the source card leaves the
                     // list (display:none — zero space) so the ghost is its ONLY
                     // representation; hover the original spot and the ghost is
@@ -575,13 +575,13 @@ export function BoardColumn(props: {
                       type="button"
                       title="Resolve card — hides it from the board, nothing is deleted"
                       aria-label="Finish card"
-                      class={`absolute right-2 top-2 hidden rounded-orb-sm bg-orb-surface p-0.5 text-orb-text-3 hover:text-orb-success group-focus-within:block group-hover:block ${FOCUS}`}
+                      class={`absolute right-2 top-2 hidden rounded-orb-full bg-orb-surface text-orb-text-3 hover:text-orb-success group-focus-within:block group-hover:block ${FOCUS}`}
                       onClick={(event) => {
                         event.stopPropagation();
                         props.onResolveCard(card.id);
                       }}
                     >
-                      <Icon name="check-circle" />
+                      <Icon name="check-circle" size={20} />
                     </button>
                   </Show>
                 </article>

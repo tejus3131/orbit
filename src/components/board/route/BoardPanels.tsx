@@ -120,17 +120,17 @@ export function BoardPanels(props: {
 
       <DetailHoverCard
         hover={ui.hover()}
+        cardRef={ui.hoverCardRef}
+        boardId={props.boardId}
+        workspaceId={sync.view().board.workspace_id}
         members={actions.detail().members}
         cards={sync.view().cards}
         lists={sync.view().lists}
         crossCards={ui.crossCards()}
-        workspaceBoards={ui.workspaceBoards()}
         workspaceTags={actions.detail().tags}
         teams={actions.detail().teams}
-        onOpenCard={(cardId, clientOp) => {
-          ui.setHover(null);
-          ui.openCard(cardId, clientOp);
-        }}
+        onOpenCard={ui.openCard}
+        onClose={() => ui.setHover(null)}
       />
 
       <SidePanel

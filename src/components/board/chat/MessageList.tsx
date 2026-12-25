@@ -9,6 +9,7 @@ import { useOffline } from '../../../lib/use-offline';
 import { Avatar } from '../../Avatar';
 import { PendingBadge } from '../../PendingBadge';
 import { SmartTextarea } from '../SmartTextarea';
+import { whoDid } from '../../../lib/notification-text';
 import { AgentBadge, bubbleClass, messageColumnClass } from '../message-parts';
 import { Button } from '../../ui/Button';
 import { Icon } from '../../ui/Icon';
@@ -162,7 +163,7 @@ export function MessageList(props: {
                       class={`flex items-center gap-2 text-orb-xs text-orb-text-3 ${mine() ? 'flex-row-reverse' : ''}`}
                     >
                       <span class="font-semibold text-orb-text-2">
-                        {mine() ? 'You' : message.author}
+                        {whoDid(message.author, mine(), message.agent)}
                       </span>
                       <Show when={message.agent}>
                         <AgentBadge connection={message.connection_name} />

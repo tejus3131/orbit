@@ -8,6 +8,7 @@ import {
   workspaceActivity,
   type ActivityLine,
 } from '../../lib/activity';
+import { whoDid } from '../../lib/notification-text';
 import { cacheGet, cachePut } from '../../lib/cache';
 import { useEntities } from '../../lib/entity-store';
 import { boardPath } from '../../lib/nav/addresses';
@@ -35,8 +36,7 @@ function Item(props: { item: FeedItem; workspaceId: string }) {
     'Someone';
   const who = () => {
     if (head().kind.startsWith('member_')) return head().subject ?? 'Someone';
-    if (!head().agent) return actor();
-    return head().mine ? 'Your agent' : `${actor()}’s agent`;
+    return head().agent ? whoDid(actor(), head().mine, true) : actor();
   };
   const cards = () => groupCards(props.item);
   const href = () => {
