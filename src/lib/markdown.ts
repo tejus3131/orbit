@@ -276,7 +276,7 @@ function styleReferences(
     // no number (RLS keeps the data hidden; so does the presentation).
     if (accessibleCardIds && !accessibleCardIds.has(cardId)) {
       chip.className = 'orb-locked-ref';
-      chip.textContent = '🔒 private card';
+      chip.textContent = 'private card';
       anchor.replaceWith(chip);
       continue;
     }
@@ -310,7 +310,7 @@ function styleReferences(
     const known = boardById.get(boardId);
     if (boards && !known) {
       chip.className = 'orb-locked-ref';
-      chip.textContent = '🔒 private board';
+      chip.textContent = 'private board';
       anchor.replaceWith(chip);
       continue;
     }

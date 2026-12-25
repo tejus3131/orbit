@@ -130,7 +130,7 @@ export function PersonPage(props: {
                 <Show when={person().status}>
                   {(status) => (
                     <p>
-                      {status().emoji ?? '💬'} {status().label}
+                      {status().emoji} {status().label}
                       <Show when={status().dnd}> · Do not disturb</Show>
                     </p>
                   )}

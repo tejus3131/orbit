@@ -44,7 +44,7 @@ export function PerfPanel() {
             onClick={copy}
             class="rounded px-1.5 py-0.5 text-neutral-300 hover:bg-neutral-800 hover:text-white"
           >
-            {copied() ? 'copied ✓' : 'copy'}
+            {copied() ? 'copied' : 'copy'}
           </button>
           <button
             type="button"

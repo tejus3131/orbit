@@ -16,7 +16,6 @@ import { ACCOUNT_SECTIONS, type AccountSection } from '../../lib/nav/addresses';
 import { Page } from '../../components/frame/Page';
 import { SingleKeysSwitch } from '../../components/frame/SingleKeysSwitch';
 import { APP_VERSION, COMMIT_SHA } from '../../lib/version';
-import { parseTheme } from '../../lib/theme';
 import { signInHref } from '../../lib/next-path';
 import { PasskeyPrompt } from '../../components/PasskeyPrompt';
 import { ThemePicker } from '../../components/ThemePicker';
@@ -102,7 +101,7 @@ export default function AccountPage(props: RouteProps<'/home/:section'>) {
                           Defaults to your system, follows you across devices, and switches
                           everywhere instantly.
                         </p>
-                        <ThemePicker theme={() => parseTheme(profile().theme) ?? 'system'} />
+                        <ThemePicker theme={() => profile().theme} />
                       </Section>
                       <PriorityColorsSection on={profile().priority_colors} />
                       <Section title="Shortcuts">

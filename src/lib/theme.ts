@@ -39,9 +39,16 @@ function systemPrefersDark(): boolean {
 /** Apply a theme choice to <html> immediately — no server round trip. */
 export function applyTheme(theme: Theme): void {
   if (typeof document === 'undefined') return;
+  const root = document.documentElement;
   const dark = theme === 'dark' || (theme === 'system' && systemPrefersDark());
-  document.documentElement.classList.toggle('dark', dark);
-  document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
+  if (root.classList.contains('dark') === dark && root.style.colorScheme) return;
+  // Everything changes in one frame: with their own transitions running, some
+  // parts would fade while others have already switched.
+  root.setAttribute('data-theme-switching', '');
+  root.classList.toggle('dark', dark);
+  root.style.colorScheme = dark ? 'dark' : 'light';
+  void getComputedStyle(root).color;
+  requestAnimationFrame(() => root.removeAttribute('data-theme-switching'));
 }
 
 /** Mirror the theme into the device cookie so first paints stay right. */
