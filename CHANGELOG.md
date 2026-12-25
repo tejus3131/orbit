@@ -8,6 +8,13 @@ fixes bumps the patch.
 
 ## [Unreleased]
 
+### Fixed
+
+- A panel in your AI app no longer shows **Open in Orbit** for a second before
+  the answer buttons come. It says “Checking…” in their place, and nothing jumps
+- When your AI app can't count your clicks as yours, the panel now says so,
+  instead of asking you to turn on a setting that may already be on
+
 ## [0.5.0] - 2026-12-26
 
 ### Added

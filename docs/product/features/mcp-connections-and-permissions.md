@@ -91,6 +91,11 @@ any time."
   connection, for an hour. Such a click runs as the person (`agent` false, with
   the connection's name), may answer a question, and shows as "You, in
   <connection>". It still needs the permission of what it does.
+  Until Orbit has said whether clicks count, the panel shows "Checking…" where
+  the buttons go, and offers neither way to answer. Orbit always sends the code
+  or a link to the connection's settings. An app that passes on neither has left
+  out `_meta`: the panel then says the app can't do this yet, and does not blame
+  a setting.
 - **Serious changes are confirmed in Orbit.** The people panel lists a
   workspace's members to anyone who may read them. A role or a removal chosen
   there opens `/w/:ws/people?person=…&change=…`: Orbit's own page, with the
