@@ -137,13 +137,27 @@ export const eventLine = (row: CardEventRow) => {
       const addedPart =
         added.length > 0 ? (
           <>
-            added <For each={added}>{(item) => <TagRefChip item={item} />}</For>
+            added{' '}
+            <For each={added}>
+              {(item) => (
+                <>
+                  <TagRefChip item={item} />{' '}
+                </>
+              )}
+            </For>
           </>
         ) : null;
       const removedPart =
         removed.length > 0 ? (
           <>
-            removed <For each={removed}>{(item) => <TagRefChip item={item} />}</For>
+            removed{' '}
+            <For each={removed}>
+              {(item) => (
+                <>
+                  <TagRefChip item={item} />{' '}
+                </>
+              )}
+            </For>
           </>
         ) : null;
       return addedPart || removedPart ? (
@@ -160,13 +174,27 @@ export const eventLine = (row: CardEventRow) => {
       const addedPart =
         added.length > 0 ? (
           <>
-            assigned <For each={added}>{(item) => <PersonRefChip item={item} />}</For>
+            assigned{' '}
+            <For each={added}>
+              {(item) => (
+                <>
+                  <PersonRefChip item={item} />{' '}
+                </>
+              )}
+            </For>
           </>
         ) : null;
       const removedPart =
         removed.length > 0 ? (
           <>
-            unassigned <For each={removed}>{(item) => <PersonRefChip item={item} />}</For>
+            unassigned{' '}
+            <For each={removed}>
+              {(item) => (
+                <>
+                  <PersonRefChip item={item} />{' '}
+                </>
+              )}
+            </For>
           </>
         ) : null;
       return addedPart || removedPart ? (
@@ -271,7 +299,9 @@ export function TimelineRow(props: { row: CardEventRow }) {
       </Show>{' '}
       {eventLine(props.row)}
       <Show when={props.row.agent}>
-        <AgentBadge text="via agent" connection={props.row.connection_name} />
+        <span class="ml-1">
+          <AgentBadge text="via agent" connection={props.row.connection_name} />
+        </span>
       </Show>
       <span class="ml-1 text-[10px] text-neutral-400">{timeAgo(props.row.created_at)}</span>
     </li>

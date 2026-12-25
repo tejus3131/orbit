@@ -8,6 +8,7 @@ import { createEngine } from '../../../lib/sync';
 import { boardSeed, getCardEvents, type CardEventRow } from '../../../lib/boards';
 import { timelineSlice as timelineSliceOver } from '../../../lib/board-slices';
 import { cachedStream, cancellable, cancelSignal, type CancelSignal } from '../../../lib/cache';
+import { EVENTS_PAGE, mayHaveEarlier } from '../../../lib/earlier';
 import { boardTopicArm } from '../../../lib/rt/topic-arm';
 import type { CardDrawerProps, CardTab } from './types';
 
@@ -97,25 +98,24 @@ export function createCardTimeline(
   // load on demand and live OUTSIDE the engine (the comments pattern):
   // the live slice keeps owning the newest window, the merged accessor
   // appends. The trail is id-ascending, so each older page prepends.
-  const OLDER_PAGE = 100;
   const [older, setOlder] = createSignal<CardEventRow[]>([]);
   const [loadingEarlier, setLoadingEarlier] = createSignal(false);
-  const [noMoreEarlier, setNoMoreEarlier] = createSignal(false);
+  const [ranOut, setRanOut] = createSignal(false);
   const loadEarlier = async () => {
-    if (loadingEarlier() || noMoreEarlier()) return;
+    if (loadingEarlier() || ranOut()) return;
     // The oldest row already loaded — an older page sits below it.
     const loaded = [...older(), ...timelineEngine.view().list];
     const oldest = loaded[0]?.id;
     if (oldest === undefined) {
-      setNoMoreEarlier(true);
+      setRanOut(true);
       return;
     }
     setLoadingEarlier(true);
     try {
-      const page = await getCardEvents(cardIdNow(), oldest, OLDER_PAGE);
+      const page = await getCardEvents(cardIdNow(), oldest, EVENTS_PAGE);
       const seen = new Set(loaded.map((row) => row.id));
       setOlder((rows) => [...page.filter((row) => !seen.has(row.id)), ...rows]);
-      if (page.length < OLDER_PAGE) setNoMoreEarlier(true);
+      if (page.length < EVENTS_PAGE) setRanOut(true);
     } catch {
       // best effort — the button stays for another try
     } finally {
@@ -128,6 +128,8 @@ export function createCardTimeline(
       seen.has(row.id) ? false : (seen.add(row.id), true),
     );
   };
+  const noMoreEarlier = () =>
+    ranOut() || !mayHaveEarlier(timelineEngine.view().list.length, EVENTS_PAGE, events()[0]);
   // The rows pass through as-is: the name lookups live in TimelineRow's
   // internal memos (#136, ui-data rule 3 option 1), which track the
   // store reads per row — a rename repaints the trail without the

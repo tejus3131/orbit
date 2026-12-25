@@ -39,6 +39,10 @@ fixes bumps the patch.
 ### Fixed
 
 - Orbit opens on the last page you were on. It sometimes opened Home instead
+- Load earlier shows only when there is something earlier to load, in comments,
+  activity and board chat
+- Load earlier brings back all older comments. Fewer than 30 of them were
+  dropped
 - The board's name and the Add card button keep their room when a panel is open
 
 ## [0.4.0] - 2026-12-25
