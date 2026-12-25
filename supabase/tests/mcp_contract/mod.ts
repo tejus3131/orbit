@@ -19,6 +19,7 @@ import { CASES, ALL_TOOLS, assertTableCoversRegistry } from './cases.ts';
 import { SNAPSHOTS, assertToolEntryWellFormed } from './snapshots.ts';
 import {
   assert,
+  assertError,
   callTool,
   mintToken,
   psql,
@@ -391,6 +392,22 @@ async function untrustedContentCases(): Promise<void> {
       marks(result.data ?? {}, ...expected);
     });
   }
+
+  await run(group, 'a list sent as text is read as the list, never left out', async () => {
+    const card = await callTool(tokens.all!, 'create_card', {
+      list_id: world.list,
+      title: 'Contract text list',
+      tag_ids: JSON.stringify([world.tagA]),
+    });
+    const read = await callTool(tokens.all!, 'get_card', { card_id: card.data?.card_id });
+    assert((read.data?.tags as unknown[]).length === 1, 'the tag was dropped');
+    const refused = await callTool(tokens.all!, 'create_card', {
+      list_id: world.list,
+      title: 'x',
+      tag_ids: 'probe-a',
+    });
+    assertError(refused, 'VALIDATION');
+  });
 
   // get_me: the whole-object marker for the free-form status presets.
   await run(group, 'get_me marks the status presets subtree as an untrusted object', async () => {

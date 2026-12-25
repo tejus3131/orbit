@@ -5,7 +5,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.119.2';
 import brand from './brand.json' with { type: 'json' };
 import { CORS, json, serviceClient, sha256Hex } from './helpers.ts';
-import { argumentProblem } from './arguments.ts';
+import { argumentProblem, readLists } from './arguments.ts';
 import { leanResult } from './lean.ts';
 import { mcpErrorCodeOf, mcpLog } from './logger.ts';
 import { APP_ORIGIN, MCP_PUBLIC_URL, oauthDiscovery, oauthError, oauthRegister, oauthTokenExchange } from './oauth.ts';
@@ -293,7 +293,7 @@ async function dispatchMcp(request: Request, requestId: string): Promise<Respons
           { 'Retry-After': String(Math.max(1, Math.ceil(toolWaitMs / 1000))) },
         );
       }
-      const args = message.params?.arguments ?? {};
+      const args = readLists(tool.inputSchema, message.params?.arguments ?? {});
       // Validation before scope — the per-op functions' own order: a
       // malformed request is the caller's to fix even on a connection
       // that would be refused anyway.

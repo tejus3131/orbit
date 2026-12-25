@@ -14,6 +14,7 @@
 // truth; the broadcast only ever hides latency.
 import { BOARD_ENTITY, cardGuard, listGuard } from './sync';
 import type { BoardSnapshot, CardView, ListRow } from './boards';
+import { linkKey, marked, type CardMark } from './card-links';
 
 export type CreateCardOp = {
   kind: 'create-card';
@@ -62,6 +63,8 @@ export type ResolveCardOp = {
   at: string;
   by: string | null;
 };
+/** A link added or removed, or an agent's claim released. */
+export type MarkCardOp = { kind: 'mark-card'; cardId: string; change: CardMark };
 /** A comment landing on a card — the board engine bumps the card's stats;
  *  the open drawer's own engine appends the row itself. countBefore is the
  *  author's count at send time (a lower bound for the echo). */
@@ -111,6 +114,7 @@ export type BoardOpPayload =
   | MoveCardOp
   | UpdateCardOp
   | ResolveCardOp
+  | MarkCardOp
   | DeleteCardOp
   | CommentCreatedOp
   | CreateListOp
@@ -129,6 +133,7 @@ export const OPS_KNOWN: ReadonlySet<string> = new Set<BoardOpPayload['kind']>([
   'move-card',
   'update-card',
   'resolve-card',
+  'mark-card',
   'delete-card',
   'comment-created',
   'create-list',
@@ -149,7 +154,8 @@ export const OPS_KNOWN: ReadonlySet<string> = new Set<BoardOpPayload['kind']>([
 //     gone" (ADR-0025).
 //   * the field sets (update/move/resolve card, update-list,
 //     update-board) — a replay writes the same values again.
-// Deliberately NOT here: delete-card (the kept kind: no new writes).
+// Deliberately NOT here: delete-card (the kept kind: no new writes), and
+// mark-card (a repeated release could end the next agent's claim).
 
 /** #145 — true when re-sending this op can never duplicate the write. */
 const IDEMPOTENT_KINDS: ReadonlySet<string> = new Set([
@@ -220,6 +226,8 @@ export const DESCRIBE_BOARD_OP: BoardOpDescribers = {
   'delete-card': (p, board) => `delete card ${cardRef(board, p.cardId)}`,
   'resolve-card': (p, board) =>
     `${p.resolved ? 'resolve' : 'reopen'} card ${cardRef(board, p.cardId)}`,
+  'mark-card': (p, board) =>
+    `${'release' in p.change ? 'release' : 'link' in p.change ? 'add a link to' : 'remove a link from'} card ${cardRef(board, p.cardId)}`,
   'comment-created': (p, board) => `comment on card ${cardRef(board, p.cardId)}`,
   'create-list': (p) => `add list “${p.name}”`,
   'update-list': (p, board) =>
@@ -259,6 +267,7 @@ export function guardsFor(payload: BoardOpPayload): string[] {
     case 'move-card':
     case 'update-card':
     case 'resolve-card':
+    case 'mark-card':
     case 'delete-card':
     case 'comment-created':
       return [cardGuard(payload.cardId)];
@@ -320,6 +329,8 @@ export function applyBoardOp(draft: BoardSnapshot, payload: BoardOpPayload, now:
         comment_count: 0,
         last_comment_at: null,
         priority: null,
+        links: [],
+        claim: null,
         tags: [],
         assignees: [],
       };
@@ -358,7 +369,13 @@ export function applyBoardOp(draft: BoardSnapshot, payload: BoardOpPayload, now:
       if (card) {
         card.resolved_at = payload.resolved ? payload.at : null;
         card.resolved_by = payload.resolved ? payload.by : null;
+        if (payload.resolved) card.claim = null;
       }
+      break;
+    }
+    case 'mark-card': {
+      const card = draft.cards.find((c) => c.id === payload.cardId);
+      if (card) Object.assign(card, marked(card, payload.change));
       break;
     }
     case 'delete-card':
@@ -457,6 +474,14 @@ export function echoBoardOp(durable: BoardSnapshot, payload: BoardOpPayload): bo
       return durable.cards.some(
         (c) => c.id === payload.cardId && Boolean(c.resolved_at) === payload.resolved,
       );
+    case 'mark-card': {
+      const card = durable.cards.find((c) => c.id === payload.cardId);
+      if (!card) return false;
+      const { change } = payload;
+      if ('release' in change) return !card.claim;
+      const key = linkKey('link' in change ? change.link.url : change.unlink);
+      return (card.links ?? []).some((link) => link.key === key) === 'link' in change;
+    }
     case 'delete-card':
       return !durable.cards.some((c) => c.id === payload.cardId);
     case 'comment-created': {

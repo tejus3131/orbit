@@ -3,6 +3,7 @@
 // (`replaySpec`), and the `expected` guard narrowing the #257 server
 // comparison — plus the controller's public `BoardOutbox` type.
 import type { BoardSnapshot } from '../boards';
+import { linkKey } from '../card-links';
 import {
   applyBoardOp,
   describeBoardOp,
@@ -48,6 +49,12 @@ function writesFor(payload: BoardOpPayload): string[] | undefined {
       return ['place'];
     case 'resolve-card':
       return ['resolved'];
+    case 'mark-card': {
+      // Two links are two writes: neither may drop the other.
+      const { change } = payload;
+      if ('release' in change) return ['claim'];
+      return [`link:${linkKey('link' in change ? change.link.url : change.unlink)}`];
+    }
     case 'update-card':
       return (['title', 'description', 'priority', 'tags', 'assignees'] as const).filter(
         (field) => payload[field] !== undefined,

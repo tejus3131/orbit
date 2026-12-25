@@ -12,6 +12,8 @@ import { TagInput } from '../TagInput';
 import { renderMarkdown, type MarkdownContext } from '../../../lib/markdown';
 import type { CardView, CrossCard, ListRow } from '../../../lib/boards';
 import type { Member, TeamView } from '../../../lib/workspaces';
+import { CardLinksRow } from './CardLinksRow';
+import type { CardMark } from '../../../lib/card-links';
 import type { CardDrawerProps } from './types';
 
 export function DetailsPanel(props: {
@@ -39,6 +41,7 @@ export function DetailsPanel(props: {
   bodyDraft: string;
   setBodyDraft: (body: string) => void;
   onUpdate: (patch: Parameters<CardDrawerProps['onUpdate']>[1]) => void;
+  onMark: (change: CardMark) => void;
   markdownContext: () => MarkdownContext;
   onBodyClick: (event: MouseEvent) => void;
   onBodyHover: (event: MouseEvent) => void;
@@ -226,6 +229,12 @@ export function DetailsPanel(props: {
             />
           </Show>
         </div>
+        <CardLinksRow
+          card={props.card}
+          cards={props.cards}
+          canEdit={props.canEdit}
+          onMark={props.onMark}
+        />
       </div>
 
       {/* provenance: who created the card and when */}

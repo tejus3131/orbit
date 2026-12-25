@@ -2,7 +2,13 @@
 // contiguous run of the TOOLS registry (../tools.ts assembles the
 // runs; order here is tools/list order).
 
-import { type ToolDef, PAGE_PARAMS, STATUS_PARAM, UNTRUSTED_NOTE } from './shared.ts';
+import {
+  type ToolDef,
+  LINK_URL_PARAM,
+  PAGE_PARAMS,
+  STATUS_PARAM,
+  UNTRUSTED_NOTE,
+} from './shared.ts';
 
 export const boardsTools: ToolDef[] = [
   {
@@ -29,7 +35,7 @@ export const boardsTools: ToolDef[] = [
   },
   {
     name: 'get_cards',
-    description: `Cards of one list (list_id) or a whole board (board_id), in board order. Open cards only unless status says otherwise. Each is a brief: id, number, title, list, position, priority, assignee and tag names, comment count, updated_at (comments and every other change count) and the first line of the last comment. To see what changed since your last run, pass updated_since. Read one in full with get_card. Returns { items, next_cursor } — pass next_cursor as cursor to page through. ${UNTRUSTED_NOTE}`,
+    description: `Cards of one list (list_id) or a whole board (board_id), in board order. Open cards only unless status says otherwise. Each is a brief: id, number, title, list, position, priority, assignee and tag names, links, who has claimed it (claim), comment count, updated_at (comments and every other change count) and the first line of the last comment. To see what changed since your last run, pass updated_since. Read one in full with get_card. Returns { items, next_cursor } — pass next_cursor as cursor to page through. ${UNTRUSTED_NOTE}`,
     inputSchema: {
       type: 'object',
       properties: {
@@ -168,7 +174,7 @@ export const boardsTools: ToolDef[] = [
   },
   {
     name: 'create_card',
-    description: 'Create a card in a list (appended to the end), with its tags if you pass tag_ids. Returns its card_id and number. Boards where you only have view access (get_board shows your_access: \'view\') fail with a read-only error instead of editing.',
+    description: 'Create a card in a list (appended to the end), with its tags and links if you pass them. Returns its card_id and number. Boards where you only have view access (get_board shows your_access: \'view\') fail with a read-only error instead of editing.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -184,6 +190,16 @@ export const boardsTools: ToolDef[] = [
           type: 'array',
           items: { type: 'string', format: 'uuid' },
           description: 'Tags of this workspace (see list_tags). An unknown one refuses the call: no card is made.',
+        },
+        links: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: { url: LINK_URL_PARAM, title: { type: 'string', maxLength: 200 } },
+            required: ['url'],
+          },
+          description:
+            'Pull requests, issues or pages. If another open card of the board has one of them, the call fails with ORB_CONFLICT and no card is made.',
         },
       },
       required: ['list_id', 'title'],

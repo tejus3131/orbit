@@ -401,6 +401,7 @@ export function CardDrawer(props: CardDrawerProps) {
             bodyDraft={drafts.bodyDraft()}
             setBodyDraft={drafts.setBodyDraft}
             onUpdate={drafts.update}
+            onMark={(change) => props.onMark(cardIdNow(), change)}
             markdownContext={markdownContext}
             onBodyClick={onBodyClick}
             onBodyHover={onBodyHover}

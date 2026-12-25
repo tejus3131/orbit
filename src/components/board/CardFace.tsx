@@ -12,6 +12,7 @@
 // snapshot fallback — never the reverse.
 import { For, Show } from 'solid-js';
 
+import { ClaimMark, LinkChip, useLiveClaim } from './CardMarks';
 import { AssigneeAvatar, useAssigneeName } from './AssigneeAvatar';
 import { Icon } from '../ui/Icon';
 import { PriorityPill } from '../PriorityPill';
@@ -39,6 +40,9 @@ export function CardFace(props: { card: CardView; members: Member[] }) {
     const count = entities.counterByCard(props.card.id)?.comment_count ?? props.card.comment_count;
     return unseenCount({ ...card(), comment_count: count });
   };
+  const claim = useLiveClaim(() => card().claim);
+  // A card cached before links existed has none.
+  const links = () => card().links ?? [];
   const comments = () =>
     entities.counterByCard(props.card.id)?.comment_count ?? props.card.comment_count;
   return (
@@ -55,6 +59,11 @@ export function CardFace(props: { card: CardView; members: Member[] }) {
         <Show when={tags().length > 3}>
           <span>+{tags().length - 3}</span>
         </Show>
+        <For each={links().slice(0, 2)}>{(link) => <LinkChip link={link} />}</For>
+        <Show when={links().length > 2}>
+          <span title="More links on the card">+{links().length - 2}</span>
+        </Show>
+        <Show when={claim()}>{(held) => <ClaimMark claim={held()} />}</Show>
         <span class="ml-auto flex items-center gap-orb-2">
           <Show
             when={unseen() > 0}

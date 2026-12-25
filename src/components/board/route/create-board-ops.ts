@@ -17,7 +17,9 @@ import {
   updateCard as updateCardServer,
   updateList as updateListServer,
 } from '../../../lib/boards';
+import { sendCardMark } from '../../../lib/board-outbox/direct-sends';
 import { planDrop } from '../../../lib/card-drop';
+import type { CardMark } from '../../../lib/card-links';
 import { useEntities } from '../../../lib/entity-store';
 import {
   captureCardCompleted,
@@ -124,6 +126,10 @@ export function createBoardOps(props: RouteProps<'/w/:workspaceId/b/:boardId'>, 
       // Completion only — an unresolve is not a task success.
       resolved ? () => captureCardCompleted({ boardId }) : undefined,
     );
+  };
+
+  const markCard = (cardId: string, change: CardMark) => {
+    runOp({ kind: 'mark-card', cardId, change }, sendCardMark(cardId, change));
   };
 
   const addList = (name: string) => {
@@ -239,6 +245,7 @@ export function createBoardOps(props: RouteProps<'/w/:workspaceId/b/:boardId'>, 
     addCard,
     moveCard,
     toggleResolve,
+    markCard,
     addList,
     removeList,
     renameList,

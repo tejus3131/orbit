@@ -21,6 +21,8 @@ const cardAt = (id: string, listId: string, position: number, over: Partial<Card
     number: null,
     resolved_at: null,
     resolved_by: null,
+    links: [],
+    claim: null,
     comment_count: 0,
     last_comment_at: null,
     priority: null,

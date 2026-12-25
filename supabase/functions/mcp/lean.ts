@@ -9,7 +9,7 @@ const INTERNAL_FIELDS = new Set(['client_op', 'avatar_url']);
  *  "access: null" is its answer, and `next_cursor: null` always stays: it
  *  is how a page says it is the last. */
 export function leanResult(op: string, data: unknown): unknown {
-  const dropNulls = /^(get|list|search)/.test(op);
+  const dropNulls = /^(get|list|search|find)/.test(op);
   const walk = (value: unknown): unknown => {
     if (Array.isArray(value)) return value.map(walk);
     if (value === null || typeof value !== 'object') return value;

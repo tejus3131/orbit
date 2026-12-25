@@ -20,6 +20,13 @@ export const STATUS_PARAM = {
   description: 'Default open: resolved cards are left out unless you ask for them.',
 };
 
+export const LINK_URL_PARAM = {
+  type: 'string',
+  maxLength: 2000,
+  pattern: '^\\s*[hH][tT][tT][pP][sS]?://',
+  description: 'A web address, starting with https:// or http://.',
+};
+
 export const ORDER_PARAM = {
   type: 'string',
   enum: ['oldest', 'newest'],

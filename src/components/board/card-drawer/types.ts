@@ -4,6 +4,7 @@
 import type { BoardOpPayload } from '../../../lib/board-ops';
 import { type CardView, type CrossCard, type ListRow } from '../../../lib/boards';
 import { type Member, type TeamView } from '../../../lib/workspaces';
+import type { CardMark } from '../../../lib/card-links';
 import type { CommentBusEvent } from '../comment-bus';
 
 export const CARD_TABS = ['details', 'comments', 'activity'] as const;
@@ -58,6 +59,8 @@ export type CardDrawerProps = {
   /** Resolve/unresolve the card with this (swap-resolved) id — the time
    *  capsule's hide/unhide (0059); nothing is ever deleted. */
   onResolve: (cardId: string, resolved: boolean) => void;
+  /** Add or remove a link, or release the claim on this card. */
+  onMark: (cardId: string, change: CardMark) => void;
   /** The card is named by the caller: a save made while the drawer is
    *  closing must not land on whatever the address holds by then. */
   onUpdate: (

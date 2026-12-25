@@ -149,7 +149,7 @@ create function pg_temp.list_row_keys() returns text[] language sql as $$
   select array['board_id','client_op','created_at','description','id','name','position']
 $$;
 create function pg_temp.card_row_keys() returns text[] language sql as $$
-  select array['board_id','client_op','created_at','created_by','description','id',
+  select array['board_id','claim','client_op','created_at','created_by','description','id','links',
                'list_id','number','position','priority','resolved_at','resolved_by',
                'title','updated_at']
 $$;

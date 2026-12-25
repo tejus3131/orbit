@@ -63,6 +63,8 @@ const card = (id: string, listId: string, position: number, title = id): CardVie
   number: null,
   resolved_at: null,
   resolved_by: null,
+  links: [],
+  claim: null,
   comment_count: 0,
   last_comment_at: null,
   priority: null,
