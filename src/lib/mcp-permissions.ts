@@ -213,7 +213,7 @@ export const WORKSPACE_ENTITIES: PermissionEntity[] = [
         implies: 'read',
         role: 'admin',
       }),
-      write('delete', 'Delete & restore teams', ['delete_team', 'reinstate_team'], {
+      write('delete', 'Deactivate & reinstate teams', ['delete_team', 'reinstate_team'], {
         implies: 'read',
         role: 'admin',
         hint: 'Only a team with no members; it can come back',
@@ -264,7 +264,7 @@ export const WORKSPACE_ENTITIES: PermissionEntity[] = [
         requires: 'boards.read',
         role: 'admin',
       }),
-      write('resolve', 'Resolve access requests', ['resolve_access_request'], {
+      write('resolve', 'Answer access requests', ['resolve_access_request'], {
         implies: 'check',
         requires: 'boards.read',
         role: 'admin',

@@ -145,7 +145,12 @@ export const TOOLS: { name: string; args: string; returns: string; note?: string
     returns: '—',
     note: 'access_delegation (who may grant board access) needs workspace owner/admin',
   },
-  { name: 'delete_board', args: 'board_id', returns: 'retired', note: 'refuses on open cards' },
+  {
+    name: 'retire_board',
+    args: 'board_id',
+    returns: 'retired',
+    note: 'puts a board away and keeps everything in it; refuses while it has open cards; undo with revive_board',
+  },
   { name: 'revive_board', args: 'board_id', returns: 'revived', note: 'undoes a retire' },
   { name: 'create_list', args: 'board_id, name', returns: 'list_id' },
   {
@@ -323,7 +328,7 @@ export const TOOLS: { name: string; args: string; returns: string; note?: string
     note: "needs the board's access delegation or workspace owner/admin",
   },
   {
-    name: 'change_board_access',
+    name: 'set_board_access',
     args: 'board_id, user_id or team_id, access',
     returns: 'the access now',
     note: 'edit | view | none; owners/admins, or whoever the board lets manage access',
@@ -335,10 +340,10 @@ export const TOOLS: { name: string; args: string; returns: string; note?: string
     note: 'asks every workspace owner/admin',
   },
   {
-    name: 'resolve_access_request',
+    name: 'answer_access_request',
     args: 'board_id, user_id | team_id, grant',
     returns: '—',
-    note: 'owners/admins; clears the request for every admin and tells the asker',
+    note: 'owners/admins; lets someone in or says no, and tells them',
   },
   {
     name: 'post_board_message',
@@ -421,10 +426,10 @@ export const TOOLS: { name: string; args: string; returns: string; note?: string
   },
   { name: 'update_team', args: 'team_id, name?/description?', returns: '—' },
   {
-    name: 'delete_team',
+    name: 'deactivate_team',
     args: 'team_id',
     returns: 'deactivated',
-    note: 'refuses while the team has members',
+    note: 'refuses while the team has members; undo with reinstate_team, without its members and board access',
   },
   {
     name: 'reinstate_team',

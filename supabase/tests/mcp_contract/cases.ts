@@ -25,7 +25,7 @@ export const ALL_TOOLS: string[] = [
   'get_cards',
   'get_card',
   'create_board',
-  'delete_board',
+  'retire_board',
   'revive_board',
   'update_board',
   'create_list',
@@ -61,9 +61,9 @@ export const ALL_TOOLS: string[] = [
   'search',
   'check_mention_access',
   'grant_board_access',
-  'change_board_access',
+  'set_board_access',
   'request_board_access',
-  'resolve_access_request',
+  'answer_access_request',
   'get_me',
   'update_me',
   'list_workspaces',
@@ -77,7 +77,7 @@ export const ALL_TOOLS: string[] = [
   'list_teams',
   'create_team',
   'update_team',
-  'delete_team',
+  'deactivate_team',
   'reinstate_team',
   'add_team_member',
   'set_team_member_role',
@@ -226,7 +226,7 @@ export const CASES: Record<string, ToolCases> = {
       code: 'OUT_OF_SCOPE',
     },
   },
-  delete_board: {
+  retire_board: {
     happy: {
       args: () => ({ board_id: world.boardDel }),
       check: (d) => {
@@ -593,13 +593,13 @@ export const CASES: Record<string, ToolCases> = {
       code: 'OUT_OF_SCOPE',
     },
   },
-  resolve_access_request: {
+  answer_access_request: {
     happy: {
       args: () => ({ board_id: world.board, grant: false }),
       check: (d) => {
         assert(
           d.granted === false && d.board_id === world.board,
-          'resolve_access_request payload mismatch',
+          'answer_access_request payload mismatch',
         );
       },
     },
@@ -1166,13 +1166,13 @@ export const CASES: Record<string, ToolCases> = {
     invalid: { args: () => ({ card_id: missingId() }), code: 'NOT_FOUND' },
     scope: { args: () => ({ card_id: world.card2b }), token: 'readOnly', code: 'OUT_OF_SCOPE' },
   },
-  change_board_access: {
+  set_board_access: {
     happy: {
       args: () => ({ board_id: world.board, user_id: world.member, access: 'view' }),
       check: (d) => {
         assert(
           d.user_id === world.member && d.access === 'view',
-          'change_board_access payload mismatch',
+          'set_board_access payload mismatch',
         );
       },
     },
@@ -1236,13 +1236,13 @@ export const CASES: Record<string, ToolCases> = {
       code: 'OUT_OF_SCOPE',
     },
   },
-  delete_team: {
+  deactivate_team: {
     happy: {
       args: () => ({ team_id: world.teamDel }),
       check: (d) => {
         assert(
           d.team_id === world.teamDel && d.deactivated === true,
-          'delete_team payload mismatch',
+          'deactivate_team payload mismatch',
         );
       },
     },

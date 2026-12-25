@@ -33,6 +33,7 @@ const NOTES_OF = {
 export const cardsTools: ToolDef[] = [
   {
     name: 'set_card_status',
+    effect: 'changes',
     description:
       'Say where a card stands in one short line people read on the board, and whether it waits for a person. It replaces the old line and adds no comment. needs_you: true marks the card until a person comments on it, moves it or clears it; pass false when you no longer wait. If you need a yes or a choice, use ask_on_card instead: it gives the person buttons. Leave a field out to keep it.',
     inputSchema: {
@@ -54,6 +55,7 @@ export const cardsTools: ToolDef[] = [
   },
   {
     name: 'ask_on_card',
+    effect: 'changes',
     description:
       "Ask people a question they can answer with one click: 2 to 4 short choices, the one you recommend among them. It shows on the open card and marks it as needing a person. The answer, a choice or the person's own words, is posted as that person's comment and stands in get_card under questions. Asking the same open question again changes nothing (asked: false). At most 5 open questions on a card. Only people can answer.",
     inputSchema: {
@@ -82,6 +84,7 @@ export const cardsTools: ToolDef[] = [
   },
   {
     name: 'list_waiting_cards',
+    effect: 'reads',
     description: `The open cards that wait for your human, on every board this connection reaches: each with its status line and the questions nobody has answered yet. Use it when they ask what needs them. Some AI apps show it as a panel. You cannot answer for them: send them to the card's open_url. At most 30, newest first. ${UNTRUSTED_NOTE}`,
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
     op: 'list_waiting_cards',
@@ -90,6 +93,7 @@ export const cardsTools: ToolDef[] = [
   },
   {
     name: 'get_notes',
+    effect: 'reads',
     description: `Read the agent notes of a card or a board: what an earlier run left for the next one (state, worktree, commands, proof). Returns text and version; version 0 means there are none yet. ${UNTRUSTED_NOTE}`,
     inputSchema: { type: 'object', properties: NOTES_OF, additionalProperties: false },
     op: 'get_notes',
@@ -97,6 +101,7 @@ export const cardsTools: ToolDef[] = [
   },
   {
     name: 'set_notes',
+    effect: 'changes',
     description:
       'Replace the agent notes of a card or a board. Pass the version get_notes gave you (0 when there were none): if someone wrote in between, it fails with ORB_CONFLICT and changes nothing, so read again and merge. Notes are not comments: they tell nobody and people see them only when they open them. Never put a secret in them.',
     inputSchema: {
@@ -114,6 +119,7 @@ export const cardsTools: ToolDef[] = [
   },
   {
     name: 'append_note',
+    effect: 'changes',
     description:
       'Add one line, with the date and time, to the agent notes of a card or a board. Safe from many agents at once. When the notes are full (20000 characters) it fails: shorten them with set_notes.',
     inputSchema: {
@@ -127,6 +133,7 @@ export const cardsTools: ToolDef[] = [
   },
   {
     name: 'claim_card',
+    effect: 'changes',
     description:
       'Say you are working on a card, before you start: of several callers exactly one gets it. A card that is taken fails with ORB_CONFLICT, naming who holds it and until when: leave it and take another. Returns claim_token: keep it, only you have it. To keep the card longer, call again with claim_token. The claim ends by itself after ttl_seconds, when the card is resolved, or with release_card.',
     inputSchema: {
@@ -145,6 +152,7 @@ export const cardsTools: ToolDef[] = [
   },
   {
     name: 'claim_next_card',
+    effect: 'changes',
     description: `Take the next card of a list to work on: the open card with the highest priority that nobody has claimed, then board order. Safe to call from many agents at once. Returns { claimed: true, claim_token, expires_at, card } or { claimed: false } when none is free. ${UNTRUSTED_NOTE}`,
     inputSchema: {
       type: 'object',
@@ -161,6 +169,7 @@ export const cardsTools: ToolDef[] = [
   },
   {
     name: 'release_card',
+    effect: 'changes',
     description:
       'Give a card you claimed back, with the claim_token claim_card gave you. A person can release any card in the web app. released: false means it was already free.',
     inputSchema: {
@@ -177,6 +186,7 @@ export const cardsTools: ToolDef[] = [
   },
   {
     name: 'add_card_link',
+    effect: 'changes',
     description:
       'Link a card to a pull request, issue, document or any web page. One open card per link and board: a link that another open card has fails with ORB_CONFLICT, naming that card. Adding a link the card already has changes nothing (added: false).',
     inputSchema: {
@@ -198,6 +208,7 @@ export const cardsTools: ToolDef[] = [
   },
   {
     name: 'find_cards_by_link',
+    effect: 'reads',
     description: `The cards that carry a link, on every board you can see or on one (board_id). Use it before creating a card for a pull request or issue. Any page of a GitHub pull request finds it; http or https, a trailing slash and #anchors do not matter. Open cards only unless status says otherwise. Each is the brief of get_cards plus its board. ${UNTRUSTED_NOTE}`,
     inputSchema: {
       type: 'object',
@@ -214,6 +225,7 @@ export const cardsTools: ToolDef[] = [
   },
   {
     name: 'remove_card_link',
+    effect: 'changes',
     description: 'Take a link off a card. removed: false means it was not there.',
     inputSchema: {
       type: 'object',
@@ -226,8 +238,9 @@ export const cardsTools: ToolDef[] = [
   },
   {
     name: 'move_card',
+    effect: 'changes',
     description:
-      'Move a card to a list. With position: an absolute number (use whole numbers, 1, 2, 3…). Without position: appends at the end of the list — atomic and safe for concurrent movers. A list with resolves_cards (get_board) resolves the card as it arrives: resolved: true in the result. Boards where you only have view access (get_board shows your_access: \'view\') fail with a read-only error instead of editing.',
+      'Move a card to a list. With position: an absolute number (use whole numbers, 1, 2, 3…). Without position: appends at the end of the list — atomic and safe for concurrent movers. A list with resolves_cards (get_board) resolves the card as it arrives: resolved: true in the result.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -242,6 +255,7 @@ export const cardsTools: ToolDef[] = [
   },
   {
     name: 'resolve_card',
+    effect: 'changes',
     description:
       'Mark a card done. It leaves the board and every default list, and its number, comments and history stay. Cards are never deleted: resolve one that is finished or no longer wanted.',
     inputSchema: {
@@ -256,6 +270,7 @@ export const cardsTools: ToolDef[] = [
   },
   {
     name: 'unresolve_card',
+    effect: 'changes',
     description:
       'Reopen a resolved card: it comes back to its list.',
     inputSchema: {
@@ -270,6 +285,7 @@ export const cardsTools: ToolDef[] = [
   },
   {
     name: 'add_comment',
+    effect: 'changes',
     description: `Comment on a card (max 4000 chars). ${MENTION_SYNTAX}`,
     inputSchema: {
       type: 'object',
@@ -281,6 +297,7 @@ export const cardsTools: ToolDef[] = [
   },
   {
     name: 'edit_comment',
+    effect: 'changes',
     description:
       'Edit a card comment. Authors edit their own only. The comment keeps an edited marker.',
     inputSchema: {
@@ -293,8 +310,9 @@ export const cardsTools: ToolDef[] = [
   },
   {
     name: 'delete_comment',
+    effect: 'removes',
     description:
-      'Delete a card comment (soft delete with a visible tombstone). Authors delete their own; workspace owners/admins and team admins (on boards their team edits) can delete anyone\'s.',
+      "Delete a card comment; there is no undo. A line stays that says who deleted it. Authors delete their own; workspace owners/admins and team admins (on boards their team edits) can delete anyone's.",
     inputSchema: {
       type: 'object',
       properties: { comment_id: { type: 'string', format: 'uuid' } },
@@ -305,7 +323,8 @@ export const cardsTools: ToolDef[] = [
   },
   {
     name: 'list_comments',
-    description: `Comments on a card. Each item's author_id is a person_id; agent: true means one of their agents wrote it, and connection_name says which. Returns { items, next_cursor } — pass next_cursor as cursor to page through. ${UNTRUSTED_NOTE}`,
+    effect: 'reads',
+    description: `Comments on a card. Each item's author_id is a person_id; agent: true means one of their agents wrote it, and connection_name says which. ${UNTRUSTED_NOTE}`,
     inputSchema: {
       type: 'object',
       properties: { card_id: { type: 'string', format: 'uuid' }, order: ORDER_PARAM, ...PAGE_PARAMS },
@@ -316,7 +335,8 @@ export const cardsTools: ToolDef[] = [
   },
   {
     name: 'get_card_events',
-    description: `The card's activity timeline: created, renamed, priority changes, description edits, list moves, assignee changes — with actor display names, and connection_name when an agent did it. Oldest first. Returns { items, next_cursor } — pass next_cursor as cursor to page through. ${UNTRUSTED_NOTE}`,
+    effect: 'reads',
+    description: `The card's activity timeline: created, renamed, priority changes, description edits, list moves, assignee changes — with actor display names, and connection_name when an agent did it. Oldest first. ${UNTRUSTED_NOTE}`,
     inputSchema: {
       type: 'object',
       properties: { card_id: { type: 'string', format: 'uuid' }, ...PAGE_PARAMS },

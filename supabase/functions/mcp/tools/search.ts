@@ -6,7 +6,8 @@ import { type ToolDef, PAGE_PARAMS, STATUS_PARAM, UNTRUSTED_NOTE } from './share
 export const searchTools: ToolDef[] = [
   {
     name: 'search',
-    description: `Search boards, cards, card comments and board messages. Cards, and comments on them, come from open cards only unless status says otherwise. A bare integer or #N looks a card up by number, open or resolved: exact matches first, one per workspace at most. For your own work use type 'card' with assignee 'me'. Results carry a type, board name, author name, and the card's number, title and list; a long text is cut to the part that matched. Returns { items, next_cursor } — pass next_cursor as cursor to page through. ${UNTRUSTED_NOTE}`,
+    effect: 'reads',
+    description: `Search boards, cards, card comments and board messages. Cards, and comments on them, come from open cards only unless status says otherwise. A bare integer or #N looks a card up by number, open or resolved: exact matches first, one per workspace at most. For your own work use type 'card' with assignee 'me'. Results carry a type, board name, author name, and the card's number, title and list; a long text is cut to the part that matched. ${UNTRUSTED_NOTE}`,
     inputSchema: {
       type: 'object',
       properties: {

@@ -68,6 +68,11 @@ any time."
 - **Changing permissions:** works on the agent's next call, both ways, with no
   reconnect (#354). A client reads `tools/list` once, when it connects, so
   the list is the same for every connection.
+- **Names and effects:** a tool is called what the app calls the action
+  (`retire_board`, `deactivate_team`). Each declares its `effect`: reads,
+  changes or removes, sent as MCP annotations so an AI app can ask first. The
+  ops behind them keep their first names (`delete_board`), because stored
+  permissions name ops. A former tool name still works, and is not listed.
 - **Panels** (MCP Apps, `supabase/functions/mcp/panels.ts`): a tool can name a
   small page that AI apps with panels show beside its answer.
   `list_waiting_cards` has one. The page loads nothing from outside and gets

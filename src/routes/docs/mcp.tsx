@@ -102,9 +102,25 @@ export default function McpDocsPage() {
           <code>invite_member</code>.
         </li>
         <li>
-          End-of-life tools (<code>delete_board</code> retires, <code>revive_board</code> restores)
-          match the web app's own permission checks. Cards are never deleted — a board that holds
-          work keeps it, read-only, until someone revives the board.
+          <strong>Can be undone:</strong> <code>retire_board</code> (with <code>revive_board</code>
+          ), <code>resolve_card</code> (with <code>unresolve_card</code>) and{' '}
+          <code>deactivate_team</code> (with <code>reinstate_team</code>, but its members and board
+          access are gone).
+        </li>
+        <li>
+          <strong>Cannot be undone:</strong> <code>delete_list</code>, <code>merge_tags</code>,{' '}
+          <code>delete_comment</code> and <code>delete_board_message</code>. Cards are never
+          deleted.
+        </li>
+        <li>
+          Every tool tells your AI app whether it only reads, changes something, or takes something
+          away, so the app can ask you first.
+        </li>
+        <li>
+          Four tools have clearer names: <code>delete_board</code> is now <code>retire_board</code>,{' '}
+          <code>delete_team</code> is <code>deactivate_team</code>, <code>change_board_access</code>{' '}
+          is <code>set_board_access</code> and <code>resolve_access_request</code> is{' '}
+          <code>answer_access_request</code>. The old names keep working.
         </li>
       </ul>
 

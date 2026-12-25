@@ -6,6 +6,7 @@ import { type ToolDef, ORDER_PARAM, PAGE_PARAMS, MENTION_SYNTAX, UNTRUSTED_NOTE 
 export const chatTools: ToolDef[] = [
   {
     name: 'post_board_message',
+    effect: 'changes',
     description: `Post a message to a board chat (max 4000 chars). ${MENTION_SYNTAX} Board chat needs edit access — on view-only boards this fails with a read-only error (card comments are still allowed).`,
     inputSchema: {
       type: 'object',
@@ -17,6 +18,7 @@ export const chatTools: ToolDef[] = [
   },
   {
     name: 'edit_board_message',
+    effect: 'changes',
     description:
       'Edit a board chat message. Authors edit their own only. Edits are soft — the row keeps an edited marker.',
     inputSchema: {
@@ -29,8 +31,9 @@ export const chatTools: ToolDef[] = [
   },
   {
     name: 'delete_board_message',
+    effect: 'removes',
     description:
-      'Delete a board chat message (soft delete with a visible tombstone). Authors delete their own; workspace owners/admins and team admins (on boards their team edits) can delete anyone\'s.',
+      "Delete a board chat message; there is no undo. A line stays that says who deleted it. Authors delete their own; workspace owners/admins and team admins (on boards their team edits) can delete anyone's.",
     inputSchema: {
       type: 'object',
       properties: { message_id: { type: 'string', format: 'uuid' } },
@@ -41,7 +44,8 @@ export const chatTools: ToolDef[] = [
   },
   {
     name: 'list_board_messages',
-    description: `Board chat messages. Each item's author_id is a person_id. Returns { items, next_cursor } — pass next_cursor as cursor to page through. ${UNTRUSTED_NOTE}`,
+    effect: 'reads',
+    description: `Board chat messages. Each item's author_id is a person_id. ${UNTRUSTED_NOTE}`,
     inputSchema: {
       type: 'object',
       properties: { board_id: { type: 'string', format: 'uuid' }, order: ORDER_PARAM, ...PAGE_PARAMS },
@@ -52,6 +56,7 @@ export const chatTools: ToolDef[] = [
   },
   {
     name: 'set_chat_level',
+    effect: 'changes',
     description:
       "Set which messages of a board's chat, or of one card's comments, notify you: all, mentions_team (you and your teams, the default), direct (only you), none.",
     inputSchema: {

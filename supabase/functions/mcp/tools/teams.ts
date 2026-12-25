@@ -6,8 +6,9 @@ import { type ToolDef, PAGE_PARAMS } from './shared.ts';
 export const teamsTools: ToolDef[] = [
   {
     name: 'list_teams',
+    effect: 'reads',
     description:
-      "A workspace's teams with their members (ids and team roles), oldest first. deleted: true lists the deleted ones instead, which reinstate_team can bring back. Returns { items, next_cursor } — pass next_cursor as cursor to page through.",
+      "A workspace's teams with their members (ids and team roles), oldest first. deleted: true lists the deactivated ones instead, which reinstate_team can bring back.",
     inputSchema: {
       type: 'object',
       properties: { workspace_id: { type: 'string', format: 'uuid' }, deleted: { type: 'boolean' }, ...PAGE_PARAMS },
@@ -18,6 +19,7 @@ export const teamsTools: ToolDef[] = [
   },
   {
     name: 'create_team',
+    effect: 'changes',
     description:
       'Create a team in a workspace (workspace owners/admins only; owners are not auto-added as members — they manage via workspace powers).',
     inputSchema: {
@@ -34,6 +36,7 @@ export const teamsTools: ToolDef[] = [
   },
   {
     name: 'update_team',
+    effect: 'changes',
     description: 'Update a team: name and/or description.',
     inputSchema: {
       type: 'object',
@@ -48,9 +51,10 @@ export const teamsTools: ToolDef[] = [
     op: 'update_team',
   },
   {
-    name: 'delete_team',
+    name: 'deactivate_team',
+    effect: 'removes',
     description:
-      'Delete a team that has no members left (workspace owners/admins). Its board access goes; its name stays readable where it was mentioned. reinstate_team brings it back.',
+      "Put a team away. Refuses while it has members: remove them first. It loses its access to boards for good; its name stays readable where it was mentioned. reinstate_team brings the team back, without members or board access. Workspace owners/admins only.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -63,8 +67,9 @@ export const teamsTools: ToolDef[] = [
   },
   {
     name: 'reinstate_team',
+    effect: 'changes',
     description:
-      'Bring back a deleted team (workspace owners/admins). It returns without members or board access. Its id comes from list_teams with deleted: true.',
+      "Bring back a deactivated team (workspace owners/admins). It returns without members or board access: add them again. Its id comes from list_teams with deleted: true.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -77,6 +82,7 @@ export const teamsTools: ToolDef[] = [
   },
   {
     name: 'add_team_member',
+    effect: 'changes',
     description: 'Add (or change the role of) a person on a team. The person must already be a workspace member.',
     inputSchema: {
       type: 'object',
@@ -92,6 +98,7 @@ export const teamsTools: ToolDef[] = [
   },
   {
     name: 'set_team_member_role',
+    effect: 'changes',
     description:
       'Make someone on a team a team admin, or a member again. updated: false means nothing changed: they are not on the team, or you cannot manage it.',
     inputSchema: {
@@ -108,7 +115,9 @@ export const teamsTools: ToolDef[] = [
   },
   {
     name: 'remove_team_member',
-    description: 'Remove a person from a team.',
+    effect: 'removes',
+    description:
+      "Take a person off a team. They lose the board access that team gave them. Undo with add_team_member.",
     inputSchema: {
       type: 'object',
       properties: { team_id: { type: 'string', format: 'uuid' }, user_id: { type: 'string', format: 'uuid' } },

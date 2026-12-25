@@ -6,8 +6,9 @@ import { type ToolDef, PAGE_PARAMS } from './shared.ts';
 export const tagsTools: ToolDef[] = [
   {
     name: 'list_tags',
+    effect: 'reads',
     description:
-      'The workspace\'s shared tags (id, name, description). Returns { items, next_cursor } — pass next_cursor as cursor to page through.',
+      'The workspace\'s shared tags (id, name, description).',
     inputSchema: {
       type: 'object',
       properties: { workspace_id: { type: 'string', format: 'uuid' }, ...PAGE_PARAMS },
@@ -18,6 +19,7 @@ export const tagsTools: ToolDef[] = [
   },
   {
     name: 'create_tag',
+    effect: 'changes',
     description:
       'Create a tag in a workspace, or return the existing one with the same name (find-or-create). Names are lowercased, max 24 chars.',
     inputSchema: {
@@ -34,6 +36,7 @@ export const tagsTools: ToolDef[] = [
   },
   {
     name: 'rename_tag',
+    effect: 'changes',
     description: 'Rename a tag. Workspace owners/admins only.',
     inputSchema: {
       type: 'object',
@@ -45,8 +48,9 @@ export const tagsTools: ToolDef[] = [
   },
   {
     name: 'merge_tags',
+    effect: 'removes',
     description:
-      'Merge one tag into another: every card linked to source_tag_id becomes linked to target_tag_id instead, then the source tag is deleted. Workspace owners/admins only.',
+      "Merge one tag into another, for good: there is no undo. Every card, and every mention, of source_tag_id gets target_tag_id instead, and the source tag is gone. Workspace owners/admins only.",
     inputSchema: {
       type: 'object',
       properties: {

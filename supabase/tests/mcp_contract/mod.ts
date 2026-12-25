@@ -145,6 +145,32 @@ async function protocolCases(): Promise<void> {
     },
   );
 
+  await run(group, 'a former tool name still works, and no list shows it', async () => {
+    const listed = await rpc(tokens.all!, 'tools/list');
+    const names = (listed.body.result as { tools: { name: string }[] }).tools.map((t) => t.name);
+    const old = ['delete_board', 'delete_team', 'change_board_access', 'resolve_access_request'];
+    for (const name of old) {
+      if (names.includes(name)) throw new Error(`${name} is still listed`);
+      const result = await callTool(tokens.all!, name, {});
+      if (!result.text.includes('ORB_VALIDATION')) throw new Error(`${name}: ${result.text}`);
+    }
+  });
+
+  await run(group, 'every tool says whether it reads, changes or removes', async () => {
+    const { body } = await rpc(tokens.all!, 'tools/list');
+    const tools = (
+      body.result as { tools: { name: string; annotations?: Record<string, unknown> }[] }
+    ).tools;
+    const removes = tools.filter((t) => t.annotations?.destructiveHint === true).map((t) => t.name);
+    for (const name of ['retire_board', 'delete_list', 'merge_tags', 'deactivate_team']) {
+      if (!removes.includes(name)) throw new Error(`${name} should be marked as removing`);
+    }
+    for (const { name, annotations } of tools) {
+      const reads = /^(list|get|search|find|check)(_|$)/.test(name);
+      if (annotations?.readOnlyHint !== reads) throw new Error(`${name}: wrong readOnlyHint`);
+    }
+  });
+
   await run(group, 'unknown tool → -32602', async () => {
     const { body } = await rpc(tokens.all!, 'tools/call', { name: 'not_a_tool', arguments: {} });
     const error = body.error as { code?: number } | undefined;
