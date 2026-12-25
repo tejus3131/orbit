@@ -1,7 +1,6 @@
-import { revalidate } from '@solidjs/router';
 import { Show, createSignal } from 'solid-js';
 
-import { applyPriorityColors, savePriorityColors } from '../../lib/priority-colors';
+import { choosePriorityColors } from '../../lib/priority-colors';
 import { useOffline } from '../../lib/use-offline';
 import { OfflineNote } from '../OfflineNote';
 import { Switch } from '../ui/Choice';
@@ -18,12 +17,9 @@ export function PriorityColorsSection(props: { on: boolean }) {
     setPicked(next);
     setBusy(true);
     setFailed(false);
-    applyPriorityColors(next);
     try {
-      await savePriorityColors(next);
-      await revalidate('me');
+      await choosePriorityColors(next);
     } catch {
-      applyPriorityColors(!next);
       setFailed(true);
     } finally {
       setPicked(null);

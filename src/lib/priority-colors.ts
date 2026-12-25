@@ -2,6 +2,8 @@
 // account holds it (0160), so it follows the person; <html> carries it, so
 // app.css can tint every card without a card knowing; and this device keeps a
 // copy for the pre-paint script (no-flash-script.ts), like the theme.
+import { revalidate } from '@solidjs/router';
+
 import { createSupabaseRequestClient } from '../server/supabase';
 import { requireUser } from './require-user';
 
@@ -17,7 +19,7 @@ export function applyPriorityColors(on: boolean): void {
   }
 }
 
-export async function savePriorityColors(on: boolean): Promise<void> {
+async function savePriorityColors(on: boolean): Promise<void> {
   'use server';
   const supabase = createSupabaseRequestClient();
   const user = await requireUser(supabase);
@@ -27,4 +29,16 @@ export async function savePriorityColors(on: boolean): Promise<void> {
     .update({ priority_colors: on === true })
     .eq('id', user.id);
   if (error) throw new Error('Could not save that');
+}
+
+/** Show the choice at once, then keep it; back to what it was when that fails. */
+export async function choosePriorityColors(on: boolean): Promise<void> {
+  applyPriorityColors(on);
+  try {
+    await savePriorityColors(on);
+    await revalidate('me');
+  } catch (error) {
+    applyPriorityColors(!on);
+    throw error;
+  }
 }
