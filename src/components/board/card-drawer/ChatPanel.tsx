@@ -145,7 +145,7 @@ export function ChatPanel(props: {
                           {mine() ? 'You' : comment.author}
                         </span>
                         <Show when={comment.agent}>
-                          <AgentBadge />
+                          <AgentBadge connection={comment.connection_name} />
                         </Show>
                         <time>
                           {new Date(comment.created_at).toLocaleString(undefined, {

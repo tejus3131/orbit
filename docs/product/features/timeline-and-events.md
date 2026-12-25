@@ -36,13 +36,15 @@ labelled, so I always know what an agent did and on whose behalf."
 - **Agent provenance:** `agent = true` is stamped by the
   `events_agent` trigger whenever the transaction carries
   `orbit.agent = 'true'`, which `mcp_exec` sets (`0085` §1).
+  `connection_name` is stamped the same way (`0154`): a snapshot of the
+  connection's name, null for people and for rows from before it.
 - **Order:** by the bigint identity `id`, so bursts keep their order.
 
 ## Data
 
 `events` (`actor_id`, `kind`, `entity_type`, `entity_id`,
 `workspace_id`, `board_id`, `card_id`, `subject`, `audience`, `tag_ids`,
-`detail`, `agent`, `created_at`).
+`detail`, `agent`, `connection_name`, `created_at`).
 
 ## Web surface
 
@@ -51,7 +53,7 @@ The timeline in the card drawer (`CardDrawer.tsx`). It loads the newest
 rows from the board topic's `newEvents`. Description changes render as
 a collapsible GitHub-style diff (`DescriptionDiffEvent.tsx`, `diff.ts`).
 Backlink rows link to the exact message or comment. Agent rows carry an
-agent badge. Tag pages read the same log by tag (`tag_event_rows`).
+agent badge with the connection's name. Tag pages read the same log by tag (`tag_event_rows`).
 
 ## MCP surface
 

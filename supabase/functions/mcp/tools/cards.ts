@@ -85,7 +85,7 @@ export const cardsTools: ToolDef[] = [
   },
   {
     name: 'list_comments',
-    description: `Comments on a card. Each item's author_id is a person_id. Returns { items, next_cursor } — pass next_cursor as cursor to page through. ${UNTRUSTED_NOTE}`,
+    description: `Comments on a card. Each item's author_id is a person_id; agent: true means one of their agents wrote it, and connection_name says which. Returns { items, next_cursor } — pass next_cursor as cursor to page through. ${UNTRUSTED_NOTE}`,
     inputSchema: {
       type: 'object',
       properties: { card_id: { type: 'string', format: 'uuid' }, order: ORDER_PARAM, ...PAGE_PARAMS },
@@ -96,7 +96,7 @@ export const cardsTools: ToolDef[] = [
   },
   {
     name: 'get_card_events',
-    description: `The card's activity timeline: created, renamed, priority changes, description edits, list moves, assignee changes — with actor display names. Oldest first. Returns { items, next_cursor } — pass next_cursor as cursor to page through. ${UNTRUSTED_NOTE}`,
+    description: `The card's activity timeline: created, renamed, priority changes, description edits, list moves, assignee changes — with actor display names, and connection_name when an agent did it. Oldest first. Returns { items, next_cursor } — pass next_cursor as cursor to page through. ${UNTRUSTED_NOTE}`,
     inputSchema: {
       type: 'object',
       properties: { card_id: { type: 'string', format: 'uuid' }, ...PAGE_PARAMS },

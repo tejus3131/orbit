@@ -403,14 +403,14 @@ isOneToOne: false
                   ]
                 },"events": {
                   Row: {
-                    "actor_id": string | null,"agent": boolean,"audience": string,"board_id": string | null,"card_id": string | null,"created_at": string,"detail": NonNullable<Json>,"entity_id": string,"entity_type": string,"id": number,"kind": string,"rev": number | null,"subject": string | null,"tag_ids": (string)[],"workspace_id": string | null
+                    "actor_id": string | null,"agent": boolean,"audience": string,"board_id": string | null,"card_id": string | null,"connection_name": string | null,"created_at": string,"detail": NonNullable<Json>,"entity_id": string,"entity_type": string,"id": number,"kind": string,"rev": number | null,"subject": string | null,"tag_ids": (string)[],"workspace_id": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "actor_id"?: string | null,"agent"?: boolean,"audience"?: string,"board_id"?: string | null,"card_id"?: string | null,"created_at"?: string,"detail"?: NonNullable<Json>,"entity_id": string,"entity_type": string,"id"?: never,"kind": string,"rev"?: number | null,"subject"?: string | null,"tag_ids"?: (string)[],"workspace_id"?: string | null
+                    "actor_id"?: string | null,"agent"?: boolean,"audience"?: string,"board_id"?: string | null,"card_id"?: string | null,"connection_name"?: string | null,"created_at"?: string,"detail"?: NonNullable<Json>,"entity_id": string,"entity_type": string,"id"?: never,"kind": string,"rev"?: number | null,"subject"?: string | null,"tag_ids"?: (string)[],"workspace_id"?: string | null
                   }
                   Update: {
-                    "actor_id"?: string | null,"agent"?: boolean,"audience"?: string,"board_id"?: string | null,"card_id"?: string | null,"created_at"?: string,"detail"?: NonNullable<Json>,"entity_id"?: string,"entity_type"?: string,"id"?: never,"kind"?: string,"rev"?: number | null,"subject"?: string | null,"tag_ids"?: (string)[],"workspace_id"?: string | null
+                    "actor_id"?: string | null,"agent"?: boolean,"audience"?: string,"board_id"?: string | null,"card_id"?: string | null,"connection_name"?: string | null,"created_at"?: string,"detail"?: NonNullable<Json>,"entity_id"?: string,"entity_type"?: string,"id"?: never,"kind"?: string,"rev"?: number | null,"subject"?: string | null,"tag_ids"?: (string)[],"workspace_id"?: string | null
                   }
                   Relationships: [
                     {
@@ -513,14 +513,14 @@ isOneToOne: false
                   ]
                 },"messages": {
                   Row: {
-                    "agent": boolean,"author": string,"board_id": string | null,"body": string,"card_id": string | null,"channel_id": string,"client_op": string | null,"created_at": string,"deleted_as": string | null,"deleted_as_team_id": string | null,"deleted_at": string | null,"deleted_by": string | null,"edited_at": string | null,"id": string,"reply_to": string | null,"seq": number,"workspace_id": string
+                    "agent": boolean,"author": string,"board_id": string | null,"body": string,"card_id": string | null,"channel_id": string,"client_op": string | null,"connection_name": string | null,"created_at": string,"deleted_as": string | null,"deleted_as_team_id": string | null,"deleted_at": string | null,"deleted_by": string | null,"edited_at": string | null,"id": string,"reply_to": string | null,"seq": number,"workspace_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "agent"?: boolean,"author": string,"board_id"?: string | null,"body": string,"card_id"?: string | null,"channel_id": string,"client_op"?: string | null,"created_at"?: string,"deleted_as"?: string | null,"deleted_as_team_id"?: string | null,"deleted_at"?: string | null,"deleted_by"?: string | null,"edited_at"?: string | null,"id"?: string,"reply_to"?: string | null,"seq": number,"workspace_id": string
+                    "agent"?: boolean,"author": string,"board_id"?: string | null,"body": string,"card_id"?: string | null,"channel_id": string,"client_op"?: string | null,"connection_name"?: string | null,"created_at"?: string,"deleted_as"?: string | null,"deleted_as_team_id"?: string | null,"deleted_at"?: string | null,"deleted_by"?: string | null,"edited_at"?: string | null,"id"?: string,"reply_to"?: string | null,"seq": number,"workspace_id": string
                   }
                   Update: {
-                    "agent"?: boolean,"author"?: string,"board_id"?: string | null,"body"?: string,"card_id"?: string | null,"channel_id"?: string,"client_op"?: string | null,"created_at"?: string,"deleted_as"?: string | null,"deleted_as_team_id"?: string | null,"deleted_at"?: string | null,"deleted_by"?: string | null,"edited_at"?: string | null,"id"?: string,"reply_to"?: string | null,"seq"?: number,"workspace_id"?: string
+                    "agent"?: boolean,"author"?: string,"board_id"?: string | null,"body"?: string,"card_id"?: string | null,"channel_id"?: string,"client_op"?: string | null,"connection_name"?: string | null,"created_at"?: string,"deleted_as"?: string | null,"deleted_as_team_id"?: string | null,"deleted_at"?: string | null,"deleted_by"?: string | null,"edited_at"?: string | null,"id"?: string,"reply_to"?: string | null,"seq"?: number,"workspace_id"?: string
                   }
                   Relationships: [
                     {
@@ -1064,6 +1064,9 @@ isOneToOne: false
                            },
 "mcp_card_status":
 { Args: { "p_arg": Json }; Returns: string
+                           },
+"mcp_card_updated_at":
+{ Args: { "p_card_id": string }; Returns: string
                            },
 "mcp_change_board_access":
 { Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json

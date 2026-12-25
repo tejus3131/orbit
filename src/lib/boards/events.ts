@@ -18,6 +18,8 @@ export type CardEventRow = {
   created_at: string;
   /** True when the change was made through an MCP connection (an agent). */
   agent?: boolean;
+  /** The connection that made it, by the name it had then. */
+  connection_name?: string | null;
 };
 
 /** The card's timeline — newest last (a trail reads chronologically).
@@ -52,7 +54,7 @@ async function fetchCardEvents(
   // self-healed only on the next event).
   let query = supabase
     .from('events')
-    .select('id, kind, detail, actor_id, created_at, agent')
+    .select('id, kind, detail, actor_id, created_at, agent, connection_name')
     .eq('card_id', assertId(cardId, 'card id'))
     // The card's history, not what people were told about it.
     .eq('audience', 'board')
@@ -72,6 +74,7 @@ async function fetchCardEvents(
       actor_id: row.actor_id,
       created_at: row.created_at,
       agent: row.agent ?? false,
+      connection_name: row.connection_name,
     }));
 }
 

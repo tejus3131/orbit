@@ -48,7 +48,7 @@ board's chat is for me."
 
 The board's channel (`channels`, kind `board`) holds `messages`
 (`author` is a person team; `body`, `seq`, `client_op`, `edited_at`,
-`deleted_*`, `agent`). `channel_state` keeps each person's level and read
+`deleted_*`, `agent`, `connection_name`). `channel_state` keeps each person's level and read
 position. One function, `user_channel_access`, answers what a person may
 do ([ADR-0032](../../decisions/0032-every-conversation-is-a-channel.md)).
 

@@ -24,6 +24,7 @@ export type ChatRow = {
   seq?: number | null;
   client_op: string | null;
   agent?: boolean;
+  connection_name?: string | null;
   deleted_at?: string | null;
   deleted_by?: string | null;
   deleted_as?: 'author' | 'owner' | 'admin' | 'team_admin' | null;
@@ -123,6 +124,7 @@ export function mergeChatRows<T extends ChatRow>(
     row.avatar_url = durable.avatar_url;
     if (durable.seq !== undefined) row.seq = durable.seq;
     if (durable.agent !== undefined) row.agent = durable.agent;
+    if (row.connection_name === undefined) row.connection_name = durable.connection_name;
     // #230 reopened — the tombstone fields an optimistic create never
     // carried: adopt the durable values so the swapped row compares
     // EQUAL to its server twin on the next fold and is never replaced

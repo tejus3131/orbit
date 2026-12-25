@@ -23,6 +23,8 @@ export type CommentRow = {
   edited_at: string | null;
   /** True when posted through an MCP connection (an agent). */
   agent?: boolean;
+  /** The connection it was posted through, by the name it had then. */
+  connection_name?: string | null;
   /** Server-assigned send order in its channel. Absent while a provisional
    * row has not been echoed by the database yet. */
   seq?: number | null;
@@ -42,7 +44,7 @@ export type CommentRow = {
  *  rows of one table. The author and whoever deleted it are person teams;
  *  the screens speak in accounts. */
 export const MESSAGE_SELECT =
-  'id, body, created_at, edited_at, deleted_at, deleted_as, deleted_as_team_id, seq, client_op, agent, writer:teams!messages_author_fkey(name, account_id, account:accounts!teams_account_id_fkey(display_name, avatar_url)), deleter:teams!messages_deleted_by_fkey(account_id)';
+  'id, body, created_at, edited_at, deleted_at, deleted_as, deleted_as_team_id, seq, client_op, agent, connection_name, writer:teams!messages_author_fkey(name, account_id, account:accounts!teams_account_id_fkey(display_name, avatar_url)), deleter:teams!messages_deleted_by_fkey(account_id)';
 
 export type MessageRaw = {
   id: string;
@@ -55,6 +57,7 @@ export type MessageRaw = {
   seq: number;
   client_op: string | null;
   agent: boolean | null;
+  connection_name: string | null;
   writer: {
     name: string;
     account_id: string | null;
@@ -75,6 +78,7 @@ export function messageRow(row: MessageRaw): CommentRow {
     deleted_as_team_id: row.deleted_as_team_id,
     seq: row.seq,
     agent: row.agent ?? false,
+    connection_name: row.connection_name,
     client_op: row.client_op,
     author_id: row.writer?.account_id ?? null,
     avatar_url: row.writer?.account?.avatar_url ?? null,

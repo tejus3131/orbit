@@ -165,7 +165,7 @@ export function MessageList(props: {
                         {mine() ? 'You' : message.author}
                       </span>
                       <Show when={message.agent}>
-                        <AgentBadge />
+                        <AgentBadge connection={message.connection_name} />
                       </Show>
                       <time>
                         {new Date(message.created_at).toLocaleString(undefined, {
