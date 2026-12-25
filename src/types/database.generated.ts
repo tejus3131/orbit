@@ -1427,6 +1427,9 @@ isOneToOne: false
 "my_board_ids":
 { Args: Record<PropertyKey, never>; Returns: string[]
                            },
+"my_waiting_cards":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
 "my_workspace_ids":
 { Args: Record<PropertyKey, never>; Returns: string[]
                            },

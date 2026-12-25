@@ -22,7 +22,7 @@ export const notificationsTools: ToolDef[] = [
   },
   {
     name: 'list_notifications',
-    description: `Your notifications (mentions, assignments, invites, access requests), newest first, with display names for actor/subject. Returns { items, next_cursor } — pass next_cursor as cursor to page through. ${UNTRUSTED_NOTE}`,
+    description: `Your notifications (mentions, assignments, cards that wait for your human, invites, access requests), newest first, with display names for actor/subject. Returns { items, next_cursor } — pass next_cursor as cursor to page through. ${UNTRUSTED_NOTE}`,
     inputSchema: {
       type: 'object',
       properties: {

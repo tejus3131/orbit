@@ -64,7 +64,8 @@ export type NotifyKind =
   | 'team_added'
   | 'team_removed'
   | 'workspace_purged'
-  | 'invite';
+  | 'invite'
+  | 'waiting';
 
 export type NewNotification = {
   userId: string;
@@ -245,6 +246,14 @@ function payloadFor(row: NewNotification, ctx: Ctx, recipient: string): PushPayl
         body: row.body ?? '',
         url: '/home',
         tag: 'workspace_purged',
+      };
+    case 'waiting':
+      // Written by the card's own trigger (0161), so it never rides this path.
+      return {
+        title: `${ctx.actorName} needs you on ${where}`,
+        body: fallbackBody,
+        url: ctx.url,
+        tag: row.cardId ?? row.kind,
       };
     case 'invite':
       return {

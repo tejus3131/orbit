@@ -4,11 +4,12 @@
 import { actorOf } from './notification-text';
 import type { NotificationRow } from './notifications';
 
-export type InboxFilter = 'all' | 'mentions' | 'assigned' | 'requests' | 'invites';
+export type InboxFilter = 'all' | 'waiting' | 'mentions' | 'assigned' | 'requests' | 'invites';
 
 export const INBOX_FILTERS: { id: InboxFilter; label: string; kinds: NotificationRow['kind'][] }[] =
   [
     { id: 'all', label: 'Everything', kinds: [] },
+    { id: 'waiting', label: 'Waiting for you', kinds: ['waiting'] },
     { id: 'mentions', label: 'Mentions', kinds: ['mention'] },
     { id: 'assigned', label: 'Assigned', kinds: ['assignment'] },
     {

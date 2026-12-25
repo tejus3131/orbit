@@ -50,4 +50,12 @@ describe('an agent', () => {
   it('of someone else is theirs', () => {
     expect(notificationLine(mention, 'me').text).toBe('Tejus’s agent mentioned you on #12');
   });
+
+  it('that waits for you says what it asks', () => {
+    const waiting = { ...row('waiting' as never, 'Ship it?'), agent: true, card_number: 12 };
+    expect(notificationLine(waiting, 'a1')).toEqual({
+      text: 'Your agent needs you on #12',
+      detail: 'Ship it?',
+    });
+  });
 });

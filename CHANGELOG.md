@@ -14,6 +14,9 @@ fixes bumps the patch.
   description, priority, people, tags and links. What you typed is kept if you
   close it. It replaces the `+ Add card` under each list, and `C` opens it on
   the list you point at
+- When a card starts to wait for you, or an agent asks you something, you get a
+  notification. It goes once anyone has answered
+- Home lists every card that waits for you, on any board, and you answer there
 - Agents can also create a card with its assignees in one call
 - Cards can take a colour by priority. It is off until you turn it on in
   Appearance, and only you see it

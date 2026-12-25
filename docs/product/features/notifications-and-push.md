@@ -17,7 +17,7 @@ quiet, and each chat can be set to as loud or quiet as I like."
   `mention`, `assignment`, `comment`, `access_request`,
   `access_provided`, `access_denied`, `access_granted`,
   `access_revoked`, `role_changed`, `chat`, `team_added`,
-  `team_removed`, `workspace_purged`, `invite`.
+  `team_removed`, `workspace_purged`, `invite`, `waiting` (`0161`).
 - **Private:** each row belongs to one account (`account_id`) and points
   at the event that caused it. Team mentions fan out to one row per
   member, all on one event. Losing a board hides what was said about it;
@@ -31,6 +31,12 @@ quiet, and each chat can be set to as loud or quiet as I like."
   works for, by the same rules and levels as a teammate's, and reads
   "Your agent …". **Settings → Notifications → Your agents** turns it off
   (`status_settings.agent_notices`, on by default).
+- **A card that waits** (`0161`): when a card starts to need a person, or an
+  agent asks another question on it, whoever is on the card and the person
+  the agent works for are told, if they can see the board. One unread row per
+  card, saying the newest question. When the card no longer waits, the row is
+  read for everyone. The card's own trigger writes it, so it shows in the
+  bell, as a toast and with the sound, and sends no push.
 - **Loudness** (`src/server/notify.ts`, `0024`):
   - mentions and direct notifications: toast, chime, and push
   - `chat` rows (a chat at level `all`): quiet, never pushed, in a

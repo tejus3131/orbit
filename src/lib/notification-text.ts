@@ -64,6 +64,11 @@ export function notificationLine(
         text: `${actor} commented on ${where}`,
         detail: [row.card_title, board].filter(Boolean).join(' · '),
       };
+    case 'waiting':
+      return {
+        text: `${actor} needs you on ${where}`,
+        detail: row.body ?? row.card_title ?? board,
+      };
     case 'access_request':
       return {
         text: row.subject_team_id

@@ -59,7 +59,8 @@ board but is never lost, and I can bring it back."
   change is in the activity. The mark goes when a person comments, moves the
   card to another list or clears it, and when the card is resolved. An
   agent's own comment or move leaves it: triggers on the tables decide, so
-  every way of writing counts. Nobody is notified.
+  every way of writing counts. Whoever is on the card, and the person the
+  agent works for, are told (`0161`).
 - **Questions** (`0159`): `cards.questions` holds what agents asked, with 2 to
   4 choices, one of them recommended. Asking marks the card as needing a
   person. A click, or the person's own words, posts that person's comment
