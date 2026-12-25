@@ -281,12 +281,11 @@ textarea:where(:not([data-orb])) {
 }
 /* ── Entities in text (#264) ──────────────────────────────────────────
    A person, card, board or tag looks the same in descriptions, comments,
-   chat, the timeline and the composer, and like EntityChip on a card face.
+   chat and the composer, and like EntityChip on a card face.
    The prefix (@, #, "Board ›") tells them apart, not colour. The border
    keeps a chip visible inside a tinted message bubble. */
 .prose-card
   :is(a[data-card-ref], .orb-mention, .orb-all-ref, .orb-board-ref, .orb-card-ref, .orb-tag-ref),
-.orb-timeline :is(.orb-mention, .orb-tag-ref, .orb-backlink),
 .orb-chip-all,
 .orb-chip-user,
 .orb-chip-card,
@@ -297,14 +296,12 @@ textarea:where(:not([data-orb])) {
   :is(a[data-card-ref], .orb-mention, .orb-all-ref, .orb-board-ref, .orb-card-ref, .orb-tag-ref) {
   @apply inline-flex max-w-full items-center text-[0.9em];
 }
+/* In the timeline a line is mostly names: plain words, not a row of boxes. */
 .orb-timeline :is(.orb-mention, .orb-tag-ref, .orb-backlink) {
-  @apply cursor-pointer;
+  @apply cursor-pointer font-medium text-orb-text no-underline hover:underline;
 }
-/* ── The card timeline's chips (people, tags, priority) ─────────────
-   Same visual language as the markdown chips, tuned for the trail's
-   small text: hover raises the detail card, click routes. */
 .orb-timeline .orb-prio-ref {
-  @apply inline cursor-pointer rounded-md bg-neutral-100 px-1 py-0.5 font-semibold uppercase tracking-wide text-neutral-500 hover:bg-neutral-200 dark:bg-neutral-800 dark:text-neutral-400 dark:hover:bg-neutral-700;
+  @apply cursor-pointer font-medium capitalize text-orb-text hover:underline;
 }
 /* The deep-linked chat message (?chat=<message-id>) flashes briefly so
    the click-through lands on something visible. */
@@ -313,7 +310,7 @@ textarea:where(:not([data-orb])) {
 }
 /* ── The trail's collapsed description diff (GitHub-style from/to) ────── */
 .orb-diff-toggle {
-  @apply cursor-pointer rounded-md bg-neutral-100 px-1 py-0.5 font-semibold text-neutral-600 hover:bg-neutral-200 dark:bg-neutral-800 dark:text-neutral-300 dark:hover:bg-neutral-700;
+  @apply cursor-pointer rounded-orb-xs font-medium text-orb-accent-text hover:underline;
 }
 .orb-diff-row {
   @apply flex gap-2 whitespace-pre-wrap break-words px-2 py-0.5 font-mono;

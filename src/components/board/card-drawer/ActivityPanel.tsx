@@ -1,11 +1,15 @@
 // The card's Activity tab: every change to the card, by whom. Render-only:
 // the engine stays with the drawer.
-import { For, Show } from 'solid-js';
+import { For, Show, createMemo } from 'solid-js';
 
 import { useOffline } from '../../../lib/use-offline';
 import { createWindowList } from '../../../lib/create-window-list';
 import type { CardEventRow } from '../../../lib/boards';
 import { TimelineRow } from './timeline-text';
+import { trailLines } from './trail';
+
+/** A row's height in px until the first rows are measured. */
+const ROW = 32;
 
 export function ActivityPanel(props: {
   events: CardEventRow[];
@@ -19,6 +23,7 @@ export function ActivityPanel(props: {
    *  (live or saved): the placeholder says "needs a connection" instead
    *  of pretending the card has no history. */
   activityNeedsConnection: boolean;
+  meId: string | null;
   onBodyClick: (event: MouseEvent) => void;
   onBodyHover: (event: MouseEvent) => void;
 }) {
@@ -31,14 +36,15 @@ export function ActivityPanel(props: {
   // scroll position. This panel div IS the scroller — the window math
   // subtracts the list's own offset (title, description above), so the
   // window opens on the rows the reader is actually looking at.
+  const lines = createMemo(() => trailLines(props.timelineRows));
   let scrollerEl: HTMLDivElement | null = null;
   let trailEl: HTMLOListElement | null = null;
   const trail = createWindowList({
-    rows: () => props.timelineRows,
+    rows: lines,
     viewport: () => scrollerEl,
     list: () => trailEl,
-    estimate: 28,
-    gap: 4, // gap-1
+    estimate: ROW,
+    gap: 0,
     rowSelector: '[data-timeline-row]',
   });
   return (
@@ -71,27 +77,11 @@ export function ActivityPanel(props: {
             </Show>
           }
         >
-          {/* #225 — the trail reads oldest→newest, so older pages go on
-              top; the button hides once the trail ran out. */}
-          <div class="flex items-center gap-2">
-            <Show when={!props.loadingEarlier && !props.noMoreEarlier && !offline()}>
-              <button
-                type="button"
-                class="text-orb-xs font-medium text-orb-accent-text hover:underline"
-                onClick={() => void props.loadEarlier()}
-              >
-                ↑ Load earlier
-              </button>
-            </Show>
-            <Show when={props.loadingEarlier}>
-              <span class="text-orb-xs text-orb-text-3">Loading…</span>
-            </Show>
-          </div>
           <ol
             ref={(el) => {
               trailEl = el;
             }}
-            class="orb-timeline flex flex-col gap-1 border-l border-orb-line-2 pl-3"
+            class="orb-timeline flex flex-col [&>li:first-child>h3]:pt-0"
             onClick={props.onBodyClick}
             onMouseOver={props.onBodyHover}
           >
@@ -103,18 +93,36 @@ export function ActivityPanel(props: {
               <li
                 aria-hidden="true"
                 class="shrink-0"
-                style={{ height: `${trail.rendered().start * 28}px` }}
+                style={{ height: `${trail.rendered().start * ROW}px` }}
               />
             </Show>
-            <For each={trail.rendered().slice}>{(row) => <TimelineRow row={row} />}</For>
-            <Show when={trail.rendered().end < props.timelineRows.length}>
+            <For each={trail.rendered().slice} keyed={(line) => line.row.id}>
+              {(line) => <TimelineRow line={line()} meId={props.meId} />}
+            </For>
+            <Show when={trail.rendered().end < lines().length}>
               <li
                 aria-hidden="true"
                 class="shrink-0"
-                style={{ height: `${(props.timelineRows.length - trail.rendered().end) * 28}px` }}
+                style={{ height: `${(lines().length - trail.rendered().end) * ROW}px` }}
               />
             </Show>
           </ol>
+          {/* #225 — older pages go below; the button hides once the trail
+              ran out. */}
+          <div class="flex items-center gap-2 pt-orb-2">
+            <Show when={!props.loadingEarlier && !props.noMoreEarlier && !offline()}>
+              <button
+                type="button"
+                class="text-orb-xs font-medium text-orb-accent-text hover:underline"
+                onClick={() => void props.loadEarlier()}
+              >
+                Load earlier
+              </button>
+            </Show>
+            <Show when={props.loadingEarlier}>
+              <span class="text-orb-xs text-orb-text-3">Loading…</span>
+            </Show>
+          </div>
         </Show>
       </div>
     </div>
