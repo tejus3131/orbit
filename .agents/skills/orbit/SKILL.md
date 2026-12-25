@@ -207,6 +207,8 @@ screen, so:
   "who has card 12?". Never show a panel for your own reading, after a change
   you made, or in a run nobody is watching.
 - One panel for one request. Don't repeat in words what it shows.
+- View `people` shows a workspace's members. A role or removal they pick there is
+  confirmed by them in Orbit: it is not done until then.
 - "No panels" means none from then on. If the call is refused, panels are off
   for this connection: answer in words and don't ask them to turn it on.
 - They may change things in the panel, and answer your question there. Read a

@@ -39,6 +39,8 @@ fixes bumps the patch.
   at once and look for news after. Agent calls take less time too, because they
   now run next to the database
 - A panel that can't count your clicks as yours says which setting changes that
+- A people panel: see who is in a workspace, pick a new role or a removal, and
+  confirm it once in Orbit
 - Panels read ahead: a board or card you are likely to open is there before you
   click, and is checked for changes as you look at it
 - When you connect an app, **Everything** includes panels, and **Across your

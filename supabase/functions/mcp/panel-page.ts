@@ -105,7 +105,8 @@ h1:focus-visible{outline:none}
   /** What was read, by view: drawn at once the next time, and then checked. */
   const known = new Map(), tried = new Set();
   const key = (view, id) => view + ' ' + (id || '');
-  const wish = (view, id) => ({ view, ...(id ? { [view === 'board' ? 'board_id' : 'card_id']: id } : {}) });
+  const wish = (view, id) => ({ view, ...(id ? { [{ board: 'board_id', people: 'workspace_id' }[view] || 'card_id']: id } : {}) });
+  const idOf = (want) => want.board_id || want.card_id || want.workspace_id;
   /** The lists a card can move to, by board: they seldom change. */
   const boardLists = new Map();
   /** An app connected before panel_load refuses it: read piece by piece. */
@@ -113,6 +114,7 @@ h1:focus-visible{outline:none}
     boards: () => call('list_boards', { limit: 100 }),
     my_work: () => call('search', { type: 'card', assignee: 'me', limit: 50 }),
     waiting: () => call('list_waiting_cards', {}),
+    people: ({ workspace_id }) => call('show_panel', { view: 'people', workspace_id }),
     board: async ({ board_id }) => {
       const cards = await call('get_cards', { board_id, limit: 100, include_description: true });
       return { ...(await call('get_board', { board_id })), cards: cards.items, next_cursor: cards.next_cursor };
@@ -151,7 +153,7 @@ h1:focus-visible{outline:none}
       void settle();
       items = [];
       for (const want of wants) {
-        const place = { view: want.view, id: want.board_id || want.card_id };
+        const place = { view: want.view, id: idOf(want) };
         try { items.push({ ...place, data: await pieces[want.view](want) }); } catch (error) { items.push({ ...place, error: error.message }); }
       }
     }
@@ -345,10 +347,49 @@ h1:focus-visible{outline:none}
     if (settings && canOpen) button(line, 'Open its settings', () => openLink(settings), 'link');
   };
 
+  /** The workspace of these boards, when it is one. */
+  const only = (data) => {
+    const all = [...new Set(data.items.map((board) => board.workspace_id).filter(Boolean))];
+    return all.length === 1 ? all : [];
+  };
+  const ROLES = { owner: 'Owner', admin: 'Admin', member: 'Member' };
+
   const views = {
+    people: {
+      load: (id) => pullOne('people', id),
+      title: (data) => (data.items.length ? 'People · ' + data.items.length + (data.next_cursor ? '+' : '') : 'People'),
+      draw(view, data, place) {
+        const mine = (data.items.find((one) => one.id === data.me) || {}).workspace_role;
+        const leads = mine === 'owner' || mine === 'admin';
+        // Orbit asks once more, and does it: a panel only opens the question.
+        const ask = (one, change) => openLink(data.people_url + '?person=' + one.person_id + '&change=' + change);
+        if (leads) add(view, 'p', canOpen ? 'You confirm every change in Orbit.' : 'Change roles in Orbit: ' + data.people_url, 'soft');
+        some(view, data.items, (parent, one) => {
+          const name = one.display_name || one.email;
+          const box = add(parent, 'div', '', 'row');
+          add(box, 'strong', name + (one.id === data.me ? ' (you)' : ''));
+          if (one.email !== name) add(box, 'p', one.email, 'soft');
+          const may = leads && canOpen && one.person_id && one.id !== data.me && (one.workspace_role !== 'owner' || mine === 'owner');
+          if (!may) return add(box, 'p', ROLES[one.workspace_role], 'soft');
+          const bar = add(box, 'div', '', 'bar');
+          const role = add(bar, 'select');
+          role.setAttribute('aria-label', 'Role of ' + name);
+          for (const [value, label] of Object.entries(ROLES))
+            if (value !== 'owner' || mine === 'owner') add(role, 'option', label).value = value;
+          role.value = one.workspace_role;
+          role.addEventListener('change', () => {
+            const wanted = role.value;
+            // Nothing has changed yet.
+            role.value = one.workspace_role;
+            void ask(one, wanted);
+          });
+          if (one.workspace_role !== 'owner') button(bar, 'Remove…', () => ask(one, 'remove'));
+        }, place, 'all');
+      },
+    },
     boards: {
       load: () => pullOne('boards'),
-      next: (data) => data.items.map((board) => wish('board', board.id)),
+      next: (data) => [...data.items.slice(0, 5).map((board) => wish('board', board.id)), ...only(data).map((id) => wish('people', id))],
       atOnce: 3,
       title: () => 'Your boards',
       draw(view, data, place) {
@@ -358,6 +399,7 @@ h1:focus-visible{outline:none}
           add(row, 'strong', board.name);
           if (board.your_access === 'view') add(row, 'span', 'You can look, not change', 'soft');
         }, place, 'all');
+        for (const id of canCall ? only(data) : []) button(add(view, 'div', '', 'bar'), 'People', () => go('people', id, 'People'));
       },
     },
     board: {
@@ -609,13 +651,13 @@ h1:focus-visible{outline:none}
     if (!bundles || !canCall || !view.next || !place.data) return;
     for (let round = 0; round < 2; round++) {
       const wants = view.next(place.data, place).slice(0, FIRST).filter((want) => {
-        const id = key(want.view, want.board_id || want.card_id);
+        const id = key(want.view, idOf(want));
         return !known.has(id) && !tried.has(id);
       }).slice(0, view.atOnce || FIRST);
       // A click made meanwhile goes first.
       await new Promise((resolve) => setTimeout(resolve, 200));
       if (!wants.length || mine !== turn) return;
-      for (const want of wants) tried.add(key(want.view, want.board_id || want.card_id));
+      for (const want of wants) tried.add(key(want.view, idOf(want)));
       await pull(wants).catch(() => {});
       if (mine !== turn) return;
     }
@@ -648,7 +690,7 @@ h1:focus-visible{outline:none}
     try {
       const data = read(result);
       if (!views[data.view]) throw new Error('This panel does not know what to show. Reconnect Orbit and ask again.');
-      const id = data.view === 'card' ? data.id : data.view === 'board' ? data.board.id : undefined;
+      const id = data.view === 'card' ? data.id : data.view === 'board' ? data.board.id : data.workspace_id;
       trail.splice(0, trail.length, { view: data.view, id });
       // An app draws a panel again from the answer it kept, days later. It is
       // shown at once, but nothing can be changed or answered until it is read

@@ -298,8 +298,12 @@ async function protocolCases(): Promise<void> {
   });
 
   await run(group, 'every view of show_panel answers, and names itself', async () => {
-    const ids = { board: { board_id: world.board }, card: { card_id: world.card } };
-    for (const view of ['boards', 'board', 'card', 'my_work', 'waiting']) {
+    const ids = {
+      board: { board_id: world.board },
+      card: { card_id: world.card },
+      people: { workspace_id: world.ws1 },
+    };
+    for (const view of ['boards', 'board', 'card', 'my_work', 'waiting', 'people']) {
       const args = { view, ...ids[view as keyof typeof ids] };
       const result = await callTool(tokens.all!, 'show_panel', args);
       if (result.isError || (result.data as { view?: string } | null)?.view !== view) {

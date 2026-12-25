@@ -23,6 +23,8 @@ import { MembersList } from '../../../components/members/MembersList';
 import { PendingInvites } from '../../../components/members/PendingInvites';
 import { TeamsList } from '../../../components/members/TeamsList';
 
+const CHANGES = ['owner', 'admin', 'member', 'remove'] as const;
+
 const failed = (message: string | null) => {
   if (message) showToast({ message, tone: 'danger' });
 };
@@ -31,12 +33,17 @@ export default function PeoplePage(props: RouteProps<'/w/:workspaceId/people'>) 
   const sync = createMembersSync(props);
   const entities = useEntities();
   const offline = useOffline();
-  const [search, setSearch] = useSearchParams<{ tab?: string }>();
+  const [search, setSearch] = useSearchParams<{ tab?: string; person?: string; change?: string }>();
   const [inviting, setInviting] = createSignal(false);
   const [creating, setCreating] = createSignal(false);
 
   const tab = () =>
     search.tab === 'teams' || (search.tab === 'invites' && sync.isAdmin()) ? search.tab : 'members';
+  /** A role or removal prepared in an AI app's panel: the list asks about it. */
+  const asked = () => {
+    const change = CHANGES.find((one) => one === search.change);
+    return search.person && change ? { personId: search.person, change } : null;
+  };
   const count = (stored: unknown[], slice: unknown[]) => stored.length || slice.length;
 
   return (
@@ -116,6 +123,10 @@ export default function PeoplePage(props: RouteProps<'/w/:workspaceId/people'>) 
                       meId={sync.me()?.id ?? null}
                       isAdmin={sync.isAdmin}
                       isOwner={sync.isOwner}
+                      asked={asked()}
+                      onAsked={() =>
+                        setSearch({ person: undefined, change: undefined }, { replace: true })
+                      }
                       onError={failed}
                       onRunOp={sync.runOp}
                     />
