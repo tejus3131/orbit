@@ -50,6 +50,9 @@ h1:focus-visible{outline:none}
 .main{background:#f2cf4a;border-color:#f2cf4a;color:#1b1a18;font-weight:600}
 .link{border:0;padding:4px 0;color:var(--soft);text-decoration:underline}
 #say{margin:0 0 8px}
+.wait{position:relative}
+.wait>*,.later{visibility:hidden}
+.wait::after{content:'Checking…';position:absolute;left:0;top:50%;font-size:12px;color:var(--soft)}
 </style>
 </head>
 <body>
@@ -59,7 +62,7 @@ h1:focus-visible{outline:none}
 <script>
 (() => {
   const host = window.parent, waiting = new Map(), trail = [], did = [];
-  let nextId = 1, turn = 0, canOpen = false, canCall = false, canTell = false, code = null, asked = null, away = false, settings = null, told = false, bundles = true;
+  let nextId = 1, turn = 0, canOpen = false, canCall = false, canTell = false, code = null, asked = null, away = false, settings = null, told = false, checked = false, bundles = true;
   const $ = (id) => document.getElementById(id);
   const post = (message) => host.postMessage({ jsonrpc: '2.0', ...message }, '*');
   const ask = (method, params) => new Promise((resolve, reject) => {
@@ -87,7 +90,7 @@ h1:focus-visible{outline:none}
   const press = async (args) => {
     const result = await ask('tools/call', { name: 'panel_click', arguments: args });
     settings = (result._meta && result._meta['orbit/settings']) || null;
-    told = true;
+    if (settings) told = true;
     // A refused click throws here, and leaves its code good.
     const data = read(result);
     take(result);
@@ -98,10 +101,14 @@ h1:focus-visible{outline:none}
     if (!canCall) return Promise.resolve();
     if (!asked) {
       code = null;
-      asked = press({}).catch(() => {});
+      told = checked = false;
+      asked = press({}).catch(() => {}).then(() => { checked = true; });
     }
     return asked;
   };
+  /** Not known yet: whether this is still so, and whether clicks count. Until
+   *  then a panel offers neither answer, and keeps the room for the buttons. */
+  const pending = (place) => canCall && !place.failed && (!!place.old || !checked);
   /** What was read, by view: drawn at once the next time, and then checked. */
   const known = new Map(), tried = new Set();
   const key = (view, id) => view + ' ' + (id || '');
@@ -133,7 +140,7 @@ h1:focus-visible{outline:none}
     if (bundles) {
       const first = !asked;
       let done;
-      if (first) { code = null; asked = new Promise((resolve) => { done = resolve; }); }
+      if (first) { code = null; told = checked = false; asked = new Promise((resolve) => { done = resolve; }); }
       try {
         const result = await ask('tools/call', { name: 'panel_load', arguments: { wants, ...(first ? { code: true } : {}) } });
         const text = JSON.stringify(result.content || '');
@@ -146,7 +153,7 @@ h1:focus-visible{outline:none}
         if (error.code === undefined) throw error;
         bundles = false;
       } finally {
-        if (first) { if (!bundles) asked = null; done(); }
+        if (first) { if (bundles) checked = true; else asked = null; done(); }
       }
     }
     if (!items) {
@@ -290,8 +297,9 @@ h1:focus-visible{outline:none}
     add(row, 'span', facts.filter(Boolean).join(' · '), 'soft');
     if (card.status_line) add(row, 'p', card.status_line);
   };
-  /** With cardId the person can answer here; without, they read. */
-  const questions = (parent, list, cardId) => {
+  /** With cardId the person can answer here; without, they read. Held: it is
+   *  not known yet which. */
+  const questions = (parent, list, cardId, held) => {
     for (const one of list || []) {
       add(parent, 'p', one.question);
       if ('answer' in one) {
@@ -302,15 +310,16 @@ h1:focus-visible{outline:none}
         continue;
       }
       const label = (choice) => (choice === one.recommended ? choice + ' (recommended)' : choice);
-      if (!cardId) {
+      if (!cardId && !held) {
         const choices = add(parent, 'ul');
         for (const choice of one.choices || []) add(choices, 'li', label(choice));
         continue;
       }
       const answer = (text) => act('answer_question', { card_id: cardId, question_id: one.question_id, answer: text }, () => 'Answered.', 'answered question ' + one.question_id + ' on card ' + cardId, () => said.set(one.question_id, text));
-      const choices = add(parent, 'div', '', 'bar');
+      const at = held ? add(parent, 'div', '', 'wait') : parent;
+      const choices = add(at, 'div', '', 'bar');
       for (const choice of one.choices || []) button(choices, label(choice), () => answer(choice), choice === one.recommended ? 'main' : '');
-      const own = add(add(parent, 'div', '', 'bar entry'), 'input');
+      const own = add(add(at, 'div', '', 'bar entry'), 'input');
       own.maxLength = 2000;
       entry(own, 'Or answer in your own words', 'Send', answer);
     }
@@ -343,8 +352,10 @@ h1:focus-visible{outline:none}
   /** Why there is no button to answer with, and where to change that. */
   const whyNot = (parent) => {
     if (code || !canCall || !told) return;
+    // Orbit sends the code or this link. Neither came: the app left it out.
+    if (!settings) return add(parent, 'p', 'This app can’t count your clicks as yours yet, so answer in Orbit. Changing its settings won’t help.', 'soft');
     const line = add(parent, 'p', 'To answer right here, turn on “Count my clicks there as mine” for this connection, under Panels. ', 'soft');
-    if (settings && canOpen) button(line, 'Open its settings', () => openLink(settings), 'link');
+    if (canOpen) button(line, 'Open its settings', () => openLink(settings), 'link');
   };
 
   /** The workspace of these boards, when it is one. */
@@ -471,9 +482,10 @@ h1:focus-visible{outline:none}
         add(view, 'p', facts.filter(Boolean).join(' · '), 'soft');
         if (card.status_line) add(view, 'p', card.status_line);
         const open = (card.questions || []).filter((one) => !('answer' in one));
-        const answers = mayEdit && !card.resolved_at && code;
-        if ((card.questions || []).length) questions(add(view, 'div', '', 'box'), card.questions, answers && card.id);
-        if (open.length && mayEdit && !card.resolved_at) whyNot(view);
+        const held = pending(place) && card.your_access === 'edit' && !card.resolved_at;
+        const answers = !held && mayEdit && !card.resolved_at && code;
+        if ((card.questions || []).length) questions(add(view, 'div', '', 'box'), card.questions, answers && card.id, held);
+        if (open.length && !held && mayEdit && !card.resolved_at) whyNot(view);
         if (partly) add(view, 'p', 'Loading the rest…', 'soft');
         if (card.description) add(view, 'p', card.description, 'text');
         for (const link of card.links || [])
@@ -481,7 +493,7 @@ h1:focus-visible{outline:none}
           else add(view, 'p', link.url, 'soft');
 
         const bar = add(view, 'div', '', 'bar');
-        orbitLink(bar, card, open.length && !answers ? 'Answer in Orbit' : 'Open in Orbit', open.length && !answers ? 'main' : '');
+        orbitLink(bar, card, open.length && !answers && !held ? 'Answer in Orbit' : 'Open in Orbit', open.length && !answers && !held ? 'main' : '');
         if (mayEdit && card.resolved_at)
           button(bar, 'Reopen', () => act('unresolve_card', { card_id: card.id }, () => 'Reopened.', 'reopened card ' + card.id, (data) => { data.card.resolved_at = null; }));
         if (mayEdit && !card.resolved_at) {
@@ -563,33 +575,34 @@ h1:focus-visible{outline:none}
         return left ? 'Waiting for you · ' + left : 'Waiting for you';
       },
       draw(view, data, place) {
-        const live = code && !place.old;
+        const checking = pending(place), live = code && !checking;
         if (!data.items.some(stillWaits)) add(view, 'p', data.items.length ? 'All answered.' : 'Nothing waits for you.', 'soft');
-        else if (data.items.some((card) => stillWaits(card) && card.can_edit)) whyNot(view);
+        else if (data.items.some((card) => stillWaits(card) && card.can_edit) && !checking) whyNot(view);
         for (const card of data.items) {
           const box = add(view, 'div', '', 'box');
           add(box, 'strong', card.title);
           add(box, 'p', '#' + card.number + ' · ' + card.board_name, 'soft');
           if (card.status_line) add(box, 'p', card.status_line);
+          const held = checking && card.can_edit && stillWaits(card);
           const answers = live && card.can_edit && isOpen(card);
-          questions(box, card.questions, answers && card.id);
+          questions(box, card.questions, answers && card.id, held);
           if (card.settled) add(box, 'p', card.settled).style.fontWeight = '600';
-          const here = live && card.can_edit && stillWaits(card) && !isOpen(card);
+          const here = (live || held) && card.can_edit && stillWaits(card) && !isOpen(card);
           const finish = (words) => (now) => {
             const one = now.items.find((other) => other.id === card.id);
             one.settled = words;
             settled.set(card.id, one);
           };
           if (here) {
-            const reply = add(add(box, 'div', '', 'bar entry'), 'input');
+            const reply = add(add(held ? add(box, 'div', '', 'wait') : box, 'div', '', 'bar entry'), 'input');
             reply.maxLength = 2000;
             entry(reply, 'Write a reply', 'Reply', (text) =>
               act('add_comment', { card_id: card.id, body: text }, () => 'Replied.', 'replied on card ' + card.id, finish('You replied: ' + text)));
           }
           const bar = add(box, 'div', '', 'bar');
-          orbitLink(bar, card, isOpen(card) && !answers ? 'Answer in Orbit' : 'Open in Orbit', stillWaits(card) && !answers && !here ? 'main' : '');
-          if (here) button(bar, 'Clear', () => clear(card.id, finish('Cleared.')));
+          orbitLink(bar, card, isOpen(card) && !answers && !held ? 'Answer in Orbit' : 'Open in Orbit', stillWaits(card) && !answers && !here && !held ? 'main' : '');
           if (canCall) button(bar, 'See the card', () => go('card', card.id, card.title, card, { your_access: card.can_edit ? 'edit' : 'view', needs_you: stillWaits(card) }));
+          if (here) button(bar, 'Clear', () => clear(card.id, finish('Cleared.')), held ? 'later' : '');
         }
       },
     },
@@ -602,14 +615,14 @@ h1:focus-visible{outline:none}
       for (const one of (card && card.questions) || [])
         if (said.has(one.question_id) && !('answer' in one)) one.answer = said.get(one.question_id);
     // Nothing new: leave the page, and whatever has the focus, alone.
-    const now = JSON.stringify([trail.length, place.view, place.id, !!code, !!place.old, data]);
+    const now = JSON.stringify([trail.length, place.view, place.id, !!code, !!place.old, pending(place), data]);
     if (now === painted && !document.querySelector('#view :disabled')) return;
     painted = now;
     const box = document.createDocumentFragment();
     const page = add(box, 'div');
     // Its own box: a view may draw itself again.
     views[place.view].draw(add(page, 'div'), data, place);
-    if (canCall && ['board', 'card'].includes(place.view)) add(page, 'p', code ? 'What you change here shows in Orbit as done by you.' : 'What you change here shows in Orbit as done by your agent.', 'soft').style.marginTop = '12px';
+    if (canCall && ['board', 'card'].includes(place.view)) add(page, 'p', code ? 'What you change here shows in Orbit as done by you.' : 'What you change here shows in Orbit as done by your agent.', pending(place) ? 'soft later' : 'soft').style.marginTop = '12px';
     $('title').textContent = views[place.view].title(data);
     $('view').replaceChildren(page);
   };
@@ -624,10 +637,13 @@ h1:focus-visible{outline:none}
   async function show(place, message, given, moved) {
     const mine = ++turn, drawn = !!place.data;
     const redraw = drawn && !!(moved || message || place.old);
+    place.failed = false;
     if (redraw) paint(place, place.data);
     if (moved && !drawn) { $('view').replaceChildren(); painted = ''; }
     if (moved) $('title').textContent = place.name || views[place.view].title(place.data || { items: [], card: {}, board: {} }) || '';
-    say(message || (place.old ? 'Checking for changes…' : redraw ? '' : 'Loading…'));
+    say(message || (place.old || redraw ? '' : 'Loading…'));
+    // In the button, not on a line of its own that would move the page twice.
+    $('refresh').textContent = place.old ? 'Checking…' : 'Refresh';
     $('back').hidden = trail.length < 2;
     $('refresh').hidden = !canCall;
     $('back').disabled = $('refresh').disabled = false;
@@ -638,11 +654,16 @@ h1:focus-visible{outline:none}
       if (place.view === 'board' || place.view === 'waiting') known.set(key(place.view, place.id), data);
       if (mine !== turn) return;
       place.old = false;
+      $('refresh').textContent = 'Refresh';
       say(message);
       if (!writing()) paint(place, data);
       void ahead(place);
     } catch (error) {
-      if (mine === turn) say(error.message);
+      if (mine !== turn) return;
+      $('refresh').textContent = 'Refresh';
+      place.failed = true;
+      if (place.data && !writing()) paint(place, place.data);
+      say(error.message);
     }
   }
   /** Read what the person is likely to open next, while they look. */
