@@ -104,6 +104,7 @@ export function BoardColumn(props: {
   // getBoundingClientRect reflects an in-flight glide, and feeding that
   // back in compounds garbage deltas (the vanish glitch). The dropHint
   // setter dedupes identical indexes, so passes run only on real moves.
+  let section: HTMLElement | undefined;
   const lastTops = new Map<string, number>();
   // Cards that left layout (the dragged source hides while its ghost
   // represents it) — measured tops would be garbage (offsetTop 0), and
@@ -113,9 +114,8 @@ export function BoardColumn(props: {
   createEffect(
     () => (props.dropHint, props.remoteDropHint, props.cards, props.dragging),
     () => {
-      const els = document.querySelectorAll<HTMLElement>(
-        `[data-column="${props.list.id}"] [data-card-id]`,
-      );
+      if (!section) return;
+      const els = section.querySelectorAll<HTMLElement>('[data-card-id]');
       const seen = new Set<string>();
       for (const el of els) {
         const id = el.dataset.cardId!;
@@ -166,9 +166,7 @@ export function BoardColumn(props: {
   // move the goalposts it is measured against, and a mid-glide dragover
   // reads the settled position, not the animating one.
   const indexAt = (clientY: number): number => {
-    const container = document.querySelector<HTMLElement>(
-      `[data-column="${props.list.id}"] [data-cards-scroll]`,
-    );
+    const container = section?.querySelector<HTMLElement>('[data-cards-scroll]');
     if (!container) return 0;
     const els = container.querySelectorAll<HTMLElement>('[data-card]');
     // The dragged source hides (display:none) but stays counted here: the
@@ -224,9 +222,7 @@ export function BoardColumn(props: {
   });
   const onCardsScroll = () => {
     if (!windowed()) return;
-    const el = document.querySelector<HTMLElement>(
-      `[data-column="${props.list.id}"] [data-cards-scroll]`,
-    );
+    const el = section?.querySelector<HTMLElement>('[data-cards-scroll]');
     if (!el) return;
     const [start, end] = windowForScroll(el.scrollTop, el.clientHeight, estimate);
     setWin((prev) => (start === prev[0] && end === prev[1] ? prev : [start, end]));
@@ -236,9 +232,7 @@ export function BoardColumn(props: {
   createEffect(
     () => [rendered().start, rendered().end, windowed()] as const,
     () => {
-      const el = document.querySelector<HTMLElement>(
-        `[data-column="${props.list.id}"] [data-cards-scroll]`,
-      );
+      const el = section?.querySelector<HTMLElement>('[data-cards-scroll]');
       if (!el) return;
       const cards = el.querySelectorAll<HTMLElement>('[data-card]');
       if (cards.length === 0) return;
@@ -267,6 +261,9 @@ export function BoardColumn(props: {
 
   return (
     <section
+      ref={(el) => {
+        section = el;
+      }}
       data-column={props.list.id}
       class={[
         'group/list relative flex flex-col rounded-orb-lg bg-orb-bg-1',
