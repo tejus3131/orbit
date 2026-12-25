@@ -1,6 +1,13 @@
-// Home's "Needs you" (journeys: Home): the bell's unread items as cards, at
-// most five. The same rows and read state as the bell; nothing else notifies.
-import { For, Show } from 'solid-js';
+// Home's "Needs you" (journeys: Home): the cards that wait for the reader,
+// answered here, then the bell's other unread items, at most five of each.
+import { For, Show, createSignal, onSettled } from 'solid-js';
+import { useNavigate } from '@solidjs/router';
+
+import { waitingCards } from '../../lib/activity';
+import { boardPath } from '../../lib/nav/addresses';
+import { createWaitingCards } from '../../lib/waiting-cards';
+import { WaitingCard } from '../board/WaitingCard';
+import { Button } from '../ui/Button';
 
 import { inboxRows } from '../../lib/inbox-rows';
 import { isRowSeen, readNotification } from '../../lib/inbox-seen';
@@ -14,11 +21,33 @@ import { useOffline } from '../../lib/use-offline';
 import { Avatar } from '../ui/Avatar';
 import { EmptyState } from '../ui/States';
 import { FOCUS } from '../ui/styles';
-import { Block, LIST } from './Block';
+import { Block, BlockFailure, LIST, createBlockRead } from './Block';
 import { shortAge } from '../../lib/inbox-groups';
 
 export function NeedsYou(props: { meId: string | null }) {
   const offline = useOffline();
+  const navigate = useNavigate();
+  // A card that starts or stops waiting changes these rows, so they say when
+  // to read again.
+  const waiting = createBlockRead(
+    () =>
+      inboxRows()
+        .filter((row) => row.kind === 'waiting' && !isRowSeen(row))
+        .map((row) => row.id)
+        .join(),
+    () => waitingCards(),
+  );
+  const { cards, mark } = createWaitingCards(waiting.data, waiting.retry);
+  const [all, setAll] = createSignal(false);
+  const shown = () => (all() ? cards() : cards().slice(0, 5));
+  // Someone who turned off notices from their agents gets no such row.
+  onSettled(() => {
+    const back = () => {
+      if (document.visibilityState === 'visible') waiting.retry();
+    };
+    document.addEventListener('visibilitychange', back);
+    return () => document.removeEventListener('visibilitychange', back);
+  });
   // Opening an item reads it, as in the bell. Some lead back to /home, where
   // reading it is all there is to do.
   // An access request stays unread until it is answered, which Home cannot do.
@@ -27,13 +56,45 @@ export function NeedsYou(props: { meId: string | null }) {
   };
   const rows = () =>
     inboxRows()
-      .filter((row) => !isRowSeen(row) && !isChatRow(row))
+      // A waiting card stands above; its row says it only when that read failed.
+      .filter(
+        (row) => !isRowSeen(row) && !isChatRow(row) && (row.kind !== 'waiting' || waiting.failed()),
+      )
       .slice(0, 5);
   return (
     <Block title="Needs you">
+      <BlockFailure
+        when={waiting.failed()}
+        what="the cards that wait for you"
+        onRetry={waiting.retry}
+      />
+      <Show when={cards().length > 0}>
+        <ul class={`mb-orb-3 ${LIST}`}>
+          <For each={shown()} keyed={(card) => card.id}>
+            {(card) => (
+              <WaitingCard
+                card={card()}
+                where={card().board_name}
+                canEdit={card().can_edit && !offline()}
+                onOpen={() => navigate(`${boardPath(card().board_id)}?card=${card().id}`)}
+                onMark={(change) => mark(card().id, change)}
+              />
+            )}
+          </For>
+        </ul>
+        <Show when={cards().length > shown().length}>
+          <Button variant="ghost" size="sm" onClick={() => setAll(true)}>
+            Show {cards().length - shown().length} more
+          </Button>
+        </Show>
+      </Show>
       <Show
         when={rows().length > 0}
-        fallback={<EmptyState icon="check-circle" title="You're caught up" />}
+        fallback={
+          <Show when={waiting.settled() && cards().length === 0}>
+            <EmptyState icon="check-circle" title="You're caught up" />
+          </Show>
+        }
       >
         <ul class={LIST}>
           <For each={rows()}>

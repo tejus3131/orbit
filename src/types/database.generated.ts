@@ -89,6 +89,26 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"agent_pushes": {
+                  Row: {
+                    "created_at": string,"notification_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"notification_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"notification_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "agent_pushes_notification_id_fkey"
+      columns: ["notification_id"]
+isOneToOne: true
+      referencedRelation: "notifications"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"api_token_events": {
                   Row: {
                     "created_at": string,"detail": NonNullable<Json>,"id": string,"kind": string,"token_id": string,"user_id": string,"workspace_id": string | null
@@ -1427,6 +1447,9 @@ isOneToOne: false
 "my_board_ids":
 { Args: Record<PropertyKey, never>; Returns: string[]
                            },
+"my_waiting_cards":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
 "my_workspace_ids":
 { Args: Record<PropertyKey, never>; Returns: string[]
                            },
@@ -1541,6 +1564,9 @@ isOneToOne: false
                            },
 "tag_event_rows":
 { Args: { "p_from"?: string,"p_limit"?: number,"p_offset"?: number,"p_query"?: string,"p_tag_id": string,"p_to"?: string }; Returns: Json
+                           },
+"take_agent_pushes":
+{ Args: Record<PropertyKey, never>; Returns: Json
                            },
 "team_is_group":
 { Args: { "p_team_id": string }; Returns: boolean

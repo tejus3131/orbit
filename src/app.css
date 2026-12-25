@@ -20,6 +20,7 @@
    inline block below maps them into Tailwind utilities. */
 @import './styles/tokens.css';
 @import './styles/motion.css';
+@import './styles/cursors.css';
 
 /* Class-based dark mode: the theme lives in the database (profiles.theme),
    applied to <html> server-side from a mirror cookie plus an inline head
@@ -485,7 +486,7 @@ html[data-left='hidden'] .orb-rail {
    priority's flag. The word stays on the card, so colour is never alone. */
 /* A click opens a card and holding it picks it up, so the fist waits a moment. */
 .orb-held:active {
-  cursor: grabbing;
+  cursor: var(--orb-cursor-grabbing, grabbing);
   transition: cursor 1ms 150ms allow-discrete;
 }
 

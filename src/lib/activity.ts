@@ -2,6 +2,7 @@
 // workspace, and what happened lately in one. RLS scopes every row.
 import { createSupabaseRequestClient } from '../server/supabase';
 import { AuthRequiredError } from './auth-required';
+import type { CardQuestion } from './card-links';
 import { offlineRead } from './offline-query';
 import { requireUser } from './require-user';
 
@@ -12,6 +13,13 @@ export type MyCard = {
   priority: string | null;
   board_id: string;
   board_name: string;
+};
+
+/** An open card that waits for the reader (0161). */
+export type WaitingRow = MyCard & {
+  status_line: string;
+  questions: CardQuestion[];
+  can_edit: boolean;
 };
 
 export type ActivityLine = {
@@ -99,6 +107,15 @@ export async function readMyCards(): Promise<MyCard[]> {
     .sort((a, b) => (rank[a.priority ?? ''] ?? 4) - (rank[b.priority ?? ''] ?? 4));
 }
 
+export async function readWaitingCards(): Promise<WaitingRow[]> {
+  'use server';
+  const supabase = createSupabaseRequestClient();
+  if (!(await requireUser(supabase))) throw new AuthRequiredError();
+  const { data, error } = await supabase.rpc('my_waiting_cards');
+  if (error) throw new Error(error.message);
+  return (data ?? []) as unknown as WaitingRow[];
+}
+
 export async function readWorkspaceActivity(
   workspaceId: string,
   before?: number,
@@ -176,6 +193,8 @@ export async function readWorkspaceActivity(
 }
 
 export const myCards = () => offlineRead<MyCard[]>('my-cards', () => readMyCards(), []);
+export const waitingCards = () =>
+  offlineRead<WaitingRow[]>('waiting-cards', () => readWaitingCards(), []);
 /** `onLive` gets the server's answer when it comes, late or not. */
 export const workspaceActivity = (workspaceId: string, onLive?: (lines: ActivityLine[]) => void) =>
   offlineRead<ActivityLine[]>(

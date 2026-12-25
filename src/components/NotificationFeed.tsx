@@ -273,7 +273,10 @@ export function NotificationFeed() {
                   }
                 >
                   <span class="mt-0.5 block truncate text-xs text-neutral-400">
-                    {[toast.card_title, toast.board_name].filter(Boolean).join(' · ')}
+                    {toast.kind === 'waiting'
+                      ? // What it asks, so you can tell if it can wait.
+                        notificationLine(toast, null).detail
+                      : [toast.card_title, toast.board_name].filter(Boolean).join(' · ')}
                   </span>
                 </Show>
               </button>

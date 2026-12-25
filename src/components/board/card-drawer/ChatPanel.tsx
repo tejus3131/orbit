@@ -131,7 +131,9 @@ export function ChatPanel(props: {
           <ul class="flex flex-col gap-3 py-1">
             <For each={props.comments}>
               {(comment) => {
-                const mine = () => comment.author_id !== null && comment.author_id === props.myId;
+                const fromMe = () => comment.author_id !== null && comment.author_id === props.myId;
+                // Your side is what you typed: your agent speaks from the other one.
+                const mine = () => fromMe() && !comment.agent;
                 return (
                   <li
                     data-comment-id={comment.id}
@@ -143,7 +145,7 @@ export function ChatPanel(props: {
                         class={`flex items-center gap-2 text-orb-xs text-orb-text-3 ${mine() ? 'flex-row-reverse' : ''}`}
                       >
                         <span class="font-semibold text-orb-text-2">
-                          {whoDid(comment.author, mine(), comment.agent)}
+                          {whoDid(comment.author, fromMe(), comment.agent)}
                         </span>
                         <Show when={comment.agent}>
                           <AgentBadge connection={comment.connection_name} />

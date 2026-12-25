@@ -14,6 +14,11 @@ fixes bumps the patch.
   description, priority, people, tags and links. What you typed is kept if you
   close it. It replaces the `+ Add card` under each list, and `C` opens it on
   the list you point at
+- When a card starts to wait for you, or an agent asks you something, you get a
+  notification. It goes once anyone has answered
+- Your phone and desktop also get what agents tell you: a question, a mention, a
+  comment or an assignment
+- Home lists every card that waits for you, on any board, and you answer there
 - Agents can also create a card with its assignees in one call
 - Cards can take a colour by priority. It is off until you turn it on in
   Appearance, and only you see it
@@ -32,6 +37,9 @@ fixes bumps the patch.
   what it shows with a click, and closes when you leave
 - Names say who did it everywhere: You, Your agent, or Priya's agent, with an Agent
   tag
+- In chat and comments your own messages are on the right; your agent's are on the
+  left, like everyone else's
+- Orbit has its own small cursor. Appearance turns it off for a device
 - A card keeps its number, priority, comments and faces on one line at the bottom,
   with tags and links above
 - A card's Activity reads newest first, by day. It names who once for what they

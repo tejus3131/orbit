@@ -311,6 +311,62 @@ describe('CardDrawer re-arm discipline (#244)', () => {
     expect(getCardEvents).toHaveBeenLastCalledWith('c2');
   });
 
+  it('has what I typed on the right, and what my agent wrote on the left', async () => {
+    vi.mocked(getCardComments).mockResolvedValue([
+      { ...comment('typed', 'typed.'), author_id: 'u1' },
+      { ...comment('agent', 'by my agent.'), author_id: 'u1', agent: true },
+    ]);
+    const utils = render(() => (
+      <EntityContext value={createEntityStore()}>
+        <CardDrawer
+          cardId={'c9'}
+          boardId="b1"
+          clientOp={null}
+          cards={[card('c9')]}
+          members={[]}
+          workspaceId="ws1"
+          workspaceTags={[]}
+          crossCards={[]}
+          canEdit={false}
+          boardName="Board"
+          accessDelegation={false}
+          isWsAdmin={false}
+          myWsRole={null}
+          myTeamAdmin={null}
+          onAccessGranted={() => {}}
+          onTeamAccessGranted={() => {}}
+          myId="u1"
+          myAvatar={null}
+          teams={[]}
+          myName="Me"
+          onClose={() => {}}
+          onResolve={() => {}}
+          onUpdate={() => {}}
+          onPostComment={() => {}}
+          onCommentFail={() => {}}
+          onCommentArrived={() => () => {}}
+          onOpenCardRef={() => {}}
+          onHover={() => {}}
+          onOpenCrossCard={() => {}}
+          lists={[]}
+          onMark={() => {}}
+          onMove={() => {}}
+          onOpenTag={() => {}}
+        />
+      </EntityContext>
+    ));
+    await settle();
+    utils.getByRole('tab', { name: /Comments/ }).click();
+    await settle();
+    const side = (id: string) =>
+      utils.container.ownerDocument
+        .querySelector(`[data-comment-id="${id}"]`)!
+        .classList.contains('flex-row-reverse');
+    expect([side('typed'), side('agent')]).toEqual([true, false]);
+    expect(utils.getByText('Your agent')).toBeInTheDocument();
+    utils.unmount();
+  });
+
   it('offers earlier comments only when there are some, and shows all of them', async () => {
     const said = (seq: number) => ({ ...comment(`m${seq}`, `said ${seq}.`), seq });
     const all = Array.from({ length: 40 }, (_, i) => said(i + 1));

@@ -14,6 +14,7 @@ import { brand } from '../../lib/brand';
 import { ACCOUNT_SECTION_LABELS } from '../../components/frame/account-sections';
 import { ACCOUNT_SECTIONS, type AccountSection } from '../../lib/nav/addresses';
 import { Page } from '../../components/frame/Page';
+import { CursorSwitch } from '../../components/frame/CursorSwitch';
 import { SingleKeysSwitch } from '../../components/frame/SingleKeysSwitch';
 import { APP_VERSION, COMMIT_SHA } from '../../lib/version';
 import { signInHref } from '../../lib/next-path';
@@ -104,8 +105,9 @@ export default function AccountPage(props: RouteProps<'/home/:section'>) {
                         <ThemePicker theme={() => profile().theme} />
                       </Section>
                       <PriorityColorsSection on={profile().priority_colors} />
-                      <Section title="Shortcuts">
+                      <Section title="Keyboard and cursor">
                         <SingleKeysSwitch />
+                        <CursorSwitch />
                       </Section>
                     </Match>
                     <Match when={name() === 'security'}>
