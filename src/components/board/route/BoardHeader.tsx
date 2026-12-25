@@ -101,7 +101,7 @@ export function BoardHeader(props: {
           }
         >
           <Icon name="lock" />
-          <span class="max-sm:sr-only">{offline() ? 'Offline · read only' : 'View only'}</span>
+          <span class="@max-2xl:sr-only">{offline() ? 'Offline · read only' : 'View only'}</span>
         </span>
       </Show>
 
@@ -177,7 +177,7 @@ export function BoardHeader(props: {
             onClick={() => props.openPanel('needs')}
           >
             <Icon name="warning-circle" />
-            <span class="max-sm:sr-only">Needs you</span>
+            <span class="@max-2xl:sr-only">Needs you</span>
             <span class="tabular-nums">{props.waiting()}</span>
           </Button>
         </Show>
@@ -223,7 +223,7 @@ export function BoardHeader(props: {
           onClick={() => props.onNewCard()}
         >
           <Icon name="plus" />
-          <span class="max-sm:hidden">Add card</span>
+          <span class="@max-2xl:hidden">Add card</span>
         </Button>
       </Show>
     </header>
