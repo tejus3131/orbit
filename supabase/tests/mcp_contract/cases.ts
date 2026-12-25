@@ -30,6 +30,7 @@ export const ALL_TOOLS: string[] = [
   'update_board',
   'create_list',
   'update_list',
+  'move_list',
   'delete_list',
   'create_card',
   'update_card',
@@ -37,6 +38,17 @@ export const ALL_TOOLS: string[] = [
   'create_tag',
   'rename_tag',
   'merge_tags',
+  'set_card_status',
+  'ask_on_card',
+  'get_notes',
+  'set_notes',
+  'append_note',
+  'claim_card',
+  'claim_next_card',
+  'release_card',
+  'add_card_link',
+  'find_cards_by_link',
+  'remove_card_link',
   'move_card',
   'resolve_card',
   'unresolve_card',
@@ -107,6 +119,10 @@ type ErrorCase = {
 export type ToolCases = { happy: HappyCase; invalid: ErrorCase; scope: ErrorCase };
 
 // ── shared shape checks ────────────────────────────────────────────────────
+
+const PULL = 'https://github.com/acme/app/pull/12';
+/** What claim_card gave its holder, for release_card. */
+let claimToken = '';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const uuid = (data: Record<string, unknown>, key: string): string => {
@@ -268,6 +284,25 @@ export const CASES: Record<string, ToolCases> = {
     invalid: { args: () => ({ list_id: missingId(), name: 'x' }), code: 'NOT_FOUND' },
     scope: {
       args: () => ({ list_id: world.list2b, name: 'x' }),
+      token: 'readOnly',
+      code: 'OUT_OF_SCOPE',
+    },
+  },
+  move_list: {
+    happy: {
+      args: () => ({ list_id: world.list, after_list_id: world.listDel, stack: true }),
+      check: (d) => {
+        const lists = d.lists as { id: string; column: number }[];
+        const [above, below] = [world.listDel, world.list].map((id) =>
+          lists.findIndex((l) => l.id === id),
+        );
+        assert(d.moved === true && below === above + 1, 'move_list did not place the list');
+        assert(lists[above].column === lists[below].column, 'move_list did not stack the list');
+      },
+    },
+    invalid: { args: () => ({ list_id: world.list, stack: true }), code: 'VALIDATION' },
+    scope: {
+      args: () => ({ list_id: world.list2b }),
       token: 'readOnly',
       code: 'OUT_OF_SCOPE',
     },
@@ -925,6 +960,173 @@ export const CASES: Record<string, ToolCases> = {
       code: 'VALIDATION',
     },
     scope: { args: () => ({ emoji: '🚀' }), token: 'none', code: 'OUT_OF_SCOPE' },
+  },
+  set_card_status: {
+    happy: {
+      args: () => ({ card_id: world.card, line: 'Waiting for review', needs_you: true }),
+      check: (d) =>
+        assert(d.status_line === 'Waiting for review' && d.needs_you === true, 'status mismatch'),
+    },
+    invalid: { args: () => ({ card_id: world.card, line: 'x'.repeat(141) }), code: 'VALIDATION' },
+    scope: {
+      args: () => ({ card_id: world.card2b, line: 'x' }),
+      token: 'readOnly',
+      code: 'OUT_OF_SCOPE',
+    },
+  },
+  ask_on_card: {
+    happy: {
+      args: () => ({
+        card_id: world.card,
+        question: 'Ship it?',
+        choices: ['Yes', 'No'],
+        recommended: 'Yes',
+      }),
+      check: (d) => assert(d.asked === true && UUID.test(String(d.question_id)), 'not asked'),
+    },
+    invalid: {
+      args: () => ({
+        card_id: world.card,
+        question: 'Ship it?',
+        choices: ['Yes', 'No'],
+        recommended: 'Maybe',
+      }),
+      code: 'VALIDATION',
+    },
+    scope: {
+      args: () => ({
+        card_id: world.card2b,
+        question: 'Ship it?',
+        choices: ['Yes', 'No'],
+        recommended: 'Yes',
+      }),
+      token: 'readOnly',
+      code: 'OUT_OF_SCOPE',
+    },
+  },
+  get_notes: {
+    happy: {
+      args: () => ({ card_id: world.card }),
+      check: (d) => assert(d.version === 0 && d.text === '', 'notes before any were written'),
+    },
+    invalid: { args: () => ({}), code: 'VALIDATION' },
+    scope: { args: () => ({ card_id: world.card }), token: 'none', code: 'OUT_OF_SCOPE' },
+  },
+  set_notes: {
+    happy: {
+      args: () => ({ card_id: world.card, text: 'state: started', expected_version: 0 }),
+      check: (d) => assert(d.version === 1, 'the first version is 1'),
+    },
+    invalid: {
+      args: () => ({ card_id: world.card, text: 'again', expected_version: 0 }),
+      code: 'CONFLICT',
+    },
+    scope: {
+      args: () => ({ card_id: world.card2b, text: 'x', expected_version: 0 }),
+      token: 'readOnly',
+      code: 'OUT_OF_SCOPE',
+    },
+  },
+  append_note: {
+    happy: {
+      args: () => ({ board_id: world.board, text: 'a board note' }),
+      check: (d) => assert(typeof d.version === 'number', 'no version'),
+    },
+    invalid: { args: () => ({ card_id: world.card, text: '  ' }), code: 'VALIDATION' },
+    scope: {
+      args: () => ({ card_id: world.card2b, text: 'x' }),
+      token: 'readOnly',
+      code: 'OUT_OF_SCOPE',
+    },
+  },
+  add_card_link: {
+    happy: {
+      args: () => ({ card_id: world.card, url: PULL }),
+      check: (d) => {
+        const links = d.links as { url: string }[];
+        assert(d.added === true && links.length === 1 && links[0]!.url === PULL, 'no link added');
+      },
+    },
+    invalid: {
+      args: () => ({ card_id: world.card, url: 'javascript:alert(1)' }),
+      code: 'VALIDATION',
+    },
+    scope: {
+      args: () => ({ card_id: world.card2b, url: PULL }),
+      token: 'readOnly',
+      code: 'OUT_OF_SCOPE',
+    },
+  },
+  find_cards_by_link: {
+    happy: {
+      args: () => ({ url: `${PULL}/files` }),
+      check: (d) => {
+        const items = paged(d) as Record<string, unknown>[];
+        assert(items.length === 1 && items[0]!.id === world.card, 'the linked card was not found');
+        assert(items[0]!.board_id === world.board, 'the find does not say which board');
+      },
+    },
+    invalid: { args: () => ({ url: 'not a link' }), code: 'VALIDATION' },
+    scope: {
+      args: () => ({ url: PULL, board_id: world.board2 }),
+      token: 'readOnly',
+      code: 'OUT_OF_SCOPE',
+    },
+  },
+  remove_card_link: {
+    happy: {
+      args: () => ({ card_id: world.card, url: PULL }),
+      check: (d) => {
+        assert(d.removed === true && (d.links as unknown[]).length === 0, 'the link stayed');
+      },
+    },
+    invalid: { args: () => ({ card_id: missingId(), url: PULL }), code: 'NOT_FOUND' },
+    scope: {
+      args: () => ({ card_id: world.card2b, url: PULL }),
+      token: 'readOnly',
+      code: 'OUT_OF_SCOPE',
+    },
+  },
+  claim_card: {
+    happy: {
+      args: () => ({ card_id: world.card, ttl_seconds: 60, label: 'contract run' }),
+      check: (d) => {
+        claimToken = uuid(d, 'claim_token');
+        assert(d.renewed === false && typeof d.expires_at === 'string', 'claim payload mismatch');
+      },
+    },
+    invalid: { args: () => ({ card_id: world.card, ttl_seconds: 5 }), code: 'VALIDATION' },
+    scope: {
+      args: () => ({ card_id: world.card2b, ttl_seconds: 60 }),
+      token: 'readOnly',
+      code: 'OUT_OF_SCOPE',
+    },
+  },
+  release_card: {
+    happy: {
+      args: () => ({ card_id: world.card, claim_token: claimToken }),
+      check: (d) => {
+        assert(d.released === true, 'the holder could not release');
+      },
+    },
+    invalid: { args: () => ({ card_id: missingId() }), code: 'NOT_FOUND' },
+    scope: { args: () => ({ card_id: world.card2b }), token: 'readOnly', code: 'OUT_OF_SCOPE' },
+  },
+  claim_next_card: {
+    happy: {
+      args: () => ({ list_id: world.list, ttl_seconds: 60 }),
+      check: (d) => {
+        assert(d.claimed === true, 'no card was claimed');
+        uuid(d, 'claim_token');
+        assert(typeof (d.card as Record<string, unknown>).title === 'string', 'no card brief');
+      },
+    },
+    invalid: { args: () => ({ list_id: missingId(), ttl_seconds: 60 }), code: 'NOT_FOUND' },
+    scope: {
+      args: () => ({ list_id: world.list2b, ttl_seconds: 60 }),
+      token: 'readOnly',
+      code: 'OUT_OF_SCOPE',
+    },
   },
   resolve_card: {
     happy: {

@@ -109,15 +109,16 @@ export const TOOLS: { name: string; args: string; returns: string; note?: string
   },
   {
     name: 'get_cards',
-    args: 'list_id or board_id, status?, include_description?, cursor?, limit?',
+    args: 'list_id or board_id, status?, updated_since?, description_chars? or include_description?, cursor?, limit?',
     returns:
-      '{ items, next_cursor } — cards of one list or a whole board, in board order: number, title, list, priority, assignees, tags, comment count',
-    note: 'open cards only unless status is resolved or all',
+      '{ items, next_cursor } — cards of one list or a whole board, in board order: number, title, list, priority, assignees, tags, links, its status line and whether it needs a person, who has claimed it, comment count, when it last changed and the first line of the last comment',
+    note: 'open cards only unless status is resolved or all; updated_since (ISO 8601) counts comments as changes',
   },
   {
     name: 'get_card',
     args: 'card_id, or board_id + number',
-    returns: 'one card in full: description, assignees and tags with ids, board, dates',
+    returns:
+      'one card in full: description, assignees and tags with ids, board, dates, questions with their answers, notes_version when it has agent notes',
     note: 'finds resolved cards too; comes with the permission to read cards',
   },
   {
@@ -147,7 +148,18 @@ export const TOOLS: { name: string; args: string; returns: string; note?: string
   { name: 'delete_board', args: 'board_id', returns: 'retired', note: 'refuses on open cards' },
   { name: 'revive_board', args: 'board_id', returns: 'revived', note: 'undoes a retire' },
   { name: 'create_list', args: 'board_id, name', returns: 'list_id' },
-  { name: 'update_list', args: 'list_id, name?/description?', returns: '—' },
+  {
+    name: 'update_list',
+    args: 'list_id, name?/description?/resolves_cards?',
+    returns: 'the list',
+    note: 'resolves_cards: moving a card in resolves it',
+  },
+  {
+    name: 'move_list',
+    args: 'list_id, before_list_id? or after_list_id?, stack?',
+    returns: 'moved, lists in their new order',
+    note: 'stack shares the other list’s column; no other list gives it its own column',
+  },
   {
     name: 'delete_list',
     args: 'list_id',
@@ -156,9 +168,9 @@ export const TOOLS: { name: string; args: string; returns: string; note?: string
   },
   {
     name: 'create_card',
-    args: 'list_id, title, description?, priority?',
+    args: 'list_id, title, description?, priority?, tag_ids?, links?',
     returns: 'card_id, number',
-    note: 'appended to the end of the list; priority: low | medium | high | urgent',
+    note: 'appended to the end of the list; priority: low | medium | high | urgent; links: [{ url, title? }], refused when another open card of the board has one of them',
   },
   {
     name: 'update_card',
@@ -190,6 +202,67 @@ export const TOOLS: { name: string; args: string; returns: string; note?: string
     args: 'card_id, list_id, position?',
     returns: '—',
     note: 'position omitted = append at the end (atomic, concurrency-safe); explicit position is absolute (whole numbers)',
+  },
+  {
+    name: 'set_card_status',
+    args: 'card_id, line?, needs_you?',
+    returns: 'status_line, needs_you',
+    note: 'one line people read on the board, up to 140 characters, and a mark that you wait for a person; a comment, a move or a click by a person clears the mark; adds no comment',
+  },
+  {
+    name: 'ask_on_card',
+    args: 'card_id, question, choices, recommended',
+    returns: 'question_id, asked',
+    note: '2 to 4 short choices; people answer with one click or in their own words, and the answer is their comment; read it in get_card under questions',
+  },
+  {
+    name: 'get_notes',
+    args: 'card_id or board_id',
+    returns: 'text, version, updated_at, author_name, connection_name',
+    note: 'what agents keep for their next run; version 0: none yet',
+  },
+  {
+    name: 'set_notes',
+    args: 'card_id or board_id, text, expected_version',
+    returns: 'version',
+    note: 'replaces them, up to 20,000 characters; refused when they changed since expected_version; notifies nobody',
+  },
+  {
+    name: 'append_note',
+    args: 'card_id or board_id, text',
+    returns: 'version',
+    note: 'adds one line with the date and time',
+  },
+  {
+    name: 'claim_card',
+    args: 'card_id, ttl_seconds, label?, claim_token?',
+    returns: 'claim_token, expires_at, renewed',
+    note: 'says you are working on it: of several callers one gets it, the others hear who and until when; pass claim_token to renew; ends by itself after 30 to 86400 seconds, or when the card is resolved',
+  },
+  {
+    name: 'claim_next_card',
+    args: 'list_id, ttl_seconds, label?',
+    returns: 'claimed, claim_token, expires_at, card',
+    note: 'the highest-priority open card of the list that nobody has claimed; claimed: false when there is none',
+  },
+  {
+    name: 'release_card',
+    args: 'card_id, claim_token',
+    returns: 'released',
+    note: 'only the holder; a person can release any card in the web app',
+  },
+  {
+    name: 'add_card_link',
+    args: 'card_id, url, title?',
+    returns: 'added, links',
+    note: 'a pull request, issue or any page; one open card per link and board',
+  },
+  { name: 'remove_card_link', args: 'card_id, url', returns: 'removed, links' },
+  {
+    name: 'find_cards_by_link',
+    args: 'url, board_id?, status?',
+    returns: '{ items, next_cursor } — the cards with that link, with their board',
+    note: 'any page of a GitHub pull request finds it; open cards only unless status is resolved or all',
   },
   {
     name: 'resolve_card',

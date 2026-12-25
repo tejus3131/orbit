@@ -9,6 +9,9 @@
 // rule 3).
 import { For, Show, createMemo } from 'solid-js';
 
+import { AgentBadge } from '../message-parts';
+import { LinkChip } from '../CardMarks';
+import { linkKey } from '../../../lib/card-links';
 import { DescriptionDiffEvent } from '../DescriptionDiffEvent';
 import { useEntities, type EntityStore } from '../../../lib/entity-store';
 import type { CardEventRow } from '../../../lib/boards';
@@ -85,6 +88,29 @@ export const eventLine = (row: CardEventRow) => {
       return 'created this card';
     case 'resolved':
       return 'marked this resolved';
+    case 'asked':
+      return `asked “${String(detail.question ?? '')}”`;
+    case 'status_set': {
+      const line = String(detail.line ?? '');
+      const set = line ? `set the status to “${line}”` : 'cleared the status';
+      return detail.needs_you ? `${set} and asked for a person` : set;
+    }
+    case 'claimed':
+      return `started working on this as “${String(detail.label ?? 'an agent')}”`;
+    case 'released':
+      return `released this from “${String(detail.label ?? 'an agent')}”`;
+    case 'link_added':
+    case 'link_removed': {
+      const url = String(detail.url ?? '');
+      const key = linkKey(url);
+      if (!key) return 'changed the links';
+      return (
+        <>
+          {row.kind === 'link_added' ? 'added the link' : 'removed the link'}{' '}
+          <LinkChip link={{ url, key, title: detail.title as string | undefined }} />
+        </>
+      );
+    }
     case 'unresolved':
       return 'marked this unresolved';
     case 'moved':
@@ -245,9 +271,7 @@ export function TimelineRow(props: { row: CardEventRow }) {
       </Show>{' '}
       {eventLine(props.row)}
       <Show when={props.row.agent}>
-        <span class="ml-0.5 rounded-orb-xs border border-orb-line-2 px-1 text-orb-xs font-medium text-orb-text-2">
-          via agent
-        </span>
+        <AgentBadge text="via agent" connection={props.row.connection_name} />
       </Show>
       <span class="ml-1 text-[10px] text-neutral-400">{timeAgo(props.row.created_at)}</span>
     </li>

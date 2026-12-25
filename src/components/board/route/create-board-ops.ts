@@ -17,7 +17,9 @@ import {
   updateCard as updateCardServer,
   updateList as updateListServer,
 } from '../../../lib/boards';
+import { sendCardMark, sendListPlace } from '../../../lib/board-outbox/direct-sends';
 import { planDrop } from '../../../lib/card-drop';
+import type { CardMark } from '../../../lib/card-links';
 import { useEntities } from '../../../lib/entity-store';
 import {
   captureCardCompleted,
@@ -25,6 +27,7 @@ import {
   captureCardMoved,
   captureTagApplied,
 } from '../../../lib/telemetry';
+import { placed, type ListPlace } from '../../../lib/list-layout';
 import { useOffline } from '../../../lib/use-offline';
 import { connectivity } from '../../../lib/offline-state';
 import { showToast } from '../../../lib/toasts';
@@ -59,6 +62,18 @@ export function createBoardOps(props: RouteProps<'/w/:workspaceId/b/:boardId'>, 
     return { tempId, clientOp };
   };
 
+  const myPersonId = () => entities.personIdOf(view().board.workspace_id ?? '', me()?.id ?? '');
+
+  /** The card leaves the board: say what went, with the way back. */
+  const saysFinished = (cardId: string, back: 'Undo' | 'Reopen') => {
+    if (connectivity() === 'offline') return;
+    const number = view().cards.find((card) => card.id === cardId)?.number;
+    showToast({
+      message: number ? `Finished #${number}` : 'Card finished',
+      action: { label: back, run: () => toggleResolve(cardId, false) },
+    });
+  };
+
   const moveCard = (cardId: string, toListId: string, toIndex: number) => {
     // The planner never ties (lib/card-drop.ts): a healthy gap takes the
     // midpoint; a degenerate zone — tied neighbours, or a gap halved to
@@ -87,10 +102,24 @@ export function createBoardOps(props: RouteProps<'/w/:workspaceId/b/:boardId'>, 
     // would count one move twice.
     const boardId = props.params.boardId;
     const listFrom = view().cards.find((c) => c.id === cardId)?.list_id ?? null;
+    // Arriving in a list that finishes cards (ADR-0037) says so, like the
+    // card's own Finish button does.
+    const finishes =
+      listFrom !== toListId && view().lists.some((l) => l.id === toListId && l.resolves_cards);
+    if (finishes) saysFinished(cardId, 'Reopen');
     runOp(
-      { kind: 'move-card', cardId, listId: toListId, position: drop.position },
+      {
+        kind: 'move-card',
+        cardId,
+        listId: toListId,
+        position: drop.position,
+        ...(finishes ? { finish: { at: new Date().toISOString(), by: myPersonId() } } : {}),
+      },
       () => moveCardServer(cardId, toListId, drop.position),
-      () => captureCardMoved({ boardId, listFrom, listTo: toListId }),
+      () => {
+        captureCardMoved({ boardId, listFrom, listTo: toListId });
+        if (finishes) captureCardCompleted({ boardId });
+      },
       // #256 — what the user saw when they dragged: the list the card
       // came FROM. The queue stores it with the record and hands it to
       // the send; #257's server-side conflict check consumes it.
@@ -104,26 +133,23 @@ export function createBoardOps(props: RouteProps<'/w/:workspaceId/b/:boardId'>, 
   const toggleResolve = (cardId: string, resolved: boolean) => {
     // Same capture rule as addCard above — the closure fires untracked.
     const boardId = props.params.boardId;
-    // The card leaves the board: say what went, with the way back.
-    if (resolved && connectivity() !== 'offline') {
-      const number = view().cards.find((card) => card.id === cardId)?.number;
-      showToast({
-        message: number ? `Finished #${number}` : 'Card finished',
-        action: { label: 'Undo', run: () => toggleResolve(cardId, false) },
-      });
-    }
+    if (resolved) saysFinished(cardId, 'Undo');
     runOp(
       {
         kind: 'resolve-card',
         cardId,
         resolved,
         at: new Date().toISOString(),
-        by: entities.personIdOf(view().board.workspace_id ?? '', me()?.id ?? ''),
+        by: myPersonId(),
       },
       () => (resolved ? resolveCardServer(cardId) : unresolveCardServer(cardId)),
       // Completion only — an unresolve is not a task success.
       resolved ? () => captureCardCompleted({ boardId }) : undefined,
     );
+  };
+
+  const markCard = (cardId: string, change: CardMark) => {
+    runOp({ kind: 'mark-card', cardId, change }, sendCardMark(cardId, change));
   };
 
   const addList = (name: string) => {
@@ -140,6 +166,21 @@ export function createBoardOps(props: RouteProps<'/w/:workspaceId/b/:boardId'>, 
 
   const renameList = (listId: string, name: string) => {
     runOp({ kind: 'update-list', listId, name }, () => updateListServer(listId, { name }));
+  };
+
+  /** Cards moved into the list from now on are finished (ADR-0037). */
+  const finishCardsIn = (listId: string, resolvesCards: boolean) => {
+    runOp({ kind: 'update-list', listId, resolvesCards }, () =>
+      updateListServer(listId, { resolvesCards }),
+    );
+  };
+
+  const moveList = (listId: string, place: ListPlace) => {
+    // A list still being made has no id the server knows.
+    if (engine.isTemp(listId) || (place !== 'out' && engine.isTemp(place.beside))) return;
+    const columnId = crypto.randomUUID();
+    if (!placed(view().lists, listId, place, columnId)) return;
+    runOp({ kind: 'move-list', listId, place, columnId }, sendListPlace(listId, place, columnId));
   };
 
   const renameBoard = (name: string) => {
@@ -239,9 +280,12 @@ export function createBoardOps(props: RouteProps<'/w/:workspaceId/b/:boardId'>, 
     addCard,
     moveCard,
     toggleResolve,
+    markCard,
     addList,
     removeList,
     renameList,
+    finishCardsIn,
+    moveList,
     renameBoard,
     describeBoard,
     toggleDelegation,

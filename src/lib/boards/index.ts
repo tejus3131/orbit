@@ -33,17 +33,25 @@ export {
   reviveBoard,
   provisionalBoard,
 } from './board';
-export { createList, updateList, deleteList } from './lists';
+export type { ListPatch } from './lists';
+export { createList, updateList, moveList, deleteList } from './lists';
 export {
   createCard,
   updateCard,
   findOrCreateTag,
+  markCard,
   resolveCard,
   unresolveCard,
   moveCard,
 } from './cards';
 export type { CommentRow } from './comments';
-export { getCardComments, addComment, editComment, deleteComment } from './comments';
+export {
+  getCardComments,
+  addComment,
+  answerQuestion,
+  editComment,
+  deleteComment,
+} from './comments';
 export type { BoardMessageRow } from './chat';
 export {
   chatSeq,
@@ -57,3 +65,5 @@ export type { CardEventRow } from './events';
 export { getCardEvents } from './events';
 export type { CrossCard, SearchHit } from './search';
 export { getCrossBoardCards, searchCards } from './search';
+export { getNotes, setNotes } from './notes';
+export type { AgentNotes, NotesSubject } from './notes';

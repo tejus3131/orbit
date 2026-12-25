@@ -1,13 +1,14 @@
 # Feature: Lists
 
-**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-07 · **Describes:** current · **Cards:** #268
+**Type:** Feature spec · **Status:** Live · **Owner:** Tejus Gupta · **Created:** 2026-12-01 · **Last verified:** 2026-12-25 · **Describes:** current · **Cards:** #268
 **Purpose:** The columns of a board: creating, renaming, describing, ordering, and deleting them.
 
 ## What it does (user's words)
 
 "Lists are the columns on my board: To do, In progress, Done, or
 whatever my workflow needs. I add them, rename them, give them a short
-description, and remove empty ones."
+description, put them in the order I want or several in one column, fold
+the ones I don't need now, and remove empty ones."
 
 ## Rules & limits
 
@@ -23,6 +24,21 @@ description, and remove empty ones."
 - **Position:** new lists append at an allocated position
   (`allocate_list_position`). Positions are fractional, so concurrent
   creates never collide (`0034_position_safety.sql`).
+- **Order and columns (`0156`):** `position` is the order; lists with the
+  same `column_id` share a column, top to bottom, and always stand next to
+  each other in `position` order. Both are board data, the same for
+  everyone, and `mcp_move_list` is the one writer. A new list gets a column
+  of its own at the end. Deleting a list leaves the others of its column
+  where they are.
+- **Finishing cards
+  ([ADR-0037](../../decisions/0037-a-list-can-finish-cards.md)):**
+  `resolves_cards`, off by default. A card moved into the list from another
+  list is resolved in the same write. Cards already there, cards created
+  there and cards moved up or down inside it stay open. An agent also needs
+  the permission to resolve cards.
+- **Collapse** is per device (`orb-collapsed-lists:<board>`): a list alone in
+  its column becomes a thin strip with its name sideways and its open count;
+  in a shared column only its header row stays. Cards can be dropped on both.
 - **Delete (#268): a list with no OPEN cards can be deleted; resolved
   cards do not count.** Only a person deleting it removes it (nothing
   deletes a list automatically), and a list holding any open card is
@@ -60,15 +76,22 @@ deleted"), and an all-deleted board refuses with "add a list first".
 
 ## Web surface
 
-Columns on `/b/[boardId]` (`BoardColumn.tsx`, `AddList.tsx`). Ops
-`create-list`, `update-list`, `delete-list` in `src/lib/board-ops.ts`
+Columns on `/b/[boardId]` (`BoardColumn.tsx`, `AddList.tsx`). A list moves by
+dragging its header: near a column's side it stands beside that column, over a
+list it joins that list's column (`create-list-drag.ts`). The list's menu
+(`list-menu.ts`) offers the same moves for the keyboard and for touch, and the
+switch that finishes cards. Lists that share a column share its height and
+each scrolls on its own; on a very short screen the column scrolls too. Ops
+`create-list`, `update-list`, `move-list`, `delete-list` in `src/lib/board-ops.ts`
 apply instantly and relay to other viewers. `create-list` matches its
 echo exactly through `client_op`.
 
 ## MCP surface
 
-`create_list`, `update_list`, `delete_list` (refuses
-while OPEN cards remain; resolved cards never count). Permission group
+`create_list`, `update_list`, `move_list` (comes with the permission to
+update lists), `delete_list` (refuses while OPEN cards remain; resolved cards
+never count). `get_board` gives the order, each list's `column` number and
+`resolves_cards`. Permission group
 `lists` in `src/lib/mcp-permissions.ts`.
 
 ## Network & failure behaviour
@@ -94,8 +117,6 @@ None specific to lists.
 - No list description editing surface on the web yet — descriptions are
   set through the MCP `update_list` tool. When an editor lands it must
   pre-validate with `listDescriptionError` before sending (#272).
-- No list reordering op in the registry. Drag-reorder of columns isn't a
-  shipped feature (verify in UI).
 - The account data export reads `lists` through the same RLS gate, so a
   deleted list is absent from it while its resolved cards are not —
   their `list_id` dangles in the export.

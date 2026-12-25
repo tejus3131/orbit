@@ -1,10 +1,18 @@
 // Shared row and view types for the boards module: the row aliases the
 // domain files share, and the snapshot contract the live stream yields.
 import type { Database } from '../../types/database.generated';
+import type { CardClaim, CardLink, CardQuestion } from '../card-links';
 
 export type BoardSummary = Database['public']['Tables']['boards']['Row'];
 export type ListRow = Database['public']['Tables']['lists']['Row'];
-export type CardRow = Database['public']['Tables']['cards']['Row'];
+export type CardRow = Omit<
+  Database['public']['Tables']['cards']['Row'],
+  'links' | 'claim' | 'questions'
+> & {
+  links: CardLink[];
+  claim: CardClaim | null;
+  questions: CardQuestion[];
+};
 
 /** A card row plus the derived stats the UI shows (unseen badges). */
 /** A tag chip: a stable, workspace-scoped row (cards reference it by id). */

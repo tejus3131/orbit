@@ -99,6 +99,11 @@ const card = (id: string): CardView => ({
   number: null,
   resolved_at: null,
   resolved_by: null,
+  links: [],
+  claim: null,
+  status_line: '',
+  needs_you: false,
+  questions: [],
   comment_count: 0,
   last_comment_at: null,
   priority: null,
@@ -114,6 +119,8 @@ const comment = (id: string, body: string): CommentRow =>
     edited_at: null,
     deleted_at: null,
     deleted_by: null,
+    column_id: 'col',
+    resolves_cards: false,
     deleted_as: null,
     deleted_as_team_id: null,
     seq: 1,
@@ -202,6 +209,7 @@ describe('a member display-name rename (the writeMembers path) reaches every sur
           onHover={() => {}}
           onOpenCrossCard={() => {}}
           lists={[]}
+          onMark={() => {}}
           onMove={() => {}}
           onOpenTag={() => {}}
         />

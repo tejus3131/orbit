@@ -50,8 +50,24 @@ function options(detail: ReturnType<BoardActions['detail']>): [string, Option[]]
 export function FilterButtons(props: { state: BoardFilterState; detail: BoardActions['detail'] }) {
   const toggleMine = () =>
     props.state.set({ ...props.state.filters(), mine: !props.state.filters().mine });
+  const toggleNeedsYou = () =>
+    props.state.set({ ...props.state.filters(), needsYou: !props.state.filters().needsYou });
   return (
     <>
+      {/* Only while something waits: a calm board has no such button. */}
+      <Show when={props.state.needsYou() > 0 || props.state.filters().needsYou}>
+        <Button
+          variant="ghost"
+          size="sm"
+          aria-pressed={props.state.filters().needsYou ? 'true' : 'false'}
+          title="Only cards that wait for a person"
+          onClick={toggleNeedsYou}
+        >
+          <Icon name={props.state.filters().needsYou ? 'check' : 'warning-circle'} />
+          <span class="max-sm:sr-only">Needs you</span>
+          <span class="tabular-nums">{props.state.needsYou()}</span>
+        </Button>
+      </Show>
       {/* On phones the board title needs the room: Mine lives in the popover. */}
       <span class="max-sm:hidden">
         <Button
@@ -134,6 +150,12 @@ export function FilterChips(props: { state: BoardFilterState; detail: BoardActio
           <Chip
             label="Mine"
             onRemove={() => props.state.set({ ...props.state.filters(), mine: false })}
+          />
+        </Show>
+        <Show when={props.state.filters().needsYou}>
+          <Chip
+            label="Needs you"
+            onRemove={() => props.state.set({ ...props.state.filters(), needsYou: false })}
           />
         </Show>
         <For each={chosen()}>

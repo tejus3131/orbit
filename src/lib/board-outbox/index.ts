@@ -4,8 +4,8 @@
 // re-exports the public surface — importers keep using `~/lib/board-outbox`
 // (and `./board-outbox`) unchanged.
 export type { CardSends } from './sends';
-export { sendFor } from './sends';
+export { expectedGuard, sendFor } from './sends';
 export type { BoardOutbox } from './spec';
-export { cardOpSpec, expectedGuard } from './spec';
+export { cardOpSpec } from './spec';
 export { createBoardOutbox, type LockManagerLike } from './controller';
 export { isTransportError } from '../outbox-authors';

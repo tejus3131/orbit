@@ -1,0 +1,109 @@
+// A board's lists are arranged by dragging their headers: into a new order,
+// into one column, and out again. Real drags need a real browser, and the
+// result has to be the same for the next person who opens the board.
+import { expect, test, type Locator, type Page } from './support/test';
+
+import { card, column, openWorkspace } from './support/board';
+import { waitForQuiet } from './support/quiet';
+import { authFile } from './support/seed';
+
+test.use({ storageState: authFile('owner'), viewport: { width: 1280, height: 800 } });
+
+/** The columns, left to right, each with its lists top to bottom. */
+const layout = (page: Page) =>
+  page.locator('[data-list-column]').evaluateAll((columns) =>
+    columns.map((one) =>
+      [...one.querySelectorAll('section[data-column]')]
+        .map((list) => list.querySelector('[data-list-menu] button')?.getAttribute('aria-label'))
+        .map((label) => label?.replace('Options for ', '') ?? '(folded)')
+        .join(' / '),
+    ),
+  );
+
+async function dragList(page: Page, list: Locator, to: Locator, at: { x: number; y: number }) {
+  // Quiet first: a refresh that re-renders the board mid-drag drops the drag.
+  await waitForQuiet(page);
+  const saved = page.waitForResponse((res) => /\/_server\/data\/moveList/.test(res.url()));
+  await list.locator('header').dragTo(to, {
+    sourcePosition: { x: 150, y: 14 },
+    targetPosition: at,
+  });
+  expect((await saved).ok()).toBe(true);
+}
+
+test('lists are reordered, stacked, taken apart, folded, and finish cards', async ({ page }) => {
+  const run = Date.now().toString(36);
+  const list = (name: string) => column(page, name);
+
+  await openWorkspace(page);
+  await page.getByRole('button', { name: '+ New board' }).click();
+  await page.getByPlaceholder('Q4 launch, Bug triage…').fill(`E2E lists ${run}`);
+  await page.getByRole('button', { name: 'Create board' }).click();
+  await page
+    .locator('[data-boards]')
+    .getByRole('link', { name: `E2E lists ${run}` })
+    .click();
+  await expect(list('To do')).toBeVisible();
+
+  await test.step('Done goes to the front', async () => {
+    await dragList(page, list('Done'), list('To do'), { x: 10, y: 300 });
+    await expect.poll(() => layout(page)).toEqual(['Done', 'To do', 'In progress']);
+  });
+
+  await test.step('three lists share one column, each at its own height', async () => {
+    await dragList(page, list('In progress'), list('To do'), { x: 144, y: 600 });
+    await expect.poll(() => layout(page)).toEqual(['Done', 'To do / In progress']);
+    await dragList(page, list('Done'), list('To do'), { x: 144, y: 60 });
+    await expect.poll(() => layout(page)).toEqual(['Done / To do / In progress']);
+    for (const name of ['Done', 'To do', 'In progress'])
+      await expect(list(name).locator('header')).toBeInViewport();
+    await page.reload();
+    await expect.poll(() => layout(page)).toEqual(['Done / To do / In progress']);
+  });
+
+  await test.step('a list leaves the column from the keyboard, and keeps the focus', async () => {
+    const options = page.getByRole('button', { name: 'Options for To do' });
+    await waitForQuiet(page);
+    await options.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('menuitem', { name: 'Move up' })).toBeFocused();
+    await page.keyboard.press('End');
+    await page.keyboard.press('ArrowUp');
+    await expect(page.getByRole('menuitem', { name: 'Give it its own column' })).toBeFocused();
+    const saved = page.waitForResponse((res) => /\/_server\/data\/moveList/.test(res.url()));
+    await page.keyboard.press('Enter');
+    await expect.poll(() => layout(page)).toEqual(['Done / In progress', 'To do']);
+    await saved;
+    await waitForQuiet(page);
+    await expect(options).toBeFocused();
+  });
+
+  await test.step('a folded list is a strip that still takes cards, and finishes them', async () => {
+    const todo = list('To do');
+    await todo.getByRole('button', { name: '+ Add card' }).click();
+    await todo.getByPlaceholder('Card title…').fill('Ship it');
+    await todo.getByRole('button', { name: 'Add', exact: true }).click();
+    await expect(card(todo, 'Ship it').getByText('Syncing')).toHaveCount(0);
+    await page.keyboard.press('Escape');
+
+    await page.getByRole('button', { name: 'Options for Done' }).click();
+    await page.getByRole('menuitem', { name: 'Give it its own column' }).click();
+    await expect.poll(() => layout(page)).toEqual(['In progress', 'Done', 'To do']);
+    await page.getByRole('button', { name: 'Options for Done' }).click();
+    await page.getByRole('menuitem', { name: 'Finish cards moved here' }).click();
+    await expect(list('Done').getByRole('img', { name: /are finished/ })).toBeVisible();
+
+    await list('Done').getByRole('button', { name: 'Collapse list' }).click();
+    const strip = page.getByRole('button', { name: /^Expand list Done/ });
+    expect((await strip.boundingBox())!.width).toBeLessThan(50);
+
+    await waitForQuiet(page);
+    const saved = page.waitForResponse((res) => /\/_server\/data\/moveCard/.test(res.url()));
+    await card(page, 'Ship it').dragTo(strip);
+    expect((await saved).ok()).toBe(true);
+    await expect(card(page, 'Ship it')).toHaveCount(0);
+    await expect(page.getByText(/^Finished/)).toBeVisible();
+    await page.reload();
+    await expect(strip).toHaveAccessibleName(/0 open/);
+  });
+});

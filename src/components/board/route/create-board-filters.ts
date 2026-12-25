@@ -50,14 +50,20 @@ export function createBoardFilters(sync: BoardSync, detail: BoardActions['detail
     if (card.client_op && added.has(card.client_op)) return true;
     const tags = entities.cardById(card.id) ? entities.tagsOfCard(card.id) : card.tags;
     return matchesFilters(
-      card,
+      entities.cardById(card.id) ?? card,
       tags.map((tag) => tag.id),
       filters(),
       myTeams(),
     );
   };
-  const clear = () => set({ mine: false, people: [], tags: [], priorities: [] });
-  return { filters, active, set, toggle, clear, shows, keep };
+  /** How many cards wait for a person, whatever is filtered. */
+  const needsYou = () =>
+    sync.view().cards.filter((card) => {
+      const row = entities.cardById(card.id) ?? card;
+      return row.needs_you && !row.resolved_at;
+    }).length;
+  const clear = () => set({ mine: false, needsYou: false, people: [], tags: [], priorities: [] });
+  return { filters, active, set, toggle, clear, shows, keep, needsYou };
 }
 
 export type BoardFilterState = ReturnType<typeof createBoardFilters>;

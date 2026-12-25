@@ -17,13 +17,20 @@ export function messageColumnClass(mine: boolean): string {
   }`;
 }
 
-export function AgentBadge() {
+/** Which agent: people name their connections, and one person can run
+ *  several. Rows from before connections were recorded just say "Agent". */
+export function AgentBadge(props: { connection?: string | null; text?: string }) {
   return (
     <span
-      class="rounded-orb-xs border border-orb-line-2 px-orb-1 text-orb-xs font-medium text-orb-text-2"
-      title="Sent through an MCP connection"
+      class="inline-block max-w-40 truncate rounded-orb-xs border border-orb-line-2 px-orb-1 align-bottom text-orb-xs font-medium text-orb-text-2"
+      title={
+        props.connection
+          ? `Sent through the MCP connection “${props.connection}”`
+          : 'Sent through an MCP connection'
+      }
     >
-      Agent
+      {props.text ?? 'Agent'}
+      {props.connection ? ` · ${props.connection}` : ''}
     </span>
   );
 }

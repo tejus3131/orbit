@@ -111,6 +111,11 @@ const card = (id: string, over: Partial<CardView> = {}): CardView => ({
   number: null,
   resolved_at: null,
   resolved_by: null,
+  links: [],
+  claim: null,
+  status_line: '',
+  needs_you: false,
+  questions: [],
   comment_count: 0,
   last_comment_at: null,
   priority: null,
@@ -127,6 +132,8 @@ const comment = (id: string, body: string): CommentRow =>
     edited_at: null,
     deleted_at: null,
     deleted_by: null,
+    column_id: 'col',
+    resolves_cards: false,
     deleted_as: null,
     deleted_as_team_id: null,
     seq: 1,
@@ -214,6 +221,7 @@ describe('CardDrawer re-arm discipline (#244)', () => {
           onHover={() => {}}
           onOpenCrossCard={() => {}}
           lists={[]}
+          onMark={() => {}}
           onMove={() => {}}
           onOpenTag={() => {}}
         />
@@ -352,6 +360,7 @@ describe('CardDrawer re-arm discipline (#244)', () => {
           onHover={() => {}}
           onOpenCrossCard={() => {}}
           lists={[]}
+          onMark={() => {}}
           onMove={() => {}}
           onOpenTag={() => {}}
         />
@@ -438,6 +447,7 @@ describe('CardDrawer re-arm discipline (#244)', () => {
           onHover={() => {}}
           onOpenCrossCard={() => {}}
           lists={[]}
+          onMark={() => {}}
           onMove={() => {}}
           onOpenTag={() => {}}
         />
@@ -493,6 +503,8 @@ describe('CardDrawer store-first card resolution (#134)', () => {
           description: '',
           deleted_at: null,
           deleted_by: null,
+          column_id: 'col',
+          resolves_cards: false,
         },
       ],
       cards,
@@ -540,6 +552,7 @@ describe('CardDrawer store-first card resolution (#134)', () => {
           onHover={() => {}}
           onOpenCrossCard={() => {}}
           lists={[]}
+          onMark={() => {}}
           onMove={() => {}}
           onOpenTag={() => {}}
         />
@@ -625,6 +638,7 @@ describe('CardDrawer comment draft', () => {
           onOpenCrossCard={() => {}}
           onOpenTag={() => {}}
           lists={[]}
+          onMark={() => {}}
           onMove={() => {}}
         />
       </EntityContext>
@@ -676,6 +690,7 @@ describe('CardDrawer editing', () => {
           onHover={() => {}}
           onOpenCrossCard={() => {}}
           lists={[]}
+          onMark={() => {}}
           onMove={() => {}}
           onOpenTag={() => {}}
         />

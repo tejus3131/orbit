@@ -3,6 +3,7 @@
 // write path — the same functions the MCP tools run).
 import { createSupabaseRequestClient } from '../../server/supabase';
 import { orbitFromPostgrest, OrbitError } from '../errors/catalogue';
+import type { ListPlace } from '../list-layout';
 import { assertId, cleanText, listDescriptionError, requireUser } from './helpers';
 
 export async function createList(boardId: string, name: string, clientOp?: string) {
@@ -26,8 +27,11 @@ export async function createList(boardId: string, name: string, clientOp?: strin
   if (error) throw orbitFromPostgrest(error) ?? new Error('Could not create that list');
 }
 
-/** List settings: rename and/or set the description (editors only). */
-export async function updateList(listId: string, patch: { name?: string; description?: string }) {
+export type ListPatch = { name?: string; description?: string; resolvesCards?: boolean };
+
+/** List settings: the name, the description, and whether moving a card in
+ *  finishes it (editors only). */
+export async function updateList(listId: string, patch: ListPatch) {
   'use server';
   const supabase = createSupabaseRequestClient();
   const id = assertId(listId, 'list id');
@@ -45,12 +49,34 @@ export async function updateList(listId: string, patch: { name?: string; descrip
     if (over) throw new OrbitError('VALIDATION', over);
     arg.description = String(patch.description);
   }
+  if (patch.resolvesCards !== undefined) arg.resolves_cards = patch.resolvesCards === true;
   if (Object.keys(arg).length === 1) return;
   const { error } = await supabase.rpc('mcp_update_list', {
     p_user_id: user.id,
     p_arg: arg as never,
   });
   if (error) throw orbitFromPostgrest(error) ?? new Error('Could not update that list');
+}
+
+/** Move a list, into another list's column or beside it. */
+export async function moveList(listId: string, place: ListPlace, columnId: string): Promise<void> {
+  'use server';
+  const supabase = createSupabaseRequestClient();
+  const arg: Record<string, unknown> = {
+    list_id: assertId(listId, 'list id'),
+    column_id: assertId(columnId, 'column id'),
+  };
+  if (place !== 'out') {
+    const side = place.side === 'before' ? 'before_list_id' : 'after_list_id';
+    arg[side] = assertId(place.beside, 'list id');
+    arg.stack = place.stack === true;
+  }
+  const user = await requireUser(supabase);
+  const { error } = await supabase.rpc('mcp_move_list', {
+    p_user_id: user.id,
+    p_arg: arg as never,
+  });
+  if (error) throw orbitFromPostgrest(error) ?? new Error('Could not move that list');
 }
 
 export async function deleteList(listId: string): Promise<{ alreadyGone: boolean }> {

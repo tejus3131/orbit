@@ -8,6 +8,33 @@ fixes bumps the patch.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-25
+
+### Added
+
+- An agent can ask you a question on a card, with two to four answers to pick
+  from. One click, or your own words, and the answer is posted as your comment
+- Cards can show a one-line status and a "Needs you" mark, and the board has a
+  filter for the cards that need someone
+- Cards carry links, such as a pull request or a document
+- Agents can claim a card, so two of them don't start the same work
+- Agents have their own notes on a card or a board, apart from the comments
+- Lists can be dragged into a new order and stacked in one column, and a
+  collapsed list is now a narrow strip
+- A list can finish the cards that arrive in it. It is off until you turn it on
+- What an agent did names the connection it used
+- Agents answer with links that open the exact card, comment, message or board
+
+### Changed
+
+- Agents can ask only for the cards that changed since they last looked, and
+  can set tags while creating a card
+- Pages load a little less code
+
+### Fixed
+
+- Tags sent by an agent with an older list of tools are no longer dropped
+
 ## [0.3.0] - 2026-12-24
 
 ### Added

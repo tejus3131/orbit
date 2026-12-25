@@ -3,6 +3,7 @@
 // (`replaySpec`), and the `expected` guard narrowing the #257 server
 // comparison — plus the controller's public `BoardOutbox` type.
 import type { BoardSnapshot } from '../boards';
+import { linkKey } from '../card-links';
 import {
   applyBoardOp,
   describeBoardOp,
@@ -48,6 +49,14 @@ function writesFor(payload: BoardOpPayload): string[] | undefined {
       return ['place'];
     case 'resolve-card':
       return ['resolved'];
+    case 'mark-card': {
+      // Two links are two writes: neither may drop the other.
+      const { change } = payload;
+      if ('release' in change) return ['claim'];
+      if ('seen' in change) return ['needs_you'];
+      if ('answer' in change) return [`question:${change.answer.questionId}`];
+      return [`link:${linkKey('link' in change ? change.link.url : change.unlink)}`];
+    }
     case 'update-card':
       return (['title', 'description', 'priority', 'tags', 'assignees'] as const).filter(
         (field) => payload[field] !== undefined,
@@ -55,7 +64,11 @@ function writesFor(payload: BoardOpPayload): string[] | undefined {
     case 'comment-created':
       return [`comment:${payload.clientOp}`];
     case 'update-list':
-      return (['name', 'description'] as const).filter((field) => payload[field] !== undefined);
+      return (['name', 'description', 'resolvesCards'] as const).filter(
+        (field) => payload[field] !== undefined,
+      );
+    case 'move-list':
+      return ['place'];
     case 'update-board':
       return (['name', 'description', 'accessDelegation'] as const).filter(
         (field) => payload[field] !== undefined,
@@ -127,25 +140,6 @@ export function cardOpSpec(
     // #145 — only a write a replay can never duplicate auto-retries.
     idempotent: isIdempotentBoardOp(payload),
   };
-}
-
-/** #257 (ADR-0025) — the server compares only these fields; the guard a
- *  record's `expected` is narrowed to before it rides a send. Tags and
- *  assignees have no expected-value comparison yet (the server op
- *  takes none) — their captured values stay on the record for the
- *  day they do. */
-export function expectedGuard(
-  expected: unknown,
-): { title?: string; description?: string; priority?: string | null } | undefined {
-  if (!expected || typeof expected !== 'object') return undefined;
-  const source = expected as Record<string, unknown>;
-  const guard: { title?: string; description?: string; priority?: string | null } = {};
-  if (typeof source.title === 'string') guard.title = source.title;
-  if (typeof source.description === 'string') guard.description = source.description;
-  if (source.priority === null || typeof source.priority === 'string') {
-    guard.priority = source.priority as string | null;
-  }
-  return Object.keys(guard).length > 0 ? guard : undefined;
 }
 
 /** The rehydrate wrapper: a REPLAYED op may re-enter after its local

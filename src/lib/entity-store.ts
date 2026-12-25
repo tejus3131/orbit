@@ -41,6 +41,7 @@ import { captureSyncIngestMalformed } from './telemetry';
 import { BOARD_ENTITY, cardGuard, listGuard, tagGuard } from './sync';
 import { createWorkspaceSlices } from './entity-store-workspace';
 import type { BoardOpPayload } from './board-ops';
+import { FINISHED, marked } from './card-links';
 import type { BoardSnapshot, BoardSummary, BoardsSnapshot, CardView, ListRow } from './boards';
 import type { Member, WorkspaceDetail } from './workspaces';
 import type { WorkspaceOpPayload } from './workspace-ops';
@@ -487,6 +488,10 @@ export function createEntityStore(): EntityStore {
     a.number === b.number &&
     a.resolved_at === b.resolved_at &&
     a.resolved_by === b.resolved_by &&
+    a.status_line === b.status_line &&
+    a.needs_you === b.needs_you &&
+    JSON.stringify([a.links, a.claim, a.questions]) ===
+      JSON.stringify([b.links, b.claim, b.questions]) &&
     a.priority === b.priority &&
     a.assignees.length === b.assignees.length &&
     a.assignees.every((id, index) => id === b.assignees[index]);
@@ -495,6 +500,8 @@ export function createEntityStore(): EntityStore {
     a.board_id === b.board_id &&
     a.name === b.name &&
     a.position === b.position &&
+    a.column_id === b.column_id &&
+    a.resolves_cards === b.resolves_cards &&
     a.created_at === b.created_at &&
     a.client_op === b.client_op &&
     a.description === b.description &&
@@ -555,6 +562,10 @@ export function createEntityStore(): EntityStore {
           list_id: payload.listId,
           position: payload.position,
           updated_at: now,
+          ...(existing.list_id === payload.listId ? {} : { needs_you: false }),
+          ...(payload.finish
+            ? { resolved_at: payload.finish.at, resolved_by: payload.finish.by, ...FINISHED }
+            : {}),
         });
         // The membership index follows the row — the drag's destination
         // list re-sorts at read time (`cardsOfList`), no rebuild needed.
@@ -570,7 +581,13 @@ export function createEntityStore(): EntityStore {
         patchCard(payload.cardId, {
           resolved_at: payload.resolved ? payload.at : null,
           resolved_by: payload.resolved ? payload.by : null,
+          ...(payload.resolved ? FINISHED : {}),
         });
+        return;
+      }
+      case 'mark-card': {
+        const existing = state.cards[payload.cardId];
+        if (existing) patchCard(payload.cardId, marked(existing, payload.change));
         return;
       }
       case 'comment-created': {

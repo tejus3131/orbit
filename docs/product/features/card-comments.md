@@ -42,7 +42,7 @@ visible trace."
 
 The card's channel (`channels`, kind `card`) holds `messages` (`author`
 is a person team; `body`, `seq`, `client_op`, `edited_at`, `deleted_*`,
-`agent`). `channel_state` keeps each person's level. `card_counters` holds
+`agent`, `connection_name`). `channel_state` keeps each person's level. `card_counters` holds
 the counts. Notification kinds `comment`, `mention`, `chat`.
 
 ## Web surface
@@ -50,7 +50,8 @@ the counts. Notification kinds `comment`, `mention`, `chat`.
 The comments section of the card drawer (`CardDrawer.tsx`, its own
 `commentsEngine`). It shows the latest 30 per card from the board
 topic's `commentPages` digest (the v2 board topic's hub, `src/lib/rt/board-topic.ts`).
-Agent-made comments carry an agent badge.
+Agent-made comments carry an agent badge with the connection's name, as it
+was when the comment was written (`connection_name`, `0154`).
 
 ## MCP surface
 

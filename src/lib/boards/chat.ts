@@ -28,6 +28,8 @@ export type BoardMessageRow = {
   client_op: string | null;
   /** True when posted through an MCP connection (an agent). */
   agent?: boolean;
+  /** The connection it was posted through, by the name it had then. */
+  connection_name?: string | null;
   /** Set when the body was edited after posting (the "(edited)" marker). */
   edited_at: string | null;
   /** Tombstone: set when the row was deleted — the body reads empty and

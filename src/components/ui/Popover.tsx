@@ -4,7 +4,7 @@
 import type { JSX } from '@solidjs/web';
 import { For, Show, createUniqueId } from 'solid-js';
 
-import { buttonClass, type ButtonVariant } from './Button';
+import { buttonClass, type ButtonSize, type ButtonVariant } from './Button';
 import { Icon } from './Icon';
 import type { IconName } from './icon-paths';
 
@@ -32,6 +32,7 @@ type TriggerProps = {
   /** Accessible name, when the button is only an icon. */
   label?: string;
   variant?: ButtonVariant;
+  size?: ButtonSize;
 };
 
 export function Popover(props: TriggerProps & { children: JSX.Element }) {
@@ -44,7 +45,7 @@ export function Popover(props: TriggerProps & { children: JSX.Element }) {
         type="button"
         popovertarget={id}
         aria-label={props.label}
-        class={buttonClass(props.variant ?? 'secondary')}
+        class={buttonClass(props.variant ?? 'secondary', props.size)}
       >
         {props.button}
       </button>
@@ -103,7 +104,7 @@ export function Menu(props: TriggerProps & { items: readonly MenuItem[] }) {
         popovertarget={id}
         aria-haspopup="menu"
         aria-label={props.label}
-        class={buttonClass(props.variant ?? 'secondary')}
+        class={buttonClass(props.variant ?? 'secondary', props.size)}
       >
         {props.button}
       </button>

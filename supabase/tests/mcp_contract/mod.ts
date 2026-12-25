@@ -19,6 +19,7 @@ import { CASES, ALL_TOOLS, assertTableCoversRegistry } from './cases.ts';
 import { SNAPSHOTS, assertToolEntryWellFormed } from './snapshots.ts';
 import {
   assert,
+  assertError,
   callTool,
   mintToken,
   psql,
@@ -307,6 +308,40 @@ async function toolCases(): Promise<void> {
     if (result.isError) throw new Error(`4,000 emoji refused: ${result.text.slice(0, 160)}`);
   });
 
+  // open_url: whatever an answer names, the agent can link its human to it.
+  await run(group, 'answers link to the exact card, comment, message, list and board', async () => {
+    const link = async (
+      tool: string,
+      args: Record<string, unknown>,
+      item?: string,
+    ): Promise<string> => {
+      const { data } = await callTool(tokens.all!, tool, args);
+      const from = (item ? (data?.[item] as unknown[] | undefined)?.[0] : data) as
+        { open_url?: string } | undefined;
+      assert(/^https?:\/\/[^/]+\/s\/[\w-]+$/.test(from?.open_url ?? ''), `${tool} has no open_url`);
+      return from!.open_url!;
+    };
+    const card = await link('update_card', { card_id: world.card, priority: 'high' });
+    const comment = await link('add_comment', { card_id: world.card, body: 'linked' });
+    const board = await link('update_board', { board_id: world.board, description: 'linked' });
+    assert((await link('get_card', { card_id: world.card })) === card, 'one card, one link');
+    assert(comment.length > card.length, 'a comment has its own link, on its card');
+    assert(
+      (await link('update_list', { list_id: world.list, description: 'l' })) === board,
+      'a list opens its board',
+    );
+    const chat = await link('post_board_message', { board_id: world.board, body: 'linked' });
+    assert(chat !== board, 'a message has its own link');
+    for (const [tool, args] of [
+      ['get_cards', { board_id: world.board }],
+      ['list_comments', { card_id: world.card }],
+      ['list_board_messages', { board_id: world.board }],
+      ['list_boards', { workspace_id: world.workspaceA }],
+      ['search', { query: 'linked' }],
+    ] as const)
+      await link(tool, args, 'items');
+  });
+
   // Coverage acceptance (card #156 #1): every registry tool has happy +
   // scope cases; the table has no stale entries.
   await run(group, 'coverage: every registry tool has happy + invalid + scope cases', () => {
@@ -361,9 +396,13 @@ async function untrustedContentCases(): Promise<void> {
     // its update_card left the card tagged — so listOther carries the
     // cards (title) AND their tag names, while world.list holds only
     // the untagged create_card probe.
-    ['get_cards', { list_id: world.listOther }, ['title', 'list', 'tags', 'assignees']],
+    [
+      'get_cards',
+      { list_id: world.listOther },
+      ['title', 'list', 'tags', 'assignees', 'last_comment'],
+    ],
     ['get_card', { card_id: world.card }, ['title', 'list', 'name', 'board_name']],
-    ['list_comments', { card_id: world.card }, ['body', 'author_name']],
+    ['list_comments', { card_id: world.card }, ['body', 'author_name', 'connection_name']],
     // toolCases left a 'contract happy comment' and 'contract happy
     // message' behind (its own probes deleted the 'probe' ones), so
     // 'contract' matches comment+message rows (body) and the board row
@@ -387,6 +426,22 @@ async function untrustedContentCases(): Promise<void> {
       marks(result.data ?? {}, ...expected);
     });
   }
+
+  await run(group, 'a list sent as text is read as the list, never left out', async () => {
+    const card = await callTool(tokens.all!, 'create_card', {
+      list_id: world.list,
+      title: 'Contract text list',
+      tag_ids: JSON.stringify([world.tagA]),
+    });
+    const read = await callTool(tokens.all!, 'get_card', { card_id: card.data?.card_id });
+    assert((read.data?.tags as unknown[]).length === 1, 'the tag was dropped');
+    const refused = await callTool(tokens.all!, 'create_card', {
+      list_id: world.list,
+      title: 'x',
+      tag_ids: 'probe-a',
+    });
+    assertError(refused, 'VALIDATION');
+  });
 
   // get_me: the whole-object marker for the free-form status presets.
   await run(group, 'get_me marks the status presets subtree as an untrusted object', async () => {
