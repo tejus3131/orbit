@@ -12,6 +12,18 @@ export function column(page: Page, listName: string): Locator {
     .filter({ has: page.locator('header').getByText(listName, { exact: true }) });
 }
 
+/** Add a card with the form in the header. `list` is a column(). */
+export async function addCard(list: Locator, title: string): Promise<void> {
+  const page = list.page();
+  const listId = await list.getAttribute('data-column');
+  await page.getByRole('button', { name: 'Add card', exact: true }).click();
+  const form = page.getByRole('dialog', { name: 'New card' });
+  await form.getByLabel('List').selectOption(listId!);
+  await form.getByLabel('Title').fill(title);
+  await form.getByRole('button', { name: 'Add card' }).click();
+  await expect(form).toBeHidden();
+}
+
 /** A card on the board (not the drawer), found by its exact title — the
  *  title is its own <p>, so "Seed card 1" must not match "Seed card 10".
  *  The title text is climbed to its article rather than filter({ has }):

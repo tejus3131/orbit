@@ -17,7 +17,15 @@
 import { expect, test, type Browser, type BrowserContext, type Page } from './support/test';
 
 import { signInWithMagicLink } from './support/auth';
-import { boardListSaved, card, column, gotoHydrated, openHome, BOARDS_PATH } from './support/board';
+import {
+  addCard,
+  boardListSaved,
+  card,
+  column,
+  gotoHydrated,
+  openHome,
+  BOARDS_PATH,
+} from './support/board';
 import { dropMidSend } from './support/network';
 import { authFile, BOARDS, ROLES, WORKSPACE_ALPHA } from './support/seed';
 
@@ -261,9 +269,7 @@ test('offline sign-out with queued edits asks before losing them', async ({ brow
   // count reads the durable store, and a badge that outran its write
   // would make "0 changes" a lie about real data loss.
   const todo = column(page, 'To do');
-  await todo.getByRole('button', { name: '+ Add card' }).click();
-  await todo.getByPlaceholder('Card title…').fill('E2E offline signout card');
-  await todo.getByRole('button', { name: 'Add', exact: true }).click();
+  await addCard(todo, 'E2E offline signout card');
   await expect(card(page, 'E2E offline signout card')).toBeVisible();
   await expect(card(page, 'E2E offline signout card').getByText('Syncing')).toBeVisible();
   await expect

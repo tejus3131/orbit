@@ -2,6 +2,7 @@
 // released an hour late could end somebody else's. The route hands these to
 // the engine as an op's send (L3), so no component calls the server itself.
 import {
+  addComment,
   answerQuestion,
   getNotes,
   markCard,
@@ -15,7 +16,10 @@ import type { ListPlace } from '../list-layout';
 export const sendCardMark = (cardId: string, change: CardMark) => () =>
   'answer' in change
     ? answerQuestion(cardId, change.answer.questionId, change.answer.text)
-    : markCard(cardId, change);
+    : 'reply' in change
+      ? // A person's comment is what clears "needs you" (0158).
+        addComment(cardId, change.reply)
+      : markCard(cardId, change);
 
 export const sendListPlace = (listId: string, place: ListPlace, columnId: string) => () =>
   moveList(listId, place, columnId);

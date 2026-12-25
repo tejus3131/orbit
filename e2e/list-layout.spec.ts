@@ -3,7 +3,7 @@
 // result has to be the same for the next person who opens the board.
 import { expect, test, type Locator, type Page } from './support/test';
 
-import { card, column, openWorkspace } from './support/board';
+import { addCard, card, column, openWorkspace } from './support/board';
 import { waitForQuiet } from './support/quiet';
 import { authFile } from './support/seed';
 
@@ -61,6 +61,19 @@ test('lists are reordered, stacked, taken apart, folded, and finish cards', asyn
     await expect.poll(() => layout(page)).toEqual(['Done / To do / In progress']);
   });
 
+  await test.step('with all of them folded, the column is one thin strip', async () => {
+    const names = ['Done', 'To do', 'In progress'];
+    const folded = (name: string) =>
+      page.getByRole('button', { name: new RegExp(`^Expand list ${name}, `) });
+    for (const name of names)
+      await list(name).getByRole('button', { name: 'Collapse list' }).click();
+    for (const name of names) expect((await folded(name).boundingBox())!.width).toBeLessThan(50);
+    await folded('To do').click();
+    for (const name of names) expect((await list(name).boundingBox())!.width).toBeGreaterThan(200);
+    for (const name of ['Done', 'In progress'])
+      await list(name).getByRole('button', { name: 'Expand list' }).click();
+  });
+
   await test.step('a list leaves the column from the keyboard, and keeps the focus', async () => {
     const options = page.getByRole('button', { name: 'Options for To do' });
     await waitForQuiet(page);
@@ -80,9 +93,7 @@ test('lists are reordered, stacked, taken apart, folded, and finish cards', asyn
 
   await test.step('a folded list is a strip that still takes cards, and finishes them', async () => {
     const todo = list('To do');
-    await todo.getByRole('button', { name: '+ Add card' }).click();
-    await todo.getByPlaceholder('Card title…').fill('Ship it');
-    await todo.getByRole('button', { name: 'Add', exact: true }).click();
+    await addCard(todo, 'Ship it');
     await expect(card(todo, 'Ship it').getByText('Syncing')).toHaveCount(0);
     await page.keyboard.press('Escape');
 

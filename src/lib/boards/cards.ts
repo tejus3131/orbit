@@ -224,7 +224,7 @@ export async function resolveCard(cardId: string): Promise<{ alreadyResolved: bo
  *  own), so a crashed run never keeps a card. */
 export async function markCard(
   cardId: string,
-  change: Exclude<CardMark, { answer: unknown }>,
+  change: Exclude<CardMark, { answer: unknown } | { reply: unknown }>,
 ): Promise<void> {
   'use server';
   const supabase = createSupabaseRequestClient();

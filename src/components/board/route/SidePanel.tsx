@@ -9,6 +9,8 @@ import { BoardChat, BoardSettings, ChatPrefMenu } from './lazy-panels';
 import { Icon } from '../../ui/Icon';
 import { IconButton } from '../../ui/Button';
 import { PanelBoundary } from '../../PanelBoundary';
+import type { CardView } from '../../../lib/boards';
+import { NeedsYouPanel } from '../NeedsYouPanel';
 import type { BoardActions } from './create-board-actions';
 import type { BoardOps } from './create-board-ops';
 import type { BoardSync } from './create-board-sync';
@@ -49,6 +51,8 @@ export function SidePanel(props: {
   changeAccess: BoardActions['changeAccess'];
   retireBoard: BoardActions['retireBoard'];
   toggleResolve: BoardOps['toggleResolve'];
+  markCard: BoardOps['markCard'];
+  waiting: () => CardView[];
 }) {
   return (
     <Show when={props.panel() && props.view().board.id}>
@@ -63,6 +67,19 @@ export function SidePanel(props: {
         />
         <header class="flex shrink-0 items-center justify-between gap-2 border-b border-orb-line px-4 py-2.5">
           <div class="flex gap-orb-1">
+            <Show when={props.waiting().length > 0 || props.panel() === 'needs'}>
+              <button
+                type="button"
+                class={`inline-flex h-(--orb-control-sm) items-center gap-orb-1 rounded-orb-sm px-orb-3 text-orb-sm font-medium ${
+                  props.panel() === 'needs'
+                    ? 'bg-orb-sel text-orb-text'
+                    : 'text-orb-text-2 hover:bg-orb-bg-2'
+                }`}
+                onClick={() => props.switchPanel('needs')}
+              >
+                <Icon name="warning-circle" /> Needs you
+              </button>
+            </Show>
             <button
               type="button"
               class={`inline-flex h-(--orb-control-sm) items-center gap-orb-1 rounded-orb-sm px-orb-3 text-orb-sm font-medium ${
@@ -99,6 +116,17 @@ export function SidePanel(props: {
             />
           </div>
         </header>
+        <Show when={props.panel() === 'needs'}>
+          <PanelBoundary name="needs-you" route="board">
+            <NeedsYouPanel
+              cards={props.waiting()}
+              lists={props.view().lists}
+              canEdit={props.canEdit()}
+              onOpen={props.openCard}
+              onMark={props.markCard}
+            />
+          </PanelBoundary>
+        </Show>
         <Show when={props.panel() === 'chat'}>
           <PanelBoundary name="chat" route="board">
             <BoardChat

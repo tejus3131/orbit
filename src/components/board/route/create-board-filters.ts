@@ -56,14 +56,8 @@ export function createBoardFilters(sync: BoardSync, detail: BoardActions['detail
       myTeams(),
     );
   };
-  /** How many cards wait for a person, whatever is filtered. */
-  const needsYou = () =>
-    sync.view().cards.filter((card) => {
-      const row = entities.cardById(card.id) ?? card;
-      return row.needs_you && !row.resolved_at;
-    }).length;
-  const clear = () => set({ mine: false, needsYou: false, people: [], tags: [], priorities: [] });
-  return { filters, active, set, toggle, clear, shows, keep, needsYou };
+  const clear = () => set({ mine: false, people: [], tags: [], priorities: [] });
+  return { filters, active, set, toggle, clear, shows, keep };
 }
 
 export type BoardFilterState = ReturnType<typeof createBoardFilters>;
