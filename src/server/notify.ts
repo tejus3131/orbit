@@ -11,8 +11,9 @@
 // withheld_mentions} back and only push the loud rows here.
 import 'server-only';
 
-import { createSupabaseRequestClient } from './supabase';
-import { pushToUsers, type PushPayload } from './push';
+import { createSupabaseRequestClient, createSupabaseServiceClient } from './supabase';
+import { keysReady, pushToUsers, type PushPayload } from './push';
+import { whoDid } from '../lib/notification-text';
 import { logError } from '../lib/logger';
 
 /** Mention targets an op could not notify (they cannot see the board) —
@@ -80,6 +81,8 @@ export type NewNotification = {
   /** A direct click target (invites carry their accept URL). */
   href?: string | null;
   body?: string | null;
+  /** Done by the actor's agent, not by their own hand. */
+  agent?: boolean;
 };
 
 type Ctx = {
@@ -128,6 +131,8 @@ async function contextFor(supabase: Client, row: NewNotification): Promise<Ctx> 
       : Promise.resolve({ data: null }),
   ]);
   const cardRow = card.data as { number: number | null; title: string | null } | null;
+  const actorName =
+    (actor.data as { display_name: string | null } | null)?.display_name ?? 'Someone';
   const boardName = (board.data as { name: string | null } | null)?.name ?? 'a board';
   const cardLabel =
     cardRow?.number !== null && cardRow?.number !== undefined ? `#${cardRow.number}` : boardName;
@@ -138,7 +143,7 @@ async function contextFor(supabase: Client, row: NewNotification): Promise<Ctx> 
     cardLabel,
     cardTitle: cardRow?.title ?? '',
     boardName,
-    actorName: (actor.data as { display_name: string | null } | null)?.display_name ?? 'Someone',
+    actorName: row.agent ? whoDid(actorName, actorId === row.userId, true) : actorName,
     subjectName:
       (subject.data as { display_name: string | null } | null)?.display_name ?? 'someone',
     teamName: (team.data as { name: string | null } | null)?.name ?? 'a team',
@@ -248,7 +253,6 @@ function payloadFor(row: NewNotification, ctx: Ctx, recipient: string): PushPayl
         tag: 'workspace_purged',
       };
     case 'waiting':
-      // Written by the card's own trigger (0161), so it never rides this path.
       return {
         title: `${ctx.actorName} needs you on ${where}`,
         body: fallbackBody,
@@ -275,8 +279,51 @@ function payloadFor(row: NewNotification, ctx: Ctx, recipient: string): PushPayl
  */
 export async function pushNotifications(rows: NewNotification[]): Promise<void> {
   if (rows.length === 0) return;
+  await push(rows, createSupabaseRequestClient);
+}
+
+/** The same for what agents did (0162). Their writes happen in the MCP
+ *  function, so the app takes the notices once a call has passed through it. */
+export async function pushAgentNotices(): Promise<void> {
+  if (!keysReady()) return;
   try {
-    const supabase = createSupabaseRequestClient();
+    const supabase = createSupabaseServiceClient();
+    const { data, error } = await supabase.rpc('take_agent_pushes');
+    if (error) throw error;
+    const rows = (data ?? []) as {
+      user_id: string;
+      kind: NotifyKind;
+      card_id: string | null;
+      board_id: string | null;
+      actor_id: string | null;
+      subject_id: string | null;
+      subject_team_id: string | null;
+      href: string | null;
+      body: string | null;
+    }[];
+    await push(
+      rows.map((row) => ({
+        userId: row.user_id,
+        kind: row.kind,
+        cardId: row.card_id,
+        boardId: row.board_id,
+        actorId: row.actor_id,
+        subjectId: row.subject_id,
+        subjectTeamId: row.subject_team_id,
+        href: row.href,
+        body: row.body,
+        agent: true,
+      })),
+      () => supabase,
+    );
+  } catch (error) {
+    logError('pushAgentNotices', 'push_failed', error);
+  }
+}
+
+async function push(rows: NewNotification[], client: () => Client): Promise<void> {
+  try {
+    const supabase = client();
     await Promise.allSettled(
       rows
         .filter((row) => row.kind !== 'chat' && row.userId)

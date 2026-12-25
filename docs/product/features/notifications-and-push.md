@@ -35,8 +35,7 @@ quiet, and each chat can be set to as loud or quiet as I like."
   agent asks another question on it, whoever is on the card and the person
   the agent works for are told, if they can see the board. One unread row per
   card, saying the newest question. When the card no longer waits, the row is
-  read for everyone. The card's own trigger writes it, so it shows in the
-  bell, as a toast and with the sound, and sends no push.
+  read for everyone. It is as loud as a mention: toast, sound and push.
 - **Loudness** (`src/server/notify.ts`, `0024`):
   - mentions and direct notifications: toast, chime, and push
   - `chat` rows (a chat at level `all`): quiet, never pushed, in a
@@ -56,6 +55,13 @@ quiet, and each chat can be set to as loud or quiet as I like."
   (`push_subscriptions`, `0022`). Endpoints that answer 404/410 are
   deleted. It's only on if `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` are
   set (`env.ts`). Without them, notifications are in-app only.
+- **Push for what agents do** (`0162`): an agent writes through the MCP
+  function, which holds no push key. Its loud notices to people with a
+  subscribed device wait in `agent_pushes`; after each agent call the Worker
+  passes on (`src/server/mcp-proxy.ts`) it takes them (`take_agent_pushes`) and
+  pushes them. Each is taken once; one read meanwhile or older than ten minutes
+  is dropped. An agent that calls the function's own address, past the Worker,
+  is pushed with the next call that does pass.
 - Bodies are excerpts of up to 200 characters (the SQL write path).
 - **Write scope (`0113`, card #223):** notifications are written by
   database functions only. Each writer is SECURITY DEFINER with a
