@@ -38,6 +38,8 @@ fixes bumps the patch.
 - Panels in your AI app open and go back faster: they show what they already know
   at once and look for news after. Agent calls take less time too, because they
   now run next to the database
+- An open tab asks the server for news with one request instead of several, and
+  less often while you look at something else
 - A panel that can't count your clicks as yours says which setting changes that
 - A people panel: see who is in a workspace, pick a new role or a removal, and
   confirm it once in Orbit
