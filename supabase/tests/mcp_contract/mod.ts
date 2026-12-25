@@ -190,6 +190,67 @@ async function protocolCases(): Promise<void> {
     },
   );
 
+  await run(
+    group,
+    'a click in the panel answers as the person, with a code the text never shows',
+    async () => {
+      const ops = ['show_panel', 'panel_clicks', 'get_cards', 'add_comment'];
+      const token = await mintToken({ workspace_ops: { [world.ws1]: ops, '*': ops } });
+      const send = async (args: Record<string, unknown>) => {
+        const { body } = await rpc(token, 'tools/call', { name: 'panel_click', arguments: args });
+        const result = body.result as {
+          content: { text: string }[];
+          isError: boolean;
+          _meta?: Record<string, string>;
+        };
+        const code = result._meta?.['orbit/panel-code'];
+        if (code && result.content[0]!.text.includes(code))
+          throw new Error('the text shows the code');
+        return { ...result, text: result.content[0]!.text, code };
+      };
+      const asked = await callTool(token, 'ask_on_card', {
+        card_id: world.card,
+        question: 'Panel: which one?',
+        choices: ['Left', 'Right'],
+        recommended: 'Left',
+      });
+      const answer = {
+        action: 'answer_question',
+        arguments: { card_id: world.card, question_id: asked.data?.question_id, answer: 'Right' },
+      };
+      const first = await send({});
+      if (!first.code) throw new Error('no first code');
+      const finish = await send({
+        code: first.code,
+        action: 'resolve_card',
+        arguments: { card_id: world.card },
+      });
+      if (!finish.isError) throw new Error('a click did what the connection may not');
+      const wrong = await send({ code: first.code, action: 'answer_question', arguments: {} });
+      if (!wrong.text.includes('ORB_VALIDATION')) throw new Error(wrong.text);
+      const done = await send({ code: first.code, ...answer });
+      if (done.isError || !done.code || done.code === first.code) throw new Error(done.text);
+      if (!(await send({ code: first.code, ...answer })).text.includes('stale')) {
+        throw new Error('a code worked twice');
+      }
+      const again = await send({ code: done.code, ...answer });
+      if (!again.text.includes('ORB_CONFLICT')) throw new Error(again.text);
+      const card = await callTool(token, 'get_card', { card_id: world.card });
+      const questions = card.data?.questions as { question_id: string; answer?: string }[];
+      const mine = questions.find((q) => q.question_id === asked.data?.question_id);
+      if (mine?.answer !== 'Right') throw new Error('the answer is not on the card');
+    },
+  );
+
+  await run(group, 'an app is told to hide panel_click from its agent', async () => {
+    const { body } = await rpc(tokens.all!, 'tools/list', {});
+    const tools = (body.result as { tools: { name: string; _meta?: unknown }[] }).tools;
+    const hidden = tools.filter((t) =>
+      JSON.stringify(t._meta ?? {}).includes('"visibility":["app"]'),
+    );
+    if (hidden.map((t) => t.name).join() !== 'panel_click') throw new Error('not just panel_click');
+  });
+
   await run(group, 'every view of show_panel answers, and names itself', async () => {
     const ids = { board: { board_id: world.board }, card: { card_id: world.card } };
     for (const view of ['boards', 'board', 'card', 'my_work', 'waiting']) {

@@ -23,6 +23,9 @@ fixes bumps the patch.
 - Ask your agent to show you a board, a card, your work or what waits for you, and
   it opens in your AI app: look around, add, move, finish and comment there. It
   appears only when you ask, and only once you tick **Panels** for that connection
+- Answer your agent's questions right there too. Tick **Count my clicks there as
+  mine** for a connection you trust: what you click then shows in Orbit as you, “You,
+  in” and the connection's name. An answered question shows its answer
 - Ask your agent what waits for you: `list_waiting_cards` answers in words
 - Cards can take a colour by priority. It is off until you turn it on in
   Appearance, and only you see it

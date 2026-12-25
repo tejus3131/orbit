@@ -80,8 +80,17 @@ any time."
   permission list has it already. The page loads nothing
   from outside and calls the same tools as the agent, on the same connection:
   it can do nothing the agent may not, and what is done in it counts as the
-  agent's. It cannot answer a question, because Orbit cannot tell who clicked;
-  it opens the card in Orbit instead.
+  agent's, so it cannot answer a question.
+- **Clicks that count as the person's** (Panels → Count my clicks there as
+  mine; op `panel_clicks`; migration 0164): Orbit sees one connection for agent
+  and panel and cannot tell who clicked, so this takes the AI app's word. It is
+  ticked by itself: not by "everything", not by the Panels checkbox, and an old
+  connection with no permission list does not have it. The panel calls
+  `panel_click`, which apps hide from their agent, with a code from the last
+  result's `_meta`, which apps keep from it too. A code works once, for one
+  connection, for an hour. Such a click runs as the person (`agent` false, with
+  the connection's name), may answer a question, and shows as "You, in
+  <connection>". It still needs the permission of what it does.
 - **Enforcement:** on every call, never by hiding a tool. `tools/call`
   checks the grant (`opAllowed`) and a refusal names the connection's page. Inside SQL every op checks
   `mcp_scope_ok` (workspace boundary) and `mcp_op_ok` (per-workspace op

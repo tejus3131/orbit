@@ -244,6 +244,22 @@ describe('taxonomy sanity', () => {
     expect(selection.boards).toEqual(['read', 'edit']);
   });
 
+  it('only its own checkbox makes panel clicks count as the person’s', () => {
+    const entity = toggleEntityInSelection(emptySelection(), 'account', null, 'panels', null);
+    expect(entity.account.panels).toEqual(['show']);
+    const own = toggleActionInSelection(
+      emptySelection(),
+      'account',
+      null,
+      'panels',
+      'clicks',
+      true,
+    );
+    expect([...own.account.panels].sort()).toEqual(['clicks', 'show']);
+    const off = toggleActionInSelection(own, 'account', null, 'panels', 'show', false);
+    expect(off.account.panels ?? []).toEqual([]);
+  });
+
   it('account entities have no roles or gates', () => {
     for (const entity of ACCOUNT_ENTITIES) {
       for (const action of entity.actions) {

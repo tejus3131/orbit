@@ -299,6 +299,7 @@ export function TimelineRow(props: { line: TrailLine; meId: string | null }) {
       actorName(entities, row().actor_id),
       !!props.meId && member()?.user_id === props.meId,
       row().agent,
+      row().connection_name,
     );
   return (
     <li data-event-kind={row().kind} data-timeline-row class="text-orb-sm text-orb-text-2">

@@ -3,6 +3,7 @@
 // names one is called, so only show_panel does: an agent that reads fifty
 // cards must not put fifty boxes in front of its human.
 import { PANEL_HTML } from './panel-page.ts';
+import type { ToolDef } from './tools/shared.ts';
 
 /** The extension's name, as client and server announce it. */
 export const PANELS = 'io.modelcontextprotocol/ui';
@@ -39,6 +40,41 @@ export function panelRead(args: Args): Read | string {
   if (view.needs && !args[view.needs]) return `${view.needs} is required to show a ${args.view}`;
   return view.read(args);
 }
+
+/** What a click may do, by the name of the tool that does it for an agent.
+ *  Answering has none: only a person answers. */
+export const CLICKS = [
+  'create_card',
+  'update_card',
+  'move_card',
+  'resolve_card',
+  'unresolve_card',
+  'add_comment',
+  'answer_question',
+];
+
+const ANSWER = {
+  type: 'object',
+  properties: {
+    card_id: { type: 'string', format: 'uuid' },
+    question_id: { type: 'string', format: 'uuid' },
+    answer: { type: 'string', maxLength: 2000 },
+  },
+  required: ['card_id', 'question_id', 'answer'],
+};
+
+/** The work behind a click. Null: the panel only asks for its first code. */
+export function clickOf(args: Args, find: (name: string) => ToolDef | undefined) {
+  if (!args.code) return null;
+  const name = String(args.action);
+  if (name === 'answer_question') return { op: 'answer_card_question', grant: 'get_cards', schema: ANSWER };
+  const tool = find(name)!;
+  return { op: tool.op, grant: tool.grant ?? tool.op, schema: tool.inputSchema };
+}
+
+/** Where a result carries the panel's next code. Apps keep `_meta` from the
+ *  agent; the text of an answer they do not. */
+export const CODE_KEY = 'orbit/panel-code';
 
 export const panelList = () => [
   { uri: PANEL, name: 'Orbit', description: 'Boards, cards and work, to look at and change.', mimeType: MIME },

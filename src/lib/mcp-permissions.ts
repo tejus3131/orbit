@@ -35,6 +35,9 @@ export type PermissionAction = {
   gate?: 'board_create';
   /** One-line explanation under the label. */
   hint?: string;
+  /** A matter of trust, not of reach: only its own checkbox turns it on, never
+   *  “everything” or the checkbox of the whole entity. */
+  alone?: boolean;
 };
 
 /** One entity inside a workspace (or the account bucket). */
@@ -65,7 +68,9 @@ const write = (
   id: string,
   label: string,
   ops: string[],
-  extra: Partial<Pick<PermissionAction, 'implies' | 'requires' | 'role' | 'gate' | 'hint'>> = {},
+  extra: Partial<
+    Pick<PermissionAction, 'implies' | 'requires' | 'role' | 'gate' | 'hint' | 'alone'>
+  > = {},
 ): PermissionAction => ({ id, label, ops, ...extra });
 
 /** Entities granted PER WORKSPACE, in display order. */
@@ -323,6 +328,11 @@ export const ACCOUNT_ENTITIES: PermissionEntity[] = [
       write('show', 'Show a panel when I ask', ['show_panel'], {
         hint: 'You can click around in it. Off: your agent answers in words',
       }),
+      write('clicks', 'Count my clicks there as mine', ['panel_clicks'], {
+        implies: 'show',
+        alone: true,
+        hint: 'You can also answer your agent’s questions there. Orbit cannot see who clicked, so it takes this app’s word: only for an app you trust',
+      }),
     ],
   },
   {
@@ -540,7 +550,9 @@ export function toggleEntityInSelection(
     bucket === 'workspaces'
       ? (selection.workspaces[bucketId ?? '']?.[entityId] ?? [])
       : (selection.account[entityId] ?? []);
-  const offered = offeredActions(entity, cap).map((a) => a.id);
+  const offered = offeredActions(entity, cap)
+    .filter((a) => !a.alone)
+    .map((a) => a.id);
   const reads = offered.filter((id) => id === 'read' || id === 'check');
   const target =
     current.length === 0

@@ -18,6 +18,9 @@ export type ToolDef = {
   /** The panel an AI app draws on every call of this tool (panels.ts). Only for
    *  a tool whose purpose is to show something. */
   panel?: string;
+  /** For the panel, not the agent: an app that shows panels hides it from its
+   *  agent (MCP Apps, visibility). */
+  panelOnly?: boolean;
 };
 
 export const STATUS_PARAM = {
