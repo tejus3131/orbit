@@ -33,6 +33,10 @@ fixes bumps the patch.
   has the same picture colour everywhere
 - People mentioned in a new card's description are notified
 
+### Fixed
+
+- Orbit opens on the last page you were on. It sometimes opened Home instead
+
 ## [0.4.0] - 2026-12-25
 
 ### Added

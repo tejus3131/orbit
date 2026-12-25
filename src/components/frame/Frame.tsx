@@ -155,13 +155,19 @@ export default function Frame(props: { me: () => MeProfile | null; children: JSX
       forget();
     };
   });
-  // Going somewhere closes the pane that was opened over the page, and is
-  // where Orbit opens next time.
+  // Going somewhere closes the pane that was opened over the page.
   createEffect(
     () => location.pathname + location.search,
     () => {
       setOver(false);
-      rememberPlace(location.pathname, location.search);
+    },
+  );
+  // Where Orbit opens next time. Only once we know who is here: the page can
+  // be ready first, and the place would be kept under nobody's name.
+  createEffect(
+    () => (props.me() ? ([location.pathname, location.search] as const) : null),
+    (place) => {
+      if (place) rememberPlace(...place);
     },
   );
 
