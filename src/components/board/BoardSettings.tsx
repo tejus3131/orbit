@@ -278,6 +278,7 @@ export function BoardSettings(props: {
                             type="button"
                             title={option.hint}
                             disabled={offline()}
+                            aria-pressed={current() === option.value ? 'true' : 'false'}
                             class={`rounded-md px-2.5 py-1 text-xs font-medium disabled:cursor-not-allowed ${
                               current() === option.value
                                 ? 'bg-orb-sel text-orb-text'
@@ -420,6 +421,7 @@ export function BoardSettings(props: {
                             <button
                               type="button"
                               disabled={offline()}
+                              aria-pressed={current() === option ? 'true' : 'false'}
                               class={`rounded-md px-2.5 py-1 text-xs font-medium disabled:cursor-not-allowed ${
                                 current() === option
                                   ? 'bg-orb-sel text-orb-text'
