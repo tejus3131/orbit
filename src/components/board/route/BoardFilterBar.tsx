@@ -52,8 +52,8 @@ export function FilterButtons(props: { state: BoardFilterState; detail: BoardAct
     props.state.set({ ...props.state.filters(), mine: !props.state.filters().mine });
   return (
     <>
-      {/* On phones the board title needs the room: Mine lives in the popover. */}
-      <span class="max-sm:hidden">
+      {/* In a narrow header the board's name needs the room: Mine lives in the popover. */}
+      <span class="@max-2xl:hidden">
         <Button
           variant="ghost"
           size="sm"
@@ -72,12 +72,12 @@ export function FilterButtons(props: { state: BoardFilterState; detail: BoardAct
         button={
           <>
             <Icon name="funnel" />
-            <span class="max-sm:sr-only">Filter</span>
+            <span class="@max-2xl:sr-only">Filter</span>
           </>
         }
       >
         <div class="flex max-h-[60vh] flex-col gap-orb-3 overflow-y-auto">
-          <div class="sm:hidden">
+          <div class="@2xl:hidden">
             <Checkbox label="Mine" checked={props.state.filters().mine} onChange={toggleMine} />
           </div>
           <For each={options(props.detail())}>
