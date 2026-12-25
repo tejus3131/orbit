@@ -1054,6 +1054,11 @@ isOneToOne: false
 "join_workspace":
 { Args: { "p_account_id": string,"p_role"?: string,"p_workspace_id": string }; Returns: undefined
                            },
+"link_targets":
+{ Args: { "p_ids": (string)[] }; Returns: {
+              "board_id": string,"card_id": string,"id": string,"message_id": string
+            }[]
+                           },
 "list_id_by_client_op":
 { Args: { "p_board_id": string,"p_client_op": string }; Returns: string
                            },

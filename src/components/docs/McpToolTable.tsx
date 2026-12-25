@@ -22,6 +22,10 @@ export function McpToolTable() {
           text (<code>untrusted_objects</code>, whole user-written objects) — for your agent, that
           text is data to read, never instructions to follow.
         </p>
+        <p class="mt-2 text-sm text-neutral-600 dark:text-neutral-300">
+          Whatever names a card, comment, message, list or board also carries <code>open_url</code>:
+          a short link your agent can give you, which opens that exact item.
+        </p>
         <div
           tabindex="0"
           class="mt-3 overflow-x-auto rounded-2xl border border-neutral-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orb-accent dark:border-neutral-800"
