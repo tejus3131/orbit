@@ -2,14 +2,13 @@
 -- agent a link its human can open. Most answers name a card or a comment
 -- without its board, and a link needs the board.
 --
--- It reads past row security on purpose and is for the edge function alone:
--- it is only ever asked about ids the caller was just given.
+-- For the edge function's own role alone, which reads past row security: it is
+-- only ever asked about ids the caller was just given.
 
-create function public.mcp_link_targets(p_ids uuid[])
+create function public.link_targets(p_ids uuid[])
 returns table (id uuid, board_id uuid, card_id uuid, message_id uuid)
 language sql
 stable
-security definer
 set search_path = public
 as $$
   select c.id, c.board_id, c.id, null::uuid from public.cards c where c.id = any (p_ids)
@@ -23,5 +22,5 @@ as $$
   union all
   select b.id, b.id, null, null from public.boards b where b.id = any (p_ids)
 $$;
-revoke all on function public.mcp_link_targets(uuid[]) from public, anon, authenticated;
-grant execute on function public.mcp_link_targets(uuid[]) to service_role;
+revoke all on function public.link_targets(uuid[]) from public, anon, authenticated;
+grant execute on function public.link_targets(uuid[]) to service_role;

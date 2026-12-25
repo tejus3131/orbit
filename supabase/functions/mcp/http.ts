@@ -384,7 +384,7 @@ async function dispatchMcp(request: Request, requestId: string): Promise<Respons
       // The one choke point every successful result passes through
       // (card #109): user-authored text leaves marked, values intact.
       const answer = await withLinks(tool.op, leanResult(tool.op, result.data), APP_ORIGIN, async (ids) =>
-        (await service.rpc('mcp_link_targets', { p_ids: ids })).data,
+        (await service.rpc('link_targets', { p_ids: ids })).data,
       );
       return reply({
         content: [{ type: 'text', text: JSON.stringify(markUntrustedContent(answer)) }],

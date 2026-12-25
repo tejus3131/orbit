@@ -1054,6 +1054,11 @@ isOneToOne: false
 "join_workspace":
 { Args: { "p_account_id": string,"p_role"?: string,"p_workspace_id": string }; Returns: undefined
                            },
+"link_targets":
+{ Args: { "p_ids": (string)[] }; Returns: {
+              "board_id": string,"card_id": string,"id": string,"message_id": string
+            }[]
+                           },
 "list_id_by_client_op":
 { Args: { "p_board_id": string,"p_client_op": string }; Returns: string
                            },
@@ -1215,11 +1220,6 @@ isOneToOne: false
                            },
 "mcp_leave_workspace":
 { Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
-                           },
-"mcp_link_targets":
-{ Args: { "p_ids": (string)[] }; Returns: {
-              "board_id": string,"card_id": string,"id": string,"message_id": string
-            }[]
                            },
 "mcp_list_board_messages":
 { Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json

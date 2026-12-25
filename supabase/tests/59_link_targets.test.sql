@@ -18,13 +18,13 @@ select m.id, ch.id, '5eed0000-0000-4000-8000-000000000003', 'x', 9000 from m, w 
 create function pg_temp.at(p uuid) returns text language sql as $$
   select concat_ws(' ', case when t.board_id = w.board then 'board' end, case when t.card_id = w.card then 'card' end,
                    case when t.message_id = p then 'message' end)
-  from w, public.mcp_link_targets(array[p]) t $$;
+  from w, public.link_targets(array[p]) t $$;
 select is((select pg_temp.at(card) from w), 'board card', 'a card is on its board');
 select is((select pg_temp.at(list) from w), 'board', 'a list opens its board');
 select is((select pg_temp.at(id) from m where k = 'comment'), 'board card message', 'a comment is on its card');
 select is((select pg_temp.at(id) from m where k = 'chat'), 'board message', 'a chat message is on its board');
 select is((select pg_temp.at(id) from m where k = 'gone'), null, 'a deleted message has no link');
-select ok(not has_function_privilege('authenticated', 'public.mcp_link_targets(uuid[])', 'execute'),
+select ok(not has_function_privilege('authenticated', 'public.link_targets(uuid[])', 'execute'),
           'people cannot ask it about ids they were not given');
 select * from finish();
 rollback;
