@@ -69,7 +69,7 @@ import { outboxListAll, outboxRemoveAsync, outboxUpdate } from './outbox-store';
  *  board's route injects its own copy into its controller; the
  *  drainer owns these for everything that is not open anywhere. */
 const SENDS: CardSends = {
-  createCard: (listId, title, clientOp) => createCard(listId, title, clientOp),
+  createCard: (listId, title, clientOp, extra = {}) => createCard(listId, title, clientOp, extra),
   moveCard: (cardId, listId, position, expected) =>
     moveCard(
       cardId,

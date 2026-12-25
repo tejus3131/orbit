@@ -193,7 +193,7 @@ export const boardsTools: ToolDef[] = [
   },
   {
     name: 'create_card',
-    description: 'Create a card in a list (appended to the end), with its tags and links if you pass them. Returns its card_id and number. Boards where you only have view access (get_board shows your_access: \'view\') fail with a read-only error instead of editing.',
+    description: 'Create a card in a list (appended to the end), with its tags, assignees and links if you pass them. People it is assigned to or whose name the description mentions are notified. Returns its card_id and number. Boards where you only have view access (get_board shows your_access: \'view\') fail with a read-only error instead of editing.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -209,6 +209,11 @@ export const boardsTools: ToolDef[] = [
           type: 'array',
           items: { type: 'string', format: 'uuid' },
           description: 'Tags of this workspace (see list_tags). An unknown one refuses the call: no card is made.',
+        },
+        assignees: {
+          type: 'array',
+          items: { type: 'string', format: 'uuid' },
+          description: "Team ids: a person's person_id from list_workspace_members, or a group from list_teams. An unknown one refuses the call: no card is made.",
         },
         links: {
           type: 'array',

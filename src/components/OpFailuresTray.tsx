@@ -72,7 +72,7 @@ export function OpFailuresTray() {
                     <Show when={!failure.stale && failure.retryable}>
                       <button
                         type="button"
-                        class="rounded-md bg-indigo-600 px-2 py-1 text-xs font-semibold text-white hover:bg-indigo-500"
+                        class="rounded-md bg-orb-accent px-2 py-1 text-xs font-semibold text-orb-on-accent hover:bg-orb-accent-hover"
                         onClick={() => failures.retry(failure.id)}
                       >
                         Retry
@@ -85,7 +85,7 @@ export function OpFailuresTray() {
                     <Show when={failure.signIn}>
                       <button
                         type="button"
-                        class="rounded-md bg-indigo-600 px-2 py-1 text-xs font-semibold text-white hover:bg-indigo-500"
+                        class="rounded-md bg-orb-accent px-2 py-1 text-xs font-semibold text-orb-on-accent hover:bg-orb-accent-hover"
                         onClick={() => signInHere()}
                       >
                         Sign in

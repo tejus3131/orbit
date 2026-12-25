@@ -224,8 +224,9 @@ test('a blocked mention becomes an access request the admin grants from the bell
       const row = page.locator('li').filter({ hasText: 'Vic Viewer' });
       await expect(row).toBeVisible();
       await row.getByRole('button', { name: 'None', exact: true }).click();
-      await expect(row.getByRole('button', { name: 'None', exact: true })).toHaveClass(
-        /bg-indigo-600/,
+      await expect(row.getByRole('button', { name: 'None', exact: true })).toHaveAttribute(
+        'aria-pressed',
+        'true',
       );
       // Durability: the highlighted class above can be the optimistic
       // write (the UI reverts silently when the server rejects — see
@@ -234,8 +235,9 @@ test('a blocked mention becomes an access request the admin grants from the bell
       await gotoHydrated(page, `/b/${BOARDS.private}`);
       await liveBoard(page).getByTitle('Board settings — name, description, member access').click();
       await expect(row).toBeVisible();
-      await expect(row.getByRole('button', { name: 'None', exact: true })).toHaveClass(
-        /bg-indigo-600/,
+      await expect(row.getByRole('button', { name: 'None', exact: true })).toHaveAttribute(
+        'aria-pressed',
+        'true',
       );
     } catch (restoreError) {
       if (!failed) throw restoreError;

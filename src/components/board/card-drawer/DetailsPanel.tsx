@@ -3,11 +3,10 @@
 // events out) so tab switches never reset a draft or an open editor.
 import { For, Show } from 'solid-js';
 
-import { Avatar } from '../../Avatar';
-import { AssigneeAvatar, useAssigneeName } from '../AssigneeAvatar';
 import { PriorityPill } from '../../PriorityPill';
 import { TagChip } from '../../TagChip';
 import { SmartTextarea } from '../SmartTextarea';
+import { AssignPicker } from '../AssignPicker';
 import { TagInput } from '../TagInput';
 import { renderMarkdown, type MarkdownContext } from '../../../lib/markdown';
 import type { CardView, CrossCard, ListRow } from '../../../lib/boards';
@@ -47,7 +46,6 @@ export function DetailsPanel(props: {
   onBodyClick: (event: MouseEvent) => void;
   onBodyHover: (event: MouseEvent) => void;
 }) {
-  const assigneeName = useAssigneeName();
   return (
     <div
       data-scroll-area="card"
@@ -83,86 +81,14 @@ export function DetailsPanel(props: {
         </div>
         <div class="flex flex-wrap items-center gap-1.5">
           <span class="w-16 shrink-0 text-xs font-medium text-neutral-400">Assigned</span>
-          <span class="flex -space-x-1.5">
-            <For each={props.card?.assignees ?? []}>
-              {(teamId) => (
-                <Show
-                  when={props.canEdit}
-                  fallback={
-                    <span class="rounded-full ring-1 ring-white dark:ring-neutral-900">
-                      <AssigneeAvatar teamId={teamId} members={props.members} />
-                    </span>
-                  }
-                >
-                  <button
-                    type="button"
-                    title={`Unassign ${assigneeName(teamId, props.members)}`}
-                    class="rounded-full ring-1 ring-white transition hover:opacity-60 dark:ring-neutral-900"
-                    onClick={() =>
-                      props.onUpdate({
-                        assignees: (props.card?.assignees ?? []).filter((id) => id !== teamId),
-                      })
-                    }
-                  >
-                    <AssigneeAvatar teamId={teamId} members={props.members} />
-                  </button>
-                </Show>
-              )}
-            </For>
-          </span>
-          <Show when={props.canEdit}>
-            <div data-assign-picker class="relative" onClick={(event) => event.stopPropagation()}>
-              <button
-                type="button"
-                class="rounded-full border border-dashed border-neutral-300 px-2 py-0.5 text-[11px] font-medium text-neutral-500 hover:border-indigo-400 hover:text-indigo-600 dark:border-neutral-700 dark:hover:border-indigo-600"
-                onClick={() => props.setPickerOpen(!props.pickerOpen)}
-              >
-                + Assign
-              </button>
-              <Show when={props.pickerOpen}>
-                <div class="absolute left-0 top-full z-30 mt-1 max-h-56 w-56 overflow-y-auto rounded-xl border border-neutral-200 bg-white p-1.5 shadow-xl dark:border-neutral-700 dark:bg-neutral-900">
-                  <For each={props.members}>
-                    {(member) => {
-                      const assigned = () =>
-                        (props.card?.assignees ?? []).includes(member.person_id);
-                      return (
-                        <button
-                          type="button"
-                          class={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm ${
-                            assigned()
-                              ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300'
-                              : 'hover:bg-neutral-100 dark:hover:bg-neutral-800'
-                          }`}
-                          onClick={() => {
-                            const current = props.card?.assignees ?? [];
-                            props.onUpdate({
-                              assignees: assigned()
-                                ? current.filter((id) => id !== member.person_id)
-                                : [...current, member.person_id],
-                            });
-                          }}
-                        >
-                          <Avatar
-                            src={member.avatar_url}
-                            name={member.display_name}
-                            email={member.email}
-                            size="sm"
-                          />
-                          <span class="min-w-0 flex-1 truncate">
-                            {member.display_name ?? member.email}
-                          </span>
-                          <Show when={assigned()}>✓</Show>
-                        </button>
-                      );
-                    }}
-                  </For>
-                  <Show when={props.members.length === 0}>
-                    <p class="px-2 py-1.5 text-xs text-neutral-400">No members yet</p>
-                  </Show>
-                </div>
-              </Show>
-            </div>
-          </Show>
+          <AssignPicker
+            assignees={props.card?.assignees ?? []}
+            members={props.members}
+            canEdit={props.canEdit}
+            open={props.pickerOpen}
+            setOpen={props.setPickerOpen}
+            onChange={(assignees) => props.onUpdate({ assignees })}
+          />
         </div>
 
         <div class="flex flex-wrap items-center gap-1.5">
@@ -278,7 +204,7 @@ export function DetailsPanel(props: {
               <span class="flex gap-2 text-xs">
                 <button
                   type="button"
-                  class="rounded-md px-2 py-0.5 font-medium text-indigo-600 hover:bg-indigo-50 dark:text-indigo-400 dark:hover:bg-indigo-950"
+                  class="rounded-md px-2 py-0.5 font-medium text-orb-accent-text hover:bg-orb-bg-2"
                   // A press must not blur the editor first (that saves).
                   onMouseDown={(event) => event.preventDefault()}
                   onClick={() => props.saveBody(true)}

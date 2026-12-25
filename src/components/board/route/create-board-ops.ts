@@ -19,6 +19,7 @@ import {
 } from '../../../lib/boards';
 import { sendCardMark, sendListPlace } from '../../../lib/board-outbox/direct-sends';
 import { planDrop } from '../../../lib/card-drop';
+import type { NewCardExtra } from '../../../lib/board-ops';
 import type { CardMark } from '../../../lib/card-links';
 import { useEntities } from '../../../lib/entity-store';
 import {
@@ -38,7 +39,7 @@ export function createBoardOps(props: RouteProps<'/w/:workspaceId/b/:boardId'>, 
   const entities = useEntities();
 
   // ── engine ops: instant local apply, server ACK, echo retirement ──────
-  const addCard = (listId: string, title: string) => {
+  const addCard = (listId: string, title: string, extra: NewCardExtra = {}) => {
     const position =
       (view()
         .cards.filter((c) => c.list_id === listId)
@@ -50,14 +51,12 @@ export function createBoardOps(props: RouteProps<'/w/:workspaceId/b/:boardId'>, 
     // for the life of the op.
     const boardId = props.params.boardId;
     runOp(
-      { kind: 'create-card', tempId, listId, title, position, clientOp },
-      () => createCard(listId, title, clientOp),
-      // The cardCreated behavior event: quick-add creates bare cards —
-      // a description can arrive later via update-card, but cards have
-      // no due-date field anywhere yet (no column, no update patch), so
-      // has_due_date ships false at every create until the redesign
-      // adds the affordance (the forward-schema slot pattern).
-      () => captureCardCreated({ boardId, hasDescription: false, hasDueDate: false }),
+      { kind: 'create-card', tempId, listId, title, position, clientOp, extra },
+      () => createCard(listId, title, clientOp, extra),
+      // Cards have no due-date field anywhere yet (no column, no update
+      // patch), so has_due_date ships false at every create until one
+      // exists (the forward-schema slot pattern).
+      () => captureCardCreated({ boardId, hasDescription: !!extra.description, hasDueDate: false }),
     );
     return { tempId, clientOp };
   };

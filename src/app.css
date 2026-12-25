@@ -150,8 +150,8 @@ select:where(:not([data-orb])) {
 }
 
 /* Buttons get the same default from the BASE layer: unlayered it beat
-   every text-colour utility, so a white-on-indigo button rendered dark
-   on indigo. */
+   every text-colour utility, so a white-on-solid button rendered dark
+   on it. */
 @layer base {
   button {
     @apply text-neutral-900 dark:text-neutral-100;
@@ -161,7 +161,7 @@ select:where(:not([data-orb])) {
 input:where(:not([data-orb])),
 textarea:where(:not([data-orb])) {
   @apply rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm outline-none
-    placeholder:text-neutral-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20
+    placeholder:text-neutral-400 focus:border-orb-accent focus:ring-2 focus:ring-orb-accent/20
     dark:border-neutral-700 dark:bg-neutral-900;
 }
 
@@ -419,22 +419,23 @@ textarea:where(:not([data-orb])) {
 .orb-rail {
   display: none;
 }
-.orb-frame[data-left='hidden'] .orb-left {
+/* On <html>, set before the first paint: a hidden pane never flashes. */
+html[data-left='hidden'] .orb-left {
   display: none;
 }
-.orb-frame[data-left='hidden'] .orb-rail {
+html[data-left='hidden'] .orb-rail {
   display: flex;
 }
 /* Narrower windows show a rail; the pane opens over the middle. */
 @media (max-width: 839px) {
   .orb-left,
-  .orb-frame[data-left='hidden'] .orb-left {
+  html[data-left='hidden'] .orb-left {
     display: none;
   }
   .orb-rail {
     display: flex;
   }
-  .orb-frame[data-left-over='true'] .orb-left {
+  html .orb-frame[data-left-over='true'] .orb-left {
     display: flex;
     position: fixed;
     inset-block: 0;
@@ -450,7 +451,7 @@ textarea:where(:not([data-orb])) {
   .orb-frame:has(.orb-panel) .orb-rail {
     display: flex;
   }
-  .orb-frame[data-left-over='true']:has(.orb-panel) .orb-left {
+  html .orb-frame[data-left-over='true']:has(.orb-panel) .orb-left {
     display: flex;
     position: fixed;
     inset-block: 0;
@@ -476,13 +477,43 @@ textarea:where(:not([data-orb])) {
   }
 }
 
+/* A choice in Appearance, off until turned on: the card takes a tint of its
+   priority's flag. The word stays on the card, so colour is never alone. */
+html[data-priority-colors] [data-card]:has([data-priority]) {
+  background-color: color-mix(
+    in oklab,
+    var(--orb-card-hue) var(--orb-card-tint),
+    var(--orb-surface)
+  );
+  border-color: color-mix(in oklab, var(--orb-card-hue) 40%, var(--orb-line));
+}
+html[data-priority-colors] [data-card]:has([data-priority]):hover {
+  border-color: var(--orb-card-hue);
+}
+[data-card]:has([data-priority='urgent']) {
+  --orb-card-hue: var(--orb-danger);
+  --orb-card-tint: 16%;
+}
+[data-card]:has([data-priority='high']) {
+  --orb-card-hue: var(--orb-warning);
+  --orb-card-tint: 12%;
+}
+[data-card]:has([data-priority='medium']) {
+  --orb-card-hue: var(--orb-info);
+  --orb-card-tint: 10%;
+}
+[data-card]:has([data-priority='low']) {
+  --orb-card-hue: var(--orb-text-3);
+  --orb-card-tint: 8%;
+}
+
 /* The connection pill sits in the bottom left corner, clear of the left pane:
    its account row and menu live there. */
 .orb-conn {
   left: 1rem;
 }
 @media (min-width: 840px) {
-  body:has(.orb-frame[data-left='open']) .orb-conn {
+  html:not([data-left='hidden']) body:has(.orb-frame) .orb-conn {
     left: calc(248px + 1rem);
   }
 }

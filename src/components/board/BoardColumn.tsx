@@ -4,6 +4,7 @@ import { For, Show, createEffect, createMemo, createSignal, flush } from 'solid-
 
 import { CardFace } from './CardFace';
 import { QuickAdd } from './QuickAdd';
+import { showListEnd } from './route/reveal-column';
 import { Icon } from '../ui/Icon';
 import { Menu, type MenuItem } from '../ui/Popover';
 import { FOCUS } from '../ui/styles';
@@ -690,19 +691,8 @@ export function BoardColumn(props: {
               }}
               onSubmit={(title, open) => {
                 props.onSubmitAdd(title, open);
-                // A local add lands at the column's END — on a windowed
-                // long column (#139) that can sit below the rendered
-                // window, so scroll to it. Peer adds never scroll: only
-                // the writer follows their own write. Two frames: the
-                // optimistic row paints first, then the scroll lands.
-                requestAnimationFrame(() =>
-                  requestAnimationFrame(() => {
-                    const el = document.querySelector<HTMLElement>(
-                      `[data-column="${props.list.id}"] [data-cards-scroll]`,
-                    );
-                    if (el) el.scrollTop = el.scrollHeight;
-                  }),
-                );
+                // Peer adds never scroll: only the writer follows their own.
+                showListEnd(props.list.id);
               }}
             />
           </Show>

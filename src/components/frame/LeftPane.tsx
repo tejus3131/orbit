@@ -24,6 +24,7 @@ import { useOffline } from '../../lib/use-offline';
 import type { MyWorkspace } from '../../lib/workspaces';
 import { mayCreateBoard } from '../../lib/workspaces/rights';
 import { CreateWorkspaceCard } from '../dashboard/CreateWorkspaceCard';
+import { IconButton } from '../ui/Button';
 import { Dialog } from '../ui/Dialog';
 import { Icon } from '../ui/Icon';
 import { UserMenu } from '../UserMenu';
@@ -195,9 +196,21 @@ export function LeftPane(props: {
   account: () => boolean;
   workspaceId: () => string | null;
   workspaces: () => MyWorkspace[];
+  onCollapse: () => void;
 }) {
   return (
-    <nav class="orb-left border-r border-orb-line bg-orb-bg-1" aria-label="Main">
+    <nav class="relative orb-left border-r border-orb-line bg-orb-bg-1" aria-label="Main">
+      {/* Beside the first row, which is always the short "Home". */}
+      <span class="absolute top-orb-2 right-orb-2 z-10">
+        <IconButton
+          data-left-button
+          size="sm"
+          icon="sidebar-simple"
+          label="Collapse the left pane"
+          title="Collapse the left pane  ["
+          onClick={() => props.onCollapse()}
+        />
+      </span>
       <div class="min-h-0 flex-1 overflow-y-auto p-orb-2" data-scroll-area="left">
         <Loading fallback={<p class={SECTION}>Loading…</p>}>
           <Show

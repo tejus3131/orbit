@@ -4,15 +4,45 @@
 // resolved to its durable row inside the op.
 import { createSupabaseRequestClient } from '../../server/supabase';
 import { pushNotifications, type NewNotification } from '../../server/notify';
+import type { NewCardExtra } from '../board-ops';
 import type { CardMark } from '../card-links';
 import { orbitFromPostgrest } from '../errors/catalogue';
 import { assertId, cleanText, requireUser } from './helpers';
+
+/** The op returns the loud notification rows it just inserted (new
+ *  assignments, description mentions); the push fan-out delivers the
+ *  OS-level push the app always sent. The edge function serialises
+ *  only "data", so agents never see the key. */
+async function pushRows(result: unknown): Promise<void> {
+  const rows = ((result as { notifications?: unknown } | null)?.notifications ?? []) as {
+    user_id: string;
+    kind: string;
+    card_id: string | null;
+    board_id: string | null;
+    actor_id: string | null;
+    body: string | null;
+    href?: string | null;
+  }[];
+  await pushNotifications(
+    rows.map((row) => ({
+      userId: row.user_id,
+      kind: row.kind as NewNotification['kind'],
+      cardId: row.card_id,
+      boardId: row.board_id,
+      actorId: row.actor_id,
+      body: row.body,
+      href: row.href,
+    })),
+  );
+}
 
 /** Add a card at the end of a list. Returns the card id. */
 export async function createCard(
   listId: string,
   title: string,
-  clientOp?: string,
+  clientOp: string | undefined,
+  // Required: an explicit undefined is refused before the call is sent.
+  extra: NewCardExtra,
 ): Promise<string> {
   'use server';
   const supabase = createSupabaseRequestClient();
@@ -28,6 +58,11 @@ export async function createCard(
     p_arg: {
       list_id: id,
       title: cardTitle,
+      description: String(extra.description ?? '').slice(0, 8000),
+      ...(extra.priority ? { priority: String(extra.priority) } : {}),
+      tag_ids: (extra.tags ?? []).map((tag) => String(tag.id)),
+      assignees: (extra.assignees ?? []).map(String),
+      links: (extra.links ?? []).map((url) => ({ url: String(url) })),
       // The provisional-create identity stamp (0012): the sync engine's
       // echo retires the op by it.
       ...(clientOp ? { client_op: clientOp } : {}),
@@ -36,6 +71,7 @@ export async function createCard(
   if (error) throw orbitFromPostgrest(error) ?? new Error('Could not create that card');
   const cardId = (data as { data?: { card_id?: string } } | null)?.data?.card_id;
   if (!cardId) throw new Error('Could not create that card');
+  await pushRows(data);
   return cardId;
 }
 
@@ -101,30 +137,7 @@ export async function updateCard(
     p_arg: arg as never,
   });
   if (error) throw orbitFromPostgrest(error) ?? new Error('Could not update that card');
-  // The op returns the loud notification rows it just inserted (new
-  // assignments, description mentions); the push fan-out delivers the
-  // OS-level push the app always sent. The edge function serialises
-  // only "data", so agents never see the key.
-  const rows = ((data as { notifications?: unknown } | null)?.notifications ?? []) as {
-    user_id: string;
-    kind: string;
-    card_id: string | null;
-    board_id: string | null;
-    actor_id: string | null;
-    body: string | null;
-    href?: string | null;
-  }[];
-  await pushNotifications(
-    rows.map((row) => ({
-      userId: row.user_id,
-      kind: row.kind as NewNotification['kind'],
-      cardId: row.card_id,
-      boardId: row.board_id,
-      actorId: row.actor_id,
-      body: row.body,
-      href: row.href,
-    })),
-  );
+  await pushRows(data);
 }
 
 /** Find or create a workspace tag by name — the shared vocabulary: the

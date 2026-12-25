@@ -2,7 +2,7 @@
 // the route injects, and `sendFor` — the record → send closure builder
 // the drain, the replay and the app-wide drainer all share.
 import type { BoardSnapshot, ListPatch } from '../boards';
-import type { BoardOpPayload } from '../board-ops';
+import type { BoardOpPayload, NewCardExtra } from '../board-ops';
 import type { OutboxRecord } from '../outbox-store';
 
 /** The server calls, injected so tests drive the drain without a
@@ -12,7 +12,12 @@ import type { OutboxRecord } from '../outbox-store';
  *  previous values), threaded from the record through every send —
  *  #257's server-side conflict check consumes it. */
 export type CardSends = {
-  createCard: (listId: string, title: string, clientOp: string) => Promise<unknown>;
+  createCard: (
+    listId: string,
+    title: string,
+    clientOp: string,
+    extra?: NewCardExtra,
+  ) => Promise<unknown>;
   /** `expected` carries the previous list ({ list_id }) — #257 hands it
    *  to the server's conflict check; today the server call ignores it. */
   moveCard: (
@@ -63,7 +68,7 @@ export function sendFor(
   if (typeof payload?.kind !== 'string') return undefined;
   switch (payload.kind) {
     case 'create-card':
-      return () => sends.createCard(payload.listId, payload.title, payload.clientOp);
+      return () => sends.createCard(payload.listId, payload.title, payload.clientOp, payload.extra);
     case 'move-card': {
       const expected = record.expected as { list_id?: string } | undefined;
       // A move's fractional position is neighbour-RELATIVE by

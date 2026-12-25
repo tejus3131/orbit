@@ -70,6 +70,12 @@ export function createBoardCommands(
       const firstList = sync.view().lists[0];
       if (firstList && ops.canEdit()) {
         commands.push({
+          id: 'card.form',
+          group: 'Create',
+          title: 'New card with details',
+          run: () => ui.setNewCard(props.params.boardId),
+        });
+        commands.push({
           id: 'card.new',
           group: 'Create',
           title: 'New card',

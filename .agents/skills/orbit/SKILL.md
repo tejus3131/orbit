@@ -201,7 +201,8 @@ with no position appends atomically, and the response carries where it landed.
 
 - `create_card` appends atomically — concurrent creates can never collide
   (same for `create_list`). You never need to compute a position. Pass
-  `tag_ids` to create it tagged, in the same call.
+  `description`, `priority`, `tag_ids`, `assignees` and `links` to make it
+  complete in one call; assignees and people you mention are notified.
 - `move_card(card_id, list_id)` without a position appends at the end. With
   a position it is absolute (whole numbers: 1, 2, 3…).
 - Finished, or no longer wanted? `resolve_card`. Cards are never deleted;

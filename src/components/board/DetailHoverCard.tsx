@@ -241,7 +241,7 @@ export function DetailHoverCard(props: {
                 </Show>
                 <Show when={status()}>
                   {(current) => (
-                    <p class="mt-0.5 truncate text-xs font-medium text-indigo-600 dark:text-indigo-400">
+                    <p class="mt-0.5 truncate text-xs font-medium text-orb-accent-text">
                       {current().emoji ?? ''} {current().label ?? ''}
                       {current().dnd ? ' · 🔕 do not disturb' : ''}
                     </p>

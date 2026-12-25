@@ -10,6 +10,7 @@ import { watermarkSeam } from '../../../lib/board-watermarks';
 import { presenceColor } from '../../../lib/presence';
 import { useOffline } from '../../../lib/use-offline';
 import { SyncStatusChip } from '../../SyncStatusChip';
+import { Button } from '../../ui/Button';
 import { Icon } from '../../ui/Icon';
 import { FOCUS } from '../../ui/styles';
 import { FilterButtons } from './BoardFilterBar';
@@ -35,10 +36,11 @@ export function BoardHeader(props: {
   renameBoard: (name: string) => void;
   filters: BoardFilterState;
   detail: BoardActions['detail'];
+  onNewCard: () => void;
 }) {
   const offline = useOffline();
   return (
-    <header class="flex items-center gap-orb-2 border-b border-orb-line px-orb-3 py-orb-2">
+    <header class="@container flex items-center gap-orb-2 border-b border-orb-line px-orb-3 py-orb-2">
       <Show
         when={!props.renamingBoard()}
         fallback={
@@ -95,43 +97,7 @@ export function BoardHeader(props: {
         </span>
       </Show>
 
-      <div class="ml-auto flex shrink-0 items-center gap-orb-1">
-        <FilterButtons state={props.filters} detail={props.detail} />
-      </div>
-      <button
-        type="button"
-        title="Board chat"
-        aria-label={
-          props.chatUnread() > 0
-            ? `Board chat, ${props.chatUnread() > 9 ? '9+' : props.chatUnread()} unread`
-            : 'Board chat'
-        }
-        aria-pressed={props.panel() === 'chat' ? 'true' : 'false'}
-        class={[HEADER_BUTTON, { 'bg-orb-sel text-orb-text': props.panel() === 'chat' }]}
-        onClick={() => {
-          props.openPanel('chat');
-          props.setChatUnread(0);
-        }}
-      >
-        <Icon name="chat-circle" size={20} />
-        <Show when={props.chatUnread() > 0}>
-          <span class="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-orb-full bg-orb-accent px-1 text-[9px] font-semibold text-orb-on-accent">
-            {props.chatUnread() > 9 ? '9+' : props.chatUnread()}
-          </span>
-        </Show>
-      </button>
-      <button
-        type="button"
-        title="Board settings — name, description, member access"
-        aria-label="Board settings"
-        aria-pressed={props.panel() === 'settings' ? 'true' : 'false'}
-        class={[HEADER_BUTTON, { 'bg-orb-sel text-orb-text': props.panel() === 'settings' }]}
-        onClick={() => props.openPanel('settings')}
-      >
-        <Icon name="gear" size={20} />
-      </button>
-
-      <span class="flex items-center gap-orb-2 text-orb-xs text-orb-text-3">
+      <span class="flex shrink-0 items-center gap-orb-2 whitespace-nowrap text-orb-xs text-orb-text-3">
         <Show when={props.presence.others().length > 0}>
           <span class="flex -space-x-2">
             <For each={props.presence.others()}>
@@ -183,12 +149,59 @@ export function BoardHeader(props: {
           watermark={watermarkSeam(props.boardId)}
         />
         <Show when={props.view().lists.length > 0 || props.view().cards.length > 0}>
-          <span class="max-md:hidden">
+          <span class="@max-3xl:hidden">
             {props.view().lists.length} lists ·{' '}
             {props.view().cards.filter((c) => !c.resolved_at).length} cards
           </span>
         </Show>
       </span>
+
+      <div class="ml-auto flex shrink-0 items-center gap-orb-1">
+        <FilterButtons state={props.filters} detail={props.detail} />
+      </div>
+      <button
+        type="button"
+        title="Board chat"
+        aria-label={
+          props.chatUnread() > 0
+            ? `Board chat, ${props.chatUnread() > 9 ? '9+' : props.chatUnread()} unread`
+            : 'Board chat'
+        }
+        aria-pressed={props.panel() === 'chat' ? 'true' : 'false'}
+        class={[HEADER_BUTTON, { 'bg-orb-sel text-orb-text': props.panel() === 'chat' }]}
+        onClick={() => {
+          props.openPanel('chat');
+          props.setChatUnread(0);
+        }}
+      >
+        <Icon name="chat-circle" size={20} />
+        <Show when={props.chatUnread() > 0}>
+          <span class="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-orb-full bg-orb-accent px-1 text-[9px] font-semibold text-orb-on-accent">
+            {props.chatUnread() > 9 ? '9+' : props.chatUnread()}
+          </span>
+        </Show>
+      </button>
+      <button
+        type="button"
+        title="Board settings — name, description, member access"
+        aria-label="Board settings"
+        aria-pressed={props.panel() === 'settings' ? 'true' : 'false'}
+        class={[HEADER_BUTTON, { 'bg-orb-sel text-orb-text': props.panel() === 'settings' }]}
+        onClick={() => props.openPanel('settings')}
+      >
+        <Icon name="gear" size={20} />
+      </button>
+      <Show when={props.canEdit() && props.view().lists.length > 0}>
+        <Button
+          size="sm"
+          aria-label="Add card"
+          title="Add a card with all its details"
+          onClick={() => props.onNewCard()}
+        >
+          <Icon name="plus" />
+          <span class="max-sm:hidden">Add card</span>
+        </Button>
+      </Show>
     </header>
   );
 }

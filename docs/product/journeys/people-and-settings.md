@@ -96,6 +96,7 @@ menu doesn't update until reload, #335).
 | Setting              | Choices                                |
 | -------------------- | -------------------------------------- |
 | appearance           | system, light, dark                    |
+| card colours         | off, or a colour per priority          |
 | colour here          | workspace default, or your own         |
 | sounds               | all, or each cue                       |
 | single-key shortcuts | on, off                                |

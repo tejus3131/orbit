@@ -39,7 +39,11 @@ board but is never lost, and I can bring it back."
   unresolved (`moveCard`, `mcp_exec` `move_card`). **Unresolve**
   restores it to its list, or the board's first list if that list is
   gone, healing the position to a free midpoint.
-- A card is created with a title only. Other fields are edited after.
+- **Creating** (`0160`): a card can be made with its description, priority,
+  tags, assignees and links in one call, so it never shows up half filled in.
+  An unknown tag or person, or a link another open card has, refuses the whole
+  call. New assignees and people the description mentions are notified, once,
+  also when the call is repeated.
 - **Links** (`0155`): up to 50 web addresses on `cards.links`, in the order
   they were added. `card_link_key` decides when two are the same: `http` and
   `https`, `www.`, a trailing slash and an `#anchor` do not count, and every
@@ -87,6 +91,12 @@ the timeline-and-events spec (part 2 of the product docs).
 
 ## Web surface
 
+- **Add card** in the board's header opens a form with every field and a choice
+  of list (`NewCardDialog.tsx`). What is typed is kept per board for the tab.
+  `+ Add card` under a list stays: a title and `↵`, for many cards quickly.
+- **Colour cards by priority** (Appearance, off until turned on): each priority
+  tints its cards. It is `accounts.priority_colors`, so it follows the person
+  to every device and nobody else sees it. The word stays on the card.
 - Card faces in columns (`CardFace.tsx`). Drag and drop between and
   within lists (`card-drop.ts`).
 - A card shows its status line under the title and a "Needs you" mark. While
@@ -110,8 +120,8 @@ the timeline-and-events spec (part 2 of the product docs).
 
 ## MCP surface
 
-`create_card` (appends to a list; takes `tag_ids` and `links`; an unknown tag
-or a link another open card has refuses the whole call), `update_card` (title, description,
+`create_card` (appends to a list; takes `tag_ids`, `assignees` and `links`; an unknown tag
+or person, or a link another open card has refuses the whole call), `update_card` (title, description,
 priority, **full replacement** sets of `assignees` and `tag_ids`),
 `move_card` (omit `position` to append), `get_cards` (a list or a whole
 board, paginated; open cards unless `status` says otherwise; briefs without
