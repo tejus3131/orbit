@@ -162,6 +162,7 @@ function BoardPage(props: RouteProps<'/w/:workspaceId/b/:boardId'> & { onSeeded:
             renameBoard={ops.renameBoard}
             filters={filters}
             detail={actions.detail}
+            onNewCard={() => ui.setNewCard(true)}
           />
           <FilterChips state={filters} detail={actions.detail} />
 

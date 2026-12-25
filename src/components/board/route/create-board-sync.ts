@@ -310,7 +310,7 @@ export function createBoardSync(props: RouteProps<'/w/:workspaceId/b/:boardId'>)
     boardId: () => props.params.boardId,
     userId: () => me()?.id,
     sends: {
-      createCard: (listId, title, clientOp) => createCard(listId, title, clientOp),
+      createCard: (listId, title, clientOp, extra) => createCard(listId, title, clientOp, extra),
       moveCard: (cardId, listId, position, expected) =>
         moveCardServer(
           cardId,

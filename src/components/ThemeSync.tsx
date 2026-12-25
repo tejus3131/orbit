@@ -3,10 +3,11 @@
 // while the choice is "system", and subscribes to our own profile row so a
 // theme (or name/avatar) change on another device applies here instantly.
 import { revalidate } from '@solidjs/router';
-import { onSettled } from 'solid-js';
+import { createEffect, onSettled } from 'solid-js';
 import { isServer } from '@solidjs/web';
 
 import type { MeProfile } from '../lib/auth';
+import { applyPriorityColors } from '../lib/priority-colors';
 import { browserClient } from '../lib/supabase-client';
 import {
   applyTheme,
@@ -17,6 +18,10 @@ import {
 } from '../lib/theme';
 
 export function ThemeSync(props: { me: () => MeProfile | null }) {
+  createEffect(
+    () => props.me()?.priority_colors ?? false,
+    (on) => applyPriorityColors(on),
+  );
   onSettled(() => {
     if (isServer) return;
 

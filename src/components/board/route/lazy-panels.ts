@@ -15,6 +15,9 @@ export const BoardChat = lazy(() => import('../BoardChat').then((m) => ({ defaul
 export const BoardSettings = lazy(() =>
   import('../BoardSettings').then((m) => ({ default: m.BoardSettings })),
 );
+export const NewCardDialog = lazy(() =>
+  import('../NewCardDialog').then((m) => ({ default: m.NewCardDialog })),
+);
 // The detail hover card (mentions/#citations): a hover-only display
 // panel — never in the first paint, so it rides the same chunk
 // discipline (card #289's route-chunk budget) with the same idle
@@ -43,6 +46,7 @@ export function prefetchBoardPanels(): void {
     void import('../CardDrawer');
     void import('../BoardChat');
     void import('../BoardSettings');
+    void import('../NewCardDialog');
     void import('../DetailHoverCard');
     void import('./SidePanel');
     void import('../ChatPrefMenu');

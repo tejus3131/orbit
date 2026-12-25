@@ -168,9 +168,9 @@ export const TOOLS: { name: string; args: string; returns: string; note?: string
   },
   {
     name: 'create_card',
-    args: 'list_id, title, description?, priority?, tag_ids?, links?',
+    args: 'list_id, title, description?, priority?, tag_ids?, assignees?, links?',
     returns: 'card_id, number',
-    note: 'appended to the end of the list; priority: low | medium | high | urgent; links: [{ url, title? }], refused when another open card of the board has one of them',
+    note: 'appended to the end of the list; priority: low | medium | high | urgent; assignees and people the description mentions are notified; links: [{ url, title? }], refused when another open card of the board has one of them',
   },
   {
     name: 'update_card',

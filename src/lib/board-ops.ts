@@ -25,6 +25,15 @@ export type CreateCardOp = {
   position: number;
   /** Identity stamp persisted on the durable row — exact echo matching. */
   clientOp: string;
+  /** What the "New card" form filled in; a quick add has none of it. */
+  extra?: NewCardExtra;
+};
+export type NewCardExtra = {
+  description?: string;
+  priority?: string;
+  tags?: { id: string; name: string }[];
+  assignees?: string[];
+  links?: string[];
 };
 export type MoveCardOp = {
   kind: 'move-card';
@@ -340,7 +349,7 @@ export function applyBoardOp(draft: BoardSnapshot, payload: BoardOpPayload, now:
         board_id: draft.board.id,
         list_id: payload.listId,
         title: payload.title,
-        description: '',
+        description: payload.extra?.description ?? '',
         position: payload.position,
         created_by: null,
         created_at: now,
@@ -351,14 +360,14 @@ export function applyBoardOp(draft: BoardSnapshot, payload: BoardOpPayload, now:
         resolved_by: null,
         comment_count: 0,
         last_comment_at: null,
-        priority: null,
-        links: [],
+        priority: payload.extra?.priority ?? null,
+        links: (payload.extra?.links ?? []).map((url) => ({ url, key: linkKey(url) ?? url })),
         claim: null,
         status_line: '',
         needs_you: false,
         questions: [],
-        tags: [],
-        assignees: [],
+        tags: payload.extra?.tags ?? [],
+        assignees: payload.extra?.assignees ?? [],
       };
       draft.cards.push(row);
       break;

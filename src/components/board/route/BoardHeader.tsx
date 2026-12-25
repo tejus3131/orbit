@@ -10,6 +10,7 @@ import { watermarkSeam } from '../../../lib/board-watermarks';
 import { presenceColor } from '../../../lib/presence';
 import { useOffline } from '../../../lib/use-offline';
 import { SyncStatusChip } from '../../SyncStatusChip';
+import { Button } from '../../ui/Button';
 import { Icon } from '../../ui/Icon';
 import { FOCUS } from '../../ui/styles';
 import { FilterButtons } from './BoardFilterBar';
@@ -35,6 +36,7 @@ export function BoardHeader(props: {
   renameBoard: (name: string) => void;
   filters: BoardFilterState;
   detail: BoardActions['detail'];
+  onNewCard: () => void;
 }) {
   const offline = useOffline();
   return (
@@ -96,6 +98,17 @@ export function BoardHeader(props: {
       </Show>
 
       <div class="ml-auto flex shrink-0 items-center gap-orb-1">
+        <Show when={props.canEdit() && props.view().lists.length > 0}>
+          <Button
+            size="sm"
+            aria-label="Add card"
+            title="Add a card with all its details"
+            onClick={() => props.onNewCard()}
+          >
+            <Icon name="plus" />
+            <span class="max-sm:hidden">Add card</span>
+          </Button>
+        </Show>
         <FilterButtons state={props.filters} detail={props.detail} />
       </div>
       <button

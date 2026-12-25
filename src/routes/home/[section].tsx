@@ -25,6 +25,7 @@ import { PanelBoundary } from '../../components/PanelBoundary';
 import { OfflineFallback } from '../../components/OfflineFallback';
 import { Section } from '../../components/profile/Section';
 import { PictureNameSection } from '../../components/profile/PictureNameSection';
+import { PriorityColorsSection } from '../../components/profile/PriorityColorsSection';
 import { McpConnectionsSection } from '../../components/profile/McpConnectionsSection';
 import { PasskeySection } from '../../components/profile/PasskeySection';
 import { SecuritySection } from '../../components/profile/SecuritySection';
@@ -103,6 +104,7 @@ export default function AccountPage(props: RouteProps<'/home/:section'>) {
                         </p>
                         <ThemePicker theme={() => parseTheme(profile().theme) ?? 'system'} />
                       </Section>
+                      <PriorityColorsSection on={profile().priority_colors} />
                       <Section title="Shortcuts">
                         <SingleKeysSwitch />
                       </Section>

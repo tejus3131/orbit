@@ -11,6 +11,7 @@ export function PriorityPill(props: { priority: string }) {
   };
   return (
     <span
+      data-priority={props.priority}
       class={`inline-flex items-center gap-orb-1 text-orb-xs font-medium capitalize ${
         tone[props.priority] ?? tone.low
       }`}

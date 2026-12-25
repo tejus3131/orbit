@@ -393,6 +393,7 @@ export function createBoardUi(
     },
   );
   const [addingIn, setAddingIn] = createSignal<string | null>(null);
+  const [newCard, setNewCard] = createSignal(false);
   const [renamingBoard, setRenamingBoard] = createSignal(false);
 
   // The shared panel's user-set width (per-device, localStorage).
@@ -603,6 +604,8 @@ export function createBoardUi(
     openCardResolvedId,
     addingIn,
     setAddingIn,
+    newCard,
+    setNewCard,
     renamingBoard,
     setRenamingBoard,
     panelWidth,
