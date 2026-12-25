@@ -1,6 +1,7 @@
 // Notes are folded away until someone opens them, and a save never silently
 // replaces what an agent wrote in the meantime.
 import { fireEvent, render, waitFor } from '@solidjs/testing-library';
+import { flush } from 'solid-js';
 import { beforeEach, expect, it, vi } from 'vitest';
 
 import { AgentNotes } from './AgentNotes';
@@ -31,6 +32,7 @@ it('saves with the version it read, and keeps the draft when an agent was faster
   fireEvent.click(view.getByRole('button', { name: 'Edit' }));
   const field = await waitFor(() => view.getByRole('textbox') as HTMLTextAreaElement);
   fireEvent.input(field, { target: { value: 'mine' } });
+  flush();
 
   saveNotes.mockRejectedValueOnce(new OrbitError('CONFLICT', 'changed'));
   loadNotes.mockResolvedValue({ text: 'theirs', version: 4 });

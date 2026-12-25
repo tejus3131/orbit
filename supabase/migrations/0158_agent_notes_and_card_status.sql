@@ -724,3 +724,292 @@ begin
   end case;
 end;
 $function$;
+
+-- Live updates and the catch-up name every column they send.
+
+CREATE OR REPLACE FUNCTION public.rt_board_broadcast_row()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_board   uuid;
+  v_rev     bigint;
+  v_topic   text;
+  v_op      text;
+  v_entity  text;
+  v_id      uuid;
+  v_row     jsonb;
+begin
+  v_board  := coalesce(new.board_id, old.board_id);
+  v_entity := case TG_TABLE_NAME when 'lists' then 'list' else 'card' end;
+  v_id     := coalesce(new.id, old.id);
+
+  -- A dead board (a board DELETE cascading this row away) has no topic
+  -- left: skip, the 0032 pattern.
+  if v_board is null
+     or not exists (select 1 from public.boards b where b.id = v_board) then
+    return null;
+  end if;
+
+  -- The committed revision: the 0032 bump trigger (board_revisions_*,
+  -- name order before this trigger) has already run in this
+  -- transaction — read the table, never cache.
+  select br.revision into v_rev
+  from public.board_revisions br
+  where br.board_id = v_board;
+  if v_rev is null then
+    return null; -- no revision row, no catch-up cursor to serve
+  end if;
+
+  -- The live topic: 0128's coalesce-1 read, inline (the trigger
+  -- functions are trigger-only and revoke EXECUTE; the helper shape
+  -- would deny a caller before the send ever runs).
+  select 'board:' || v_board || ':' || coalesce((
+    select tv.version from public.realtime_topic_versions tv
+    where tv.scope = 'board' and tv.scope_id = v_board
+  ), 1)
+  into v_topic;
+
+  case TG_TABLE_NAME
+    when 'lists' then
+      if TG_OP = 'DELETE' then
+        v_op := 'delete'; -- hard delete (purge): id only
+      elsif new.deleted_at is not null and old.deleted_at is null then
+        v_op := 'delete'; -- the 0115 soft delete: the mark, no row
+      elsif new.deleted_at is not null then
+        return null; -- a frozen row touched (the 0011 audit nulling): silent
+      else
+        v_op := lower(TG_OP);
+        v_row := jsonb_build_object(
+          'id',          new.id,
+          'board_id',    new.board_id,
+          'name',        new.name,
+          'position',    new.position,
+          'column_id',   new.column_id,
+          'resolves_cards', new.resolves_cards,
+          'description', new.description,
+          'client_op',   new.client_op,
+          'created_at',  new.created_at
+        );
+      end if;
+    when 'cards' then
+      if TG_OP = 'DELETE' then
+        v_op := 'delete'; -- hard delete only (purge cascade): id only
+      else
+        v_op := lower(TG_OP);
+        v_row := jsonb_build_object(
+          'id',          new.id,
+          'board_id',    new.board_id,
+          'list_id',     new.list_id,
+          'number',      new.number,
+          'title',       new.title,
+          'description', new.description,
+          'position',    new.position,
+          'priority',    new.priority,
+          'resolved_at', new.resolved_at,
+          'resolved_by', new.resolved_by,
+          'links',       new.links,
+          'claim',       new.claim,
+          'status_line', new.status_line,
+          'needs_you',   new.needs_you,
+          'created_by',  new.created_by,
+          'client_op',   new.client_op,
+          'created_at',  new.created_at,
+          'updated_at',  new.updated_at
+        );
+      end if;
+  end case;
+
+  if v_op is null then
+    return null;
+  end if;
+
+  begin
+    perform realtime.send(
+      jsonb_build_object('entity', v_entity, 'id', v_id, 'op', v_op, 'rev', v_rev)
+        || case when v_row is null then '{}'::jsonb
+                else jsonb_build_object('row', v_row) end,
+      v_op, v_topic, true);
+  exception when others then
+    null; -- A3: the write stands even when the send fails
+  end;
+
+  return null;
+end;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.changes_since_board(p_board_id uuid, p_since_rev bigint, p_limit integer DEFAULT 200)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SET search_path TO 'public'
+AS $function$
+declare
+  v_head    bigint;
+  v_oldest  bigint;
+  v_count   bigint;
+  v_changes jsonb;
+  v_limit   integer := greatest(coalesce(p_limit, 200), 1);
+begin
+  -- The head cursor. No revision row = the board is gone (0032's
+  -- cascade): nothing can be replayed or folded onto it.
+  select revision into v_head
+  from public.board_revisions
+  where board_id = p_board_id;
+  if v_head is null then
+    return jsonb_build_object('mode', 'snapshot', 'head_rev', null);
+  end if;
+
+  -- Current or ahead: nothing to fold. Empty changes, head echoed —
+  -- the client's cursor never moves backwards off this answer.
+  if p_since_rev is null or p_since_rev >= v_head then
+    return jsonb_build_object('mode', 'changes', 'head_rev', v_head,
+                              'changes', '[]'::jsonb);
+  end if;
+
+  -- Retention: the gap must start inside the replayable window (the
+  -- rev-stamped era; a future events-retention job tightens this the
+  -- same way). A partial window would look converged and stay stale.
+  select min(rev) into v_oldest
+  from public.events
+  where board_id = p_board_id and rev is not null and audience = 'board';
+  if v_oldest is null or p_since_rev < v_oldest - 1 then
+    return jsonb_build_object('mode', 'snapshot', 'head_rev', v_head);
+  end if;
+
+  -- The bound: zero replayable changes, or more than v_limit of them,
+  -- is a snapshot, not a (worse) guess. Zero means every bump in the
+  -- gap logged no event (the 0130 coverage gap) — the head may carry
+  -- row changes the log never recorded, so only a snapshot is honest.
+  -- Over the limit, a truncated replay has the same lie as a partial
+  -- window. Both counts are bounded: stop at v_limit + 1.
+  select count(*) into v_count
+  from (
+    select 1 from public.events
+    where board_id = p_board_id and rev > p_since_rev and audience = 'board'
+    limit v_limit + 1
+  ) bounded;
+  if v_count = 0 or v_count > v_limit then
+    return jsonb_build_object('mode', 'snapshot', 'head_rev', v_head);
+  end if;
+
+  -- The changes: log entries past since_rev, each with the CURRENT row
+  -- read back through the caller's RLS (a row deleted or hidden during
+  -- the gap reads NULL — the client folds a delete; that IS the
+  -- removal signal). op is 0130's kind→op mapping, verbatim.
+  select coalesce(jsonb_agg(c.change order by c.change_id), '[]'::jsonb)
+  into v_changes
+  from (
+    select r.change_id, jsonb_build_object(
+      'change_id', r.change_id,
+      'rev',       r.rev,
+      'entity',    r.entity,
+      'id',        r.id,
+      'op',        r.op,
+      'kind',      r.kind,
+      'row', case
+        when r.op = 'delete' then null
+        when r.entity = 'list' then (
+          select jsonb_build_object(
+            'id',          l.id,
+            'board_id',    l.board_id,
+            'name',        l.name,
+            'position',    l.position,
+            'column_id',   l.column_id,
+            'resolves_cards', l.resolves_cards,
+            'description', l.description,
+            'client_op',   l.client_op,
+            'created_at',  l.created_at)
+          from public.lists l where l.id = r.id)
+        when r.entity = 'card' then (
+          select jsonb_build_object(
+            'id',          c.id,
+            'board_id',    c.board_id,
+            'list_id',     c.list_id,
+            'number',      c.number,
+            'title',       c.title,
+            'description', c.description,
+            'position',    c.position,
+            'priority',    c.priority,
+            'resolved_at', c.resolved_at,
+            'resolved_by', c.resolved_by,
+            'links',       c.links,
+            'claim',       c.claim,
+            'status_line', c.status_line,
+            'needs_you',   c.needs_you,
+            'created_by',  c.created_by,
+            'client_op',   c.client_op,
+            'created_at',  c.created_at,
+            'updated_at',  c.updated_at)
+          from public.cards c where c.id = r.id)
+        when r.entity = 'board' then (
+          select jsonb_build_object(
+            'id',                b.id,
+            'name',              b.name,
+            'description',       b.description,
+            'workspace_id',      b.workspace_id,
+            'created_by',        b.created_by,
+            'access_delegation', b.access_delegation,
+            'client_op',         b.client_op,
+            'retired_at',        b.retired_at,
+            'retired_by',        b.retired_by,
+            'created_at',        b.created_at,
+            'updated_at',        b.updated_at)
+          from public.boards b where b.id = p_board_id)
+        when r.entity = 'comment' then (
+          select jsonb_build_object(
+            'id',          cc.id,
+            'card_id',     cc.card_id,
+            'board_id',    cc.board_id,
+            'workspace_id', cc.workspace_id,
+            'user_id',     public.account_of(cc.author),
+            'body',        cc.body,
+            'seq',         cc.seq,
+            'client_op',   cc.client_op,
+            'agent',       cc.agent,
+            'connection_name', cc.connection_name,
+            'edited_at',   cc.edited_at,
+            'created_at',  cc.created_at)
+          from public.messages cc where cc.id = r.id and cc.card_id is not null)
+        when r.entity = 'message' then (
+          select jsonb_build_object(
+            'id',           bm.id,
+            'board_id',     bm.board_id,
+            'workspace_id', bm.workspace_id,
+            'user_id',      public.account_of(bm.author),
+            'body',         bm.body,
+            'seq',          bm.seq,
+            'client_op',    bm.client_op,
+            'agent',        bm.agent,
+            'connection_name', bm.connection_name,
+            'edited_at',    bm.edited_at,
+            'created_at',   bm.created_at)
+          from public.messages bm where bm.id = r.id and bm.card_id is null)
+        else null
+      end
+    ) as change
+    from (
+      select e.id as change_id,
+             e.rev,
+             e.entity_type as entity,
+             e.entity_id   as id,
+             e.kind,
+             case
+               when e.kind in ('created', 'list.created', 'board.created',
+                               'comment.created', 'chat.message')
+                 then 'insert'
+               when e.kind = 'list.deleted' then 'delete'
+               else 'update'
+             end as op
+      from public.events e
+      where e.board_id = p_board_id and e.rev > p_since_rev and e.audience = 'board'
+      order by e.id
+      limit v_limit
+    ) r
+  ) c;
+
+  return jsonb_build_object('mode', 'changes', 'head_rev', v_head,
+                            'changes', v_changes);
+end;
+$function$;
