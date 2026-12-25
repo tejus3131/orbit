@@ -14,6 +14,7 @@ import { errorMessage } from '../lib/error-message';
 import { workspacePath } from '../lib/nav/addresses';
 import { useOffline } from '../lib/use-offline';
 import { OfflineNote } from './OfflineNote';
+import { Icon } from './ui/Icon';
 
 export function WorkspaceSwitcher(props: { me: () => MeProfile | null }) {
   // #251 — the same gate as the flag sync: an anonymous visitor (no
@@ -104,7 +105,9 @@ export function WorkspaceSwitcher(props: { me: () => MeProfile | null }) {
         <span class="truncate">
           {current()?.name ?? (workspaces().length > 0 ? 'Workspace' : 'Create workspace')}
         </span>
-        <span class="text-[10px] text-neutral-400">▼</span>
+        <span class="text-orb-text-3">
+          <Icon name="caret-down" />
+        </span>
       </button>
 
       <Show when={open()}>
@@ -132,7 +135,9 @@ export function WorkspaceSwitcher(props: { me: () => MeProfile | null }) {
                   </span>
                 </span>
                 <Show when={workspace.current}>
-                  <span class="text-xs text-orb-accent-text">●</span>
+                  <span class="text-orb-accent-text">
+                    <Icon name="check" />
+                  </span>
                 </Show>
               </button>
             )}

@@ -26,6 +26,9 @@ fixes bumps the patch.
   field for your own words, right where it says so
 - When all lists in a column are collapsed, the column folds into a thin strip
   and gives its room to the rest of the board
+- A theme change shows at once on every open page and device of yours, quick
+  clicks are no longer lost, and all colours switch together
+- Icons instead of emoji throughout; your own status emoji stay
 - The left side has a button to close it, and it stays closed when you come
   back or refresh
 - The board's header is calmer: filters together, the main button at the end

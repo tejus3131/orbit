@@ -190,7 +190,7 @@ function RequestAccessAction(props: { onClick: () => void | Promise<void> }) {
   const labels = {
     idle: 'Request access',
     pending: 'Requesting…',
-    sent: 'Request sent ✓',
+    sent: 'Request sent',
     error: "Couldn't send — try again",
   } as const;
   return (
@@ -259,7 +259,7 @@ function CopyErrorId(props: { errorId: string }) {
           void navigator.clipboard?.writeText(props.errorId).then(() => setCopied(true));
         }}
       >
-        {copied() ? 'Copied ✓' : 'Copy error ID'}
+        {copied() ? 'Copied' : 'Copy error ID'}
       </button>
     </Show>
   );

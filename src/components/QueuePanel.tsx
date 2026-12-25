@@ -23,6 +23,7 @@ import {
   type QueuedAction,
 } from '../lib/offline-queue';
 import { closeQueuePanel, openQueuePanel, queuePanelOpen } from '../lib/queue-panel';
+import { Icon } from './ui/Icon';
 
 /** The state's plain word — the chip's colour never carries it alone. */
 function stateLabel(state: QueuedAction['state']): string {
@@ -274,7 +275,8 @@ export function QueuePanel() {
           class="fixed bottom-4 left-4 z-[55] flex items-center gap-2 rounded-full bg-red-600 px-3 py-1.5 text-xs font-medium text-white shadow-lg hover:bg-red-500"
           onClick={() => openQueuePanel()}
         >
-          ⚠ {attention().length} {attention().length === 1 ? 'change' : 'changes'} didn’t send
+          <Icon name="warning" />
+          {attention().length} {attention().length === 1 ? 'change' : 'changes'} didn’t send
         </button>
       </Show>
       {/* The panel — a non-modal dialog: the page behind stays usable,

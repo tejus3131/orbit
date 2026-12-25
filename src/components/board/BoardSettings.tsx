@@ -464,7 +464,7 @@ export function BoardSettings(props: {
             class="rounded-md px-1.5 py-0.5 font-medium normal-case tracking-normal text-orb-accent-text hover:bg-orb-bg-2"
             title="Search this board's resolved cards — the search page's resolved view, board pre-filtered"
           >
-            🔍 Search these
+            Search these
           </a>
         </h3>
         <p class="mt-1 text-xs text-neutral-400">

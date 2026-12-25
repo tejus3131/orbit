@@ -8,7 +8,7 @@
 // carry it — the v1 SSE producer would be a held stream; every window
 // here is 10 s), a mark-read in one context drops the other's badge,
 // and an invite accepted in one context flips the other's badge to
-// Accepted ✓ (the #140 parity, now on the topic). The tag page's
+// Accepted (the #140 parity, now on the topic). The tag page's
 // capsule refreshes on chat, a comment and a tag attach through D6's
 // feed-changed notice — the v1 postgres_changes channel is gone, the
 // workspace topic pings the same debounced window re-read.
@@ -158,7 +158,7 @@ test('invite: an accept-elsewhere flips the badge in the other context', async (
   await test.step('accepting in A flips B’s badge to Accepted in-frame', async () => {
     await inviteRow(a).getByRole('button', { name: 'Accept', exact: true }).click();
     await expect(
-      inviteRow(b).getByText('Accepted ✓'),
+      inviteRow(b).getByText('Accepted'),
       'context B invite badge (the accept happened in A)',
     ).toBeVisible({ timeout: 10_000 });
   });

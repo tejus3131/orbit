@@ -77,7 +77,7 @@ describe('RouteBoundary', () => {
       .trim();
     expect(id).toMatch(/^[\da-f-]{36}$/);
     fireEvent.click(getByRole('button', { name: 'Copy error ID' }));
-    await waitFor(() => expect(getByRole('button', { name: 'Copied ✓' })).toBeInTheDocument());
+    await waitFor(() => expect(getByRole('button', { name: 'Copied' })).toBeInTheDocument());
     expect(navigator.clipboard.writeText).toHaveBeenCalledWith(id);
     // …matches the telemetry event.
     await waitFor(() => expect(captured.filter((c) => c.event === '$exception')).toHaveLength(1));

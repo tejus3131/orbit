@@ -107,7 +107,7 @@ describe('QueuePanel', () => {
     ];
     const h = harness();
     // Waiting work is no entry — the drainer is sending it.
-    expect(h.getByRole('button', { name: '⚠ 2 changes didn’t send' })).toBeTruthy();
+    expect(h.getByRole('button', { name: '2 changes didn’t send' })).toBeTruthy();
     fireEvent.click(h.getByRole('button', { name: /didn’t send/ }));
     const panel = openPanel(h);
     expect(panel.textContent).toContain('Add card “Fix login” to “To do”');

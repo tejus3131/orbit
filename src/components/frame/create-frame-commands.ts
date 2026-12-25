@@ -4,7 +4,8 @@ import { onSettled } from 'solid-js';
 
 import { allCommands, provideCommands, type Command } from '../../lib/commands/registry';
 import { createKeyMatcher } from '../../lib/commands/shortcuts';
-import { chooseTheme, markAllRead } from '../../lib/commands/account';
+import { markAllRead } from '../../lib/commands/account';
+import { chooseTheme } from '../../lib/theme-choice';
 import { ACCOUNT_SECTION_LABELS } from './account-sections';
 import {
   ACCOUNT_SECTIONS,
@@ -45,7 +46,7 @@ export function createFrameCommands(frame: {
     }
   };
 
-  const setTheme = (theme: Theme) => () => chooseTheme(theme);
+  const setTheme = (theme: Theme) => () => void chooseTheme(theme).catch(() => undefined);
 
   const togglePanel = () => {
     if (panelOf(location.pathname, location.search)) {
