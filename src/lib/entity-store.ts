@@ -25,7 +25,7 @@
 // mirrors exactly what the merge landed (unchanged rows skip the put,
 // a guarded row caches the op's value, never the snapshot's older
 // read), and a durable merge deletes what it supersedes.
-import { createContext, createStore, useContext } from 'solid-js';
+import { createContext, createStore, snapshot, useContext } from 'solid-js';
 
 import { cachePut } from './cache';
 import {
@@ -378,50 +378,51 @@ export function createEntityStore(): EntityStore {
   });
 
   const writeTags: EntityStore['writeTags'] = (workspaceId, rows, options) => {
-    // Merge first (reads before writes): decide the entities that land,
-    // keeping unchanged rows' identity stable — a re-ingested snapshot
-    // must not churn references for every selector watching it. `changed`
-    // carries only the rows that differ: the cache write-through skips
-    // unchanged rows, so a poll's re-ingest rewrites nothing.
+    // Decide the entities that land, keeping unchanged rows' identity
+    // stable — a re-ingested snapshot must not churn references for every
+    // selector watching it. `changed` carries only the rows that differ:
+    // the cache write-through skips unchanged rows, so a poll's re-ingest
+    // rewrites nothing.
     const merged: TagEntity[] = [];
     const changed: TagEntity[] = [];
-    const priorTagIds = Object.keys(state.workspaceTagIds[workspaceId] ?? {});
-    for (const row of rows) {
-      const existing = state.tags[row.id];
-      const description = row.description ?? null;
-      if (existing) {
-        const nextName = row.name;
-        const nextDescription = description !== null ? description : existing.description;
-        const nextWorkspace = workspaceId || existing.workspace_id;
-        if (
-          existing.name === nextName &&
-          existing.description === nextDescription &&
-          existing.workspace_id === nextWorkspace
-        ) {
-          merged.push(existing);
-          continue;
-        }
-        const next: TagEntity = {
-          id: row.id,
-          workspace_id: nextWorkspace,
-          name: nextName,
-          description: nextDescription,
-        };
-        merged.push(next);
-        changed.push(next);
-      } else {
-        const next: TagEntity = {
-          id: row.id,
-          workspace_id: workspaceId,
-          name: row.name,
-          description: description ?? '',
-        };
-        merged.push(next);
-        changed.push(next);
-      }
-    }
+    let priorTagIds: string[] = [];
     setState((draft) => {
-      for (const entity of merged) draft.tags[entity.id] = entity;
+      priorTagIds = Object.keys(snapshot(draft.workspaceTagIds[workspaceId]) ?? {});
+      for (const row of rows) {
+        const existing = snapshot(draft.tags[row.id]);
+        const description = row.description ?? null;
+        if (existing) {
+          const nextName = row.name;
+          const nextDescription = description !== null ? description : existing.description;
+          const nextWorkspace = workspaceId || existing.workspace_id;
+          if (
+            existing.name === nextName &&
+            existing.description === nextDescription &&
+            existing.workspace_id === nextWorkspace
+          ) {
+            merged.push(existing);
+            continue;
+          }
+          const next: TagEntity = {
+            id: row.id,
+            workspace_id: nextWorkspace,
+            name: nextName,
+            description: nextDescription,
+          };
+          merged.push(next);
+          changed.push(next);
+        } else {
+          const next: TagEntity = {
+            id: row.id,
+            workspace_id: workspaceId,
+            name: row.name,
+            description: description ?? '',
+          };
+          merged.push(next);
+          changed.push(next);
+        }
+      }
+      for (const entity of changed) draft.tags[entity.id] = entity;
       // The id index is per-workspace; boards without a workspace still
       // deliver tag entities (chips resolve by id) but don't index one.
       if (!workspaceId) return;
@@ -814,30 +815,31 @@ export function createEntityStore(): EntityStore {
   ) => {
     const mergedLists: ListEntity[] = [];
     const changedLists: ListEntity[] = [];
-    for (const row of listRows) {
-      const existing = state.lists[row.id];
-      if (existing && (options.fillOnly || sameList(existing, row))) {
-        mergedLists.push(existing);
-        continue;
-      }
-      mergedLists.push(row);
-      changedLists.push(row);
-    }
     const mergedCards: CardEntity[] = [];
     const changedCards: CardEntity[] = [];
-    for (const row of cardRows) {
-      const existing = state.cards[row.id];
-      if (existing && (options.fillOnly || sameCard(existing, row))) {
-        mergedCards.push(existing);
-        continue;
-      }
-      mergedCards.push(row);
-      changedCards.push(row);
-    }
-    // Rows, then the indexes, in one draft pass.
+    // One draft pass: what is stored is compared as plain data (`snapshot`),
+    // then the rows that differ land, then the indexes.
     setState((draft) => {
-      for (const row of mergedLists) draft.lists[row.id] = row;
-      for (const row of mergedCards) draft.cards[row.id] = row;
+      for (const row of listRows) {
+        const existing = snapshot(draft.lists[row.id]);
+        if (existing && (options.fillOnly || sameList(existing, row))) {
+          mergedLists.push(existing);
+          continue;
+        }
+        mergedLists.push(row);
+        changedLists.push(row);
+      }
+      for (const row of cardRows) {
+        const existing = snapshot(draft.cards[row.id]);
+        if (existing && (options.fillOnly || sameCard(existing, row))) {
+          mergedCards.push(existing);
+          continue;
+        }
+        mergedCards.push(row);
+        changedCards.push(row);
+      }
+      for (const row of changedLists) draft.lists[row.id] = row;
+      for (const row of changedCards) draft.cards[row.id] = row;
       if (options.rebuild) {
         if (boardId) {
           const listIds: Record<string, true> = {};
@@ -895,24 +897,16 @@ export function createEntityStore(): EntityStore {
    *  write-through-less: counters do not cache (the rationale lives on
    *  the state field above). */
   const applyCounterRows = (rows: CardCounterEntity[]) => {
-    const merged: CardCounterEntity[] = [];
-    let changed = false;
-    for (const row of rows) {
-      const existing = state.counters[row.card_id];
-      if (
-        existing &&
-        existing.comment_count === row.comment_count &&
-        existing.last_comment_at === row.last_comment_at
-      ) {
-        merged.push(existing);
-        continue;
-      }
-      merged.push(row);
-      changed = true;
-    }
-    if (!changed) return;
     setState((draft) => {
-      for (const row of merged) draft.counters[row.card_id] = row;
+      for (const row of rows) {
+        const existing = snapshot(draft.counters[row.card_id]);
+        if (
+          existing?.comment_count === row.comment_count &&
+          existing.last_comment_at === row.last_comment_at
+        )
+          continue;
+        draft.counters[row.card_id] = row;
+      }
     });
   };
 
