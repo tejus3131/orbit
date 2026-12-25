@@ -8,90 +8,80 @@ fixes bumps the patch.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-26
+
 ### Added
 
-- **Add card** at the top of a board opens a form with everything on it: list,
-  description, priority, people, tags and links. What you typed is kept if you
-  close it. It replaces the `+ Add card` under each list, and `C` opens it on
-  the list you point at
+- See Orbit inside your AI app. Ask your agent to show you a board, a card, your
+  work, the people in a workspace or what waits for you, and it opens right
+  there: look around, add, move, finish and comment. It appears only when you
+  ask, and only once you tick **Panels** for that connection
+- Answer your agent's questions there too. Tick **Count my clicks there as mine**
+  for a connection you trust: what you click then shows in Orbit as you, “You,
+  in” and the connection's name
+- Pick a new role or a removal in the people panel, and confirm it once in Orbit
+- Ask your agent what waits for you: `list_waiting_cards` answers in words
 - When a card starts to wait for you, or an agent asks you something, you get a
   notification. It goes once anyone has answered
 - Your phone and desktop also get what agents tell you: a question, a mention, a
   comment or an assignment
 - Home lists every card that waits for you, on any board, and you answer there
+- **Needs you** on a board opens a side panel with every card that waits for
+  someone. Answer there with one click, and open the card only if you need it
+- **Add card** at the top of a board opens a form with everything on it: list,
+  description, priority, people, tags and links. What you typed is kept if you
+  close it. It replaces the `+ Add card` under each list, and `C` opens it on
+  the list you point at
 - Agents can also create a card with its assignees in one call
-- Ask your agent to show you a board, a card, your work or what waits for you, and
-  it opens in your AI app: look around, add, move, finish and comment there. It
-  appears only when you ask, and only once you tick **Panels** for that connection
-- Answer your agent's questions right there too. Tick **Count my clicks there as
-  mine** for a connection you trust: what you click then shows in Orbit as you, “You,
-  in” and the connection's name. An answered question shows its answer
-- Ask your agent what waits for you: `list_waiting_cards` answers in words
 - Cards can take a colour by priority. It is off until you turn it on in
   Appearance, and only you see it
+- The left side has a button to close it, and it stays closed when you come
+  back or refresh
+- Orbit has its own small cursor. Appearance turns it off for a device
 
 ### Changed
 
 - Agent tools say what they do: `retire_board`, `deactivate_team`,
   `set_board_access` and `answer_access_request`. The old names keep working and
   permissions stay as they are
-- Panels in your AI app open and go back faster: they show what they already know
-  at once and look for news after. Agent calls take less time too, because they
-  now run next to the database
-- An open tab asks the server for news with one request instead of several, and
-  less often while you look at something else
-- A panel that can't count your clicks as yours says which setting changes that
-- A people panel: see who is in a workspace, pick a new role or a removal, and
-  confirm it once in Orbit
-- Panels read ahead: a board or card you are likely to open is there before you
-  click, and is checked for changes as you look at it
-- When you connect an app, **Everything** includes panels, and **Across your
-  account** has one checkbox for all of it, like each workspace
-- A card that waits for you without a question has **Reply** and **Clear** in the
-  panel, as in Orbit
 - AI apps can tell which tools only read and which take something away, and agents
   learn as they connect what can be undone
-- A refused tool now says it is not allowed; it used to say the opposite
-- **Needs you** on a board opens a side panel with every card that waits for
-  someone. Answer there with one click, and open the card only if you need it
+- Agent calls take less time, because they now run next to the database
+- When you connect an app, **Everything** includes panels, and **Across your
+  account** has one checkbox for all of it, like each workspace
+- An open tab asks the server for news with one request instead of several, and
+  less often while you look at something else
 - A card that waits for you without a question now has **Yes, go ahead** and a
   field for your own words, right where it says so
 - When all lists in a column are collapsed, the column folds into a thin strip
   and gives its room to the rest of the board
-- A theme change shows at once on every open page and device of yours, quick
-  clicks are no longer lost, and all colours switch together
-- The card over a name, tag or card reference stays while you move onto it, opens
-  what it shows with a click, and closes when you leave
-- Names say who did it everywhere: You, Your agent, or Priya's agent, with an Agent
-  tag
-- In chat and comments your own messages are on the right; your agent's are on the
-  left, like everyone else's
-- Orbit has its own small cursor. Appearance turns it off for a device
-- A card or list you drag stays in Orbit's hand until you let go, and Escape puts it
-  back. It lands where its shadow is, also when you let go between two lists, and an
-  empty list shows the shadow too
+- A card or list you drag lands where its shadow is, also when you let go between
+  two lists, and Escape puts it back. An empty list shows the shadow too
 - A card keeps its number, priority, comments and faces on one line at the bottom,
   with tags and links above
 - A card's Activity reads newest first, by day. It names who once for what they
   did in a row, and the same mention again is one line
-- Icons instead of emoji throughout; your own status emoji stay
-- The left side has a button to close it, and it stays closed when you come
-  back or refresh
+- In chat and comments your own messages are on the right; your agent's are on the
+  left, like everyone else's
+- Names say who did it everywhere: You, Your agent, or Priya's agent, with an Agent
+  tag
+- The card over a name, tag or card reference stays while you move onto it, opens
+  what it shows with a click, and closes when you leave
 - The board's header is calmer: filters together, the main button at the end
+- Icons instead of emoji throughout; your own status emoji stay
 - The last purple buttons and links now use Orbit's own colours, and a person
   has the same picture colour everywhere
-- People mentioned in a new card's description are notified
 
 ### Fixed
 
+- A theme change shows at once on every open page and device of yours, quick
+  clicks are no longer lost, and all colours switch together
 - Orbit opens on the last page you were on. It sometimes opened Home instead
-- On a coloured card, the finish button, tags and faces no longer sit on a dark
-  patch
 - Load earlier shows only when there is something earlier to load, in comments,
-  activity and board chat
-- Load earlier brings back all older comments. Fewer than 30 of them were
-  dropped
-- The board's name and the Add card button keep their room when a panel is open
+  activity and board chat, and brings back all of it. Fewer than 30 older
+  comments were dropped
+- People mentioned in a new card's description are notified
+- A refused tool now says it is not allowed; it used to say the opposite
 
 ## [0.4.0] - 2026-12-25
 
