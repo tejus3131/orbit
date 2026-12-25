@@ -15,6 +15,7 @@
 import { BOARD_ENTITY, cardGuard, listGuard } from './sync';
 import type { BoardSnapshot, CardView, ListRow } from './boards';
 import { linkKey, marked, type CardMark } from './card-links';
+import { placed, type ListPlace } from './list-layout';
 
 export type CreateCardOp = {
   kind: 'create-card';
@@ -25,7 +26,15 @@ export type CreateCardOp = {
   /** Identity stamp persisted on the durable row — exact echo matching. */
   clientOp: string;
 };
-export type MoveCardOp = { kind: 'move-card'; cardId: string; listId: string; position: number };
+export type MoveCardOp = {
+  kind: 'move-card';
+  cardId: string;
+  listId: string;
+  position: number;
+  /** The card arrives in a list that finishes cards (ADR-0037): the server
+   *  resolves it in the same write. */
+  finish?: { at: string; by: string | null };
+};
 export type UpdateCardOp = {
   kind: 'update-card';
   cardId: string;
@@ -99,6 +108,15 @@ export type UpdateListOp = {
   listId: string;
   name?: string;
   description?: string;
+  /** Finish the cards moved into this list (ADR-0037). */
+  resolvesCards?: boolean;
+};
+export type MoveListOp = {
+  kind: 'move-list';
+  listId: string;
+  place: ListPlace;
+  /** The id of the column it gets when it does not join another. */
+  columnId: string;
 };
 export type DeleteListOp = { kind: 'delete-list'; listId: string };
 export type UpdateBoardOp = {
@@ -119,6 +137,7 @@ export type BoardOpPayload =
   | CommentCreatedOp
   | CreateListOp
   | UpdateListOp
+  | MoveListOp
   | DeleteListOp
   | UpdateBoardOp;
 
@@ -138,6 +157,7 @@ export const OPS_KNOWN: ReadonlySet<string> = new Set<BoardOpPayload['kind']>([
   'comment-created',
   'create-list',
   'update-list',
+  'move-list',
   'delete-list',
   'update-board',
 ]);
@@ -152,7 +172,7 @@ export const OPS_KNOWN: ReadonlySet<string> = new Set<BoardOpPayload['kind']>([
 //     a re-sent create answers with the existing row.
 //   * delete-list — a replay of a delete that landed answers "already
 //     gone" (ADR-0025).
-//   * the field sets (update/move/resolve card, update-list,
+//   * the field sets (update/move/resolve card, update/move list,
 //     update-board) — a replay writes the same values again.
 // Deliberately NOT here: delete-card (the kept kind: no new writes), and
 // mark-card (a repeated release could end the next agent's claim).
@@ -167,6 +187,7 @@ const IDEMPOTENT_KINDS: ReadonlySet<string> = new Set([
   'update-card',
   'resolve-card',
   'update-list',
+  'move-list',
   'update-board',
 ]);
 
@@ -234,6 +255,7 @@ export const DESCRIBE_BOARD_OP: BoardOpDescribers = {
     p.name === undefined
       ? `save list ${listRef(board, p.listId)}`
       : `rename list ${listRef(board, p.listId)} → “${p.name}”`,
+  'move-list': (p, board) => `move list ${listRef(board, p.listId)}`,
   'delete-list': (p, board) => `delete list ${listRef(board, p.listId)}`,
   'update-board': (p, board) => {
     if (p.name !== undefined) {
@@ -272,6 +294,7 @@ export function guardsFor(payload: BoardOpPayload): string[] {
     case 'comment-created':
       return [cardGuard(payload.cardId)];
     case 'update-list':
+    case 'move-list':
     case 'delete-list':
       return [listGuard(payload.listId)];
     case 'update-board':
@@ -350,6 +373,11 @@ export function applyBoardOp(draft: BoardSnapshot, payload: BoardOpPayload, now:
       card.list_id = payload.listId;
       card.position = payload.position;
       card.updated_at = now;
+      if (payload.finish) {
+        card.resolved_at = payload.finish.at;
+        card.resolved_by = payload.finish.by;
+        card.claim = null;
+      }
       break;
     }
     case 'update-card': {
@@ -387,6 +415,8 @@ export function applyBoardOp(draft: BoardSnapshot, payload: BoardOpPayload, now:
         board_id: draft.board.id,
         name: payload.name,
         position: payload.position,
+        column_id: payload.tempId,
+        resolves_cards: false,
         created_at: now,
         client_op: payload.clientOp,
         description: '',
@@ -401,6 +431,13 @@ export function applyBoardOp(draft: BoardSnapshot, payload: BoardOpPayload, now:
       if (!list) break;
       if (payload.name !== undefined) list.name = payload.name;
       if (payload.description !== undefined) list.description = payload.description;
+      if (payload.resolvesCards !== undefined) list.resolves_cards = payload.resolvesCards;
+      break;
+    }
+    case 'move-list': {
+      const list = draft.lists.find((l) => l.id === payload.listId);
+      const to = placed(draft.lists, payload.listId, payload.place, payload.columnId);
+      if (list && to) Object.assign(list, to);
       break;
     }
     case 'delete-list':
@@ -437,7 +474,8 @@ export function echoBoardOp(durable: BoardSnapshot, payload: BoardOpPayload): bo
       return durable.lists.some((l) => l.client_op === payload.clientOp);
     case 'move-card': {
       const card = durable.cards.find((c) => c.id === payload.cardId);
-      return !!card && card.list_id === payload.listId && card.position === payload.position;
+      if (!card || card.list_id !== payload.listId) return false;
+      return card.position === payload.position && (!payload.finish || !!card.resolved_at);
     }
     case 'update-card': {
       // A temp id never matches a durable row: when the edit targeted a
@@ -502,8 +540,11 @@ export function echoBoardOp(durable: BoardSnapshot, payload: BoardOpPayload): bo
       if (payload.name !== undefined && list.name !== payload.name) return false;
       if (payload.description !== undefined && list.description !== payload.description)
         return false;
-      return true;
+      return payload.resolvesCards === undefined || list.resolves_cards === payload.resolvesCards;
     }
+    case 'move-list':
+      // Nothing left to move: it stands where it was put.
+      return !placed(durable.lists, payload.listId, payload.place, payload.columnId);
     case 'delete-list':
       return !durable.lists.some((l) => l.id === payload.listId);
     case 'update-board': {

@@ -5,6 +5,7 @@ import { For, Show, createEffect, createMemo, createSignal, flush } from 'solid-
 import { CardFace } from './CardFace';
 import { QuickAdd } from './QuickAdd';
 import { Icon } from '../ui/Icon';
+import { Menu, type MenuItem } from '../ui/Popover';
 import { FOCUS } from '../ui/styles';
 import { PendingBadge } from '../PendingBadge';
 import { type RemoteDrag } from '../../lib/presence';
@@ -30,6 +31,9 @@ const PEER_SLOT =
 const PEER_LABEL = 'truncate px-orb-2 text-orb-xs font-medium text-orb-text';
 const PEER_TAG =
   'absolute -top-2 left-2 rounded-orb-full bg-orb-warning-tint px-1.5 py-0.5 text-orb-xs font-medium text-orb-text';
+const FINISHES = 'Cards moved here are finished';
+// Where a dragged list will land, above or below this one.
+const EDGE = 'pointer-events-none absolute inset-x-0 h-1 rounded-orb-full bg-orb-accent-strong';
 const HEAD_BUTTON = `rounded-orb-sm p-1 hover:bg-orb-bg-2 hover:text-orb-text ${FOCUS}`;
 
 /** A card's full rendered content — everything a non-hovered card shows
@@ -76,6 +80,15 @@ export function BoardColumn(props: {
   onResolveCard: (cardId: string) => void;
   /** Per-device collapse state (a preference — "hide the done pile"). */
   collapsed: boolean;
+  /** Other lists share this one's column. */
+  stacked?: boolean;
+  /** What the list's menu offers; empty for someone who only views. */
+  menu?: readonly MenuItem[];
+  /** The edge a dragged list would land on. */
+  dropEdge?: 'before' | 'after' | null;
+  moving?: boolean;
+  onListDragStart?: () => void;
+  onListDragEnd?: () => void;
   onToggleCollapse: () => void;
 }) {
   const [renaming, setRenaming] = createSignal(false);
@@ -241,12 +254,33 @@ export function BoardColumn(props: {
     },
   );
 
+  // A list folded away on its own is a strip as tall as the board; in a
+  // shared column its header row is all that stays.
+  const strip = () => props.collapsed && !props.stacked;
+  const startListDrag = (event: DragEvent) => {
+    event.dataTransfer?.setData('text/plain', props.list.name);
+    if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move';
+    props.onListDragStart?.();
+  };
+  const canDragList = () => (props.canEdit && !props.isTemp && !renaming() ? 'true' : undefined);
+  const finishesMark = () => (
+    <Show when={props.list.resolves_cards}>
+      <span role="img" aria-label={FINISHES} title={FINISHES} class="text-orb-success">
+        <Icon name="check-circle" />
+      </span>
+    </Show>
+  );
+
   return (
     <section
       data-column={props.list.id}
       class={[
-        'group/list flex shrink-0 snap-start flex-col rounded-orb-lg bg-orb-bg-1',
-        props.collapsed ? 'w-56' : 'w-[85vw] max-w-72',
+        'group/list relative flex flex-col rounded-orb-lg bg-orb-bg-1',
+        strip() ? 'w-10 flex-1' : 'w-[85vw] max-w-72',
+        props.collapsed ? 'shrink-0' : 'min-h-36 flex-1 basis-0',
+        // A folded list shows no slot for the card held over it.
+        { 'ring-2 ring-orb-accent-strong': props.collapsed && props.dropHint !== null },
+        { 'opacity-50': !!props.moving },
         { 'animate-pulse': props.isTemp, 'flash-revert': props.wasReverted(props.list.id) },
       ]}
       onDragOver={(event) => {
@@ -259,104 +293,149 @@ export function BoardColumn(props: {
         props.onDrop(indexAt(event.clientY), props.dragging);
       }}
     >
-      <header class="flex items-center justify-between gap-orb-2 px-orb-2 pt-orb-2">
-        <Show
-          when={!renaming()}
-          fallback={
-            <form
-              class="flex-1"
-              onSubmit={(event) => {
-                event.preventDefault();
-                const name = String(new FormData(event.currentTarget).get('name') ?? '').trim();
-                if (name) props.onRename(name);
-                setRenaming(false);
-              }}
-            >
-              <input
-                name="name"
-                aria-label="List name"
-                value={props.list.name}
-                class="w-full px-2 py-0.5 text-sm font-semibold"
-                autofocus
-                onBlur={() => setRenaming(false)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Escape') setRenaming(false);
-                }}
-              />
-            </form>
-          }
+      <Show when={props.dropEdge}>
+        {(edge) => <span class={[EDGE, edge() === 'before' ? '-top-0.5' : '-bottom-0.5']} />}
+      </Show>
+      <Show when={strip()}>
+        <button
+          type="button"
+          title="Expand list"
+          aria-label={`Expand list ${props.list.name}, ${total()} open`}
+          aria-expanded="false"
+          draggable={canDragList()}
+          onDragStart={startListDrag}
+          onDragEnd={() => props.onListDragEnd?.()}
+          onClick={props.onToggleCollapse}
+          class={`flex min-h-0 flex-1 flex-col items-center gap-orb-2 rounded-orb-lg py-orb-2 text-orb-text-3 hover:bg-orb-bg-2 hover:text-orb-text ${FOCUS}`}
         >
-          <div class="flex min-w-0 items-center gap-orb-1">
-            <Show
-              when={props.canEdit}
-              fallback={
-                <span class="truncate px-1.5 py-0.5 text-orb-md font-semibold text-orb-text">
-                  {props.list.name}
-                </span>
-              }
-            >
-              <button
-                type="button"
-                class={`truncate rounded-orb-sm px-1.5 py-0.5 text-orb-md font-semibold text-orb-text hover:bg-orb-bg-2 ${FOCUS}`}
-                title="Rename list"
-                onClick={() => setRenaming(true)}
-              >
-                {props.list.name}
-              </button>
-            </Show>
-            <span class="text-orb-xs tabular-nums text-orb-text-3">
-              {props.cards.length === total() ? total() : `${props.cards.length} of ${total()}`}
-            </span>
-          </div>
-        </Show>
-        <div class="flex shrink-0 items-center gap-orb-1 text-orb-text-3">
-          <button
-            type="button"
-            title={props.collapsed ? 'Expand list' : 'Collapse list'}
-            aria-label={props.collapsed ? 'Expand list' : 'Collapse list'}
-            aria-expanded={props.collapsed ? 'false' : 'true'}
-            class={HEAD_BUTTON}
-            onClick={props.onToggleCollapse}
-          >
-            <Icon name={props.collapsed ? 'caret-right' : 'caret-down'} />
-          </button>
+          <Icon name="caret-right" />
+          <span class="text-orb-xs tabular-nums">{total()}</span>
+          {finishesMark()}
+          <span class="min-h-0 truncate text-orb-md font-semibold text-orb-text [writing-mode:vertical-rl]">
+            {props.list.name}
+          </span>
+        </button>
+      </Show>
+      <Show when={!strip()}>
+        <header
+          draggable={canDragList()}
+          onDragStart={startListDrag}
+          onDragEnd={() => props.onListDragEnd?.()}
+          class={[
+            'flex items-center justify-between gap-orb-2 px-orb-2 pt-orb-2',
+            { 'pb-orb-2': props.collapsed, 'cursor-grab active:cursor-grabbing': !!canDragList() },
+          ]}
+        >
           <Show
-            when={!confirming()}
+            when={!renaming()}
             fallback={
-              <button
-                type="button"
-                class="rounded-orb-sm bg-orb-danger-tint px-1.5 py-0.5 text-orb-xs font-medium text-orb-danger"
-                onClick={() => props.onRemove()}
+              <form
+                class="flex-1"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  const name = String(new FormData(event.currentTarget).get('name') ?? '').trim();
+                  if (name) props.onRename(name);
+                  setRenaming(false);
+                }}
               >
-                Sure?
-              </button>
+                <input
+                  name="name"
+                  aria-label="List name"
+                  value={props.list.name}
+                  class="w-full px-2 py-0.5 text-sm font-semibold"
+                  autofocus
+                  onBlur={() => setRenaming(false)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Escape') setRenaming(false);
+                  }}
+                />
+              </form>
             }
           >
-            <Show when={props.canEdit}>
-              <button
-                type="button"
-                aria-disabled={openBlocked() ? 'true' : undefined}
-                title={
-                  openBlocked()
-                    ? 'This list still has open cards — move or resolve them first'
-                    : 'Delete list'
+            <div class="flex min-w-0 items-center gap-orb-1">
+              <Show
+                when={props.canEdit}
+                fallback={
+                  <span class="truncate px-1.5 py-0.5 text-orb-md font-semibold text-orb-text">
+                    {props.list.name}
+                  </span>
                 }
-                aria-label="Delete list"
-                class={[
-                  HEAD_BUTTON,
-                  'opacity-0 hover:text-orb-danger group-hover/list:opacity-100 focus-visible:opacity-100',
-                  openBlocked()
-                    ? 'pointer-events-none group-hover/list:opacity-40 pointer-coarse:opacity-40'
-                    : 'pointer-coarse:opacity-100',
-                ]}
-                onClick={() => setConfirming(true)}
               >
-                <Icon name="x" />
-              </button>
-            </Show>
+                <button
+                  type="button"
+                  class={`truncate rounded-orb-sm px-1.5 py-0.5 text-orb-md font-semibold text-orb-text hover:bg-orb-bg-2 ${FOCUS}`}
+                  title="Rename list"
+                  onClick={() => setRenaming(true)}
+                >
+                  {props.list.name}
+                </button>
+              </Show>
+              <span class="text-orb-xs tabular-nums text-orb-text-3">
+                {props.cards.length === total() ? total() : `${props.cards.length} of ${total()}`}
+              </span>
+              {finishesMark()}
+            </div>
           </Show>
-        </div>
-      </header>
+          <div class="flex shrink-0 items-center gap-orb-1 text-orb-text-3">
+            <button
+              type="button"
+              title={props.collapsed ? 'Expand list' : 'Collapse list'}
+              aria-label={props.collapsed ? 'Expand list' : 'Collapse list'}
+              aria-expanded={props.collapsed ? 'false' : 'true'}
+              class={HEAD_BUTTON}
+              onClick={props.onToggleCollapse}
+            >
+              <Icon name={props.collapsed ? 'caret-right' : 'caret-down'} />
+            </button>
+            <Show when={props.canEdit && !props.isTemp && props.menu?.length}>
+              <span data-list-menu class="contents">
+                <Menu
+                  button={<Icon name="dots-three" />}
+                  label={`Options for ${props.list.name}`}
+                  variant="ghost"
+                  size="sm"
+                  items={props.menu ?? []}
+                />
+              </span>
+            </Show>
+            <Show
+              when={!confirming()}
+              fallback={
+                <button
+                  type="button"
+                  class="rounded-orb-sm bg-orb-danger-tint px-1.5 py-0.5 text-orb-xs font-medium text-orb-danger"
+                  onClick={() => props.onRemove()}
+                >
+                  Sure?
+                </button>
+              }
+            >
+              <Show when={props.canEdit}>
+                <button
+                  type="button"
+                  aria-disabled={openBlocked() ? 'true' : undefined}
+                  title={
+                    openBlocked()
+                      ? 'This list still has open cards — move or resolve them first'
+                      : 'Delete list'
+                  }
+                  aria-label="Delete list"
+                  class={[
+                    HEAD_BUTTON,
+                    'opacity-0 hover:text-orb-danger group-hover/list:opacity-100 focus-visible:opacity-100',
+                    openBlocked()
+                      ? 'pointer-events-none group-hover/list:opacity-40 pointer-coarse:opacity-40'
+                      : 'pointer-coarse:opacity-100',
+                  ]}
+                  onClick={() => setConfirming(true)}
+                >
+                  <Icon name="x" />
+                </button>
+              </Show>
+            </Show>
+          </div>
+        </header>
+      </Show>
 
       <Show when={!props.collapsed}>
         <div

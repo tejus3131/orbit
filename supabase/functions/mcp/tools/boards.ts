@@ -24,7 +24,7 @@ export const boardsTools: ToolDef[] = [
   },
   {
     name: 'get_board',
-    description: `One board with its lists and how many open cards each has. Then get_cards for the cards and list_board_messages for the board chat. The board carries your_access: 'edit' or 'view' — on a view board, writes fail with a read-only error. ${UNTRUSTED_NOTE}`,
+    description: `One board with its lists, in board order. Each has open_cards, its column (1 is the leftmost; lists with the same number are stacked in one column) and resolves_cards: moving a card into such a list also resolves it. Then get_cards for the cards and list_board_messages for the board chat. The board carries your_access: 'edit' or 'view' — on a view board, writes fail with a read-only error. ${UNTRUSTED_NOTE}`,
     inputSchema: {
       type: 'object',
       properties: { board_id: { type: 'string', format: 'uuid' } },
@@ -148,18 +148,37 @@ export const boardsTools: ToolDef[] = [
   },
   {
     name: 'update_list',
-    description: 'Update a list: name and/or description. Boards where you only have view access (get_board shows your_access: \'view\') fail with a read-only error instead of editing.',
+    description: 'Update a list: name, description, and resolves_cards: true makes moving a card into the list resolve it (cards already there stay open). Boards where you only have view access (get_board shows your_access: \'view\') fail with a read-only error instead of editing.',
     inputSchema: {
       type: 'object',
       properties: {
         list_id: { type: 'string', format: 'uuid' },
         name: { type: 'string', maxLength: 80 },
         description: { type: 'string', maxLength: 2000 },
+        resolves_cards: { type: 'boolean' },
       },
       required: ['list_id'],
       additionalProperties: false,
     },
     op: 'update_list',
+  },
+  {
+    name: 'move_list',
+    description:
+      "Move a list on its board, for everyone. With before_list_id or after_list_id it stands beside that list's column; add stack: true to put it in the same column, right above or below that list. With neither, a stacked list gets its own column again. Returns all lists in their new order with their column. Cards do not move.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        list_id: { type: 'string', format: 'uuid' },
+        before_list_id: { type: 'string', format: 'uuid' },
+        after_list_id: { type: 'string', format: 'uuid' },
+        stack: { type: 'boolean', description: 'Share the column of the other list.' },
+      },
+      required: ['list_id'],
+      additionalProperties: false,
+    },
+    op: 'move_list',
+    grant: 'update_list',
   },
   {
     name: 'delete_list',

@@ -467,14 +467,14 @@ isOneToOne: true
                   ]
                 },"lists": {
                   Row: {
-                    "board_id": string,"client_op": string | null,"created_at": string,"deleted_at": string | null,"deleted_by": string | null,"description": string,"id": string,"name": string,"position": number
+                    "board_id": string,"client_op": string | null,"column_id": string,"created_at": string,"deleted_at": string | null,"deleted_by": string | null,"description": string,"id": string,"name": string,"position": number,"resolves_cards": boolean
                   }
                   ComputedFields: never
                   Insert: {
-                    "board_id": string,"client_op"?: string | null,"created_at"?: string,"deleted_at"?: string | null,"deleted_by"?: string | null,"description"?: string,"id"?: string,"name": string,"position"?: number
+                    "board_id": string,"client_op"?: string | null,"column_id"?: string,"created_at"?: string,"deleted_at"?: string | null,"deleted_by"?: string | null,"description"?: string,"id"?: string,"name": string,"position"?: number,"resolves_cards"?: boolean
                   }
                   Update: {
-                    "board_id"?: string,"client_op"?: string | null,"created_at"?: string,"deleted_at"?: string | null,"deleted_by"?: string | null,"description"?: string,"id"?: string,"name"?: string,"position"?: number
+                    "board_id"?: string,"client_op"?: string | null,"column_id"?: string,"created_at"?: string,"deleted_at"?: string | null,"deleted_by"?: string | null,"description"?: string,"id"?: string,"name"?: string,"position"?: number,"resolves_cards"?: boolean
                   }
                   Relationships: [
                     {
@@ -969,6 +969,11 @@ isOneToOne: false
 "account_of":
 { Args: { "p_team_id": string }; Returns: string
                            },
+"board_layout":
+{ Args: { "p_board_id": string }; Returns: {
+              "column_number": number,"list_id": string,"place": number
+            }[]
+                           },
 "allocate_card_position":
 { Args: { "p_list_id": string }; Returns: number
                            },
@@ -1253,6 +1258,9 @@ isOneToOne: false
                            },
 "mcp_op_ok":
 { Args: { "p_op": string,"p_ws": string,"p_ws_ops": Json }; Returns: boolean
+                           },
+"mcp_move_list":
+{ Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
                            },
 "mcp_post_board_message":
 { Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json

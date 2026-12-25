@@ -147,7 +147,18 @@ export const TOOLS: { name: string; args: string; returns: string; note?: string
   { name: 'delete_board', args: 'board_id', returns: 'retired', note: 'refuses on open cards' },
   { name: 'revive_board', args: 'board_id', returns: 'revived', note: 'undoes a retire' },
   { name: 'create_list', args: 'board_id, name', returns: 'list_id' },
-  { name: 'update_list', args: 'list_id, name?/description?', returns: '—' },
+  {
+    name: 'update_list',
+    args: 'list_id, name?/description?/resolves_cards?',
+    returns: 'the list',
+    note: 'resolves_cards: moving a card in resolves it',
+  },
+  {
+    name: 'move_list',
+    args: 'list_id, before_list_id? or after_list_id?, stack?',
+    returns: 'moved, lists in their new order',
+    note: 'stack shares the other list’s column; no other list gives it its own column',
+  },
   {
     name: 'delete_list',
     args: 'list_id',

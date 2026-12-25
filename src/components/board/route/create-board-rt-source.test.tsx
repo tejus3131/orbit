@@ -67,6 +67,8 @@ const snapshot = (cards: CardView[] = [], revision = 1): BoardSnapshot => ({
       description: '',
       deleted_at: null,
       deleted_by: null,
+      column_id: 'col',
+      resolves_cards: false,
     },
   ],
   cards,

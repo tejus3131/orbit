@@ -25,6 +25,8 @@ const lists = (): ListRow[] => [
     description: '',
     deleted_at: null,
     deleted_by: null,
+    column_id: 'col',
+    resolves_cards: false,
   },
   {
     id: 'l2',
@@ -36,6 +38,8 @@ const lists = (): ListRow[] => [
     description: '',
     deleted_at: null,
     deleted_by: null,
+    column_id: 'col',
+    resolves_cards: false,
   },
 ];
 

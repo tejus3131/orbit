@@ -178,6 +178,13 @@ with no position appends atomically, and the response carries where it landed.
 - Finished, or no longer wanted? `resolve_card`. Cards are never deleted;
   `unresolve_card` reopens one. `delete_board` and `delete_team` can be
   undone too (`revive_board`, `reinstate_team`).
+- `get_board` returns the lists in board order. Lists with the same `column`
+  are stacked in one column. Arrange them with `move_list(list_id,
+before_list_id | after_list_id)`: beside that list's column, or inside it
+  with `stack: true`. With no other list named, a stacked list gets its own
+  column again. Everyone sees the change, so arrange only when asked to.
+- A list with `resolves_cards: true` resolves every card moved into it: the
+  card leaves the board. Move a card there only when it is really finished.
 - Rename with `update_board`, `update_list` and `update_team`.
 - Card numbers (`number`) are the human-facing ids (#12 style), stable
   across moves; search supports `query: "#12"`.

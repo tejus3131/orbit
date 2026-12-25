@@ -127,7 +127,7 @@ export const cardsTools: ToolDef[] = [
   {
     name: 'move_card',
     description:
-      'Move a card to a list. With position: an absolute number (use whole numbers, 1, 2, 3…). Without position: appends at the end of the list — atomic and safe for concurrent movers. Boards where you only have view access (get_board shows your_access: \'view\') fail with a read-only error instead of editing.',
+      'Move a card to a list. With position: an absolute number (use whole numbers, 1, 2, 3…). Without position: appends at the end of the list — atomic and safe for concurrent movers. A list with resolves_cards (get_board) resolves the card as it arrives: resolved: true in the result. Boards where you only have view access (get_board shows your_access: \'view\') fail with a read-only error instead of editing.',
     inputSchema: {
       type: 'object',
       properties: {

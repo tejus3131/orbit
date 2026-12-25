@@ -52,6 +52,8 @@ export function boardQueueSentence(payload: BoardOpPayload, board: BoardSnapshot
       return payload.name === undefined
         ? `Update list ${queueListName(board, payload.listId)}`
         : `Rename list ${queueListName(board, payload.listId)} to “${payload.name}”`;
+    case 'move-list':
+      return `Move list ${queueListName(board, payload.listId)}`;
     case 'delete-list':
       return `Delete list ${queueListName(board, payload.listId)}`;
     case 'update-board':

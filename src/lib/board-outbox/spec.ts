@@ -62,7 +62,11 @@ function writesFor(payload: BoardOpPayload): string[] | undefined {
     case 'comment-created':
       return [`comment:${payload.clientOp}`];
     case 'update-list':
-      return (['name', 'description'] as const).filter((field) => payload[field] !== undefined);
+      return (['name', 'description', 'resolvesCards'] as const).filter(
+        (field) => payload[field] !== undefined,
+      );
+    case 'move-list':
+      return ['place'];
     case 'update-board':
       return (['name', 'description', 'accessDelegation'] as const).filter(
         (field) => payload[field] !== undefined,

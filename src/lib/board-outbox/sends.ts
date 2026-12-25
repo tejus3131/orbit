@@ -1,7 +1,7 @@
 // The board outbox's send rebuilds (#144/#256): the `CardSends` surface
 // the route injects, and `sendFor` — the record → send closure builder
 // the drain, the replay and the app-wide drainer all share.
-import type { BoardSnapshot } from '../boards';
+import type { BoardSnapshot, ListPatch } from '../boards';
 import type { BoardOpPayload } from '../board-ops';
 import type { OutboxRecord } from '../outbox-store';
 
@@ -32,7 +32,7 @@ export type CardSends = {
   resolveCard: (cardId: string) => Promise<unknown>;
   unresolveCard: (cardId: string) => Promise<unknown>;
   createList: (boardId: string, name: string, clientOp: string) => Promise<unknown>;
-  updateList: (listId: string, patch: { name?: string; description?: string }) => Promise<unknown>;
+  updateList: (listId: string, patch: ListPatch) => Promise<unknown>;
   deleteList: (listId: string) => Promise<unknown>;
   updateBoard: (
     boardId: string,
@@ -113,6 +113,7 @@ export function sendFor(
         sends.updateList(payload.listId, {
           ...(payload.name !== undefined ? { name: payload.name } : {}),
           ...(payload.description !== undefined ? { description: payload.description } : {}),
+          ...(payload.resolvesCards !== undefined ? { resolvesCards: payload.resolvesCards } : {}),
         });
     case 'delete-list':
       return () => sends.deleteList(payload.listId);
