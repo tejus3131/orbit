@@ -40,8 +40,9 @@ async function pushRows(result: unknown): Promise<void> {
 export async function createCard(
   listId: string,
   title: string,
-  clientOp?: string,
-  extra: NewCardExtra = {},
+  clientOp: string | undefined,
+  // Required: an explicit undefined is refused before the call is sent.
+  extra: NewCardExtra,
 ): Promise<string> {
   'use server';
   const supabase = createSupabaseRequestClient();

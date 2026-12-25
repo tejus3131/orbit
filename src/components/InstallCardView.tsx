@@ -96,7 +96,7 @@ export function InstallCardView() {
         <div class="flex gap-2">
           <button
             type="button"
-            class="rounded-lg bg-indigo-600 px-2.5 py-1.5 font-semibold text-white hover:bg-indigo-500"
+            class="rounded-lg bg-orb-accent px-2.5 py-1.5 font-semibold text-orb-on-accent hover:bg-orb-accent-hover"
             onClick={() => void install()}
           >
             Install

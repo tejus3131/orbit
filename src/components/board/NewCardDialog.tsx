@@ -1,6 +1,6 @@
 // A new card with everything on it, made in one go. What is typed is kept per
 // board for this tab, so closing the form by accident loses nothing.
-import { For, Show, createSignal } from 'solid-js';
+import { For, Show, createSignal, untrack } from 'solid-js';
 
 import type { NewCardExtra } from '../../lib/board-ops';
 import type { CardView, CrossCard, ListRow } from '../../lib/boards';
@@ -69,7 +69,8 @@ export function NewCardDialog(props: {
   onAdd: (listId: string, title: string, extra: NewCardExtra) => void;
   onClose: () => void;
 }) {
-  const boardId = props.board.id;
+  // One form is for one board, for as long as it is open.
+  const boardId = untrack(() => props.board.id);
   // The plain value beside the signal: a signal write lags the keystroke, and
   // Enter right after typing must send what was typed.
   let now = readDraft(boardId);

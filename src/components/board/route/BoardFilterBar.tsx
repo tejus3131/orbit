@@ -77,14 +77,13 @@ export function FilterButtons(props: { state: BoardFilterState; detail: BoardAct
           title="Only cards assigned to me or my teams"
           onClick={toggleMine}
         >
-          <Show when={props.state.filters().mine}>
-            <Icon name="check" />
-          </Show>
+          <Icon name={props.state.filters().mine ? 'check' : 'user'} />
           Mine
         </Button>
       </span>
       <Popover
         variant="ghost"
+        size="sm"
         label="Filter cards"
         button={
           <>

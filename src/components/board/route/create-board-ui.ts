@@ -393,7 +393,8 @@ export function createBoardUi(
     },
   );
   const [addingIn, setAddingIn] = createSignal<string | null>(null);
-  const [newCard, setNewCard] = createSignal(false);
+  // The board the form was opened on: this page outlives a move to another.
+  const [newCard, setNewCard] = createSignal<string | null>(null);
   const [renamingBoard, setRenamingBoard] = createSignal(false);
 
   // The shared panel's user-set width (per-device, localStorage).

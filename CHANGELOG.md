@@ -8,6 +8,24 @@ fixes bumps the patch.
 
 ## [Unreleased]
 
+### Added
+
+- **Add card** at the top of a board opens a form with everything on it: list,
+  description, priority, people, tags and links. What you typed is kept if you
+  close it. The quick `+ Add card` under each list is still there
+- Agents can also create a card with its assignees in one call
+- Cards can take a colour by priority. It is off until you turn it on in
+  Appearance, and only you see it
+
+### Changed
+
+- The left side has a button to close it, and it stays closed when you come
+  back or refresh
+- The board's header is calmer: filters together, the main button at the end
+- The last purple buttons and links now use Orbit's own colours, and a person
+  has the same picture colour everywhere
+- People mentioned in a new card's description are notified
+
 ## [0.4.0] - 2026-12-25
 
 ### Added

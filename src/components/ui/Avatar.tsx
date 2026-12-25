@@ -15,10 +15,11 @@ function initials(name: string): string {
   return (first + last).toUpperCase();
 }
 
-function tagOf(name: string): number {
+/** The colour a name always gets, wherever it is drawn. */
+export function nameColor(name: string): string {
   let sum = 0;
   for (const char of name) sum += char.codePointAt(0) ?? 0;
-  return (sum % 8) + 1;
+  return `color-mix(in oklch, var(--orb-tag-${(sum % 8) + 1}) 35%, var(--orb-surface))`;
 }
 
 export function Avatar(props: { name: string; src?: string; size?: keyof typeof SIZE }) {
@@ -31,9 +32,7 @@ export function Avatar(props: { name: string; src?: string; size?: keyof typeof 
         'inline-flex shrink-0 items-center justify-center overflow-hidden rounded-orb-full font-semibold text-orb-text',
         SIZE[props.size ?? 24],
       ]}
-      style={{
-        'background-color': `color-mix(in oklch, var(--orb-tag-${tagOf(props.name)}) 35%, var(--orb-surface))`,
-      }}
+      style={{ 'background-color': nameColor(props.name) }}
     >
       <Show when={props.src} fallback={initials(props.name)}>
         {(src) => <img src={src()} alt="" class="size-full object-cover" />}

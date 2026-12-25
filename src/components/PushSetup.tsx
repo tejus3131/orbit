@@ -136,7 +136,7 @@ export function PushSetup() {
             <button
               type="button"
               disabled={offline()}
-              class="rounded-lg bg-indigo-600 px-2.5 py-1.5 font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
+              class="rounded-lg bg-orb-accent px-2.5 py-1.5 font-semibold text-orb-on-accent hover:bg-orb-accent-hover disabled:opacity-50"
               onClick={() => void enable()}
             >
               Turn on

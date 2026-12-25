@@ -39,7 +39,7 @@ export function createBoardOps(props: RouteProps<'/w/:workspaceId/b/:boardId'>, 
   const entities = useEntities();
 
   // ── engine ops: instant local apply, server ACK, echo retirement ──────
-  const addCard = (listId: string, title: string, extra?: NewCardExtra) => {
+  const addCard = (listId: string, title: string, extra: NewCardExtra = {}) => {
     const position =
       (view()
         .cards.filter((c) => c.list_id === listId)
@@ -51,13 +51,12 @@ export function createBoardOps(props: RouteProps<'/w/:workspaceId/b/:boardId'>, 
     // for the life of the op.
     const boardId = props.params.boardId;
     runOp(
-      { kind: 'create-card', tempId, listId, title, position, clientOp, ...(extra && { extra }) },
+      { kind: 'create-card', tempId, listId, title, position, clientOp, extra },
       () => createCard(listId, title, clientOp, extra),
       // Cards have no due-date field anywhere yet (no column, no update
       // patch), so has_due_date ships false at every create until one
       // exists (the forward-schema slot pattern).
-      () =>
-        captureCardCreated({ boardId, hasDescription: !!extra?.description, hasDueDate: false }),
+      () => captureCardCreated({ boardId, hasDescription: !!extra.description, hasDueDate: false }),
     );
     return { tempId, clientOp };
   };

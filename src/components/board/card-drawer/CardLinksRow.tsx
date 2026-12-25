@@ -9,7 +9,7 @@ import type { CardView } from '../../../lib/boards';
 
 const LABEL = 'w-16 shrink-0 text-xs font-medium text-neutral-400';
 const ADD =
-  'rounded-full border border-dashed border-neutral-300 px-2 py-0.5 text-[11px] font-medium text-neutral-500 hover:border-indigo-400 hover:text-indigo-600 dark:border-neutral-700 dark:hover:border-indigo-600';
+  'rounded-full border border-dashed border-neutral-300 px-2 py-0.5 text-[11px] font-medium text-neutral-500 hover:border-orb-text-3 hover:text-orb-text dark:border-neutral-700';
 
 export function CardLinksRow(props: {
   card: CardView | undefined;

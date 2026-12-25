@@ -116,7 +116,7 @@ export function UserMenu(props: {
         data-you-menu
         aria-expanded={open() ? 'true' : 'false'}
         title={props.profile().display_name ?? props.profile().email}
-        class="rounded-full transition hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500"
+        class="rounded-full transition hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orb-accent"
         onClick={() => {
           const next = !open();
           setOpen(next);
@@ -228,7 +228,7 @@ export function UserMenu(props: {
               type="button"
               role="menuitem"
               disabled={passkeyBusy()}
-              class="w-full rounded-xl px-2 py-2 text-left text-sm font-medium text-indigo-600 hover:bg-indigo-50 disabled:opacity-60 dark:text-indigo-400 dark:hover:bg-indigo-950"
+              class="w-full rounded-xl px-2 py-2 text-left text-sm font-medium text-orb-accent-text hover:bg-orb-bg-2 disabled:opacity-60"
               onClick={() => void addPass()}
             >
               🔑 {passkeyBusy() ? 'Waiting for your device…' : 'Add a passkey'}

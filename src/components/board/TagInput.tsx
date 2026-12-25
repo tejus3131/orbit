@@ -147,7 +147,7 @@ export function TagInput(props: {
                     <button
                       type="submit"
                       disabled={busy()}
-                      class="rounded-md bg-indigo-600 px-2 py-1 text-[11px] font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
+                      class="rounded-md bg-orb-accent px-2 py-1 text-[11px] font-semibold text-orb-on-accent hover:bg-orb-accent-hover disabled:opacity-50"
                     >
                       {busy() ? 'Creating…' : 'Create & add'}
                     </button>
@@ -165,7 +165,7 @@ export function TagInput(props: {
           >
             <button
               type="button"
-              class="mt-0.5 block w-full rounded-lg px-2 py-1 text-left text-xs font-medium text-indigo-600 hover:bg-indigo-50 dark:text-indigo-400 dark:hover:bg-indigo-950"
+              class="mt-0.5 block w-full rounded-lg px-2 py-1 text-left text-xs font-medium text-orb-accent-text hover:bg-orb-bg-2"
               onMouseDown={(event) => {
                 event.preventDefault();
                 openCreate();

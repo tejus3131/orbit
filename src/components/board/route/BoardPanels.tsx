@@ -91,7 +91,7 @@ export function BoardPanels(props: {
         panelWidth={ui.panelWidth}
       />
 
-      <Show when={ui.newCard()}>
+      <Show when={ui.newCard() === props.boardId}>
         <NewCardDialog
           board={{ id: props.boardId, name: sync.view().board.name }}
           workspaceId={sync.view().board.workspace_id ?? ''}
@@ -108,7 +108,7 @@ export function BoardPanels(props: {
             ops.addCard(listId, title, extra);
             showListEnd(listId);
           }}
-          onClose={() => ui.setNewCard(false)}
+          onClose={() => ui.setNewCard(null)}
         />
       </Show>
 

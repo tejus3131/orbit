@@ -43,7 +43,7 @@ function stateChipClass(state: QueuedAction['state']): string {
     case 'waiting':
       return 'bg-neutral-100 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300';
     case 'sending':
-      return 'bg-indigo-50 text-indigo-600 dark:bg-indigo-950 dark:text-indigo-400';
+      return 'bg-orb-info-tint text-orb-info';
     case 'failed':
       return 'bg-red-50 text-red-600 dark:bg-red-950 dark:text-red-400';
     case 'conflict':
@@ -82,7 +82,7 @@ function QueueRow(props: {
         ]}
       >
         <Show when={props.action.state === 'sending'}>
-          <span class="h-1.5 w-1.5 animate-pulse rounded-full bg-indigo-500" />
+          <span class="h-1.5 w-1.5 animate-pulse rounded-full bg-orb-info" />
         </Show>
         {stateLabel(props.action.state)}
       </span>
@@ -109,7 +109,7 @@ function QueueRow(props: {
             >
               <button
                 type="button"
-                class="rounded-md bg-indigo-600 px-2 py-1 text-xs font-semibold text-white hover:bg-indigo-500"
+                class="rounded-md bg-orb-accent px-2 py-1 text-xs font-semibold text-orb-on-accent hover:bg-orb-accent-hover"
                 onClick={() => props.onRetry(props.action.id, props.action.state === 'conflict')}
               >
                 {props.action.state === 'conflict' ? 'Apply anyway' : 'Try again'}

@@ -25,7 +25,7 @@ export function SwUpdateChip() {
         <span class="font-medium text-neutral-700 dark:text-neutral-200">Update ready</span>
         <button
           type="button"
-          class="rounded-lg bg-indigo-600 px-2.5 py-1 font-semibold text-white hover:bg-indigo-500 disabled:opacity-60"
+          class="rounded-lg bg-orb-accent px-2.5 py-1 font-semibold text-orb-on-accent hover:bg-orb-accent-hover disabled:opacity-60"
           disabled={applying()}
           onClick={updateNow}
         >

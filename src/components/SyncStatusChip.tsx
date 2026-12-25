@@ -142,7 +142,7 @@ export function SyncStatusChip(props: {
       <Show when={branches().syncing}>
         {(syncing) => (
           <span class="flex items-center gap-1.5 rounded-full bg-neutral-100 px-2 py-0.5 dark:bg-neutral-800">
-            <span class="h-1.5 w-1.5 animate-pulse rounded-full bg-indigo-500" />
+            <span class="h-1.5 w-1.5 animate-pulse rounded-full bg-orb-info" />
             Syncing {syncing().count}…
           </span>
         )}

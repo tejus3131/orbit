@@ -20,7 +20,7 @@ export default function McpDocsPage() {
         description={`Connect AI agents to ${brand.name} over the Model Context Protocol — boards, cards, chat, workspaces, under your permissions.`}
         path="/docs/mcp"
       />
-      <p class="text-xs font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
+      <p class="text-xs font-semibold uppercase tracking-wider text-orb-accent-text">
         {brand.name} docs
       </p>
       <h1 class="mt-1 text-2xl font-bold tracking-tight">Connect your AI agents (MCP)</h1>
@@ -28,7 +28,7 @@ export default function McpDocsPage() {
         {brand.name} speaks the{' '}
         <a
           href="https://modelcontextprotocol.io"
-          class="font-medium text-indigo-600 hover:underline dark:text-indigo-400"
+          class="font-medium text-orb-accent-text hover:underline"
         >
           Model Context Protocol
         </a>{' '}
@@ -41,15 +41,11 @@ export default function McpDocsPage() {
       <h2 class="mt-8 text-lg font-semibold tracking-tight">1. Connect</h2>
       <p class="mt-2 text-sm text-neutral-600 dark:text-neutral-300">
         OAuth-supporting clients (Claude Code, Claude Desktop and claude.ai, VS Code, Cursor,
-        ChatGPT, Windsurf, MCP Inspector, …) connect with just the URL: they open
-        {brand.name}
-        's consent page in your browser, you pick which workspaces it may act in and, per entity,
+        ChatGPT, Windsurf, MCP Inspector, …) connect with just the URL: they open {brand.name}'s
+        consent page in your browser, you pick which workspaces it may act in and, per entity,
         exactly which actions (read, create, update, delete) it may take, and the client receives
         its token. If your client wants a manual token instead, mint one on your{' '}
-        <a
-          href="/home/agents"
-          class="font-medium text-indigo-600 hover:underline dark:text-indigo-400"
-        >
+        <a href="/home/agents" class="font-medium text-orb-accent-text hover:underline">
           Profile → MCP connections
         </a>{' '}
         page. Either way, revocation lives on that same profile page.
@@ -58,10 +54,7 @@ export default function McpDocsPage() {
         Every connection is named, and you choose exactly what it may do per workspace — entities
         (boards, cards, chat, tags…) and actions within them. Manage, re-permission, or revoke a
         connection any time on{' '}
-        <a
-          href="/home/agents"
-          class="font-medium text-indigo-600 hover:underline dark:text-indigo-400"
-        >
+        <a href="/home/agents" class="font-medium text-orb-accent-text hover:underline">
           Profile → MCP connections
         </a>
         . Revoking signs the agent out immediately; reconnecting means running the sign-in flow

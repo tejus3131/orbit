@@ -63,7 +63,7 @@ test('the pane stays closed, a full card is made in one go, priorities take a co
     await expect(made).toContainText(`example.com/${run}`);
     await expect(made.getByTitle('Assigned to Olivia Owner')).toBeVisible();
     await made.click();
-    await expect(page.getByLabel('Card', { exact: true })).toContainText('Why this matters');
+    await expect(page.getByRole('complementary')).toContainText('Why this matters');
   });
 
   await test.step('priority colours are off, then on, and stay on', async () => {

@@ -45,7 +45,7 @@ export function AssignPicker(props: {
         <div data-assign-picker class="relative" onClick={(event) => event.stopPropagation()}>
           <button
             type="button"
-            class="rounded-full border border-dashed border-neutral-300 px-2 py-0.5 text-[11px] font-medium text-neutral-500 hover:border-indigo-400 hover:text-indigo-600 dark:border-neutral-700 dark:hover:border-indigo-600"
+            class="rounded-full border border-dashed border-neutral-300 px-2 py-0.5 text-[11px] font-medium text-neutral-500 hover:border-orb-text-3 hover:text-orb-text dark:border-neutral-700"
             onClick={() => props.setOpen(!props.open)}
           >
             + Assign
@@ -60,7 +60,7 @@ export function AssignPicker(props: {
                       type="button"
                       class={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm ${
                         assigned()
-                          ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300'
+                          ? 'bg-orb-sel text-orb-text'
                           : 'hover:bg-neutral-100 dark:hover:bg-neutral-800'
                       }`}
                       onClick={() =>

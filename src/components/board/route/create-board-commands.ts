@@ -73,7 +73,7 @@ export function createBoardCommands(
           id: 'card.form',
           group: 'Create',
           title: 'New card with details',
-          run: () => ui.setNewCard(true),
+          run: () => ui.setNewCard(props.params.boardId),
         });
         commands.push({
           id: 'card.new',

@@ -36,10 +36,7 @@ export function McpSkillSetup() {
         </For>
         <p class={TEXT}>
           The installer needs Node.js. Without it,{' '}
-          <a
-            href={SKILL_FILE_URL}
-            class="font-medium text-indigo-600 hover:underline dark:text-indigo-400"
-          >
+          <a href={SKILL_FILE_URL} class="font-medium text-orb-accent-text hover:underline">
             open SKILL.md
           </a>
           , save it in a folder named <code>orbit</code>, and put that folder where your agent looks

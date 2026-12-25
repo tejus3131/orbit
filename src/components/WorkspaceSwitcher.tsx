@@ -132,7 +132,7 @@ export function WorkspaceSwitcher(props: { me: () => MeProfile | null }) {
                   </span>
                 </span>
                 <Show when={workspace.current}>
-                  <span class="text-xs text-indigo-500">●</span>
+                  <span class="text-xs text-orb-accent-text">●</span>
                 </Show>
               </button>
             )}
@@ -162,7 +162,7 @@ export function WorkspaceSwitcher(props: { me: () => MeProfile | null }) {
                   <button
                     type="submit"
                     disabled={!newName().trim() || busy() !== null || offline()}
-                    class="rounded-lg bg-indigo-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
+                    class="rounded-lg bg-orb-accent px-2.5 py-1 text-xs font-semibold text-orb-on-accent hover:bg-orb-accent-hover disabled:opacity-50"
                   >
                     {busy() === 'create' ? 'Creating…' : 'Create'}
                   </button>

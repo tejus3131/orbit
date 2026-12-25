@@ -204,7 +204,7 @@ export function DetailsPanel(props: {
               <span class="flex gap-2 text-xs">
                 <button
                   type="button"
-                  class="rounded-md px-2 py-0.5 font-medium text-indigo-600 hover:bg-indigo-50 dark:text-indigo-400 dark:hover:bg-indigo-950"
+                  class="rounded-md px-2 py-0.5 font-medium text-orb-accent-text hover:bg-orb-bg-2"
                   // A press must not blur the editor first (that saves).
                   onMouseDown={(event) => event.preventDefault()}
                   onClick={() => props.saveBody(true)}
