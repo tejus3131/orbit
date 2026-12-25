@@ -22,6 +22,7 @@ import { createMentionAccess } from './card-drawer/mention-access';
 import { applyBacklinkAnchors } from './card-drawer/backlink-anchors';
 import { ActivityPanel } from './card-drawer/ActivityPanel';
 import { CardHeader } from './card-drawer/CardHeader';
+import { CardStatus } from './card-drawer/CardStatus';
 import { DetailsPanel } from './card-drawer/DetailsPanel';
 import { ChatPanel } from './card-drawer/ChatPanel';
 
@@ -357,6 +358,12 @@ export function CardDrawer(props: CardDrawerProps) {
         onDiscard={drafts.dropTitle}
         onResolve={(resolved) => props.onResolve(cardIdNow(), resolved)}
         onClose={props.onClose}
+      />
+
+      <CardStatus
+        card={card()}
+        canEdit={props.canEdit}
+        onMark={(change) => props.onMark(cardIdNow(), change)}
       />
 
       <Tabs

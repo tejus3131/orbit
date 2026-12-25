@@ -59,3 +59,5 @@ export type { CardEventRow } from './events';
 export { getCardEvents } from './events';
 export type { CrossCard, SearchHit } from './search';
 export { getCrossBoardCards, searchCards } from './search';
+export { getNotes, setNotes } from './notes';
+export type { AgentNotes, NotesSubject } from './notes';

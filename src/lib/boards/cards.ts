@@ -206,7 +206,7 @@ export async function resolveCard(cardId: string): Promise<{ alreadyResolved: bo
   };
 }
 
-/** Add or remove a link, or release an agent's claim: the same functions
+/** Add or remove a link, release an agent's claim, or clear "needs you": the same functions
  *  the MCP tools run. A person may release any claim (an agent only its
  *  own), so a crashed run never keeps a card. */
 export async function markCard(cardId: string, change: CardMark): Promise<void> {
@@ -219,11 +219,13 @@ export async function markCard(cardId: string, change: CardMark): Promise<void> 
     p_arg: { card_id, ...extra } as never,
   });
   const { error } =
-    'release' in change
-      ? await supabase.rpc('mcp_release_card', args({}))
-      : 'link' in change
-        ? await supabase.rpc('mcp_add_card_link', args({ url: String(change.link.url) }))
-        : await supabase.rpc('mcp_remove_card_link', args({ url: String(change.unlink) }));
+    'seen' in change
+      ? await supabase.rpc('mcp_set_card_status', args({ needs_you: false }))
+      : 'release' in change
+        ? await supabase.rpc('mcp_release_card', args({}))
+        : 'link' in change
+          ? await supabase.rpc('mcp_add_card_link', args({ url: String(change.link.url) }))
+          : await supabase.rpc('mcp_remove_card_link', args({ url: String(change.unlink) }));
   if (error) throw orbitFromPostgrest(error) ?? new Error('Could not update that card');
 }
 

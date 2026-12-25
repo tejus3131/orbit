@@ -150,7 +150,7 @@ create function pg_temp.list_row_keys() returns text[] language sql as $$
 $$;
 create function pg_temp.card_row_keys() returns text[] language sql as $$
   select array['board_id','claim','client_op','created_at','created_by','description','id','links',
-               'list_id','number','position','priority','resolved_at','resolved_by',
+               'list_id','needs_you','number','position','priority','resolved_at','resolved_by','status_line',
                'title','updated_at']
 $$;
 create function pg_temp.envelope_keys() returns text[] language sql as $$

@@ -41,7 +41,7 @@ import { captureSyncIngestMalformed } from './telemetry';
 import { BOARD_ENTITY, cardGuard, listGuard, tagGuard } from './sync';
 import { createWorkspaceSlices } from './entity-store-workspace';
 import type { BoardOpPayload } from './board-ops';
-import { marked } from './card-links';
+import { FINISHED, marked } from './card-links';
 import type { BoardSnapshot, BoardSummary, BoardsSnapshot, CardView, ListRow } from './boards';
 import type { Member, WorkspaceDetail } from './workspaces';
 import type { WorkspaceOpPayload } from './workspace-ops';
@@ -488,6 +488,8 @@ export function createEntityStore(): EntityStore {
     a.number === b.number &&
     a.resolved_at === b.resolved_at &&
     a.resolved_by === b.resolved_by &&
+    a.status_line === b.status_line &&
+    a.needs_you === b.needs_you &&
     JSON.stringify([a.links, a.claim]) === JSON.stringify([b.links, b.claim]) &&
     a.priority === b.priority &&
     a.assignees.length === b.assignees.length &&
@@ -559,8 +561,9 @@ export function createEntityStore(): EntityStore {
           list_id: payload.listId,
           position: payload.position,
           updated_at: now,
+          ...(existing.list_id === payload.listId ? {} : { needs_you: false }),
           ...(payload.finish
-            ? { resolved_at: payload.finish.at, resolved_by: payload.finish.by, claim: null }
+            ? { resolved_at: payload.finish.at, resolved_by: payload.finish.by, ...FINISHED }
             : {}),
         });
         // The membership index follows the row — the drag's destination
@@ -577,7 +580,7 @@ export function createEntityStore(): EntityStore {
         patchCard(payload.cardId, {
           resolved_at: payload.resolved ? payload.at : null,
           resolved_by: payload.resolved ? payload.by : null,
-          ...(payload.resolved ? { claim: null } : {}),
+          ...(payload.resolved ? FINISHED : {}),
         });
         return;
       }

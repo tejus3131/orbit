@@ -43,16 +43,22 @@ export function linkLabel(link: CardLink): string {
 export const liveClaim = (claim: CardClaim | null | undefined, now: number): CardClaim | null =>
   claim && Date.parse(claim.expires_at) > now ? claim : null;
 
-/** What a person may change about a card's links and its claim. */
-export type CardMark = { link: { url: string } } | { unlink: string } | { release: true };
+/** A finished card waits for nobody and is worked on by nobody. */
+export const FINISHED = { claim: null, needs_you: false } as const;
+
+/** What a person may change beside the card's own words: its links, an agent's
+ *  claim, and the "needs you" an agent set. */
+export type CardMark =
+  { link: { url: string } } | { unlink: string } | { release: true } | { seen: true };
 
 /** The card's links and claim after a mark: the board's rows and the store's
  *  take the same step. */
 export function marked(
   card: { links: CardLink[] | null | undefined; claim: CardClaim | null },
   change: CardMark,
-): { links: CardLink[]; claim: CardClaim | null } {
+): { links: CardLink[]; claim: CardClaim | null; needs_you?: false } {
   const links = card.links ?? [];
+  if ('seen' in change) return { links, claim: card.claim, needs_you: false };
   if ('release' in change) return { links, claim: null };
   const key = linkKey('link' in change ? change.link.url : change.unlink);
   const rest = links.filter((link) => link.key !== key);

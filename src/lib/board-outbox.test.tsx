@@ -65,6 +65,8 @@ const card = (
   resolved_by: null,
   links: [],
   claim: null,
+  status_line: '',
+  needs_you: false,
   comment_count: 0,
   last_comment_at: null,
   priority: null,
