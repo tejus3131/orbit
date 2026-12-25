@@ -191,11 +191,13 @@ async function dispatchMcp(request: Request, requestId: string): Promise<Respons
   const tokenHash = await sha256Hex(presented);
 
   const service = serviceClient();
+  const lookupStartedAt = Date.now();
   const { data: tokenRow, error: tokenError } = await service
     .from('api_tokens')
-    .select('id, user_id, workspace_scope, allowed_ops, workspace_ops')
+    .select('id, user_id, workspace_scope, allowed_ops, workspace_ops, last_used_at')
     .eq('token_hash', tokenHash)
     .maybeSingle();
+  const lookupMs = Date.now() - lookupStartedAt;
   if (tokenError || !tokenRow) {
     return json(
       { jsonrpc: '2.0', error: { code: -32001, message: 'Unknown token.' } },
@@ -207,12 +209,15 @@ async function dispatchMcp(request: Request, requestId: string): Promise<Respons
       },
     );
   }
-  // Fire-and-forget last-used stamp (never blocks or fails the call).
-  void service
-    .from('api_tokens')
-    .update({ last_used_at: new Date().toISOString() })
-    .eq('id', tokenRow.id)
-    .then(() => undefined, () => undefined);
+  // Fire-and-forget last-used stamp (never blocks or fails the call), once a
+  // minute: a write on every read was the busiest write of a busy agent.
+  if (!tokenRow.last_used_at || Date.now() - Date.parse(tokenRow.last_used_at) > 60_000) {
+    void service
+      .from('api_tokens')
+      .update({ last_used_at: new Date().toISOString() })
+      .eq('id', tokenRow.id)
+      .then(() => undefined, () => undefined);
+  }
 
   // ── JSON-RPC dispatch ──────────────────────────────────────────────────
   let message: {
@@ -402,6 +407,7 @@ async function dispatchMcp(request: Request, requestId: string): Promise<Respons
           op: tool.op,
           workspaceIds: tokenRow.workspace_ops ? Object.keys(tokenRow.workspace_ops) : [],
           ms: Date.now() - toolStartedAt,
+          lookupMs,
           ok: items.every((item) => !item.error),
           rows: items.length,
           distinctId: tokenRow.user_id,
@@ -430,6 +436,7 @@ async function dispatchMcp(request: Request, requestId: string): Promise<Respons
         op: tool.op,
         workspaceIds: tokenRow.workspace_ops ? Object.keys(tokenRow.workspace_ops) : [],
         ms: Date.now() - toolStartedAt,
+        lookupMs,
         ok: !error && (data as { ok?: boolean } | null)?.ok === true,
         rows: Array.isArray((data as { data?: unknown } | null)?.data)
           ? ((data as { data: unknown[] }).data.length as number)
