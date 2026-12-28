@@ -9,6 +9,7 @@ import type { JSX } from '@solidjs/web';
 
 import { BadgeGallery } from '../../components/playground/BadgeGallery';
 import { ButtonGallery } from '../../components/playground/ButtonGallery';
+import { EmailGallery } from '../../components/playground/EmailGallery';
 import { IconGallery } from '../../components/playground/IconGallery';
 import { InputGallery } from '../../components/playground/InputGallery';
 import { MotionGallery } from '../../components/playground/MotionGallery';
@@ -101,6 +102,11 @@ export const PAGES: Record<string, PlaygroundPage> = {
         <TagChipGallery />
       </FixtureContext>
     ),
+  },
+  emails: {
+    title: 'Emails',
+    status: 'shipping',
+    render: () => <EmailGallery />,
   },
   'status-pages': {
     title: 'StatusPage (the failure faces)',

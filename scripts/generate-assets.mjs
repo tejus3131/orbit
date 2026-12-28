@@ -9,6 +9,7 @@
 //   public/icons/icon-{192,512}.png      transparent PWA icons
 //   public/icons/maskable-512.png        dark bg, emblem in safe zone
 //   public/icons/apple-touch-icon.png    180, opaque
+//   public/icons/email.png        72, transparent, the logo in emails
 //   public/og.png + public/og/<page>.png 1200×630 card per public page
 //   public/og-1280x640.png              2:1 wide card (GitHub social preview)
 //
@@ -347,6 +348,8 @@ writeFileSync(path.join(ROOT, 'public', 'favicon.ico'), await faviconIco());
 for (const size of [192, 512]) {
   writeFileSync(path.join(ROOT, 'public', 'icons', `icon-${size}.png`), await emblemSquare(size));
 }
+// Emails show it at 24 px; twice and more for sharp screens.
+writeFileSync(path.join(ROOT, 'public', 'icons', 'email.png'), await emblemSquare(72));
 writeFileSync(
   path.join(ROOT, 'public', 'icons', 'maskable-512.png'),
   await emblemOnBg(512, ICON_BG, 0.66),
