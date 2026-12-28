@@ -44,7 +44,7 @@ derives its controller identity and contact from one place
 | `legalName`                                       | the maintainer's legal identity                               | privacy policy "data controller"                |
 | `contactEmail` / `privacyEmail` / `securityEmail` | to decide                                                     | policy contact + `security.txt`                 |
 | `url`                                             | `VITE_APP_URL` (prod: flowdeck.tejusgupta.dev)                | canonical/OG base                               |
-| `themeColor`                                      | `#4f46e5`                                                     | manifest + `<meta name="theme-color">`          |
+| `themeColor`                                      | `#f4d249`                                                     | manifest + `<meta name="theme-color">`          |
 | `ogImage`                                         | to create (1200×630)                                          | OG/Twitter card                                 |
 | `social` / `sameAs`                               | the public GitHub repo                                        | Organization JSON-LD                            |
 | invite sender                                     | `RESEND_FROM` (env-driven, no baked default)                  | invite emails                                   |

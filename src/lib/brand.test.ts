@@ -44,3 +44,16 @@ describe('brand parity — src/lib/brand.ts ↔ supabase/functions/mcp/brand.jso
     expect(edgeBrand.url).toBe(brand.url);
   });
 });
+
+// Files that cannot import brand.ts carry the artwork's version by hand.
+describe('the artwork version', () => {
+  it.each(['src/sw.ts', 'public/offline.html', 'supabase/functions/mcp/http.ts'])(
+    '%s asks for the current artwork',
+    (file) => {
+      const text = readFileSync(fileURLToPath(new URL(`../../${file}`, import.meta.url)), 'utf8');
+      const versions = [...text.matchAll(/\.(?:png|ico)\?v=(\w+)/g)].map((match) => match[1]);
+      expect(versions.length).toBeGreaterThan(0);
+      expect(new Set(versions)).toEqual(new Set([brand.artVersion]));
+    },
+  );
+});

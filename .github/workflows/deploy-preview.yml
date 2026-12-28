@@ -222,6 +222,8 @@ jobs:
         run: pnpm build
         env:
           CLOUDFLARE_ENV: preview
+          # Tabs, the installed app and emails say which one this is.
+          VITE_APP_NAME: Orbit Preview
           VITE_APP_URL: ${{ vars.VITE_APP_URL }}
           VITE_CONTACT_EMAIL: ${{ vars.VITE_CONTACT_EMAIL }}
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
@@ -321,6 +323,7 @@ jobs:
         if: needs.changes.outputs.worker == 'true' || needs.changes.outputs.functions == 'true'
         env:
           SMOKE_BASE_URL: ${{ vars.VITE_APP_URL }}
+          VITE_APP_NAME: Orbit Preview
           CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
           CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
         run: pnpm check:smoke

@@ -25,7 +25,12 @@ export function LegalPage(props: {
   return (
     <>
       <main class={['mx-auto max-w-2xl px-orb-4 py-10 text-orb-text sm:py-14', PROSE_LINKS]}>
-        <SeoHead title={props.title} description={props.description} path={props.path} />
+        <SeoHead
+          title={props.title}
+          description={props.description}
+          path={props.path}
+          image={`/og${props.path}.png`}
+        />
         <h1 class="text-3xl font-semibold tracking-tight text-balance">
           {props.title.split(' — ')[0]}
         </h1>
