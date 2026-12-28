@@ -663,7 +663,7 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "accounts"
       referencedColumns: ["id"]
-    },                    {
+    },{
       foreignKeyName: "news_email_deliveries_email_key_fkey"
       columns: ["email_key"]
 isOneToOne: false
@@ -683,6 +683,7 @@ isOneToOne: false
                     "approved_at"?: string | null,"created_at"?: string,"html"?: string,"key"?: string,"plain"?: string,"subject"?: string,"tested_at"?: string | null
                   }
                   Relationships: [
+                    
                   ]
                 },"notifications": {
                   Row: {
@@ -1160,9 +1161,8 @@ isOneToOne: false
                            },
 "claim_news_email":
 { Args: { "p_key": string,"p_limit": number }; Returns: {
-"address": string,
-"delivery_id": string,
-}[]
+              "address": string,"delivery_id": string
+            }[]
                            },
 "claim_news_email_test":
 { Args: { "p_key": string }; Returns: boolean
@@ -1564,8 +1564,8 @@ isOneToOne: false
                            },
 "news_email_people":
 { Args: { "p_key": string }; Returns: {
-"account_id": string,
-}[]
+              "account_id": string
+            }[]
                            },
 "next_message_seq":
 { Args: { "p_channel_id": string }; Returns: number
