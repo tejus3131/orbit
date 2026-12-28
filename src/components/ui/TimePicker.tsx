@@ -111,7 +111,7 @@ export function TimePicker(props: {
         id={id}
         popover="manual"
         role="listbox"
-        aria-label={props.label}
+        aria-label="Times"
         class={[POPUP, 'max-h-56 w-32 overflow-y-auto p-orb-1']}
         // Keeps the focus in the field, so a click here isn't a blur.
         onMouseDown={(event) => event.preventDefault()}

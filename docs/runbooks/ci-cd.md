@@ -775,7 +775,8 @@ A third step uses the token: "Set the auth emails"
 (`node scripts/auth-emails.mjs`) runs after the worker leg and gives Supabase
 Auth the texts of [`src/lib/emails.ts`](../../src/lib/emails.ts). It changes
 the subject and the text of four emails and no other setting. The token needs
-the `auth_config_write` permission. Without it Supabase refuses, the step warns,
+the `auth_config_write` and `project_admin_write` permissions (**Auth config** and
+**Project settings**, both read and write). Without them Supabase refuses, the step warns,
 the old texts stay, and the deploy goes on.
 
 The CF Access pair is for the preview runs behind the human
