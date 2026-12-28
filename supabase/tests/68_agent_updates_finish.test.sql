@@ -53,6 +53,8 @@ create function pg_temp.told(p_who text) returns text[] language sql as $$
    where n.account_id = pg_temp.id(p_who) and e.board_id = pg_temp.id('board') and n.seen_at is null
      and e.kind <> 'assignment' $$;
 
+-- What the seed says to mia is older than a first call looks back.
+update public.events set created_at = now() - interval '8 days' where created_at > now() - interval '8 days';
 insert into ids select 'board', (pg_temp.via('A', 'create_board',
   jsonb_build_object('name', 'Updates', 'workspace_id', pg_temp.id('ws')))->>'board_id')::uuid;
 insert into ids select 'todo', (pg_temp.via('A', 'create_list', jsonb_build_object('board_id', pg_temp.id('board'), 'name', 'Todo'))->>'list_id')::uuid;

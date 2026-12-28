@@ -1160,8 +1160,8 @@ export const CASES: Record<string, ToolCases> = {
       args: () => ({
         card_id: world.card,
         outcome: 'done',
+        // No token: the claim stays for release_card below.
         summary: 'Contract run is through.',
-        claim_token: claimToken,
       }),
       check: (d) => {
         uuid(d, 'comment_id');
