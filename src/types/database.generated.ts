@@ -815,14 +815,14 @@ isOneToOne: false
                   ]
                 },"status_settings": {
                   Row: {
-                    "account_id": string,"agent_notices": boolean,"news_emails": boolean,"presets": NonNullable<Json>,"recents": NonNullable<Json>,"updated_at": string,"work_end": string | null,"work_start": string | null,"workdays": (number)[]
+                    "account_id": string,"agent_notices": boolean,"news_emails": boolean,"presets": NonNullable<Json>,"recents": NonNullable<Json>,"scheduled": Json | null,"updated_at": string,"work_end": string | null,"work_start": string | null,"workdays": (number)[]
                   }
                   ComputedFields: never
                   Insert: {
-                    "account_id": string,"agent_notices"?: boolean,"news_emails"?: boolean,"presets"?: NonNullable<Json>,"recents"?: NonNullable<Json>,"updated_at"?: string,"work_end"?: string | null,"work_start"?: string | null,"workdays"?: (number)[]
+                    "account_id": string,"agent_notices"?: boolean,"news_emails"?: boolean,"presets"?: NonNullable<Json>,"recents"?: NonNullable<Json>,"scheduled"?: Json | null,"updated_at"?: string,"work_end"?: string | null,"work_start"?: string | null,"workdays"?: (number)[]
                   }
                   Update: {
-                    "account_id"?: string,"agent_notices"?: boolean,"news_emails"?: boolean,"presets"?: NonNullable<Json>,"recents"?: NonNullable<Json>,"updated_at"?: string,"work_end"?: string | null,"work_start"?: string | null,"workdays"?: (number)[]
+                    "account_id"?: string,"agent_notices"?: boolean,"news_emails"?: boolean,"presets"?: NonNullable<Json>,"recents"?: NonNullable<Json>,"scheduled"?: Json | null,"updated_at"?: string,"work_end"?: string | null,"work_start"?: string | null,"workdays"?: (number)[]
                   }
                   Relationships: [
                     {
@@ -1685,8 +1685,14 @@ isOneToOne: false
 "show_trgm":
 { Args: { "": string }; Returns: (string)[]
                            },
+"start_scheduled_statuses":
+{ Args: Record<PropertyKey, never>; Returns: undefined
+                           },
 "status_after":
 { Args: { "p_arg": Json }; Returns: string
+                           },
+"status_time":
+{ Args: { "p_time": string }; Returns: string
                            },
 "tag_event_rows":
 { Args: { "p_from"?: string,"p_limit"?: number,"p_offset"?: number,"p_query"?: string,"p_tag_id": string,"p_to"?: string }; Returns: Json

@@ -20,11 +20,15 @@ move while someone drags it."
   off that seat; joining or rejoining copies the current one.
 - **Emoji and text go together** (0169). Without both there is no status; do not
   disturb works on its own.
+- **From and until a chosen time** (0170). One status can wait in
+  `status_settings.scheduled`; the status of now stays until
+  `start_scheduled_statuses()` (pg_cron, every minute) puts it on.
 - **To pick again** (0169): the last five used, and up to 20 saved ones, each with
   how long it lasts. Saving one more is refused with a message.
 - **Visibility:** any signed-in member can read the person teams of
   their workspaces, so the status shows in hover cards and on profiles.
-  Settings are readable signed-in (`status_settings_select_auth`).
+  Settings, saved, recent and waiting statuses are readable by their owner
+  only (0170).
   Only you can write: the status through `set_my_status` (the one
   writer — the web op and the MCP tool both call it), settings through
   your own-row policies.
@@ -49,15 +53,17 @@ move while someone drags it."
 The user menu shows your status and opens the status dialog
 (`components/status/StatusDialog.tsx`): one field for
 emoji and text. Empty, it lists recent and saved statuses and a few suggestions;
-picking one fills the field. Filled, it offers clear after (30 minutes to today, or
-never), do not disturb and Save for later. The status shows on
+picking one fills the field. Filled, it offers a duration (30 minutes to this
+week, never, or a start and an end), do not disturb and Save for later. A waiting
+status shows below, with a way to cancel it. The status shows on
 `/p/[personId]` (`src/lib/profile-view.ts`), hover cards
 (`DetailHoverCard.tsx`), and mention chips. Viewer avatars and drag
 ghosts on the board.
 
 ## MCP surface
 
-`set_status` (`emoji` ≤ 4 with `label` ≤ 60, `dnd`, `minutes`), in the account bucket
+`set_status` (`emoji` ≤ 4 with `label` ≤ 60, `dnd`, `minutes` or
+`clear_at`, `starts_at`, `cancel_scheduled`), in the account bucket
 (`profile.update`). `set_work_hours`, `save_status_preset` and
 `delete_status_preset` are a tick of their own (`profile.hours`, `0153`).
 `get_me` / `get_user` return profile data.
