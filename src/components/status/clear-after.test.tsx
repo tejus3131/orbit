@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 
-import { afterLabel, firstTimes, minutesFor, momentLabel, readTimes } from './clear-after';
+import { afterLabel, endFor, firstTimes, minutesFor, momentLabel, readTimes } from './clear-after';
 
 it('turns a clear-after choice into minutes', () => {
   expect(minutesFor('')).toBeNull();
@@ -42,4 +42,14 @@ it('says a moment the way people do', () => {
   expect(momentLabel(new Date(2026, 0, 1, 23).toISOString(), now)).toMatch(/^today, /);
   expect(momentLabel(new Date(2026, 0, 2, 1).toISOString(), now)).toMatch(/^tomorrow, /);
   expect(momentLabel(new Date(2026, 0, 5, 9).toISOString(), now)).toMatch(/5/);
+});
+
+it('takes the end along when the start passes it', () => {
+  const start = { date: '2027-01-04', time: '09:00' };
+  const end = { date: '2027-01-05', time: '10:00' };
+  expect(endFor(start, end, { date: '2027-01-30', time: '09:00' })).toEqual({
+    date: '2027-01-31',
+    time: '10:00',
+  });
+  expect(endFor(start, end, { date: '2027-01-05', time: '09:00' })).toBe(end);
 });

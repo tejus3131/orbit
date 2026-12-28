@@ -1,3 +1,5 @@
+import { dayOf } from '../ui/times';
+
 /** The durations; minutes null = stays until removed. */
 export const CLEAR_AFTER = [
   { value: '', label: "Don't clear" },
@@ -57,7 +59,7 @@ const two = (value: number) => String(value).padStart(2, '0');
 export type Fields = { date: string; time: string };
 
 export const fieldsOf = (at: Date): Fields => ({
-  date: `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}`,
+  date: dayOf(at),
   time: `${two(at.getHours())}:${two(at.getMinutes())}`,
 });
 
@@ -67,6 +69,15 @@ export function firstTimes(now = new Date()): { start: Fields; end: Fields } {
   end.setDate(end.getDate() + 1);
   end.setHours(end.getHours() + 1, 0, 0, 0);
   return { start: fieldsOf(now), end: fieldsOf(end) };
+}
+
+/** The end that goes with a new start: a start at or past the end takes the end
+ *  along, so they stay as far apart as they were. */
+export function endFor(start: Fields, end: Fields, next: Fields): Fields {
+  const at = (fields: Fields) => new Date(`${fields.date}T${fields.time}`).getTime();
+  const gap = at(end) - at(start);
+  if (!(gap > 0) || !(at(next) >= at(end))) return end;
+  return fieldsOf(new Date(at(next) + gap));
 }
 
 /** The chosen times for the server, or what is wrong with them. A start that has

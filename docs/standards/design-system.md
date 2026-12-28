@@ -119,6 +119,7 @@ before writing a new one.
 | act                       | `Button`, `IconButton`                            |
 | enter                     | `Input`, `Textarea`, `Field`, `Select`            |
 | choose                    | `Checkbox`, `Radio`, `Switch`, `ColorPicker`      |
+| choose a day or a time    | `DatePicker`, `TimePicker`                        |
 | show who or what          | `EntityChip`, `Avatar`, `Badge`, `Icon`           |
 | float                     | `Menu`, `Popover`, `Tooltip`, `Dialog`, `Sheet`   |
 | answer                    | `ToastRegion`                                     |

@@ -24,6 +24,7 @@ import {
   CUSTOM,
   KEEP,
   afterLabel,
+  endFor,
   firstTimes,
   minutesFor,
   momentLabel,
@@ -209,7 +210,15 @@ export function StatusDialog(props: { onClose: () => void }) {
             <Select aria-label="Duration" value={after()} options={choices()} onChange={setAfter} />
           </Field>
           <Show when={after() === CUSTOM.value}>
-            <TimeFields start={start()} end={end()} onStart={setStart} onEnd={setEnd} />
+            <TimeFields
+              start={start()}
+              end={end()}
+              onStart={(next) => {
+                setEnd(endFor(start(), end(), next));
+                setStart(next);
+              }}
+              onEnd={setEnd}
+            />
             <Show when={problem()}>
               <p role="alert" class="text-orb-sm text-orb-danger">
                 {problem()}

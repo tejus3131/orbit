@@ -2,15 +2,19 @@ import { createSignal } from 'solid-js';
 
 import { EmojiPicker } from '../status/EmojiPicker';
 import { Button } from '../ui/Button';
+import { DatePicker } from '../ui/DatePicker';
 import { Dialog, Sheet } from '../ui/Dialog';
 import { Field, Input } from '../ui/Input';
 import { Menu, Popover } from '../ui/Popover';
+import { TimePicker } from '../ui/TimePicker';
 import { ToastRegion, type ToastData } from '../ui/Toast';
 import { Row } from './GalleryParts';
 
 export function OverlayGallery() {
   const [dialog, setDialog] = createSignal(false);
   const [emoji, setEmoji] = createSignal('');
+  const [day, setDay] = createSignal('');
+  const [time, setTime] = createSignal('09:00');
   const [sheet, setSheet] = createSignal(false);
   const [toast, setToast] = createSignal<ToastData | null>(null);
   const say = (message: string) => setToast({ message });
@@ -28,6 +32,12 @@ export function OverlayGallery() {
         />
         <Popover button="Who can see this?">Everyone in the workspace.</Popover>
         <EmojiPicker value={emoji()} onPick={setEmoji} />
+        <span class="w-40">
+          <DatePicker label="Day" value={day()} onChange={setDay} />
+        </span>
+        <span class="w-28">
+          <TimePicker label="Time" value={time()} onChange={setTime} />
+        </span>
       </Row>
       <Row label="Dialog and sheet">
         <Button variant="secondary" onClick={() => setDialog(true)}>
