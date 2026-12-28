@@ -25,6 +25,7 @@ import { readOrbitError } from '../lib/errors/catalogue';
 import { isNetworkFailure, OFFLINE_MESSAGE } from '../lib/errors/network';
 import { reportClientError } from '../lib/errors/report';
 import { signInHref } from '../lib/next-path';
+import { connectivity } from '../lib/offline-state';
 
 /** The human label per panel name — the error sentence's noun. A name
  * without an entry falls back to itself (already-human names like
@@ -95,7 +96,8 @@ function PanelError(props: {
   // says the one honest sentence instead (the shared classifier).
   const info = () => readOrbitError(props.error());
   const reason = () =>
-    isNetworkFailure(props.error())
+    // On a working connection it was one answer that went missing.
+    isNetworkFailure(props.error()) && connectivity() !== 'online'
       ? OFFLINE_MESSAGE
       : (info()?.message ?? 'Something went wrong.');
   // NOT_FOUND never clears on retry — the row is gone; hide the affordance.

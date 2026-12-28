@@ -136,3 +136,16 @@ describe('PanelBoundary — one panel fails, the page lives', () => {
 function Throwing(props: { error: unknown }): JSX.Element {
   throw props.error;
 }
+
+it('says offline only when the device is', async () => {
+  const Broken = (): JSX.Element => {
+    throw new TypeError('Failed to fetch dynamically imported module: /assets/x.js');
+  };
+  const { getByText, queryByText } = render(() => (
+    <PanelBoundary name="card-drawer" route="board">
+      <Broken />
+    </PanelBoundary>
+  ));
+  await waitFor(() => expect(getByText('Something went wrong.')).toBeTruthy());
+  expect(queryByText("You're offline")).toBeNull();
+});
