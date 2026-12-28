@@ -1,7 +1,7 @@
 // The MCP docs' tool list: grouped by topic and searchable. Each tool is a
 // block of its own, so nothing scrolls sideways. The list comes from
 // mcp-tools.ts.
-import { For, Show, createMemo, createSignal } from 'solid-js';
+import { For, createMemo, createSignal } from 'solid-js';
 
 import { PanelBoundary } from '../PanelBoundary';
 import { Icon } from '../ui/Icon';
@@ -12,35 +12,20 @@ import { TOOLS, type Tool } from './mcp-tools';
 const COUNT = TOOLS.reduce((sum, group) => sum + group.tools.length, 0);
 const nothing = (text: string) => text === '—' || text === 'none';
 
-/** "{ items } — boards you can see" as its shape and its meaning. */
-function partsOf(tool: Tool) {
-  const [shape, meaning] = tool.returns.split(' — ');
-  const lines = [meaning, tool.note].filter((line) => line !== undefined);
-  return { shape: shape!, lines };
-}
+const escapeHtml = (text: string) =>
+  text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;');
 
-function ToolEntry(props: { tool: Tool }) {
-  const parts = createMemo(() => partsOf(props.tool));
-  return (
-    <li class="m-0! border-t border-orb-line px-orb-4! py-orb-4">
-      <h3 class="m-0! font-orb-mono text-[0.9375rem]! font-semibold tracking-normal!">
-        {props.tool.name}
-      </h3>
-      <For each={parts().lines}>
-        {(line) => <p class="my-1! text-base first-letter:uppercase">{line}</p>}
-      </For>
-      <dl class="mt-orb-2 grid grid-cols-[4rem_minmax(0,1fr)] gap-y-1 text-orb-base text-orb-text-2">
-        <Show when={!nothing(props.tool.args)}>
-          <dt>Takes</dt>
-          <dd class="font-orb-mono">{props.tool.args}</dd>
-        </Show>
-        <Show when={!nothing(parts().shape)}>
-          <dt>Returns</dt>
-          <dd>{parts().shape}</dd>
-        </Show>
-      </dl>
-    </li>
-  );
+/** One tool as HTML. A string, not a component: the list is long and nothing in
+ *  it reacts, so the browser has nothing to set up when the page loads. */
+function toolHtml(tool: Tool) {
+  // "{ items } — boards you can see" is its shape and its meaning.
+  const [shape = '', meaning] = tool.returns.split(' — ');
+  const row = (name: string, text: string, style = '') =>
+    nothing(text) ? '' : `<dt>${name}</dt><dd class="${style}">${escapeHtml(text)}</dd>`;
+  const lines = [meaning, tool.note]
+    .filter((line) => line !== undefined)
+    .map((line) => `<p class="my-1! text-base first-letter:uppercase">${escapeHtml(line)}</p>`);
+  return `<li class="m-0! border-t border-orb-line px-orb-4! py-orb-4"><h3 class="m-0! font-orb-mono text-[0.9375rem]! font-semibold tracking-normal!">${tool.name}</h3>${lines.join('')}<dl class="mt-orb-2 grid grid-cols-[4rem_minmax(0,1fr)] gap-y-1 text-orb-base text-orb-text-2">${row('Takes', tool.args, 'font-orb-mono')}${row('Returns', shape)}</dl></li>`;
 }
 
 export function McpToolTable() {
@@ -97,9 +82,9 @@ export function McpToolTable() {
                     <Icon name="caret-right" />
                   </span>
                 </summary>
-                <ul class="m-0! list-none! p-0!">
-                  <For each={group().tools}>{(tool) => <ToolEntry tool={tool} />}</For>
-                </ul>
+                {/* Our own reference data (mcp-tools.ts), escaped above. */}
+                {/* eslint-disable-next-line solid/no-innerhtml */}
+                <ul class="m-0! list-none! p-0!" innerHTML={group().tools.map(toolHtml).join('')} />
               </details>
             )}
           </For>
