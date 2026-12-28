@@ -7,7 +7,7 @@
 // is wired into the build; run: node scripts/generate-assets.mjs):
 //   public/favicon.ico            16/32/48, PNG-compressed ICO
 //   public/icons/icon-{192,512}.png      transparent PWA icons
-//   public/icons/maskable-512.png        brand bg, emblem in safe zone
+//   public/icons/maskable-512.png        dark bg, emblem in safe zone
 //   public/icons/apple-touch-icon.png    180, opaque
 //   public/og.png + public/og/<page>.png 1200×630 card per public page
 //   public/og-1280x640.png              2:1 wide card (GitHub social preview)
@@ -82,6 +82,7 @@ const token = (name) => {
 const CARD = {
   bg: token('bg'),
   bg2: token('bg-2'),
+  surface: token('surface'),
   line: token('line'),
   text: token('text'),
   text2: token('text-2'),
@@ -338,12 +339,9 @@ async function ogCard(page, w = W, h = H) {
 mkdirSync(path.join(ROOT, 'public', 'icons'), { recursive: true });
 mkdirSync(path.join(ROOT, 'public', 'og'), { recursive: true });
 
-// The brand indigo as RGB — from brand.themeColor (#4f46e5), the same
-// single source the manifest and theme-color meta read.
-const THEME_RGB = (() => {
-  const n = parseInt(brand.themeColor.slice(1), 16);
-  return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255, alpha: 1 };
-})();
+// Icons that cannot be transparent sit on the dark surface: butter on
+// white or on butter would not read at home-screen size.
+const ICON_BG = CARD.surface;
 
 writeFileSync(path.join(ROOT, 'public', 'favicon.ico'), await faviconIco());
 for (const size of [192, 512]) {
@@ -351,11 +349,11 @@ for (const size of [192, 512]) {
 }
 writeFileSync(
   path.join(ROOT, 'public', 'icons', 'maskable-512.png'),
-  await emblemOnBg(512, THEME_RGB, 0.66),
+  await emblemOnBg(512, ICON_BG, 0.66),
 );
 writeFileSync(
   path.join(ROOT, 'public', 'icons', 'apple-touch-icon.png'),
-  await emblemOnBg(180, { r: 255, g: 255, b: 255, alpha: 1 }, 0.8),
+  await emblemOnBg(180, ICON_BG, 0.8),
 );
 
 for (const page of PAGES) {

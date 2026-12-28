@@ -1,7 +1,7 @@
 import type { ParentProps } from 'solid-js';
 import { HydrationScript, getRequestEvent } from '@solidjs/web';
 
-import { brand } from './lib/brand';
+import { art, brand } from './lib/brand';
 import { NO_FLASH_SCRIPT } from './lib/no-flash-script';
 
 // The document shell (the index.html replacement), picked up by the
@@ -31,9 +31,9 @@ export default function Document(props: ParentProps) {
       <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <link rel="icon" href="/favicon.ico" />
+        <link rel="icon" href={art('/favicon.ico')} />
         <link rel="manifest" href="/manifest.webmanifest" />
-        <link rel="apple-touch-icon" href="/icons/icon-192.png" />
+        <link rel="apple-touch-icon" href={art('/icons/apple-touch-icon.png')} />
         <meta name="theme-color" content={brand.themeColor} />
         {/* Self-hosted Inter Variable (latin subset): preloaded so the
             first paint has the real face, with font-display: swap in the
