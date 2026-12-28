@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { rpc, text } = vi.hoisted(() => ({
+const { rpc, update, text } = vi.hoisted(() => ({
   rpc: vi.fn(),
+  update: vi.fn(() => ({ eq: async () => ({}) })),
   text: { subject: 'New', html: '<a href="{{unsubscribe}}">', plain: 'Stop: {{unsubscribe}}' },
 }));
 vi.mock('virtual:solid-env/server', () => ({ env: { RESEND_API_KEY: 'k', RESEND_FROM: 'o@x' } }));
@@ -10,6 +11,7 @@ vi.mock('./supabase', () => ({
   createSupabaseServiceClient: () => ({
     rpc,
     from: () => ({
+      update,
       select: () => ({ eq: () => ({ maybeSingle: () => Promise.resolve({ data: text }) }) }),
     }),
   }),
@@ -56,5 +58,13 @@ describe('sendNewsEmail', () => {
     expect(post).toHaveBeenCalledTimes(1);
     expect(body(0).to[0]).toMatch(/^support@/);
     expect(body(0).subject).toBe('[Test] New');
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it('does not count a test copy that was refused', async () => {
+    rpc.mockResolvedValueOnce({ data: true });
+    post.mockImplementationOnce(async () => new Response('{}', { status: 403 }));
+    expect(await sendNewsEmail('release-1.0.0')).toEqual({ sent: 0, failed: true });
+    expect(update).toHaveBeenCalledWith({ tested_at: null });
   });
 });
