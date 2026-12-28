@@ -453,16 +453,36 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
-                },"events": {
+                },"connection_reads": {
                   Row: {
-                    "actor_id": string | null,"agent": boolean,"audience": string,"board_id": string | null,"card_id": string | null,"connection_name": string | null,"created_at": string,"detail": NonNullable<Json>,"entity_id": string,"entity_type": string,"id": number,"kind": string,"rev": number | null,"subject": string | null,"tag_ids": (string)[],"workspace_id": string | null
+                    "event_id": number,"token_id": string,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "actor_id"?: string | null,"agent"?: boolean,"audience"?: string,"board_id"?: string | null,"card_id"?: string | null,"connection_name"?: string | null,"created_at"?: string,"detail"?: NonNullable<Json>,"entity_id": string,"entity_type": string,"id"?: never,"kind": string,"rev"?: number | null,"subject"?: string | null,"tag_ids"?: (string)[],"workspace_id"?: string | null
+                    "event_id": number,"token_id": string,"updated_at"?: string
                   }
                   Update: {
-                    "actor_id"?: string | null,"agent"?: boolean,"audience"?: string,"board_id"?: string | null,"card_id"?: string | null,"connection_name"?: string | null,"created_at"?: string,"detail"?: NonNullable<Json>,"entity_id"?: string,"entity_type"?: string,"id"?: never,"kind"?: string,"rev"?: number | null,"subject"?: string | null,"tag_ids"?: (string)[],"workspace_id"?: string | null
+                    "event_id"?: number,"token_id"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "connection_reads_token_id_fkey"
+      columns: ["token_id"]
+isOneToOne: true
+      referencedRelation: "api_tokens"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"events": {
+                  Row: {
+                    "actor_id": string | null,"agent": boolean,"audience": string,"board_id": string | null,"card_id": string | null,"connection_id": string | null,"connection_name": string | null,"created_at": string,"detail": NonNullable<Json>,"entity_id": string,"entity_type": string,"id": number,"kind": string,"rev": number | null,"subject": string | null,"tag_ids": (string)[],"workspace_id": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "actor_id"?: string | null,"agent"?: boolean,"audience"?: string,"board_id"?: string | null,"card_id"?: string | null,"connection_id"?: string | null,"connection_name"?: string | null,"created_at"?: string,"detail"?: NonNullable<Json>,"entity_id": string,"entity_type": string,"id"?: never,"kind": string,"rev"?: number | null,"subject"?: string | null,"tag_ids"?: (string)[],"workspace_id"?: string | null
+                  }
+                  Update: {
+                    "actor_id"?: string | null,"agent"?: boolean,"audience"?: string,"board_id"?: string | null,"card_id"?: string | null,"connection_id"?: string | null,"connection_name"?: string | null,"created_at"?: string,"detail"?: NonNullable<Json>,"entity_id"?: string,"entity_type"?: string,"id"?: never,"kind"?: string,"rev"?: number | null,"subject"?: string | null,"tag_ids"?: (string)[],"workspace_id"?: string | null
                   }
                   Relationships: [
                     {
@@ -1099,6 +1119,9 @@ isOneToOne: false
 "claim_key":
 { Args: { "p_token": string }; Returns: string
                            },
+"connection_read":
+{ Args: { "p_done"?: number,"p_token_id": string }; Returns: number
+                           },
 "create_workspace":
 { Args: { "p_name": string,"p_slug": string }; Returns: string
                            },
@@ -1281,6 +1304,9 @@ isOneToOne: false
 "mcp_find_cards_by_link":
 { Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
                            },
+"mcp_finish_card":
+{ Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
+                           },
 "mcp_get_board":
 { Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
                            },
@@ -1300,6 +1326,9 @@ isOneToOne: false
 { Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
                            },
 "mcp_get_notes":
+{ Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
+                           },
+"mcp_get_updates":
 { Args: { "p_arg"?: Json,"p_scope"?: (string)[],"p_user_id": string,"p_ws_ops"?: Json }; Returns: Json
                            },
 "mcp_get_user":
@@ -1510,6 +1539,9 @@ isOneToOne: false
                            },
 "notify_comment_mentions":
 { Args: { "p_comment_id": string }; Returns: Json
+                           },
+"notify_finished":
+{ Args: { "p_card_id": string,"p_comment_id": string }; Returns: undefined
                            },
 "notify_new_assignees":
 { Args: { "p_card_id": string,"p_prev": (string)[] }; Returns: Json

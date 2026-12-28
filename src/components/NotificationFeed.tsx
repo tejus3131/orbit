@@ -184,7 +184,10 @@ export function NotificationFeed() {
             seen = new Set(rows.map((row) => row.id));
             continue;
           }
-          const fresh = rows.filter((row) => !seen.has(row.id) && !isChatRow(row));
+          // Work that is finished can wait: the bell shows it, nothing pops up.
+          const fresh = rows.filter(
+            (row) => !seen.has(row.id) && !isChatRow(row) && row.kind !== 'finished',
+          );
           if (fresh.length === 0) continue;
           for (const row of fresh) seen.add(row.id);
           // Prefetch by journey (docs/architecture/performance.md, layer 3): every

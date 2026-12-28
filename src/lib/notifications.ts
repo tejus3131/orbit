@@ -27,7 +27,8 @@ export type NotificationRow = {
     | 'team_removed'
     | 'workspace_purged'
     | 'invite'
-    | 'waiting';
+    | 'waiting'
+    | 'finished';
   card_id: string | null;
   board_id: string | null;
   actor_id: string | null;

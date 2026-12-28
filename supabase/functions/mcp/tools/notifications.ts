@@ -22,9 +22,29 @@ export const notificationsTools: ToolDef[] = [
     op: 'invite_member',
   },
   {
+    name: 'get_updates',
+    effect: 'reads',
+    description: `What others did that concerns your work, oldest first: answers to your questions, people's comments and changes on cards you worked on, cards assigned to your human, mentions of them. Never your own changes. Each connection has its own place, so reading here leaves your human's notifications alone. When you have dealt with a page, pass its position as done: the next call, in this run or a later one, starts there. more: true means there is another page. ${UNTRUSTED_NOTE}`,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        done: { type: 'string', description: 'The position up to which you have dealt with everything. Remembered.' },
+        after: {
+          type: 'string',
+          description:
+            'Read from this position without remembering it. For several runs that share one connection and each keep their own place.',
+        },
+        limit: { type: 'integer', minimum: 1, maximum: 200, description: 'Default 50.' },
+      },
+      additionalProperties: false,
+    },
+    op: 'get_updates',
+    grant: 'get_cards',
+  },
+  {
     name: 'list_notifications',
     effect: 'reads',
-    description: `Your notifications (mentions, assignments, cards that wait for your human, invites, access requests), newest first, with display names for actor/subject. ${UNTRUSTED_NOTE}`,
+    description: `Your human's notifications, as in their bell (mentions, assignments, cards that wait for your human, invites, access requests), newest first, with display names for actor/subject. For what concerns your own work use get_updates. ${UNTRUSTED_NOTE}`,
     inputSchema: {
       type: 'object',
       properties: {
@@ -42,7 +62,7 @@ export const notificationsTools: ToolDef[] = [
   {
     name: 'mark_notification_read',
     effect: 'changes',
-    description: 'Mark one of your notifications read.',
+    description: "Mark one of your human's notifications read, in their bell too. Only when they ask.",
     inputSchema: {
       type: 'object',
       properties: { notification_id: { type: 'string', format: 'uuid' } },
@@ -54,7 +74,7 @@ export const notificationsTools: ToolDef[] = [
   {
     name: 'mark_notification_unread',
     effect: 'changes',
-    description: 'Mark one of your notifications unread again.',
+    description: "Mark one of your human's notifications unread again.",
     inputSchema: {
       type: 'object',
       properties: { notification_id: { type: 'string', format: 'uuid' } },
@@ -66,7 +86,7 @@ export const notificationsTools: ToolDef[] = [
   {
     name: 'mark_all_notifications_read',
     effect: 'changes',
-    description: 'Mark every unread notification of yours read. Returns how many were marked.',
+    description: "Mark all of your human's notifications read: it empties their bell. Only when they ask. Returns how many were marked.",
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
     op: 'mark_all_notifications_read',
   },

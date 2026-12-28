@@ -143,7 +143,8 @@ them, `0154`), `get_card` (one card in full, by id or number, `0152`),
 `get_card_events`, `resolve_card`, `unresolve_card`, `claim_card`,
 `claim_next_card`, `release_card`, `add_card_link`, `remove_card_link`,
 `set_card_status`, `set_notes`, `append_note` (these eight come with
-`update_card`), `ask_on_card` (comes with `add_comment`), `get_notes` (comes
+`update_card`), `ask_on_card` (comes with `add_comment`), `finish_card` (`0167`; needs both
+`update_card` and `add_comment`), `get_notes` and `get_updates` (come
 with `get_cards`) and `find_cards_by_link` (comes with
 `get_cards`). Permission group
 `cards`: `read`, `create`, `update` (update + move), and `delete`, which

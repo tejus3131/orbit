@@ -275,6 +275,12 @@ export const TOOLS: { name: string; args: string; returns: string; note?: string
     note: 'the highest-priority open card of the list that nobody has claimed; claimed: false when there is none',
   },
   {
+    name: 'finish_card',
+    args: 'card_id, outcome, summary, links?, list_id?, claim_token?, client_op?',
+    returns: 'outcome, comment_id, moved, resolved, repeated',
+    note: 'done, blocked or gave_up, in one call: the summary becomes a comment and the status line, the claim is released, and the person behind the agent and whoever is on the card get one notification; blocked marks the card as waiting for a person',
+  },
+  {
     name: 'release_card',
     args: 'card_id, claim_token',
     returns: 'released',
@@ -468,6 +474,12 @@ export const TOOLS: { name: string; args: string; returns: string; note?: string
     note: 'member | admin',
   },
   { name: 'remove_team_member', args: 'team_id, user_id', returns: '—' },
+  {
+    name: 'get_updates',
+    args: 'done?, after?, limit?',
+    returns: '{ items, position, more }',
+    note: "what others did on the cards this connection worked on, answers to its questions, new assignments and mentions; each connection has its own place, kept when you pass the position back as done; the person's bell is not touched",
+  },
   {
     name: 'list_notifications',
     args: 'cursor?, limit?, filter?',
