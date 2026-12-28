@@ -14,6 +14,10 @@ export type MyWorkspace = {
   current: boolean;
   /** Who may create boards here (the GitHub org-style setting). */
   board_creation: 'admins' | 'team_admins' | 'everyone';
+  /** The default hue everyone starts with (ADR-0035). */
+  colour: number;
+  /** This person's own hue here; null follows the default. */
+  my_colour: number | null;
   /** Teams this user ADMINS in the workspace (creation targets). */
   team_admin_of: { id: string; name: string }[];
 };
