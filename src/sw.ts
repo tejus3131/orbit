@@ -4,7 +4,7 @@
  * Five jobs:
  *  1. `install`: precache this build's hashed assets (cache-first later —
  *     the URL hash is the cache key, so a new build is a new key).
- *  2. `activate`: sweep every cache not in EXPECTED_CACHES, then wait for
+ *  2. `activate`: sweep the caches of all but the last builds, then wait for
  *     the page's go-ahead — this worker NEVER takes control on its own
  *     (no skipWaiting): the page decides when to apply an update, because
  *     the outbox may hold unsynced edits (see lib/sw-update.ts).
@@ -42,10 +42,13 @@ const PRECACHE_URLS = JSON.parse('__FD_PRECACHE_MANIFEST__') as string[];
 
 // ── caches ───────────────────────────────────────────────────────────────
 // Version-scoped: a new build gets a new shell cache; activate deletes
-// every cache outside the allowlist (the old shell cache goes with it).
+// every cache but the image one and the last builds' shells.
 const SHELL_CACHE = `orbit-shell-${CACHE_VERSION}`;
 const IMAGE_CACHE = 'orbit-images-v1';
-const EXPECTED_CACHES = [SHELL_CACHE, IMAGE_CACHE];
+const SHELL_PREFIX = 'orbit-shell-';
+/** Earlier builds whose chunks stay: a tab that has not reloaded yet still
+ *  asks for them, and the server only has the current build's. */
+const KEPT_SHELLS = 2;
 
 /** The cached-shell fallback answers ONLY these navigations. Everything
  *  else (sign-in, auth callbacks, invites, API, MCP) is network-only —
@@ -106,13 +109,16 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     (async () => {
-      const names = await caches.keys();
+      const names = await caches.keys(); // oldest first
+      const kept = names
+        .filter((name) => name.startsWith(SHELL_PREFIX) && name !== SHELL_CACHE)
+        .slice(-KEPT_SHELLS);
+      const expected = [SHELL_CACHE, IMAGE_CACHE, ...kept];
       await Promise.all(
-        names.filter((name) => !EXPECTED_CACHES.includes(name)).map((name) => caches.delete(name)),
+        names.filter((name) => !expected.includes(name)).map((name) => caches.delete(name)),
       );
       // No clients.claim(), no skipWaiting() — the page applies the
-      // update (lib/sw-update.ts): next navigation when the outbox is
-      // empty, after drain or explicit consent when edits are pending.
+      // update at a safe moment (lib/sw-update.ts).
     })(),
   );
 });
@@ -268,7 +274,8 @@ async function networkOnly(request: Request): Promise<Response> {
 /** Cache-first for immutable hashed assets. */
 async function cacheFirst(request: Request, cacheName: string): Promise<Response> {
   const cache = await caches.open(cacheName);
-  const cached = await cache.match(request);
+  // This build first, then the earlier ones kept for tabs still on them.
+  const cached = (await cache.match(request)) ?? (await caches.match(request));
   if (cached) return cached;
   const response = await fetch(request);
   if (isCacheable(response)) {
