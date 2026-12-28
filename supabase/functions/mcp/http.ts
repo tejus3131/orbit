@@ -14,7 +14,7 @@ import { mcpErrorCodeOf, mcpLog } from './logger.ts';
 import { APP_ORIGIN, MCP_PUBLIC_URL, oauthDiscovery, oauthError, oauthRegister, oauthTokenExchange } from './oauth.ts';
 import { clientIp, dbTake, keyedClientKey, rateAllow } from './ratelimit.ts';
 import { connectionIntro } from './intro.ts';
-import { captureToolCall } from './telemetry.ts';
+import { codeInText, newTrail, sendTrail, timed, type Trail } from './telemetry.ts';
 import { annotationsOf, findTool, TOOLS } from './tools.ts';
 import { markUntrustedContent } from './untrusted.ts';
 import { APP_VERSION } from './version.ts';
@@ -101,11 +101,15 @@ export async function serveMcp(request: Request): Promise<Response> {
   // response as X-Request-Id, and on the log line for every 5xx leg —
   // the handle an agent operator's report shares with the log.
   const requestId = crypto.randomUUID();
+  const trail = newTrail(requestId, request);
   try {
-    const response = await dispatchMcp(request, requestId);
+    const response = await dispatchMcp(request, trail);
     response.headers.set('X-Request-Id', requestId);
+    record(trail, request, response.status);
     return response;
   } catch (error) {
+    trail.code = mcpErrorCodeOf(error);
+    record(trail, request, 500);
     // The unhandled leg — the throw the runtime would otherwise turn
     // into a bare 500. One structured line, the error's name only (the
     // message never travels — logger.ts), then the JSON-RPC internal
@@ -124,7 +128,19 @@ export async function serveMcp(request: Request): Promise<Response> {
   }
 }
 
-async function dispatchMcp(request: Request, requestId: string): Promise<Response> {
+/** Telemetry for one answered request, sent after the answer: a slow or
+ *  failed send never reaches the agent. A caller without a valid token is
+ *  recorded a few times a minute at most, so nobody can flood the project. */
+function record(trail: Trail, request: Request, status: number): void {
+  if (request.method !== 'POST') return;
+  if (!trail.userId && !rateAllow('telemetry:anonymous', 10, 0.2)) return;
+  const sent = sendTrail(trail, request, status);
+  const runtime = (globalThis as { EdgeRuntime?: { waitUntil(work: Promise<unknown>): void } }).EdgeRuntime;
+  runtime?.waitUntil(sent);
+}
+
+async function dispatchMcp(request: Request, trail: Trail): Promise<Response> {
+  const { requestId } = trail;
   if (request.method === 'OPTIONS') {
     return new Response(null, { status: 204, headers: CORS });
   }
@@ -177,6 +193,7 @@ async function dispatchMcp(request: Request, requestId: string): Promise<Respons
 
   // ── PAT auth ────────────────────────────────────────────────────────────
   if (!rateAllow(`mcp:${clientIp(request)}`, 100, 20)) {
+    trail.code = 'ORB_RATE_LIMITED';
     // RATE_LIMITED is the one catalogue code the edge function raises
     // itself (the DB never sees this request) — same handle shape as
     // the domain raises, so agents can key on it (docs/standards/errors.md).
@@ -189,6 +206,7 @@ async function dispatchMcp(request: Request, requestId: string): Promise<Respons
   const auth = request.headers.get('authorization') ?? '';
   const presented = auth.replace(/^Bearer\s+/i, '').trim();
   if (!presented.startsWith('orb_')) {
+    trail.code = 'NO_TOKEN';
     return json(
       { jsonrpc: '2.0', error: { code: -32001, message: 'Missing or malformed token. Pass "Authorization: Bearer orb_…"' } },
       401,
@@ -201,13 +219,18 @@ async function dispatchMcp(request: Request, requestId: string): Promise<Respons
 
   const service = serviceClient();
   const lookupStartedAt = Date.now();
-  const { data: tokenRow, error: tokenError } = await service
-    .from('api_tokens')
-    .select('id, user_id, workspace_scope, allowed_ops, workspace_ops, last_used_at')
-    .eq('token_hash', tokenHash)
-    .maybeSingle();
-  const lookupMs = Date.now() - lookupStartedAt;
+  const { data: tokenRow, error: tokenError } = await timed(
+    trail,
+    'token lookup',
+    service
+      .from('api_tokens')
+      .select('id, user_id, workspace_scope, allowed_ops, workspace_ops, last_used_at')
+      .eq('token_hash', tokenHash)
+      .maybeSingle(),
+  );
+  trail.lookupMs = Date.now() - lookupStartedAt;
   if (tokenError || !tokenRow) {
+    trail.code = tokenError ? 'TOKEN_LOOKUP_FAILED' : 'UNKNOWN_TOKEN';
     return json(
       { jsonrpc: '2.0', error: { code: -32001, message: 'Unknown token.' } },
       401,
@@ -218,6 +241,9 @@ async function dispatchMcp(request: Request, requestId: string): Promise<Respons
       },
     );
   }
+  trail.userId = tokenRow.user_id;
+  trail.connectionId = tokenRow.id;
+  trail.workspaceIds = tokenRow.workspace_ops ? Object.keys(tokenRow.workspace_ops) : [];
   // Fire-and-forget last-used stamp (never blocks or fails the call), once a
   // minute: a write on every read was the busiest write of a busy agent.
   if (!tokenRow.last_used_at || Date.now() - Date.parse(tokenRow.last_used_at) > 60_000) {
@@ -235,6 +261,7 @@ async function dispatchMcp(request: Request, requestId: string): Promise<Respons
     method?: string;
     params?: {
       protocolVersion?: string;
+      clientInfo?: { name?: unknown; version?: unknown };
       _meta?: { progressToken?: unknown };
       name?: string;
       uri?: string;
@@ -244,14 +271,20 @@ async function dispatchMcp(request: Request, requestId: string): Promise<Respons
   try {
     message = await request.json();
   } catch {
+    trail.code = 'PARSE_ERROR';
     return json({ jsonrpc: '2.0', error: { code: -32700, message: 'Parse error' } }, 400);
   }
 
   const id = message.id ?? null;
-  const reply = (result: unknown) =>
-    id === null
+  trail.method = typeof message.method === 'string' ? message.method.slice(0, 64) : null;
+  const reply = (result: unknown) => {
+    // Every refusal and failure of a tool passes here, so none is missed.
+    const answer = result as { isError?: boolean; content?: { text?: string }[] } | undefined;
+    if (answer?.isError) trail.code ??= codeInText(answer.content?.[0]?.text);
+    return id === null
       ? new Response(null, { status: 202, headers: CORS }) // notification: no reply
       : json({ jsonrpc: '2.0', id, result });
+  };
 
   switch (message.method) {
     case 'initialize': {
@@ -259,6 +292,10 @@ async function dispatchMcp(request: Request, requestId: string): Promise<Respons
       const protocolVersion = PROTOCOL_VERSIONS.includes(requested)
         ? requested
         : PROTOCOL_VERSIONS[0];
+      const client = message.params?.clientInfo;
+      if (typeof client?.name === 'string') trail.clientName = client.name.slice(0, 256);
+      if (typeof client?.version === 'string') trail.clientVersion = client.version.slice(0, 64);
+      trail.protocolVersion = protocolVersion;
       return reply({
         protocolVersion,
         capabilities: { tools: { listChanged: false }, resources: {}, extensions: { [PANELS]: {} } },
@@ -297,6 +334,7 @@ async function dispatchMcp(request: Request, requestId: string): Promise<Respons
     case 'resources/read': {
       const contents = readPanel(message.params?.uri ?? '');
       if (contents) return reply({ contents });
+      trail.code = 'UNKNOWN_RESOURCE';
       return json(
         { jsonrpc: '2.0', id, error: { code: -32002, message: 'Resource not found' } },
         400,
@@ -304,7 +342,11 @@ async function dispatchMcp(request: Request, requestId: string): Promise<Respons
     }
     case 'tools/call': {
       const tool = findTool(message.params?.name ?? '');
+      trail.tool = tool?.name ?? String(message.params?.name ?? '');
+      trail.knownTool = Boolean(tool);
+      trail.op = tool?.op ?? null;
       if (!tool) {
+        trail.code = 'UNKNOWN_TOOL';
         return json(
           { jsonrpc: '2.0', id, error: { code: -32602, message: `Unknown tool: ${message.params?.name ?? ''}` } },
           400,
@@ -317,8 +359,9 @@ async function dispatchMcp(request: Request, requestId: string): Promise<Respons
       // is the transport's rate-limit shape: HTTP 429 plus Retry-After
       // with the same ORB_RATE_LIMITED handle the pre-auth bucket
       // raises, so agents treat both refusals alike.
-      const toolWaitMs = await dbTake(service, 'mcp_tool_call', tokenRow.id);
+      const toolWaitMs = await timed(trail, 'rate check', dbTake(service, 'mcp_tool_call', tokenRow.id));
       if (toolWaitMs > 0) {
+        trail.code = 'ORB_RATE_LIMITED';
         return json(
           {
             jsonrpc: '2.0',
@@ -412,16 +455,11 @@ async function dispatchMcp(request: Request, requestId: string): Promise<Respons
           // The panel's first request: may its clicks count as the person's?
           args.code ? service.rpc('panel_click_exec', { ...boundary, p_code: null, p_op: null, p_arg: {} }) : null,
         ]);
-        void captureToolCall({
-          tool: tool.name,
-          op: tool.op,
-          workspaceIds: tokenRow.workspace_ops ? Object.keys(tokenRow.workspace_ops) : [],
-          ms: Date.now() - toolStartedAt,
-          lookupMs,
-          ok: items.every((item) => !item.error),
-          rows: items.length,
-          distinctId: tokenRow.user_id,
-        });
+        trail.workMs = Date.now() - toolStartedAt;
+        trail.parts.push({ name: 'database', start: toolStartedAt, end: Date.now() });
+        trail.rows = items.length;
+        const failed = items.find((item) => item.error);
+        if (failed) trail.code = codeInText(String(failed.error));
         const code = (first?.data as { code?: string } | null)?.code;
         return reply({
           content: [{ type: 'text', text: JSON.stringify(markUntrustedContent({ items })) }],
@@ -435,24 +473,10 @@ async function dispatchMcp(request: Request, requestId: string): Promise<Respons
         p_arg: tool.panelOnly ? clickArgs : read.args,
         ...(tool.panelOnly ? { p_code: args.code ?? null } : {}),
       });
-      // The taxonomy's mcp_tool_call — agent actions are part of the
-      // North Star. Absent env values simply skip the capture; the
-      // short internal timeout bounds what a tool call can inherit.
-      // Fire-and-forget: a slow or failed capture must never add
-      // latency to the agent's op (the internal timeout only bounds the
-      // fetch, not the await — void drops the promise entirely).
-      void captureToolCall({
-        tool: tool.name,
-        op: tool.op,
-        workspaceIds: tokenRow.workspace_ops ? Object.keys(tokenRow.workspace_ops) : [],
-        ms: Date.now() - toolStartedAt,
-        lookupMs,
-        ok: !error && (data as { ok?: boolean } | null)?.ok === true,
-        rows: Array.isArray((data as { data?: unknown } | null)?.data)
-          ? ((data as { data: unknown[] }).data.length as number)
-          : null,
-        distinctId: tokenRow.user_id,
-      });
+      trail.workMs = Date.now() - toolStartedAt;
+      trail.parts.push({ name: 'database', start: toolStartedAt, end: Date.now() });
+      const rows = (data as { data?: unknown } | null)?.data;
+      trail.rows = Array.isArray(rows) ? rows.length : null;
       const result = (data ?? {}) as { ok?: boolean; data?: unknown; code?: string; stale?: boolean };
       if (error) {
         // The op's server-side failure leg (card #122): one structured
@@ -504,6 +528,7 @@ async function dispatchMcp(request: Request, requestId: string): Promise<Respons
       });
     }
     default:
+      trail.code = 'UNKNOWN_METHOD';
       return json(
         { jsonrpc: '2.0', id, error: { code: -32601, message: `Method not found: ${message.method}` } },
         400,

@@ -8,6 +8,7 @@ import { env } from 'virtual:solid-env/server';
 
 import { runDetached } from './exceptions';
 import { pushAgentNotices } from './notify';
+import { currentTraceparent } from './telemetry';
 
 // The keyed limits (0120) count the CALLER, but the edge function sees
 // this proxy's fetches as coming from a Cloudflare egress address — so
@@ -47,6 +48,9 @@ export async function forwardMcp(event: APIEvent, suffix: string): Promise<Respo
   // database four times in a row, so what counts is being near the database:
   // from Mumbai to Tokyo each question cost 160 ms.
   if (env.SUPABASE_REGION) request.headers.set('x-region', env.SUPABASE_REGION);
+  const trace = currentTraceparent();
+  if (trace) request.headers.set('traceparent', trace);
+  else request.headers.delete('traceparent');
   const callerIp = event.request.headers.get('cf-connecting-ip');
   request.headers.delete(CLIENT_IP_HEADER);
   request.headers.delete(CLIENT_IP_MAC_HEADER);
