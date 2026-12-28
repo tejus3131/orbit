@@ -37,8 +37,8 @@ export function PostCard(props: { post: Post; featured?: boolean }) {
       />
       <div
         class={[
-          'flex flex-1 flex-col justify-center',
-          props.featured ? 'p-orb-5 sm:p-orb-6' : 'p-orb-5',
+          'flex flex-1 flex-col',
+          props.featured ? 'justify-center p-orb-5 sm:p-orb-6' : 'p-orb-5',
         ]}
       >
         <p class="text-orb-base font-semibold text-orb-accent-text">

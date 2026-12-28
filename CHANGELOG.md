@@ -10,6 +10,7 @@ fixes bumps the patch.
 
 ### Added
 
+- Six new blog posts, among them how to set up several agents on one board
 - Choose when a status starts and ends, or let it last this week. One for later waits,
   and your current status stays until then
 - Days and times are picked in Orbit's own calendar and list, in a status and in your

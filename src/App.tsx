@@ -358,10 +358,10 @@ export default function App() {
                 <Show
                   when={framed()}
                   fallback={
-                    <>
+                    <div class="public-page">
                       <PublicHeader me={me} />
                       {page()}
-                    </>
+                    </div>
                   }
                 >
                   <Loading fallback={<RouteLoading />}>

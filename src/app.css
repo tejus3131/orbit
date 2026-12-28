@@ -758,3 +758,14 @@ body:has(.orb-frame[data-left-over='true']) .orb-conn {
   height: 52rem;
   opacity: 0.5;
 }
+
+/* A public page fills the window, so its footer is always at the bottom. */
+.public-page {
+  display: flex;
+  min-height: 100dvh;
+  flex-direction: column;
+}
+.public-page > main {
+  width: 100%;
+  flex: 1 0 auto;
+}

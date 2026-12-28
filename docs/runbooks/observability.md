@@ -336,7 +336,8 @@ rows by a maintainer-run script):
    N × 6 open labels × 2 sides × active minutes/day; at today's solo
    scale (~10 users, ~1 active hour/day) that is ~7K events/day ≈ 216K/mo
    against the 1M allowance, plus the behavior layer's per-action events.
-2. **Replays are 10% sampled** (project config: 10% baseline, 100% on
+2. **Every allowed visit is recorded** (project config since 2026-12-28: 100% baseline,
+   lower it when a month nears 5,000 recordings; also 100% on
    signup/onboarding/invite URLs, 100% of error sessions — live PostHog
    settings, not verifiable from the repo; since #122 the trigger event
    is the standard `$exception` stream — the sanitized reporter emits

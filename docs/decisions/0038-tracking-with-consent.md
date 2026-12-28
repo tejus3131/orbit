@@ -38,8 +38,8 @@ Switzerland, storing an analytics id on a device needs a yes first.
 - A person's visits, errors and agent calls can be read together.
 - Visits by people who never answer stay anonymous, so counts of people are
   lower than the truth.
-- Recordings count against PostHog's free 5,000 a month; the project samples
-  10%.
+- Recordings count against PostHog's free 5,000 a month; the project
+  records every allowed visit until a month comes near that.
 - Sending content to analytics is ruled out. It would need a new decision and
   a new notice.
 - This replaces the cookieless rule that ADR-0008's work shipped with.
