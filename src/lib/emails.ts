@@ -22,12 +22,17 @@ type Email = {
   note?: string;
   /** Why this person got it. */
   reason: string;
+  /** Has a link to stop these. */
+  news?: true;
 };
 
 type RenderedEmail = { subject: string; html: string; text: string };
 
 // Always production: mail apps cannot load an image behind preview's sign-in.
 const LOGO = 'https://orbit.tejusgupta.dev/icons/email.png';
+
+/** Stands for each person's own link until the email is sent. */
+export const UNSUBSCRIBE = '{{unsubscribe}}';
 
 const FONT = "Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif";
 
@@ -95,7 +100,7 @@ ${
 </td></tr>
 <tr><td style="padding:20px 4px 0">
 <p class="soft" style="${small}">${h(email.reason)}</p>
-<p class="soft" style="${small}"><a href="${h(sender.url)}" style="color:#5c5a56">${h(sender.name)}</a> · <a href="mailto:${h(sender.contactEmail)}" style="color:#5c5a56">${h(sender.contactEmail)}</a></p>
+<p class="soft" style="${small}"><a href="${h(sender.url)}" style="color:#5c5a56">${h(sender.name)}</a> · <a href="mailto:${h(sender.contactEmail)}" style="color:#5c5a56">${h(sender.contactEmail)}</a>${email.news ? ` · <a href="${UNSUBSCRIBE}" style="color:#5c5a56">Unsubscribe</a>` : ''}</p>
 </td></tr>
 </table>
 </td></tr>
@@ -110,7 +115,7 @@ ${
     ),
     action && `${action.label}: ${action.href}`,
     note,
-    `--\n${email.reason}\n${sender.name} · ${sender.url} · ${sender.contactEmail}`,
+    `--\n${email.reason}\n${sender.name} · ${sender.url} · ${sender.contactEmail}${email.news ? `\nUnsubscribe: ${UNSUBSCRIBE}` : ''}`,
   ]
     .filter(Boolean)
     .join('\n\n');
@@ -168,21 +173,40 @@ export const inviteEmail = (sender: Sender, workspace: string, link: string): Em
   reason: `You got this because someone in “${workspace}” invited this address.`,
 });
 
-export const releaseEmail = (sender: Sender, version: string, news: readonly string[]): Email => ({
+const releaseEmail = (sender: Sender, version: string, news: readonly string[]): Email => ({
   subject: `What's new in ${sender.name} ${version}`,
   preview: news[0] ?? '',
   title: `What's new in ${sender.name}`,
   body: ['It is already there. You do not have to do anything.', news],
   action: { label: `Open ${sender.name}`, href: `${sender.url}/home` },
+  news: true,
   reason: `You got this because you have an account on ${sender.name}.`,
 });
 
-export const policyEmail = (sender: Sender, from: string, changes: readonly string[]): Email => ({
-  subject: `Our terms and privacy policy change on ${from}`,
-  preview: 'What changes, in plain words.',
-  title: 'Our terms and privacy policy change',
-  body: [`From ${from}:`, changes, `If you do not agree, delete your account before ${from}.`],
+const policyEmail = (sender: Sender, changes: readonly string[]): Email => ({
+  subject: 'Our terms and privacy policy have changed',
+  preview: 'What changed, in plain words.',
+  title: 'Our terms and privacy policy have changed',
+  body: [
+    'What changed, in short:',
+    changes,
+    'If you do not agree, you can delete your account in Orbit under Home, Your data.',
+  ],
   action: { label: 'Read the privacy policy', href: `${sender.url}/privacy` },
   note: `The terms are at ${sender.url}/terms.`,
   reason: `You got this because you have an account on ${sender.name}. We send it to everyone.`,
 });
+
+/** An email of content/emails: its name says the kind, its `- ` lines are the
+ *  points. A line that continues a point is indented. */
+export function newsEmail(sender: Sender, key: string, source: string): Email {
+  const points = source
+    .split(/^- /m)
+    .slice(1)
+    .map((point) => point.replace(/\s+/g, ' ').trim());
+  if (points.length === 0) throw new Error(`${key}: no lines that start with "- "`);
+  const release = key.match(/^release-(\d+\.\d+\.\d+)$/);
+  if (release) return releaseEmail(sender, release[1]!, points);
+  if (/^policy-\d{4}-\d\d-\d\d$/.test(key)) return policyEmail(sender, points);
+  throw new Error(`${key}: name it release-1.2.3 or policy-2027-01-31`);
+}

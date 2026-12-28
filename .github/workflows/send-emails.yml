@@ -1,0 +1,61 @@
+# Sends release and policy emails to everyone, after the maintainer read them
+# (ADR-0042). deploy-prod starts it once a release is live and the test copy is
+# sent; it then waits for the `production` approval. The approval page links to
+# this run, which shows the full text. To change a text, do not approve: edit
+# content/emails and release again.
+#
+# Run it by hand to go on after a failure or after the daily limit. Nobody gets
+# the same email twice.
+name: send-emails
+
+on:
+  workflow_dispatch:
+    inputs:
+      emails:
+        description: 'Names from content/emails, without .md, separated by spaces'
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: send-emails
+  cancel-in-progress: false
+
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+      - name: Show what will be sent
+        env:
+          EMAILS: ${{ inputs.emails }}
+        run: node scripts/send-emails.mjs show $EMAILS >> "$GITHUB_STEP_SUMMARY"
+
+  send:
+    needs: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: production
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+      - name: Send to everyone
+        env:
+          EMAILS: ${{ inputs.emails }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          SUPABASE_POOLER_HOST: ${{ vars.SUPABASE_POOLER_HOST }}
+          SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+          VITE_APP_URL: ${{ vars.VITE_APP_URL }}
+          VITE_CONTACT_EMAIL: ${{ vars.VITE_CONTACT_EMAIL }}
+        run: node scripts/send-emails.mjs send $EMAILS

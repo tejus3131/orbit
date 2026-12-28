@@ -96,8 +96,9 @@ export default function PrivacyPolicy() {
             the usage, agent and log records described above.
           </li>
           <li>
-            <strong>Resend</strong> (transactional email) — sends invite and sign-in emails when you
-            request them.
+            <strong>Resend</strong> (email) — sends invite and sign-in emails when you request them,
+            changes to our terms and this policy, and news about {brand.name} unless you turn it off
+            (Home → Notifications).
           </li>
         </ul>
         <p>

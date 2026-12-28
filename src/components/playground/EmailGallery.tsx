@@ -6,8 +6,7 @@ import { brand } from '../../lib/brand';
 import {
   changeAddressEmail,
   inviteEmail,
-  policyEmail,
-  releaseEmail,
+  newsEmail,
   renderEmail,
   signInEmail,
   welcomeEmail,
@@ -16,13 +15,22 @@ import { Row } from './GalleryParts';
 
 const LINK = `${brand.url}/auth/confirm?code=example`;
 
+// The real ones, sent or about to be.
+const WRITTEN = import.meta.glob<string>('/content/emails/*.md', {
+  query: '?raw',
+  import: 'default',
+  eager: true,
+});
+
 const EMAILS = [
   signInEmail(brand, LINK),
   welcomeEmail(brand, LINK),
   changeAddressEmail(brand, LINK),
   inviteEmail(brand, 'Acme', `${brand.url}/invite/example`),
-  releaseEmail(brand, '1.0.0', ['Your agents have an inbox of their own', 'Open tabs update']),
-  policyEmail(brand, '1 January 2030', ['We record how Orbit is used, and say so']),
+  newsEmail(brand, 'release-1.0.0', '- Your agents have an inbox of their own\n- Open tabs update'),
+  ...Object.entries(WRITTEN).map(([path, source]) =>
+    newsEmail(brand, path.slice(path.lastIndexOf('/') + 1, -3), source),
+  ),
 ].map((email) => renderEmail(email, brand));
 
 export function EmailGallery() {

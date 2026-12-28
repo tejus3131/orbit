@@ -40,6 +40,7 @@ jobs:
       migrations: ${{ steps.legs.outputs.migrations }}
       functions: ${{ steps.legs.outputs.functions }}
       worker: ${{ steps.legs.outputs.worker }}
+      emails: ${{ steps.emails.outputs.names }}
     steps:
       # fetch-depth: 0 (full clone) fetches ALL tags plus full history —
       # both requirements of the base resolution below. A shallow clone
@@ -105,6 +106,7 @@ jobs:
             worker:
               - 'src/**'
               - 'public/**'
+              - 'content/**'
               - 'env.ts'
               - 'vite.config.ts'
               - 'wrangler.jsonc'
@@ -137,6 +139,23 @@ jobs:
           [ "$FUN" = "true" ] && LEGS="${LEGS}functions+"
           [ "$WRK" = "true" ] && LEGS="${LEGS}worker+"
           echo "legs: ${LEGS%+} (empty → deploy job skips, no tag)" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+
+      # Release and policy emails (ADR-0042) that this deploy brings, shown
+      # here. Preview sends a test copy only, to its own address.
+      - name: Emails of this release
+        id: emails
+        env:
+          BASE: ${{ steps.base.outputs.base }}
+        run: |
+          NAMES=$(node scripts/send-emails.mjs changed "$BASE")
+          echo "names=$NAMES" >> "$GITHUB_OUTPUT"
+          if [ -n "$NAMES" ]; then
+            node scripts/send-emails.mjs show $NAMES >> "$GITHUB_STEP_SUMMARY"
+          fi
 
   deploy:
     needs: changes
@@ -391,3 +410,19 @@ jobs:
           fi
           gh api -X POST "repos/$GH_REPO/deployments/$DEPLOY_ID/statuses" \
             -f state="success" -f environment="preview"
+
+      # Last, and never a reason to fail a deploy that is already live.
+      - name: Send a test copy of the emails
+        if: needs.changes.outputs.emails != ''
+        continue-on-error: true
+        env:
+          EMAILS: ${{ needs.changes.outputs.emails }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          SUPABASE_POOLER_HOST: ${{ vars.SUPABASE_POOLER_HOST }}
+          SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+          VITE_APP_URL: ${{ vars.VITE_APP_URL }}
+          VITE_CONTACT_EMAIL: ${{ vars.VITE_CONTACT_EMAIL }}
+          VITE_APP_NAME: Orbit Preview
+          CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+        run: node scripts/send-emails.mjs test $EMAILS

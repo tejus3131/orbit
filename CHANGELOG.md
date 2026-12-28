@@ -18,9 +18,13 @@ fixes bumps the patch.
 - A notice when you first come in says what Orbit records. Where the law wants
   it, Orbit asks first. The privacy policy and terms are new and say it in plain
   words
+- A short email when Orbit gets something new. Turn it off in Notifications, or with
+  the link in the email
 
 ### Changed
 
+- Pick your status emoji from a grid instead of typing it
+- Orbit's emails have a new look, also in dark mode
 - Orbit is butter yellow everywhere: the logo, the app on your phone and desktop,
   and link previews. The preview site looks the same and is called Orbit Preview
 - While one agent holds a card, another agent can't change it
@@ -30,6 +34,7 @@ fixes bumps the patch.
 
 ### Fixed
 
+- Saving works in a tab that was open while Orbit was updated
 - After a new version of Orbit, open tabs move to it by themselves, instead of
   failing until you refresh
 - A panel in your AI app no longer shows **Open in Orbit** for a second before
