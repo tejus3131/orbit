@@ -1,5 +1,6 @@
 import { createSignal } from 'solid-js';
 
+import { EmojiPicker } from '../status/EmojiPicker';
 import { Button } from '../ui/Button';
 import { Dialog, Sheet } from '../ui/Dialog';
 import { Field, Input } from '../ui/Input';
@@ -9,6 +10,7 @@ import { Row } from './GalleryParts';
 
 export function OverlayGallery() {
   const [dialog, setDialog] = createSignal(false);
+  const [emoji, setEmoji] = createSignal('');
   const [sheet, setSheet] = createSignal(false);
   const [toast, setToast] = createSignal<ToastData | null>(null);
   const say = (message: string) => setToast({ message });
@@ -25,6 +27,7 @@ export function OverlayGallery() {
           ]}
         />
         <Popover button="Who can see this?">Everyone in the workspace.</Popover>
+        <EmojiPicker value={emoji()} onPick={setEmoji} />
       </Row>
       <Row label="Dialog and sheet">
         <Button variant="secondary" onClick={() => setDialog(true)}>
