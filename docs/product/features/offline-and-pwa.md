@@ -235,6 +235,9 @@ losing what I'm doing."
   working until then: the worker keeps the chunks of the last two builds. A
   page that fails to load, or misses a chunk the server no longer has, takes
   the update at once. There's one guarded reload per version per tab.
+- **Saving from an older tab** (ADR-0041): works. A server function that no
+  longer exists answers "Orbit was updated. Reload the page, then try again."
+  and nothing is saved.
 
 ## Data
 
