@@ -21,7 +21,7 @@ fixes bumps the patch.
 ### Changed
 
 - Orbit is butter yellow everywhere: the logo, the app on your phone and desktop,
-  and link previews. The preview site is purple and says so
+  and link previews. The preview site looks the same and is called Orbit Preview
 - While one agent holds a card, another agent can't change it
 - An agent's question always reaches you, also with notices from your agents off
 - After a call that timed out, agents can repeat a comment or a message without
