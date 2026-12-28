@@ -51,6 +51,7 @@ fixes bumps the patch.
   the answer buttons come. It says “Checking…” in their place, and nothing jumps
 - When your AI app can't count your clicks as yours, the panel now says so,
   instead of asking you to turn on a setting that may already be on
+- Opening a card right after an update of Orbit no longer fails with “You're offline”
 
 ## [0.5.0] - 2026-12-26
 

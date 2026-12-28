@@ -271,13 +271,27 @@ async function networkOnly(request: Request): Promise<Response> {
   }
 }
 
+/** While a deploy switches over, a part of the network still has the version
+ *  before: it answers 404 for a file that is there a moment later. */
+const ASSET_RETRIES_MS = [1_000, 2_000, 4_000];
+
+async function fetchAsset(request: Request): Promise<Response> {
+  let response = await fetch(request);
+  for (const wait of ASSET_RETRIES_MS) {
+    if (response.status !== 404) break;
+    await new Promise((resolve) => setTimeout(resolve, wait));
+    response = await fetch(request, { cache: 'no-store' });
+  }
+  return response;
+}
+
 /** Cache-first for immutable hashed assets. */
 async function cacheFirst(request: Request, cacheName: string): Promise<Response> {
   const cache = await caches.open(cacheName);
   // This build first, then the earlier ones kept for tabs still on them.
   const cached = (await cache.match(request)) ?? (await caches.match(request));
   if (cached) return cached;
-  const response = await fetch(request);
+  const response = await fetchAsset(request);
   if (isCacheable(response)) {
     await cache.put(request, response.clone());
   }
