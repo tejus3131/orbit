@@ -31,7 +31,12 @@ import {
   homeLandingSettled,
   onSessionEnded,
 } from './lib/session-events';
-import { swNavigated, ensureServiceWorker } from './lib/sw-update';
+import {
+  ensureServiceWorker,
+  swNavigated,
+  swPageFailed,
+  watchMissingChunks,
+} from './lib/sw-update';
 import { StatusPage } from './components/StatusPage';
 import { RouteBoundary } from './components/RouteBoundary';
 import { VARIANT_HTTP_STATUS, statusVariantForCause } from './lib/errors/status-variant';
@@ -85,6 +90,8 @@ function AppBoundaryError(props: {
   const location = useLocation();
   const errorId = crypto.randomUUID();
   onSettled(() => {
+    // An old tab after a release: the update is the likeliest cure.
+    if (props.variant === '500' || props.variant === 'offline') swPageFailed();
     // The sanitized report (card #122): name, code, route pattern,
     // release and this ID — never the message.
     reportClientError({
@@ -179,6 +186,7 @@ export default function App() {
           // with the app root.
           return installUnloadGuard();
         });
+        onSettled(() => watchMissingChunks());
         const navigate = useNavigate();
         onSettled(() =>
           installOfflineBoardGuard(
