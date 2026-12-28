@@ -218,10 +218,9 @@ Supabase credentials, and agents don't hold those.
 - Workers Logs (Cloudflare dashboard, 3-day retention per
   [observability.md](observability.md)): no new exceptions.
 - Installed PWAs pick up the rolled-back Worker through the service worker
-  update flow (`src/lib/sw-update.ts`). A waiting worker only takes over
-  on the next navigation with an empty outbox, or when the user clicks
-  "Update now", so expect a delay before every client is on the old
-  version.
+  update flow (`src/lib/sw-update.ts`). Open tabs look for it every 5
+  minutes and apply it on the next navigation or when hidden, so expect a
+  short delay before every client is on the old version.
 - If the bad release bumped the client cache's `VERSION`
   (`src/lib/cache.ts`), rolled-back clients fail to open the newer
   IndexedDB. `openDb` resolves `null` on error, so they run with no
