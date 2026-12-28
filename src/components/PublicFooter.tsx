@@ -4,7 +4,7 @@
 import { For } from 'solid-js';
 
 import { art, brand } from '../lib/brand';
-import { AUTH, BLOG, CONTACT, MCP_DOCS, PRIVACY, TERMS } from '../lib/nav/addresses';
+import { BLOG, CONTACT, MCP_DOCS, PRIVACY, TERMS } from '../lib/nav/addresses';
 import { FOCUS } from './ui/styles';
 
 const REPO = brand.social[0]!;
@@ -12,7 +12,7 @@ const COLUMNS = [
   {
     title: 'Product',
     links: [
-      { href: AUTH, label: 'Sign in' },
+      { href: '/', label: 'Overview' },
       { href: `${REPO}/releases`, label: 'What’s new' },
       { href: REPO, label: 'Source' },
     ],
