@@ -45,7 +45,7 @@ function TriState(props: { state: boolean | null; onChange: () => void; label?: 
         props.onChange();
       }}
       class={[
-        'flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded border text-[10px] font-bold leading-none',
+        'flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded border text-orb-xs font-bold leading-none',
         props.state === null
           ? 'border-neutral-300 bg-white text-transparent hover:border-orb-text-3 dark:border-neutral-600 dark:bg-neutral-900'
           : 'border-orb-accent bg-orb-accent text-orb-on-accent',
@@ -201,7 +201,7 @@ export function PermissionPicker(props: {
         <span>
           {action.label}
           <Show when={action.hint}>
-            <span class="block text-[10px] text-neutral-400">{action.hint}</span>
+            <span class="block text-orb-xs text-neutral-400">{action.hint}</span>
           </Show>
         </span>
       </label>

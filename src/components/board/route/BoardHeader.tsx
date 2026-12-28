@@ -200,7 +200,7 @@ export function BoardHeader(props: {
       >
         <Icon name="chat-circle" size={20} />
         <Show when={props.chatUnread() > 0}>
-          <span class="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-orb-full bg-orb-accent px-1 text-[9px] font-semibold text-orb-on-accent">
+          <span class="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-orb-full bg-orb-accent px-1 text-orb-xs font-semibold text-orb-on-accent">
             {props.chatUnread() > 9 ? '9+' : props.chatUnread()}
           </span>
         </Show>

@@ -1,0 +1,246 @@
+// Draws the blog's pictures in Orbit's own colours: public/blog/<slug>.webp is
+// a post's cover, other names are pictures inside a post. Committed like the
+// other generated art; run `node scripts/generate-blog-art.mjs` after a change.
+//
+// They are drawings, not screenshots, so they stay true when the app's layout
+// changes. Show only what the product does (docs/product/brand-guidelines.md).
+import { mkdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { Resvg } from '@resvg/resvg-js';
+import satori from 'satori';
+import sharp from 'sharp';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const W = 1600;
+const H = 840;
+// The dark theme's tokens, as hex (resvg has no OKLCH).
+const C = {
+  bg: '#0a0a09',
+  bg2: '#161614',
+  surface: '#1b1b19',
+  line: '#32322f',
+  text: '#eeeeec',
+  text2: '#a5a5a1',
+  text3: '#858581',
+  accent: '#f0cb45',
+  success: '#6fc98a',
+};
+const font = (weight) => ({
+  name: 'Inter',
+  weight,
+  style: 'normal',
+  data: readFileSync(
+    path.join(ROOT, `node_modules/@fontsource/inter/files/inter-latin-${weight}-normal.woff`),
+  ),
+});
+const FONTS = [font(400), font(600)];
+
+const box = (style, ...children) => ({
+  type: 'div',
+  props: { style: { display: 'flex', ...style }, children },
+});
+const label = (text, size, color = C.text, weight = 400) =>
+  box({ fontSize: size, color, fontWeight: weight }, text);
+const panel = (style, ...children) =>
+  box(
+    {
+      position: 'absolute',
+      flexDirection: 'column',
+      backgroundColor: C.surface,
+      border: `2px solid ${C.line}`,
+      borderRadius: 24,
+      boxShadow: '0 40px 80px rgba(0,0,0,0.55)',
+      ...style,
+    },
+    ...children,
+  );
+
+/** Space, a warm glow and the rings everything here turns on. */
+const sky = (cx, cy) =>
+  Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">
+  <defs>
+    <radialGradient id="g" cx="${cx}" cy="${cy}" r="760" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="${C.accent}" stop-opacity="0.34"/>
+      <stop offset="0.5" stop-color="${C.accent}" stop-opacity="0.09"/>
+      <stop offset="1" stop-color="${C.accent}" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="${W}" height="${H}" fill="${C.bg}"/>
+  <rect width="${W}" height="${H}" fill="url(#g)"/>
+  <g fill="none" stroke="${C.accent}" transform="rotate(-18 ${cx} ${cy})">
+    <ellipse cx="${cx}" cy="${cy}" rx="430" ry="190" stroke-opacity="0.5" stroke-width="3"/>
+    <ellipse cx="${cx}" cy="${cy}" rx="640" ry="300" stroke-opacity="0.22" stroke-width="2"/>
+    <ellipse cx="${cx}" cy="${cy}" rx="870" ry="420" stroke-opacity="0.12" stroke-width="2"/>
+    <circle cx="${cx + 430}" cy="${cy}" r="11" fill="${C.accent}" stroke="none"/>
+    <circle cx="${cx - 640}" cy="${cy}" r="8" fill="${C.accent}" fill-opacity="0.7" stroke="none"/>
+  </g>
+</svg>`);
+
+async function draw(name, tree, { cx = W / 2, cy = H / 2, mark } = {}) {
+  const svg = await satori(box({ width: W, height: H, position: 'relative' }, ...tree), {
+    width: W,
+    height: H,
+    fonts: FONTS,
+  });
+  const layers = [];
+  if (mark) {
+    const input = await sharp(path.join(ROOT, 'brand/orbit-logo.svg'), { density: 300 })
+      .trim()
+      .resize(mark, mark, { fit: 'inside' })
+      .png()
+      .toBuffer();
+    const size = await sharp(input).metadata();
+    layers.push({
+      input,
+      left: Math.round(cx - size.width / 2),
+      top: Math.round(cy - size.height / 2),
+    });
+  }
+  layers.push({ input: new Resvg(svg).render().asPng(), left: 0, top: 0 });
+  const out = path.join(ROOT, 'public/blog', `${name}.webp`);
+  mkdirSync(path.dirname(out), { recursive: true });
+  const { size } = await sharp(sky(cx, cy)).composite(layers).webp({ quality: 86 }).toFile(out);
+  console.log(`${name}.webp ${Math.round(size / 1024)} KB`);
+}
+
+const line = (mark, text, color = C.text) =>
+  box(
+    { gap: 14, fontSize: 25, lineHeight: 1.5 },
+    label(mark, 25, C.accent, 600),
+    label(text, 25, color),
+  );
+
+const card = (number, title, who, on = false) =>
+  box(
+    {
+      flexDirection: 'column',
+      gap: 16,
+      padding: '20px 22px',
+      borderRadius: 14,
+      backgroundColor: C.bg2,
+      border: `2px solid ${on ? C.accent : C.line}`,
+    },
+    label(title, 25),
+    box(
+      { justifyContent: 'space-between', alignItems: 'center' },
+      label(number, 20, C.text3),
+      box(
+        {
+          padding: '3px 12px',
+          borderRadius: 99,
+          backgroundColor: C.line,
+          fontSize: 18,
+          fontWeight: 600,
+          color: C.text,
+        },
+        who,
+      ),
+    ),
+  );
+
+await draw(
+  'connect-claude-code-to-orbit',
+  [
+    panel(
+      { left: 110, top: 220, width: 600, paddingBottom: 14 },
+      box(
+        { gap: 12, padding: '22px 26px', borderBottom: `2px solid ${C.line}` },
+        ...['#e0655c', '#e3b341', '#5fb878'].map((color) =>
+          box({ width: 16, height: 16, borderRadius: 99, backgroundColor: color }),
+        ),
+      ),
+      box(
+        { flexDirection: 'column', gap: 14, padding: '30px 32px' },
+        line('$', 'claude mcp add … orbit'),
+        line('›', 'List my Orbit boards.'),
+        box(
+          { flexDirection: 'column', gap: 10, marginTop: 14, paddingLeft: 30 },
+          label('You have 3 boards:', 25, C.text2),
+          label('Launch', 25, C.text, 600),
+          label('Website', 25, C.text, 600),
+          label('Support', 25, C.text, 600),
+        ),
+      ),
+    ),
+    panel(
+      { left: 1000, top: 165, width: 490, padding: 28, gap: 18 },
+      box(
+        { justifyContent: 'space-between' },
+        label('Launch', 28, C.text, 600),
+        label('In progress', 24, C.text3),
+      ),
+      card('#38', 'Fix the invite email', 'PN', true),
+      box(
+        {
+          flexDirection: 'column',
+          gap: 8,
+          padding: '20px 22px',
+          borderRadius: 14,
+          backgroundColor: C.bg,
+          border: `2px solid ${C.line}`,
+        },
+        label('Priya’s agent', 23, C.accent, 600),
+        label('Fixed on small screens.', 23, C.text2),
+        label('Ready for you to check.', 23, C.text2),
+      ),
+      card('#39', 'Draft the welcome guide', 'PS'),
+    ),
+  ],
+  { cx: 855, cy: 420, mark: 210 },
+);
+
+const COLUMNS = ['Read', 'Create', 'Update', 'Delete'];
+const tick = (on) =>
+  box(
+    {
+      width: 44,
+      height: 44,
+      borderRadius: 10,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: on ? C.accent : C.bg2,
+      border: `2px solid ${on ? C.accent : C.line}`,
+    },
+    on
+      ? {
+          type: 'svg',
+          props: {
+            width: 26,
+            height: 26,
+            viewBox: '0 0 24 24',
+            children: {
+              type: 'path',
+              props: { d: 'M4 12.5 10 18 20 6.5', fill: 'none', stroke: C.bg, 'stroke-width': 3.4 },
+            },
+          },
+        }
+      : '',
+  );
+const cells = (children) =>
+  box({}, ...children.map((child) => box({ width: 170, justifyContent: 'center' }, child)));
+
+await draw('connect-claude-code-to-orbit-access', [
+  panel(
+    { left: 230, top: 165, width: 1140, padding: '44px 48px 20px' },
+    label('What may this agent do?', 40, C.text, 600),
+    box(
+      { justifyContent: 'space-between', marginTop: 34, paddingBottom: 20 },
+      label('Workspace: Acme', 26, C.text2),
+      cells(COLUMNS.map((name) => label(name, 26, C.text2, 600))),
+    ),
+    ...['Boards', 'Cards', 'Chat'].map((name) =>
+      box(
+        {
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          padding: '26px 0',
+          borderTop: `2px solid ${C.line}`,
+        },
+        label(name, 32, C.text, 600),
+        cells(COLUMNS.map((_, i) => tick(i === 0))),
+      ),
+    ),
+  ),
+]);

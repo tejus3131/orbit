@@ -36,7 +36,7 @@ export function OpFailuresTray() {
           onClick={() => (failures.panelOpen() ? failures.close() : failures.open())}
         >
           <Icon name="warning" />
-          <span class="absolute -right-1 -top-1 rounded-full bg-red-600 px-1 text-[10px] font-semibold leading-4 text-white">
+          <span class="absolute -right-1 -top-1 rounded-full bg-red-600 px-1 text-orb-xs font-semibold leading-4 text-white">
             {list().length}
           </span>
         </button>
@@ -66,7 +66,7 @@ export function OpFailuresTray() {
                   <p class="mt-0.5 text-xs text-neutral-500 dark:text-neutral-400">
                     {failure.reason}
                   </p>
-                  <p class="mt-1 text-[10px] font-medium uppercase tracking-wide text-neutral-400">
+                  <p class="mt-1 text-orb-xs font-medium uppercase tracking-wide text-neutral-400">
                     {failure.stale ? `${failure.scope} · reverted when you left` : failure.scope}
                   </p>
                   <div class="mt-2 flex items-center gap-2">

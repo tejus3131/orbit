@@ -335,7 +335,7 @@ textarea:where(:not([data-orb])) {
   @apply italic opacity-60;
 }
 .orb-diff-fold {
-  @apply px-2 py-0.5 text-[10px] font-medium text-neutral-400 dark:text-neutral-500 bg-neutral-50 dark:bg-neutral-800/50;
+  @apply px-2 py-0.5 text-orb-xs font-medium text-neutral-400 dark:text-neutral-500 bg-neutral-50 dark:bg-neutral-800/50;
 }
 .orb-diff-sign {
   @apply select-none;
@@ -557,15 +557,204 @@ body:has(.orb-frame[data-left-over='true']) .orb-conn {
   left: calc(248px + 1rem);
 }
 
-/* A blog post is read as a page, not a card body: real headings, the accent
-   for links, and commands that wrap instead of scrolling on a phone. */
-.prose-post h2 {
-  @apply mb-orb-2 mt-8 text-orb-xl;
+/* Pages made for reading: docs, terms, privacy and blog posts. Larger than the
+   app's own text, which is for scanning; the whole text in the main colour. */
+.prose-page {
+  font-size: 1.0625rem;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
 }
-.prose-post a {
+.prose-page > *:first-child,
+.prose-page section > *:first-child {
+  margin-top: 0;
+}
+.prose-page section {
+  scroll-margin-top: 5rem;
+}
+.prose-page section:not(:first-child) {
+  margin-top: 3.5rem;
+}
+.prose-page :is(p, ul, ol) {
+  margin-block: 1rem;
+}
+.prose-page h2 {
+  margin: 3rem 0 1rem;
+  scroll-margin-top: 5rem;
+  font-size: 1.625rem;
+  line-height: 1.25;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+.prose-page h3 {
+  margin: 2rem 0 0.5rem;
+  font-size: 1.1875rem;
+  line-height: 1.4;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.prose-page ul {
+  padding-left: 1.25rem;
+  list-style: disc;
+}
+.prose-page ol {
+  padding-left: 1.5rem;
+  list-style: decimal;
+}
+.prose-page li {
+  margin-block: 0.5rem;
+  padding-left: 0.25rem;
+}
+.prose-page li::marker {
+  color: var(--orb-text-3);
+}
+.prose-page strong {
+  font-weight: 600;
+}
+.prose-page a {
+  border-radius: var(--orb-radius-xs);
   color: var(--orb-accent-text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
-.prose-post pre {
+.prose-page a:focus-visible {
+  outline: 2px solid var(--orb-accent-strong);
+  outline-offset: 2px;
+}
+.prose-page :not(pre) > code {
+  padding: 0.125rem 0.3125rem;
+  border-radius: var(--orb-radius-xs);
+  background: var(--orb-bg-2);
+  font-family: var(--orb-mono);
+  font-size: 0.875em;
+}
+.prose-box {
+  margin-block: 0 2.5rem;
+  padding: 1.25rem 1.5rem;
+  border: 1px solid var(--orb-line);
+  border-left: 3px solid var(--orb-accent);
+  border-radius: var(--orb-radius-lg);
+  background: var(--orb-bg-1);
+}
+.prose-page .prose-box > * {
+  margin-block: 0.5rem;
+}
+.prose-code {
+  margin-block: 1.25rem;
+  overflow: hidden;
+  border: 1px solid var(--orb-line-2);
+  border-radius: var(--orb-radius-lg);
+  background: var(--orb-bg-1);
+}
+.prose-code > div {
+  display: flex;
+  min-height: 2.5rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.25rem 0.375rem 0.25rem 1rem;
+  border-bottom: 1px solid var(--orb-line);
+  color: var(--orb-text-2);
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+.prose-code button {
+  flex-shrink: 0;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  min-height: 1.75rem;
+  padding: 0 0.625rem;
+  border-radius: var(--orb-radius-sm);
+  font-weight: 500;
+}
+.prose-code button:hover {
+  background: var(--orb-bg-2);
+  color: var(--orb-text);
+}
+@media (pointer: coarse) {
+  .prose-code button {
+    min-height: 2.75rem;
+  }
+}
+.prose-code pre {
+  padding: 1rem;
+  font-family: var(--orb-mono);
+  font-size: 0.875rem;
+  line-height: 1.65;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+.prose-facts {
+  margin-block: 1.25rem;
+  border-block: 1px solid var(--orb-line);
+}
+.prose-facts > div {
+  padding-block: 1rem;
+}
+.prose-facts > div + div {
+  border-top: 1px solid var(--orb-line);
+}
+.prose-facts dt {
+  font-weight: 600;
+}
+.prose-facts dd > :first-child {
+  margin-top: 0;
+}
+.prose-facts dd > :last-child {
+  margin-bottom: 0;
+}
+@media (min-width: 640px) {
+  .prose-facts > div {
+    display: grid;
+    grid-template-columns: 11rem minmax(0, 1fr);
+    gap: 1.5rem;
+  }
+}
+/* A picture in a post, a little wider than the text where there is room. */
+.prose-page figure {
+  margin-block: 2rem;
+}
+.prose-page figure img {
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--orb-line);
+  border-radius: var(--orb-radius-lg);
+}
+.prose-page figcaption {
+  margin-top: 0.625rem;
+  color: var(--orb-text-3);
+  font-size: 0.875rem;
+  line-height: 1.5;
+  text-align: center;
+}
+
+/* The landing page's sky: a warm glow and the rings of an orbit. */
+.orb-sky {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    radial-gradient(
+      ellipse 60rem 34rem at 50% 38%,
+      color-mix(in oklab, var(--orb-accent) 20%, transparent),
+      transparent 70%
+    ),
+    var(--orb-bg);
+}
+.orb-sky::before,
+.orb-sky::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 78rem;
+  height: 34rem;
+  border: 1px solid color-mix(in oklab, var(--orb-accent-strong) 34%, transparent);
+  border-radius: 50%;
+  transform: translate(-50%, -50%) rotate(-14deg);
+}
+.orb-sky::after {
+  width: 108rem;
+  height: 52rem;
+  opacity: 0.5;
 }

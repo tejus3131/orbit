@@ -8,7 +8,7 @@ const namesIn = (text) => [...text.matchAll(/^\s*(?:\{ )?name: '([a-z_]+)'/gm)].
 const served = readdirSync(TOOLS_DIR).flatMap((file) =>
   namesIn(readFileSync(`${TOOLS_DIR}/${file}`, 'utf8')),
 );
-const reference = readFileSync('src/components/docs/mcp-reference.ts', 'utf8');
+const reference = readFileSync('src/components/docs/mcp-tools.ts', 'utf8');
 const documented = namesIn(reference.slice(reference.indexOf('export const TOOLS')));
 
 describe('the MCP tools', () => {

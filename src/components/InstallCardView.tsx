@@ -114,7 +114,7 @@ export function InstallCardView() {
           </button>
         </div>
         <Show when={!isOnline()}>
-          <p class="text-[10px] text-neutral-400 dark:text-neutral-500">
+          <p class="text-orb-xs text-neutral-400 dark:text-neutral-500">
             You're offline right now — installing can wait.
           </p>
         </Show>

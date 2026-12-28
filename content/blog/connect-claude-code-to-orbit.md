@@ -3,6 +3,8 @@ title: Connect Claude Code to your Orbit board
 description: One command and a consent screen let an AI agent read and update your cards, with only the access you choose.
 date: 2026-12-13
 author: Tejus Gupta
+topic: Guide
+cover: A terminal that lists Orbit boards, joined by an orbit to a board with a card the agent has commented on.
 ---
 
 This guide is for someone who already has an Orbit account and uses Claude
@@ -10,6 +12,8 @@ Code. At the end the agent can read your boards and, if you allow it, change
 them.
 
 ## Before you start
+
+You need:
 
 - An Orbit account with at least one workspace.
 - Claude Code installed.
@@ -31,6 +35,8 @@ In Claude Code, type `/mcp`, choose `orbit` and sign in. Your browser opens
 Orbit's consent page.
 Pick the workspaces it may act in and, for each, what it may read, create,
 update or delete. Start with read only.
+
+![Three rows, Boards, Cards and Chat, each with Read ticked and Create, Update and Delete left empty.](/blog/connect-claude-code-to-orbit-access.webp 'Read only: a safe first choice.')
 
 ## 3. Check that it works
 

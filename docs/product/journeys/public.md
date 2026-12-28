@@ -27,9 +27,10 @@ same; its nav button reads **Home** instead of **Sign in** (#185).
 or **Open Orbit**), tagline and headline, **Sign in or create an account** (or
 **Open Orbit**) beside **Connect an agent**, an example board drawn with the
 app's tokens, what it does, three steps to start, how agent access is limited,
-four questions, the two buttons again, footer. The board is markup, not an
-image, so it follows light and dark; on a phone it shows one list. Nothing
-on the page waits for the session: the signed-out buttons are the loading
+questions, the two buttons again, footer. Each thing it does has a small
+picture beside it. The board and the pictures are markup, not
+images, so they follow light and dark; on a phone the board shows one list.
+Nothing on the page waits for the session: the signed-out buttons are the loading
 state. No tracking events and no FAQ structured data yet.
 
 ### A2 · Privacy, terms, contact
@@ -39,9 +40,10 @@ a contents list and "last changed". Contact has three doors (today):
 support, privacy, security. When terms change, signed-in people see one
 quiet notice with what changed.
 
-**Built (#193):** a narrow reading column, "last changed", a contents list
-on terms and privacy, and on contact one card per door, each opening an email
-with its own subject. The policy wording is unchanged. The "terms changed"
+**Built (#193):** a reading column with large text, "last changed", a contents
+list that stays in view on terms and privacy, and a short summary above the full
+text (which is what counts). On contact, one card per door, each opening an
+email with its own subject. The "terms changed"
 notice is not built.
 
 ### A3 · Docs, blog, changelog, roadmap
@@ -50,11 +52,18 @@ notice is not built.
 pages, search inside docs, copy buttons, back returns to the same place.
 The blog link appears only once posts exist.
 
-**Built (#187), blog only:** `/blog`, `/blog/<slug>` and `/blog/rss.xml`.
+**Built, docs:** `/docs/mcp` goes from the address, through one tab per app and
+the skill, to the rules. The tools are grouped by topic, closed at first, with a
+search. Everything to copy has a **Copy** button.
+
+**Built (#187), blog:** `/blog`, `/blog/<slug>` and `/blog/rss.xml`.
 A post is one Markdown file in `content/blog` with `title`, `description`,
-`date` and `author`; it is turned into HTML at build time. Publishing also
-needs its sitemap line and its social card (`node scripts/generate-assets.mjs`,
-commit only the new card); a test fails without them. Tags, search, a contents
+`date`, `author`, `topic` and `cover` (what its picture shows); it is turned
+into HTML at build time. The newest post is large at the top, the others are
+cards. Publishing also needs its sitemap line, its social card
+(`node scripts/generate-assets.mjs`, commit only the new card) and its cover,
+`public/blog/<slug>.webp` (`node scripts/generate-blog-art.mjs`); a test fails
+without them. Tags, search, a contents
 list and related posts wait until there are posts that need them.
 
 ### A4 · A broken or private link
