@@ -9,6 +9,8 @@ type Prop = {
   pattern?: string;
   enum?: unknown[];
   items?: Prop;
+  properties?: Record<string, Prop>;
+  additionalProperties?: boolean;
 };
 
 function valueProblem(key: string, prop: Prop, value: unknown): string | null {
@@ -21,6 +23,12 @@ function valueProblem(key: string, prop: Prop, value: unknown): string | null {
       if (problem) return problem;
     }
     return null;
+  }
+  // A closed object: a misspelled field inside it would be ignored too.
+  if (prop.type === 'object' && prop.additionalProperties === false) {
+    return typeof value === 'object'
+      ? argumentProblem(prop, value as Record<string, unknown>)
+      : `${key} must be an object`;
   }
   if (prop.enum && !prop.enum.includes(value)) {
     return `${key} must be one of ${prop.enum.filter((v) => v !== '').join(', ')}`;

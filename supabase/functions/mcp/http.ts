@@ -93,7 +93,9 @@ function orbErrorText(error: { message?: string; details?: string | null } | nul
   } catch {
     detail = null;
   }
-  return typeof detail?.message === 'string' && detail.message ? `${raw} \u2014 ${detail.message}` : raw;
+  if (typeof detail?.message !== 'string' || !detail.message) return raw;
+  // The conflict texts were written for a person whose edits waited offline.
+  return `${raw} \u2014 ${detail.message.replace(' while you were offline', '')}`;
 }
 
 export async function serveMcp(request: Request): Promise<Response> {

@@ -40,7 +40,7 @@ export function NeedsYou(props: { meId: string | null }) {
   const { cards, mark } = createWaitingCards(waiting.data, waiting.retry);
   const [all, setAll] = createSignal(false);
   const shown = () => (all() ? cards() : cards().slice(0, 5));
-  // Someone who turned off notices from their agents gets no such row.
+  // A notice brings a new card at once; coming back to the tab catches the rest.
   onSettled(() => {
     const back = () => {
       if (document.visibilityState === 'visible') waiting.retry();
