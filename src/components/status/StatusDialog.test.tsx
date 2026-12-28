@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
+import { cleanup, fireEvent, render, screen, within, waitFor } from '@solidjs/testing-library';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const stubs = vi.hoisted(() => ({
@@ -83,17 +83,32 @@ it('schedules one for a chosen time, and can cancel it', async () => {
   fireEvent.click(button(/AFK/));
   await waitFor(() => expect(screen.getByLabelText('Duration')).toBeTruthy());
   fireEvent.change(screen.getByLabelText('Duration'), { target: { value: 'custom' } });
-  await waitFor(() => expect(screen.getByLabelText('Start day')).toBeTruthy());
-  const year = new Date().getFullYear() + 1;
-  fireEvent.input(screen.getByLabelText('Start day'), { target: { value: `${year}-03-02` } });
+  await waitFor(() => expect(screen.getByLabelText(/^Start day:/)).toBeTruthy());
+  // Next month's grid always has the 14th and the 15th.
+  const pickNext = async (label: string, day: number) => {
+    const calendar = screen.getByLabelText(label);
+    const inside = within(calendar);
+    const month = new Date();
+    month.setDate(1);
+    month.setMonth(month.getMonth() + 1);
+    const name = month.toLocaleDateString([], { month: 'long', year: 'numeric' });
+    // On the last day of a month the end is in the next one already.
+    if (!inside.queryByText(name)) fireEvent.click(inside.getByLabelText('Next month'));
+    await waitFor(() => expect(inside.getByText(name)).toBeTruthy());
+    fireEvent.click(inside.getByText(String(day)));
+  };
+  await pickNext('Start day', 14);
+  // The end came along; one before the start is refused.
+  await waitFor(() => expect(button('Schedule').disabled).toBe(false));
+  await pickNext('End day', 13);
   await waitFor(() => expect(screen.getByText('The end must be after the start.')).toBeTruthy());
   expect(screen.queryByText('Schedule')).toBeNull();
-  fireEvent.input(screen.getByLabelText('End day'), { target: { value: `${year}-03-09` } });
+  await pickNext('End day', 15);
   await waitFor(() => expect(button('Schedule').disabled).toBe(false));
   fireEvent.click(button('Schedule'));
   await waitFor(() => expect(stubs.setStatus).toHaveBeenCalledTimes(2));
   const sent = stubs.setStatus.mock.calls[1]![0];
-  expect(new Date(sent.startsAt).getMonth()).toBe(2);
-  expect(new Date(sent.clearAt).getDate()).toBe(9);
+  expect(new Date(sent.startsAt).getDate()).toBe(14);
+  expect(new Date(sent.clearAt).getDate()).toBe(15);
   expect(sent.minutes).toBeNull();
 });

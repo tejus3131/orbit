@@ -11,7 +11,7 @@ import type { IconName } from './icon-paths';
 const GAP = 4;
 
 /** Below the button, or above when there is no room; always on screen. */
-function place(button: HTMLElement, popup: HTMLElement): void {
+export function place(button: HTMLElement, popup: HTMLElement): void {
   const anchor = button.getBoundingClientRect();
   const { offsetWidth: width, offsetHeight: height } = popup;
   const below = anchor.bottom + GAP;
@@ -23,7 +23,7 @@ function place(button: HTMLElement, popup: HTMLElement): void {
   popup.style.transformOrigin = flip ? 'bottom left' : 'top left';
 }
 
-const POPUP =
+export const POPUP =
   'orb-popup fixed inset-auto m-0 rounded-orb-md border border-orb-line bg-orb-surface-2 text-orb-text shadow-orb-2';
 
 type TriggerProps = {

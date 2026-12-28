@@ -8,7 +8,8 @@ import { getMyStatus, setWorkHours } from '../../lib/status';
 import { useOffline } from '../../lib/use-offline';
 import { OfflineNote } from '../OfflineNote';
 import { Button } from '../ui/Button';
-import { CONTROL, FOCUS } from '../ui/styles';
+import { FOCUS } from '../ui/styles';
+import { TimePicker } from '../ui/TimePicker';
 import { Section } from './Section';
 
 export function WorkHoursSection() {
@@ -82,25 +83,25 @@ export function WorkHoursSection() {
       </p>
       <Show when={loaded()}>
         <div class="mt-orb-3 flex flex-wrap items-center gap-orb-2">
-          <input
-            type="time"
-            aria-label="Work hours start"
-            disabled={offline()}
-            data-orb=""
-            class={[CONTROL, 'h-(--orb-control-md) w-auto border-orb-line-2']}
-            value={start()}
-            onInput={(event) => setStart(event.currentTarget.value)}
-          />
+          <span class="w-28">
+            <TimePicker
+              label="Work hours start"
+              value={start()}
+              optional
+              disabled={offline()}
+              onChange={setStart}
+            />
+          </span>
           <span class="text-orb-text-3">to</span>
-          <input
-            type="time"
-            aria-label="Work hours end"
-            disabled={offline()}
-            data-orb=""
-            class={[CONTROL, 'h-(--orb-control-md) w-auto border-orb-line-2']}
-            value={end()}
-            onInput={(event) => setEnd(event.currentTarget.value)}
-          />
+          <span class="w-28">
+            <TimePicker
+              label="Work hours end"
+              value={end()}
+              optional
+              disabled={offline()}
+              onChange={setEnd}
+            />
+          </span>
           <span role="group" aria-label="Work days" class="flex flex-wrap gap-orb-1">
             <For each={DAYS}>
               {(day) => (
