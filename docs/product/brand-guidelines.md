@@ -4,7 +4,7 @@
 **Status:** Active  
 **Owner:** Tejus Gupta <hello@tejusgupta.dev>  
 **Created:** 2026-11-29  
-**Last verified:** 2026-12-03  
+**Last verified:** 2026-12-28  
 **Describes:** current  
 **Review trigger:** audience, positioning, product promise, or visual identity change; every 6-12 months  
 **Purpose:** The brand source of truth: name, tagline, voice, visual identity, claims.
@@ -151,12 +151,14 @@ Orbit sounds like a thoughtful builder explaining a useful tool to another build
 
 ## 6. Visual identity direction
 
-The provided Orbit emblem is a glossy blue-violet orbital mark. Use it as the recognizable signature, while the surrounding product and editorial design stays legible and calm.
+The Orbit emblem is a glossy butter-yellow orbital mark (`brand/orbit-logo.svg`), in the hue of the app's default theme (`#f4d249`). Preview and production use the same mark; preview is told apart by its name, **Orbit Preview**. Use the mark as the recognizable signature, while the surrounding product and editorial design stays legible and calm.
 
 - Use the supplied mark consistently; do not redraw, stretch, rotate, recolor, or add effects to the approved asset without deliberate design review.
 - Keep enough clear space around the mark and test it on both light and dark backgrounds.
 - Pair the mark with the word **Orbit** in a clean, readable wordmark treatment. Do not rely on the symbol alone where the brand is unfamiliar.
-- Use the repository’s design tokens as the product UI source of truth. The docs currently specify Inter and restrained indigo accents; do not assume the glossy logo means every surface should use gradients, glow, or saturated violet.
+- Use the repository’s design tokens as the product UI source of truth. The docs currently specify Inter and a butter accent; do not assume the glossy logo means every surface should use gradients, glow, or saturated yellow.
+- Butter is too light to read as text or a thin line on white. On light surfaces use it as a fill with dark text, and put the mark on the dark surface wherever it needs a background (home-screen icons, link cards).
+- After changing the artwork, run `node scripts/generate-assets.mjs` and raise `artVersion` in `src/lib/brand.ts`, so installed apps and link previews fetch the new images.
 - Prepare a flat, high-contrast small-size/favicon version if the glossy detail becomes unclear at small sizes. Treat this as an asset adaptation, not an unapproved logo replacement.
 - Give content images descriptive alt text. Use the logo as decorative with empty alt text when adjacent text already says Orbit; use “Orbit” when the mark is the only brand identifier.
 

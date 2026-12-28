@@ -5,13 +5,16 @@
 // manifest during `pnpm dev` too.
 import type { Plugin } from 'vite';
 
-import { brand } from './src/lib/brand';
+import { art, brand } from './src/lib/brand';
 
 /** The manifest object, derived from the brand config. */
 export function manifestFromBrand(): Record<string, unknown> {
+  // Read here and not through `brand`: the build config runs in plain Node,
+  // where import.meta.env does not exist.
+  const name = process.env.VITE_APP_NAME || brand.name;
   return {
-    name: brand.name,
-    short_name: brand.shortName,
+    name,
+    short_name: name,
     description: brand.description,
     // `id` stays what installed copies already have (it defaulted to the
     // old start address), so they update instead of becoming a second app.
@@ -22,9 +25,14 @@ export function manifestFromBrand(): Record<string, unknown> {
     background_color: '#ffffff',
     theme_color: brand.themeColor,
     icons: [
-      { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
-      { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' },
-      { src: '/icons/maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+      { src: art('/icons/icon-192.png'), sizes: '192x192', type: 'image/png' },
+      { src: art('/icons/icon-512.png'), sizes: '512x512', type: 'image/png' },
+      {
+        src: art('/icons/maskable-512.png'),
+        sizes: '512x512',
+        type: 'image/png',
+        purpose: 'maskable',
+      },
     ],
   };
 }

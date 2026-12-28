@@ -3,7 +3,7 @@
 import { Loading, Show } from 'solid-js';
 
 import type { MeProfile } from '../lib/auth';
-import { appName } from '../lib/brand';
+import { appName, art } from '../lib/brand';
 import { AUTH, MCP_DOCS, OPEN } from '../lib/nav/addresses';
 import { buttonClass } from './ui/Button';
 import { FOCUS } from './ui/styles';
@@ -18,7 +18,7 @@ export function PublicHeader(props: { me: () => MeProfile | null }) {
     <header class="sticky top-0 z-40 border-b border-orb-line bg-orb-bg">
       <nav aria-label="Site" class="mx-auto flex h-14 max-w-5xl items-center gap-orb-2 px-orb-4">
         <a href="/" class={`flex min-h-11 items-center gap-orb-2 rounded-orb-sm ${FOCUS}`}>
-          <img src="/icons/icon-192.png" alt="" width="24" height="24" />
+          <img src={art('/icons/icon-192.png')} alt="" width="24" height="24" />
           <span class="text-orb-lg font-semibold tracking-tight text-orb-text">{appName}</span>
         </a>
         <span class="flex-1" />
