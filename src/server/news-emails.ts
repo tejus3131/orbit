@@ -54,11 +54,12 @@ export async function sendNewsEmail(key: string): Promise<{ sent: number; failed
   const nothing = { sent: 0, failed: false };
   if (!env.RESEND_API_KEY || !env.RESEND_FROM) return { sent: 0, failed: true };
   const db = createSupabaseServiceClient();
-  const { data: text } = await db
+  const { data: text, error: textError } = await db
     .from('news_emails')
     .select('subject, html, plain')
     .eq('key', key)
     .maybeSingle();
+  if (textError) return { sent: 0, failed: true };
   if (!text) return nothing;
 
   const { data: test, error: testError } = await db.rpc('claim_news_email_test', { p_key: key });
@@ -66,6 +67,8 @@ export async function sendNewsEmail(key: string): Promise<{ sent: number; failed
   if (test) {
     const copy = { ...text, subject: `[Test] ${text.subject}` };
     const ok = await send(brand.contactEmail, copy, crypto.randomUUID(), null);
+    // A copy nobody got is no copy: without one, the text can't be approved.
+    if (!ok) await db.from('news_emails').update({ tested_at: null }).eq('key', key);
     return { sent: ok ? 1 : 0, failed: !ok };
   }
 
