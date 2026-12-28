@@ -4,6 +4,8 @@
 
 import {
   type ToolDef,
+  CLAIM_TOKEN_PARAM,
+  CLIENT_OP_PARAM,
   LINK_URL_PARAM,
   PAGE_PARAMS,
   STATUS_PARAM,
@@ -241,6 +243,7 @@ export const boardsTools: ToolDef[] = [
           description:
             'Pull requests, issues or pages. If another open card of the board has one of them, the call fails with ORB_CONFLICT and no card is made.',
         },
+        client_op: CLIENT_OP_PARAM,
       },
       required: ['list_id', 'title'],
       additionalProperties: false,
@@ -273,6 +276,18 @@ export const boardsTools: ToolDef[] = [
           items: { type: 'string', format: 'uuid' },
           description: 'Full replacement set of tag ids (see list_tags); like the web app.',
         },
+        expected: {
+          type: 'object',
+          properties: {
+            title: { type: 'string' },
+            description: { type: 'string' },
+            priority: { type: 'string' },
+          },
+          additionalProperties: false,
+          description:
+            'What you read before you decided, for a field you change. If someone changed it since, the call fails with ORB_CONFLICT and theirs stays: read the card again.',
+        },
+        claim_token: CLAIM_TOKEN_PARAM,
       },
       required: ['card_id'],
       additionalProperties: false,
