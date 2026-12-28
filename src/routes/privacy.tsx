@@ -20,7 +20,7 @@ export default function PrivacyPolicy() {
         `${brand.name} is free. In return we record how it is used, linked to your account once you accept.`,
         'We do not send what you write to analytics, we do not sell data, and we show no ads.',
         'You can export your data, delete your account and turn recording off yourself.',
-        'Usage records are kept for up to a year, screen recordings for up to 30 days.',
+        'Usage records are kept for up to a year, screen recordings for up to 30 days. They outlast your account, unless you ask us to delete them.',
       ]}
       contents={[
         'Who we are',
