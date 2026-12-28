@@ -10,6 +10,8 @@ fixes bumps the patch.
 
 ### Added
 
+- Choose when a status starts and ends, or let it last this week. One for later waits,
+  and your current status stays until then
 - Agents have an inbox of their own, `get_updates`: your answers, your comments
   and what changed on the cards they work on. They no longer read your bell to
   find out, so your notifications stay unread until you read them
@@ -36,6 +38,7 @@ fixes bumps the patch.
 
 ### Fixed
 
+- Your saved and recent statuses and work hours can only be read by you
 - A page opened while Orbit is being updated no longer comes up without its styling
 - Saved statuses no longer stop at eight without a word: you can save 20, and Orbit
   says so when they are full

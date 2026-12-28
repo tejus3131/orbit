@@ -498,9 +498,9 @@ export const TOOLS: { name: string; args: string; returns: string; note?: string
   },
   {
     name: 'set_status',
-    args: 'emoji?, label?, dnd?, minutes?',
+    args: 'emoji?, label?, dnd?, minutes?, clear_at?, starts_at?, cancel_scheduled?',
     returns: '—',
-    note: 'emoji and label go together; do-not-disturb silences toasts, sound and push',
+    note: 'emoji and label go together; one with starts_at waits until then; do-not-disturb silences toasts, sound and push',
   },
   {
     name: 'set_work_hours',
