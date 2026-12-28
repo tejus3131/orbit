@@ -40,6 +40,7 @@ was last verified against the code. The rules are in
 ## `rfcs/` — proposals and their outcomes
 
 - [Offline model](./rfcs/2026-12-offline-model.md) — the capability matrix, conflict policy, queue semantics, and queued-data security for offline edits (card #143, accepted as ADR-0022)
+- [Automations and sprints](./rfcs/2026-12-automations-and-sprints.md) — GitHub events move cards, cards start agents, and where sprints fit (in review)
 - [Realtime transport v2](./rfcs/2026-12-realtime-transport-v2.md) — typed broadcast events on one board topic + one workspace topic per viewer (card #133); direction agreed, spike pending
 - [UI redesign foundations](./rfcs/2026-12-ui-redesign-foundations.md) — theme engine, tokens, and the technical foundations under the redesign journeys (card #165); proposed
 
