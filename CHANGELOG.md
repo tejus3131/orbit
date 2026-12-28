@@ -36,7 +36,9 @@ fixes bumps the patch.
 
 ### Fixed
 
-- Opening a card right after an update of Orbit no longer fails with “You're offline”
+||||||| c1bb29ea
+
+- A page opened while Orbit is being updated no longer comes up without its styling
 - Saved statuses no longer stop at eight without a word: you can save 20, and Orbit
   says so when they are full
 - Saving works in a tab that was open while Orbit was updated
@@ -46,6 +48,7 @@ fixes bumps the patch.
   the answer buttons come. It says “Checking…” in their place, and nothing jumps
 - When your AI app can't count your clicks as yours, the panel now says so,
   instead of asking you to turn on a setting that may already be on
+- Opening a card right after an update of Orbit no longer fails with “You're offline”
 
 ## [0.5.0] - 2026-12-26
 
