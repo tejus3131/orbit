@@ -975,7 +975,7 @@ export const CASES: Record<string, ToolCases> = {
       // with ORB_VALIDATION instead of round-tripping.
       code: 'VALIDATION',
     },
-    scope: { args: () => ({ emoji: '🚀' }), token: 'none', code: 'OUT_OF_SCOPE' },
+    scope: { args: () => ({ emoji: '🚀', label: 'x' }), token: 'none', code: 'OUT_OF_SCOPE' },
   },
   set_card_status: {
     happy: {

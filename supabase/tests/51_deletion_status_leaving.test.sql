@@ -81,7 +81,9 @@ select is(
 -- get_my_status keeps the old user_status shape, presets included.
 insert into public.status_settings (account_id, presets, work_start, work_end)
 values ('51000000-0000-0000-0000-000000000002',
-        '[{"emoji":"☕","label":"focus","dnd":false}]'::jsonb, '09:00', '17:00');
+        '[{"emoji":"☕","label":"focus","dnd":false}]'::jsonb, '09:00', '17:00')
+on conflict (account_id) do update set presets = excluded.presets,
+  work_start = excluded.work_start, work_end = excluded.work_end;
 select is(
   pg_temp.as_val('51000000-0000-0000-0000-000000000002',
     $$select (public.get_my_status()) ->> 'emoji'$$),
@@ -122,11 +124,11 @@ select is(
 -- Leaving takes the status off that seat: do not disturb must not go on
 -- silencing from a workspace left behind. A return wears today's status.
 select pg_temp.as_user('51000000-0000-0000-0000-000000000003',
-  $$select public.set_my_status('{"emoji":"x","dnd":true}')$$);
+  $$select public.set_my_status('{"emoji":"x","label":"x","dnd":true}')$$);
 select public.end_membership('51000000-0000-0000-0000-0000000000bb',
                              '51000000-0000-0000-0000-000000000003');
 select pg_temp.as_user('51000000-0000-0000-0000-000000000003',
-  $$select public.set_my_status('{"emoji":"y","dnd":false}')$$);
+  $$select public.set_my_status('{"emoji":"y","label":"y","dnd":false}')$$);
 select is(
   (select count(*)::int from public.teams
     where kind = 'person' and account_id = '51000000-0000-0000-0000-000000000003'

@@ -93,7 +93,7 @@ export const notificationsTools: ToolDef[] = [
   {
     name: 'set_status',
     effect: 'changes',
-    description: 'Set your status (emoji, short text, do-not-disturb). Clear with empty values.',
+    description: 'Set your status: an emoji and a short text, both, and do-not-disturb. Clear it by leaving both out.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -136,13 +136,19 @@ export const notificationsTools: ToolDef[] = [
     name: 'save_status_preset',
     effect: 'changes',
     description:
-      'Save a status to pick again later (up to 8). It does not set it: use set_status for that.',
+      'Save a status to pick again later (up to 20). It does not set it: use set_status for that.',
     inputSchema: {
       type: 'object',
       properties: {
         emoji: { type: 'string', maxLength: 4 },
         label: { type: 'string', maxLength: 60 },
         dnd: { type: 'boolean' },
+        minutes: {
+          type: 'integer',
+          minimum: 1,
+          maximum: 10080,
+          description: 'How long it lasts when picked. Omit for no limit.',
+        },
       },
       required: ['emoji', 'label'],
       additionalProperties: false,
