@@ -30,7 +30,7 @@ const COLUMNS: { name: string; cards: SampleCard[] }[] = [
 
 export function BoardPreview() {
   return (
-    <figure class="mx-auto w-full max-w-4xl">
+    <figure class="mx-auto w-full max-w-5xl">
       <div
         role="img"
         aria-label="A board with three lists, To do, In progress and Done. An AI agent has left a comment on one card, marked as written via an agent."
@@ -45,12 +45,12 @@ export function BoardPreview() {
                   { 'max-sm:hidden': column.name !== 'In progress' },
                 ]}
               >
-                <p class="text-orb-sm font-semibold text-orb-text-2">{column.name}</p>
+                <p class="text-orb-base font-semibold text-orb-text-2">{column.name}</p>
                 <For each={column.cards}>
                   {(card) => (
                     <div class="rounded-orb-md border border-orb-line bg-orb-surface p-orb-3 shadow-orb-1">
-                      <p class="text-orb-md text-orb-text">{card.title}</p>
-                      <div class="mt-orb-2 flex items-center justify-between text-orb-xs text-orb-text-3">
+                      <p class="text-orb-base text-orb-text sm:text-orb-lg">{card.title}</p>
+                      <div class="mt-orb-2 flex items-center justify-between text-orb-sm text-orb-text-3">
                         <span class="flex items-center gap-orb-1">
                           <Show when={card.done}>
                             <Icon name="check-circle" />
@@ -65,7 +65,7 @@ export function BoardPreview() {
                   )}
                 </For>
                 <Show when={column.name === 'In progress'}>
-                  <div class="rounded-orb-md border border-orb-line bg-orb-bg p-orb-3 text-orb-sm text-orb-text-2">
+                  <div class="rounded-orb-md border border-orb-line bg-orb-bg p-orb-3 text-orb-base text-orb-text-2">
                     <p class="flex items-center gap-orb-1 font-medium text-orb-text">
                       <Icon name="chat-circle" />
                       Priya’s agent

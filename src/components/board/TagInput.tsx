@@ -71,7 +71,7 @@ export function TagInput(props: {
   return (
     <div class="relative" onClick={(event) => event.stopPropagation()}>
       <input
-        class="w-28 rounded-full border border-dashed border-neutral-300 bg-transparent px-2 py-0.5 text-[11px] dark:border-neutral-700"
+        class="w-28 rounded-full border border-dashed border-neutral-300 bg-transparent px-2 py-0.5 text-orb-xs dark:border-neutral-700"
         placeholder="+ tag…"
         value={draft()}
         onInput={(event) => {
@@ -117,7 +117,7 @@ export function TagInput(props: {
               >
                 #{tag.name}
                 <Show when={tag.description}>
-                  <span class="ml-1 text-[10px] text-neutral-400">— {tag.description}</span>
+                  <span class="ml-1 text-orb-xs text-neutral-400">— {tag.description}</span>
                 </Show>
               </button>
             )}
@@ -133,7 +133,7 @@ export function TagInput(props: {
                     void add(creating()!);
                   }}
                 >
-                  <p class="text-[11px] font-semibold text-neutral-500 dark:text-neutral-300">
+                  <p class="text-orb-xs font-semibold text-neutral-500 dark:text-neutral-300">
                     New tag #{creating()}
                   </p>
                   <input
@@ -147,13 +147,13 @@ export function TagInput(props: {
                     <button
                       type="submit"
                       disabled={busy()}
-                      class="rounded-md bg-orb-accent px-2 py-1 text-[11px] font-semibold text-orb-on-accent hover:bg-orb-accent-hover disabled:opacity-50"
+                      class="rounded-md bg-orb-accent px-2 py-1 text-orb-xs font-semibold text-orb-on-accent hover:bg-orb-accent-hover disabled:opacity-50"
                     >
                       {busy() ? 'Creating…' : 'Create & add'}
                     </button>
                     <button
                       type="button"
-                      class="text-[11px] font-medium text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-300"
+                      class="text-orb-xs font-medium text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-300"
                       onClick={() => setCreating(null)}
                     >
                       Cancel

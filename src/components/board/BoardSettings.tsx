@@ -389,7 +389,7 @@ export function BoardSettings(props: {
                       <span class="block truncate text-sm font-medium">
                         @{team.name}
                         <Show when={team.members.some((m) => m.role === 'admin')}>
-                          <span class="ml-1 text-[10px] font-normal text-neutral-400">
+                          <span class="ml-1 text-orb-xs font-normal text-neutral-400">
                             · {team.members.filter((m) => m.role === 'admin').length} admin
                             {team.members.filter((m) => m.role === 'admin').length === 1 ? '' : 's'}
                           </span>
@@ -480,7 +480,7 @@ export function BoardSettings(props: {
               {(card) => (
                 <li class="flex items-center gap-2 rounded-lg border border-neutral-200 px-3 py-2 text-xs dark:border-neutral-700">
                   <span class="min-w-0 flex-1">
-                    <span class="rounded bg-neutral-100 px-1 font-mono text-[10px] text-neutral-500 dark:bg-neutral-800">
+                    <span class="rounded bg-neutral-100 px-1 font-mono text-orb-xs text-neutral-500 dark:bg-neutral-800">
                       #{card.number ?? '–'}
                     </span>{' '}
                     <span class="font-medium">{card.title}</span>

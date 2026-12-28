@@ -56,23 +56,31 @@ export default function Landing() {
           unsanitized data. */}
         {/* eslint-disable-next-line solid/no-innerhtml */}
         <script type="application/ld+json" innerHTML={landingJsonLd()} />
-        <div class="mx-auto flex max-w-5xl flex-col items-center px-orb-4 pt-12 text-center sm:pt-20">
-          <p class="text-orb-base font-medium text-orb-accent-text">{brand.tagline}</p>
-          <h1 class="mt-orb-3 max-w-2xl text-3xl font-semibold tracking-tight text-balance sm:text-5xl">
-            Work moves better when everyone shares the same context.
-          </h1>
-          <p class="mt-orb-4 mb-orb-6 max-w-xl text-orb-lg text-pretty text-orb-text-2">
-            {brand.name} brings your team’s boards, conversations and AI agents together in one
-            workspace, with permissions and activity built in.
-          </p>
-          {cta()}
-          <div class="mt-12 w-full">
-            <BoardPreview />
+        <div class="relative isolate overflow-hidden">
+          <div aria-hidden="true" class="orb-sky" />
+          <div class="mx-auto flex max-w-5xl flex-col items-center px-orb-4 pt-16 pb-16 text-center sm:pt-24 sm:pb-20">
+            <p class="text-lg font-medium text-balance text-orb-accent-text">{brand.tagline}</p>
+            <h1 class="mt-orb-4 max-w-4xl text-4xl font-semibold tracking-tight text-balance sm:text-6xl">
+              Work moves better when everyone shares the same context.
+            </h1>
+            <p class="mt-orb-5 mb-orb-6 max-w-2xl text-lg leading-relaxed text-pretty text-orb-text-2 sm:text-xl">
+              {brand.name} brings your team’s boards, conversations and AI agents together in one
+              workspace, with permissions and activity built in.
+            </p>
+            {cta()}
+            <div class="mt-14 w-full sm:mt-20">
+              <BoardPreview />
+            </div>
           </div>
         </div>
         <LandingSections />
-        <section aria-label="Get started" class="px-orb-4 pb-16 text-center">
-          <h2 class="mb-orb-4 text-orb-xl font-semibold tracking-tight">Put your work in orbit.</h2>
+        <section
+          aria-label="Get started"
+          class="relative isolate overflow-hidden border-t border-orb-line px-orb-4 py-20 text-center sm:py-28"
+        >
+          <div aria-hidden="true" class="orb-sky" />
+          <h2 class="text-3xl font-semibold tracking-tight sm:text-5xl">Put your work in orbit.</h2>
+          <p class="mt-orb-4 mb-orb-6 text-lg text-orb-text-2">Free to use. No new password.</p>
           {cta()}
         </section>
       </main>

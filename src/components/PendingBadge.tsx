@@ -11,7 +11,7 @@ export function PendingBadge(props: { when: boolean; class?: string }) {
       <span
         title="Syncing — will save when you're back online"
         class={[
-          'inline-flex items-center gap-1 rounded-full bg-neutral-100 px-1.5 py-0.5 text-[10px] font-medium text-neutral-500 dark:bg-neutral-800 dark:text-neutral-400',
+          'inline-flex items-center gap-1 rounded-full bg-neutral-100 px-1.5 py-0.5 text-orb-xs font-medium text-neutral-500 dark:bg-neutral-800 dark:text-neutral-400',
           props.class ?? '',
         ]}
       >
