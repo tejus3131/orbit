@@ -769,3 +769,8 @@ body:has(.orb-frame[data-left-over='true']) .orb-conn {
   width: 100%;
   flex: 1 0 auto;
 }
+
+/* The browser's own checkboxes, radios and sliders follow the workspace too. */
+:root {
+  accent-color: var(--orb-accent-strong);
+}

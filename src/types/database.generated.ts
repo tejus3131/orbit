@@ -737,6 +737,26 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"person_prefs": {
+                  Row: {
+                    "colour": number | null,"team_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "colour"?: number | null,"team_id": string
+                  }
+                  Update: {
+                    "colour"?: number | null,"team_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "person_prefs_team_id_fkey"
+      columns: ["team_id"]
+isOneToOne: true
+      referencedRelation: "teams"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"push_subscriptions": {
                   Row: {
                     "auth": string,"created_at": string,"endpoint": string,"id": string,"p256dh": string,"user_id": string
@@ -973,14 +993,14 @@ isOneToOne: true
                   ]
                 },"workspaces": {
                   Row: {
-                    "board_creation": string,"created_at": string,"id": string,"invite_domains": (string)[],"name": string,"slug": string
+                    "board_creation": string,"colour": number,"created_at": string,"id": string,"invite_domains": (string)[],"name": string,"slug": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "board_creation"?: string,"created_at"?: string,"id"?: string,"invite_domains"?: (string)[],"name": string,"slug": string
+                    "board_creation"?: string,"colour"?: number,"created_at"?: string,"id"?: string,"invite_domains"?: (string)[],"name": string,"slug": string
                   }
                   Update: {
-                    "board_creation"?: string,"created_at"?: string,"id"?: string,"invite_domains"?: (string)[],"name"?: string,"slug"?: string
+                    "board_creation"?: string,"colour"?: number,"created_at"?: string,"id"?: string,"invite_domains"?: (string)[],"name"?: string,"slug"?: string
                   }
                   Relationships: [
                     
@@ -1673,8 +1693,14 @@ isOneToOne: false
 "set_my_status":
 { Args: { "p_arg": Json }; Returns: undefined
                            },
+"set_my_workspace_colour":
+{ Args: { "p_colour": number,"p_workspace_id": string }; Returns: undefined
+                           },
 "set_news_emails":
 { Args: { "p_on": boolean }; Returns: undefined
+                           },
+"set_workspace_colour":
+{ Args: { "p_colour": number,"p_workspace_id": string }; Returns: undefined
                            },
 "set_workspace_role":
 { Args: { "p_account_id": string,"p_role": string,"p_workspace_id": string }; Returns: undefined

@@ -140,6 +140,26 @@ export async function updateInviteDomains(
   return true;
 }
 
+/** Set the workspace's default colour (owners only), or your own for it; null
+ *  goes back to the default. A hue, 0 to 359 (ADR-0035). */
+export async function saveWorkspaceColour(
+  workspaceId: string,
+  kind: 'default' | 'mine',
+  hue: number | null,
+): Promise<boolean> {
+  'use server';
+  const supabase = createSupabaseRequestClient();
+  if (!UUID.test(workspaceId)) throw new Error('Invalid workspace');
+  if (!(await requireUser(supabase))) throw new Error('You need to sign in first');
+  // The database checks who may change which one, and the number.
+  const { error } = await supabase.rpc(
+    kind === 'default' ? 'set_workspace_colour' : 'set_my_workspace_colour',
+    { p_workspace_id: workspaceId, p_colour: hue as number },
+  );
+  if (error) throw orbitFromPostgrest(error) ?? new Error('Could not save that colour');
+  return true;
+}
+
 /** Delete a workspace (owners only). Everything inside goes with it. */
 export async function deleteWorkspace(workspaceId: string): Promise<boolean> {
   'use server';

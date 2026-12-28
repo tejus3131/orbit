@@ -5,17 +5,40 @@ import { For, Show, createUniqueId } from 'solid-js';
 import { HUE_PRESETS, themeVars } from '../../lib/accent';
 import { Icon } from './Icon';
 
+/** A colour that is only shown, with its name. */
+export function Swatch(props: { hue: number }) {
+  return (
+    <span class="inline-flex items-center gap-orb-2 text-orb-sm text-orb-text-2">
+      <span
+        aria-hidden="true"
+        class="size-5 rounded-orb-full"
+        style={{ 'background-color': themeVars(props.hue)['--orb-accent'] }}
+      />
+      {HUE_PRESETS.find((preset) => preset.hue === props.hue)?.name ?? `Hue ${props.hue}`}
+    </span>
+  );
+}
+
 export function ColorPicker(props: {
   label: string;
+  /** The words above say it already: keep the name for screen readers. */
+  labelHidden?: boolean;
   value: number;
+  /** Every step, also while the slider moves. */
   onChange: (hue: number) => void;
+  /** The choice is made: a preset, or the slider let go. */
+  onCommit?: (hue: number) => void;
   /** Set when picking is not possible right now, and say why. */
   disabledReason?: string;
 }) {
   const name = createUniqueId();
   return (
     <fieldset disabled={props.disabledReason !== undefined} class="disabled:opacity-50">
-      <legend class="mb-orb-2 text-orb-xs font-medium text-orb-text-2">{props.label}</legend>
+      <legend
+        class={props.labelHidden ? 'sr-only' : 'mb-orb-2 text-orb-xs font-medium text-orb-text-2'}
+      >
+        {props.label}
+      </legend>
       <div class="flex flex-wrap gap-orb-2">
         <For each={HUE_PRESETS}>
           {(preset) => (
@@ -26,7 +49,10 @@ export function ColorPicker(props: {
                 name={name}
                 aria-label={preset.name}
                 checked={props.value === preset.hue}
-                onChange={() => props.onChange(preset.hue)}
+                onChange={() => {
+                  props.onChange(preset.hue);
+                  props.onCommit?.(preset.hue);
+                }}
                 class="peer sr-only"
               />
               <span
@@ -50,6 +76,7 @@ export function ColorPicker(props: {
           max="359"
           value={props.value}
           onInput={(event) => props.onChange(Number(event.currentTarget.value))}
+          onChange={(event) => props.onCommit?.(Number(event.currentTarget.value))}
           class="accent-orb-accent-strong"
         />
         <output class="w-8 tabular-nums">{props.value}</output>

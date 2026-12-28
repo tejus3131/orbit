@@ -133,9 +133,8 @@ export function PushSetup() {
             Stay in the loop
           </p>
           <p class="text-neutral-500 dark:text-neutral-400">
-            Turn on notifications — mentions, assignments, and access requests find you even when
-            {appName}
-            is closed.
+            Turn on notifications — mentions, assignments, and access requests find you even when{' '}
+            {appName} is closed.
           </p>
           <div class="flex gap-2">
             <button

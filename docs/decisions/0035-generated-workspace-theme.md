@@ -1,8 +1,8 @@
 # ADR-0035: The theme is generated from one hue per workspace
 
-**Status:** Accepted · **Date:** 2026-12-08 · **RFC:** [UI foundations](../rfcs/2026-12-ui-redesign-foundations.md) · **Implementation:** partial (the hue is not stored or applied to screens yet)
+**Status:** Accepted · **Date:** 2026-12-08 · **RFC:** [UI foundations](../rfcs/2026-12-ui-redesign-foundations.md) · **Implementation:** done
 
-**Type:** Decision · **Owner:** Tejus Gupta · **Describes:** target · **Last verified:** 2026-12-08
+**Type:** Decision · **Owner:** Tejus Gupta · **Describes:** target · **Last verified:** 2026-12-28
 
 ## Context
 
@@ -28,6 +28,11 @@ hand-written set cannot do.
 - **Elevation and motion:** modelled on Material 3: three shadow levels,
   lighter surfaces higher up in dark, arrivals slower than exits. No ripple.
 - **Icons:** Phosphor duotone, drawings copied into one component.
+
+**Where it is kept:** `workspaces.colour` for the default (a trigger on the
+column lets only the owner change it) and `person_prefs.colour` for a person's
+own, which nobody else can read. Pages without a workspace in their address stay
+in butter.
 
 The values live in the RFC and `src/styles/tokens.css`. The `--orb-*`
 prefix (ADR-0018) and "components read tokens, never hardcode" stay.
