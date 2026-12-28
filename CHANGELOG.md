@@ -12,6 +12,8 @@ fixes bumps the patch.
 
 - Choose when a status starts and ends, or let it last this week. One for later waits,
   and your current status stays until then
+- Days and times are picked in Orbit's own calendar and list, in a status and in your
+  work hours. You can also type a time, like “9” or “2:30 pm”
 - Agents have an inbox of their own, `get_updates`: your answers, your comments
   and what changed on the cards they work on. They no longer read your bell to
   find out, so your notifications stay unread until you read them

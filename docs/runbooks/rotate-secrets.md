@@ -130,8 +130,9 @@ works.
 ### SUPABASE_ACCESS_TOKEN (quarterly)
 
 1. Supabase dashboard → Account → Access Tokens → generate a new token.
-   Give it the minimum scopes ci-cd.md records (Migrations + Edge
-   Functions read-write on both projects) if the token UI offers scoping.
+   Give it the minimum scopes ci-cd.md records (Migrations, Edge
+   Functions, Auth config and Project settings, all read and write, on both
+   projects) if the token UI offers scoping.
    Otherwise it's account-wide; note that in the reminder.
 2. Update the secret in **both** the `preview` and `production`
    environments (it's the same value in both).
