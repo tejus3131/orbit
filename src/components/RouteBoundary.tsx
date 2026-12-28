@@ -31,6 +31,7 @@ import {
 } from '../lib/errors/status-variant';
 import { signInHref } from '../lib/next-path';
 import { routeNameOf } from '../lib/route-name';
+import { swPageFailed } from '../lib/sw-update';
 
 // Kept as this module's export (the tests import it from here): the
 // stable route names live in src/lib/route-name.ts now that the client
@@ -44,6 +45,8 @@ function RouteError(props: { variant: StatusVariant; error: () => unknown; reset
   const location = useLocation();
   const errorId = crypto.randomUUID();
   onSettled(() => {
+    // An old tab after a release: the update is the likeliest cure.
+    if (props.variant === '500' || props.variant === 'offline') swPageFailed();
     // The sanitized report (card #122): name, code, route pattern,
     // release and this ID — never the message.
     reportClientError({

@@ -228,9 +228,13 @@ losing what I'm doing."
   reload replays card ops on the next boot, so closing the tab offline
   is safe and stays quiet.
 - **Updates** (`src/lib/sw-update.ts`): a new worker installs and
-  **waits**. It's applied on the next navigation when the outbox is
-  empty, or right away if the user clicks "Update now"
-  (`SwUpdateChip.tsx`). There's one guarded reload per version per tab.
+  **waits**. The tab applies it by itself on the next navigation, or once
+  it has been hidden for 10 seconds, as long as no edit is in flight and no
+  form, dialog or editor is in use. "Update now" (`SwUpdateChip.tsx`) skips
+  the wait. Other open tabs reload at their own next safe moment, and keep
+  working until then: the worker keeps the chunks of the last two builds. A
+  page that fails to load, or misses a chunk the server no longer has, takes
+  the update at once. There's one guarded reload per version per tab.
 
 ## Data
 
