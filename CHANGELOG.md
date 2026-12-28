@@ -41,7 +41,6 @@ fixes bumps the patch.
 ### Fixed
 
 - Your saved and recent statuses and work hours can only be read by you
-  ||||||| c1bb29ea
 - A page opened while Orbit is being updated no longer comes up without its styling
 - Saved statuses no longer stop at eight without a word: you can save 20, and Orbit
   says so when they are full
