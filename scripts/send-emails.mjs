@@ -48,12 +48,20 @@ async function send(name) {
     'CF-Access-Client-Id': environment.CF_ACCESS_CLIENT_ID,
     'CF-Access-Client-Secret': environment.CF_ACCESS_CLIENT_SECRET,
   };
-  const response = await fetch(`${sender.url}/api/emails/send?key=${name}`, {
-    method: 'POST',
-    headers: { Origin: sender.url, ...access },
-    signal: AbortSignal.timeout(120_000),
-  });
-  return response.json().catch(() => ({ failed: true }));
+  // Right after a deploy the version before can still answer, with a page.
+  for (let tries = 1; ; tries++) {
+    const answer = await fetch(`${sender.url}/api/emails/send?key=${name}`, {
+      method: 'POST',
+      headers: { Origin: sender.url, ...access },
+      signal: AbortSignal.timeout(120_000),
+    })
+      .then(async (response) => ({ status: response.status, text: await response.text() }))
+      .catch(() => ({ status: 'no answer', text: '' }));
+    if (answer.text.startsWith('{"more":')) return JSON.parse(answer.text);
+    console.log(`${name}: the app is not ready to send (${answer.status})`);
+    if (tries === 6) return { more: false, failed: true };
+    await sleep(10_000);
+  }
 }
 
 async function testCopy(name) {
@@ -67,7 +75,8 @@ async function testCopy(name) {
       where public.news_emails.approved_at is null
     returning key`);
   if (!row) return console.log(`${name}: approved before, so it stays as it was`);
-  if ((await send(name)).failed) throw new Error(`${name}: the test copy was not sent`);
+  const { more, failed } = await send(name);
+  if (failed || !more) throw new Error(`${name}: the test copy was not sent`);
   console.log(`${name}: a test copy is on its way to ${sender.contactEmail}`);
 }
 
