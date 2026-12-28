@@ -20,8 +20,15 @@
 import { readOrbitError } from './errors/catalogue';
 import { isNetworkFailure, OFFLINE_MESSAGE } from './errors/network';
 
+export const UPDATED_MESSAGE = 'Orbit was updated. Reload the page, then try again.';
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null;
+
 export function errorMessage(cause: unknown, fallback = 'Something went wrong'): string {
   if (isNetworkFailure(cause)) return OFFLINE_MESSAGE;
+  // The function is gone from the version that answered: this tab is too old.
+  if (isRecord(cause) && cause.unknownFunction === true) return UPDATED_MESSAGE;
   const orbit = readOrbitError(cause);
   if (orbit && orbit.message) return orbit.message;
   if (cause instanceof Error) return cause.message || fallback;
