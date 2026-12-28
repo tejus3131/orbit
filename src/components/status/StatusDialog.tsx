@@ -18,7 +18,17 @@ import { Dialog } from '../ui/Dialog';
 import { Field } from '../ui/Input';
 import { Select } from '../ui/Select';
 import { EmojiPicker } from './EmojiPicker';
-import { CLEAR_AFTER, KEEP, afterLabel, minutesFor } from './clear-after';
+import { TimeFields } from './TimeFields';
+import {
+  CLEAR_AFTER,
+  CUSTOM,
+  KEEP,
+  afterLabel,
+  firstTimes,
+  minutesFor,
+  momentLabel,
+  readTimes,
+} from './clear-after';
 import { SUGGESTED, groupsOf } from './to-pick';
 
 export function StatusDialog(props: { onClose: () => void }) {
@@ -32,7 +42,10 @@ export function StatusDialog(props: { onClose: () => void }) {
   // Saving an expiring status must not quietly make it permanent.
   const clearAt = current?.clearAt ?? null;
   const running = clearAt !== null && Date.parse(clearAt) > Date.now();
-  const [after, setAfter] = createSignal(running ? KEEP.value : '');
+  const [after, setAfter] = createSignal(running ? KEEP : '');
+  const first = firstTimes();
+  const [start, setStart] = createSignal(first.start);
+  const [end, setEnd] = createSignal(first.end);
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal<string | null>(null);
 
@@ -40,15 +53,25 @@ export function StatusDialog(props: { onClose: () => void }) {
   const label = () => text().trim();
   const empty = () => !emoji() && !text();
   const complete = () => Boolean(emoji() && label());
+  /** The chosen start and end, or what is wrong with them. */
+  const times = () => (after() === CUSTOM.value && !empty() ? readTimes(start(), end()) : null);
+  const problem = () => {
+    const now = times();
+    return now && 'problem' in now ? now.problem : null;
+  };
+  const willWait = () => {
+    const now = times();
+    return Boolean(now && 'startsAt' in now && now.startsAt);
+  };
   const cannotSave = () =>
-    offline() || busy() || !(complete() || (empty() && (dnd() || hasStatus)));
-  /** What "Save for later" would save; the time left of a running status is
-   *  no choice to repeat. */
+    offline() || busy() || problem() !== null || !(complete() || (empty() && (dnd() || hasStatus)));
+  /** What "Save for later" would save; the time left of a running status and a
+   *  chosen day are no choice to repeat. */
   const typed = (): StatusPreset => ({
     emoji: emoji(),
     label: label(),
     dnd: dnd(),
-    after: after() === KEEP.value ? '' : after(),
+    after: after() === KEEP || after() === CUSTOM.value ? '' : after(),
   });
   const alreadySaved = () => {
     const now = typed();
@@ -63,7 +86,8 @@ export function StatusDialog(props: { onClose: () => void }) {
     );
   };
   const choices = () => {
-    const known = running ? [KEEP, ...CLEAR_AFTER] : CLEAR_AFTER;
+    const keep = running ? [{ value: KEEP, label: `Until ${momentLabel(clearAt!)}` }] : [];
+    const known = [...keep, ...CLEAR_AFTER, CUSTOM];
     // An agent can save any number of minutes.
     return known.some((one) => one.value === after())
       ? known
@@ -98,8 +122,11 @@ export function StatusDialog(props: { onClose: () => void }) {
         onSubmit={(event) => {
           event.preventDefault();
           if (cannotSave()) return;
-          const minutes = empty() ? null : minutesFor(after(), new Date(), clearAt);
-          void run(() => setStatus({ ...typed(), minutes }), true);
+          // Read again: the start or the end may have passed since.
+          const chosen = times();
+          if (chosen && 'problem' in chosen) return setError(chosen.problem);
+          const minutes = empty() || chosen ? null : minutesFor(after(), new Date(), clearAt);
+          void run(() => setStatus({ ...typed(), minutes, ...chosen }), true);
         }}
       >
         <div class="flex items-center gap-orb-1 rounded-orb-sm border border-orb-line-2 bg-orb-surface px-orb-1 py-orb-1 focus-within:border-orb-accent-strong">
@@ -178,14 +205,17 @@ export function StatusDialog(props: { onClose: () => void }) {
               {emoji() ? 'Add a text to go with it.' : 'Add an emoji to go with it.'}
             </p>
           </Show>
-          <Field label="Clear after">
-            <Select
-              aria-label="Clear after"
-              value={after()}
-              options={choices()}
-              onChange={setAfter}
-            />
+          <Field label="Duration">
+            <Select aria-label="Duration" value={after()} options={choices()} onChange={setAfter} />
           </Field>
+          <Show when={after() === CUSTOM.value}>
+            <TimeFields start={start()} end={end()} onStart={setStart} onEnd={setEnd} />
+            <Show when={problem()}>
+              <p role="alert" class="text-orb-sm text-orb-danger">
+                {problem()}
+              </p>
+            </Show>
+          </Show>
         </Show>
         <label class="flex min-h-6 items-center gap-orb-2">
           <input
@@ -198,6 +228,29 @@ export function StatusDialog(props: { onClose: () => void }) {
           Do not disturb (silences notifications)
         </label>
 
+        <Show when={myStatus()?.scheduled}>
+          {(waiting) => (
+            <div class="flex items-center gap-orb-2 rounded-orb-sm bg-orb-bg-2 py-orb-1 pr-orb-1 pl-orb-2 text-orb-sm">
+              <span>{waiting().emoji}</span>
+              <span class="min-w-0 flex-1">
+                <span class="font-medium">{waiting().label}</span>
+                <span class="text-orb-text-2">
+                  {` starts ${momentLabel(waiting().startsAt)}`}
+                  {waiting().clearAt ? `, ends ${momentLabel(waiting().clearAt!)}` : ''}
+                  {willWait() ? '. The new one replaces it.' : ''}
+                </span>
+              </span>
+              <IconButton
+                icon="x"
+                size="sm"
+                label={`Cancel the scheduled status ${waiting().label ?? ''}`}
+                disabled={offline() || busy()}
+                onClick={() => void run(() => setStatus({ cancelScheduled: true }), false)}
+              />
+            </div>
+          )}
+        </Show>
+
         <OfflineNote />
         <Show when={error()}>
           <p role="alert" class="text-orb-sm text-orb-danger">
@@ -205,7 +258,7 @@ export function StatusDialog(props: { onClose: () => void }) {
           </p>
         </Show>
         <div class="flex flex-wrap items-center justify-end gap-orb-2">
-          <Show when={complete()}>
+          <Show when={complete() && after() !== CUSTOM.value}>
             <Button
               variant="ghost"
               disabled={offline() || busy() || alreadySaved()}
@@ -229,7 +282,7 @@ export function StatusDialog(props: { onClose: () => void }) {
             </Button>
           </Show>
           <Button type="submit" disabled={cannotSave()}>
-            Save
+            {willWait() ? 'Schedule' : 'Save'}
           </Button>
         </div>
       </form>

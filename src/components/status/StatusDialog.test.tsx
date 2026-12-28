@@ -70,3 +70,30 @@ it('fills the field from a row, with its time and do not disturb', async () => {
     minutes: 45,
   });
 });
+
+it('schedules one for a chosen time, and can cancel it', async () => {
+  const later = new Date(Date.now() + 3 * 86_400_000).toISOString();
+  Object.assign(stubs.mine as object, {
+    scheduled: { emoji: '🌴', label: 'On holiday', dnd: true, startsAt: later, clearAt: null },
+  });
+  render(() => <StatusDialog onClose={() => {}} />);
+  fireEvent.click(button('Cancel the scheduled status On holiday'));
+  await waitFor(() => expect(stubs.setStatus).toHaveBeenCalledWith({ cancelScheduled: true }));
+
+  fireEvent.click(button(/AFK/));
+  await waitFor(() => expect(screen.getByLabelText('Duration')).toBeTruthy());
+  fireEvent.change(screen.getByLabelText('Duration'), { target: { value: 'custom' } });
+  await waitFor(() => expect(screen.getByLabelText('Start day')).toBeTruthy());
+  const year = new Date().getFullYear() + 1;
+  fireEvent.input(screen.getByLabelText('Start day'), { target: { value: `${year}-03-02` } });
+  await waitFor(() => expect(screen.getByText('The end must be after the start.')).toBeTruthy());
+  expect(screen.queryByText('Schedule')).toBeNull();
+  fireEvent.input(screen.getByLabelText('End day'), { target: { value: `${year}-03-09` } });
+  await waitFor(() => expect(button('Schedule').disabled).toBe(false));
+  fireEvent.click(button('Schedule'));
+  await waitFor(() => expect(stubs.setStatus).toHaveBeenCalledTimes(2));
+  const sent = stubs.setStatus.mock.calls[1]![0];
+  expect(new Date(sent.startsAt).getMonth()).toBe(2);
+  expect(new Date(sent.clearAt).getDate()).toBe(9);
+  expect(sent.minutes).toBeNull();
+});

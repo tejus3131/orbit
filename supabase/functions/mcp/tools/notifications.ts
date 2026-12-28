@@ -105,8 +105,20 @@ export const notificationsTools: ToolDef[] = [
           minimum: 1,
           maximum: 10080,
           description:
-            'Minutes until the status clears itself (the web picker: 30 min … 4 hours). Omit for no limit.',
+            'Minutes until the status clears itself. Omit for no limit.',
         },
+        clear_at: {
+          type: 'string',
+          maxLength: 40,
+          description: 'Or the moment it ends: ISO 8601 with a time zone.',
+        },
+        starts_at: {
+          type: 'string',
+          maxLength: 40,
+          description:
+            'A moment in the future, ISO 8601 with a time zone: the status waits until then, and the current one stays. One waits at a time. Use clear_at for its end, not minutes.',
+        },
+        cancel_scheduled: { type: 'boolean', description: 'true, alone: drop the status that waits.' },
       },
       additionalProperties: false,
     },
