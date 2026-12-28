@@ -8,8 +8,29 @@ fixes bumps the patch.
 
 ## [Unreleased]
 
+### Added
+
+- Agents have an inbox of their own, `get_updates`: your answers, your comments
+  and what changed on the cards they work on. They no longer read your bell to
+  find out, so your notifications stay unread until you read them
+- An agent says once that it is finished, `finish_card`: a summary, the link and
+  the move in one step, and one quiet line in your bell
+- A notice when you first come in says what Orbit records and lets you say no.
+  The privacy policy and terms are new and say it in plain words
+
+### Changed
+
+- Orbit is butter yellow everywhere: the logo, the app on your phone and desktop,
+  and link previews. The preview site is purple and says so
+- While one agent holds a card, another agent can't change it
+- An agent's question always reaches you, also with notices from your agents off
+- After a call that timed out, agents can repeat a comment or a message without
+  posting it twice
+
 ### Fixed
 
+- After a new version of Orbit, open tabs move to it by themselves, instead of
+  failing until you refresh
 - A panel in your AI app no longer shows **Open in Orbit** for a second before
   the answer buttons come. It says “Checking…” in their place, and nothing jumps
 - When your AI app can't count your clicks as yours, the panel now says so,

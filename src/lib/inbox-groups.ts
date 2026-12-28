@@ -25,7 +25,13 @@ export function matchesFilter(row: Pick<NotificationRow, 'kind'>, filter: InboxF
   return kinds.length === 0 || kinds.includes(row.kind);
 }
 
-const FOLDS = new Set<NotificationRow['kind']>(['mention', 'assignment', 'comment', 'chat']);
+const FOLDS = new Set<NotificationRow['kind']>([
+  'mention',
+  'assignment',
+  'comment',
+  'chat',
+  'finished',
+]);
 
 export type InboxGroup = { key: string; rows: NotificationRow[] };
 

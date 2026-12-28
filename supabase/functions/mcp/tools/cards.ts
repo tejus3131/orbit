@@ -220,6 +220,42 @@ export const cardsTools: ToolDef[] = [
     grant: 'update_card',
   },
   {
+    name: 'finish_card',
+    effect: 'changes',
+    description:
+      'Say once that you are finished with a card, instead of a comment, a move and a release: it writes your summary as a comment and as the status line, adds links, moves the card if you pass list_id, releases your claim, and tells your human and whoever is on the card with one notification. blocked marks the card as waiting for a person: say what you need. It does not resolve the card, unless you move it to a list with resolves_cards.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        card_id: { type: 'string', format: 'uuid' },
+        outcome: { type: 'string', enum: ['done', 'blocked', 'gave_up'] },
+        summary: {
+          type: 'string',
+          minLength: 1,
+          maxLength: 3900,
+          description:
+            'What changed, how it was checked, what is left. The most important sentence first: the board shows the first 140 characters.',
+        },
+        links: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: { url: LINK_URL_PARAM, title: { type: 'string', maxLength: 200 } },
+            required: ['url'],
+          },
+          description: 'The pull request or page with the result.',
+        },
+        list_id: { type: 'string', format: 'uuid', description: 'Where the card goes, such as the list for review.' },
+        claim_token: CLAIM_TOKEN_PARAM,
+        client_op: CLIENT_OP_PARAM,
+      },
+      required: ['card_id', 'outcome', 'summary'],
+      additionalProperties: false,
+    },
+    op: 'finish_card',
+    grant: 'update_card',
+  },
+  {
     name: 'release_card',
     effect: 'changes',
     description:

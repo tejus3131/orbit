@@ -44,6 +44,10 @@ export function actorOf(
   return row.agent ? whoDid(name, !!meId && row.actor_id === meId, true) : name;
 }
 
+/** finish_card writes "Done: …", "Blocked: …" or "Gave up: …". */
+const finishedOrStopped = (body: string | null | undefined): string =>
+  !body || body.startsWith('Done: ') ? 'finished' : 'stopped work on';
+
 /** One line of prose for the row, plus its supporting detail. */
 export function notificationLine(
   row: NotificationRow,
@@ -69,6 +73,11 @@ export function notificationLine(
       return {
         text: `${actor} commented on ${where}`,
         detail: [row.card_title, board].filter(Boolean).join(' · '),
+      };
+    case 'finished':
+      return {
+        text: `${actor} ${finishedOrStopped(row.body)} ${where}`,
+        detail: row.body ?? row.card_title ?? board,
       };
     case 'waiting':
       return {

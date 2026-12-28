@@ -17,7 +17,8 @@ quiet, and each chat can be set to as loud or quiet as I like."
   `mention`, `assignment`, `comment`, `access_request`,
   `access_provided`, `access_denied`, `access_granted`,
   `access_revoked`, `role_changed`, `chat`, `team_added`,
-  `team_removed`, `workspace_purged`, `invite`, `waiting` (`0161`).
+  `team_removed`, `workspace_purged`, `invite`, `waiting` (`0161`),
+  `finished` (`0167`).
 - **Private:** each row belongs to one account (`account_id`) and points
   at the event that caused it. Team mentions fan out to one row per
   member, all on one event. Losing a board hides what was said about it;
@@ -37,6 +38,9 @@ quiet, and each chat can be set to as loud or quiet as I like."
   the agent works for are told, if they can see the board. One unread row per
   card, saying the newest question. When the card no longer waits, the row is
   read for everyone. It is as loud as a mention: toast, sound and push.
+- **Finished work** (`0167`): `finish_card` tells the person the agent works for
+  and whoever is on the card, once, in place of the notice about its comment.
+  Bell only: no toast, sound or push. `blocked` is a card that waits instead.
 - **Loudness** (`src/server/notify.ts`, `0024`):
   - mentions and direct notifications: toast, chime, and push
   - `chat` rows (a chat at level `all`): quiet, never pushed, in a
@@ -115,6 +119,11 @@ subject team, body and link in `detail`, `agent`). `push_subscriptions`, `channe
   cache (`src/lib/prefetch.ts`).
 
 ## MCP surface
+
+`get_updates` is the agent's own inbox (`0167`, ADR-0040): what others did on
+cards this connection acted on in the last 30 days, mentions of its person and
+new assignments. `events.connection_id` says which connection acted;
+`connection_reads` keeps how far each has read. It never touches the bell.
 
 `list_notifications` (`filter: all | unread | read`, paginated),
 `mark_notification_read`, `mark_notification_unread`,

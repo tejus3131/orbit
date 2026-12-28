@@ -64,6 +64,7 @@ decision as ADR-000N below.
 | [0036](./0036-navigation-and-app-frame.md)                 | One app frame, and the address decides what it shows                                                         | Accepted                                       | partial                                    |
 | [0037](./0037-a-list-can-finish-cards.md)                  | A list can finish the cards moved into it                                                                    | Accepted                                       | done                                       |
 | [0039](./0039-a-claim-holds-against-other-agents.md)       | A claim holds against other agents                                                                           | Accepted                                       | done                                       |
+| [0040](./0040-agents-read-their-own-updates.md)            | Agents read their own updates, not the person's bell                                                         | Accepted                                       | done                                       |
 
 ## Adding a decision
 
