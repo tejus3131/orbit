@@ -12,7 +12,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-import { brand } from './brand';
+import { brand, serverNameOf } from './brand';
 
 const edgeBrand = JSON.parse(
   readFileSync(
@@ -56,4 +56,9 @@ describe('the artwork version', () => {
       expect(new Set(versions)).toEqual(new Set([brand.artVersion]));
     },
   );
+});
+
+it('names the server in one word, for the command people copy', () => {
+  expect(serverNameOf('Orbit')).toBe('orbit');
+  expect(serverNameOf('Orbit Preview')).toBe('orbit-preview');
 });
