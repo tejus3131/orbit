@@ -36,6 +36,7 @@ fixes bumps the patch.
 
 ### Fixed
 
+- Opening a card right after an update of Orbit no longer fails with “You're offline”
 - Saved statuses no longer stop at eight without a word: you can save 20, and Orbit
   says so when they are full
 - Saving works in a tab that was open while Orbit was updated
