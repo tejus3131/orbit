@@ -36,7 +36,7 @@ import { shellRoute } from './server/shell';
 // public/_headers covers the static-asset layer the middleware never sees
 // (the braces). App routes carry no SEO value and leak board/workspace
 // titles into SERPs if indexed.
-const NOINDEX_PREFIXES = ['/invite/', '/mcp/authorize', '/playground'] as const;
+const NOINDEX_PREFIXES = ['/invite/', '/unsubscribe/', '/mcp/authorize', '/playground'] as const;
 
 const noindexAppRoutes: StartMiddleware = (event, next) => {
   const path = new URL(event.request.url).pathname;

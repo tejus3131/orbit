@@ -12,9 +12,9 @@ import { execFileSync } from 'node:child_process';
 const FILE = 'src/types/database.generated.ts';
 
 try {
-  // --stat prints the offending diff summary into the job log; the exit
-  // code, not the output, is the gate.
-  execFileSync('git', ['diff', '--exit-code', '--stat', '--', FILE], { stdio: 'inherit' });
+  // Prints the lines that differ into the job log; the exit code, not the
+  // output, is the gate.
+  execFileSync('git', ['diff', '--exit-code', '--', FILE], { stdio: 'inherit' });
 } catch {
   console.error(
     `${FILE} drifted from the schema.\n` +

@@ -21,5 +21,6 @@ export function routeNameOf(pathname: string): string {
   if (pathname.startsWith('/t/')) return 'team';
   if (pathname.startsWith('/p/') || pathname.startsWith('/u/')) return 'profile-view';
   if (pathname.startsWith('/invite/')) return 'invite';
+  if (pathname.startsWith('/unsubscribe/')) return 'unsubscribe';
   return 'other';
 }

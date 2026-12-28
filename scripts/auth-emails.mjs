@@ -1,7 +1,7 @@
 // Gives Supabase Auth our own emails (src/lib/emails.ts) in place of its stock
-// ones. Runs in each deploy; the same text twice changes nothing. Supabase
-// refuses it on some free projects without their own mail server. The stock
-// emails still work then, so a refusal warns and never fails the deploy.
+// ones. Runs in each deploy; the same text twice changes nothing. The token
+// needs `auth_config_write`. The old emails still work without it, so a refusal
+// warns and never fails the deploy.
 import { changeAddressEmail, renderEmail, signInEmail, welcomeEmail } from '../src/lib/emails.ts';
 
 const { SUPABASE_ACCESS_TOKEN: token, SUPABASE_PROJECT_REF: ref } = process.env;

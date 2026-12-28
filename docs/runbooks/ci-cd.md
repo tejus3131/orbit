@@ -404,6 +404,28 @@ Every deploy is a visible release — no deploy happens without a record:
 - **Release PR merge method**: a merge commit — see
   [Merge methods](#merge-methods).
 
+### W12 — `send-emails` (workflow_dispatch, started by `deploy-prod`)
+
+Release and policy emails ([ADR-0042](../decisions/0042-emails-need-an-approval.md)).
+
+1. **Write it.** After the changelog, `node scripts/release.mjs email` drafts
+   `content/emails/release-X.Y.Z.md`. Edit it, or delete it to send none. A change
+   of the terms or the policy needs `content/emails/policy-YYYY-MM-DD.md`; a test
+   fails without it.
+2. **Look at it.** The preview deploy sends a test copy to preview's contact
+   address, and the playground shows it under Emails.
+3. **Approve the release.** The run page of `deploy-prod` shows the text above the
+   approval. The deploy sends a test copy to the production contact address.
+4. **Approve the emails.** `send-emails` waits for a second `production` approval.
+   Approve it, and everyone gets it once.
+
+**To fix a text**, reject the `send-emails` run. The release stays live and nobody
+got anything. Change the file through a PR and release again: that sends a new test
+copy and asks again. A text that was approved cannot be changed.
+
+**To go on** after a failure or the limit of 50 a day, run `send-emails` by hand from
+`main` with the same names. Nobody gets an email twice.
+
 ### Merge methods
 
 The one place merge methods are defined; AGENTS.md and CONTRIBUTING.md
@@ -746,9 +768,9 @@ true today — see [ADR-0015 → Verification](../decisions/0015-ci-credentials-
 A third step uses the token: "Set the auth emails"
 (`node scripts/auth-emails.mjs`) runs after the worker leg and gives Supabase
 Auth the texts of [`src/lib/emails.ts`](../../src/lib/emails.ts). It changes
-the subject and the text of four emails and no other setting. Supabase refuses
-it on some free projects that have no mail server of their own. The step then
-warns, the old texts stay, and the deploy goes on.
+the subject and the text of four emails and no other setting. The token needs
+the `auth_config_write` permission. Without it Supabase refuses, the step warns,
+the old texts stay, and the deploy goes on.
 
 The CF Access pair is for the preview runs behind the human
 gate — the nightly perf journey (W6, #125) and the post-deploy

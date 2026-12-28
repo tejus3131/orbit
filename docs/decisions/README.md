@@ -67,6 +67,7 @@ decision as ADR-000N below.
 | [0039](./0039-a-claim-holds-against-other-agents.md)       | A claim holds against other agents                                                                           | Accepted                                       | done                                       |
 | [0040](./0040-agents-read-their-own-updates.md)            | Agents read their own updates, not the person's bell                                                         | Accepted                                       | done                                       |
 | [0041](./0041-older-tabs-keep-saving.md)                   | Older tabs keep saving after a release                                                                       | Accepted                                       | done                                       |
+| [0042](./0042-emails-need-an-approval.md)                  | Release and policy emails go out after their own approval                                                    | Accepted                                       | done                                       |
 
 ## Adding a decision
 

@@ -48,6 +48,7 @@ const PUBLIC_PREFIXES = [
   '/docs/',
   '/blog/',
   '/invite/',
+  '/unsubscribe/',
   '/api/',
   '/.well-known/',
   '/playground',

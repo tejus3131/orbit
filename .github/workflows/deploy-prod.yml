@@ -41,6 +41,7 @@ jobs:
       migrations: ${{ steps.legs.outputs.migrations }}
       functions: ${{ steps.legs.outputs.functions }}
       worker: ${{ steps.legs.outputs.worker }}
+      emails: ${{ steps.emails.outputs.names }}
     steps:
       # fetch-depth: 0 (full clone) fetches ALL tags plus full history —
       # both requirements of the base resolution below. A shallow clone
@@ -107,6 +108,7 @@ jobs:
             worker:
               - 'src/**'
               - 'public/**'
+              - 'content/**'
               - 'env.ts'
               - 'vite.config.ts'
               - 'wrangler.jsonc'
@@ -140,6 +142,23 @@ jobs:
           [ "$WRK" = "true" ] && LEGS="${LEGS}worker+"
           echo "legs: ${LEGS%+} (empty → deploy job skips, no tag)" >> "$GITHUB_STEP_SUMMARY"
 
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+
+      # Release and policy emails (ADR-0042) that this deploy brings, shown
+      # before the approval. Approving the deploy sends a test copy only.
+      - name: Emails of this release
+        id: emails
+        env:
+          BASE: ${{ steps.base.outputs.base }}
+        run: |
+          NAMES=$(node scripts/send-emails.mjs changed "$BASE")
+          echo "names=$NAMES" >> "$GITHUB_OUTPUT"
+          if [ -n "$NAMES" ]; then
+            node scripts/send-emails.mjs show $NAMES >> "$GITHUB_STEP_SUMMARY"
+          fi
+
   deploy:
     needs: changes
     # Load-bearing gate: a no-op run (docs-only merge, zero-leg diff)
@@ -159,6 +178,7 @@ jobs:
     permissions:
       contents: write # release step tags + creates the GitHub Release (contents API)
       deployments: write # ...and records a Deployment + its status per deploy
+      actions: write # starts send-emails, which waits for its own approval
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -391,3 +411,26 @@ jobs:
             echo "no CHANGELOG.md section for $TAG — publishing with generated notes instead"
             gh release create "$TAG" --target "$GITHUB_SHA" --title "$TAG" --generate-notes
           fi
+
+      # Last, and never a reason to fail a deploy that is already live.
+      - name: Send a test copy of the emails
+        if: needs.changes.outputs.emails != ''
+        continue-on-error: true
+        env:
+          EMAILS: ${{ needs.changes.outputs.emails }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          SUPABASE_POOLER_HOST: ${{ vars.SUPABASE_POOLER_HOST }}
+          SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
+          VITE_APP_URL: ${{ vars.VITE_APP_URL }}
+          VITE_CONTACT_EMAIL: ${{ vars.VITE_CONTACT_EMAIL }}
+        run: node scripts/send-emails.mjs test $EMAILS
+
+      # A run of its own, so that it always asks for its own approval.
+      - name: Ask to send the emails to everyone
+        if: needs.changes.outputs.emails != ''
+        continue-on-error: true
+        env:
+          EMAILS: ${{ needs.changes.outputs.emails }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh workflow run send-emails.yml --ref main -f emails="$EMAILS"
