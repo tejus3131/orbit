@@ -3,8 +3,8 @@
 // card #318): only the SDK's known endpoint families under /ingest forward
 // upstream — loader assets and the array.js config probe ride the PostHog
 // ASSETS host, everything else the ingestion host — and the leg never
-// leaks the browser's credentials (Content-Type is the only forwarded
-// header, upstream Set-Cookie is stripped) nor relays unmatched paths.
+// leaks the browser's credentials (only Content-Type, User-Agent and the
+// caller's address go on, upstream Set-Cookie is stripped) nor relays unmatched paths.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createRequestEvent } from '@solidjs/web';
 import type { StartRequestEvent } from '@solidjs/vite-plugin';
@@ -131,13 +131,15 @@ describe('posthogProxy — the static and array legs (#318)', () => {
 });
 
 describe('posthogProxy — the session-safety constraints', () => {
-  it('forwards ONLY content-type upstream — cookies and auth headers die at the leg', async () => {
+  it('forwards what tells visitors apart — cookies and auth headers die at the leg', async () => {
     const { calls } = await run(
       '/ingest/e',
       {
         method: 'POST',
         headers: {
           'content-type': 'application/json',
+          'user-agent': 'browser/1',
+          'cf-connecting-ip': '203.0.113.7',
           cookie: 'sb-access-token=secret',
           authorization: 'Bearer sb-jwt',
         },
@@ -146,6 +148,8 @@ describe('posthogProxy — the session-safety constraints', () => {
     );
     const forwarded = new Headers(calls[0]!.init.headers);
     expect(forwarded.get('content-type')).toBe('application/json');
+    expect([...forwarded.keys()].sort()).toEqual(['content-type', 'user-agent', 'x-forwarded-for']);
+    expect(forwarded.get('x-forwarded-for')).toBe('203.0.113.7');
     expect(forwarded.get('cookie')).toBeNull();
     expect(forwarded.get('authorization')).toBeNull();
   });
@@ -162,10 +166,10 @@ describe('posthogProxy — the session-safety constraints', () => {
     expect(response?.status).toBe(404);
   });
 
-  it('rate-limits a burst from one address with 429 (limit unchanged)', async () => {
+  it('rate-limits a burst from one address with 429', async () => {
     const stub = fetchStub(200);
     let last: Response | null = null;
-    for (let i = 0; i < 121; i += 1) {
+    for (let i = 0; i < 601; i += 1) {
       last = (await run(`/ingest/e?i=${i}`, undefined, stub)).response;
     }
     expect(last?.status).toBe(429);

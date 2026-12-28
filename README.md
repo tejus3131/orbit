@@ -38,6 +38,17 @@ The full capability story, with the claim discipline behind every line
 above, is in [`docs/product/brand-guidelines.md`](docs/product/brand-guidelines.md)
 and [`docs/product/vision.md`](docs/product/vision.md).
 
+## Free, and recorded
+
+Orbit is a free service run by one person, with no warranty and no uptime
+promise. In return, it records how it is used: pages, clicks, errors, speed,
+screen recordings with all text hidden, and what connected agents do, linked
+to your account. What you write is never sent to analytics. Use the hosted
+service only if you are okay with that; the
+[privacy policy](https://orbit.tejusgupta.dev/privacy) and the
+[terms](https://orbit.tejusgupta.dev/terms) have the details, and
+[ADR-0038](docs/decisions/0038-tracking-with-consent.md) has the reasons.
+
 ## Project docs
 
 - [`docs/architecture/overview.md`](docs/architecture/overview.md) — **the locked

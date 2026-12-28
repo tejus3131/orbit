@@ -12,7 +12,10 @@
 //     mask_all_element_attributes);
 //   * replays mask every text node and every attribute — a recording
 //     shows structure and interaction, never content. Sampling (10%)
-//     and the URL/exception triggers are the project's remote config.
+//     and the URL/exception triggers are the project's remote config;
+//   * who a visit belongs to, recordings and cookies wait for a yes
+//     (lib/tracking-choice.ts, ADR-0038). Before it, events are only
+//     counted.
 //
 // High-frequency paths (perf marks, cache reads) never send per-sample:
 // the sink aggregates minute buckets and flushes one counter per
@@ -35,6 +38,8 @@ import type { ErrorCode } from './errors/catalogue';
 import { stackFrames } from './errors/sanitize';
 import type { NotificationRow } from './notifications';
 import { setPerfSink } from './perf';
+import { cleanAddresses, cleanUrl } from './telemetry-urls';
+import { onTrackingChoice, readTrackingChoice, type TrackingChoice } from './tracking-choice';
 
 /** The posthog-js surface this app uses (flags lifecycle + capture). */
 export type TelemetryRuntime = FlagClient & {
@@ -47,7 +52,7 @@ let instance: TelemetryRuntime | null = null;
 let testRuntime: TelemetryRuntime | null = null;
 /** The real posthog-js instance once the idle import resolved (null
  *  until then, and forever when the import fails — offline, blocked). */
-let sdk: TelemetryRuntime | null = null;
+let sdk: ConsentingRuntime | null = null;
 /** Ordered calls made before the SDK landed; replayed on arrival. */
 const buffered: Array<[keyof TelemetryRuntime, unknown[]]> = [];
 /** Bounded so a permanently failed load can't grow without limit. */
@@ -75,6 +80,80 @@ function bufferedRuntime(): TelemetryRuntime {
   };
 }
 
+/** On every event, also those posthog-js sends in the middle of a change of
+ *  consent, when it has forgotten what was registered. */
+const buildProperties = () => ({
+  app_environment: env.VITE_APP_ENV ?? 'local',
+  // The deploy's release tag (preview-rN / release-rN — the same
+  // label GitHub releases use, docs/runbooks/ci-cd.md): the dashboard
+  // slices p50/p95 by it to attribute a shift to a deploy. Absent
+  // (local dev, PR builds) → null; local dev sends nothing anyway.
+  release: env.VITE_RELEASE ?? null,
+});
+
+/** The consent calls of posthog-js, beside the surface the app uses. */
+export type ConsentSdk = TelemetryRuntime & {
+  opt_in_capturing(): void;
+  opt_out_capturing(): void;
+  has_opted_in_capturing(): boolean;
+};
+type ConsentingRuntime = TelemetryRuntime & { setChoice(choice: TrackingChoice | null): void };
+
+/** posthog-js forgets who is signed in and what was registered whenever it
+ *  changes mode, and forgets the consent itself on a sign-out. This keeps all
+ *  three, so a yes counts from the moment it is given. */
+export function consentingRuntime(
+  posthog: ConsentSdk,
+  stored: TrackingChoice | null,
+): ConsentingRuntime {
+  let choice = stored;
+  let userId: string | null = null;
+  let flagProperties: Record<string, string> | null = null;
+  const registered: Record<string, unknown> = {};
+  const apply = () => {
+    if (choice === 'on') {
+      if (!posthog.has_opted_in_capturing()) posthog.opt_in_capturing();
+    } else if (posthog.has_opted_in_capturing()) {
+      posthog.opt_out_capturing();
+    }
+    posthog.register(registered);
+    if (choice === 'on' && userId) posthog.identify(userId);
+    if (flagProperties) posthog.setPersonPropertiesForFlags(flagProperties);
+  };
+  apply();
+  return {
+    setChoice: (next) => {
+      choice = next;
+      apply();
+    },
+    // Without a yes the account's id stays out of analytics.
+    identify: (id) => {
+      userId = id;
+      if (choice === 'on') posthog.identify(id);
+    },
+    reset: () => {
+      userId = null;
+      flagProperties = null;
+      posthog.reset();
+      apply();
+    },
+    setPersonPropertiesForFlags: (properties) => {
+      flagProperties = properties;
+      posthog.setPersonPropertiesForFlags(properties);
+    },
+    resetPersonPropertiesForFlags: () => {
+      flagProperties = null;
+      posthog.resetPersonPropertiesForFlags();
+    },
+    reloadFeatureFlags: () => posthog.reloadFeatureFlags(),
+    capture: (event, properties) => posthog.capture(event, properties),
+    register: (properties) => {
+      Object.assign(registered, properties);
+      posthog.register(properties);
+    },
+  };
+}
+
 function initSdk(posthog: (typeof import('posthog-js'))['default'], key: string): void {
   posthog.init(key, {
     // Our own origin under /ingest — the worker's allowlisted proxy
@@ -83,11 +162,31 @@ function initSdk(posthog: (typeof import('posthog-js'))['default'], key: string)
     // endpoint paths directly to api_host, so the /ingest prefix
     // must be part of the host itself.
     api_host: `${window.location.origin}/ingest`,
-    // Cookieless: no ph_* cookies, no localStorage identity — the
-    // distinct ID is a per-session random UUID, so analytics can never
-    // re-identify a person across sessions (the privacy policy's
-    // "no persistent identifiers" claim, enforced in code).
-    cookieless_mode: 'always',
+    // Until someone says yes, events are counted without cookies, an id or
+    // a recording. After a yes (applyChoice) the visit is linked to the
+    // account and recorded (ADR-0038, and the privacy policy says so).
+    cookieless_mode: 'on_reject',
+    opt_out_capturing_by_default: true,
+    // Page speed, the timing of each request, and where people click.
+    capture_performance: { web_vitals: true, network_timing: true },
+    capture_heatmaps: true,
+    // Lets a server log line and trace name the session they belong to.
+    tracing_headers: [window.location.hostname],
+    // The server resolves every flag (lib/flags), so the browser asks for
+    // none. Those requests skip before_send and carry the first address of
+    // the visit whole, with its search text or invite link.
+    advanced_disable_feature_flags: true,
+    before_send: (event) => {
+      if (event && event.event !== '$snapshot') {
+        // Searches and invite links never leave in an address, and the
+        // page's title can be the name of a board or a tag.
+        event.properties = { ...buildProperties(), ...cleanAddresses(event.properties) };
+        delete event.properties.title;
+        if (event.$set) event.$set = cleanAddresses(event.$set);
+        if (event.$set_once) event.$set_once = cleanAddresses(event.$set_once);
+      }
+      return event;
+    },
     // A SPA: pageviews ride the history API.
     capture_pageview: 'history_change',
     capture_pageleave: true,
@@ -112,17 +211,21 @@ function initSdk(posthog: (typeof import('posthog-js'))['default'], key: string)
       maskTextSelector: '*',
       maskAllElementAttributes: true,
       maskAllInputs: true,
+      recordHeaders: false,
+      recordBody: false,
+      // Page and request addresses inside a recording, cut the same way.
+      maskCapturedNetworkRequestFn: (request) => ({
+        ...request,
+        name: request.name ? cleanUrl(request.name) : request.name,
+        requestHeaders: undefined,
+        requestBody: undefined,
+        responseHeaders: undefined,
+        responseBody: undefined,
+      }),
     },
   });
-  posthog.register({
-    app_environment: env.VITE_APP_ENV ?? 'local',
-    // The deploy's release tag (preview-rN / release-rN — the same
-    // label GitHub releases use, docs/runbooks/ci-cd.md): the dashboard
-    // slices p50/p95 by it to attribute a shift to a deploy. Absent
-    // (local dev, PR builds) → null; local dev sends nothing anyway.
-    release: env.VITE_RELEASE ?? null,
-  });
-  sdk = posthog as unknown as TelemetryRuntime;
+  sdk = consentingRuntime(posthog as unknown as ConsentSdk, readTrackingChoice());
+  onTrackingChoice((choice) => sdk?.setChoice(choice));
   for (const [method, args] of buffered.splice(0)) {
     (sdk[method] as (...a: unknown[]) => void)(...args);
   }
@@ -146,17 +249,22 @@ function loadPosthogOnIdle(key: string): void {
   }
 }
 
+/** Whether this page can send anything at all. */
+export function trackingAvailable(): boolean {
+  if (testRuntime) return true;
+  return !isServer && !import.meta.env.DEV && Boolean(env.VITE_POSTHOG_KEY);
+}
+
 /** The single posthog-js instance, or null where telemetry has no client
  *  runtime: SSR, local dev, or a build without the public env values.
  *  In a real browser build this is never null after first touch — the
  *  buffered proxy stands in until the idle import lands. */
 export function telemetryRuntime(): TelemetryRuntime | null {
   if (testRuntime) return testRuntime;
-  if (isServer || import.meta.env.DEV) return null;
-  if (!env.VITE_POSTHOG_KEY) return null;
+  if (!trackingAvailable()) return null;
   if (!instance) {
     instance = bufferedRuntime();
-    loadPosthogOnIdle(env.VITE_POSTHOG_KEY);
+    loadPosthogOnIdle(env.VITE_POSTHOG_KEY!);
   }
   return instance;
 }
