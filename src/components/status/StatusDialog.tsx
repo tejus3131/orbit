@@ -1,5 +1,6 @@
-// Set your status (journeys: People P11): an emoji, a line of text, when it
-// clears, do not disturb, and one-click presets. Saved at once.
+// Set your status (journeys: People P11). One field for the emoji and the text.
+// Empty, it lists statuses to pick from; picking one fills the field, and Save
+// sets it. Emoji and text go together, or neither (0169).
 import { For, Show, createSignal } from 'solid-js';
 
 import {
@@ -14,24 +15,60 @@ import { useOffline } from '../../lib/use-offline';
 import { OfflineNote } from '../OfflineNote';
 import { Button, IconButton } from '../ui/Button';
 import { Dialog } from '../ui/Dialog';
-import { Field, Input } from '../ui/Input';
+import { Field } from '../ui/Input';
 import { Select } from '../ui/Select';
 import { EmojiPicker } from './EmojiPicker';
-import { CLEAR_AFTER, KEEP, minutesFor } from './clear-after';
-import { Icon } from '../ui/Icon';
+import { CLEAR_AFTER, KEEP, afterLabel, minutesFor } from './clear-after';
+import { SUGGESTED, groupsOf } from './to-pick';
 
 export function StatusDialog(props: { onClose: () => void }) {
   const offline = useOffline();
+  let field!: HTMLInputElement;
   // Mounted on open, so these start from the current status.
-  const [emoji, setEmoji] = createSignal(myStatus()?.emoji ?? '');
-  const [text, setText] = createSignal(myStatus()?.label ?? '');
-  const [dnd, setDnd] = createSignal(Boolean(myStatus()?.dnd));
+  const current = myStatus();
+  const [emoji, setEmoji] = createSignal(current?.emoji ?? '');
+  const [text, setText] = createSignal(current?.label ?? '');
+  const [dnd, setDnd] = createSignal(Boolean(current?.dnd));
   // Saving an expiring status must not quietly make it permanent.
-  const clearAt = myStatus()?.clearAt ?? null;
+  const clearAt = current?.clearAt ?? null;
   const running = clearAt !== null && Date.parse(clearAt) > Date.now();
-  const [clearAfter, setClearAfter] = createSignal(running ? KEEP.value : '');
+  const [after, setAfter] = createSignal(running ? KEEP.value : '');
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal<string | null>(null);
+
+  const hasStatus = Boolean(current?.emoji || current?.label || current?.dnd);
+  const label = () => text().trim();
+  const empty = () => !emoji() && !text();
+  const complete = () => Boolean(emoji() && label());
+  const cannotSave = () =>
+    offline() || busy() || !(complete() || (empty() && (dnd() || hasStatus)));
+  /** What "Save for later" would save; the time left of a running status is
+   *  no choice to repeat. */
+  const typed = (): StatusPreset => ({
+    emoji: emoji(),
+    label: label(),
+    dnd: dnd(),
+    after: after() === KEEP.value ? '' : after(),
+  });
+  const alreadySaved = () => {
+    const now = typed();
+    return Boolean(
+      myStatus()?.presets.some(
+        (one) =>
+          one.emoji === now.emoji &&
+          one.label === now.label &&
+          one.dnd === now.dnd &&
+          (one.after ?? '') === now.after,
+      ),
+    );
+  };
+  const choices = () => {
+    const known = running ? [KEEP, ...CLEAR_AFTER] : CLEAR_AFTER;
+    // An agent can save any number of minutes.
+    return known.some((one) => one.value === after())
+      ? known
+      : [...known, { value: after(), label: afterLabel(after()) }];
+  };
 
   const run = async (work: () => Promise<unknown>, close: boolean) => {
     if (busy()) return;
@@ -45,46 +82,111 @@ export function StatusDialog(props: { onClose: () => void }) {
     }
     setBusy(false);
   };
-
-  const typed = () => ({
-    emoji: emoji().trim() || null,
-    label: text().trim() || null,
-    dnd: dnd(),
-  });
-  const apply = (preset: StatusPreset) => run(() => setStatus({ ...preset, minutes: null }), true);
+  const fill = (status: StatusPreset) => {
+    setEmoji(status.emoji ?? '');
+    setText(status.label ?? '');
+    setDnd(status.dnd);
+    setAfter(status.after ?? '');
+    setError(null);
+    field.focus();
+  };
 
   return (
-    <Dialog open title="Your status" onClose={props.onClose}>
+    <Dialog open title="Set a status" onClose={props.onClose}>
       <form
-        class="flex flex-col gap-orb-3"
+        class="flex flex-col gap-orb-4"
         onSubmit={(event) => {
           event.preventDefault();
-          void run(
-            () => setStatus({ ...typed(), minutes: minutesFor(clearAfter(), new Date(), clearAt) }),
-            true,
-          );
+          if (cannotSave()) return;
+          const minutes = empty() ? null : minutesFor(after(), new Date(), clearAt);
+          void run(() => setStatus({ ...typed(), minutes }), true);
         }}
       >
-        <div class="flex gap-orb-2">
+        <div class="flex items-center gap-orb-1 rounded-orb-sm border border-orb-line-2 bg-orb-surface px-orb-1 py-orb-1 focus-within:border-orb-accent-strong">
           <EmojiPicker value={emoji()} onPick={setEmoji} />
-          <div class="min-w-0 flex-1">
-            <Input
-              aria-label="Status text"
-              maxlength={60}
-              placeholder="What's happening?"
-              value={text()}
-              onInput={setText}
-            />
-          </div>
-        </div>
-        <Field label="Clear after">
-          <Select
-            aria-label="Clear after"
-            value={clearAfter()}
-            options={running ? [KEEP, ...CLEAR_AFTER] : CLEAR_AFTER}
-            onChange={setClearAfter}
+          <input
+            ref={field}
+            data-orb=""
+            aria-label="Status text"
+            maxlength={60}
+            placeholder="What's your status?"
+            value={text()}
+            onInput={(event) => setText(event.currentTarget.value)}
+            class="h-(--orb-control-md) min-w-0 flex-1 bg-transparent text-orb-md text-orb-text outline-none placeholder:text-orb-text-3 pointer-coarse:text-base"
           />
-        </Field>
+          <Show when={!empty()}>
+            <IconButton
+              icon="x"
+              size="sm"
+              label="Empty the field"
+              onClick={() => fill({ emoji: '', label: '', dnd: dnd() })}
+            />
+          </Show>
+        </div>
+
+        <Show
+          when={!empty()}
+          fallback={
+            <div class="-mx-1 flex max-h-[50dvh] flex-col gap-orb-4 overflow-y-auto px-1">
+              <For each={groupsOf(myStatus(), SUGGESTED)}>
+                {(group) => (
+                  <section>
+                    <h3 class="mb-orb-1 text-orb-sm font-medium text-orb-text-3">{group.title}</h3>
+                    <ul>
+                      <For each={group.items}>
+                        {(item) => (
+                          <li class="flex items-center">
+                            <button
+                              type="button"
+                              class="flex min-h-8 min-w-0 flex-1 items-center gap-orb-2 rounded-orb-sm px-orb-1 text-left text-orb-md outline-none hover:bg-orb-bg-2 focus-visible:bg-orb-sel pointer-coarse:min-h-11"
+                              onClick={() => fill(item.status)}
+                            >
+                              <span class="w-6 shrink-0 text-center text-orb-lg">
+                                {item.status.emoji}
+                              </span>
+                              <span class="truncate">
+                                <span class="font-medium">{item.status.label ?? 'No text'}</span>
+                                <span class="text-orb-text-2">
+                                  {item.status.after ? ` — ${afterLabel(item.status.after)}` : ''}
+                                  {item.status.dnd ? ' · do not disturb' : ''}
+                                </span>
+                              </span>
+                            </button>
+                            <Show when={item.index !== undefined}>
+                              <IconButton
+                                icon="x"
+                                size="sm"
+                                label={`Delete saved status ${item.status.label ?? item.status.emoji ?? ''}`}
+                                disabled={offline() || busy()}
+                                onClick={() =>
+                                  void run(() => deleteStatusPreset(item.index!), false)
+                                }
+                              />
+                            </Show>
+                          </li>
+                        )}
+                      </For>
+                    </ul>
+                  </section>
+                )}
+              </For>
+            </div>
+          }
+        >
+          <Show when={!complete()}>
+            <p class="text-orb-sm text-orb-text-2">
+              {emoji() ? 'Add a text to go with it.' : 'Add an emoji to go with it.'}
+            </p>
+          </Show>
+          <Field label="Clear after">
+            <Select
+              aria-label="Clear after"
+              value={after()}
+              options={choices()}
+              onChange={setAfter}
+            />
+          </Field>
+        </Show>
         <label class="flex min-h-6 items-center gap-orb-2">
           <input
             type="checkbox"
@@ -96,33 +198,6 @@ export function StatusDialog(props: { onClose: () => void }) {
           Do not disturb (silences notifications)
         </label>
 
-        <Show when={(myStatus()?.presets.length ?? 0) > 0}>
-          <ul class="flex flex-col gap-orb-1" aria-label="Saved statuses">
-            <For each={myStatus()?.presets ?? []}>
-              {(preset, index) => (
-                <li class="flex items-center gap-orb-1">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    disabled={offline() || busy()}
-                    onClick={() => void apply(preset)}
-                  >
-                    {preset.emoji ?? <Icon name="chat-circle" />} {preset.label}
-                    {preset.dnd ? ' · do not disturb' : ''}
-                  </Button>
-                  <IconButton
-                    icon="x"
-                    size="sm"
-                    label={`Delete saved status ${preset.label ?? preset.emoji ?? ''}`}
-                    disabled={offline() || busy()}
-                    onClick={() => void run(() => deleteStatusPreset(index()), false)}
-                  />
-                </li>
-              )}
-            </For>
-          </ul>
-        </Show>
-
         <OfflineNote />
         <Show when={error()}>
           <p role="alert" class="text-orb-sm text-orb-danger">
@@ -130,16 +205,16 @@ export function StatusDialog(props: { onClose: () => void }) {
           </p>
         </Show>
         <div class="flex flex-wrap items-center justify-end gap-orb-2">
-          <Show when={typed().emoji || typed().label}>
+          <Show when={complete()}>
             <Button
               variant="ghost"
-              disabled={offline() || busy()}
+              disabled={offline() || busy() || alreadySaved()}
               onClick={() => void run(() => saveStatusPreset(typed()), false)}
             >
-              Save as preset
+              {alreadySaved() ? 'Saved for later' : 'Save for later'}
             </Button>
           </Show>
-          <Show when={myStatus()?.emoji || myStatus()?.label || myStatus()?.dnd}>
+          <Show when={hasStatus}>
             <Button
               variant="secondary"
               disabled={offline() || busy()}
@@ -153,7 +228,7 @@ export function StatusDialog(props: { onClose: () => void }) {
               Clear status
             </Button>
           </Show>
-          <Button type="submit" disabled={offline() || busy()}>
+          <Button type="submit" disabled={cannotSave()}>
             Save
           </Button>
         </div>

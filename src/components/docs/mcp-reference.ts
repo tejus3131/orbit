@@ -500,7 +500,7 @@ export const TOOLS: { name: string; args: string; returns: string; note?: string
     name: 'set_status',
     args: 'emoji?, label?, dnd?, minutes?',
     returns: '—',
-    note: 'do-not-disturb silences toasts, sound and push',
+    note: 'emoji and label go together; do-not-disturb silences toasts, sound and push',
   },
   {
     name: 'set_work_hours',
@@ -510,9 +510,9 @@ export const TOOLS: { name: string; args: string; returns: string; note?: string
   },
   {
     name: 'save_status_preset',
-    args: 'emoji, label, dnd?',
+    args: 'emoji, label, dnd?, minutes?',
     returns: 'presets',
-    note: 'up to 8',
+    note: 'up to 20',
   },
   {
     name: 'delete_status_preset',

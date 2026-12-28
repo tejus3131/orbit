@@ -23,7 +23,9 @@ fixes bumps the patch.
 
 ### Changed
 
-- Pick your status emoji from a grid instead of typing it
+- Setting a status is quicker: pick a recent, saved or suggested one, each with how
+  long it lasts. A status now has both an emoji and a text, and the emoji comes from
+  a grid
 - Orbit's emails have a new look, also in dark mode
 - Orbit is butter yellow everywhere: the logo, the app on your phone and desktop,
   and link previews. The preview site looks the same and is called Orbit Preview
@@ -34,6 +36,8 @@ fixes bumps the patch.
 
 ### Fixed
 
+- Saved statuses no longer stop at eight without a word: you can save 20, and Orbit
+  says so when they are full
 - Saving works in a tab that was open while Orbit was updated
 - After a new version of Orbit, open tabs move to it by themselves, instead of
   failing until you refresh
