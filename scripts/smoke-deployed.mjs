@@ -46,6 +46,7 @@
 //
 // Usage: SMOKE_BASE_URL=https://<origin> pnpm check:smoke
 // Env:   SMOKE_BASE_URL (required) — the deployed origin.
+//        VITE_APP_NAME (optional) — the name this deployment was built with.
 //        SMOKE_TIMEOUT_MS (optional, default 180000) — the retry budget.
 //        CF_ACCESS_CLIENT_ID / CF_ACCESS_CLIENT_SECRET (optional pair) —
 //          the preview Access service token, for gated surfaces.
@@ -137,6 +138,8 @@ const unauthenticatedRefusalMarker = jsonMarker('the MCP refusal', (doc) => {
  * when one is configured (preview); `retryOn404` marks the checks whose
  * 404 can be edge-function propagation rather than a missing route.
  */
+const APP = process.env.VITE_APP_NAME || 'Orbit';
+
 export const CHECKS = [
   {
     name: 'shell document renders',
@@ -144,7 +147,7 @@ export const CHECKS = [
     path: '/_shell',
     expect: 200,
     access: true,
-    verify: title('Orbit'),
+    verify: title(APP),
   },
   {
     name: 'sign-in page renders',
@@ -152,7 +155,7 @@ export const CHECKS = [
     path: '/auth',
     expect: 200,
     access: true,
-    verify: title('Sign in - Orbit'),
+    verify: title(`Sign in - ${APP}`),
   },
   {
     name: 'public landing page renders',
@@ -160,7 +163,7 @@ export const CHECKS = [
     path: '/',
     expect: 200,
     access: true,
-    verify: title('Orbit — A shared workspace for people and AI agents'),
+    verify: title(`${APP} — A shared workspace for people and AI agents`),
   },
   {
     name: 'unknown path is the catch-all 404',
@@ -168,7 +171,7 @@ export const CHECKS = [
     path: '/_smoke-unknown',
     expect: 404,
     access: true,
-    verify: title('Page not found - Orbit'),
+    verify: title(`Page not found - ${APP}`),
   },
   {
     name: 'service worker is served',

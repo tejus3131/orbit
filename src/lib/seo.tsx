@@ -5,7 +5,7 @@
 // middleware, so only public pages mount this.
 import { Link, Meta, Title } from '@solidjs/meta';
 
-import { brand } from './brand';
+import { art, brand } from './brand';
 
 /** The absolute URL for a site-absolute path (or a full URL, unchanged). */
 function absolute(pathOrUrl: string): string {
@@ -24,7 +24,7 @@ export function SeoHead(props: {
   type?: 'website' | 'article';
 }) {
   const canonical = () => absolute(props.path);
-  const image = () => absolute(props.image ?? brand.ogImage);
+  const image = () => absolute(art(props.image ?? brand.ogImage));
   return (
     <>
       <Title>{props.title}</Title>

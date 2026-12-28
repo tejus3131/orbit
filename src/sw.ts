@@ -398,8 +398,8 @@ self.addEventListener('push', (event) => {
     self.registration.showNotification(payload.title || 'Orbit', {
       body: payload.body || '',
       tag: payload.tag || 'orbit',
-      icon: '/icons/icon-192.png',
-      badge: '/icons/icon-192.png',
+      icon: '/icons/icon-192.png?v=2',
+      badge: '/icons/icon-192.png?v=2',
       data: { url: payload.url || '/home' },
     }),
   );
