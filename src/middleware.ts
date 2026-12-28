@@ -16,6 +16,7 @@ import routes from 'virtual:file-routes';
 // own leg, tested there): the browser SDK points at OUR origin and the leg
 // forwards ONLY the SDK's known endpoint families upstream — a same-domain
 // path beats the ad-blocker blocklists that match *.posthog.com.
+import { anyBuild } from './server/any-build';
 import { authGuard } from './server/auth-guard';
 import { forwards } from './server/forwards';
 import { isAppPath } from './lib/nav/addresses';
@@ -53,6 +54,7 @@ export default [
   // (src/server/server-timing.ts, card #125).
   serverTiming,
   securityHeaders,
+  anyBuild,
   posthogProxy,
   noindexAppRoutes,
   // Before authGuard: /_shell is not an app route (the guard's own test
