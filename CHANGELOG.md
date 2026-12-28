@@ -8,6 +8,8 @@ fixes bumps the patch.
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-28
+
 ### Added
 
 - Every workspace can have its own colour. The owner picks the default in the workspace
