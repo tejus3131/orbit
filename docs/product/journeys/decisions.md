@@ -67,7 +67,7 @@ says what changed. Architecture decisions also get an ADR when built.
 | O10 | Search syntax or filter chips (#175, #327)  | both, one state           | either alone                              |
 | O12 | Members see each other's email              | yes, as today             | admins only                               |
 | O13 | Webhooks and a public API (#210, #275)      | decide later, with an ADR | MCP stays the only surface                |
-| O14 | Consent-based analytics (#348)              | decide with a legal check | stay cookieless                           |
+| O14 | Consent-based analytics (#348)              | decided: ADR-0038         | stay cookieless                           |
 
 ## Defaults taken, still changeable
 

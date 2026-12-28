@@ -37,6 +37,7 @@ import {
   swPageFailed,
   watchMissingChunks,
 } from './lib/sw-update';
+import { trackingNoticeOpen } from './lib/tracking-choice';
 import { StatusPage } from './components/StatusPage';
 import { RouteBoundary } from './components/RouteBoundary';
 import { VARIANT_HTTP_STATUS, statusVariantForCause } from './lib/errors/status-variant';
@@ -47,6 +48,7 @@ import { FlagSync } from './components/FlagSync';
 import { NotificationFeed } from './components/NotificationFeed';
 import { PushSetup } from './components/PushSetup';
 import { OfflinePredownload } from './components/OfflinePredownload';
+import { TrackingNotice } from './components/TrackingNotice';
 import { SwUpdateChip } from './components/SwUpdateChip';
 import { ConnectionBanner } from './components/ConnectionBanner';
 import { QueuePanel } from './components/QueuePanel';
@@ -383,6 +385,7 @@ export default function App() {
                 {/* The SW update chip — app-wide, not auth-gated (the update
                   applies whenever it's safe, signed in or not). */}
                 <SwUpdateChip />
+                <TrackingNotice />
                 {/* The offline banner — passive, never blocks editing. */}
                 <ConnectionBanner />
                 {/* The offline queue panel (#258) — the banner (offline)
@@ -397,7 +400,7 @@ export default function App() {
                 {/* The install affordance — its lazy chunk loads only when
                   the gate can actually show something (an armed prompt,
                   or iOS instructions), never on a cold public-page visit. */}
-                <Show when={mounted() && installCard()}>
+                <Show when={mounted() && installCard() && !trackingNoticeOpen()}>
                   <InstallCard />
                 </Show>
                 {/* The perf debug panel (?perf=1) — a devtool, mounted app-wide. */}

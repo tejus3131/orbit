@@ -23,6 +23,13 @@ declare module '@solidjs/web' {
   }
 }
 
+/** The visitor's analytics id, which the browser adds once they agreed to be
+ *  recorded, so a line here opens the session it belongs to. */
+function visitorOf(headers: Headers, name: string): string | null {
+  const id = headers.get(name) ?? '';
+  return /^[\w-]{8,64}$/.test(id) ? id : null;
+}
+
 /** Telemetry's own traffic, and the check every open tab makes all day. */
 const QUIET = ['/ingest/', '/api/health', '/_shell'];
 
@@ -80,6 +87,8 @@ export function requestRecordOf(answered: AnsweredRequest, now: number): Request
         db_ms: timing?.dbMs,
         round_trips: timing?.trips,
         country: headers.get('cf-ipcountry'),
+        posthogDistinctId: visitorOf(headers, 'x-posthog-distinct-id'),
+        sessionId: visitorOf(headers, 'x-posthog-session-id'),
       },
     },
     parts: timing?.parts,

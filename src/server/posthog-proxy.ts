@@ -6,8 +6,11 @@
 // Two hard constraints:
 //  * Session safety — the browser sends this request with the app's own
 //    cookies (the Supabase session JWT among them) and auth headers.
-//    NOTHING from those reaches upstream: only Content-Type is forwarded
-//    (the SDK needs it for JSON bodies; replay uploads differ). The
+//    NOTHING from those reaches upstream: only Content-Type (the SDK
+//    needs it for JSON bodies; replay uploads differ), the User-Agent and
+//    the caller's address. PostHog tells visitors without an id apart by
+//    those two, so without them everyone was one visitor; it uses them to
+//    count and drops the address (project setting). The
 //    response is returned as-is but with any upstream Set-Cookie stripped —
 //    PostHog must never be able to write cookies on our origin either.
 //  * Not a generic relay — an unmatched path under /ingest is a 404, not a
@@ -40,12 +43,13 @@ const PROXIED_ENDPOINTS = [
 const ASSET_PREFIXES = ['static', 'array'] as const;
 
 /** Allowed headers forwarded upstream — everything else is dropped. */
-const FORWARDED_HEADERS = ['content-type'] as const;
+const FORWARDED_HEADERS = ['content-type', 'user-agent'] as const;
 
 // Best-effort per-IP rate limit. Worker isolates don't share memory, so
 // this caps per-isolate abuse, not a global ceiling — Cloudflare's own
-// DDoS layer remains the real backstop. 120/min is ~10x a healthy client.
-const RATE_LIMIT_REQUESTS = 120;
+// DDoS layer remains the real backstop. A recorded visit uploads every few
+// seconds and an office shares one address, so this is well above both.
+const RATE_LIMIT_REQUESTS = 600;
 const RATE_LIMIT_WINDOW_MS = 60_000;
 let rateWindowStart = 0;
 const rateCounts = new Map<string, number>();
@@ -107,6 +111,7 @@ export const posthogProxy: StartMiddleware = async (event, next) => {
     const value = event.request.headers.get(name);
     if (value) headers.set(name, value);
   }
+  if (ip !== 'unknown') headers.set('x-forwarded-for', ip);
   const response = await fetch(
     new Request(target, {
       method: event.request.method,
