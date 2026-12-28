@@ -25,6 +25,10 @@ fixes bumps the patch.
 
 ### Changed
 
+- Terms, privacy, the agent docs and the blog are easier to read: larger text, a
+  contents list, and short summaries. In the docs you can search the agent tools
+- The home page shows what Orbit does with pictures, and the blog has covers
+- The smallest labels in the app are a little larger
 - Setting a status is quicker: pick a recent, saved or suggested one, each with how
   long it lasts. A status now has both an emoji and a text, and the emoji comes from
   a grid

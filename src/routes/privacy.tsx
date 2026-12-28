@@ -4,6 +4,7 @@
 // rights, complaint right. Linked at signup. NOT legal advice — the
 // maintainer reviews the text before it ships.
 import { LegalPage, LegalSection } from '../components/legal/LegalPage';
+import { Facts } from '../components/public/ContentPage';
 import { TrackingSwitch } from '../components/TrackingSwitch';
 import { brand } from '../lib/brand';
 
@@ -14,6 +15,13 @@ export default function PrivacyPolicy() {
       description={`How ${brand.name} handles your personal data: what we collect, why, what we record about your use, who receives it, how long we keep it, and your rights.`}
       path="/privacy"
       updated="December 28, 2026"
+      lead={`What personal data we collect when you use ${brand.name}, why, who receives it, and the rights you have.`}
+      inShort={[
+        `${brand.name} is free. In return we record how it is used, linked to your account once you accept.`,
+        'We do not send what you write to analytics, we do not sell data, and we show no ads.',
+        'You can export your data, delete your account and turn recording off yourself.',
+        'Usage records are kept for up to a year, screen recordings for up to 30 days.',
+      ]}
       contents={[
         'Who we are',
         'What we collect and why',
@@ -44,46 +52,93 @@ export default function PrivacyPolicy() {
 
       <LegalSection n="2" title="What we collect and why">
         <p>The data falls into four groups:</p>
-        <p>
-          <strong>Account data</strong> — your email address, display name, optional avatar, theme
-          and status preferences, and the workspaces/boards/cards you create. Purpose: providing the
-          service you signed up for. Lawful basis: <em>performance of a contract</em> (GDPR Art.
-          6(1)(b)) — the account is the service.
-        </p>
-        <p>
-          <strong>How you use {brand.name}</strong> — the pages you open, what you click and where,
-          the actions you take (such as creating or moving a card), how fast pages load, the errors
-          you meet, your device, browser and approximate location, and recordings of your screen in{' '}
-          {brand.name}. In recordings all text, fields and images are hidden: they show layout and
-          movement. Once you accept the notice in the app, this is linked to your account and to the
-          browser you use. Before that, or if you turn it off, we only count use without cookies, an
-          id or a recording. Purpose: finding problems and deciding what to improve. Lawful basis:{' '}
-          <em>consent</em> (Art. 6(1)(a)) for what is linked to you and stored on your device, and{' '}
-          <em>legitimate interest</em> (Art. 6(1)(f)) for the anonymous counts.
-        </p>
-        <p>
-          <strong>What your agents do</strong> — for each request of an AI agent you connect: the
-          tool it called, when, how long it took, whether it worked or was refused, and the name of
-          the app it runs in, linked to your account, connection and workspace. Lawful basis:{' '}
-          <em>legitimate interest</em> in running the agent service and keeping it safe.
-        </p>
-        <p>
-          <strong>Logs, traces and security</strong> — for each request to our servers: the kind of
-          page or action, the time, the duration, the result, your country and, where we know it,
-          your account id. Our hosting providers also process IP addresses to limit abuse and detect
-          incidents. Lawful basis: <em>legitimate interest</em> in keeping the service available and
-          secure.
-        </p>
-        <p>
-          <strong>What we never send to analytics or logs</strong>: the text of your cards,
-          comments, chat messages and searches, the names of your boards, your email address,
-          passwords or tokens, invite links, and what your agents send or receive.
-        </p>
+        <Facts
+          rows={[
+            {
+              name: 'Account data',
+              text: (
+                <>
+                  <p>
+                    Your email address, display name, optional avatar, theme and status preferences,
+                    and the workspaces/boards/cards you create.
+                  </p>
+                  <p>
+                    Purpose: providing the service you signed up for. Lawful basis:{' '}
+                    <em>performance of a contract</em> (GDPR Art. 6(1)(b)) — the account is the
+                    service.
+                  </p>
+                </>
+              ),
+            },
+            {
+              name: <>How you use {brand.name}</>,
+              text: (
+                <>
+                  <p>
+                    The pages you open, what you click and where, the actions you take (such as
+                    creating or moving a card), how fast pages load, the errors you meet, your
+                    device, browser and approximate location, and recordings of your screen in{' '}
+                    {brand.name}. In recordings all text, fields and images are hidden: they show
+                    layout and movement. Once you accept the notice in the app, this is linked to
+                    your account and to the browser you use. Before that, or if you turn it off, we
+                    only count use without cookies, an id or a recording.
+                  </p>
+                  <p>
+                    Purpose: finding problems and deciding what to improve. Lawful basis:{' '}
+                    <em>consent</em> (Art. 6(1)(a)) for what is linked to you and stored on your
+                    device, and <em>legitimate interest</em> (Art. 6(1)(f)) for the anonymous
+                    counts.
+                  </p>
+                </>
+              ),
+            },
+            {
+              name: 'What your agents do',
+              text: (
+                <>
+                  <p>
+                    For each request of an AI agent you connect: the tool it called, when, how long
+                    it took, whether it worked or was refused, and the name of the app it runs in,
+                    linked to your account, connection and workspace.
+                  </p>
+                  <p>
+                    Lawful basis: <em>legitimate interest</em> in running the agent service and
+                    keeping it safe.
+                  </p>
+                </>
+              ),
+            },
+            {
+              name: 'Logs, traces and security',
+              text: (
+                <>
+                  <p>
+                    For each request to our servers: the kind of page or action, the time, the
+                    duration, the result, your country and, where we know it, your account id. Our
+                    hosting providers also process IP addresses to limit abuse and detect incidents.
+                  </p>
+                  <p>
+                    Lawful basis: <em>legitimate interest</em> in keeping the service available and
+                    secure.
+                  </p>
+                </>
+              ),
+            },
+          ]}
+        />
+        <h3>What we never send to analytics or logs</h3>
+        <ul>
+          <li>the text of your cards, comments, chat messages and searches;</li>
+          <li>the names of your boards;</li>
+          <li>your email address, passwords or tokens;</li>
+          <li>invite links;</li>
+          <li>what your agents send or receive.</li>
+        </ul>
       </LegalSection>
 
       <LegalSection n="3" title="Who receives your data (subprocessors)">
         <p>We use a small set of processors, each bound by a data-processing agreement:</p>
-        <ul class="list-disc space-y-1 pl-5">
+        <ul>
           <li>
             <strong>Supabase</strong> (database, authentication, file storage) — stores account and
             content data.
@@ -140,7 +195,7 @@ export default function PrivacyPolicy() {
           and objection. You can withdraw your consent to being recorded at any time, below or in
           Home → Your data; what was recorded before stays lawful. Two more are self-service:
         </p>
-        <ul class="list-disc space-y-1 pl-5">
+        <ul>
           <li>
             <strong>Export</strong> — Home → Your data → "Export my data" downloads a
             machine-readable copy of your account and the content you can access (JSON/CSV) — your

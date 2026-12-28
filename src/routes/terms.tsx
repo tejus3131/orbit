@@ -11,6 +11,14 @@ export default function Terms() {
       description={`The terms governing your use of ${brand.name}: accounts, acceptable use, content ownership, liability, and termination.`}
       path="/terms"
       updated="December 28, 2026"
+      lead={`The agreement between you and ${brand.name}: what you can expect from us, and what we expect from you.`}
+      inShort={[
+        `${brand.name} is free and comes as it is, with no uptime guarantee.`,
+        'In return, we record how you use it. Where the law gives you the choice, you can refuse.',
+        'What you write is yours. We never use it to train models or for advertising.',
+        'Don’t break the law, harm others or attack the service.',
+        'You can ask to delete your account at any time.',
+      ]}
       contents={[
         'Acceptance and eligibility',
         'Accounts and security',
@@ -71,7 +79,7 @@ export default function Terms() {
 
       <LegalSection n="5" title="Acceptable use">
         <p>You agree not to:</p>
-        <ul class="list-disc space-y-1 pl-5">
+        <ul>
           <li>use the service for unlawful content or to infringe others' rights;</li>
           <li>harass, threaten, or dox other users;</li>
           <li>upload malware or attempt to breach the service's security;</li>

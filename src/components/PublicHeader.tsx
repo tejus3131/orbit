@@ -4,7 +4,7 @@ import { Loading, Show } from 'solid-js';
 
 import type { MeProfile } from '../lib/auth';
 import { appName, art } from '../lib/brand';
-import { AUTH, MCP_DOCS, OPEN } from '../lib/nav/addresses';
+import { AUTH, BLOG, MCP_DOCS, OPEN } from '../lib/nav/addresses';
 import { buttonClass } from './ui/Button';
 import { FOCUS } from './ui/styles';
 
@@ -22,6 +22,9 @@ export function PublicHeader(props: { me: () => MeProfile | null }) {
           <span class="text-orb-lg font-semibold tracking-tight text-orb-text">{appName}</span>
         </a>
         <span class="flex-1" />
+        <a href={BLOG} class={[buttonClass('ghost', 'md'), 'max-sm:hidden']}>
+          Blog
+        </a>
         <a href={MCP_DOCS} class={buttonClass('ghost', 'md')}>
           Docs
         </a>
