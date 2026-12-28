@@ -743,6 +743,13 @@ the `--remote` URL, but it also receives the access token. ADR-15 item 2
 says the access token is used only for `functions deploy`; that is not
 true today — see [ADR-0015 → Verification](../decisions/0015-ci-credentials-policy.md#verification).
 
+A third step uses the token: "Set the auth emails"
+(`node scripts/auth-emails.mjs`) runs after the worker leg and gives Supabase
+Auth the texts of [`src/lib/emails.ts`](../../src/lib/emails.ts). It changes
+the subject and the text of four emails and no other setting. Supabase refuses
+it on some free projects that have no mail server of their own. The step then
+warns, the old texts stay, and the deploy goes on.
+
 The CF Access pair is for the preview runs behind the human
 gate — the nightly perf journey (W6, #125) and the post-deploy
 preview smoke (W2, #161) ride it today. The MCP surface itself is
