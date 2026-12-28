@@ -113,7 +113,7 @@ One source of truth for the brand; the SEO document head built on it.
    copy is removed so there is exactly one source.
 9. Legal pages (content work, seeded here): privacy, terms, contact;
    subprocessors, DPA, security + `/.well-known/security.txt` follow.
-   The compliance decisions land with them: PostHog cookieless mode
+   The compliance decisions land with them: PostHog cookieless mode (replaced by ADR-0038)
    (`cookieless_mode: 'always'`), the in-app export/delete-account flows,
    and the subprocessor table with each vendor's transfer mechanism —
    **PostHog Cloud US (DPF)** specifically, since the proxy sends

@@ -31,6 +31,7 @@ import { PasskeySection } from '../../components/profile/PasskeySection';
 import { SecuritySection } from '../../components/profile/SecuritySection';
 import { AgentNoticesSection } from '../../components/profile/AgentNoticesSection';
 import { WorkHoursSection } from '../../components/profile/WorkHoursSection';
+import { TrackingSection } from '../../components/profile/TrackingSection';
 import { YourDataSection } from '../../components/profile/YourDataSection';
 import { DangerZone } from '../../components/profile/DangerZone';
 
@@ -120,6 +121,7 @@ export default function AccountPage(props: RouteProps<'/home/:section'>) {
                     </Match>
                     <Match when={name() === 'data'}>
                       <YourDataSection />
+                      <TrackingSection />
                       <DangerZone />
                       <p class="text-orb-sm text-orb-text-3">
                         {brand.name} v{APP_VERSION} ({COMMIT_SHA})

@@ -9,6 +9,7 @@ import { getVapidPublicKey, savePushSubscription } from '../lib/push';
 import { keyBytes, subscriptionKeyMatches } from '../lib/push-key';
 import { appName } from '../lib/brand';
 import { wireSwUpdates } from '../lib/sw-update';
+import { trackingNoticeOpen } from '../lib/tracking-choice';
 import { useOffline } from '../lib/use-offline';
 import { Icon } from './ui/Icon';
 
@@ -125,7 +126,7 @@ export function PushSetup() {
 
   return (
     <>
-      <Show when={prompting()}>
+      <Show when={prompting() && !trackingNoticeOpen()}>
         <div class="fixed bottom-4 left-4 z-[60] flex w-72 flex-col gap-2 rounded-xl border border-neutral-200 bg-white p-3 text-xs shadow-2xl dark:border-neutral-700 dark:bg-neutral-900">
           <p class="flex items-center gap-1.5 font-semibold">
             <Icon name="bell" />

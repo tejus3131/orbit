@@ -76,9 +76,10 @@ After an update, a dot under **You** opens a short list (#161). No pop-up.
 
 ### A7 · Analytics choice (#348)
 
-If consent-based analytics is adopted: a small, honest choice with **Yes**
-and **No** equally easy, changeable under **You**. Refusing costs nothing.
-It contradicts today's "no consent banner" and needs a decision first.
+Decided in [ADR-0038](../../decisions/0038-tracking-with-consent.md): one small
+notice. Where the law asks for a yes, **Allow** and **Don't allow** weigh the
+same and refusing costs nothing; elsewhere it says what is recorded and offers
+**Got it**. The switch is in Your data and in the privacy policy.
 
 ## Email (#182)
 

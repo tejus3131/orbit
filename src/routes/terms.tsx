@@ -10,7 +10,7 @@ export default function Terms() {
       title={`Terms of Service — ${brand.name}`}
       description={`The terms governing your use of ${brand.name}: accounts, acceptable use, content ownership, liability, and termination.`}
       path="/terms"
-      updated="November 28, 2026"
+      updated="December 28, 2026"
       contents={[
         'Acceptance and eligibility',
         'Accounts and security',
@@ -50,6 +50,13 @@ export default function Terms() {
           {brand.name} is provided free of charge, as is, with no uptime guarantee. Features change;
           we aim to announce breaking changes in the app before they land. We may discontinue the
           service; if so, we'll give reasonable notice and a window to export your data.
+        </p>
+        <p>
+          <strong>In return, we record how you use it.</strong> Pages, clicks, errors, screen
+          recordings with all text hidden, and what your agents do are recorded and linked to your
+          account, as the <a href="/privacy">privacy policy</a> describes. Use {brand.name} only if
+          you are okay with that. Where the law gives you the choice, you can refuse and still use
+          the service.
         </p>
       </LegalSection>
 
@@ -91,12 +98,14 @@ export default function Terms() {
 
       <LegalSection n="7" title="Limitation of liability">
         <p>
-          To the maximum extent permitted by law, {brand.legalName}'s total liability arising out of
-          or relating to the service is limited to the greater of the amounts you paid us in the 12
-          months before the claim (currently zero — the service is free) or USD 100. We are not
-          liable for indirect, incidental, special, consequential, or punitive damages, or for lost
-          profits, data, or goodwill. Nothing here limits liability that cannot be limited by law
-          (e.g. for gross negligence or willful misconduct).
+          The service is free, and you use it at your own risk. To the maximum extent permitted by
+          law, {brand.legalName} is not liable to you for anything arising out of or relating to the
+          service, and you can claim no payment of any amount. That includes direct, indirect,
+          incidental, special, consequential and punitive damages, lost profits, lost data and lost
+          goodwill, and what an agent you connect does. Keep your own copy of anything you cannot
+          afford to lose. Nothing here limits liability that cannot be limited by law (e.g. for
+          gross negligence or willful misconduct), or rights you have as a consumer that cannot be
+          waived.
         </p>
       </LegalSection>
 
