@@ -308,6 +308,12 @@ deploy":
 | `supabase/functions/**`                                                                               | `supabase functions deploy mcp --no-verify-jwt --yes` (preview)  |
 | `src/**`, `public/**`, `env.ts`, `vite.config.ts`, `wrangler.jsonc`, `package.json`, `pnpm-lock.yaml` | `CLOUDFLARE_ENV=preview vite build && pnpm exec wrangler deploy` |
 
+Before `wrangler deploy`, on preview and production,
+`scripts/keep-live-assets.mjs` copies the live version's scripts and styles
+(the ones its `sw.js` names) into the new build. Cloudflare switches over in
+about a minute; until then the old version can still answer with a page, and
+without its files that page has no styling. It only warns when it fails.
+
 `concurrency: deploy-preview` queues deploys (never cancels a
 mid-deploy). A queued run may compute its base before the in-flight run
 tags; it then deploys a superset of the strand — idempotent by design,

@@ -314,6 +314,15 @@ jobs:
           hog error-tracking process ./dist/client \
             --release-name orbit --release-version "preview-r${{ github.run_number }}"
 
+      # Pages of the version before still find their files during the switch.
+      - name: Keep the live version's files
+        if: needs.changes.outputs.worker == 'true'
+        run: node scripts/keep-live-assets.mjs
+        env:
+          VITE_APP_URL: ${{ vars.VITE_APP_URL }}
+          CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+
       # No --env: the generated config is already preview-flattened.
       # pnpm exec, not npx: wrangler is a lockfile-pinned devDependency —
       # if local resolution ever fails, npx silently fetches the LATEST
